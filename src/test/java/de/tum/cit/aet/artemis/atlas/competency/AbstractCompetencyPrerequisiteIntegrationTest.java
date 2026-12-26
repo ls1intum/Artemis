@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
@@ -27,9 +28,12 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyExerciseLinkResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyWithTailRelationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.ExerciseForCompetencyDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
@@ -207,6 +211,33 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
 
         // only student2 has completed the textUnit
         assertThat(response.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).findFirst().get().getCompletedUsers()).isEmpty();
+    }
+
+    abstract CourseCompetencyResponseDTO getResponseCall(long courseId, long competencyId) throws Exception;
+
+    // Test
+    void shouldSendOwnParticipationWithResultForLinkedExercises(String TEST_PREFIX) throws Exception {
+        User student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        User student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        Result ownResult = participationUtilService.createParticipationSubmissionAndResult(textExercise.getId(), student1, 10.0, 0.0, 80, true);
+        participationUtilService.createParticipationSubmissionAndResult(textExercise.getId(), student2, 10.0, 0.0, 30, true);
+
+        CourseCompetencyResponseDTO response = getResponseCall(course.getId(), courseCompetency.getId());
+
+        ExerciseForCompetencyDTO exercise = response.exerciseLinks().stream().map(CompetencyExerciseLinkResponseDTO::exercise)
+                .filter(linkedExercise -> linkedExercise.id() == textExercise.getId()).findFirst().orElseThrow();
+        assertThat(exercise.studentParticipations()).hasSize(1);
+        var participation = exercise.studentParticipations().getFirst();
+        assertThat(participation.student()).isNull();
+        assertThat(participation.submissions()).hasSize(1);
+        assertThat(participation.submissions().getFirst().results()).singleElement().satisfies(result -> {
+            assertThat(result.id()).isEqualTo(ownResult.getId());
+            assertThat(result.score()).isEqualTo(80.0);
+        });
+
+        ExerciseForCompetencyDTO teamExercise = response.exerciseLinks().stream().map(CompetencyExerciseLinkResponseDTO::exercise)
+                .filter(linkedExercise -> linkedExercise.id() == teamTextExercise.getId()).findFirst().orElseThrow();
+        assertThat(teamExercise.studentParticipations()).isNullOrEmpty();
     }
 
     // Test

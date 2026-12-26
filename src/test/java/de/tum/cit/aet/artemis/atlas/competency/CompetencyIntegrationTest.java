@@ -74,6 +74,11 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
         return request.get("/api/atlas/courses/" + courseId + "/competencies/" + competencyId, expectedStatus, Competency.class);
     }
 
+    @Override
+    CourseCompetencyResponseDTO getResponseCall(long courseId, long competencyId) throws Exception {
+        return request.get("/api/atlas/courses/" + courseId + "/competencies/" + competencyId, HttpStatus.OK, CourseCompetencyResponseDTO.class);
+    }
+
     private static CourseCompetencyRequestDTO toRequestDto(CourseCompetency competency) {
         return new CourseCompetencyRequestDTO(competency.getId(), competency.getTitle(), competency.getDescription(), competency.getSoftDueDate(), competency.getMasteryThreshold(),
                 competency.getTaxonomy(), competency.isOptional());
@@ -89,6 +94,12 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testShouldOnlySendUserSpecificData() throws Exception {
         super.testShouldOnlySendUserSpecificData(TEST_PREFIX);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldSendOwnParticipationWithResultForLinkedExercises() throws Exception {
+        super.shouldSendOwnParticipationWithResultForLinkedExercises(TEST_PREFIX);
     }
 
     @Test

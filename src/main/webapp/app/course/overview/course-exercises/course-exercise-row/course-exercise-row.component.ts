@@ -169,7 +169,7 @@ export class CourseExerciseRowComponent implements OnInit {
 
         if (enrichedExercise.type === ExerciseType.QUIZ) {
             const quizExercise = enrichedExercise as QuizExercise;
-            quizExercise.isActiveQuiz = this.exerciseService.isActiveQuiz(quizExercise);
+            quizExercise.isActiveQuiz = this.exerciseService.isActiveQuiz(quizExercise) && !quizExercise.quizEnded;
             quizExercise.isPracticeModeAvailable = quizExercise.quizEnded;
         }
 

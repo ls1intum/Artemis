@@ -28,6 +28,7 @@ import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.mode
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
 import { convertDateFromClient, convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { addPublicFilePrefix } from 'app/app.constants';
+import { StudentParticipationDTO, fromStudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
 
 export interface CourseCompetencyRequestDTO {
     id?: number;
@@ -88,6 +89,7 @@ export interface ExerciseForCompetencyDTO {
     allowOfflineIde?: boolean;
     quizStarted?: boolean;
     quizEnded?: boolean;
+    studentParticipations?: StudentParticipationDTO[];
 }
 
 export interface CompetencyExerciseLinkResponseDTO {
@@ -222,6 +224,8 @@ const toExercise = (dto?: ExerciseForCompetencyDTO, course?: Course): Exercise |
         exercise.quizStarted = dto.quizStarted;
         exercise.quizEnded = dto.quizEnded;
     }
+
+    exercise.studentParticipations = dto.studentParticipations?.map(fromStudentParticipationDTO);
 
     return exercise;
 };
