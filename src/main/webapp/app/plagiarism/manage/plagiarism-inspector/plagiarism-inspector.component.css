@@ -16,6 +16,10 @@
 .plagiarism-inspector .plagiarism-header-top {
     align-items: center;
     display: flex;
+
+    /* On narrow windows the buttons move below the title instead of being cut off */
+    flex-wrap: wrap;
+    gap: 1rem;
     justify-content: space-between;
     padding: 1.5rem;
 }
@@ -28,6 +32,8 @@
 
 .plagiarism-inspector .plagiarism-header-top-right {
     display: flex;
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
 }
 
 .plagiarism-inspector .plagiarism-header-top-right .check-plagiarism {

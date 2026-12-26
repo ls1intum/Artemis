@@ -42,6 +42,9 @@
                 @if (form.get('similarityThreshold')?.hasError('notInteger') && form.get('similarityThreshold')?.touched) {
                     <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
                 }
+                @if ((form.get('similarityThreshold')?.hasError('min') || form.get('similarityThreshold')?.hasError('max')) && form.get('similarityThreshold')?.touched) {
+                    <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.outOfRange" [translateValues]="{ min: 0, max: 100 }"></small>
+                }
             </div>
 
             <div class="flex min-w-0 flex-col">
@@ -63,6 +66,9 @@
                 @if (form.get('minimumScore')?.hasError('notInteger') && form.get('minimumScore')?.touched) {
                     <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
                 }
+                @if ((form.get('minimumScore')?.hasError('min') || form.get('minimumScore')?.hasError('max')) && form.get('minimumScore')?.touched) {
+                    <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.outOfRange" [translateValues]="{ min: 0, max: 100 }"></small>
+                }
             </div>
 
             <div class="flex min-w-0 flex-col">
@@ -82,6 +88,9 @@
                 />
                 @if (form.get('minimumSize')?.hasError('notInteger') && form.get('minimumSize')?.touched) {
                     <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
+                }
+                @if (form.get('minimumSize')?.hasError('min') && form.get('minimumSize')?.touched) {
+                    <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.belowMinimum" [translateValues]="{ min: 0 }"></small>
                 }
             </div>
 
@@ -119,6 +128,13 @@
                     form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.touched
                 ) {
                     <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
+                }
+                @if (
+                    (form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.hasError('min') ||
+                        form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.hasError('max')) &&
+                    form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.touched
+                ) {
+                    <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.outOfRange" [translateValues]="{ min: 7, max: 31 }"></small>
                 }
             </div>
         </div>

@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismMatch;
@@ -79,6 +80,9 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Autowired
     private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private TeamUtilService teamUtilService;
 
     private Course course;
 
@@ -156,6 +160,16 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
         request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(NONE),
                 HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdatePlagiarismComparisonStatus_badRequest_missingStatus() throws Exception {
+        // the DTO omits empty values, so a null status is sent as {}
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(null),
+                HttpStatus.BAD_REQUEST);
+        var unchangedComparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparison1.getId());
+        assertThat(unchangedComparison.getStatus()).as("a request without status must not change the comparison").isEqualTo(plagiarismComparison1.getStatus());
     }
 
     @Test
@@ -593,6 +607,86 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
     void testNumberOfPlagiarismResultsForExercise_instructor_correct() throws Exception {
         var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
         assertThat(results).isEqualTo(4);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_countsTeamSubmissions() throws Exception {
+        textExercise.setMode(ExerciseMode.TEAM);
+        textExercise = textExerciseRepository.save(textExercise);
+        var owner = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        // the short names are no logins, so a lookup of the team as a user would find nothing
+        var teams = teamUtilService.addTeamsForExercise(textExercise, "plagteam", TEST_PREFIX + "tm", 2, owner);
+        var teamSubmissionA = participationUtilService.addSubmission(participationUtilService.addTeamParticipationForExercise(textExercise, teams.get(0).getId()),
+                ParticipationFactory.generateTextSubmission("", Language.GERMAN, true));
+        var teamSubmissionB = participationUtilService.addSubmission(participationUtilService.addTeamParticipationForExercise(textExercise, teams.get(1).getId()),
+                ParticipationFactory.generateTextSubmission("", Language.GERMAN, true));
+        var teamComparison = new PlagiarismComparison();
+        teamComparison.setPlagiarismResult(textPlagiarismResult);
+        teamComparison.setStatus(NONE);
+        var plagiarismSubmissionA = new PlagiarismSubmission();
+        plagiarismSubmissionA.setStudentLogin(teams.get(0).getShortName());
+        plagiarismSubmissionA.setSubmissionId(teamSubmissionA.getId());
+        var plagiarismSubmissionB = new PlagiarismSubmission();
+        plagiarismSubmissionB.setStudentLogin(teams.get(1).getShortName());
+        plagiarismSubmissionB.setSubmissionId(teamSubmissionB.getId());
+        teamComparison.setSubmissionA(plagiarismSubmissionA);
+        teamComparison.setSubmissionB(plagiarismSubmissionB);
+        plagiarismComparisonRepository.save(teamComparison);
+
+        var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
+        assertThat(results).as("the two team submissions count next to the four student submissions").isEqualTo(6);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_idIsNoSubmissionId() throws Exception {
+        // programming plagiarism submissions store the participation id, which need not be the id of any submission
+        var comparison = new PlagiarismComparison();
+        comparison.setPlagiarismResult(textPlagiarismResult);
+        comparison.setStatus(NONE);
+        var plagiarismSubmissionA = new PlagiarismSubmission();
+        plagiarismSubmissionA.setStudentLogin(TEST_PREFIX + "student1");
+        plagiarismSubmissionA.setSubmissionId(Long.MAX_VALUE);
+        var plagiarismSubmissionB = new PlagiarismSubmission();
+        plagiarismSubmissionB.setStudentLogin(TEST_PREFIX + "student3");
+        plagiarismSubmissionB.setSubmissionId(Long.MAX_VALUE - 1);
+        comparison.setSubmissionA(plagiarismSubmissionA);
+        comparison.setSubmissionB(plagiarismSubmissionB);
+        plagiarismComparisonRepository.save(comparison);
+
+        var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
+        assertThat(results).as("the two new submissions count next to the four existing ones").isEqualTo(6);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_excludesDeletedUsers() throws Exception {
+        var deletedStudent = userUtilService.getUserByLogin(TEST_PREFIX + "student3");
+        deletedStudent.setDeleted(true);
+        userTestRepository.save(deletedStudent);
+
+        var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
+        assertThat(results).as("the submission of the deleted student is not counted").isEqualTo(3);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_excludesUnknownLogins() throws Exception {
+        // a deleted user is anonymised or removed, so the login stored at detection time no longer exists
+        var comparison = new PlagiarismComparison();
+        comparison.setPlagiarismResult(textPlagiarismResult);
+        comparison.setStatus(NONE);
+        var plagiarismSubmissionA = new PlagiarismSubmission();
+        plagiarismSubmissionA.setStudentLogin(TEST_PREFIX + "student1");
+        var plagiarismSubmissionB = new PlagiarismSubmission();
+        plagiarismSubmissionB.setStudentLogin(TEST_PREFIX + "removedstudent");
+        comparison.setSubmissionA(plagiarismSubmissionA);
+        comparison.setSubmissionB(plagiarismSubmissionB);
+        plagiarismComparisonRepository.save(comparison);
+
+        var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
+        assertThat(results).as("only the submission of the existing student counts next to the four existing ones").isEqualTo(5);
     }
 
     @Test

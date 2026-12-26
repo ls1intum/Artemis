@@ -55,6 +55,7 @@
             "caution": "Die Plagiatskontrolle kann für große Kurse sehr lange dauern.",
             "detect": "Plagiate finden",
             "rerun": "Erneut Plagiate finden",
+            "runDetails": "Details zum Durchlauf",
             "resetFilter": "Filter zurücksetzen",
             "loading": "Laden...",
             "fetchingResults": "Plagiate werden geladen...",
@@ -66,7 +67,9 @@
             "continuousPlagiarismControlPostDueDateChecksEnabled": "Führe die Überprüfung der Abgaben nach der Einreichungsfrist ein weiteres Mal durch.",
             "continuousPlagiarismControlTeamExercise": "Die kontinuierliche Plagiatskontrolle ist für Teamaufgaben nicht verfügbar, weil ihre Plagiatsfälle einzelne Studierende betreffen. Eine manuelle Plagiatsprüfung zeigt ähnliche Teamabgaben, sie lassen sich aber nicht als Plagiatsfälle bestätigen.",
             "validation": {
-                "mustBeInteger": "Der Wert muss eine ganze Zahl sein (keine Dezimalzahlen)."
+                "mustBeInteger": "Der Wert muss eine ganze Zahl sein (keine Dezimalzahlen).",
+                "outOfRange": "Der Wert muss zwischen {{ min }} und {{ max }} liegen.",
+                "belowMinimum": "Der Wert muss mindestens {{ min }} sein."
             },
             "cleanUp": {
                 "confirmDialog": {

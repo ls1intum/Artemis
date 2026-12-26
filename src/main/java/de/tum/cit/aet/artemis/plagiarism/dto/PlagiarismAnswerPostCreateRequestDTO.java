@@ -1,9 +1,8 @@
 package de.tum.cit.aet.artemis.plagiarism.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-
-import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -23,9 +22,9 @@ import de.tum.cit.aet.artemis.communication.dto.ParentPostDTO;
  * {@code resolvesPost=false} per {@code PlagiarismAnswerPostService.createAnswerPost}.
  *
  * @param post         the parent post reference (id only); must be non-null
- * @param content      the answer content
+ * @param content      the answer content; must not be blank
  * @param resolvesPost reserved; ignored on create
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PlagiarismAnswerPostCreateRequestDTO(@NotNull @Valid ParentPostDTO post, @Nullable String content, boolean resolvesPost) {
+public record PlagiarismAnswerPostCreateRequestDTO(@NotNull @Valid ParentPostDTO post, @NotBlank(message = "The answer must have contents.") String content, boolean resolvesPost) {
 }
