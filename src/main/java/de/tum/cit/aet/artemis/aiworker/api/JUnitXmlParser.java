@@ -1,8 +1,8 @@
 package de.tum.cit.aet.artemis.aiworker.api;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -11,7 +11,6 @@ import org.apache.commons.lang3.StringUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import tools.jackson.dataformat.xml.XmlMapper;
-import tools.jackson.dataformat.xml.annotation.JacksonXmlElementWrapper;
 import tools.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import tools.jackson.dataformat.xml.annotation.JacksonXmlText;
 
@@ -164,22 +163,64 @@ public final class JUnitXmlParser {
         }
     }
 
+    // The suites below are classes with adders rather than records with list components: Jackson binds an unwrapped list once per
+    // contiguous run of equally named elements, so a list component only keeps the last run. Nested reports interleave <testcase> and
+    // <testsuite> elements (e.g. a tasty test group that contains both tests and subgroups), so every element has to be collected.
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record TestSuites(@JacksonXmlElementWrapper(useWrapping = false) @JacksonXmlProperty(localName = "testsuite") List<TestSuite> testSuites) {
+    static final class TestSuites {
 
-        TestSuites {
-            testSuites = Objects.requireNonNullElse(testSuites, List.of());
+        private final List<TestSuite> testSuites = new ArrayList<>();
+
+        @JacksonXmlProperty(localName = "testsuite")
+        public void addTestSuite(TestSuite testSuite) {
+            if (testSuite != null) {
+                testSuites.add(testSuite);
+            }
+        }
+
+        List<TestSuite> testSuites() {
+            return testSuites;
         }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record TestSuite(@JacksonXmlProperty(isAttribute = true, localName = "name") String name,
-            @JacksonXmlElementWrapper(useWrapping = false) @JacksonXmlProperty(localName = "testcase") List<TestCase> testCases,
-            @JacksonXmlElementWrapper(useWrapping = false) @JacksonXmlProperty(localName = "testsuite") List<TestSuite> testSuites) {
+    static final class TestSuite {
 
-        TestSuite {
-            testCases = Objects.requireNonNullElse(testCases, List.of());
-            testSuites = Objects.requireNonNullElse(testSuites, List.of());
+        private String name;
+
+        private final List<TestCase> testCases = new ArrayList<>();
+
+        private final List<TestSuite> testSuites = new ArrayList<>();
+
+        @JacksonXmlProperty(isAttribute = true, localName = "name")
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        @JacksonXmlProperty(localName = "testcase")
+        public void addTestCase(TestCase testCase) {
+            if (testCase != null) {
+                testCases.add(testCase);
+            }
+        }
+
+        @JacksonXmlProperty(localName = "testsuite")
+        public void addTestSuite(TestSuite testSuite) {
+            if (testSuite != null) {
+                testSuites.add(testSuite);
+            }
+        }
+
+        String name() {
+            return name;
+        }
+
+        List<TestCase> testCases() {
+            return testCases;
+        }
+
+        List<TestSuite> testSuites() {
+            return testSuites;
         }
     }
 
