@@ -53,6 +53,7 @@
                 "searchTableEmpty": "Keine Kompetenzen gefunden, die deiner Suche entsprechen",
                 "selectedTableEmpty": "Keine Kompetenzen zum Import ausgewählt",
                 "importRelations": "Beziehungen zwischen ihnen importieren",
+                "importRelationsShort": "Beziehungen",
                 "search": {
                     "labelCompetencyDescription": "Kompetenzbeschreibung",
                     "labelCourseTitle": "Kurstitel",

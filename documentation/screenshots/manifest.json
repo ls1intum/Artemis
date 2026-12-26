@@ -1381,11 +1381,11 @@
                     "click": "text=Import Lecture"
                 },
                 {
-                    "waitFor": "#lecture-import-search"
+                    "waitFor": "jhi-lecture-import tbody tr"
                 }
             ],
             "source": ["src/main/webapp/app/lecture/manage", "src/main/webapp/i18n/en/lecture.json"],
-            "selector": "[role=dialog]:has(#lecture-import-search)"
+            "selector": "[role=dialog]:has(jhi-lecture-import)"
         },
         {
             "id": "exercise-result-history",
@@ -2326,7 +2326,7 @@
                     "click": "button:has-text(\"Import Exercise Group\")"
                 },
                 {
-                    "waitFor": "text=Import an exam"
+                    "waitFor": "[role=dialog] >> text=Import Exercise Group"
                 }
             ],
             "selector": "cdk-dialog-container",

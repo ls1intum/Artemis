@@ -47,7 +47,13 @@
         </div>
     </div>
     <div class="page-bottom-bar">
-        <span class="text-sm font-medium" role="status" jhiTranslate="global.importTable.selected" [translateValues]="{ count: selectedCourseCompetencies().length }"></span>
+        <!-- On phones the number on the import button is enough -->
+        <span
+            class="text-sm font-medium max-sm:sr-only"
+            role="status"
+            jhiTranslate="global.importTable.selected"
+            [translateValues]="{ count: selectedCourseCompetencies().length }"
+        ></span>
         @if (selectedCourseCompetencies().length) {
             <tumaet-ui-button class="page-bottom-bar-optional" variant="text" size="small" data-testid="import-competencies-clear" (clicked)="selectedCourseCompetencies.set([])">
                 <span jhiTranslate="global.importTable.clearSelection"></span>
@@ -56,7 +62,10 @@
         @if (allowRelationImport) {
             <span class="flex min-w-0 items-center gap-2">
                 <tumaet-ui-checkbox inputId="importRelations" [(checked)]="importRelations" />
-                <label for="importRelations" class="mb-0 truncate" jhiTranslate="artemisApp.competency.import.importRelations"></label>
+                <label for="importRelations" class="mb-0 truncate">
+                    <span class="max-sm:hidden" jhiTranslate="artemisApp.competency.import.importRelations"></span>
+                    <span class="sm:hidden" jhiTranslate="artemisApp.competency.import.importRelationsShort"></span>
+                </label>
             </span>
         }
         <div class="ms-auto flex shrink-0 gap-2">

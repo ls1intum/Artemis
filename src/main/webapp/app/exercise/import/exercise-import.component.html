@@ -19,7 +19,7 @@
             </ng-template>
         }
         @if (source() === 'artemis') {
-            <tumaet-ui-search-field class="min-w-48 flex-1" size="small" placeholder="artemisApp.exercise.import.search" [(value)]="searchTerm" />
+            <tumaet-ui-search-field class="min-w-48 flex-1 max-sm:basis-full" size="small" placeholder="artemisApp.exercise.import.search" [(value)]="searchTerm" />
             <div class="inline-flex items-center gap-2">
                 <tumaet-ui-checkbox inputId="courseFilter" [checked]="isCourseFilter()" [disabled]="!isExamFilter()" (changed)="onCourseFilterChange()" />
                 <label class="mb-0 cursor-pointer" for="courseFilter" jhiTranslate="artemisApp.exercise.import.searchInCourses"></label>
