@@ -6,6 +6,7 @@
     [flushLeftPanel]="exercise().type === ExerciseType.MODELING && showEditorPanel()"
     [leftMinWidthPx]="320"
     storageKey="exercise-details-split"
+    [collapsedStateStorageKey]="showEditorPanel() ? undefined : 'course-side-panel-collapsed-' + courseId()"
 >
     @if (showEditorPanel()) {
         <ng-template jhiPanel [label]="editorLabelKey()" [icon]="getIcon(exercise().type)">
