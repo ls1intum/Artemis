@@ -12,5 +12,5 @@ import type { ExamForImportList } from './exam-for-import-list';
 
 export interface SearchResultPageDTOExamForImportList {
     resultsOnPage?: Array<ExamForImportList>;
-    numberOfPages?: number;
+    numberOfPages: number;
 }

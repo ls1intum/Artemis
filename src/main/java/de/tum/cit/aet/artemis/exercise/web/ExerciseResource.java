@@ -374,14 +374,19 @@ public class ExerciseResource {
      * given id
      *
      * @param exerciseId the id of the exercise
-     * @return the title of the exercise wrapped in an ResponseEntity or 404 Not
-     *         Found if no exercise with that id exists
+     * @return the title of the exercise wrapped in an ResponseEntity, 403 Forbidden
+     *         if the exercise is not visible to the student or 404 Not Found if no
+     *         exercise with that id exists
      */
     @FeatureUsage(UserFeature.EXERCISE_DETAILS)
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @GetMapping("exercises/{exerciseId}/title")
     @EnforceAtLeastStudentInExercise
     public ResponseEntity<String> getExerciseTitle(@PathVariable Long exerciseId) {
+        // students may read the title only once the exercise itself is visible to them, staff also work with unreleased and exam exercises
+        if (!authCheckService.isAtLeastTeachingAssistantInExercise(exerciseId) && !exerciseRepository.findByIdElseThrow(exerciseId).isVisibleToStudents()) {
+            throw new AccessForbiddenException();
+        }
         final var title = exerciseRepository.getExerciseTitle(exerciseId);
         return title == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(title);
     }
