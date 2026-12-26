@@ -94,8 +94,8 @@ class ExceptionTranslatorTest {
     @NullSource
     @ValueSource(strings = { "tutorial_group_registration.uq_tutorial_group_registration_student_backup" })
     void shouldKeepTheServerErrorWhenTheRegistrationIndexNameOnlyAppearsInTheMessage(String constraintName) {
-        var cause = new ConstraintViolationException("could not execute statement",
-                new SQLException("Failed to store value 'uq_tutorial_group_registration_student'"), constraintName);
+        var cause = new ConstraintViolationException("could not execute statement", new SQLException("Failed to store value 'uq_tutorial_group_registration_student'"),
+                constraintName);
         var violation = new DataIntegrityViolationException("could not execute statement", cause);
 
         var response = translator.handleDataIntegrityViolationException(violation, request);

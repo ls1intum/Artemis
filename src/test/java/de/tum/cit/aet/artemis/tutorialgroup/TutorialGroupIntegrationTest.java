@@ -1359,6 +1359,8 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
                     .replaceImportedRegistrations(Set.of(firstCourseStudent3), type, firstCourseTutorialGroup1.getCourse(), replacements));
 
             assertThat(tutorialGroupRegistrationTestRepository.existsById(oldRegistration.getId())).isTrue();
+            assertThat(tutorialGroupRegistrationTestRepository.findTutorialGroupRegistrationByTutorialGroupAndStudentAndType(firstCourseTutorialGroup1, firstCourseStudent3, type))
+                    .isEmpty();
         }
 
         /**

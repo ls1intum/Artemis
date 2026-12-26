@@ -20,8 +20,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 class TutorialGroupRegistrationMigrationTest {
 
     @ParameterizedTest
-    @ValueSource(strings = { "jdbc:tc:postgresql:18.4-alpine:///tutorial_registration_upgrade",
-            "jdbc:tc:mysql:8.4:///tutorial_registration_upgrade?TC_TMPFS=/var/lib/mysql:rw" })
+    @ValueSource(strings = { "jdbc:tc:postgresql:18.4-alpine:///tutorial_registration_upgrade", "jdbc:tc:mysql:8.4:///tutorial_registration_upgrade?TC_TMPFS=/var/lib/mysql:rw" })
     void keepsTheOldestInstructorRegistrationWhenPresentAndDeduplicatesOnlyWithinEachPair(String url) throws Exception {
         try (var connection = DriverManager.getConnection(url); var statement = connection.createStatement()) {
             statement.execute("""
@@ -55,12 +54,10 @@ class TutorialGroupRegistrationMigrationTest {
                 }
                 assertThat(remainingIds).containsExactly(2L, 4L, 6L);
 
-                assertThatExceptionOfType(SQLException.class)
-                        .isThrownBy(() -> statement.executeUpdate("""
-                                INSERT INTO tutorial_group_registration (id, tutorial_group_id, student_id, type)
-                                VALUES (7, 10, 100, 'SELF_REGISTRATION')
-                                """))
-                        .satisfies(error -> assertThat(error.getSQLState()).startsWith("23"));
+                assertThatExceptionOfType(SQLException.class).isThrownBy(() -> statement.executeUpdate("""
+                        INSERT INTO tutorial_group_registration (id, tutorial_group_id, student_id, type)
+                        VALUES (7, 10, 100, 'SELF_REGISTRATION')
+                        """)).satisfies(error -> assertThat(error.getSQLState()).startsWith("23"));
             }
         }
     }

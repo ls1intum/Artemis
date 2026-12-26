@@ -21,7 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationDTOService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -34,17 +34,17 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupImportDataDTO;
-import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationRepository;
-import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupSessionRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupRegistrationTestRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupTestRepository;
 
 class TutorialGroupServiceTest {
 
-    private final TutorialGroupRegistrationRepository registrationRepository = mock(TutorialGroupRegistrationRepository.class);
+    private final TutorialGroupRegistrationTestRepository registrationRepository = mock(TutorialGroupRegistrationTestRepository.class);
 
-    private final TutorialGroupRepository groupRepository = mock(TutorialGroupRepository.class);
+    private final TutorialGroupTestRepository groupRepository = mock(TutorialGroupTestRepository.class);
 
-    private final UserRepository userRepository = mock(UserRepository.class);
+    private final UserTestRepository userRepository = mock(UserTestRepository.class);
 
     private final TutorialGroupChannelManagementService channels = mock(TutorialGroupChannelManagementService.class);
 
