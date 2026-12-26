@@ -762,23 +762,7 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
 
         if (this.course.id !== undefined) {
             this.courseManagementService.update(this.course.id, course, file).subscribe({
-                next: (response) => {
-                    const complete = () => this.completeSave(response.body?.id, response.body ?? undefined);
-                    const courseLinks = this.courseLinks();
-                    if (!courseLinks?.hasUnsavedChoice()) {
-                        complete();
-                        return;
-                    }
-                    courseLinks.save((saved) => {
-                        if (saved) {
-                            complete();
-                        } else {
-                            // The server refuses, for example, courses of different series. The page stays open, so the user can choose another course
-                            this.isSaving.set(false);
-                            this.rememberSavedState();
-                        }
-                    });
-                },
+                next: (response) => this.completeSave(response.body?.id, response.body ?? undefined),
                 error: (res: HttpErrorResponse) => this.onSaveError(res),
             });
         } else {
@@ -853,7 +837,6 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
      * and navigates to the course.
      */
     private finalizeSave(courseId: number | undefined, updatedCourse?: Course) {
-        this.isSaving.set(false);
         this.rememberSavedState();
 
         this.eventManager.broadcast({
@@ -862,6 +845,23 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
         });
         this.courseStorageService.updateCourse(updatedCourse);
 
+        const courseLinks = this.courseLinks();
+        if (!courseLinks?.hasUnsavedChoice()) {
+            this.leaveAfterSave(courseId);
+            return;
+        }
+        courseLinks.save((saved) => {
+            if (saved) {
+                this.leaveAfterSave(courseId);
+            } else {
+                // The server refuses, for example, courses of different series. The page stays open, so the user can choose another course
+                this.isSaving.set(false);
+            }
+        });
+    }
+
+    private leaveAfterSave(courseId: number | undefined): void {
+        this.isSaving.set(false);
         void this.router.navigate(['course-management', courseId?.toString()]);
         scrollToTopOfPage();
     }

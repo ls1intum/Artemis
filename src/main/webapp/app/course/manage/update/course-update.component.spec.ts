@@ -23,6 +23,7 @@ import dayjs from 'dayjs/esm';
 import { CourseAdminService } from 'app/course/manage/services/course-admin.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
+import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { CourseLinksComponent } from 'app/course/manage/course-links/course-links.component';
 import { By } from '@angular/platform-browser';
 import { typeIntoInputNumber } from 'src/test/javascript/spec/helpers/input-number-test-helpers';
@@ -2030,9 +2031,12 @@ describe('Course Management Update Component', () => {
             navigate.mockClear();
 
             Object.defineProperty(links, 'hasUnsavedChoice', { value: () => true });
+            const updateStoredCourse = vi.spyOn(TestBed.inject(CourseStorageService), 'updateCourse');
             comp.save();
             expect(saveLinks).toHaveBeenCalledOnce();
             expect(navigate).not.toHaveBeenCalled();
+            // The settings themselves are saved, so the rest of the application learns about them whatever happens to the link
+            expect(updateStoredCourse).toHaveBeenCalledOnce();
 
             // The server refuses the choice: the page stays open and can be saved again
             saveLinks.mock.calls[0][0]!(false);
