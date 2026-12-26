@@ -40,6 +40,19 @@ describe('TitleChannelNameComponent', () => {
         expect(channelNameInput.nativeElement.value).toBe(component.channelName());
     });
 
+    it('has a grid of its own unless the form places its fields', () => {
+        const fields = () => fixture.nativeElement.querySelector('#field_title').closest('div').parentElement as HTMLElement;
+        expect(fields().classList).toContain('lg:grid-cols-2');
+        expect(fixture.nativeElement.classList).not.toContain('contents');
+
+        fixture.componentRef.setInput('fieldsInParentGrid', true);
+        fixture.detectChanges();
+        expect(fields().className).toBe('contents');
+        expect(fixture.nativeElement.classList).toContain('contents');
+        expect(fixture.nativeElement.querySelector('#field_title').closest('.col-span-full')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('#field_channel_name').closest('.channel-name-field')).not.toBeNull();
+    });
+
     it('keeps a custom channel when an instructor edits the title in simple mode', async () => {
         await fixture.whenStable();
         fixture.componentRef.setInput('simpleMode', true);

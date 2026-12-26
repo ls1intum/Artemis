@@ -8,6 +8,7 @@
     gap: 6px;
     padding-inline: 8px;
     font-family: inherit;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of the other buttons of the modeling editor */
     font-size: 13px;
     font-weight: 500;
     line-height: 1;
@@ -15,5 +16,6 @@
 }
 
 .artemis-apollon-theme .artemis-apollon-chrome-action > fa-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of the other icons of the modeling editor */
     font-size: 1rem;
 }

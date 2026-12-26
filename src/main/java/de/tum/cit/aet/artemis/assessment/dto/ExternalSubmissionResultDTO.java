@@ -57,6 +57,7 @@ public record ExternalSubmissionResultDTO(Double score, Boolean rated, List<Feed
         feedback.setPositive(dto.positive());
         feedback.setType(dto.type());
         feedback.setVisibility(dto.visibility());
+        feedback.setSeverity(dto.severity());
         if (dto.gradingInstruction() != null && dto.gradingInstruction().id() != null) {
             GradingInstruction gradingInstruction = new GradingInstruction();
             gradingInstruction.setId(dto.gradingInstruction().id());

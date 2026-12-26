@@ -69,6 +69,7 @@
                         (onFeedbackDelete)="deleteFeedback(feedback)"
                         [readOnly]="readOnly()"
                         [highlightDifferences]="highlightDifferences()"
+                        [course]="course()"
                     />
                 }
             </div>
@@ -100,6 +101,7 @@
                     [resultId]="resultId()"
                     [readOnly]="readOnly()"
                     [highlightDifferences]="highlightDifferences()"
+                    [course]="course()"
                     (onFeedbackChange)="updateFeedback($event)"
                     (onFeedbackDelete)="deleteFeedback(feedback)"
                 />

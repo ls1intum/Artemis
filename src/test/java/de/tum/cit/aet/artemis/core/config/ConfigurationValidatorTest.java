@@ -17,6 +17,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.env.Environment;
@@ -83,7 +84,7 @@ class ConfigurationValidatorTest {
         void testCustomDeimosLimitsWithinTheBoundsShouldPass() {
             Map<String, Number> limits = Map.of(DeimosLimits.MAX_FILE_INPUT_BYTES_PROPERTY, 1024, DeimosLimits.MAX_FILE_DIFF_BYTES_PROPERTY, 2048,
                     DeimosLimits.MAX_PAYLOAD_BYTES_PROPERTY, 2048, DeimosLimits.FINAL_STATE_RESERVED_BYTES_PROPERTY, 1024, DeimosLimits.MAX_PARTICIPATIONS_PER_RUN_PROPERTY, 1,
-                    DeimosLimits.MAX_WINDOW_DAYS_PROPERTY, 1);
+                    DeimosLimits.MAX_WINDOW_DAYS_PROPERTY, 1, DeimosLimits.PAGE_SIZE_PROPERTY, 1);
             ConfigurationValidator validator = createDeimosValidator(true, limits);
 
             assertThatCode(validator::validateConfigurations).doesNotThrowAnyException();
@@ -99,15 +100,24 @@ class ConfigurationValidatorTest {
             assertThat(exception.getMissingOrInvalidProperties()).anySatisfy(entry -> assertThat(entry).startsWith(property + " (must be at least 1024 bytes"));
         }
 
+        @Test
+        void pageSizeMustLeaveRoomForTheExtraRowOfASlice() {
+            ConfigurationValidator validator = createDeimosValidator(true, Map.of(DeimosLimits.PAGE_SIZE_PROPERTY, Integer.MAX_VALUE));
+
+            var exception = catchThrowableOfType(DeimosConfigurationException.class, validator::validateConfigurations);
+            assertThat(exception.getMissingOrInvalidProperties()).singleElement().asString().startsWith(DeimosLimits.PAGE_SIZE_PROPERTY);
+        }
+
         @ParameterizedTest
         @ValueSource(longs = { 0, -1 })
         void testNonPositiveBatchLimitsShouldFailValidation(long value) {
             ConfigurationValidator validator = createDeimosValidator(true,
-                    Map.of(DeimosLimits.MAX_PARTICIPATIONS_PER_RUN_PROPERTY, value, DeimosLimits.MAX_WINDOW_DAYS_PROPERTY, value));
+                    Map.of(DeimosLimits.MAX_PARTICIPATIONS_PER_RUN_PROPERTY, value, DeimosLimits.MAX_WINDOW_DAYS_PROPERTY, value, DeimosLimits.PAGE_SIZE_PROPERTY, value));
 
             var exception = catchThrowableOfType(DeimosConfigurationException.class, validator::validateConfigurations);
             assertThat(exception.getMissingOrInvalidProperties()).anySatisfy(entry -> assertThat(entry).startsWith(DeimosLimits.MAX_PARTICIPATIONS_PER_RUN_PROPERTY))
-                    .anySatisfy(entry -> assertThat(entry).startsWith(DeimosLimits.MAX_WINDOW_DAYS_PROPERTY));
+                    .anySatisfy(entry -> assertThat(entry).startsWith(DeimosLimits.MAX_WINDOW_DAYS_PROPERTY))
+                    .anySatisfy(entry -> assertThat(entry).startsWith(DeimosLimits.PAGE_SIZE_PROPERTY));
         }
 
         @ParameterizedTest
@@ -510,5 +520,19 @@ class ConfigurationValidatorTest {
                 assertThatCode(validator::validateConfigurations).doesNotThrowAnyException();
             }
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, false, false, true", "true, true, false, false", "true, false, true, false", "false, false, false, false" })
+    void testDirectoryWithoutIdentityProviderIsDetected(boolean ldapEnabled, boolean saml2Enabled, boolean oidcEnabled, boolean expectWarning) {
+        Environment mockEnvironment = mock(Environment.class);
+        when(mockEnvironment.getProperty(Constants.PASSKEY_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(false);
+        when(mockEnvironment.getProperty(Constants.DEIMOS_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(false);
+        when(mockEnvironment.getProperty(Constants.LDAP_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(ldapEnabled);
+        when(mockEnvironment.getProperty(Constants.SAML2_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(saml2Enabled);
+        when(mockEnvironment.getProperty(Constants.OIDC_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(oidcEnabled);
+        var validator = new ConfigurationValidator(mockEnvironment, false, null, null, false, null, 0, 0, null, VALID_VECTORIZER_MODULE, false, "http://localhost");
+
+        assertThat(validator.isDirectoryWithoutIdentityProvider()).isEqualTo(expectWarning);
     }
 }

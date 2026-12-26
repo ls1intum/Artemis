@@ -18,7 +18,7 @@ import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-e
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -184,7 +184,7 @@ describe('Exercise detail common actions Component', () => {
         const modelingExerciseService = TestBed.inject(ModelingExerciseService);
 
         const deleteTextExerciseService = vi.spyOn(textExerciseService, 'delete').mockReturnValue(of({} as HttpResponse<any>));
-        const deleteFileUploadExerciseStub = vi.spyOn(fileUploadExerciseService, 'delete').mockReturnValue(of({} as HttpResponse<any>));
+        const deleteFileUploadExerciseStub = vi.spyOn(fileUploadExerciseService, 'delete').mockReturnValue(of(undefined));
         const deleteModelingExerciseService = vi.spyOn(modelingExerciseService, 'delete').mockReturnValue(of({} as HttpResponse<any>));
 
         fixture.componentRef.setInput('course', course);

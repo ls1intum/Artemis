@@ -45,6 +45,10 @@
         </li>
     </ul>
 
+    <p th:if="${analysis.omittedFindings > 0}" th:text="#{email.deimos.analysisComplete.omittedFindings(${analysis.omittedFindings})}">
+        Some findings are included only in the totals because their exercises are no longer available in this course.
+    </p>
+
     <th:block th:if="${analysis.failureBreakdown != null and !analysis.failureBreakdown.isEmpty()}">
         <p class="bold-text" th:text="#{email.deimos.analysisComplete.failureBreakdownHeading}">Failures by category</p>
         <ul>
@@ -73,7 +77,8 @@
         <ul>
             <li th:each="link : ${analysis.manipulationAttemptLinks}">
                 <div>
-                    <a th:href="${link.url}" th:text="#{email.deimos.analysisComplete.maliciousParticipationLinkLabel(${link.participationId})}">Participation</a>
+                    <a th:href="${link.scoresUrl}" th:text="#{email.deimos.analysisComplete.exerciseScores}">Exercise scores</a>
+                    · <a th:href="${link.url}" th:text="#{email.deimos.analysisComplete.maliciousParticipationLinkLabel(${link.participationId})}">Participation</a>
                 </div>
                 <ul>
                     <li th:each="finding : ${link.findings}">
@@ -104,7 +109,8 @@
         <ul>
             <li th:each="link : ${analysis.maliciousParticipationLinks}">
                 <div>
-                    <a th:href="${link.url}" th:text="#{email.deimos.analysisComplete.maliciousParticipationLinkLabel(${link.participationId})}">Participation</a>
+                    <a th:href="${link.scoresUrl}" th:text="#{email.deimos.analysisComplete.exerciseScores}">Exercise scores</a>
+                    · <a th:href="${link.url}" th:text="#{email.deimos.analysisComplete.maliciousParticipationLinkLabel(${link.participationId})}">Participation</a>
                 </div>
                 <p class="rationale-block" th:if="${link.rationale != null and !link.rationale.isEmpty()}"
                    style="white-space: pre-wrap; margin: 0.35em 0 0.75em 0;"
@@ -119,7 +125,8 @@
         <ul>
             <li th:each="link : ${analysis.incompletelyCheckedLinks}">
                 <div>
-                    <a th:href="${link.url}" th:text="#{email.deimos.analysisComplete.maliciousParticipationLinkLabel(${link.participationId})}">Participation</a>
+                    <a th:href="${link.scoresUrl}" th:text="#{email.deimos.analysisComplete.exerciseScores}">Exercise scores</a>
+                    · <a th:href="${link.url}" th:text="#{email.deimos.analysisComplete.maliciousParticipationLinkLabel(${link.participationId})}">Participation</a>
                 </div>
                 <ul>
                     <li th:each="omission : ${link.omissions}">

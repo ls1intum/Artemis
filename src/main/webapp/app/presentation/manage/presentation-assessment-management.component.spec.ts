@@ -39,6 +39,9 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TranslateService } from '@ngx-translate/core';
+import { User } from 'app/account/user/user.model';
+import { AccountService } from 'app/core/auth/account.service';
+import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 
 describe('PresentationAssessmentManagementComponent', () => {
     let fixture: ComponentFixture<PresentationAssessmentManagementComponent>;
@@ -123,6 +126,7 @@ describe('PresentationAssessmentManagementComponent', () => {
                 provideArtemisTumAetUiTranslator(),
                 { provide: TranslateService, useValue: translateService },
                 { provide: TumAetUiDialogService, useValue: dialogService },
+                { provide: AccountService, useClass: MockAccountService },
                 {
                     provide: ExerciseService,
                     useValue: { getTitlesForCourseForStaff: vi.fn().mockReturnValue(of([])) },
@@ -156,6 +160,7 @@ describe('PresentationAssessmentManagementComponent', () => {
             })
             .compileComponents();
 
+        TestBed.inject(AccountService).userIdentity.set(Object.assign(new User(), { login: 'tutor1' }));
         navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         fixture = TestBed.createComponent(PresentationAssessmentManagementComponent);
         component = fixture.componentInstance;
@@ -362,6 +367,32 @@ describe('PresentationAssessmentManagementComponent', () => {
         expect(presentationAssessmentService.findStudentRows).toHaveBeenLastCalledWith(courseId, expect.objectContaining({ searchTerm: 'STUDENT2', page: 0 }));
         expect(component.currentPageStudentRows().map((row) => row.studentLogin)).toEqual(['student2']);
         expect(component.totalStudentRows()).toBe(1);
+    });
+
+    it.each([
+        { role: 'tutor', login: 'tutor1', isAtLeastEditor: false, isAtLeastInstructor: false, editable: [true, true, false] },
+        { role: 'editor', login: 'editor1', isAtLeastEditor: true, isAtLeastInstructor: false, editable: [true, false, true] },
+        { role: 'instructor', login: 'instructor1', isAtLeastEditor: true, isAtLeastInstructor: true, editable: [true, true, true] },
+    ])('should let a $role edit the matching rows', async ({ login, isAtLeastEditor, isAtLeastInstructor, editable }) => {
+        TestBed.inject(AccountService).userIdentity.set(Object.assign(new User(), { login }));
+        presentationAssessmentService.findStudentRows.mockReturnValue(
+            of(
+                new HttpResponse({
+                    body: [
+                        { presentationAssessment, instance: { id: 11, presentationDate, student: { login: 'student1' } } },
+                        { presentationAssessment, instance: { id: 12, presentationDate, student: { login: 'student2' }, assessor: { login: 'tutor1', name: 'Tutor One' } } },
+                        { presentationAssessment, instance: { id: 13, presentationDate, student: { login: 'student3' }, assessor: { login: 'editor1', name: 'Editor One' } } },
+                    ],
+                    headers: new HttpHeaders({ 'X-Total-Count': '3' }),
+                }),
+            ),
+        );
+        component.course.set({ ...course, isAtLeastEditor, isAtLeastInstructor } as Course);
+        component.retryLoading();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.studentRows().map((row) => row.editable)).toEqual(editable);
     });
 
     it.each([
@@ -678,6 +709,7 @@ describe('PresentationAssessmentManagementComponent', () => {
             studentLogins: ['student1', 'student2'],
             language: 'en',
             mode: PresentationAssessmentMode.IN_PERSON,
+            assessorLogin: 'tutor1',
         };
         component.handleInstanceDialogSave({ kind: 'create', request });
 
@@ -696,6 +728,7 @@ describe('PresentationAssessmentManagementComponent', () => {
             studentLogin: 'student1',
             language: 'en',
             mode: PresentationAssessmentMode.IN_PERSON,
+            assessorLogin: 'tutor1',
         };
         presentationAssessmentService.updateInstance.mockReturnValue(of(new HttpResponse({ body: updatedInstance })));
         component.startEditInstance(presentationAssessment, instance);
@@ -764,6 +797,7 @@ describe('PresentationAssessmentManagementComponent', () => {
         const savedAssessment: PresentationAssessment = { ...presentationAssessment, id: 43, title: 'New presentation' };
         presentationAssessmentService.create.mockReturnValue(of(new HttpResponse({ body: savedAssessment })));
         component.startCreate();
+        navigateSpy.mockClear();
 
         component.handlePresentationDialogSave({
             presentationAssessment: { title: 'New presentation', description: 'Description', maxPoints: 25, courseId },
@@ -782,6 +816,7 @@ describe('PresentationAssessmentManagementComponent', () => {
         expect(presentationAssessmentService.findAllByCourseId).toHaveBeenCalledTimes(1);
         expect(component.presentationAssessments()).toEqual([presentationAssessment, savedAssessment]);
         expect(component.presentationDialogVisible()).toBe(false);
+        expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/course-management', courseId, 'presentations', 43], { replaceUrl: false });
     });
 
     it('should update parent presentation data after dialog save', async () => {
@@ -790,6 +825,7 @@ describe('PresentationAssessmentManagementComponent', () => {
         component.startEdit(presentationAssessment);
         await fixture.whenStable();
         presentationAssessmentService.findStudentRows.mockClear();
+        navigateSpy.mockClear();
 
         component.handlePresentationDialogSave({
             presentationAssessment: { ...presentationAssessment, title: 'Updated presentation' },
@@ -803,6 +839,7 @@ describe('PresentationAssessmentManagementComponent', () => {
             }),
         );
         expect(alertService.success).toHaveBeenCalledWith('artemisApp.presentationAssessment.updated');
+        expect(navigateSpy).not.toHaveBeenCalled();
         expect(component.presentationDialogVisible()).toBe(false);
         expect(component.presentationAssessments()).toEqual([savedAssessment]);
         expect(presentationAssessmentService.findAllByCourseId).toHaveBeenCalledTimes(1);
@@ -928,7 +965,7 @@ describe('PresentationAssessmentManagementComponent', () => {
 
         component.handleInstanceDialogSave({
             kind: 'create',
-            request: { presentationDate, resultPoints: 10, studentLogins: ['student1'], language: 'en', mode: PresentationAssessmentMode.IN_PERSON },
+            request: { presentationDate, resultPoints: 10, studentLogins: ['student1'], language: 'en', mode: PresentationAssessmentMode.IN_PERSON, assessorLogin: 'tutor1' },
         });
 
         expect(alertService.addAlert).toHaveBeenCalledTimes(expectedAlerts);
@@ -960,6 +997,7 @@ describe('PresentationAssessmentManagementComponent', () => {
                 studentLogins: ['student1'],
                 language: 'en',
                 mode: PresentationAssessmentMode.IN_PERSON,
+                assessorLogin: 'tutor1',
             },
         });
 
@@ -990,6 +1028,7 @@ describe('PresentationAssessmentManagementComponent', () => {
                           studentLogins: ['student1'],
                           language: 'en',
                           mode: PresentationAssessmentMode.IN_PERSON,
+                          assessorLogin: 'tutor1',
                       },
                   }
                 : {
@@ -1001,6 +1040,7 @@ describe('PresentationAssessmentManagementComponent', () => {
                           studentLogin: 'student1',
                           language: 'en',
                           mode: PresentationAssessmentMode.IN_PERSON,
+                          assessorLogin: 'tutor1',
                       },
                   };
 
@@ -1059,6 +1099,7 @@ describe('PresentationAssessmentManagementComponent', () => {
                 studentLogins: ['student1'],
                 language: 'en',
                 mode: PresentationAssessmentMode.IN_PERSON,
+                assessorLogin: 'tutor1',
             },
         });
 
@@ -1430,12 +1471,14 @@ describe('PresentationAssessmentManagementComponent', () => {
     it('should open an empty grading dialog for the presentation from the enter grade button', () => {
         routeParamMap.next(convertToParamMap({ courseId, presentationId: presentationAssessment.id }));
         fixture.detectChanges();
+        const translate = vi.spyOn(translateService, 'instant');
 
         clickByTestId('create-instance-button');
 
         expect(component.instanceDialogVisible()).toBe(true);
         expect(instanceDialog().instance()).toBeUndefined();
         expect(instanceDialog().presentationAssessment()).toEqual(presentationAssessment);
+        expect(translate).toHaveBeenCalledWith('artemisApp.presentationAssessment.instance.createLabel', { title: 'Final presentation' });
     });
 
     it('should delete an instance only after the deletion was confirmed', () => {

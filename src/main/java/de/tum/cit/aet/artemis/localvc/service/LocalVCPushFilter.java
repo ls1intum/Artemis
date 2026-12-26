@@ -13,7 +13,6 @@ import org.eclipse.jgit.lib.Repository;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import de.tum.cit.aet.artemis.core.exception.HttpStatusException;
@@ -62,10 +61,11 @@ public class LocalVCPushFilter extends OncePerRequestFilter {
         }
         catch (LocalVCAuthException | LocalVCForbiddenException | LocalVCInternalException e) {
             servletResponse.setStatus(localVCServletService.getHttpStatusForException(e, servletRequest.getRequestURI()));
+            GitAuthenticationRejection.explain(servletResponse, e);
             return;
         }
-        catch (RateLimitExceededException | AuthenticationServiceException e) {
-            GitRequestRetryLater.answer(servletRequest, servletResponse, "push", e);
+        catch (RateLimitExceededException e) {
+            GitRequestRetryLater.answer(servletRequest, servletResponse, e);
             return;
         }
 

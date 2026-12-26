@@ -46,8 +46,12 @@
 .nav-link-sidebar:hover,
 .nav-link-sidebar.active {
     width: 100%;
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--raised-bg);
+    color: var(--tumaet-ui-accent-color);
+}
+
+.nav-link-sidebar.active {
+    background-color: var(--primary-bg);
 }
 
 /* Override global anchor hover styles for sidebar nav links only. */

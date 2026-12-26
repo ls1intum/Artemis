@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { themes as prismThemes } from 'prism-react-renderer';
 import type { Config } from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
@@ -8,6 +10,12 @@ const ARTEMIS_DOCUMENTATION_REPOSITORY_URL = 'https://github.com/ls1intum/Artemi
 const EDIT_URL = ARTEMIS_DOCUMENTATION_REPOSITORY_URL + '/tree/develop/documentation/';
 const PAGE_TITLE = 'Artemis Documentation';
 
+/** The colors that a theme file of the client defines, by name. The page about colors and sizes shows them. */
+function themeColors(file: string): Record<string, string> {
+    const css = readFileSync(resolve(__dirname, '../src/main/webapp/content/css/themes', file), 'utf8');
+    return Object.fromEntries(Array.from(css.matchAll(/--([\w-]+): (#[0-9a-f]{3,6});/g), ([, name, value]) => [name, value]));
+}
+
 const config: Config = {
     title: `Welcome to the ${PAGE_TITLE}`,
     tagline: 'Documentation for the Artemis Learning Management System',
@@ -15,9 +23,8 @@ const config: Config = {
 
     customFields: {
         pageTitle: PAGE_TITLE,
-        tumAetUiStorybookIncluded: process.env.ARTEMIS_DOCS_TUM_AET_UI === 'true',
+        themeColors: { light: themeColors('light.css'), dark: themeColors('dark.css') },
     },
-    staticDirectories: ['static', ...(process.env.ARTEMIS_DOCS_TUM_AET_UI === 'true' ? ['../build/documentation-static'] : [])],
 
     // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
     future: {
@@ -124,8 +131,10 @@ const config: Config = {
                         to: '/developer/tum-aet-ui-reference',
                     },
                     {
-                        from: '/developer/tum-ui/',
-                        to: '../tum-aet-ui/',
+                        // The component reference moved to the repository of the kit. The redirect page forwards the query, so a link to a
+                        // story of the Storybook that this site used to include (`?path=/docs/<story>`) still opens that story.
+                        from: ['/developer/tum-aet-ui/', '/developer/tum-ui/'],
+                        to: 'https://ls1intum.github.io/tum-aet-ui-angular/',
                     },
                 ],
             },

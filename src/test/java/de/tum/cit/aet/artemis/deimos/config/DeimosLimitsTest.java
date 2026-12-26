@@ -23,6 +23,7 @@ class DeimosLimitsTest {
         Properties properties = yaml.getObject();
 
         assertThat(properties).isNotNull();
+        assertThat(properties.get(DeimosLimits.PAGE_SIZE_PROPERTY)).isEqualTo(DeimosLimits.DEFAULT_PAGE_SIZE);
         assertThat(properties.get(DeimosLimits.MAX_FILE_INPUT_BYTES_PROPERTY)).isEqualTo(DeimosLimits.DEFAULT_MAX_FILE_INPUT_BYTES);
         assertThat(properties.get(DeimosLimits.MAX_FILE_DIFF_BYTES_PROPERTY)).isEqualTo(DeimosLimits.DEFAULT_MAX_FILE_DIFF_BYTES);
         assertThat(properties.get(DeimosLimits.MAX_PAYLOAD_BYTES_PROPERTY)).isEqualTo(DeimosLimits.DEFAULT_MAX_PAYLOAD_BYTES);

@@ -9,6 +9,12 @@ version = '1.0.0'
 compileJava.options.encoding = 'UTF-8'
 
 repositories {
+    // %maven-central-mirror-start%
+    maven {
+        name 'artemisMavenCentralMirror'
+        url '${mavenCentralMirrorUrl}'
+    }
+    // %maven-central-mirror-stop%
     mavenCentral()
 }
 

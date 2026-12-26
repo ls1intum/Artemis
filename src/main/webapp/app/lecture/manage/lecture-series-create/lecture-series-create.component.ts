@@ -1,14 +1,12 @@
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { Component, Signal, WritableSignal, computed, effect, inject, input, signal } from '@angular/core';
-import { NgClass } from '@angular/common';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
-import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
-import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { LectureSeriesDraftEditModalComponent } from 'app/lecture/manage/lecture-series-edit-modal/lecture-series-draft-edit-modal.component';
 import { LectureApi } from 'app/openapi/api/lecture-api';
 import { toLectureSeriesCreateRequest } from 'app/lecture/shared/util/generated-lecture.util';
@@ -20,6 +18,21 @@ import { Dayjs } from 'dayjs/esm';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { isFirstDateAfterOrEqualSecond } from 'app/foundation/util/date.utils';
 import { generateUuid } from 'app/foundation/util/crypto.utils';
+import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
+import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { TranslateService } from '@ngx-translate/core';
+
+const SCHEDULE_SECTION = formSectionKey('schedule');
+const LECTURES_SECTION = 'artemisApp.lecture.createSeries.lectures';
+
+const START_DATE_LABEL = 'artemisApp.lecture.createSeries.inputLabel.startDate';
+const END_DATE_LABEL = 'artemisApp.lecture.createSeries.inputLabel.endDate';
+const SERIES_END_DATE_LABEL = 'artemisApp.lecture.createSeries.inputLabel.seriesEndDate';
 
 interface InitialLecture {
     id: string;
@@ -65,27 +78,32 @@ export enum LectureDraftState {
     imports: [
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
-        TumAetUiProgressSpinnerComponent,
-        NgClass,
+        CdkScrollable,
+        ArtemisDatePipe,
+        FormFooterComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
         TranslateDirective,
         TumAetUiDatePickerComponent,
         FaIconComponent,
         LectureSeriesDraftEditModalComponent,
     ],
     templateUrl: './lecture-series-create.component.html',
-    styleUrl: './lecture-series-create.component.css',
 })
 export class LectureSeriesCreateComponent {
     private lectureApi = inject(LectureApi);
     private alertService = inject(AlertService);
     private router = inject(Router);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
+    private translateService = inject(TranslateService);
+    private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
     protected readonly faPenToSquare = faPenToSquare;
-    protected readonly faXmark = faXmark;
     protected readonly faTrash = faTrash;
     protected readonly faPlus = faPlus;
     protected readonly LectureDraftState = LectureDraftState;
+    protected readonly SCHEDULE_SECTION = SCHEDULE_SECTION;
+    protected readonly LECTURES_SECTION = LECTURES_SECTION;
 
     existingLectures = input.required<Lecture[]>();
     courseId = input.required<number>();
@@ -96,6 +114,20 @@ export class LectureSeriesCreateComponent {
     noDraftsGenerated = computed(() => this.lectureDrafts().length === 0);
     initialLectures = signal<InitialLecture[]>([this.createInitialLecture()]);
     isLoading = signal(false);
+    /** What is missing or wrong in the schedule, in the order of the page. */
+    protected readonly scheduleReasons = computed<ValidationReason[]>(() => this.computeScheduleReasons());
+    readonly invalidReasons = computed<ValidationReason[]>(() => {
+        const scheduleReasons = this.scheduleReasons();
+        return scheduleReasons.length || !this.noDraftsGenerated() ? scheduleReasons : [{ translateKey: 'artemisApp.lecture.createSeries.allRemoved', translateValues: {} }];
+    });
+    readonly formSections = computed<FormSectionStatus[]>(() => {
+        const isScheduleValid = !this.scheduleReasons().length;
+        return [
+            { title: SCHEDULE_SECTION, valid: isScheduleValid },
+            // Without a valid schedule there are no lectures yet, which is not a mistake of its own.
+            { title: LECTURES_SECTION, valid: !isScheduleValid || !this.noDraftsGenerated(), empty: this.noDraftsGenerated() },
+        ];
+    });
 
     constructor() {
         effect(() => this.updateLectureDraftsAndExistingLecturesBasedOnInitialLecturesAndSeriesEndDate());
@@ -314,6 +346,44 @@ export class LectureSeriesCreateComponent {
         const isStartDateInvalid = computed(() => isFirstDateAfterOrEqualSecond(startDate(), endDate()) || isFirstDateAfterOrEqualSecond(startDate(), this.seriesEndDate()));
         const isEndDateInvalid = computed(() => isFirstDateAfterOrEqualSecond(startDate(), endDate()) || isFirstDateAfterOrEqualSecond(endDate(), this.seriesEndDate()));
         return { id, startDate, endDate, isStartTextValid, isEndTextValid, isStartDateInvalid, isEndDateInvalid };
+    }
+
+    /**
+     * Names one field per mistake. A wrong order marks both dates, but the user only has to correct the later one.
+     */
+    private computeScheduleReasons(): ValidationReason[] {
+        this.currentLocale();
+        const reasons: ValidationReason[] = [];
+        const addReason = (problem: 'required' | 'invalidInput' | 'strictOrder', labelKey: string, elementId: string) =>
+            reasons.push({
+                translateKey: `artemisApp.exercise.form.timeline.${problem}`,
+                translateValues: { dateName: this.translateService.instant(labelKey) },
+                field: { labelKey, elementId },
+            });
+
+        const initialLectures = this.initialLectures();
+        initialLectures.forEach((initialLecture, index) => {
+            if (!initialLecture.isStartTextValid()) {
+                addReason('invalidInput', START_DATE_LABEL, `start-date-${index + 1}`);
+            }
+            if (!initialLecture.isEndTextValid()) {
+                addReason('invalidInput', END_DATE_LABEL, `end-date-${index + 1}`);
+            } else if (isFirstDateAfterOrEqualSecond(initialLecture.startDate(), initialLecture.endDate())) {
+                addReason('strictOrder', END_DATE_LABEL, `end-date-${index + 1}`);
+            }
+        });
+        if (!reasons.length && initialLectures.every((initialLecture) => !initialLecture.startDate() && !initialLecture.endDate())) {
+            addReason('required', START_DATE_LABEL, 'start-date-1');
+        }
+
+        if (!this.isSeriesEndTextValid()) {
+            addReason('invalidInput', SERIES_END_DATE_LABEL, 'series-end-date');
+        } else if (!this.seriesEndDate()) {
+            addReason('required', SERIES_END_DATE_LABEL, 'series-end-date');
+        } else if (this.isSeriesEndDateInvalid()) {
+            addReason('strictOrder', SERIES_END_DATE_LABEL, 'series-end-date');
+        }
+        return reasons;
     }
 
     private computeIsSeriesEndDateInvalid(): boolean {

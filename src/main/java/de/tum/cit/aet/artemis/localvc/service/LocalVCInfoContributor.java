@@ -26,7 +26,7 @@ public class LocalVCInfoContributor implements InfoContributor {
     @Value("${server.url}")
     private URI artemisServerUri;
 
-    @Value("${artemis.version-control.repository-authentication-mechanisms:token,ssh,password}")
+    @Value("${artemis.version-control.repository-authentication-mechanisms:token,ssh}")
     private List<String> orderedRepositoryAuthenticationMechanisms;
 
     @Value("${artemis.version-control.ssh-port:7921}")
@@ -40,8 +40,10 @@ public class LocalVCInfoContributor implements InfoContributor {
         // Store name of the version control system
         builder.withDetail(Constants.VERSION_CONTROL_NAME, "Local VC");
 
-        // Store the authentication mechanisms that should be used by the code-button and their order
-        builder.withDetail(INFO_CODE_BUTTON_REPOSITORY_AUTHENTICATION_MECHANISMS, orderedRepositoryAuthenticationMechanisms);
+        // Store the authentication mechanisms that should be used by the code-button and their order. An old configuration may still list the password, which Artemis does not
+        // accept any more, so it is not offered. A configuration that listed nothing else falls back to the token, so that the code-button always has a method to show.
+        List<String> offeredMechanisms = orderedRepositoryAuthenticationMechanisms.stream().filter(mechanism -> !"password".equalsIgnoreCase(mechanism.strip())).toList();
+        builder.withDetail(INFO_CODE_BUTTON_REPOSITORY_AUTHENTICATION_MECHANISMS, offeredMechanisms.isEmpty() ? List.of("token") : offeredMechanisms);
         // Store ssh url template
         builder.withDetail(Constants.INFO_SSH_CLONE_URL_DETAIL, "ssh://git@" + artemisServerUri.getHost() + ":" + sshPort + "/");
     }

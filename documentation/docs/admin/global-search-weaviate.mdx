@@ -110,7 +110,7 @@ Skip this section for keyword search.
 
 ### Requirements for the embedding API
 
-The model comes from an LLM preset with `api: embeddings` (see [LLM configuration](./llm-configuration)). Artemis calls
+The model comes from an LLM preset with `api: embeddings` (see [LLM configuration](/admin/llm-configuration)). Artemis calls
 `POST {base-url}/embeddings` of the preset's endpoint in the OpenAI format, with the endpoint's key as bearer token when
 it has one. The endpoint's `base-url` therefore ends with `/v1`. Every server that offers this endpoint works, for example vLLM, Ollama, Logos or the OpenAI API. The model must:
 
@@ -322,9 +322,9 @@ The rebuild is finished when the missing pass no longer queues anything.
 
 ## Run Weaviate alongside Pyris
 
-One Weaviate instance can serve Artemis and Pyris (EduTelligence) at the same time. They use separate collections
+One Weaviate instance can serve Artemis and Pyris at the same time. They use separate collections
 and separate embedding settings. For the Pyris side, see the
-[Iris / EduTelligence admin documentation](https://ls1intum.github.io/edutelligence/iris/).
+[Pyris deployment guide](https://ls1intum.github.io/Pyris/docs/admin/deployment).
 
 ### Namespace isolation
 
@@ -400,7 +400,7 @@ upgrade, check the health indicator. A Weaviate upgrade does not trigger a rebui
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Startup fails with `Missing preset assignments … artemis.weaviate.embedding-llm-preset` | Hybrid mode without an embeddings preset | Set `embedding-llm-preset`, see [LLM configuration](./llm-configuration) |
+| Startup fails with `Missing preset assignments … artemis.weaviate.embedding-llm-preset` | Hybrid mode without an embeddings preset | Set `embedding-llm-preset`, see [LLM configuration](/admin/llm-configuration) |
 | Startup fails with `artemis.weaviate.vectorizer-module ('text2vec-transformers' is no longer supported …)` | The removed local sidecar mode is still configured | Use `text2vec-openai` with a [local server](#local-cpu-embeddings) |
 | Startup fails with `… needs a preset with api embeddings` | The assigned preset is a chat preset | Assign a preset with `api: embeddings` |
 | Log: `Global search uses keyword search because the query could not be embedded` | The embedding API is down, slow, or rejects the request | Check the API with the `curl` command above; raise `embedding.query-timeout` only if the server is healthy but slow |

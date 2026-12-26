@@ -13,4 +13,4 @@ beautifulsoup4==4.15.0
 soupsieve>=4.0,<5
 pyperclip==1.11.0
 python-dotenv==1.2.4
-tqdm==4.70.1
+tqdm==4.70.2

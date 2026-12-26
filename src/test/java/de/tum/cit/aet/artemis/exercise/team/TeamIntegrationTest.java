@@ -11,8 +11,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -446,13 +444,8 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
     void testGetTeam() throws Exception {
         Team team = teamUtilService.addTeamForExercise(exercise, tutor);
 
-        queryInterceptor.startQueryCount();
-        TeamResponseDTO serverTeam = request.get(resourceUrl() + "/" + team.getId(), HttpStatus.OK, TeamResponseDTO.class);
-        // The CSP response header may refresh the cached LTI platform origins once during this request.
-        List<String> statements = queryInterceptor.getStatements();
-        Predicate<String> loadsLtiPlatforms = Pattern.compile("^select [\\w., ]+ from lti_platform_configuration \\w+$").asMatchPredicate();
-        assertThat(statements).filteredOn(loadsLtiPlatforms).as("LTI platform cache refreshes").hasSizeLessThanOrEqualTo(1);
-        assertThat(statements).filteredOn(loadsLtiPlatforms.negate()).as("queries for the team request").hasSizeLessThanOrEqualTo(6);
+        TeamResponseDTO serverTeam = assertThatDb(() -> request.get(resourceUrl() + "/" + team.getId(), HttpStatus.OK, TeamResponseDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
 
         assertThat(serverTeam.name()).as("Team name was fetched correctly").isEqualTo(team.getName());
         assertThat(serverTeam.shortName()).as("Team short name was fetched correctly").isEqualTo(team.getShortName());
@@ -594,6 +587,13 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
         Team team = teamUtilService.addTeamForExercise(exercise, tutor, TEST_PREFIX);
         team.getStudents().forEach(s -> userUtilService.enrollUserInCourse(s, course, CourseRole.STUDENT));
         User teamStudent = team.getStudents().iterator().next();
+
+        var matches = assertThatDb(() -> teamRepo.searchStudentsWithTeam(course.getId(), exercise.getId(), teamStudent.getLogin())).hasBeenCalledTimes(1);
+        assertThat(matches).containsExactly(new TeamSearchUserDTO(teamStudent.getId(), teamStudent.getLogin(), teamStudent.getName(), teamStudent.getFirstName(),
+                teamStudent.getLastName(), teamStudent.getEmail(), team.getId()));
+        var otherExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now(), ZonedDateTime.now().plusDays(1), null);
+        assertThat(teamRepo.searchStudentsWithTeam(course.getId(), otherExercise.getId(), teamStudent.getLogin())).singleElement()
+                .satisfies(user -> assertThat(user.assignedTeamId()).isNull());
 
         List<TeamSearchUserDTO> users4 = request.getList(resourceUrlSearchUsersInCourse(teamStudent.getLogin()), HttpStatus.OK, TeamSearchUserDTO.class);
         assertThat(users4).as("User from team was found").hasSize(1);

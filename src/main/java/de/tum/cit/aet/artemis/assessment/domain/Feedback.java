@@ -104,6 +104,10 @@ public class Feedback extends DomainObject {
     @Column(name = "feature_bonus_points")
     private Double featureBonusPoints;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "severity")
+    private FeedbackSeverity severity;
+
     @Column(name = "positive")
     private Boolean positive;
 
@@ -313,6 +317,14 @@ public class Feedback extends DomainObject {
         this.featureBonusPoints = featureBonusPoints;
     }
 
+    public FeedbackSeverity getSeverity() {
+        return severity;
+    }
+
+    public void setSeverity(FeedbackSeverity severity) {
+        this.severity = severity;
+    }
+
     public Double getCredits() {
         return credits;
     }
@@ -408,6 +420,19 @@ public class Feedback extends DomainObject {
 
     public GradingInstruction getGradingInstruction() {
         return gradingInstruction;
+    }
+
+    /** Keep the public comment and scoring information without changing the instruction shared by other assessments. */
+    void hideGradingInstructionDetails() {
+        if (gradingInstruction == null || !Hibernate.isInitialized(gradingInstruction)) {
+            return;
+        }
+        var visibleInstruction = new GradingInstruction();
+        visibleInstruction.setId(gradingInstruction.getId());
+        visibleInstruction.setCredits(gradingInstruction.getCredits());
+        visibleInstruction.setFeedback(gradingInstruction.getFeedback());
+        visibleInstruction.setUsageCount(gradingInstruction.getUsageCount());
+        gradingInstruction = visibleInstruction;
     }
 
     public void setGradingInstruction(GradingInstruction gradingInstruction) {

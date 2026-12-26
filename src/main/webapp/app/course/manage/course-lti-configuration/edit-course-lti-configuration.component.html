@@ -1,10 +1,10 @@
 <form [formGroup]="onlineCourseConfigurationForm" (ngSubmit)="save()" #formDir="ngForm">
     <div class="flex shrink-0 items-center">
-        <h4 class="mb-0" id="myProgrammingExerciseLabel" jhiTranslate="artemisApp.lti.edit.configurationForCourse" [translateValues]="{ title: course()?.title }">
+        <h4 class="mb-0 text-lg" id="myProgrammingExerciseLabel" jhiTranslate="artemisApp.lti.edit.configurationForCourse" [translateValues]="{ title: course()?.title }">
             LTI Configuration for course {{ course()?.title }}
         </h4>
     </div>
-    <h4 class="mt-6 mb-0" id="generalConfiguration" jhiTranslate="artemisApp.lti.generalConfiguration"></h4>
+    <h4 class="mt-6 mb-0 text-lg" id="generalConfiguration" jhiTranslate="artemisApp.lti.generalConfiguration"></h4>
     <div class="mt-2 mb-4">
         <label jhiTranslate="artemisApp.lti.userPrefix" for="field_userPrefix"></label>
         <jhi-help-icon text="artemisApp.lti.edit.userPrefixTooltip" />
@@ -34,7 +34,7 @@
         <jhi-help-icon text="artemisApp.lti.edit.requireExistingUserTooltip" />
     </div>
     <div *jhiHasAnyAuthority="IS_AT_LEAST_ADMIN">
-        <h4 class="mt-6 mb-0" id="lti13" jhiTranslate="artemisApp.lti.version13"></h4>
+        <h4 class="mt-6 mb-0 text-lg" id="lti13" jhiTranslate="artemisApp.lti.version13"></h4>
         <div class="mt-2 mb-4">
             <span jhiTranslate="artemisApp.lti13.externalToolSettings"></span>
             <jhi-help-icon text="artemisApp.lti13.editExternalToolSettingsTooltip" />

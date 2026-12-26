@@ -51,6 +51,7 @@ public class HibernateQueryInterceptor implements StatementInspector {
      */
     @Override
     public String inspect(String sql) {
+        RepeatedQueryReport.inspect(sql);
         Long count = threadQueryCount.get();
         if (count != null) {
             threadQueryCount.set(count + 1);

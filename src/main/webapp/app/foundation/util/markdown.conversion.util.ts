@@ -154,8 +154,44 @@ function getOrCreateMarkdownIt(extensions: MarkdownItPlugin[], lineBreaks: boole
  */
 const MARKDOWN_FORBIDDEN_TAGS = ['style', 'form', 'input', 'button', 'select', 'option', 'optgroup', 'textarea', 'fieldset', 'legend', 'link', 'meta', 'base', 'object', 'embed'];
 
-/** Attributes that only make sense on form controls or that retarget a request. */
-const MARKDOWN_FORBIDDEN_ATTRIBUTES = ['form', 'formaction', 'action', 'formmethod', 'formtarget'];
+/** Reserve the stylesheet scope for application templates and drop attributes that submit or retarget forms. */
+const MARKDOWN_FORBIDDEN_ATTRIBUTES = ['form', 'formaction', 'action', 'formmethod', 'formtarget', 'artemis-exercise-statement'];
+
+const SVG_DRAWING_ELEMENTS = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polygon', 'polyline', 'text', 'tspan', 'use']);
+// CSSOM has already parsed the paint value. Accept colors and "none", excluding CSS-wide keywords, paint servers and custom properties.
+function isSvgPaint(value: string): boolean {
+    return /^(?!(?:inherit|initial|unset|revert)$)(?:[a-z]+|#[\da-f]{3,8}|rgba?\([\d.,%\s]+\))$/i.test(value);
+}
+
+function isSvgOpacity(value: string): boolean {
+    const opacity = value.endsWith('%') ? Number(value.slice(0, -1)) / 100 : Number(value);
+    return opacity >= 0 && opacity <= 1;
+}
+
+const SVG_DRAWING_PROPERTIES = new Map<string, (value: string) => boolean>([
+    ['fill', isSvgPaint],
+    ['stroke', isSvgPaint],
+    ['stroke-width', (value) => /^\d+(?:\.\d+)?(?:e[+-]?\d+)?(?:px|pt|pc|in|cm|mm|q|%)?$/.test(value)],
+    ['stroke-linecap', (value) => /^(?:butt|round|square)$/.test(value)],
+    ['stroke-linejoin', (value) => /^(?:miter|round|bevel)$/.test(value)],
+    ['opacity', isSvgOpacity],
+    ['fill-opacity', isSvgOpacity],
+    ['stroke-opacity', isSvgOpacity],
+    ['stroke-miterlimit', (value) => Number.isFinite(Number(value)) && Number(value) >= 1],
+]);
+
+/** Convert inline drawing styles before DOMPurify checks the attributes, including any narrower caller allowlist. */
+function convertSvgDrawingStyles(node: Element): void {
+    if (!(node instanceof SVGElement) || !node.hasAttribute('style') || !SVG_DRAWING_ELEMENTS.has(node.localName) || node.closest('[class*="katex"]')) {
+        return;
+    }
+    for (const [property, isAllowed] of SVG_DRAWING_PROPERTIES) {
+        const value = node.style.getPropertyValue(property);
+        if (value && isAllowed(value)) {
+            node.setAttribute(property, value);
+        }
+    }
+}
 
 /** The style properties KaTeX uses to place and decorate its glyphs, each with the values it writes. */
 const FORMULA_STYLE_LENGTH = /^-?\d*\.?\d+(em|ex|px|%)?$/;
@@ -363,11 +399,17 @@ export function htmlForMarkdown(
     }
     const keepStyle = !!allowedHtmlAttributes?.includes('style');
     const hook = (node: Element) => restrictRenderedAttributes(node, keepStyle);
+    if (!keepStyle) {
+        DOMPurify.addHook('beforeSanitizeAttributes', convertSvgDrawingStyles);
+    }
     DOMPurify.addHook('afterSanitizeAttributes', hook);
     try {
         return DOMPurify.sanitize(markdownRender, purifyParameters);
     } finally {
         DOMPurify.removeHook('afterSanitizeAttributes', hook);
+        if (!keepStyle) {
+            DOMPurify.removeHook('beforeSanitizeAttributes', convertSvgDrawingStyles);
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 import { Component, inject, input } from '@angular/core';
-import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { TranslateService } from '@ngx-translate/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -48,7 +48,7 @@ export type DocumentationType = keyof typeof DocumentationLinks;
             [tumAetUiTooltip]="tooltip"
             tumAetUiTooltipDescribesHost="false"
         >
-            <fa-icon [icon]="faCircleInfo" />
+            <fa-icon [icon]="faBookOpen" />
         </a>
     `,
     imports: [FaIconComponent, TumAetUiTooltipDirective],
@@ -57,7 +57,7 @@ export class DocumentationButtonComponent {
     private translateService = inject(TranslateService);
 
     readonly BASE_URL = 'https://docs.artemis.tum.de/';
-    readonly faCircleInfo = faCircleInfo;
+    readonly faBookOpen = faBookOpen;
     readonly DocumentationLinks = DocumentationLinks;
 
     readonly type = input.required<DocumentationType>();

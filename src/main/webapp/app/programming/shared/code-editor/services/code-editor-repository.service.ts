@@ -18,6 +18,12 @@ import { BuildLogService } from 'app/programming/shared/services/build-log.servi
 import { downloadFile } from 'app/foundation/util/download.util';
 import { PROBLEM_STATEMENT_IDENTIFIER } from 'app/programming/shared/code-editor/model/code-editor.model';
 
+/**
+ * The query parameters of the plagiarism view requests: the compared submission, if it is known.
+ */
+const plagiarismViewParams = (plagiarismSubmissionId?: number) =>
+    plagiarismSubmissionId === undefined ? new HttpParams() : new HttpParams().set('plagiarismSubmissionId', plagiarismSubmissionId);
+
 export interface ICodeEditorRepositoryFileService {
     getRepositoryContent: () => Observable<{ [fileName: string]: FileType }>;
     getFile: (fileName: string) => Observable<{ fileContent: string }>;
@@ -195,11 +201,12 @@ export class CodeEditorRepositoryFileService extends DomainDependentEndpointServ
     /**
      * Gets the files of the repository for the plagiarism view.
      * @param domain the domain of the file
+     * @param plagiarismSubmissionId the compared submission that is shown, so that a student sees the state of this comparison
      */
-    getRepositoryContentForPlagiarismView = (domain?: DomainChange) => {
+    getRepositoryContentForPlagiarismView = (domain?: DomainChange, plagiarismSubmissionId?: number) => {
         const restResourceUrl = domain ? this.calculateRestResourceURL(domain) : this.restResourceUrl;
         return this.http
-            .get<{ [fileName: string]: FileType }>(`${restResourceUrl}/files-plagiarism-view`)
+            .get<{ [fileName: string]: FileType }>(`${restResourceUrl}/files-plagiarism-view`, { params: plagiarismViewParams(plagiarismSubmissionId) })
             .pipe(handleErrorResponse<{ [fileName: string]: FileType }>(this.conflictService));
     };
 
@@ -229,10 +236,12 @@ export class CodeEditorRepositoryFileService extends DomainDependentEndpointServ
      * Gets the file content for the plagiarism view.
      * @param fileName the name of the file
      * @param domain the domain of the file
+     * @param plagiarismSubmissionId the compared submission that is shown, so that a student sees the state of this comparison
      */
-    getFileForPlagiarismView = (fileName: string, domain?: DomainChange) => {
+    getFileForPlagiarismView = (fileName: string, domain?: DomainChange, plagiarismSubmissionId?: number) => {
         const restResourceUrl = domain ? this.calculateRestResourceURL(domain) : this.restResourceUrl;
-        return this.http.get(`${restResourceUrl}/file-plagiarism-view`, { params: new HttpParams().set('file', fileName), responseType: 'text' }).pipe(
+        const params = plagiarismViewParams(plagiarismSubmissionId).set('file', fileName);
+        return this.http.get(`${restResourceUrl}/file-plagiarism-view`, { params, responseType: 'text' }).pipe(
             map((data) => ({ fileContent: data })),
             handleErrorResponse<{ fileContent: string }>(this.conflictService),
         );

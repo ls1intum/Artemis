@@ -27,8 +27,7 @@ export type NonEmptyArray<T> = readonly [T, ...T[]];
 export type SshKeyState = { status: 'missing' } | { status: 'configured'; hasExpiredKeys: boolean };
 export type AuthenticationMethodData =
     | { authenticationMethod: RepositoryAuthenticationMethod.SSH; url: string; sshKeyState: SshKeyState }
-    | { authenticationMethod: RepositoryAuthenticationMethod.Token; url: string }
-    | { authenticationMethod: RepositoryAuthenticationMethod.Password; url: string };
+    | { authenticationMethod: RepositoryAuthenticationMethod.Token; url: string };
 type LabeledAuthenticationMethodData = { authenticationMethodData: AuthenticationMethodData; label: string };
 type IdeLinkData = { url: string; name: string };
 export type TheiaLinkData = { theiaPortalURL: string; theiaImage: string; repositoryUrl: string; userName: string; userEmail: string };
@@ -75,7 +74,6 @@ export class CodeButtonPopoverContentComponent {
     protected readonly copiedRepositoryUrl = signal(false);
     protected readonly labeledAuthenticationMethodData = computed(() => this.getLabeledAuthenticationMethodData());
     protected readonly selectedLabeledAuthenticationMethodData = linkedSignal(() => this.initializeSelectedLabeledAuthenticationMethodData());
-    protected readonly alternativeAuthenticationMethodAvailable = computed(() => this.isAlternativeAuthenticationMethodAvailable());
     protected readonly repositoryDisplayUrl = computed(() => this.getRepositoryDisplayUrl());
     protected readonly repositoryCopyUrl = computed(() => this.selectedLabeledAuthenticationMethodData().authenticationMethodData.url);
     protected readonly ideLinkData = computed(() => this.getIdeLinkData());
@@ -107,14 +105,6 @@ export class CodeButtonPopoverContentComponent {
     private initializeSelectedLabeledAuthenticationMethodData(): LabeledAuthenticationMethodData {
         const labeledAuthenticationMethodData = this.labeledAuthenticationMethodData();
         const initialAuthenticationMethod = this.localStorageService.retrieve<RepositoryAuthenticationMethod>('code-button-state');
-        if (initialAuthenticationMethod === RepositoryAuthenticationMethod.Password) {
-            const tokenAuthenticationMethodData = labeledAuthenticationMethodData.find((data) => {
-                return data.authenticationMethodData.authenticationMethod === RepositoryAuthenticationMethod.Token;
-            });
-            if (tokenAuthenticationMethodData) {
-                return tokenAuthenticationMethodData;
-            }
-        }
         return (
             labeledAuthenticationMethodData.find((data) => data.authenticationMethodData.authenticationMethod === initialAuthenticationMethod) ?? labeledAuthenticationMethodData[0]
         );
@@ -132,12 +122,6 @@ export class CodeButtonPopoverContentComponent {
                 label: this.getAuthenticationMechanismLabel(authenticationMethodData.authenticationMethod),
             })),
         ];
-    }
-
-    private isAlternativeAuthenticationMethodAvailable(): boolean {
-        return this.authenticationMethodData().some((data) => {
-            return data.authenticationMethod === RepositoryAuthenticationMethod.Token || data.authenticationMethod === RepositoryAuthenticationMethod.SSH;
-        });
     }
 
     /**
@@ -192,8 +176,6 @@ export class CodeButtonPopoverContentComponent {
 
     private getAuthenticationMechanismLabel(authenticationMechanism: RepositoryAuthenticationMethod): string {
         switch (authenticationMechanism) {
-            case RepositoryAuthenticationMethod.Password:
-                return 'HTTPS';
             case RepositoryAuthenticationMethod.Token:
                 return 'Token';
             case RepositoryAuthenticationMethod.SSH:

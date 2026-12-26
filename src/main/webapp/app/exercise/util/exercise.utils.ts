@@ -1,5 +1,7 @@
 import { Exercise, ExerciseType, getCourseFromExercise, hasDueDatePassed } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { MAX_SCORE_ACCURACY, round } from 'app/foundation/util/utils';
 import dayjs from 'dayjs/esm';
+import { HttpResponse } from '@angular/common/http';
 import { InitializationState, Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
@@ -7,7 +9,7 @@ import { Observable, from, of } from 'rxjs';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import type { ExerciseServicable, ExerciseUpdateRequestOptions } from 'app/exercise/services/exercise.service';
-import { map, mergeMap, mergeWith, takeUntil } from 'rxjs/operators';
+import { filter, map, mergeMap, mergeWith, takeUntil } from 'rxjs/operators';
 import { StudentParticipation, isPracticeMode } from 'app/exercise/shared/entities/participation/student-participation.model';
 import type { TeamAssignmentPayload } from 'app/exercise/shared/entities/team/team.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
@@ -77,7 +79,9 @@ export class SaveExerciseCommand<T extends Exercise> {
 
         let saveObservable: Observable<SaveStep> = of([false, prepareRequestOptions()]);
 
-        const popupRefObs = from(this.popupService.checkExerciseBeforeUpdate(exercise, this.backupExercise, isExamMode));
+        // An import carries the source ID, but only an update can re-evaluate existing results.
+        const previousExercise = this.editType === EditType.UPDATE ? this.backupExercise : undefined;
+        const popupRefObs = from(this.popupService.checkExerciseBeforeUpdate(exercise, previousExercise, isExamMode));
 
         if (this.modalService.hasOpenDialogs()) {
             const confirmedCase = popupRefObs.pipe(mergeMap((ref) => ref.componentInstance.confirmed.pipe(map((): SaveStep => [false, prepareRequestOptions()]))));
@@ -89,9 +93,11 @@ export class SaveExerciseCommand<T extends Exercise> {
             saveObservable = confirmedCase.pipe(mergeWith(reEvaluatedCase), takeUntil(canceledCase));
         }
 
+        // Services on the generated client return the exercise, services on handwritten transport its full response.
         return saveObservable.pipe(
             mergeMap(callServer),
-            map((res) => res.body!),
+            map((res: HttpResponse<T> | T) => (res instanceof HttpResponse ? res.body : res)),
+            filter((savedExercise): savedExercise is T => !!savedExercise),
         );
     }
 }
@@ -256,23 +262,14 @@ export const areManualResultsAllowed = (exercise: Exercise): boolean => {
 };
 
 /**
- * Gets the positive and capped to maximum points which is fixed at two decimal numbers
+ * Keeps the full course precision of manual credits when capping the assessment total.
  *
  * @param totalScore the calculated score of a student
  * @param maxPoints the maximal points (including bonus points) of an exercise
  */
 export const getPositiveAndCappedTotalScore = (totalScore: number, maxPoints: number): number => {
-    // Do not allow negative score
-    if (totalScore < 0) {
-        totalScore = 0;
-    }
-    // Cap totalScore to maxPoints
-    if (totalScore > maxPoints) {
-        totalScore = maxPoints;
-    }
-
-    // Points have up to three decimal places, so rounding to two can exceed the maximum again (10.006 becomes 10.01) and the server rejects such a score
-    return Math.min(+totalScore.toFixed(2), maxPoints);
+    // Remove floating-point noise before the cap so rounding cannot lift the result above the exercise maximum.
+    return Math.min(round(Math.max(0, totalScore), MAX_SCORE_ACCURACY), maxPoints);
 };
 
 export const getTotalMaxPoints = (exercise?: Exercise): number => {

@@ -13,14 +13,18 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.admin.dto.BuildUsageDTO;
+import de.tum.cit.aet.artemis.admin.dto.CommunicationUsageDTO;
+import de.tum.cit.aet.artemis.admin.dto.LectureUsageDTO;
+import de.tum.cit.aet.artemis.admin.dto.StaffUsageDTO;
 import de.tum.cit.aet.artemis.admin.dto.StudentSubmissionCountDTO;
+import de.tum.cit.aet.artemis.admin.dto.UsageCourseDTO;
+import de.tum.cit.aet.artemis.admin.dto.UsageExerciseDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry;
 
 /**
- * Aggregating queries for the public usage dashboard. Every query returns counts or ids, never data that could be published about a person.
- * All queries except {@link #findRealCourseIds} are restricted to the ids of "real" courses or of their exercises. The exercises of a course are
+ * Aggregating queries for the public usage dashboard. The dashboard uses ids for grouping and filtering and only publishes totals.
+ * All queries except {@link #findRealCourses} are restricted to the ids of "real" courses or of their exercises. The exercises of a course are
  * the exercises of the course itself and the exercises of its exams, which only reach the course through their exercise group.
  */
 @Profile(PROFILE_CORE)
@@ -29,16 +33,16 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry;
 public interface PublicUsageStatisticsRepository extends ArtemisJpaRepository<Course, Long> {
 
     /**
-     * Real courses are no test courses and have at least {@code minStudents} students who are neither deleted nor test users.
-     * The threshold keeps tiny courses out of every published number.
+     * A real course has at least {@code minStudents} students after excluding deleted and test users. Test courses never qualify.
+     * The student role is unique per course and user, so the count used for the threshold also gives the enrollment total.
      *
-     * @param start       inclusive start of the semester
-     * @param end         exclusive end of the semester
+     * @param start       inclusive start of the reporting window
+     * @param end         exclusive end of the reporting window
      * @param minStudents minimum number of students
-     * @return the ids of the real courses that started in the semester
+     * @return courses that qualify within the reporting window
      */
     @Query("""
-            SELECT c.id
+            SELECT c.id, c.startDate, COUNT(ucr.user.id)
             FROM Course c
                 JOIN c.courseRoles ucr ON ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
                 AND ucr.user.deleted = FALSE
@@ -46,10 +50,10 @@ public interface PublicUsageStatisticsRepository extends ArtemisJpaRepository<Co
             WHERE c.startDate >= :start
                 AND c.startDate < :end
                 AND c.testCourse = FALSE
-            GROUP BY c.id
-            HAVING COUNT(DISTINCT ucr.user.id) >= :minStudents
+            GROUP BY c.id, c.startDate
+            HAVING COUNT(ucr.user.id) >= :minStudents
             """)
-    Set<Long> findRealCourseIds(@Param("start") ZonedDateTime start, @Param("end") ZonedDateTime end, @Param("minStudents") long minStudents);
+    List<UsageCourseDTO> findRealCourses(@Param("start") ZonedDateTime start, @Param("end") ZonedDateTime end, @Param("minStudents") long minStudents);
 
     /**
      * @param courseIds the real courses
@@ -66,34 +70,18 @@ public interface PublicUsageStatisticsRepository extends ArtemisJpaRepository<Co
     Set<Long> findStudentIds(@Param("courseIds") Set<Long> courseIds);
 
     /**
-     * Counts every enrolment, so a student of several courses is counted once per course.
-     *
      * @param courseIds the real courses
-     * @return the number of student enrolments in the courses, without deleted users and test users
+     * @return the ids and types of all exercises of the courses, including the exercises of their exams
      */
     @Query("""
-            SELECT COUNT(ucr.id)
-            FROM UserCourseRole ucr
-            WHERE ucr.course.id IN :courseIds
-                AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
-                AND ucr.user.deleted = FALSE
-                AND ucr.user.isTestUser = FALSE
-            """)
-    long countStudentEnrollments(@Param("courseIds") Set<Long> courseIds);
-
-    /**
-     * @param courseIds the real courses
-     * @return the ids of all exercises of the courses, including the exercises of their exams
-     */
-    @Query("""
-            SELECT e.id
+            SELECT new de.tum.cit.aet.artemis.admin.dto.UsageExerciseDTO(e.id, TYPE(e))
             FROM Exercise e
                 LEFT JOIN e.exerciseGroup eg
                 LEFT JOIN eg.exam ex
             WHERE e.course.id IN :courseIds
                 OR ex.course.id IN :courseIds
             """)
-    Set<Long> findExerciseIdsOfCourses(@Param("courseIds") Set<Long> courseIds);
+    List<UsageExerciseDTO> findExercisesOfCourses(@Param("courseIds") Set<Long> courseIds);
 
     /**
      * The submissions per student in the given exercises, over the whole life of the exercises. Submissions that instructors or the system create on
@@ -113,75 +101,39 @@ public interface PublicUsageStatisticsRepository extends ArtemisJpaRepository<Co
                     de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST))
             GROUP BY p.student.id
             """)
-    List<StudentSubmissionCountDTO> countSubmissionsByStudent(@Param("exerciseIds") Set<Long> exerciseIds);
+    List<StudentSubmissionCountDTO> countSubmissionsByStudent(@Param("exerciseIds") List<Long> exerciseIds);
 
+    /**
+     * The left join retains lectures without units. Each lecture counts once regardless of its number of units.
+     *
+     * @param courseIds the real courses
+     * @return counts of lectures and units excluding tutorial lectures
+     */
     @Query("""
-            SELECT COUNT(l.id)
+            SELECT COUNT(DISTINCT l.id), COUNT(lu.id)
             FROM Lecture l
+                LEFT JOIN l.lectureUnits lu
             WHERE l.course.id IN :courseIds
                 AND l.isTutorialLecture = FALSE
             """)
-    long countLectures(@Param("courseIds") Set<Long> courseIds);
+    LectureUsageDTO summarizeLectures(@Param("courseIds") Set<Long> courseIds);
 
     /**
-     * Counts the units of the lectures that {@link #countLectures} counts, of every unit type (text, video, attachment, online and exercise units).
+     * Count both groups over the same staff rows. Editors are tutors, and a tutor who also teaches as an instructor contributes to both groups.
      *
-     * @param courseIds the courses
-     * @return the number of lecture units in these courses, without the units of tutorial lectures
-     */
-    @Query("""
-            SELECT COUNT(lu.id)
-            FROM LectureUnit lu
-            WHERE lu.lecture.course.id IN :courseIds
-                AND lu.lecture.isTutorialLecture = FALSE
-            """)
-    long countLectureUnits(@Param("courseIds") Set<Long> courseIds);
-
-    /**
-     * @param courseIds the courses
-     * @return the number of unique people with the instructor role in at least one of the courses, without deleted users and test users
-     */
-    @Query("""
-            SELECT COUNT(DISTINCT ucr.user.id)
-            FROM UserCourseRole ucr
-            WHERE ucr.course.id IN :courseIds
-                AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
-                AND ucr.user.deleted = FALSE
-                AND ucr.user.isTestUser = FALSE
-            """)
-    long countInstructors(@Param("courseIds") Set<Long> courseIds);
-
-    /**
-     * Editors are counted as tutors, they are tutors who can also edit the content of a course. Someone who is a tutor in one course and an instructor
-     * in another is counted in both numbers.
-     *
-     * @param courseIds the courses
-     * @return the number of unique people with the tutor or editor role in at least one of the courses, without deleted users and test users
-     */
-    @Query("""
-            SELECT COUNT(DISTINCT ucr.user.id)
-            FROM UserCourseRole ucr
-            WHERE ucr.course.id IN :courseIds
-                AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR)
-                AND ucr.user.deleted = FALSE
-                AND ucr.user.isTestUser = FALSE
-            """)
-    long countTutors(@Param("courseIds") Set<Long> courseIds);
-
-    /**
      * @param courseIds the real courses
-     * @return the number of exercises per type including exam exercises, types without exercises are missing
+     * @return distinct people in each staff group, excluding deleted and test users
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
-            FROM Exercise e
-                LEFT JOIN e.exerciseGroup eg
-                LEFT JOIN eg.exam ex
-            WHERE e.course.id IN :courseIds
-                OR ex.course.id IN :courseIds
-            GROUP BY TYPE(e)
+            SELECT COUNT(DISTINCT ucr.user.id) FILTER (WHERE ucr.role = INSTRUCTOR),
+                COUNT(DISTINCT ucr.user.id) FILTER (WHERE ucr.role IN (TEACHING_ASSISTANT, EDITOR))
+            FROM UserCourseRole ucr
+            WHERE ucr.course.id IN :courseIds
+                AND ucr.role IN (INSTRUCTOR, TEACHING_ASSISTANT, EDITOR)
+                AND ucr.user.deleted = FALSE
+                AND ucr.user.isTestUser = FALSE
             """)
-    Set<ExerciseTypeMetricsEntry> countExercisesByType(@Param("courseIds") Set<Long> courseIds);
+    StaffUsageDTO summarizeStaff(@Param("courseIds") Set<Long> courseIds);
 
     /**
      * Summarizes the finished build jobs of the courses in one pass over the build jobs. Jobs that are still queued or building, were cancelled or are
@@ -211,64 +163,20 @@ public interface PublicUsageStatisticsRepository extends ArtemisJpaRepository<Co
     BuildUsageDTO summarizeFinishedBuildJobs(@Param("courseIds") Set<Long> courseIds);
 
     /**
-     * Counts the posts in channels, group chats and direct messages of the courses. Posts that belong to a plagiarism case instead of a conversation are not counted.
+     * Independent counts avoid multiplying posts by their replies and reactions. Only conversation posts, verified replies and reactions to
+     * either are visible. Unverified Iris drafts and their reactions are excluded.
      *
      * @param courseIds the real courses
-     * @return the number of posts
+     * @return communication totals including published FAQs
      */
     @Query("""
-            SELECT COUNT(p.id)
-            FROM Post p
-            WHERE p.conversation.course.id IN :courseIds
+            SELECT new de.tum.cit.aet.artemis.admin.dto.CommunicationUsageDTO(
+                (SELECT COUNT(p.id) FROM Post p WHERE p.conversation.course.id IN :courseIds),
+                (SELECT COUNT(a.id) FROM AnswerPost a WHERE a.post.conversation.course.id IN :courseIds AND a.verified = TRUE),
+                (SELECT COUNT(r.id) FROM Reaction r WHERE r.post.conversation.course.id IN :courseIds)
+                    + (SELECT COUNT(r.id) FROM Reaction r WHERE r.answerPost.post.conversation.course.id IN :courseIds AND r.answerPost.verified = TRUE),
+                (SELECT COUNT(f.id) FROM Faq f WHERE f.course.id IN :courseIds AND f.faqState = de.tum.cit.aet.artemis.communication.domain.FaqState.ACCEPTED)
+            )
             """)
-    long countPosts(@Param("courseIds") Set<Long> courseIds);
-
-    /**
-     * Replies that Iris drafted and no tutor has verified yet are not visible to students and therefore not counted.
-     *
-     * @param courseIds the real courses
-     * @return the number of visible replies to the posts that {@link #countPosts} counts
-     */
-    @Query("""
-            SELECT COUNT(a.id)
-            FROM AnswerPost a
-            WHERE a.post.conversation.course.id IN :courseIds
-                AND a.verified = TRUE
-            """)
-    long countAnswerPosts(@Param("courseIds") Set<Long> courseIds);
-
-    /**
-     * @param courseIds the real courses
-     * @return the number of reactions to the posts that {@link #countPosts} counts
-     */
-    @Query("""
-            SELECT COUNT(r.id)
-            FROM Reaction r
-            WHERE r.post.conversation.course.id IN :courseIds
-            """)
-    long countReactionsOnPosts(@Param("courseIds") Set<Long> courseIds);
-
-    /**
-     * @param courseIds the real courses
-     * @return the number of reactions to the replies that {@link #countAnswerPosts} counts
-     */
-    @Query("""
-            SELECT COUNT(r.id)
-            FROM Reaction r
-            WHERE r.answerPost.post.conversation.course.id IN :courseIds
-                AND r.answerPost.verified = TRUE
-            """)
-    long countReactionsOnAnswerPosts(@Param("courseIds") Set<Long> courseIds);
-
-    /**
-     * @param courseIds the real courses
-     * @return the number of accepted, i.e. published, FAQs of these courses
-     */
-    @Query("""
-            SELECT COUNT(f.id)
-            FROM Faq f
-            WHERE f.course.id IN :courseIds
-                AND f.faqState = de.tum.cit.aet.artemis.communication.domain.FaqState.ACCEPTED
-            """)
-    long countAcceptedFaqs(@Param("courseIds") Set<Long> courseIds);
+    CommunicationUsageDTO summarizeCommunication(@Param("courseIds") Set<Long> courseIds);
 }

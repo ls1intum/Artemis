@@ -1,0 +1,208 @@
+<tumaet-ui-table-layout [fill]="true" [empty]="rows().length === 0" emptyTitle="artemisApp.featureUsage.noMatches">
+    <table
+        tumAetUiTable
+        size="small"
+        [sortField]="notUsedView() ? undefined : sortField()"
+        [sortOrder]="sortAscending() ? 1 : -1"
+        (sortChange)="onSort($event)"
+        aria-describedby="feature-usage-page-heading"
+        data-testid="feature-table"
+    >
+        <thead>
+            @if (notUsedView()) {
+                <tr>
+                    <th scope="col"><span jhiTranslate="artemisApp.featureUsage.column.feature"></span></th>
+                    <th scope="col" jhiTranslate="artemisApp.featureUsage.column.status"></th>
+                    <th scope="col" class="text-right" jhiTranslate="artemisApp.featureUsage.column.previousUses"></th>
+                    <th scope="col" class="text-right" jhiTranslate="artemisApp.featureUsage.column.automaticCalls"></th>
+                </tr>
+            } @else {
+                <tr>
+                    <th scope="col" [tumAetUiSortableColumn]="'name'"><span jhiTranslate="artemisApp.featureUsage.column.feature"></span></th>
+                    <th scope="col" class="text-right" style="min-width: 12rem" [tumAetUiSortableColumn]="'uses'">
+                        <span jhiTranslate="artemisApp.featureUsage.column.uses"></span>
+                    </th>
+                    <th scope="col" class="text-right" [tumAetUiSortableColumn]="'change'"><span jhiTranslate="artemisApp.featureUsage.column.change"></span></th>
+                    <th scope="col"><span jhiTranslate="artemisApp.featureUsage.column.activity"></span></th>
+                </tr>
+            }
+        </thead>
+        <tbody>
+            @for (row of rows(); track row.key) {
+                @switch (row.kind) {
+                    @case ('area') {
+                        <tr class="bg-surface-raised" [attr.data-testid]="'area-row-' + row.area">
+                            <td colspan="4">
+                                <button
+                                    type="button"
+                                    class="inline-flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 font-semibold"
+                                    (click)="toggleArea(row.area)"
+                                    [attr.aria-expanded]="!row.collapsed"
+                                    [attr.data-testid]="'toggle-area-' + row.area"
+                                >
+                                    <fa-icon [icon]="row.collapsed ? faChevronRight : faChevronDown" size="xs" aria-hidden="true" />
+                                    {{ areaTranslationKey(row.area) | artemisTranslate }}
+                                </button>
+                                <span class="ms-3 text-sm text-muted-color" data-testid="area-summary">
+                                    {{ 'artemisApp.featureUsage.featuresUsed' | artemisTranslate: { used: row.usedFeatures, available: row.availableFeatures } }}
+                                    ·
+                                    {{ 'artemisApp.featureUsage.usesCount' | artemisTranslate: { count: row.useCount } }}
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                    @case ('section') {
+                        <tr class="bg-surface-raised" data-testid="section-not-used">
+                            <td colspan="4" class="font-semibold">
+                                {{ 'artemisApp.featureUsage.table.notUsedSection' | artemisTranslate: { count: row.count } }}
+                            </td>
+                        </tr>
+                    }
+                    @case ('feature') {
+                        @if (row.feature; as feature) {
+                            <tr
+                                [attr.data-testid]="'feature-row-' + feature.feature"
+                                [attr.data-status]="feature.status"
+                                [class.text-muted-color]="feature.status === FeatureUsageStatus.NOT_AVAILABLE"
+                            >
+                                <td>
+                                    <button
+                                        type="button"
+                                        class="inline-flex max-w-full cursor-pointer items-start gap-2 border-0 bg-transparent p-0 text-start"
+                                        (click)="toggleFeature(feature.feature)"
+                                        [attr.aria-expanded]="row.expanded"
+                                        [attr.data-testid]="'toggle-feature-' + feature.feature"
+                                    >
+                                        <fa-icon class="mt-1" [icon]="row.expanded ? faChevronDown : faChevronRight" size="xs" aria-hidden="true" />
+                                        <span class="flex flex-col">
+                                            <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <span class="font-medium" [tumAetUiTooltip]="featureTranslationKey(feature.feature, 'description') | artemisTranslate">{{
+                                                    featureTranslationKey(feature.feature, 'name') | artemisTranslate
+                                                }}</span>
+                                                @if (!isNotUsedRow(feature) && feature.status !== FeatureUsageStatus.NOT_AVAILABLE) {
+                                                    @if (isNew(feature)) {
+                                                        <tumaet-ui-tag severity="success" data-testid="feature-new">{{
+                                                            'artemisApp.featureUsage.tag.new' | artemisTranslate
+                                                        }}</tumaet-ui-tag>
+                                                    }
+                                                    @if (feature.noActions) {
+                                                        <tumaet-ui-tag
+                                                            severity="info"
+                                                            [tumAetUiTooltip]="'artemisApp.featureUsage.noActionsHint' | artemisTranslate"
+                                                            data-testid="feature-no-actions"
+                                                            >{{ 'artemisApp.featureUsage.noActionsTag' | artemisTranslate }}</tumaet-ui-tag
+                                                        >
+                                                    }
+                                                    @if (hasManyErrors(feature)) {
+                                                        <tumaet-ui-tag size="sm" severity="danger" data-testid="feature-errors">{{
+                                                            'artemisApp.featureUsage.tag.errors' | artemisTranslate: { rate: (errorRate(feature) | number: '1.0-1') }
+                                                        }}</tumaet-ui-tag>
+                                                    }
+                                                }
+                                            </span>
+                                            @if (!groupByArea()) {
+                                                <span class="text-xs text-muted-color">{{ areaTranslationKey(feature.area) | artemisTranslate }}</span>
+                                            }
+                                        </span>
+                                    </button>
+                                </td>
+                                @if (feature.status === FeatureUsageStatus.NOT_AVAILABLE) {
+                                    <td [attr.colspan]="3">
+                                        <tumaet-ui-tag size="sm" severity="secondary" data-testid="feature-status">{{
+                                            'artemisApp.featureUsage.status.NOT_AVAILABLE' | artemisTranslate
+                                        }}</tumaet-ui-tag>
+                                    </td>
+                                } @else if (isNotUsedRow(feature)) {
+                                    @if (notUsedView()) {
+                                        <td>
+                                            <ng-container [ngTemplateOutlet]="reasonTag" [ngTemplateOutletContext]="{ $implicit: feature }" />
+                                        </td>
+                                        <td class="text-right" data-testid="feature-previous-uses">{{ feature.previousUseCount ? (feature.previousUseCount | number) : '-' }}</td>
+                                        <td class="text-right" data-testid="feature-automatic-calls">{{ otherCalls(feature) ? (otherCalls(feature) | number) : '-' }}</td>
+                                    } @else {
+                                        <td colspan="3">
+                                            <ng-container [ngTemplateOutlet]="reasonTag" [ngTemplateOutletContext]="{ $implicit: feature }" />
+                                            @switch (reasonOf(feature)) {
+                                                @case (NotUsedReason.STOPPED) {
+                                                    <span class="ms-2 text-sm text-muted-color">{{
+                                                        'artemisApp.featureUsage.table.wasUses' | artemisTranslate: { count: (feature.previousUseCount | number) }
+                                                    }}</span>
+                                                }
+                                                @case (NotUsedReason.ONLY_AUTOMATIC) {
+                                                    <span class="ms-2 text-sm text-muted-color">{{
+                                                        'artemisApp.featureUsage.table.automaticCalls' | artemisTranslate: { count: otherCalls(feature) }
+                                                    }}</span>
+                                                }
+                                                @default {}
+                                            }
+                                        </td>
+                                    }
+                                } @else {
+                                    <td class="text-right">
+                                        <span
+                                            class="inline-flex items-center justify-end gap-2"
+                                            [tumAetUiTooltip]="
+                                                'artemisApp.featureUsage.usesBreakdown' | artemisTranslate: { actions: feature.actionCount, views: feature.viewCount }
+                                            "
+                                        >
+                                            <span class="min-w-14 text-right font-medium" data-testid="feature-uses">{{ useCountOf(feature) | number }}</span>
+                                            <span class="block h-1.5 w-20 overflow-hidden rounded-full bg-surface-raised" aria-hidden="true">
+                                                <span class="block h-full rounded-full bg-primary opacity-60" [style.width.%]="barWidth(feature)"></span>
+                                            </span>
+                                        </span>
+                                    </td>
+                                    <td class="text-right">
+                                        @if (comparable()) {
+                                            <jhi-feature-usage-change [current]="useCountOf(feature)" [previous]="feature.previousUseCount" />
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (feature.trend; as trend) {
+                                            <jhi-feature-usage-activity-strip [values]="trend" [label]="trendLabel(feature)" />
+                                        } @else {
+                                            <span class="text-muted-color">-</span>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    }
+                    @case ('detail') {
+                        @if (row.feature; as feature) {
+                            <tr class="bg-surface-raised" [attr.data-testid]="'detail-row-' + feature.feature">
+                                <td colspan="4">
+                                    <jhi-feature-usage-detail
+                                        [feature]="feature"
+                                        [endpoints]="endpointsByFeature().get(feature.feature) ?? noEndpoints"
+                                        [adoption]="adoptionByFeature().get(feature.feature) ?? noAdoption"
+                                        [days]="days()"
+                                        [from]="from()"
+                                        [callerRole]="callerRole()"
+                                    />
+                                </td>
+                            </tr>
+                        }
+                    }
+                    @default {}
+                }
+            }
+        </tbody>
+    </table>
+</tumaet-ui-table-layout>
+
+<!-- What became of a feature nobody used, as a tag: it is the same wherever the feature is listed. -->
+<ng-template #reasonTag let-feature>
+    @switch (reasonOf(feature)) {
+        @case (NotUsedReason.STOPPED) {
+            <tumaet-ui-tag size="sm" severity="danger" data-testid="feature-status">{{ 'artemisApp.featureUsage.tag.stopped' | artemisTranslate }}</tumaet-ui-tag>
+        }
+        @case (NotUsedReason.ONLY_AUTOMATIC) {
+            <tumaet-ui-tag size="sm" severity="secondary" [tumAetUiTooltip]="'artemisApp.featureUsage.legend.automatic' | artemisTranslate" data-testid="feature-status">{{
+                'artemisApp.featureUsage.tag.onlyAutomatic' | artemisTranslate
+            }}</tumaet-ui-tag>
+        }
+        @default {
+            <tumaet-ui-tag size="sm" severity="secondary" data-testid="feature-status">{{ 'artemisApp.featureUsage.tag.notUsed' | artemisTranslate }}</tumaet-ui-tag>
+        }
+    }
+</ng-template>

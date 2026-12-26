@@ -47,7 +47,6 @@ import de.tum.cit.aet.artemis.localci.service.scaparser.ReportParser;
 import de.tum.cit.aet.artemis.localci.service.scaparser.exception.UnsupportedToolException;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
-import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.dto.StaticCodeAnalysisReportDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
@@ -211,7 +210,9 @@ public class BuildJobExecutionService {
         log.debug(startMessage);
 
         LocalVCRepositoryUri assignmentRepositoryUri = new LocalVCRepositoryUri(buildJob.repositoryInfo().assignmentRepositoryUri());
-        LocalVCRepositoryUri testRepositoryUri = new LocalVCRepositoryUri(buildJob.repositoryInfo().testRepositoryUri());
+        // A container scoped to exclude the test repository has a null test URI; it is then neither cloned nor mounted.
+        LocalVCRepositoryUri testRepositoryUri = buildJob.repositoryInfo().testRepositoryUri() != null ? new LocalVCRepositoryUri(buildJob.repositoryInfo().testRepositoryUri())
+                : null;
         LocalVCRepositoryUri solutionRepositoryUri = null;
         LocalVCRepositoryUri[] auxiliaryRepositoryUris = new LocalVCRepositoryUri[buildJob.repositoryInfo().auxiliaryRepositoryUris().length];
         Path assignmentRepositoryPath = null;
@@ -219,15 +220,19 @@ public class BuildJobExecutionService {
         Path solutionRepositoryPath = null;
         Path[] auxiliaryRepositoryPaths = new Path[auxiliaryRepositoryUris.length];
         String assignmentCommitHash = resolveCommitHash(buildJob, assignmentRepositoryUri, buildJob.buildConfig().assignmentCommitHash(), "assignment");
-        String testCommitHash = resolveCommitHash(buildJob, testRepositoryUri, buildJob.buildConfig().testCommitHash(), "test");
+        String testCommitHash = testRepositoryUri != null ? resolveCommitHash(buildJob, testRepositoryUri, buildJob.buildConfig().testCommitHash(), "test")
+                : buildJob.buildConfig().testCommitHash();
         BuildResult buildResult;
 
         try {
-            boolean useSpecificAssignmentCommit = buildJob.buildConfig().assignmentCommitHash() != null && buildJob.repositoryInfo().triggeredByPushTo() != RepositoryType.TESTS
-                    && buildJob.repositoryInfo().triggeredByPushTo() != RepositoryType.AUXILIARY;
-            assignmentRepositoryPath = cloneRepository(assignmentRepositoryUri, useSpecificAssignmentCommit ? assignmentCommitHash : null, useSpecificAssignmentCommit,
-                    buildJob.id());
-            testRepositoryPath = cloneRepository(testRepositoryUri, null, false, buildJob.id());
+            // The assignment and the tests are checked out at the commits the build was triggered with, which are the ones the
+            // result reports: the containers of a multi-container build are graded together and must not run revisions a branch
+            // moved to in between. The trigger records the assignment repository's own head for every kind of push, a push to
+            // the tests or an auxiliary repository included.
+            String configuredAssignmentCommitHash = buildJob.buildConfig().assignmentCommitHash();
+            assignmentRepositoryPath = cloneRepository(assignmentRepositoryUri, configuredAssignmentCommitHash, configuredAssignmentCommitHash != null, buildJob.id());
+            String configuredTestCommitHash = buildJob.buildConfig().testCommitHash();
+            testRepositoryPath = testRepositoryUri != null ? cloneRepository(testRepositoryUri, configuredTestCommitHash, configuredTestCommitHash != null, buildJob.id()) : null;
 
             if (buildJob.repositoryInfo().solutionRepositoryUri() != null) {
                 solutionRepositoryUri = new LocalVCRepositoryUri(buildJob.repositoryInfo().solutionRepositoryUri());
@@ -300,13 +305,13 @@ public class BuildJobExecutionService {
         }
     }
 
-    private void cleanupRepositories(String buildJobId, LocalVCRepositoryUri assignmentRepositoryUri, LocalVCRepositoryUri testRepositoryUri,
+    private void cleanupRepositories(String buildJobId, LocalVCRepositoryUri assignmentRepositoryUri, @Nullable LocalVCRepositoryUri testRepositoryUri,
             @Nullable LocalVCRepositoryUri solutionRepositoryUri, LocalVCRepositoryUri[] auxiliaryRepositoryUris, @Nullable Path assignmentRepositoryPath,
             @Nullable Path testRepositoryPath, @Nullable Path solutionRepositoryPath, Path[] auxiliaryRepositoryPaths) {
         if (assignmentRepositoryPath != null) {
             deleteCloneRepo(assignmentRepositoryUri, buildJobId, assignmentRepositoryPath);
         }
-        if (testRepositoryPath != null) {
+        if (testRepositoryUri != null && testRepositoryPath != null) {
             deleteCloneRepo(testRepositoryUri, buildJobId, testRepositoryPath);
         }
         if (solutionRepositoryUri != null && solutionRepositoryPath != null && !Objects.equals(assignmentRepositoryUri.repositorySlug(), solutionRepositoryUri.repositorySlug())) {
@@ -515,8 +520,8 @@ public class BuildJobExecutionService {
      * <p>
      * <b>Commit Hash Usage:</b>
      * The {@code commitHash} parameter is ONLY used when {@code checkout=true} to checkout a specific
-     * commit after cloning. For repositories that should use the default branch (test, solution, auxiliary),
-     * pass {@code null} for commitHash and {@code false} for checkout.
+     * commit after cloning. For repositories that should use the default branch (solution, auxiliary, and an assignment or
+     * test repository without a recorded commit), pass {@code null} for commitHash and {@code false} for checkout.
      *
      * @param repositoryUri the URI of the repository to clone
      * @param commitHash    the commit hash to checkout after cloning (only used if checkout=true);
@@ -552,7 +557,7 @@ public class BuildJobExecutionService {
 
         try {
             // Only checkout a specific commit if explicitly requested (checkout=true) and a commit hash is provided.
-            // For test/solution/auxiliary repos, checkout=false so they use the default branch.
+            // For solution/auxiliary repos, checkout=false so they use the default branch.
             if (checkout && commitHash != null) {
                 buildJobGitService.checkoutRepositoryAtCommit(repository, commitHash);
             }

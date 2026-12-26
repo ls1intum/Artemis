@@ -12,6 +12,7 @@ import {
     BuildTimeWindowError,
     BuildWindowPhase,
     convertBuildConfigDatesFromServer,
+    getBoundOutsideExerciseDates,
     getBuildTimeWindow,
     getBuildTimeWindowError,
     getBuildTimeWindowFor,
@@ -248,6 +249,24 @@ describe('build time window utils', () => {
             expect(getBuildTimeWindowError(exerciseWithDates({ start, end }, { due: end.subtract(1, 'minute') }))).toBe(BuildTimeWindowError.OUTSIDE_EXERCISE_DATES);
             expect(getBuildTimeWindowError(exerciseWithDates({ end }, { due: end.subtract(1, 'minute') }))).toBe(BuildTimeWindowError.OUTSIDE_EXERCISE_DATES);
             expect(getBuildTimeWindowError(exerciseWithDates({ start }, { due: start.subtract(1, 'minute') }))).toBe(BuildTimeWindowError.OUTSIDE_EXERCISE_DATES);
+        });
+    });
+
+    describe('getBoundOutsideExerciseDates', () => {
+        const day = (offset: number) => start.add(offset, 'day');
+
+        it.each<[string, BuildTimeWindow, 'start' | 'end' | undefined]>([
+            ['nothing without a window', {}, undefined],
+            ['nothing for a window inside the dates', { start: day(1), end: day(2) }, undefined],
+            ['the start when only the start is too early', { start: day(-1), end: day(2) }, 'start'],
+            ['the end when only the end is too late', { start: day(1), end: day(5) }, 'end'],
+            ['the end when only an end is set', { end: day(5) }, 'end'],
+            ['the start first when both are outside', { start: day(-1), end: day(5) }, 'start'],
+        ])('names %s', (_case, buildTimeWindow, bound) => {
+            const exercise = exerciseWith(buildTimeWindow);
+            exercise.releaseDate = day(0);
+            exercise.dueDate = day(3);
+            expect(getBoundOutsideExerciseDates(exercise)).toBe(bound);
         });
     });
 

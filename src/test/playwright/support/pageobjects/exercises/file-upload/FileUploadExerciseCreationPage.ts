@@ -38,10 +38,6 @@ export class FileUploadExerciseCreationPage extends AbstractExerciseCreationPage
         await setMonacoEditorContent(this.page, '#field_exampleSolution', statement);
     }
 
-    async typeAssessmentInstructions(statement: string) {
-        await setMonacoEditorContent(this.page, '#gradingInstructions', statement);
-    }
-
     async create() {
         const responsePromise = this.page.waitForResponse(UPLOAD_EXERCISE_BASE);
         await this.page.locator('#save-entity').click();

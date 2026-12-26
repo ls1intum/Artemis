@@ -88,6 +88,7 @@
                 [gradingCriteria]="exercise().gradingCriteria ?? []"
                 [showEditorInstructions]="showEditorInstructions"
                 [isTutorAssessment]="true"
+                [containWheelEvents]="true"
                 [commitId]="submission()?.commitHash"
                 [highlightFileChanges]="true"
                 [readOnlyManualFeedback]="inlineFeedbackReadOnly()"
@@ -190,6 +191,7 @@
                         [maxPoints]="getTotalMaxPoints(exercise())"
                         [capAutomaticTestSubtotal]="true"
                         [featureBonusLimit]="exercise().featureBonusPoints"
+                        [course]="getCourseFromExercise(exercise())"
                     />
                 }
             </div>

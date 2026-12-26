@@ -36,7 +36,7 @@ snapshots that suggest incremental probing or escalation.
 OUTPUT
 Answer with a single JSON object and nothing else. It must have exactly these two keys:
 - "malicious": boolean, true if the participation shows malicious behaviour, false if benign
-- "rationale": string, a concise explanation
+- "rationale": string, a concise explanation written in {{language}}
 
 Example of a well-formed answer:
 {"malicious": false, "rationale": "The changes implement the required sorting method; no CI-relevant behaviour."}
