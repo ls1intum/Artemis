@@ -13,22 +13,25 @@
 
 .markdown-preview.text-unit-fullscreen-content h1 {
     margin: 1.5rem 0 0.75rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 2rem;
 }
 
 .markdown-preview.text-unit-fullscreen-content h2 {
     margin: 1.25rem 0 0.5rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 1.5rem;
 }
 
 .markdown-preview.text-unit-fullscreen-content h3 {
     margin: 1rem 0 0.5rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 1.25rem;
 }
 
 .markdown-preview.text-unit-fullscreen-content h4 {
     margin: 0.75rem 0 0.5rem;
-    font-size: 1.125rem;
+    font-size: var(--text-lg);
 }
 
 .markdown-preview.text-unit-fullscreen-content > :first-child {
@@ -46,6 +49,6 @@
 /* The title is sized here, with the rest of the header. */
 .text-unit-fullscreen-header h5 {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--text-lg);
     font-weight: 500;
 }

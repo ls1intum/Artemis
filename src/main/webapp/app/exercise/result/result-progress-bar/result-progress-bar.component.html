@@ -3,7 +3,7 @@
     [class]="showBorder() ? 'rounded-lg p-1 border border-(--border-color) bg-module font-semibold' : ''"
     [tumAetUiTooltip]="'artemisApp.editor.toolTip' | artemisTranslate"
 >
-    <div class="mb-1 text-[0.82rem]">
+    <div class="mb-1 text-sm">
         <fa-icon [icon]="faCircleNotch" animation="spin" class="me-1" />
         @if (isQueued()) {
             <span jhiTranslate="artemisApp.editor.queued"></span>

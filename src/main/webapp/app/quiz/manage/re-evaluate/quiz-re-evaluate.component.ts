@@ -1,5 +1,5 @@
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
-import { Component, OnDestroy, OnInit, ViewEncapsulation, inject, signal, viewChildren } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewEncapsulation, computed, inject, signal, viewChildren } from '@angular/core';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { Subscription } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
@@ -80,14 +80,13 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
         this.subscription = this.route.params.subscribe((params) => {
             (isExamExerciseRoute(this.route.snapshot) ? this.quizExerciseService.findForExam(params['exerciseId']) : this.quizExerciseService.find(params['exerciseId'])).subscribe(
                 (quizExercise) => {
-                    this.quizExercise.set(quizExercise);
+                    this.quizState.set(quizExercise);
                     this.prepareEntity(this.quizExercise());
                     this.savedEntity = deepClone(this.quizExercise());
                     this.updateDuration();
                 },
             );
         });
-        this.quizIsValid.set(true);
         this.popupService = this.quizExercisePopupService;
 
         /** Initialize constants **/
@@ -101,8 +100,10 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      * @param questionToBeDeleted {QuizQuestion} the question to remove
      */
     deleteQuestion(questionToBeDeleted: QuizQuestion): void {
-        this.quizExercise().quizQuestions = this.quizExercise().quizQuestions?.filter((question) => question !== questionToBeDeleted);
-        this.cacheValidation();
+        this.quizState.patch(
+            'quizQuestions',
+            this.quizExercise().quizQuestions?.filter((question) => question !== questionToBeDeleted),
+        );
     }
 
     /**
@@ -111,16 +112,13 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      *                                      (allows for shallow comparison)
      */
     onQuestionUpdated(): void {
-        this.cacheValidation();
-        this.quizExercise().quizQuestions = Array.from(this.quizExercise().quizQuestions!);
+        this.quizState.patch('quizQuestions', Array.from(this.quizExercise().quizQuestions!));
     }
 
     /** Target of the save button's aria-describedby; the reason list is rendered under this id. */
     protected readonly saveReasonsId = 'quiz-re-evaluate-invalid-reasons';
 
-    isSaveDisabled(): boolean {
-        return !this.pendingChanges() || !this.isValidQuiz() || this.isSaving();
-    }
+    readonly isSaveDisabled = computed(() => !this.pendingChanges() || !this.quizIsValid() || this.isSaving());
 
     // The save button is aria-disabled rather than disabled so it stays focusable and can explain itself,
     // which leaves it clickable — hence the guard.
@@ -148,8 +146,6 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
             res?.onClose.subscribe((confirmed) => {
                 if (confirmed) {
                     this.savedEntity = deepClone(this.quizExercise());
-                    // savedEntity feeds pendingChanges(); re-run cacheValidation so its signal writes re-render under zoneless.
-                    this.cacheValidation();
                 }
             });
         });
@@ -178,8 +174,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      * @desc Resets the whole Quiz
      */
     resetAll(): void {
-        this.quizExercise.set(deepClone(this.savedEntity));
-        this.cacheValidation();
+        this.quizState.set(deepClone(this.savedEntity));
     }
 
     /**
@@ -187,8 +182,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      * @desc Resets the quiz title
      */
     resetQuizTitle() {
-        this.quizExercise().title = this.savedEntity.title;
-        this.cacheValidation();
+        this.quizState.patch('title', this.savedEntity.title);
     }
 
     /**
@@ -207,8 +201,10 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
          * We create a copy of the question we want to move and remove it from the questions array.
          * Then we reinsert it at index - 1 => move up by 1 position
          */
-        this.quizExercise().quizQuestions!.splice(index, 1);
-        this.quizExercise().quizQuestions!.splice(index - 1, 0, questionToMove);
+        this.quizState.update((quiz) => {
+            quiz.quizQuestions!.splice(index, 1);
+            quiz.quizQuestions!.splice(index - 1, 0, questionToMove);
+        });
     }
 
     /**
@@ -227,8 +223,10 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
          * We create a copy of the question we want to move and remove it from the questions array.
          * Then we reinsert it at index + 1 => move down by 1 position
          */
-        this.quizExercise().quizQuestions!.splice(index, 1);
-        this.quizExercise().quizQuestions!.splice(index + 1, 0, questionToMove);
+        this.quizState.update((quiz) => {
+            quiz.quizQuestions!.splice(index, 1);
+            quiz.quizQuestions!.splice(index + 1, 0, questionToMove);
+        });
     }
 
     ngOnDestroy(): void {
@@ -241,8 +239,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      * handles how the exercise is calculated into the course/ exam score
      */
     includedInOverallScoreChange(includedInOverallScore: IncludedInOverallScore) {
-        this.quizExercise().includedInOverallScore = includedInOverallScore;
-        this.cacheValidation();
+        this.quizState.patch('includedInOverallScore', includedInOverallScore);
     }
 
     /**

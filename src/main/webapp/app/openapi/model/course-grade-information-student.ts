@@ -8,6 +8,13 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
-import type { Complaint } from './complaint';
 
-export type ComplaintGetComplaintBySubmissionId200Response = Array<Complaint> | Complaint;
+export interface CourseGradeInformationStudent {
+    id: number;
+    login?: string;
+    firstName?: string;
+    lastName?: string;
+    name: string;
+    registrationNumber?: string;
+    email?: string;
+}

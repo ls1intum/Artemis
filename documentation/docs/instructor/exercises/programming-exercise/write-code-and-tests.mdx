@@ -105,13 +105,13 @@ Artemis supports real-time collaborative editing for programming exercises. Mult
 
 To start collaborating, have a second instructor or editor open the same exercise. Both users are connected automatically.
 
-**Live Code Editing:** When two or more users open the same file in the same repository, their edits are synchronized automatically. This is supported across all repository types: **Template**, **Solution**, **Tests**, and **Auxiliary**. Each collaborator's cursor and text selection are visible with a colored marker and name label.
+**Live Code Editing:** When two or more users open the same file in the same repository, their edits are synchronized automatically. This is supported across all repository types: **Template**, **Solution**, **Tests**, and **Auxiliary**. Each collaborator's cursor and text selection are visible with a colored marker and a label with the collaborator's initials.
 
 When someone pushes a commit to a repository (e.g., via Git CLI, an IDE, or "Submit" button) while the online code editor is open, a **new commit alert** is displayed. This advises you to save your work by clicking **Submit** and refresh the page to incorporate the new changes. The alert only appears for the repository that received the new commit.
 
-<Image src={collaborativeCodeEditor} alt="Two instructors editing the same file with visible cursors" size={ImageSize.large} caption="Live collaborative code editing with cursor awareness" />
+<Image src={collaborativeCodeEditor} alt="Online editor with the colored selection and the initials of a second person in the same file" size={ImageSize.large} caption="Live collaborative code editing with cursor awareness" />
 
-<Image src={collaborativeNewCommitAlert} alt="New commit alert notification" size={ImageSize.large} caption="Alert shown when an external commit is detected" />
+<Image src={collaborativeNewCommitAlert} alt="Alert that a new commit was pushed to the repository, above the online editor" size={ImageSize.large} caption="Alert shown when an external commit is detected" />
 
 **File Tree Synchronization:** File creation, deletion, and renaming are broadcast to all connected editors immediately. If another user had a deleted or renamed file open, it is handled gracefully.
 
@@ -121,7 +121,7 @@ When someone pushes a commit to a repository (e.g., via Git CLI, an IDE, or "Sub
 
 **Exercise Settings Synchronization:** On the edit page (**Edit**), changes to exercise settings (title, points, dates, grading criteria, etc.) are synchronized to other users when saved. Non-conflicting changes are applied automatically. If both instructors modified the same fields, a merge conflict modal lets you choose which values to keep.
 
-<Image src={collaborativeMetadataModal} alt="Settings conflict resolution modal" size={ImageSize.large} caption="Resolving conflicting exercise setting changes" />
+<Image src={collaborativeMetadataModal} alt="Dialog with your value and the incoming value for the title, the channel name and the difficulty" size={ImageSize.large} caption="Resolving conflicting exercise setting changes" />
 
 <Callout variant={CalloutVariant.info}>
 
@@ -153,7 +153,9 @@ Values that were not set show as **Unset**. If a whole area is missing from a sn
 
 ## Write the Interactive Problem Statement
 
-The problem statement is what students read, and it is *interactive*: when you bind a task to test cases, Artemis shows each student whether their latest submission passes that task, right inside the description. Getting these bindings right is what turns a wall of text into a checklist students can work through.
+Link tasks to tests so students can see which steps their latest result covers.
+Try the [Java example with a formula and a test-linked diagram](/instructor/exercises/programming-exercise/problem-statements)
+to check the web preview and exam PDF.
 
 Edit it either with **Edit** on the exercise, or with **Edit in editor** in the action bar to have it side by side with the code. Both editors synchronize in real time when several people work at once — see [Collaborative Editing](#collaborative-editing).
 
@@ -175,19 +177,19 @@ presentation attributes or in a drawing element’s `style` attribute. For inlin
 such as `stroke: #245580` or `fill: none`. The conversion omits paint server references such as
 `fill: url(#gradient)` and CSS variables such as `stroke: var(--pen)`.
 
-The problem statement is Markdown, plus the two Artemis-specific constructs below.
+Use Markdown for text and code, LaTeX for formulas and the following two constructs for test results.
 
 ### Tasks
 
 A task is a named step bound to one or more test cases:
 
 ```markdown
-[task][Implement BubbleSort](testBubbleSort,testBubbleSortHidden)
+[task][Implement Bubble Sort](testBubbleSort())
 ```
 
 - The literal `[task]` marks the construct.
 - The second bracket holds the task name shown to students. It may contain anything except square brackets.
-- The parentheses hold a comma-separated list of test case names, exactly as they appear in the test repository. Whitespace after a comma is ignored.
+- The parentheses hold a comma-separated list of test case names, exactly as reported by the solution build. Whitespace after a comma is ignored.
 
 Test names may carry parameters or indices, so all of these are valid: `testName`, `testName()`, `testName(1234, 12)`, `testName(testValue)[1]`, and `Test Name`. A task with no tests at all — `[task][Read the introduction]()` — is allowed and simply renders without a status.
 
@@ -200,12 +202,15 @@ Embed a PlantUML diagram between `@startuml` and `@enduml`. Diagrams can be inte
 ```text
 @startuml
 class BubbleSort {
-  <color:testsColor(testBubbleSort)>+ performSort(int[])</color>
+  <color:testsColor(testBubbleSort())>+performSort(List<Date>)</color>
 }
 @enduml
 ```
 
-The element is drawn in the success color once that test passes, and in the failure color while it does not. Each element takes exactly one test case; you cannot bind several tests to a single UML element. The test name is written as it appears in the test repository, so it may contain spaces and commas (for example a JUnit display name such as `testsColor(Adds items, preserves order)`), which are not treated as a list of tests, but it cannot contain parentheses other than a trailing parameter list such as `(1, 2)`.
+The method appears green for a passing test, red for a failing test and gray for an
+unknown result in the web client. Each `testsColor` takes one test. A comma in a
+display name such as `testsColor(Adds items, preserves order)` belongs to that name.
+Parentheses are allowed for a trailing parameter list such as `(1, 2)`.
 
 Artemis renders diagrams without the [PlantUML standard library](https://plantuml.com/stdlib) or bundled emoji sprites. Replace library includes such as `!include <C4/C4_Container>` with built-in shapes and emoji codes such as `<:smile:>` with text labels. Diagrams are plain descriptions: of the lines that start with `!`, only `!theme` and `!pragma` are accepted, so variables, includes, loops, functions and procedures cannot be used. The themes `!theme plain` and `!theme blueprint` use versions made for Artemis, which look similar to the PlantUML originals.
 
@@ -213,8 +218,8 @@ Artemis renders diagrams without the [PlantUML standard library](https://plantum
 
 Below the problem statement editor, Artemis continuously analyses the bindings and reports:
 
-- **Invalid test cases** — a name used in the problem statement that does not exist in the test repository, usually a typo or a renamed test.
-- **Missing test cases** — a test that exists in the test repository but is not referenced by any task, so students never see its result attributed to anything.
+- **Invalid test cases** — a name used in the problem statement that does not match a reported test, usually a typo or a renamed test.
+- **Missing test cases** — a reported test that no task references.
 - **Repeated test cases** — a test referenced by more than one task, which makes the task statuses ambiguous.
 
 <Image src={programmingEditStatus} alt="Status below the editor: test case issues, tasks ok" size={ImageSize.large} caption="Problem statement analysis below the editor" />

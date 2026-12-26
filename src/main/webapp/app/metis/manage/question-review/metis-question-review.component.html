@@ -74,7 +74,7 @@
         <section class="metis-review-card flex flex-col gap-6!" [attr.data-testid]="'review-student-' + view.row.participationId">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="m-0 text-base font-semibold">{{ view.row.studentName }}</h3>
+                    <h3 class="m-0 text-sm font-semibold">{{ view.row.studentName }}</h3>
                     @if (view.row.tutorialGroupTitle) {
                         <tumaet-ui-tag severity="secondary" [value]="view.row.tutorialGroupTitle" />
                     }
