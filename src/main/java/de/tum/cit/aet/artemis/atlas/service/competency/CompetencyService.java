@@ -2,22 +2,18 @@ package de.tum.cit.aet.artemis.atlas.service.competency;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
-import org.hibernate.Hibernate;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
+import de.tum.cit.aet.artemis.atlas.dto.ExerciseCompetencySummaryDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
@@ -32,8 +28,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
-import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
-import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 
 /**
  * Service for managing competencies.
@@ -122,41 +116,11 @@ public class CompetencyService extends CourseCompetencyService {
     }
 
     /**
-     * Creates competency links for exercise units of the lecture.
-     * <p>
-     * As exercise units can not be linked to competencies but only via the exercise itself, we add temporary links to the exercise units.
-     * Although they can not be persisted, this makes it easier to display the linked competencies in the client consistently across all lecture unit type.
-     *
-     * @param lecture the lecture to augment the exercise unit links for
+     * @param exerciseIds the visible exercises on the lecture page
+     * @return the competency links for display, without loading the exercise or its course
      */
-    public void addCompetencyLinksToExerciseUnits(Lecture lecture) {
-        List<ExerciseUnit> exerciseUnits = lecture.getLectureUnits().stream().filter(ExerciseUnit.class::isInstance).map(ExerciseUnit.class::cast)
-                .filter(unit -> unit.getExercise() != null).toList();
-
-        if (exerciseUnits.isEmpty()) {
-            return;
-        }
-
-        Set<Long> exerciseIds = exerciseUnits.stream().map(unit -> unit.getExercise().getId()).collect(Collectors.toSet());
-        Set<CompetencyExerciseLink> allCompetencyExerciseLinks = competencyExerciseLinkRepository.findByExerciseIdInWithCompetency(exerciseIds);
-
-        Map<Long, List<CompetencyExerciseLink>> linksByExerciseId = allCompetencyExerciseLinks.stream().collect(Collectors.groupingBy(link -> link.getExercise().getId()));
-
-        exerciseUnits.forEach(exerciseUnit -> {
-            var exercise = exerciseUnit.getExercise();
-            List<CompetencyExerciseLink> competencyExerciseLinksForUnit = linksByExerciseId.getOrDefault(exercise.getId(), List.of());
-            Set<CompetencyLectureUnitLink> competencyLectureUnitLinks = competencyExerciseLinksForUnit.stream().map(link -> {
-                CompetencyLectureUnitLink lectureUnitLink = new CompetencyLectureUnitLink(link.getCompetency(), exerciseUnit, link.getWeight());
-                lectureUnitLink.setGeneratedByAi(link.isGeneratedByAi());
-                return lectureUnitLink;
-            }).collect(Collectors.toSet());
-            competencyExerciseLinksForUnit.forEach(competencyLink -> {
-                if (competencyLink.getCompetency() != null && Hibernate.isInitialized(competencyLink.getCompetency())) {
-                    competencyLink.getCompetency().setCourse(null); // Avoid sending the course to the client multiple times in the response to save data
-                }
-            });
-            exerciseUnit.setCompetencyLinks(competencyLectureUnitLinks);
-        });
+    public List<ExerciseCompetencySummaryDTO> getExerciseCompetencySummaries(Set<Long> exerciseIds) {
+        return competencyExerciseLinkRepository.findSummariesByExerciseIds(exerciseIds);
     }
 
     /**

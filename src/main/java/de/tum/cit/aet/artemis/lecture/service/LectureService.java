@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
@@ -228,7 +230,6 @@ public class LectureService {
         }
         Set<Long> completed = lectureUnitRepository.findCompletedUnitIdsForLectureAndUser(lectureId, user.getId());
         lecture.getLectureUnits().stream().filter(Objects::nonNull).forEach(unit -> unit.setCompleted(completed.contains(unit.getId())));
-        competencyApi.ifPresent(api -> api.addCompetencyLinksToExerciseUnits(lecture));
         Lecture filteredLecture = filterLectureContentForUser(lecture, user);
         return convertToLectureDetailsDTO(filteredLecture);
     }
@@ -289,8 +290,17 @@ public class LectureService {
         LectureDetailsDTO.CourseDTO courseDTO = Optional.ofNullable(lecture.getCourse()).map(this::mapCourse).orElse(null);
         LectureDetailsDTO.LectureReferenceDTO lectureReference = new LectureDetailsDTO.LectureReferenceDTO(lecture.getId(), lecture.isTutorialLecture(), null);
         var hiddenSlides = hiddenSlidesByUnit(lecture.getLectureUnits());
+        var exerciseIds = lecture.getLectureUnits().stream().filter(ExerciseUnit.class::isInstance).map(ExerciseUnit.class::cast).map(unit -> unit.getExercise().getId())
+                .collect(Collectors.toSet());
+        Map<Long, List<LectureDetailsDTO.CompetencyLinkDTO>> links = new HashMap<>();
+        if (competencyApi.isPresent() && !exerciseIds.isEmpty()) {
+            for (var link : competencyApi.get().getExerciseCompetencySummaries(exerciseIds)) {
+                var competency = new LectureDetailsDTO.CompetencyDTO(link.competencyId(), link.title(), link.taxonomy());
+                links.computeIfAbsent(link.exerciseId(), _ -> new ArrayList<>()).add(new LectureDetailsDTO.CompetencyLinkDTO(competency, link.weight(), link.generatedByAi()));
+            }
+        }
         List<LectureDetailsDTO.LectureUnitDetailsDTO> lectureUnits = lecture.getLectureUnits().stream().filter(Objects::nonNull)
-                .map(lectureUnit -> mapLectureUnit(lectureUnit, lectureReference, hiddenSlides.getOrDefault(lectureUnit.getId(), Set.of()))).toList();
+                .map(lectureUnit -> mapLectureUnit(lectureUnit, lectureReference, hiddenSlides.getOrDefault(lectureUnit.getId(), Set.of()), links)).toList();
         return new LectureDetailsDTO(lecture.getId(), lecture.getTitle(), lecture.getDescription(), lecture.getStartDate(), lecture.getEndDate(), lecture.isTutorialLecture(),
                 courseDTO, lectureUnits);
     }
@@ -388,12 +398,19 @@ public class LectureService {
         Lecture lecture = lectureUnit.getLecture();
         LectureDetailsDTO.LectureReferenceDTO lectureReference = new LectureDetailsDTO.LectureReferenceDTO(lecture.getId(), lecture.isTutorialLecture(),
                 mapCourse(lecture.getCourse()));
-        return mapLectureUnit(lectureUnit, lectureReference, hiddenSlidesByUnit(List.of(lectureUnit)).getOrDefault(lectureUnitId, Set.of()));
+        return mapLectureUnit(lectureUnit, lectureReference, hiddenSlidesByUnit(List.of(lectureUnit)).getOrDefault(lectureUnitId, Set.of()), null);
     }
 
-    private LectureDetailsDTO.LectureUnitDetailsDTO mapLectureUnit(LectureUnit lectureUnit, LectureDetailsDTO.LectureReferenceDTO lectureReference, Set<Integer> hiddenSlides) {
-        List<LectureDetailsDTO.CompetencyLinkDTO> competencyLinks = lectureUnit.getCompetencyLinks() == null ? List.of()
-                : lectureUnit.getCompetencyLinks().stream().filter(Objects::nonNull).map(this::mapCompetencyLink).toList();
+    private LectureDetailsDTO.LectureUnitDetailsDTO mapLectureUnit(LectureUnit lectureUnit, LectureDetailsDTO.LectureReferenceDTO lectureReference, Set<Integer> hiddenSlides,
+            @Nullable Map<Long, List<LectureDetailsDTO.CompetencyLinkDTO>> exerciseLinks) {
+        List<LectureDetailsDTO.CompetencyLinkDTO> competencyLinks;
+        if (exerciseLinks != null && lectureUnit instanceof ExerciseUnit exerciseUnit) {
+            competencyLinks = exerciseLinks.getOrDefault(exerciseUnit.getExercise().getId(), List.of());
+        }
+        else {
+            competencyLinks = lectureUnit.getCompetencyLinks() == null ? List.of()
+                    : lectureUnit.getCompetencyLinks().stream().filter(Objects::nonNull).map(this::mapCompetencyLink).toList();
+        }
         boolean completed = lectureUnit.isCompleted();
         boolean visibleToStudents = lectureUnit.isVisibleToStudents();
 
