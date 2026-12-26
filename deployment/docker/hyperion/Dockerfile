@@ -5,11 +5,9 @@ FROM ${JAVA_IMAGE}
 
 ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
 
-# Pinned Apache Maven 3.9.16 distribution from Maven Central, whose CDN is faster and more reliable on CI runners than
-# archive.apache.org (EOF and TLS handshake timeouts). The base image has neither curl nor wget, so ADD fetches it.
-# ADD verifies the SHA-256, the RUN verifies Apache's published SHA-512.
+# Fetch the pinned Maven distribution from Reposilite. ADD checks SHA-256, then verify Apache's SHA-512.
 ADD --checksum=sha256:80ffca22aed9e8b9713a232f3394fd81d7f20322df75efdb2b047dbd3e3a23bb \
-    https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.tar.gz /tmp/maven.tar.gz
+    https://reposilite.aet.cit.tum.de/releases/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.tar.gz /tmp/maven.tar.gz
 RUN echo "${MAVEN_SHA512}  /tmp/maven.tar.gz" | sha512sum -c - \
     && mkdir -p /opt/maven \
     && tar -xzf /tmp/maven.tar.gz -C /opt/maven --strip-components=1 \
@@ -23,23 +21,26 @@ COPY src/main/resources/templates/hyperion/readiness/java/tests/structural/ /opt
 WORKDIR /opt/cache-fixture
 COPY src/main/resources/templates/hyperion/readiness/java/tests/SecurityPolicy.yaml /opt/cache-fixture/SecurityPolicy.yaml
 
-# Keep the cache's repository identity available even for exercises without a configured mirror.
-COPY gradle/isolated-repositories.init.gradle /root/.gradle/init.d/repositories.init.gradle
+# Warm the cache with only Reposilite. Save the original repository blocks for the offline checks.
 RUN sed -i \
         -e '/\/\/ %static-code-analysis-start%/,/\/\/ %static-code-analysis-stop%/d' \
         -e '/\/\/ %sequential-start%/,/\/\/ %sequential-stop%/d' \
         -e 's/${studentWorkingDirectoryNoSlash}/assignment\/src/g' \
         -e 's/${exerciseNamePomXml}/hyperion-readiness/g' build.gradle settings.gradle \
-    && sed -i.mirror '/\/\/ %maven-central-mirror-start%/,/\/\/ %maven-central-mirror-stop%/d' build.gradle settings.gradle \
+    && sed -i.mirror -e 's#${mavenCentralMirrorUrl}#https://reposilite.aet.cit.tum.de/releases#g' \
+        -e '/mavenCentral()/d' -e '/mavenLocal()/d' -e '/gradlePluginPortal()/d' build.gradle settings.gradle \
     && chmod +x gradlew \
     && ./gradlew --no-daemon clean compileJava compileTestJava test \
     && mkdir -p /root/.gradle/init.d \
     && echo 'gradle.startParameter.offline = true' > /root/.gradle/init.d/offline.init.gradle \
     && chmod o+x /root && chmod -R a+rX /root/.gradle
 
-# Run the same commands as the worker, without passing --offline. The image must put Gradle in offline mode itself
-# so an unreachable mirror cannot prevent resolution from the cached Plugin Portal and Maven Central repositories.
-RUN --network=none ./gradlew --no-daemon clean compileJava compileTestJava test \
+# Gradle keys the cache by repository URL. Keep the mirror available for exercises without one.
+COPY gradle/isolated-repositories.init.gradle /root/.gradle/init.d/repositories.init.gradle
+RUN --network=none for file in build.gradle settings.gradle; do \
+        sed '/\/\/ %maven-central-mirror-start%/,/\/\/ %maven-central-mirror-stop%/d' "$file.mirror" > "$file" || exit 1; \
+    done \
+    && ./gradlew --no-daemon clean compileJava compileTestJava test \
     && for file in build.gradle settings.gradle; do \
         sed -e '/\/\/ %maven-central-mirror-\(start\|stop\)%/d' \
             -e 's#${mavenCentralMirrorUrl}#https://maven-central-mirror.invalid/releases#g' "$file.mirror" > "$file" \
@@ -57,14 +58,25 @@ COPY src/main/resources/templates/hyperion/readiness/java/tests/structural/ /opt
 COPY src/main/resources/templates/hyperion/readiness/java/tests/SecurityPolicy.yaml /opt/maven-cache-fixture/SecurityPolicy.yaml
 WORKDIR /opt/maven-cache-fixture
 
+# Mirror every dependency and plugin repository, including those declared by transitive dependencies.
+COPY <<'EOF' /root/.m2/settings.xml
+<settings>
+  <mirrors>
+    <mirror>
+      <id>reposilite</id>
+      <url>https://reposilite.aet.cit.tum.de/releases</url>
+      <mirrorOf>*</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>
+EOF
+
 # Render the canonical Maven test harnesses the same way, then run the canonical LocalCI phases online and offline.
 # At runtime the repository is a read-only tail behind a private one; Maven ignores a tail artifact's origin, so an exercise
 # pom that declares a differently named repository (e.g. a Maven Central mirror) still resolves the same pinned artifacts.
 RUN sed -i \
         -e '/<!--%static-code-analysis-start%-->/,/<!--%static-code-analysis-stop%-->/d' \
-        -e '/<!--%maven-central-mirror-.*%-->/d' \
-        -e 's#${mavenCentralMirrorUrl}#https://reposilite.aet.cit.tum.de/releases#g' \
-        -e 's#<id>artemis-maven-central-mirror</id>#<id>central</id>#g' \
+        -e '/<!--%maven-central-mirror-start%-->/,/<!--%maven-central-mirror-stop%-->/d' \
         -e 's#${studentWorkingDirectory}#/assignment/src#g' \
         -e 's#${exerciseNamePomXml}#hyperion-readiness#g' \
         -e 's#${exerciseName}#hyperion-readiness#g' \

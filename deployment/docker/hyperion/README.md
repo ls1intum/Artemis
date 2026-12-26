@@ -72,7 +72,9 @@ and then offline. It uses the exercise templates' Gradle wrapper, Java 25 toolch
 Ares 2 policy and dependency versions, and a checksum-verified Maven distribution.
 The fixture has no static code analysis or sequential tests.
 
-The image warms both dependency caches through the TUM AET Reposilite mirror.
+The image downloads Maven and resolves dependencies and plugins for both build tools
+exclusively through TUM AET Reposilite. Before updating Maven, verify that the mirror
+serves the new distribution archive and check both pinned digests.
 Gradle keeps the mirror in `init.d/repositories.init.gradle` because the repository URL
 identifies the cached metadata. After warming, `init.d/offline.init.gradle` disables
 network access for Gradle. The image build disables networking and
