@@ -11,7 +11,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -19,30 +18,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface OneToOneChatRepository extends ArtemisJpaRepository<OneToOneChat, Long> {
-
-    /**
-     * Find the public participant details and course roles for one-to-one chats visible to the requesting user.
-     *
-     * @param courseId the ID of the course to search in
-     * @param userId   the ID of the user to search for
-     * @return rows for each visible chat, in descending last-message date order
-     */
-    @Query("""
-            SELECT chat.id, chat.creationDate, chat.lastMessageDate,
-                creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
-                chatMember.id, chatMember.login, chatMember.firstName, chatMember.lastName, chatMember.imageUrl, memberRole.role,
-                FALSE, CAST(NULL AS String)
-            FROM OneToOneChat chat
-                JOIN chat.conversationParticipants requestingParticipant ON requestingParticipant.user.id = :userId
-                JOIN chat.conversationParticipants participant
-                JOIN participant.user chatMember
-                LEFT JOIN chatMember.courseRoles memberRole ON memberRole.course.id = :courseId
-                LEFT JOIN chat.creator creator
-            WHERE chat.course.id = :courseId
-                AND (chat.lastMessageDate IS NOT NULL OR chat.creator.id = :userId)
-            ORDER BY chat.lastMessageDate DESC
-            """)
-    List<ChatListEntry> findVisibleChatListEntries(@Param("courseId") Long courseId, @Param("userId") Long userId);
 
     /**
      * Find a one-to-one chat between two users in a given course.

@@ -134,7 +134,9 @@ class ConversationIntegrationTest extends AbstractConversationTest {
 
         // then
         userUtilService.changeUser(testPrefix + "tutor1");
+        queryInterceptor.startQueryCount();
         var convOfUsers = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from conversation ") && sql.contains(" join user_course_role ")).hasSize(1);
         assertThat(convOfUsers).hasSize(3); // the channel2 is not returned because the user is not a member
         assertThat(convOfUsers).extracting(ConversationDTO::getId).containsExactlyInAnyOrder(channel.getId(), groupChat.getId(), oneToOneChat.getId());
         for (var conv : convOfUsers) {
@@ -239,7 +241,7 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         conversationParticipantRepository.save(participant);
 
         userUtilService.changeUser(tutor.getLogin());
-        var rows = assertThatDb(() -> groupChatRepository.findVisibleChatListEntries(exampleCourseId, tutor.getId())).hasBeenCalledTimes(1);
+        var rows = assertThatDb(() -> conversationRepository.findVisibleChatListEntries(exampleCourseId, tutor.getId())).hasBeenCalledTimes(1);
         assertThat(rows).filteredOn(row -> row.memberId() == tutor.getId()).extracting(ChatListEntry::memberRole).containsExactlyInAnyOrder(CourseRole.EDITOR,
                 CourseRole.TEACHING_ASSISTANT);
         var conversations = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
@@ -844,7 +846,7 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         boolean unreadMessages = request.get("/api/communication/courses/" + exampleCourseId + "/unread-messages", HttpStatus.OK, Boolean.class);
         assertThat(unreadMessages).isFalse();
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role")).hasSize(1);
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(3);
     }
 
     @Test
