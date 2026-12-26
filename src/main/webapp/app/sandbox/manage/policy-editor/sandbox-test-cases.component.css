@@ -1,0 +1,36 @@
+/* Trees of assigned tests and declared classes: packages, their classes and their test cases, connected by guide lines like the trees of the dialogs */
+.sp-l1,
+.sp-l2,
+.sp-l3 {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--tumaet-ui-spacing) * 2);
+    margin: 0;
+    padding: 0;
+    font-size: var(--text-sm);
+    list-style: none;
+}
+
+.sp-l2,
+.sp-l3 {
+    margin-top: calc(var(--tumaet-ui-spacing) * 2);
+    margin-inline-start: calc(var(--tumaet-ui-spacing) * 1.5);
+    padding-inline-start: calc(var(--tumaet-ui-spacing) * 4);
+    border-inline-start: 1px solid var(--tumaet-ui-border-color);
+}
+
+.sp-l2 > li,
+.sp-l3 > li {
+    position: relative;
+}
+
+/* The branch from the guide line to the entry */
+.sp-l2 > li::before,
+.sp-l3 > li::before {
+    position: absolute;
+    top: 0.75em;
+    inset-inline-start: calc(var(--tumaet-ui-spacing) * -4);
+    width: calc(var(--tumaet-ui-spacing) * 3);
+    border-top: 1px solid var(--tumaet-ui-border-color);
+    content: '';
+}

@@ -73,6 +73,11 @@ export class ProgrammingExerciseBuildComponent {
         );
     });
 
+    /** Whether the security policies, which are saved apart from the exercise, have changes that leaving the page would lose. */
+    hasUnsavedPolicyChanges(): boolean {
+        return !!this.sandboxCard()?.hasUnsavedPolicyChanges();
+    }
+
     protected readonly areRepositoriesDisplayed = computed(() => !!this.displayedSettings()?.preview || !!this.displayedSettings()?.auxiliaryRepositories);
 
     protected get repositoryCount(): number {
