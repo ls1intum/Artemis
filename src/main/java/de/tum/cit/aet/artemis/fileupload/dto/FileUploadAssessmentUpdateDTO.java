@@ -11,16 +11,17 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentUpdate;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO for updating a file upload assessment after an accepted complaint.
  *
- * @param feedbacks         the updated feedback items
+ * @param feedbacks         the updated feedback items; required, since the new result copies them
  * @param complaintResponse the complaint response resolving the complaint
  * @param assessmentNote    the optional private assessment note
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record FileUploadAssessmentUpdateDTO(@Nullable List<@NotNull @Valid FileUploadFeedbackInputDTO> feedbacks,
+public record FileUploadAssessmentUpdateDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable List<@NotNull @Valid FileUploadFeedbackInputDTO> feedbacks,
         @NotNull @Valid FileUploadComplaintResponseInputDTO complaintResponse, @Nullable String assessmentNote) {
 
     /**
