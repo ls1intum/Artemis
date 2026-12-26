@@ -920,6 +920,26 @@ public class ParticipationUtilService {
     }
 
     /**
+     * Persists an example with a manual assessment and a single feedback item.
+     *
+     * @param exercise the source text or modeling exercise
+     * @param content  the example text or model
+     * @param credits  the points awarded by the feedback
+     * @return the example submission with its result
+     */
+    public ExampleSubmission addAssessedExampleSubmission(Exercise exercise, String content, double credits) {
+        var example = addExampleSubmission(generateExampleSubmission(content, exercise, true));
+        addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, exercise.getId());
+        var submission = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(example.getSubmission().getId()).orElseThrow();
+        var result = submission.getLatestResult();
+        result.setExampleResult(true);
+        result.setScore(credits, exercise.getMaxPoints(), exercise.getCourseViaExerciseGroupOrCourseMember());
+        addFeedbackToResult(new Feedback().credits(credits), result);
+        example.setSubmission(submission);
+        return example;
+    }
+
+    /**
      * Creates a list of Feedbacks from the given file.
      *
      * @param path The path to the file

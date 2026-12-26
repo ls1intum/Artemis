@@ -394,6 +394,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getLectureForCourse_withOutLectureUnits_shouldGetLecturesWithOutLectureUnits() throws Exception {
+        assertThatDb(() -> lectureRepository.findListEntriesByCourseId(course1.getId(), false)).hasBeenCalledTimes(1);
         List<Lecture> returnedLectures = request.getList("/api/lecture/courses/" + course1.getId() + "/lectures", HttpStatus.OK, Lecture.class);
         assertThat(returnedLectures).hasSize(2);
         Lecture lecture = returnedLectures.stream().filter(l -> l.getId().equals(lecture1.getId())).findFirst().orElseThrow();
@@ -891,11 +892,15 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void getTutorialLecturesForCourse_shouldGetTutorialLectures() throws Exception {
+        assertThatDb(() -> lectureRepository.findListEntriesByCourseId(course1.getId(), true)).hasBeenCalledTimes(1);
         var returnedLectures = request.getList("/api/lecture/courses/" + course1.getId() + "/tutorial-lectures", HttpStatus.OK, LectureResource.SimpleLectureDTO.class);
         assertThat(returnedLectures).hasSize(1);
         var lecture = returnedLectures.getFirst();
         assertThat(lecture.id()).isEqualTo(lecture2.getId());
         assertThat(lecture.isTutorialLecture()).isTrue();
+        assertThat(lecture.course()).isEqualTo(LectureResource.SimpleLectureDTO.CourseDTO.from(course1));
+        assertThat(lecture.channelName()).isNull();
+        assertThat(lecture.description()).isEqualTo(lecture2.getDescription());
     }
 
     @ParameterizedTest

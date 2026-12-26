@@ -11,7 +11,6 @@
                 <a
                     tumAetUiButton
                     severity="warn"
-                    size="small"
                     [attr.aria-label]="'entity.action.edit' | artemisTranslate"
                     [routerLink]="['/course-management', courseId(), (competency.type ?? 'competency') + '-management', competency.id, 'edit']"
                 >
@@ -23,7 +22,7 @@
         <!-- HEADER INFORMATION START -->
         <div class="mt-4 flex flex-col gap-2">
             <div class="flex flex-wrap items-center gap-2">
-                <h2 class="m-0 text-2xl font-semibold">{{ competency!.title }}</h2>
+                <h2 class="m-0">{{ competency!.title }}</h2>
                 @if (competency.type === CourseCompetencyType.PREREQUISITE) {
                     <tumaet-ui-tag severity="info" size="sm" data-testid="prerequisite-badge">{{ 'artemisApp.prerequisite.label' | artemisTranslate }}</tumaet-ui-tag>
                 }
@@ -113,7 +112,7 @@
             <div class="w-full px-2 md:w-1/3 lg:w-1/4">
                 <div class="mt-4 flex flex-col gap-4 rounded-lg border border-(--tumaet-ui-border-color) p-4">
                     <div class="flex items-center justify-between gap-2">
-                        <h3 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.competency.table.panelHeader"></h3>
+                        <h3 class="m-0" jhiTranslate="artemisApp.competency.table.panelHeader"></h3>
                         @if (!hasLearningMaterial) {
                             <tumaet-ui-tag severity="secondary" size="sm">{{ 'artemisApp.competency.status.noMaterial' | artemisTranslate }}</tumaet-ui-tag>
                         }

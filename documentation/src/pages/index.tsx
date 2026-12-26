@@ -6,6 +6,7 @@ import Layout from '@theme/Layout';
 import HomepageAudienceIcon, { type AudienceRole } from '../components/HomepageAudienceIcon';
 import { SearchModalTrigger } from '../components/SearchModal';
 
+import metisExample from '../../docs/student/exercises/assets/programming/metis-answering.png';
 import styles from './index.module.css';
 
 interface AudienceDestination {
@@ -143,7 +144,36 @@ function HomepageContent(): ReactNode {
                 </div>
             </section>
 
-            <section className={styles.qualityStrip} aria-labelledby="homepage-quality-title">
+            <section className={styles.sectionStrip} aria-labelledby="homepage-metis-title">
+                <div className={`container ${styles.metis}`}>
+                    <div>
+                        <Heading as="h2" id="homepage-metis-title" className={styles.metisTitle}>
+                            Comprehension checks with Metis
+                        </Heading>
+                        <p>
+                            Why can the next pass of Bubble Sort stop one position earlier? After the deadline, Metis asks students to explain their own code. Instructors can
+                            review the questions and use the answers to plan the next tutorial. The check is ungraded.
+                        </p>
+                        <div className={styles.guideLinks}>
+                            <Link to="/student/exercises/comprehension-checks" className={styles.guideLink}>
+                                Answer a check <ArrowIcon />
+                            </Link>
+                            <Link to="/instructor/exercises/programming-exercise/comprehension-checks" className={styles.guideLink}>
+                                Set up a check <ArrowIcon />
+                            </Link>
+                        </div>
+                    </div>
+                    <img
+                        src={metisExample}
+                        alt="A student’s Python submission beside a timed Metis question about the first pass of Bubble Sort"
+                        width={1264}
+                        height={508}
+                        loading="lazy"
+                    />
+                </div>
+            </section>
+
+            <section className={styles.sectionStrip} aria-labelledby="homepage-quality-title">
                 <div className="container">
                     <Heading as="h2" id="homepage-quality-title" className={styles.qualityTitle}>
                         Built for speed, measured in the open
@@ -157,7 +187,7 @@ function HomepageContent(): ReactNode {
                             </li>
                         ))}
                     </ul>
-                    <Link to="/admin/benchmarking-tool#reference-run" className={styles.qualityLink}>
+                    <Link to="/admin/benchmarking-tool#reference-run" className={styles.guideLink}>
                         See the full reference run
                         <ArrowIcon />
                     </Link>

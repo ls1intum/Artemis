@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
+import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
@@ -243,6 +244,32 @@ class ResultTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         result.filterSensitiveFeedbacks(true);
         assertThat(result.getFeedbacks()).containsExactly(feedback1);
+    }
+
+    @Test
+    void filterSensitiveInformationKeepsOnlyPublicGradingFeedback() {
+        var instruction = new GradingInstruction();
+        instruction.setId(42L);
+        instruction.setCredits(2);
+        instruction.setUsageCount(1);
+        instruction.setFeedback("Well explained");
+        instruction.setInstructionDescription("Check the alternative proof");
+        instruction.setGradingScale("Complete");
+        var feedback = new Feedback();
+        feedback.setGradingInstruction(instruction);
+        var assessment = new Result().addFeedback(feedback);
+
+        assessment.filterSensitiveInformation();
+
+        var visible = feedback.getGradingInstruction();
+        assertThat(visible.getInstructionDescription()).isNull();
+        assertThat(visible.getGradingScale()).isNull();
+        assertThat(visible.getFeedback()).isEqualTo("Well explained");
+        assertThat(visible.getId()).isEqualTo(42L);
+        assertThat(visible.getCredits()).isEqualTo(2);
+        assertThat(visible.getUsageCount()).isOne();
+        assertThat(instruction.getInstructionDescription()).isEqualTo("Check the alternative proof");
+        assertThat(instruction.getGradingScale()).isEqualTo("Complete");
     }
 
     @Test

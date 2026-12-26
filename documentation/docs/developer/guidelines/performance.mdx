@@ -1,504 +1,336 @@
 ---
 id: performance
-title: Performance
+title: Server Performance
 sidebar_label: Performance
-last_reviewed: 2026-11-03
+toc_max_heading_level: 2
+last_reviewed: 2026-12-24
 ---
 
-import Callout from "../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
+Start with one slow action. Record the route, user role, data size and time the user waited. Reproduce the
+same action before and after the change. A request can issue fewer SQL statements and still get slower if
+each statement returns more rows.
 
-These guidelines focus on optimizing the performance of Spring Boot applications using Hibernate, with an emphasis on data economy, large-scale testing, paging, JSON data usage, and general SQL database best practices.
-You can find more best practices in the [Database Guidelines](/developer/guidelines/database) section.
+| Symptom | Start here |
+|---|---|
+| A request issues repeated reads | [Exam example](#round-trips-per-request) and [query counts](#guard-hot-endpoints-with-a-query-count-test) |
+| The response loads too much data | [Projections](#data-economy) and [paging](#paging) |
+| A query slows down as the course grows | [N+1 queries](#avoiding-the-n1-issue), [joins](#optimal-use-of-left-join-fetch) and [indexes](#indexing) |
+| Concurrent updates block each other | [Transactions](#avoid-transactions) |
+| The problem only appears under load | [Scale tests](#large-scale-testing) |
+| The server starts slowly | [Bean initialization](#server-startup-performance) |
 
-## Data Economy
+## Measure one request {/* #round-trips-per-request */}
 
-### Database-Level Filtering
+Consider a student reopening an exam. The server checks access, loads the exercises and prepares the exam
+session. How much SQL does that take?
 
-Ensure that all filtering is done at the database level rather than in memory.
-This approach minimizes data transfer to the application and reduces memory usage.
+Run this integration test from the repository root with Docker available. Keep the single quotes around
+the nested test name so the shell passes the `$` through to Gradle.
 
-Example:
-
-```java
-@Query("""
-       SELECT e
-       FROM Exercise e
-       WHERE e.course.id = :courseId
-           AND e.releaseDate >= :releaseDate
-       """)
-List<Exercise> findExercisesByCourseAndReleaseDate(@Param("courseId") Long courseId, @Param("releaseDate") ZonedDateTime releaseDate);
+```bash
+./gradlew test -x webapp \
+  --tests 'StudentExamIntegrationTest$ChangedAndUnchangedSubmissionsIntegrationTest.testConductionQueryCount'
 ```
 
-### Projections and DTOs
+Open `StudentExamIntegrationTest.java` and compare `setUpStudentExamWithExercises` with
+`testConductionQueryCount`. Setup generates an exam, prepares the exercises and opens the exam once.
+The assertion measures **the second GET** to
+`/api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction`.
+To measure the first open too, call `queryInterceptor.startQueryCount()` just before the GET in setup
+and inspect `queryInterceptor.getStatements()` as soon as it returns.
 
-When only a subset of fields is needed, use projections or Data Transfer Objects (DTOs) instead of fetching entire entities.
-This reduces the amount of data loaded and improves query performance.
+In a local PostgreSQL run with six exercises, the first GET issued nine statements and the second issued
+eight. The extra statement marked the student exam as started. Both requests inserted an exam session.
+Only the second request has a limit in this test. Repeat the measurement if the fixture or code changes.
 
-Example:
+### Find repeated queries in server tests
 
-```java
-@Query("""
-       SELECT new com.example.dto.ExerciseDTO(e.id, e.title)
-       FROM Exercise e
-       WHERE e.course.id = :courseId
-       AND e.releaseDate >= :releaseDate
-       """)
-List<ExerciseDTO> findExerciseDTOsByCourseAndReleaseDate(@Param("courseId") Long courseId, @Param("releaseDate") ZonedDateTime releaseDate);
-```
+Look for **Repeated SELECTs in one request** at the end of the run or CI shard. Match the method and
+route first. A line for `POST …/generate-student-exams` belongs to setup. Improving that query can speed
+up exam preparation without changing the student's GET.
 
-### Avoid Adding Rarely Used Columns to Frequently Queried Tables
+`RepeatedQueryReport` tracks identical SELECT text within one synchronous MockMvc request through
+`RequestUtilService`. At five executions it samples the call site. The summary shows up to ten peaks,
+grouped by method, route and the first table after `FROM`. It cannot tell whether the parameters were
+the same. Follow the sample to the caller and compare the count with a larger input.
 
-For frequently queried tables (e.g., `User`), carefully evaluate whether you need to extend the table with additional columns that are rarely used.
-Since such tables are often fetched, adding more columns increases the memory and network load unnecessarily.
-Instead, consider introducing a new table and query the additional data only when needed.
+### Guard hot endpoints with a query count test
 
-Example:
-
-Instead of storing the calendar subscription (ICS) token directly in the `user` table, an extra table was introduced:
-
-```java
-@Entity
-@Table(name = "calendar_subscription_token_store")
-public class CalendarSubscriptionTokenStore extends DomainObject {
-
-    @Column(name = "token", length = 32, nullable = false, unique = true)
-    private String token;
-
-    @OneToOne
-    @JsonIgnore
-    @JoinColumn(name = "jhi_user_id", nullable = false, unique = true)
-    private User user;
-}
-```
-
-### Using JSON Data for Contained Information
-
-When data does not need to be queried by individual fields and is always contained within another entity,
-storing it as JSON can greatly simplify the schema and improve performance.
-This is particularly suitable for nested structures that are always fetched together and never queried individually.
-
-Example:
+The exam test uses the following assertion.
 
 ```java
-@Entity
-public class QuizQuestionProgress extends DomainObject {
-
-    @Column(name = "user_id")
-    private long userId;
-
-    @Column(name = "course_id")
-    private long courseId;
-
-    @Column(name = "quiz_question_id")
-    private long quizQuestionId;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "progress_json", columnDefinition = "json")
-    private QuizQuestionProgressData progress;
-```
-
-**Advantages:**
-
-* Reduces unnecessary joins and table complexity.
-* Improves query and insert/update performance dramatically.
-* Simplifies maintenance and evolution of data structures.
-
-**Use JSON columns when:**
-
-* The data is self-contained (not referenced elsewhere).
-* You don't need to filter or sort by inner JSON fields.
-* The structure changes over time, and flexibility is required.
-
-### Caching
-
-Hibernate second-level cache is intentionally disabled in Artemis; do not reach for `@Cache` to "fix" a slow endpoint. Address performance through DTO projections, fetch joins, `@EntityGraph`, and proper indexes first. If a Spring `@Cacheable` is genuinely warranted (measured bottleneck, read-heavy with low write throughput), it must ship with explicit eviction. See [Caching Guidelines](/developer/guidelines/caching) for the policy, the rationale specific to Artemis at scale, and the canonical Hibernate-event-listener eviction pattern.
-
-## Large Scale Testing
-
-### Test with Realistic Data Loads
-
-Given that courses can have up to 2,000 students, simulate this scale during testing to identify potential performance bottlenecks when handling large amounts of data.
-
-### Benchmarking
-
-Perform load testing to ensure that the application can handle the expected volume of data efficiently.
-
-Artemis has its own load generator, the [Benchmarking Tool](/admin/benchmarking-tool), which drives a
-full exam through the real REST, WebSocket and git paths rather than a synthetic query mix. That page
-describes how to run a comparable ladder of student counts, what a simulated student does and does not
-have in common with a real one, and how to read which action degraded first.
-
-Measure the server as well as the client during a run. A result that reports only response times cannot
-distinguish an endpoint that got slower from a node that ran out of CPU, and the two call for opposite
-fixes.
-
-## Round Trips Per Request
-
-Under exam load the cost of an endpoint is dominated by how many times it goes to the database, not by
-how expensive any single statement is. Spring Data's `SimpleJpaRepository` is annotated
-`@Transactional(readOnly = true)`, so a repository call made outside an existing transaction opens and
-closes one of its own. What reads in the code like a single statement is two round trips, the statement
-and the commit or rollback. Twenty repository calls in a REST method are forty round trips before a
-single row reaches the client.
-
-Three consequences follow, and they matter more than micro-optimising any one query.
-
-### Guard Hot Endpoints With a Query Count Test
-
-Query counts do not creep up in one large step. They grow by one call at a time, each of them
-reasonable on its own. Pin the count of an endpoint that runs during an exam so that the next one shows
-up as a failing test rather than as a slow exam:
-
-```java
-assertThatDb(() -> request.get("/api/exam/courses/" + courseId + "/exams/" + examId + "/student-exams/" + studentExamId + "/conduction",
-        HttpStatus.OK, StudentExam.class))
+assertThatDb(
+        () -> request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/conduction",
+                HttpStatus.OK, StudentExam.class))
         .hasBeenCalledAtMostTimes(CONDUCTION_QUERY_COUNT);
 ```
 
-Set the asserted number to what the endpoint issues today, and write down in a comment what those
-queries are for. A budget with slack in it accepts the next regression silently, which is the one thing
-the test exists to prevent. When a change legitimately adds a query, move the number and say why in the
-commit.
+`CONDUCTION_QUERY_COUNT` sets an upper bound of eight for this fixture. Look for `result.callCount` in
+the test output to see the observed value. `HibernateQueryInterceptor` counts SQL statements Hibernate
+inspects on this thread, including writes. It cannot measure network round trips, commits, rows returned
+or time spent waiting for a connection. A repository call may issue several statements.
 
-### Prefer a Modifying Query to Saving a Detached Entity
+When adding a [query count test](/developer/guidelines/server-tests#counting-database-query-calls-within-tests),
+choose a fixture that exposes the cost you want to limit.
 
-Calling `save()` on an entity that carries an id but is not managed makes Hibernate read the row before
-it writes it, so changing one column costs a select, an update and a commit. Where the columns that
-change are known, write the update instead:
+1. Prepare representative data outside the measured call. Include several children so a per-child query
+   would be visible. Check the HTTP status, returned data and any expected writes.
+2. Use `hasBeenCalledTimes` for an exact count or `hasBeenCalledAtMostTimes` for an upper bound.
+   Inspect `queryInterceptor.getStatements()` immediately afterward to see which tables were read.
+3. Set the limit to the measured count and explain what the statements do. Lower it when removing work.
+   If a change needs another statement, explain what it buys in the PR.
 
-```java
-@Modifying
-@Transactional // ok because of modifying query
-@Query("""
-       UPDATE StudentParticipation p
-       SET p.initializationState = :state
-       WHERE p.id = :participationId
-       """)
-void updateInitializationState(@Param("participationId") long participationId, @Param("state") InitializationState state);
+Check the executor used by the test. For example, the test profile runs submission version writes
+synchronously. An autosave assertion can include work that runs on a different thread in production.
+
+### Load the acting user once
+
+Follow `StudentExamConductionResource.getStudentExamForConduction`. It loads the user with
+`getUserWithCourseRolesAndAuthorities()` and passes that user to the course access check.
+The roles are already available. Keep the checks for ownership, the course and exam IDs, current
+membership and the time window when changing the query.
+
+### Validate with a projection {/* #validate-against-a-projection-not-an-entity-graph */}
+
+Saving an answer needs less data than opening the exam. `StudentExamRepository.findSubmissionGatesByUserIdAndExamId`
+returns attempt details, the current schedule and a count for the requested exercise. It avoids loading
+the full exercise collection.
+
+Trace the result into `ExamSubmissionService.findSubmissionGateForUser` before simplifying it to one row.
+A student may have several practice attempts. Overlapping supervised attempts can require another read
+to find the attempt that owns the participation.
+
+## Read only the data the caller needs {/* #data-economy */}
+
+### Database-level filtering
+
+For the teaching team on the course home page, `CourseHomeRepository.findStaff` filters by course and
+excludes inactive and deleted users and student roles. It groups by user so an instructor who is also
+an editor appears once. Filtering or deduplicating after paging could leave a page short.
+
+### Projections and DTOs
+
+The same query returns a `Staff` projection with public profile fields and a rank.
+`CourseHomeTeachingTeamService.load` checks access, bounds the requested page and maps the projection to
+the [response DTO](/developer/guidelines/rest-api#data-transfer-objects-dtos). Adding a field to the
+response need not load the whole `User` or its associations.
+
+### Keep rarely used data separate {/* #avoid-adding-rarely-used-columns-to-frequently-queried-tables */}
+
+Consider how often a column will travel with a frequently read entity. For example, Artemis stores calendar
+subscription tokens separately from users. For a new dependent configuration, put the key on the dependent
+row and [read it through its own repository](/developer/guidelines/database#read-a-configuration-through-its-own-repository).
+
+### Choose the fields to store as JSON {/* #using-json-data-for-contained-information */}
+
+`QuizQuestionProgress` stores the progress details together as JSON. The user, course, question and due
+date have their own columns. Keep fields you filter, sort or join on easy to query. Compare the amount
+read and rewritten on each update before choosing JSON.
+
+### Caching
+
+Check for duplicate work, unused fields and missing indexes first. Hibernate second-level caching is
+disabled. Add Spring caching only for a measured bottleneck with frequent reads and infrequent writes.
+Identify every write that must evict the entry and test it. See [caching](/developer/guidelines/caching).
+
+## Page large results {/* #paging */}
+
+### Choose a stable order {/* #implement-paging-for-large-results */}
+
+Bound the page size. Finish the requested sort with a unique key so people with the same name keep their
+relative order. `findStaff` orders by role rank, last name, first name and user ID.
+
+### Choose between Slice and Page {/* #prefer-slice-over-page-when-counts-are-not-needed */}
+
+Use `Slice` when the client needs to know whether there is another page. The teaching team example requests
+three or six people and uses `hasNext()`. Use `Page` when the client displays a total. That can require a count
+query. [Spring Data can skip the count](https://docs.spring.io/spring-data/commons/docs/current/api/org/springframework/data/support/PageableExecutionUtils.html)
+when the returned rows and requested page already establish the total.
+
+### Page IDs before loading a collection {/* #caution-with-collection-fetching-and-pagination */}
+
+A user with two course roles can produce two joined rows. A SQL limit on those rows could split the roles
+across pages. Artemis enables `hibernate.query.fail_on_pagination_over_collection_fetch`.
+
+[Page the IDs first](/developer/guidelines/database#in-memory-paging). `UserRepository.getMemberSearchPage`
+loads role details for those IDs in a second step. Preserve the ID page's order and keep the total even
+when a request beyond the last page returns no users.
+
+## Find reads that grow with the result size {/* #avoiding-the-n1-issue */}
+
+One query lists N exercises. A loop then reads the channel name separately for each exercise.
+For 50 exercises that would be 51 statements. If the count rises with the number of exercises, look for a
+repository call in the loop or an association accessed by a mapper. A projection that selects one name
+per call still leaves the loop. Fetch the values for all matching IDs together.
+
+### Choose a fetch plan {/* #eager-fetching-and-join-fetch */}
+
+For one exercise, `ChannelRepository.findChannelNameByExerciseId` selects the name directly.
+When the caller needs associated entities, use a [repository fetch plan](/developer/guidelines/database#dynamic-fetching).
+Use `LEFT JOIN FETCH` to keep parents with no matching child. An inner join would drop them.
+
+### Watch eager to-one associations
+
+Fetching a to-one association can add columns without multiplying rows. Omitting an eager one can trigger
+a second statement. For example, loading an exercise can also read its course. Inspect the SQL across the
+whole request, including repeated calls that load the same owner in separate persistence contexts.
+
+## Balance joins and separate queries {/* #optimal-use-of-left-join-fetch */}
+
+Joining two independent collections multiplies their sizes. An exercise with 20 test cases and 10 tasks
+can yield 200 rows before Hibernate assembles the objects. A `Set` can remove duplicates in memory after
+all 200 rows have crossed the network.
+
+### Compare the work behind the count {/* #balance-between-queries */}
+
+`ProgrammingExerciseGraphQueryCountTest` checks both the statement count and which tables the queries
+read. Its fixture illustrates why a larger count can be the right choice.
+
+| Use case | Statements | What the repository loads |
+|---|---:|---|
+| Update | 1 | Exercise and course together |
+| Creation | 3 | Main graph, grading criteria and competency links |
+| Versioning | 4 | Base exercise, test cases, tasks and static analysis categories |
+
+The creation path reads exercise columns three times to initialize the managed collections.
+The versioning path reads the exercise once and fetches the other data by ID. Neither needs a separate
+course lookup. Run the tests and scan the repository from the root.
+
+```bash
+./gradlew test -x webapp --tests ProgrammingExerciseGraphQueryCountTest
+python3 supporting_scripts/find_slow_queries.py
 ```
 
-Two things to check before reaching for one. The entity must already exist, since an update against a
-`null` id silently writes nothing where a `save()` would have inserted. And the caller must not depend
-on the merged instance that `save()` returns, because a modifying query gives it nothing back and any
-lazy association it was about to touch is still detached.
+Avoid fetching more than three collections in one query. Check the row counts even for two large
+collections. The script flags more than five `JOIN FETCH` clauses in a scanned query or more than five
+attribute paths in a graph. It counts to-one associations too. The
+[Query Quality Check](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/ci-quality.yml)
+compares the total findings against repository limits. A clean scan cannot rule out a large result.
 
-### Watch Eager To-One Associations
+### Keep mappings lazy {/* #selective-fetching-and-fetchtype-rules */}
 
-Because each repository call carries its own transaction, the persistence context does not survive from
-one call to the next. An eager `@ManyToOne` is therefore re-read every time a call returns the owning
-entity, not once per request. Two calls that each return the same participation read its exercise
-twice.
+Keep `@OneToMany` and `@ManyToMany` lazy. Set `fetch = FetchType.LAZY` explicitly on `@OneToOne`.
+`ArchitectureTest.testNoEagerFetching` guards these mappings. Never extend the exception list.
+`@ManyToOne` is outside this check. Review its eager default when introducing a new association.
 
-Fetch the chain the endpoint needs in the query that loads the root, rather than letting Hibernate
-discover it:
-
-```java
-@Query("""
-       SELECT p
-       FROM StudentParticipation p
-           LEFT JOIN FETCH p.exercise ex
-           LEFT JOIN FETCH ex.exerciseGroup exerciseGroup
-           LEFT JOIN FETCH exerciseGroup.exam exam
-       WHERE p.id = :participationId
-       """)
-Optional<StudentParticipation> findByIdWithExerciseChain(@Param("participationId") long participationId);
-```
-
-Joining to-one associations this way does not multiply result rows, so it is unrelated to the
-cartesian-product problem described under [Optimal Use of Left Join Fetch](#optimal-use-of-left-join-fetch).
-The over-fetch check in CI counts fetch joins without distinguishing the two, so a query that only walks
-a to-one chain may legitimately sit above the usual threshold.
-
-### Load the Acting User Once
-
-Authorisation is the part of a request most likely to read the same rows repeatedly, because every
-check is written to be safe on its own. Load the user once, with what the checks need:
-
-```java
-User user = userRepository.getUserWithCourseRolesAndAuthorities();
-```
-
-With the course roles present, a role check resolves in memory instead of issuing an `EXISTS` query,
-and with the authorities initialised nothing downstream re-reads the user to inspect them. Passing that
-user into the check, rather than letting the check look it up, is what keeps the saving.
-
-### Validate Against a Projection, Not an Entity Graph
-
-A check that needs three fields should read three fields. Loading an entity to compare two dates pulls
-in its eager associations as well, and each of those is a join or a second statement. A record
-projection with a database-side count answers the same question in one statement:
-
-```java
-@Query("""
-       SELECT new de.tum.cit.aet.artemis.exam.dto.StudentExamSubmissionGateDTO(se.id, se.submitted, se.startedDate, se.workingTime,
-           (SELECT COUNT(ex) FROM se.exercises ex WHERE ex.id = :exerciseId))
-       FROM StudentExam se
-       WHERE se.exam.id = :examId AND se.user.id = :userId AND se.testRun = FALSE
-       """)
-Optional<StudentExamSubmissionGateDTO> findSubmissionGate(@Param("examId") long examId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
-```
-
-## Paging
-
-### Implement Paging for Large Results
-
-For queries that return large datasets, implement pagination to avoid loading too much data into memory at once.
-
-Example:
-
-```java
-Page<Exercise> findByCourseId(Long courseId, Pageable pageable);
-```
-
-### Prefer Slice over Page When Counts Are Not Needed
-
-When you do not need numbered pages or total element counts, prefer using `Slice` instead of `Page`.
-`Page` always triggers an additional count query, which can degrade performance on large datasets.
-
-Example:
-
-```java
-@Query("""
-       SELECT b.id
-       FROM BuildJob b
-       WHERE b.buildStatus NOT IN (
-           de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.QUEUED,
-           de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.BUILDING
-       )
-       """)
-Slice<Long> findFinishedIds(Pageable pageable);
-```
-
-### Caution with Collection Fetching and Pagination
-
-Avoid combining `LEFT JOIN FETCH` with pagination, as this can cause performance issues or even fail due to the Cartesian Product problem.
-Fetch related collections separately if needed.
-
-You can find out more at https://vladmihalcea.com/hibernate-query-fail-on-pagination-over-collection-fetch
-
-## Avoiding the N+1 Issue
-
-### Eager Fetching and Join Fetch
-
-The N+1 query issue occurs when lazy-loaded collections cause multiple queries to be executed — one for the parent entity and additional queries for each related entity.
-To avoid this issue, use `JOIN FETCH` or `@EntityGraph` for performance-critical collections.
-
-Example:
-
-```java
-@Query("""
-       SELECT e
-       FROM Exercise e
-       JOIN FETCH e.submissions
-       WHERE e.course.id = :courseId
-       """)
-List<Exercise> findExercisesWithSubmissions(@Param("courseId") Long courseId);
-```
-
-Be cautious: fetching too many relationships at once can lead to large result sets and degraded performance.
-
-## Optimal Use of Left Join Fetch
-
-### Balance Between Queries
-
-While reducing the number of queries by using `LEFT JOIN FETCH` is often beneficial, overusing this strategy can lead to performance issues — especially when fetching multiple `OneToMany` relationships.
-As a rule of thumb, avoid fetching more than **three** collections in a single query.
-
-A script (`supporting_scripts/find_slow_queries.py`) automatically checks for excessive use of `JOIN FETCH` or `@EntityGraph` and runs as the **Query Quality Check** step of the **Quality / Server Code Quality** CI job.
-
-Example:
-
-```java
-@Query("""
-       SELECT c
-       FROM Course c
-           LEFT JOIN FETCH c.exercises e
-           LEFT JOIN FETCH e.participations
-       WHERE c.id = :courseId
-       """)
-Course findCourseWithExercisesAndParticipations(@Param("courseId") Long courseId);
-```
-
-### Selective Fetching and FetchType Rules
-
-Use **lazy loading by default** and override it selectively in queries when necessary.
-
-<Callout variant={CalloutVariant.danger}>
-Never use `fetch = FetchType.EAGER` on `@OneToMany` or `@ManyToMany` relationships!
-Doing so forces Hibernate to load all related entities every time the parent is fetched, which can easily lead to major performance issues and out-of-memory errors.
-</Callout>
-
-Example:
-
-```java
-@Entity
-public class Exercise {
-
-    @OneToMany(fetch = FetchType.LAZY, mappedBy = "exercise")
-    private List<Participation> participations;
-}
-```
-
-<Callout variant={CalloutVariant.info}>
-The **default fetch type** for `@OneToMany` `@ManyToMany` is **LAZY** (good and should remain so).
-The **default fetch type** for `@OneToOne` and `@ManyToOne` is **EAGER** — this should be explicitly set to **LAZY** unless the related entity is always needed.
-</Callout>
-
-## General SQL Database Best Practices
+## Check the SQL and the write path {/* #general-sql-database-best-practices */}
 
 ### Indexing
 
-Indexes are critical for query performance, especially on columns frequently used in `WHERE` clauses, `JOIN` conditions, or sorting.
-While indexes speed up reads, they also increase storage and can slow down writes. Evaluate these tradeoffs carefully.
+Compare the filters, joins and ordering with existing indexes. A function such as `LOWER(login)` can
+prevent the use of an ordinary index on the column. Check the plan on representative data. Each new
+index also adds storage and work on writes.
 
-Example:
+### Query optimization
 
-```sql
-CREATE INDEX idx_exercise_release_date ON exercise(release_date);
-```
+Use `EXPLAIN` on the actual SQL with representative parameter values in a local test database.
+Compare estimated rows at each join, scans, sorts and the point where a limit applies. A scan on a tiny
+table can be cheaper than an index lookup. Check both selective and broad filters before proposing an
+[index migration](/developer/guidelines/database#structural-migration-with-liquibase).
 
-### Normalization vs. Denormalization
+### Sorting and counting at the database level
 
-Normalization reduces redundancy, but too much can lead to expensive joins.
-In performance-critical read scenarios, consider moderate denormalization — or JSON columns — to minimize joins.
+Sort before limiting. Use `EXISTS` when only membership matters. When a total is required, check that
+the count and the content query apply the same filters and count the same unit, such as users or roles.
 
-### Use of Foreign Keys
+### Normalization and duplication {/* #normalization-vs-denormalization */}
 
-Maintain foreign key constraints to ensure data integrity. Proper indexing can help mitigate performance costs on high-load operations.
+Keep the schema in third normal form. Before duplicating data to save a join, try a narrower projection.
+A duplicated value needs a way to stay correct across edits, imports and deletions.
 
-Example:
+### Use of foreign keys
 
-```sql
-ALTER TABLE submission ADD CONSTRAINT fk_exercise FOREIGN KEY (exercise_id) REFERENCES exercise(id);
-```
+Keep [ownership constraints](/developer/guidelines/entity-ownership) intact. Check the index on a child's
+foreign key when a parent lookup or deletion slows down with the number of children.
 
-### Query Optimization
+### Update only the required fields {/* #prefer-a-modifying-query-to-saving-a-detached-entity */}
 
-Use tools like `EXPLAIN` to review execution plans and optimize slow queries.
+Saving a detached entity can read the row before writing it and copy stale fields back. For an existing
+row, a targeted `@Modifying` query can update only the fields that changed. Check the affected row count.
+A bulk update does not insert a missing row or refresh an already loaded instance.
 
-Example:
+### Keep transactions in repositories {/* #avoid-transactions */}
 
-```sql
-EXPLAIN SELECT * FROM exercise WHERE course_id = 1 AND release_date > '2024-01-01';
-```
+Declare `@Transactional` only on repository interfaces. A modifying query may need a transaction.
+A read-only repository default method can also share a persistence context while assembling a graph,
+as in `ProgrammingExerciseRepository.findForCreationById`.
+[Spring Data transaction defaults](https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html)
+differ between inherited CRUD operations and declared queries.
 
-### Sorting and Counting at the Database Level
-
-Always perform sorting, filtering, and counting at the database level whenever possible.
-
-### Avoid Transactions
-
-A transaction boundary may only be declared inside a repository, and in practice only on a `@Modifying`
-query that needs one. `@Transactional`, `TransactionTemplate` and `PlatformTransactionManager` are not
-allowed in services or controllers.
-
-The one other case is a read-only transaction on a repository default method that assembles one graph from
-several selects, so that they share a session and an entity the first one read is found in it by the others
-instead of being read again; see [Reading an exercise reads its course](/developer/guidelines/database#reading-an-exercise-reads-its-course).
-It writes nothing and takes no lock, and it is as short as the selects it wraps, because it ends with the
-repository method and never spans a remote call.
-
-Two architecture tests enforce this over the whole of production code, with no exception list.
-`ArchitectureTest.testTransactionBoundariesOnlyInRepositories` requires that a `@Transactional` method be
-declared in a repository interface and that no class outside one carries the annotation.
-`ArchitectureTest.testNoProgrammaticTransactionManagement` forbids production code from touching anything
-in `org.springframework.transaction` other than the annotation package, which is what closes the
-`TransactionTemplate` and `PlatformTransactionManager` spelling of the same boundary. Test code is exempt
-from the second rule: a test may legitimately open a transaction to seed data, or to hold a row lock while
-asserting that the code under test waits for it.
-
-The reason is not that transactions are slow in themselves. It is that the cost of one scales with how
-long it stays open and how much it touches, and a boundary declared high up in a service is open for the
-whole call.
-
-**A wide transaction holds its locks for its entire span.** Every row a statement writes stays locked
-until the commit, so the transaction blocks anyone who needs those rows for as long as it runs — not for
-as long as the write took. A service method that spans a dozen repository calls, an HTTP request to
-another system and a file-system write keeps its first row locked across all of it. During an exam that
-is the difference between a slow endpoint and a stalled cohort.
-
-**Wide transactions deadlock.** Two of them that touch the same rows in a different order will
-eventually wait on each other, and the database resolves it by killing one. This failure is
-load-dependent: it does not appear in a test, it appears in the exam. The wider the boundary, the more
-rows it covers, and the more orderings exist to collide.
-
-**They are usually added for a failure that does not happen.** The argument for a broad boundary is
-almost always a rollback scenario — a partial write that must not survive. Ask how the run reaches that
-state, and how often. Most of the time the answer is a case that has never occurred, while the locking
-and deadlock cost is paid on every single request. Where a partial write really is unacceptable, the
-narrow fix is to order the writes so that the incomplete state is harmless, or to make the operation
-idempotent and retry it, rather than to wrap the whole flow.
-
-**A self-invoked `@Transactional` method silently does nothing.** Spring applies the annotation through
-a proxy, so calling the method from another method of the same class bypasses it:
-
-```java
-@Transactional
-public void claimPendingJobs() { ... }   // FOR UPDATE SKIP LOCKED needs the transaction
-
-public void onCallback() {
-    claimPendingJobs();   // proxy bypassed: runs without a transaction, no warning
-}
-```
-
-Nothing fails and nothing is logged. A `SELECT ... FOR UPDATE SKIP LOCKED` written to claim work then
-runs in autocommit, releases its lock immediately, and two nodes take the same job. The same trap
-applies to `@Async` — the method runs inline on the caller's thread — and to `@Cacheable`.
-
-Keeping boundaries inside repositories avoids all of this by construction: a repository method is one
-statement, its transaction is as short as that statement, and it is always reached through the proxy.
+Keep transactions short. A write can hold locks until commit. Waiting on files or another service extends
+that wait for competing requests, and taking locks in different orders can cause a deadlock.
+Do not use programmatic transaction management or transaction synchronization. See the
+[server rules](/developer/guidelines/server-development) and `ArchitectureTest.testTransactionBoundariesOnlyInRepositories`,
+`testNoProgrammaticTransactionManagement` and `testNoTransactionSynchronization`.
 
 #### What to write instead
 
-Almost every boundary that looked necessary in a service turns out to be one of two patterns.
-
-**Making a check and a write atomic: put the check in the `WHERE` clause.** A boundary is often there so
-that nothing can change between reading a row and writing it. A single statement cannot be interleaved, so
-move the condition into the query and let the row count tell you whether you won:
+**Two tutors approve the same answer.** `AnswerPostRepository.verifyIfUnverified` puts the condition
+inside the update. The version that retains the existing text uses this query.
 
 ```java
 @Transactional // ok because of modifying query
 @Modifying
 @Query("""
         UPDATE AnswerPost answerPost
-        SET answerPost.verified = TRUE, answerPost.verifiedBy = :verifier
-        WHERE answerPost.id = :answerPostId AND answerPost.verified = FALSE
+        SET answerPost.verified = TRUE,
+            answerPost.verifiedBy = :verifier,
+            answerPost.verifiedAt = :verifiedAt
+        WHERE answerPost.id = :answerPostId
+            AND answerPost.verified = FALSE
         """)
-int updateVerificationIfUnverified(@Param("answerPostId") long answerPostId, @Param("verifier") User verifier);
+int updateVerificationIfUnverified(@Param("answerPostId") long answerPostId, @Param("verifier") User verifier, @Param("verifiedAt") ZonedDateTime verifiedAt);
 ```
 
-Two tutors pressing approve at the same moment both pass a preceding `isVerified()` check; only one of them
-updates a row, and the other is told the answer is already verified. `AnswerPostRepository.verifyIfUnverified`
-and `LectureUnitProcessingStateRepository.claimIdleForDispatch` are the worked examples. This also replaces
-`SELECT ... FOR UPDATE SKIP LOCKED` for claiming queued work.
+Only the update that changes a row succeeds. When the tutor edits the answer at approval time, the other
+query saves the new content in the same statement so students see the approved version.
 
-**Undoing work when a later step fails: compensate explicitly.** Record what an operation created and put
-it back in a `catch` block. `SlideSplitterService.SlideOperation` is the pattern: it collects the files
-written and the rows saved, and restores both if any step throws. This is also what replaces
-`TransactionSynchronizationManager`, which cannot work at all without a boundary — see
-`ArchitectureTest.testNoTransactionSynchronization`.
+**A later file operation fails.** A database rollback cannot undo a file write. `SlideSplitterService`
+records the files and rows changed in a `SlideOperation` and calls `compensate()` on failure.
+Test the failure path, including whether the original files remain available.
 
-## Server Startup Performance
+## Test at course and exam scale {/* #large-scale-testing */}
 
-### Why It Matters
+### Test with realistic data loads
 
-Fast startup improves developer feedback cycles and enables rolling deployments without user-facing disruptions or degraded performance.
+For a course list, compare a small fixture with a course of over 2,000 students. Include multiple roles,
+missing optional associations and users with identical names. Check the contents, order, totals, SQL count
+and response size. A large course tests how the request handles many rows. Opening an exam
+simultaneously for 2,000 students also tests how the server handles competing requests.
 
-### What Has Been Done
+### Benchmarking
 
-All Spring beans are now marked as `@Lazy` by default to prevent instantiation at startup.
-A *Deferred Eager Bean Instantiation* mechanism initializes remaining beans asynchronously after startup.
-If initialization fails, the application stops to avoid partial functionality.
+Use a dedicated test environment and follow the [benchmarking tool's load steps](/admin/benchmarking-tool#the-ladder).
+Compare the same exam, roles, build, data and hardware apart from the change being tested.
+Separate first opens from repeat visits. Record median, p95 and p99 latency and failures per action,
+alongside CPU, database waits, connection pool usage and queue depth.
 
-### Keeping the Number of Beans Minimal
+The load generator exercises the server. Measure the actual client separately for download time, rendering
+and the moment a student can interact. See [what a simulated student does](/admin/benchmarking-tool#a-simulated-student-is-not-a-real-student).
 
-A GitHub Action — *Check Bean Instantiations on Startup and with Deferred Eager Initialization* — validates:
+When [working with an agent](/developer/work-with-ai), ask for the exact test command, route, input size,
+before and after measurements, and evidence that permissions and results stayed correct.
+State which loads and clients remain untested.
 
-* The number of beans instantiated at startup
-* The length of dependency chains
+## Investigate server startup {/* #server-startup-performance */}
 
-It fails when thresholds are exceeded and provides detailed diagnostics for performance tuning.
+### Why it matters
 
-By following these best practices — especially regarding JSON usage, strict control of fetch types, and efficient query design —
-you can build Spring Boot applications with Hibernate that are optimized for performance both at runtime and during startup.
+A new dependency can move expensive work into startup or the first request. Check which phase changed
+before adding `@Lazy`.
+
+### How core initializes beans {/* #what-has-been-done */}
+
+`application.yml` enables lazy initialization by default. Some beans are needed during startup.
+In the core profile, after `SpringApplication.run` returns, `ArtemisApp` calls
+`DeferredEagerBeanInitializer`. It initializes the remaining lazy singletons sequentially and publishes
+`DeferredEagerBeanInitializationCompletedEvent`. An initialization failure shuts down the application.
+
+### Follow the dependency chain {/* #keeping-the-number-of-beans-minimal */}
+
+The [bean initialization workflow](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/ci-bean-instantiations.yml)
+checks startup bean counts and dependency chain lengths during startup and deferred initialization.
+On failure, download `bean-instantiation-graphs-and-logs`. Match the chain in `app.log` to
+`startupBeans.dot` or `deferredEagerBeanInstantiationViolations.dot`. Trace the first new dependency
+back to the bean that requested it. Check whether it belongs in that profile and when the caller
+actually needs it.

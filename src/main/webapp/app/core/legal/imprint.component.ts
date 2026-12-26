@@ -9,7 +9,7 @@ import { switchMap } from 'rxjs';
 
 @Component({
     selector: 'jhi-imprint',
-    template: ` <div [jhiMarkdown]="imprint()" (markdownRendered)="onMarkdownRendered()"></div> `,
+    template: ` <div class="markdown-preview" [jhiMarkdown]="imprint()" (markdownRendered)="onMarkdownRendered()"></div> `,
     imports: [MarkdownDirective],
 })
 export class ImprintComponent extends LegalDocumentFragmentDirective implements OnInit {

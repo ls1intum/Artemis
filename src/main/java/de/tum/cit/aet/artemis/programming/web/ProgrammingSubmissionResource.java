@@ -515,31 +515,29 @@ public class ProgrammingSubmissionResource {
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
         programmingExercise.setGradingCriteria(gradingCriteria);
 
-        final User user = userRepository.getUserWithAuthorities();
+        final User user = userRepository.getUserWithCourseRolesAndAuthorities();
 
         // Check if the limit of simultaneously locked submissions has been reached
-        programmingSubmissionService.checkSubmissionLockLimit(programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId());
+        programmingSubmissionService.checkSubmissionLockLimit(programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId(), user.getId());
         programmingSubmissionService.checkCorrectionRoundIsValidElseThrow(programmingExercise, correctionRound);
 
         // Before the selection: it asks Athena which submission to hand out next, and again for the response, where the
         // code editor gates the feedback suggestions on the same setting.
         courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
         // TODO Check if submission has newly created manual result for this and endpoint and endpoint above
-        ProgrammingSubmission submission = programmingSubmissionService
-                .getRandomAssessableSubmission(programmingExercise, !lockSubmission, programmingExercise.isExamExercise(), correctionRound).orElse(null);
+        Long submissionId = programmingSubmissionService.selectSubmissionForAssessment(programmingExercise, !lockSubmission, programmingExercise.isExamExercise(), correctionRound)
+                .orElse(null);
 
         // Check if tutors can start assessing the students submission
         programmingSubmissionService.checkIfExerciseDueDateIsReached(programmingExercise);
 
-        if (submission == null) {
+        if (submissionId == null) {
             // Keep the genuinely empty 200 body: the dashboard reads "no submission available" from it.
             return ResponseEntity.ok().body(null);
         }
 
-        if (lockSubmission) {
-            // NOTE: we explicitly load the feedback for the submission eagerly to avoid org.hibernate.LazyInitializationException
-            submission = programmingSubmissionService.lockAndGetProgrammingSubmission(submission.getId(), correctionRound);
-        }
+        ProgrammingSubmission submission = lockSubmission ? programmingSubmissionService.lockAndGetProgrammingSubmission(submissionId, correctionRound)
+                : (ProgrammingSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId);
         programmingSubmissionService.hideDetails(submission, user);
         // Only the manual results belong in the response. Filtering happens in the mapper, never by mutating the
         // managed submission, whose result collection is mapped with orphanRemoval.

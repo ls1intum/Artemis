@@ -27,7 +27,7 @@
     flex: 3;
     position: relative;
     aspect-ratio: 16 / 9;
-    background: var(--lecture-media-background);
+    background: var(--media-bg);
     min-width: 300px;
 }
 
@@ -81,8 +81,8 @@
     width: 100% !important;
     height: 100% !important;
     border-radius: 0.5rem;
-    box-shadow: 0 0 0.625rem color-mix(in srgb, var(--lecture-scrim-color) 20%, transparent);
-    background: var(--lecture-media-background);
+    box-shadow: 0 0 0.625rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
+    background: var(--media-bg);
 }
 
 /*

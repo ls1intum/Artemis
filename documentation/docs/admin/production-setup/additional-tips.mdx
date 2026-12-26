@@ -200,16 +200,14 @@ server {
 
 ### /etc/nginx/common/common_ssl.conf
 
-If you haven’t done so, generate the DH param file:
-`sudo openssl dhparam -out /etc/nginx/dhparam.pem 4096`
+This configuration offers only elliptic-curve key exchange. It needs no DH parameter file: without `ssl_dhparam`, nginx does not offer the finite-field Diffie-Hellman cipher suites (`DHE-*`) of TLS 1.2. If you created `/etc/nginx/dhparam.pem` for an earlier version of this page, remove the `ssl_dhparam` line first and then the file.
 
 ```
 ssl_certificate     <path to your fullchain certificate>;
 ssl_certificate_key <path to the private key of your certificate>;
 ssl_protocols       TLSv1.2 TLSv1.3;
-ssl_dhparam /etc/nginx/dhparam.pem;
 ssl_prefer_server_ciphers   on;
-ssl_ciphers ECDH+CHACHA20:EECDH+AESGCM:EDH+AESGCM:!AES128;
+ssl_ciphers ECDH+CHACHA20:EECDH+AESGCM:!AES128;
 ssl_ecdh_curve secp384r1;
 ssl_session_timeout  10m;
 ssl_session_cache shared:SSL:10m;

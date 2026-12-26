@@ -2,10 +2,10 @@ package de.tum.cit.aet.artemis.course.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,8 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
-import de.tum.cit.aet.artemis.assessment.repository.TutorParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentDashboardService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -88,19 +86,16 @@ public class CourseManagementResource {
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
-    private final TutorParticipationRepository tutorParticipationRepository;
-
     private final ExerciseRepository exerciseRepository;
 
     public CourseManagementResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authCheckService,
-            TutorParticipationRepository tutorParticipationRepository, SubmissionService submissionService, AssessmentDashboardService assessmentDashboardService,
-            ExerciseRepository exerciseRepository, CourseForUserGroupService courseForUserGroupService, CourseOverviewService courseOverviewService,
-            CourseLoadService courseLoadService, TeamAssignmentConfigRepository teamAssignmentConfigRepository) {
+            SubmissionService submissionService, AssessmentDashboardService assessmentDashboardService, ExerciseRepository exerciseRepository,
+            CourseForUserGroupService courseForUserGroupService, CourseOverviewService courseOverviewService, CourseLoadService courseLoadService,
+            TeamAssignmentConfigRepository teamAssignmentConfigRepository) {
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.courseService = courseService;
         this.courseRepository = courseRepository;
         this.authCheckService = authCheckService;
-        this.tutorParticipationRepository = tutorParticipationRepository;
         this.submissionService = submissionService;
         this.assessmentDashboardService = assessmentDashboardService;
         this.userRepository = userRepository;
@@ -129,19 +124,17 @@ public class CourseManagementResource {
     /**
      * GET /courses/for-import : Get a list of {@link CourseForImportDTO CourseForImportDTOs} where the user is instructor/editor. The result is pageable.
      *
-     * @param search The pageable search containing the page size, page number and query string
+     * @param search   The pageable search containing the page size, page number and query string
+     * @param courseId The course the material is imported into, optional. The courses related to it come first and are marked. The user must be at least an editor of it.
      * @return the ResponseEntity with status 200 (OK) and with body the desired page
      */
     @FeatureUsage(UserFeature.COURSE_MATERIAL_IMPORT)
     @GetMapping("courses/for-import")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<CourseForImportDTO>> getCoursesForImport(SearchTermPageableSearchDTO<String> search) {
+    public ResponseEntity<SearchResultPageDTO<CourseForImportDTO>> getCoursesForImport(SearchTermPageableSearchDTO<String> search, @RequestParam(required = false) Long courseId) {
         log.debug("REST request to get a list of courses for import.");
-        User user = userRepository.getUserWithAuthorities();
-        var coursePage = courseService.getAllOnPageWithSize(search, user);
-        var resultsOnPage = coursePage.getResultsOnPage().stream().map(CourseForImportDTO::new).toList();
-        return ResponseEntity.ok(new SearchResultPageDTO<>(resultsOnPage, coursePage.getNumberOfPages()));
+        return ResponseEntity.ok(courseService.getCoursesForImport(search, userRepository.getUserIdElseThrow(), courseId));
     }
 
     /**
@@ -153,14 +146,9 @@ public class CourseManagementResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<CourseForQuizSelectionDTO>> getCoursesWithQuizExercises() {
-        User user = userRepository.getUserWithAuthorities();
-        if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            return ResponseEntity.ok(courseRepository.findAllWithQuizExercisesWithEagerExercises().stream().map(CourseForQuizSelectionDTO::of).toList());
-        }
-        else {
-            return ResponseEntity
-                    .ok(courseRepository.getCoursesWithQuizExercisesForWhichUserHasAtLeastEditorAccess(user.getId()).stream().map(CourseForQuizSelectionDTO::of).toList());
-        }
+        var rows = authCheckService.isCurrentUserAdminAccessEnabled() ? courseRepository.findAllQuizSelectionRows()
+                : courseRepository.findQuizSelectionRowsForEditorOrInstructor(userRepository.getUserIdElseThrow());
+        return ResponseEntity.ok(CourseForQuizSelectionDTO.fromRows(rows));
     }
 
     /**
@@ -173,7 +161,7 @@ public class CourseManagementResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<CourseManagementOverviewDTO>> getCoursesForManagementOverview(@RequestParam(defaultValue = "false") boolean onlyActive) {
-        return ResponseEntity.ok(courseOverviewService.getAllCoursesForManagementOverview(onlyActive).stream().map(CourseManagementOverviewDTO::of).toList());
+        return ResponseEntity.ok(courseOverviewService.getAllCoursesForManagementOverview(onlyActive));
     }
 
     /**
@@ -192,10 +180,8 @@ public class CourseManagementResource {
         Set<Exercise> interestingExercises = courseRepository.filterInterestingExercisesForAssessmentDashboards(course.getExercises());
         course.setExercises(interestingExercises);
 
-        User user = userRepository.getUser();
-        List<TutorParticipation> tutorParticipations = tutorParticipationRepository.findAllByAssessedExercise_Course_IdAndTutor_Id(course.getId(), user.getId());
-        assessmentDashboardService.generateStatisticsForExercisesForAssessmentDashboard(course.getExercises(), tutorParticipations, false);
-        return ResponseEntity.ok(CourseAssessmentDashboardDTO.of(course));
+        var tutors = assessmentDashboardService.prepareDashboard(interestingExercises, userRepository.getUserIdElseThrow(), null);
+        return ResponseEntity.ok(CourseAssessmentDashboardDTO.of(course, tutors));
     }
 
     /**
@@ -255,7 +241,7 @@ public class CourseManagementResource {
         log.debug("REST request to get all locked submissions for course : {}", courseId);
         User user = userRepository.getUserWithAuthorities();
 
-        List<Submission> submissions = submissionService.getLockedSubmissions(courseId);
+        List<Submission> submissions = submissionService.getLockedSubmissions(courseId, user);
         for (Submission submission : submissions) {
             submissionService.hideDetails(submission, user);
         }
@@ -274,8 +260,8 @@ public class CourseManagementResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<Set<CourseExerciseDueDateDTO>> getAllExercisesWithDueDatesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all exercises with due dates and categories in course : {}", courseId);
-        Set<Exercise> exercises = exerciseRepository.findByCourseIdWithFutureDueDatesAndCategories(courseId);
-        return ResponseEntity.ok(exercises.stream().map(CourseExerciseDueDateDTO::of).collect(Collectors.toSet()));
+        var rows = exerciseRepository.findDueDateRowsByCourseId(courseId, ZonedDateTime.now());
+        return ResponseEntity.ok(CourseExerciseDueDateDTO.fromRows(rows));
     }
 
     /**

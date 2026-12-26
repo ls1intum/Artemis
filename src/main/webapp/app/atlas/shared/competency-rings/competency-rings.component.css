@@ -53,6 +53,7 @@ svg .progressbar-anim {
 
 svg .value {
     fill: var(--body-color);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- a number inside the ring, in units of its viewBox */
     font-size: 8px;
     font-weight: 700;
 }

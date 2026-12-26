@@ -336,7 +336,10 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
         this.subscribeToWebsocketChannels();
         this.setupAutoSave();
 
-        // load the quiz (and existing submission if quiz has started)
+        this.loadLiveParticipation();
+    }
+
+    private loadLiveParticipation(): void {
         this.quizParticipationApi.startParticipation(this.quizId).subscribe({
             next: (participation) => {
                 this.updateParticipationFromServer(toStudentParticipation(participation));
@@ -1173,7 +1176,9 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
             next: (batch) => {
                 this.quizBatch.set(toQuizBatch(batch));
                 if (this.quizBatch()?.started) {
-                    this.refreshQuiz();
+                    // The participation includes the questions and saved answers. Rendering a separate exercise response
+                    // first lets a student select an answer that the later participation response would overwrite.
+                    this.loadLiveParticipation();
                 } else {
                     this.subscribeToWebsocketChannels();
                 }

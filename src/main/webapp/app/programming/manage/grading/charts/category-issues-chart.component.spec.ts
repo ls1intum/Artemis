@@ -61,10 +61,10 @@ describe('CategoryIssuesChartComponent', () => {
         category.state = StaticCodeAnalysisCategoryState.Feedback;
         initComponent(category, 0, 0, 5);
 
-        expect(comp.columns()[0].color).toBe('#28a745');
-        expect(comp.columns()[1].color).toBe('#28a745');
-        expect(comp.columns()[2].color).toBe('#28a745');
-        expect(comp.columns()[3].color).toBe('#28a745');
+        expect(comp.columns()[0].color).toBe('var(--success)');
+        expect(comp.columns()[1].color).toBe('var(--success)');
+        expect(comp.columns()[2].color).toBe('var(--success)');
+        expect(comp.columns()[3].color).toBe('var(--success)');
     });
 
     it('should display the right tooltip color for inactive', () => {
@@ -73,10 +73,10 @@ describe('CategoryIssuesChartComponent', () => {
 
         initComponent(category, 0, 0, 5);
 
-        expect(comp.columns()[0].color).toBe('#ddd');
-        expect(comp.columns()[1].color).toBe('#ddd');
-        expect(comp.columns()[2].color).toBe('#ddd');
-        expect(comp.columns()[3].color).toBe('#ddd');
+        expect(comp.columns()[0].color).toBe('var(--border-color)');
+        expect(comp.columns()[1].color).toBe('var(--border-color)');
+        expect(comp.columns()[2].color).toBe('var(--border-color)');
+        expect(comp.columns()[3].color).toBe('var(--border-color)');
     });
 
     it('should display the right tooltip color for more issues than max graded', () => {
@@ -84,10 +84,10 @@ describe('CategoryIssuesChartComponent', () => {
 
         initComponent(category, 1, 2, 5);
 
-        expect(comp.columns()[0].color).toBe('#ffc107');
-        expect(comp.columns()[1].color).toBe('#ffc107');
-        expect(comp.columns()[2].color).toBe('#dc3545');
-        expect(comp.columns()[3].color).toBe('#28a745');
+        expect(comp.columns()[0].color).toBe('var(--warning)');
+        expect(comp.columns()[1].color).toBe('var(--warning)');
+        expect(comp.columns()[2].color).toBe('var(--danger)');
+        expect(comp.columns()[3].color).toBe('var(--success)');
     });
 
     it('should have the right tooltip width', () => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { BehaviorSubject, Subject, of } from 'rxjs';
@@ -55,6 +56,7 @@ describe('CourseExercisesComponent', () => {
     let exerciseOverviewResponse: Subject<CourseExercisesForOverviewDTO>;
     let loadExercisesForOverview: ReturnType<typeof vi.fn>;
 
+    let phone: BehaviorSubject<{ matches: boolean }>;
     let course: Course;
     let exercise: Exercise;
     let exerciseServiceStub: ReturnType<typeof vi.spyOn>;
@@ -70,6 +72,7 @@ describe('CourseExercisesComponent', () => {
 
     beforeEach(async () => {
         participationWebsocketBehaviorSubject = new BehaviorSubject<Participation | undefined>(undefined);
+        phone = new BehaviorSubject<{ matches: boolean }>({ matches: false });
         exerciseOverviewResponse = new Subject<CourseExercisesForOverviewDTO>();
         loadExercisesForOverview = vi.fn(() => exerciseOverviewResponse.asObservable());
         TestBed.configureTestingModule({
@@ -91,6 +94,7 @@ describe('CourseExercisesComponent', () => {
                 MockComponent(SearchFilterComponent),
             ],
             providers: [
+                { provide: BreakpointObserver, useValue: { observe: () => phone.asObservable() } },
                 SessionStorageService,
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ActivatedRoute, useValue: route },
@@ -290,6 +294,21 @@ describe('CourseExercisesComponent', () => {
 
     describe('focused exercise page', () => {
         const storedPreference = (collapsed: boolean) => vi.spyOn(TestBed.inject(CourseOverviewService), 'getSidebarCollapseStateFromStorage').mockReturnValue(collapsed);
+
+        it('makes room for the submission on phones and restores the exercise list on wider screens', () => {
+            storedPreference(false);
+            const store = vi.spyOn(TestBed.inject(CourseOverviewService), 'setSidebarCollapseState');
+            component.onSubRouteActivate({ setSidebarToggle: vi.fn(), focusMode: signal(false) });
+
+            phone.next({ matches: true });
+            TestBed.tick();
+            expect(component.isCollapsed()).toBe(true);
+
+            phone.next({ matches: false });
+            TestBed.tick();
+            expect(component.isCollapsed()).toBe(false);
+            expect(store).not.toHaveBeenCalled();
+        });
 
         it('should collapse the list while the page asks for focus, without storing the collapsed state', () => {
             const store = vi.spyOn(TestBed.inject(CourseOverviewService), 'setSidebarCollapseState');

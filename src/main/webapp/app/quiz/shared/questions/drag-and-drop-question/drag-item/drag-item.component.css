@@ -11,6 +11,12 @@
     max-height: 160px;
 }
 
+/* Outside the question image, a picture brings its white paper along. */
+.drag-items .drag-item img,
+.cdk-drag-preview img {
+    background: var(--paper-bg);
+}
+
 .drag-item.no-click * {
     cursor: default !important;
     user-select: none;

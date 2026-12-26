@@ -11,7 +11,9 @@ import {
     getGradingSectionInvalidReasons,
     getModeSectionInvalidReasons,
     getPlagiarismInvalidReasons,
+    getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
+import { InvalidTimelineItem } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 
 describe('ExerciseValidationUtil', () => {
@@ -32,6 +34,13 @@ describe('ExerciseValidationUtil', () => {
         exercise.maxPoints = 10;
         exercise.bonusPoints = 0;
         return exercise;
+    };
+
+    const dueDateItem: InvalidTimelineItem = {
+        labelStringKey: 'artemisApp.exercise.dueDate',
+        reasonKey: 'artemisApp.exercise.form.timeline.order',
+        dateName: 'Due Date',
+        elementId: 'datepicker-2',
     };
 
     const translateKeys = (exercise: Exercise, viewState: ExerciseValidationViewState) => getCommonExerciseInvalidReasons(exercise, viewState).map((reason) => reason.translateKey);
@@ -60,7 +69,11 @@ describe('ExerciseValidationUtil', () => {
             exercise.title = 'ab';
 
             expect(getCommonExerciseInvalidReasons(exercise, validViewState())).toEqual([
-                { translateKey: 'artemisApp.exercise.form.title.minlength', translateValues: { min: 3 } },
+                {
+                    translateKey: 'artemisApp.exercise.form.title.minlength',
+                    translateValues: { min: 3 },
+                    field: { labelKey: 'artemisApp.lecture.title', elementId: 'field_title' },
+                },
             ]);
         });
 
@@ -218,6 +231,17 @@ describe('ExerciseValidationUtil', () => {
             expect(translateKeys(teamExercise(0, 100), validViewState())).toEqual(['artemisApp.exercise.form.minTeamSize.min', 'artemisApp.exercise.form.maxTeamSize.max']);
         });
 
+        it('should report a minimum above the maximum at the minimum', () => {
+            expect(getModeSectionInvalidReasons(teamExercise(5, 2))).toEqual([
+                {
+                    translateKey: 'artemisApp.exercise.form.minTeamSize.greaterThanMax',
+                    translateValues: {},
+                    field: { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: 'field_minTeamSize' },
+                },
+            ]);
+            expect(getModeSectionInvalidReasons(teamExercise(2, 2))).toEqual([]);
+        });
+
         it('should accept valid team sizes', () => {
             expect(translateKeys(teamExercise(1, 5), validViewState())).toEqual([]);
         });
@@ -234,12 +258,16 @@ describe('ExerciseValidationUtil', () => {
                 timelineStatus: {
                     valid: false,
                     empty: true,
-                    invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
+                    invalidItems: [dueDateItem],
                 },
             };
 
             expect(getCommonExerciseInvalidReasons(validExercise(), viewState)).toEqual([
-                { translateKey: 'artemisApp.exercise.form.timeline.order', translateValues: { dateName: 'Due Date' } },
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.order',
+                    translateValues: { dateName: 'Due Date' },
+                    field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
+                },
             ]);
         });
 
@@ -271,13 +299,18 @@ describe('ExerciseValidationUtil', () => {
                             labelStringKey: 'artemisApp.exercise.exampleSolutionPublicationDate',
                             reasonKey: 'artemisApp.exercise.form.timeline.invalidInput',
                             dateName: 'Example Solution Publication Date',
+                            elementId: 'datepicker-4',
                         },
                     ],
                 },
             };
 
             expect(getCommonExerciseInvalidReasons(validExercise(), viewState)).toEqual([
-                { translateKey: 'artemisApp.exercise.form.timeline.invalidInput', translateValues: { dateName: 'Example Solution Publication Date' } },
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.invalidInput',
+                    translateValues: { dateName: 'Example Solution Publication Date' },
+                    field: { labelKey: 'artemisApp.exercise.exampleSolutionPublicationDate', elementId: 'datepicker-4' },
+                },
             ]);
         });
 
@@ -297,7 +330,7 @@ describe('ExerciseValidationUtil', () => {
                 timelineStatus: {
                     valid: false,
                     empty: true,
-                    invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
+                    invalidItems: [dueDateItem],
                 },
             };
 
@@ -305,9 +338,49 @@ describe('ExerciseValidationUtil', () => {
         });
     });
 
+    describe('fields', () => {
+        const fields = (exercise: Exercise, viewState = validViewState()) => getCommonExerciseInvalidReasons(exercise, viewState).map((reason) => reason.field);
+
+        it('should name the field of every reason outside the timeline', () => {
+            const exercise = validExercise();
+            exercise.title = undefined;
+            exercise.channelName = undefined;
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.maxPoints = undefined;
+            exercise.bonusPoints = undefined;
+
+            expect(fields(exercise)).toEqual([
+                { labelKey: 'artemisApp.lecture.title', elementId: 'field_title' },
+                { labelKey: 'artemisApp.lecture.channelName', elementId: 'field_channel_name' },
+                { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: 'field_minTeamSize' },
+                { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: 'field_maxTeamSize' },
+                { labelKey: 'artemisApp.exercise.points', elementId: 'field_points' },
+                { labelKey: 'artemisApp.exercise.bonusPoints', elementId: 'field_bonusPoints' },
+            ]);
+        });
+
+        it('should name the same field for both reasons of a publication date that is too early', () => {
+            const exercise = validExercise();
+            exercise.dueDate = dayjs().add(2, 'days');
+            exercise.exampleSolutionPublicationDate = exercise.dueDate.subtract(1, 'day');
+            const publicationDateItem: InvalidTimelineItem = {
+                labelStringKey: 'artemisApp.exercise.exampleSolutionPublicationDate',
+                reasonKey: 'artemisApp.exercise.form.timeline.strictOrder',
+                dateName: 'Example Solution Publication Date',
+                elementId: 'datepicker-4',
+            };
+            const field = { labelKey: 'artemisApp.exercise.exampleSolutionPublicationDate', elementId: 'datepicker-4' };
+
+            expect(fields(exercise, { ...validViewState(), timelineStatus: { valid: false, empty: false, invalidItems: [publicationDateItem] } })).toEqual([field, field]);
+        });
+    });
+
     describe('getPlagiarismInvalidReasons', () => {
         const plagiarismComponent = (invalidControlNames: string[]) =>
-            ({ invalidControlNames: signal(invalidControlNames) }) as Partial<ExerciseUpdatePlagiarismComponent> as ExerciseUpdatePlagiarismComponent;
+            ({
+                invalidControlNames: signal(invalidControlNames),
+                getMinimumSizeLabel: () => 'artemisApp.plagiarism.minimumSize',
+            }) as Partial<ExerciseUpdatePlagiarismComponent> as ExerciseUpdatePlagiarismComponent;
 
         it('should report nothing when no component is rendered', () => {
             expect(getPlagiarismInvalidReasons(undefined)).toEqual([]);
@@ -323,8 +396,16 @@ describe('ExerciseValidationUtil', () => {
 
         it('should report one reason per invalid plagiarism control', () => {
             expect(getPlagiarismInvalidReasons(plagiarismComponent(['similarityThreshold', 'minimumSize']))).toEqual([
-                { translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern', translateValues: {} },
-                { translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumSize.customMin', translateValues: {} },
+                {
+                    translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern',
+                    translateValues: {},
+                    field: { labelKey: 'artemisApp.plagiarism.similarityThreshold', elementId: 'plagiarism-similarity-threshold' },
+                },
+                {
+                    translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumSize.customMin',
+                    translateValues: {},
+                    field: { labelKey: 'artemisApp.plagiarism.minimumSize', elementId: 'plagiarism-minimum-size' },
+                },
             ]);
         });
     });
@@ -338,16 +419,18 @@ describe('ExerciseValidationUtil', () => {
             exercise.mode = ExerciseMode.TEAM;
             exercise.teamAssignmentConfig = undefined;
             exercise.maxPoints = undefined;
-            const viewState = validViewState();
+            const viewState: ExerciseValidationViewState = { ...validViewState(), timelineStatus: { valid: false, empty: false, invalidItems: [dueDateItem] } };
 
             const general = keys(getGeneralSectionInvalidReasons(exercise, viewState));
             const mode = keys(getModeSectionInvalidReasons(exercise));
-            const grading = keys(getGradingSectionInvalidReasons(exercise, viewState));
+            const schedule = keys(getScheduleSectionInvalidReasons(exercise, viewState));
+            const grading = keys(getGradingSectionInvalidReasons(exercise));
 
             expect(general).toEqual(['artemisApp.exercise.form.title.undefined']);
             expect(mode).toEqual(['artemisApp.exercise.form.minTeamSize.required', 'artemisApp.exercise.form.maxTeamSize.required']);
+            expect(schedule).toEqual(['artemisApp.exercise.form.timeline.order']);
             expect(grading).toEqual(['artemisApp.exercise.form.points.undefined']);
-            expect(translateKeys(exercise, viewState)).toEqual([...general, ...mode, ...grading]);
+            expect(translateKeys(exercise, viewState)).toEqual([...general, ...mode, ...schedule, ...grading]);
         });
 
         it('should put the channel name into the general section', () => {
@@ -355,21 +438,30 @@ describe('ExerciseValidationUtil', () => {
             exercise.channelName = undefined;
 
             expect(keys(getGeneralSectionInvalidReasons(exercise, validViewState()))).toEqual(['artemisApp.exercise.form.channelName.empty']);
-            expect(getGradingSectionInvalidReasons(exercise, validViewState())).toEqual([]);
+            expect(getGradingSectionInvalidReasons(exercise)).toEqual([]);
         });
 
-        it('should leave the timeline out of the grading section in exam mode', () => {
-            const viewState: ExerciseValidationViewState = {
-                ...validViewState(),
-                isExamMode: true,
-                timelineStatus: {
-                    valid: false,
-                    empty: false,
-                    invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
-                },
-            };
+        it('should report dates in the schedule and points in the grading', () => {
+            const exercise = validExercise();
+            exercise.maxPoints = undefined;
+            const viewState: ExerciseValidationViewState = { ...validViewState(), timelineStatus: { valid: false, empty: false, invalidItems: [dueDateItem] } };
 
-            expect(getGradingSectionInvalidReasons(validExercise(), viewState)).toEqual([]);
+            expect(keys(getGradingSectionInvalidReasons(exercise))).toEqual(['artemisApp.exercise.form.points.undefined']);
+            expect(keys(getScheduleSectionInvalidReasons(exercise, viewState))).toEqual(['artemisApp.exercise.form.timeline.order']);
+            expect(getScheduleSectionInvalidReasons(exercise, { ...viewState, isExamMode: true })).toEqual([]);
+        });
+
+        // The footer leads to the first reason, and the publication date is the last date of the timeline.
+        it('should report the dates in the order of the timeline', () => {
+            const exercise = validExercise();
+            exercise.dueDate = dayjs().add(2, 'days');
+            exercise.exampleSolutionPublicationDate = exercise.dueDate.subtract(1, 'day');
+            const viewState: ExerciseValidationViewState = { ...validViewState(), timelineStatus: { valid: false, empty: false, invalidItems: [dueDateItem] } };
+
+            expect(keys(getScheduleSectionInvalidReasons(exercise, viewState))).toEqual([
+                'artemisApp.exercise.form.timeline.order',
+                'artemisApp.exercise.exampleSolutionPublicationDateError',
+            ]);
         });
     });
 });

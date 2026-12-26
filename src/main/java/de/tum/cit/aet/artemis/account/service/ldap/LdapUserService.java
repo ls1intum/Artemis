@@ -58,6 +58,16 @@ public class LdapUserService {
         return ldapUserRepository.findOne(query().base(ldapBase).searchScope(SearchScope.SUBTREE).where(TUM_LDAP_EMAILS).is(email));
     }
 
+    /**
+     * Finds the login of the person that owns an email address, which may be any of the addresses the directory knows for them.
+     *
+     * @param email the email address
+     * @return the login, or empty if the directory does not know the address
+     */
+    public Optional<String> findLoginByAnyEmail(final String email) {
+        return findByAnyEmail(email).map(LdapUserDto::getLogin);
+    }
+
     public Optional<LdapUserDto> findByRegistrationNumber(final String registrationNumber) {
         return ldapUserRepository.findOne(query().base(ldapBase).searchScope(SearchScope.SUBTREE).where(TUM_LDAP_MATRIKEL_NUMBER).is(registrationNumber));
     }

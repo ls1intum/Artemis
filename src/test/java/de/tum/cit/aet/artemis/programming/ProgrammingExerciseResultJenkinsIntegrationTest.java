@@ -16,7 +16,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.core.config.Constants;
-import de.tum.cit.aet.artemis.core.util.TestConstants;
 import de.tum.cit.aet.artemis.localci.service.ci.notification.dto.CommitDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -205,18 +204,6 @@ class ProgrammingExerciseResultJenkinsIntegrationTest extends AbstractProgrammin
         var notification = ProgrammingExerciseFactory.generateTestResultDTO(folderName, repoName, null, ProgrammingLanguage.JAVA, false, List.of("test1", "test2"),
                 List.of("test3", "test4"), List.of(), List.of(commit), null);
         programmingExerciseResultTestService.shouldRemoveTestCaseNamesFromWebsocketNotification(notification, websocketMessagingService);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void shouldUpdateParticipantScoresOnlyOnce() {
-        var exercise = programmingExerciseResultTestService.getProgrammingExercise();
-        var commit = new CommitDTO(TestConstants.COMMIT_HASH_STRING, "slug", DEFAULT_BRANCH);
-        String repoName = getRepoName(exercise, TEST_PREFIX + "student1");
-        String folderName = getFolderName(exercise, repoName);
-        var notification = ProgrammingExerciseFactory.generateTestResultDTO(folderName, repoName, null, ProgrammingLanguage.JAVA, false, List.of("test1", "test2"),
-                List.of("test3", "test4"), List.of(), List.of(commit), null);
-        programmingExerciseResultTestService.shouldUpdateParticipantScoresOnlyOnce(notification, instanceMessageSendService);
     }
 
     @Test

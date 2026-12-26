@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+                   logicalFilePath="config/liquibase/changelog/20261223093453_changelog.xml">
+
+    <changeSet id="20261223093453-01-create-user-session" author="krusche">
+        <comment>
+            One row per login. A signed token names its row, so ending the row ends every token of that login. The table
+            has no foreign key to jhi_user: a row is only read by its id, and a scheduled job removes it once it expired.
+        </comment>
+        <createTable tableName="user_session">
+            <column name="id" type="varchar(64)">
+                <constraints nullable="false" primaryKey="true"/>
+            </column>
+            <column name="user_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="datetime(3)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="datetime(3)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ended_at" type="datetime(3)"/>
+        </createTable>
+        <createIndex indexName="idx_user_session_user_id" tableName="user_session">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

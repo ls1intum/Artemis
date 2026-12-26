@@ -89,7 +89,7 @@
                                 <div class="text-sm text-muted-color mb-1" jhiTranslate="artemisApp.exercise.metadataSync.yourValue"></div>
                                 <div class="flex flex-wrap gap-2">
                                     @for (category of toCategoryEntries(conflict.currentValue); track category.category) {
-                                        <jhi-custom-exercise-category-badge [category]="category" [fontSize]="'small'" />
+                                        <jhi-custom-exercise-category-badge [category]="category" />
                                     }
                                 </div>
                             </div>
@@ -110,7 +110,7 @@
                                 <div class="text-sm text-muted-color mb-1" jhiTranslate="artemisApp.exercise.metadataSync.incomingValue"></div>
                                 <div class="flex flex-wrap gap-2">
                                     @for (category of toCategoryEntries(conflict.incomingValue); track category.category) {
-                                        <jhi-custom-exercise-category-badge [category]="category" [fontSize]="'small'" />
+                                        <jhi-custom-exercise-category-badge [category]="category" />
                                     }
                                 </div>
                             </div>
