@@ -112,7 +112,7 @@ public class QuizBatchService {
                 quizBatchRepository.findByQuizExerciseAndPassword(quizExercise, password).orElseThrow(() -> new QuizJoinException("quizBatchNotFound", "Batch does not exist"));
             case INDIVIDUAL -> createIndividualBatch(quizExercise, user);
         };
-        Optional<QuizBatch> existingBatch = quizBatchRepository.findByQuizExerciseAndStudentLogin(quizExercise, user.getLogin());
+        var existingBatch = quizBatchRepository.findByQuizExerciseAndStudentLogin(quizExercise, user.getLogin());
         if (quizBatch.isEnded()) {
             throw new QuizJoinException("quizBatchExpired", "Batch has expired");
         }
@@ -203,9 +203,18 @@ public class QuizBatchService {
      * @return the batch that the user currently takes part in or empty
      */
     public Optional<QuizBatch> getQuizBatchForStudentByLogin(QuizExercise quizExercise, String login) {
-        if (quizExercise.getQuizMode() == QuizMode.SYNCHRONIZED) {
-            return quizBatchRepository.findSynchronizedBatch(quizExercise, login).or(() -> Optional.of(getOrCreateSynchronizedQuizBatch(quizExercise)));
+        boolean synchronizedQuiz = quizExercise.getQuizMode() == QuizMode.SYNCHRONIZED;
+        var timing = synchronizedQuiz ? quizBatchRepository.findSynchronizedBatch(quizExercise, login) : quizBatchRepository.findByQuizExerciseAndStudentLogin(quizExercise, login);
+        if (timing.isEmpty() && synchronizedQuiz) {
+            return Optional.of(getOrCreateSynchronizedQuizBatch(quizExercise));
         }
-        return quizBatchRepository.findByQuizExerciseAndStudentLogin(quizExercise, login);
+        // Reuse the domain timing and grace-period rules with the quiz already loaded by the caller.
+        return timing.map(row -> {
+            var batch = new QuizBatch();
+            batch.setId(row.id());
+            batch.setStartTime(row.startTime());
+            batch.setQuizExercise(quizExercise);
+            return batch;
+        });
     }
 }

@@ -1622,7 +1622,16 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var dndQuestion = quiz.getQuizQuestions().stream().filter(DragAndDropQuestion.class::isInstance).map(DragAndDropQuestion.class::cast).findFirst().orElseThrow();
         assertThat(dndQuestion.getBackgroundFilePath()).isNull();
 
-        request.get("/api/core/files/drag-and-drop/questions/" + dndQuestion.getId() + "/backgrounds/background.png", HttpStatus.NOT_FOUND, byte[].class);
+        String filename = "course-background.jpg";
+        var image = ResourceUtils.getFile("classpath:test-data/attachment/placeholder.jpg");
+        FileUtils.copyFile(image, FilePathConverter.getDragAndDropBackgroundFilePath().resolve(filename).toFile());
+        String url = "/api/core/files/drag-and-drop/questions/" + dndQuestion.getId() + "/backgrounds/" + filename;
+        request.get(url, HttpStatus.NOT_FOUND, byte[].class);
+        dndQuestion.setBackgroundFilePath(filename);
+        quizExerciseTestRepository.save(quiz);
+        queryInterceptor.startQueryCount();
+        assertThat(request.get(url, HttpStatus.OK, byte[].class)).isEqualTo(FileUtils.readFileToByteArray(image));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSize(2);
     }
 
     @Test

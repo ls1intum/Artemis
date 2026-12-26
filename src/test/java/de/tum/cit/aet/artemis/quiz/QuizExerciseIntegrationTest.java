@@ -970,16 +970,22 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         quizExercise.setDuration(360);
         quizExercise.getQuizBatches().forEach(batch -> batch.setStartTime(ZonedDateTime.now().plusHours(5)));
 
-        // get not yet started exercise for students
+        quizBatchRepository.saveAll(quizExercise.getQuizBatches());
+        queryInterceptor.startQueryCount();
         QuizExercise quizExerciseForStudent_notStarted = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
         checkQuizExerciseForStudent(quizExerciseForStudent_notStarted);
+        assertThat(quizExerciseForStudent_notStarted.getQuizQuestions()).isEmpty();
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("quiz_question "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain(".password", " join exercise "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ")).hasSize(1);
 
         // set exercise started 5 min ago
         quizExercise.getQuizBatches().forEach(batch -> batch.setStartTime(ZonedDateTime.now().minusMinutes(5)));
         assertThat(quizExercise.getQuizBatches()).allMatch(QuizBatch::isStarted);
         assertThat(quizExercise.getQuizBatches()).allMatch(QuizBatch::isSubmissionAllowed);
 
-        // get started exercise for students
+        quizBatchRepository.saveAll(quizExercise.getQuizBatches());
         QuizExercise quizExerciseForStudent_Started = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
         checkQuizExerciseForStudent(quizExerciseForStudent_Started);
 
@@ -988,8 +994,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(quizExercise.getQuizBatches()).allMatch(QuizBatch::isStarted);
         assertThat(quizExercise.getQuizBatches()).noneMatch(QuizBatch::isSubmissionAllowed);
 
+        quizExerciseTestRepository.updateDueDate(quizExercise.getId(), quizExercise.getDueDate());
+        queryInterceptor.startQueryCount();
         QuizExercise quizExerciseForStudent_Finished = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
         checkQuizExerciseForStudent(quizExerciseForStudent_Finished);
+        assertThat(quizExerciseForStudent_Finished.getQuizQuestions()).extracting(QuizQuestion::getId)
+                .containsExactlyElementsOf(quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList());
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_question ")).hasSize(1);
     }
 
     @Test

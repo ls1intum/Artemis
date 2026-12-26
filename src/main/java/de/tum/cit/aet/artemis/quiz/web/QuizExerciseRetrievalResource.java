@@ -22,10 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
@@ -206,14 +208,14 @@ public class QuizExerciseRetrievalResource {
     @EnforceAtLeastStudent
     public ResponseEntity<QuizExerciseForStudentResponseDTO> getQuizExerciseForStudent(@PathVariable long quizExerciseId) {
         log.info("REST request to get quiz exercise : {}", quizExerciseId);
-        QuizExercise quizExercise = quizExerciseRepository.findByIdWithQuestionsElseThrow(quizExerciseId);
-        User user = userRepository.getUserWithAuthorities();
-        if (!authCheckService.isAllowedToSeeCourseExercise(quizExercise, user)) {
+        QuizExercise quizExercise = quizExerciseRepository.findStudentHeaderById(quizExerciseId).orElseThrow(() -> new EntityNotFoundException("QuizExercise", quizExerciseId));
+        if (quizExercise.isExamExercise()) {
             throw new AccessForbiddenException();
         }
+        var viewer = authCheckService.getCurrentUserWithCourseAccessElseThrow(quizExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(),
+                quizExercise.isVisibleToStudents() ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT);
         quizExercise.setQuizBatches(null);
-        var batch = quizBatchService.getQuizBatchForStudentByLogin(quizExercise, user.getLogin());
-        log.info("Found batch {} for user {}", batch.orElse(null), user.getLogin());
+        var batch = quizBatchService.getQuizBatchForStudentByLogin(quizExercise, viewer.login());
         quizExercise.setQuizBatches(batch.stream().collect(Collectors.toSet()));
         QuizExerciseForStudentResponseDTO dto = quizExerciseService.createQuizExerciseDTOForStudent(quizExercise, batch);
         return ResponseEntity.ok(dto);

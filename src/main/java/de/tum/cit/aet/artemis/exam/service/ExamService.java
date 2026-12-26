@@ -125,7 +125,6 @@ import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExercise
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
-import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.repository.SubmittedAnswerRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizResultService;
@@ -155,8 +154,6 @@ public class ExamService {
     private final StudentParticipationRepository studentParticipationRepository;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
-
-    private final QuizExerciseRepository quizExerciseRepository;
 
     private final ExamLiveEventsService examLiveEventsService;
 
@@ -206,12 +203,12 @@ public class ExamService {
 
     public ExamService(ExamRepository examRepository, StudentExamRepository studentExamRepository, TutorLeaderboardService tutorLeaderboardService,
             StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository, ComplaintResponseRepository complaintResponseRepository,
-            UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository, QuizExerciseRepository quizExerciseRepository,
-            ExamLiveEventsService examLiveEventsService, ResultRepository resultRepository, FinishedResultRepository finishedResultRepository,
-            SubmissionRepository submissionRepository, GradingScaleRepository gradingScaleRepository, Optional<PlagiarismCaseApi> plagiarismCaseApi,
-            AuthorizationCheckService authorizationCheckService, BonusService bonusService, ExerciseDeletionService exerciseDeletionService,
-            SubmittedAnswerRepository submittedAnswerRepository, AuditEventRepository auditEventRepository, CourseScoreCalculationService courseScoreCalculationService,
-            QuizResultService quizResultService, ExerciseRepository exerciseRepository, QuizQuestionRepository quizQuestionRepository,
+            UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository, ExamLiveEventsService examLiveEventsService,
+            ResultRepository resultRepository, FinishedResultRepository finishedResultRepository, SubmissionRepository submissionRepository,
+            GradingScaleRepository gradingScaleRepository, Optional<PlagiarismCaseApi> plagiarismCaseApi, AuthorizationCheckService authorizationCheckService,
+            BonusService bonusService, ExerciseDeletionService exerciseDeletionService, SubmittedAnswerRepository submittedAnswerRepository,
+            AuditEventRepository auditEventRepository, CourseScoreCalculationService courseScoreCalculationService, QuizResultService quizResultService,
+            ExerciseRepository exerciseRepository, QuizQuestionRepository quizQuestionRepository,
             TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository,
             Optional<SearchableEntityWeaviateService> searchableItemWeaviateService) {
@@ -222,7 +219,6 @@ public class ExamService {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.complaintRepository = complaintRepository;
         this.complaintResponseRepository = complaintResponseRepository;
-        this.quizExerciseRepository = quizExerciseRepository;
         this.examLiveEventsService = examLiveEventsService;
         this.resultRepository = resultRepository;
         this.finishedResultRepository = finishedResultRepository;
@@ -350,7 +346,7 @@ public class ExamService {
 
         Set<Long> quizExerciseIds = quizExercises.stream().map(DomainObject::getId).collect(Collectors.toSet());
 
-        List<QuizQuestion> quizQuestions = quizQuestionRepository.findAllByExerciseIds(quizExerciseIds);
+        List<QuizQuestion> quizQuestions = quizQuestionRepository.findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(quizExerciseIds);
 
         Map<Long, List<QuizQuestion>> questionsByExerciseId = quizQuestions.stream().filter(q -> q.getExercise() != null && q.getExercise().getId() != null)
                 .collect(Collectors.groupingBy(q -> q.getExercise().getId()));
@@ -953,27 +949,11 @@ public class ExamService {
     }
 
     private void loadQuizExercisesForStudentExam(StudentExam studentExam, boolean revealQuizSolutions) {
-        Set<Long> quizExerciseIds = studentExam.getExercises().stream().filter(QuizExercise.class::isInstance).map(DomainObject::getId).collect(Collectors.toSet());
-        if (quizExerciseIds.isEmpty()) {
-            return;
-        }
-        // One query for every quiz of the student exam instead of one per quiz: each of those was its own transaction
-        // round trip, and an exam can contain several quizzes.
-        Map<Long, QuizExercise> quizExercisesById = quizExerciseRepository.findWithEagerQuestionsByIdIn(quizExerciseIds).stream()
-                .collect(Collectors.toMap(DomainObject::getId, Function.identity()));
-        for (int i = 0; i < studentExam.getExercises().size(); i++) {
-            var exercise = studentExam.getExercises().get(i);
-            if (exercise instanceof QuizExercise) {
-                // reload and replace the quiz exercise
-                var quizExercise = quizExercisesById.get(exercise.getId());
-                if (quizExercise == null) {
-                    throw new EntityNotFoundException("QuizExercise", exercise.getId());
-                }
-                if (!revealQuizSolutions) {
-                    quizExercise.filterForStudentsDuringQuiz();
-                }
-                studentExam.getExercises().set(i, quizExercise);
-            }
+        // The authorized attempt already carries the exercise and its group. Only the ordered questions are missing.
+        var quizzes = studentExam.getExercises().stream().filter(QuizExercise.class::isInstance).map(QuizExercise.class::cast).collect(Collectors.toSet());
+        populateQuizQuestions(quizzes);
+        if (!revealQuizSolutions) {
+            quizzes.forEach(QuizExercise::filterForStudentsDuringQuiz);
         }
     }
 
