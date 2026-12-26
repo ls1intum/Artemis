@@ -8,9 +8,6 @@ import {
     affectedScreenshots,
     byPath,
     changedFiles,
-    globProblems,
-    globRegex,
-    globsOf,
     impact,
     ownersOf,
     pathsOfLines,
@@ -20,14 +17,11 @@ import {
     select,
     selectionJson,
     selectionMarkdown,
-    splitOutsideQuotes,
 } from './check-docs-freshness.mjs';
 
 // The matchers decide what the checks see, so a scan that stopped matching would report a clean tree.
 
 const ok = '---\ntitle: x\nlast_reviewed: 2026-11-03\n---\nText\n';
-const front = (globs) => `---\ntitle: x\nglobs: ${globs}\nlast_reviewed: 2026-11-03\n---\nText\n`;
-const tracked = () => ['src/main/a/b.ts'];
 
 const scratch = mkdtempSync(join(tmpdir(), 'check-docs-freshness-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -67,61 +61,6 @@ describe('ownersOf', () => {
     });
 });
 
-describe('globsOf', () => {
-    it('reads a one-line list with quoted and unquoted items', () => {
-        assert.deepEqual(globsOf(front('[a/**,  \'b/*.ts\' , "c/?"]')), { patterns: ['a/**', 'b/*.ts', 'c/?'], reason: null });
-        assert.deepEqual(globsOf(front("['a/b,c.ts', d/*]")).patterns, ['a/b,c.ts', 'd/*']);
-        assert.deepEqual(splitOutsideQuotes('a, \'b,c\', "d,e"'), ['a', " 'b,c'", ' "d,e"']);
-    });
-
-    it('treats the key as optional and rejects empty and block lists', () => {
-        assert.deepEqual(globsOf(ok), { patterns: [], reason: null });
-        assert.match(globsOf(front('[]')).reason, /empty/);
-        assert.match(globsOf('---\nglobs:\n  - a/**\n---\n').reason, /one-line/);
-    });
-});
-
-describe('globProblems', () => {
-    it('accepts a pattern that matches a tracked file', () => {
-        assert.deepEqual(globProblems(front('[src/main/**]'), tracked), []);
-    });
-
-    for (const bad of ['/src/**', 'src/../x', '!src/**', 'src/main/a!b.ts', 'src/{main}/**', 'src/main/z/**']) {
-        it(`rejects ${bad}`, () => {
-            assert.equal(globProblems(front(`[${bad}]`), tracked).length, 1);
-        });
-    }
-});
-
-describe('globRegex', () => {
-    const matches = (pattern, path) => globRegex(pattern).test(path);
-
-    it('lets ** span zero or more segments', () => {
-        assert.ok(matches('src/**/x.ts', 'src/x.ts') && matches('src/**/x.ts', 'src/a/b/x.ts'));
-        assert.ok(matches('**/x.ts', 'x.ts') && matches('**/x.ts', 'a/b/x.ts'));
-        assert.ok(matches('dir/**', 'dir/a/b.ts') && !matches('dir/**', 'dir2/x'));
-    });
-
-    it('keeps * and ? within one segment', () => {
-        assert.ok(matches('src/*.ts', 'src/x.ts') && !matches('src/*.ts', 'src/a/x.ts'));
-        assert.ok(matches('a/*/b', 'a/x/b') && !matches('a/*/b', 'a//b'));
-        assert.ok(matches('src/?.ts', 'src/a.ts') && !matches('src/?.ts', 'src/ab.ts') && !matches('a?b', 'a/b'));
-        assert.ok(matches('src/?.ts', 'src/\u{1f600}.ts'), '? is one character, also above U+FFFF');
-        assert.ok(matches('a**b', 'axyb') && !matches('a**b', 'a/b'), '** inside a segment is *');
-    });
-
-    it('lets wildcards match names that start with a dot', () => {
-        assert.ok(matches('src/*', 'src/.env') && matches('**/ci.yml', '.github/workflows/ci.yml'));
-    });
-
-    it('takes every other character literally', () => {
-        assert.ok(matches('src/[ab].ts', 'src/[ab].ts') && !matches('src/[ab].ts', 'src/a.ts'));
-        assert.ok(matches('src/{a,b}.ts', 'src/{a,b}.ts') && !matches('src/{a,b}.ts', 'src/a.ts'));
-        assert.ok(matches('x+y(z)|w$^.ts', 'x+y(z)|w$^.ts') && !matches('src/x.ts', 'src/xxts'));
-        assert.ok(!matches('src/X.ts', 'src/x.ts'), 'patterns are case sensitive');
-    });
-});
-
 describe('changed paths', () => {
     it('reads a --files-from file: renames, blank lines, and spaces that belong to the path', () => {
         assert.deepEqual(pathsOfLines(['a.ts', 'old.ts\tnew.ts', ' ']), ['a.ts', 'old.ts', 'new.ts']);
@@ -143,26 +82,17 @@ describe('changed paths', () => {
 
 describe('select', () => {
     const texts = {
-        'documentation/docs/g.mdx': front('[src/main/webapp/app/lecture/**]'),
         'documentation/docs/m.mdx': ok,
         'documentation/docs/t.mdx': 'See `FooService` for details.\n',
         'documentation/docs/e.mdx': ok,
-        'documentation/docs/developer/feature-usage-catalogue.mdx': front('[src/**]'),
+        'documentation/docs/developer/feature-usage-catalogue.mdx': 'See `FooService` for details.\n',
     };
     const manifest = { screenshots: [{ pages: ['m.mdx'], source: ['src/main/webapp/app/exam'] }] };
-    const changed = [
-        'src/main/webapp/app/lecture/x.ts',
-        'src/main/webapp/app/exam/x.ts',
-        'src/main/webapp/app/examination/x.ts',
-        'src/main/java/FooService.java',
-        'documentation/docs/e.mdx',
-        'build.gradle',
-    ];
+    const changed = ['src/main/webapp/app/exam/x.ts', 'src/main/webapp/app/examination/x.ts', 'src/main/java/FooService.java', 'documentation/docs/e.mdx', 'build.gradle'];
     const picked = select(changed, 8, texts, manifest);
 
     it('selects a page by each of its sources', () => {
         assert.deepEqual(picked.changed, [...changed].sort());
-        assert.deepEqual(picked.pages['documentation/docs/g.mdx'], [{ path: 'src/main/webapp/app/lecture/x.ts', source: 'globs', via: 'src/main/webapp/app/lecture/**' }]);
         assert.deepEqual(
             picked.pages['documentation/docs/m.mdx'],
             [{ path: 'src/main/webapp/app/exam/x.ts', source: 'manifest', via: 'src/main/webapp/app/exam' }],
@@ -183,7 +113,7 @@ describe('select', () => {
     });
 
     it('warns above the cap only', () => {
-        assert.ok(!picked.overCap && select(changed, 3, texts, manifest).overCap && !select(changed, 4, texts, manifest).overCap);
+        assert.ok(!picked.overCap && select(changed, 2, texts, manifest).overCap && !select(changed, 3, texts, manifest).overCap);
     });
 
     it('claims every changed file of a class name that a page mentions', () => {
@@ -237,7 +167,7 @@ describe('the command line', () => {
         mkdirSync(join(tree, 'documentation', 'docs'), { recursive: true });
         mkdirSync(join(tree, 'documentation', 'screenshots'), { recursive: true });
         copyFileSync(join(import.meta.dirname, 'check-docs-freshness.mjs'), join(tree, 'supporting_scripts', 'check-docs-freshness.mjs'));
-        writeFileSync(join(tree, 'documentation', 'docs', 'page.mdx'), front('[src/main/webapp/app/caf\u{e9}/**]'));
+        writeFileSync(join(tree, 'documentation', 'docs', 'page.mdx'), 'See `src/main/webapp/app/caf\u{e9}/a.ts`.\n');
         writeFileSync(join(tree, 'changed.z'), 'M\0src/main/webapp/app/caf\u{e9}/a.ts\0A\0src/main/other.ts\0');
     });
 

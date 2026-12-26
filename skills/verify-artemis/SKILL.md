@@ -36,7 +36,7 @@ The script finds the pages from its own location, so the copy reads `<run>/tree`
 
 When the checkout under test carries the same script, `node supporting_scripts/check-docs-freshness.mjs --select --base <merge-base> --json > <run>/selection.json` run inside it gives the same result. The selection never changes the exit code, not even above the cap, but an input the script cannot read, such as a wrong base, exits non-zero without a report. Stop when the exit code is not 0: an empty `selection.json` does not mean that no page is affected.
 
-Read `pages` (each page with the changed paths that selected it and the reason: `globs`, `manifest`, `mentions` or `edited`), `unmatched`, `max_pages` and `over_cap`.
+Read `pages` (each page with the changed paths that selected it and the reason: `manifest`, `mentions` or `edited`), `unmatched`, `max_pages` and `over_cap`.
 
 ## 3. Account for every unclaimed path
 
@@ -46,8 +46,6 @@ Every path in `unmatched` ends one of two ways:
 - a written reason why no user can observe the change, which a reviewer can check. "Covered by unit tests" is not a reason; "generated file with no change to its exported API" can be.
 
 Trace as browser-qa step 3 does; for a large set, use its tracers. A path left open makes the run `incomplete`.
-
-When two traces end at the same page, propose a glob for that page: the narrowest folder or file the page's workflow calls, never a whole module. List proposed globs in the report. The format of the key is in the [documentation guideline](../../documentation/docs/developer/guidelines/documentation.mdx#frontmatter-and-the-page-title).
 
 ## 4. Stop when the selection is over the cap
 
@@ -80,43 +78,11 @@ A browser-qa `pass` with its evidence passes the claim. A `fail` that browser-qa
 
 ## 8. Give the verdicts
 
-Per claim:
-
-- `pass`: evidence from step 6 or 7 shows the documented behavior on `<sha>`.
-- `fail`: evidence shows behavior that contradicts the claim.
-- `not-checkable`: no evidence could be produced. Give the reason.
-
-Overall:
-
-- `verified` only when every claim passed and every changed path has a claim that bears on it or a written reason.
-- `failed` when any claim failed.
-- `incomplete` otherwise, including every run that went over the cap.
-
-A `fail` where the code is right and the page is wrong is a documentation finding. Report the page, the line and what the code does; do not change the page.
+A claim is `pass` when evidence from step 6 or 7 shows the documented behavior on `<sha>`, `fail` when it contradicts the claim, and otherwise `not-checkable`, with the reason. The run is `failed` when any claim failed, and `verified` only when every claim passed, every changed path has a claim that bears on it or a written reason, and the run stayed within the cap. Otherwise it is `incomplete`. A `fail` where the code is right and the page is wrong is a documentation finding: report the page, the line and what the code does.
 
 ## 9. Write the record
 
-Write `<run>/verification.json` with a serializer and `<run>/verification.md` from it. Both stay outside the checkout and are never committed.
-
-```json
-{
-  "base": "<merge-base>",
-  "head": "<sha>",
-  "verdict": "verified | failed | incomplete",
-  "scope_review": null,
-  "paths": [
-    { "path": "<changed path>", "page": "<page>", "reason": "globs | manifest | mentions | edited | trace", "via": "<glob, source, span or trace file>" },
-    { "path": "<changed path>", "excuse": "<why no user can observe it>" }
-  ],
-  "claims": [
-    { "id": "<page>:<line> <few words>", "verdict": "pass | fail | not-checkable", "evidence": "<spec:line and run report, compare line with the rendered SHA, or browser-qa results file>", "reason": null }
-  ],
-  "documentation_findings": [{ "claim": "<page>:<line>", "code": "<file:line>" }],
-  "proposed_globs": [{ "page": "<page>", "glob": "<pattern>", "traces": ["<trace file>", "<trace file>"] }]
-}
-```
-
-`scope_review` holds the scope the person named when the selection went over the cap. The Markdown file puts the overall verdict first, then failed claims, documentation findings, open paths and proposed globs, then the passed claims.
+Write `<run>/verification.json` with a serializer and `<run>/verification.md` from it, and never commit them. Record the base, the head, the verdicts, the changed paths with their pages or written reasons, the evidence, the documentation findings and any scope named in step 4. The Markdown file puts the run verdict first, then failed claims, documentation findings, open paths and passed claims.
 
 ## What this skill does not do
 

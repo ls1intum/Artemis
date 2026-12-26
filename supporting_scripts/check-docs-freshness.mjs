@@ -18,17 +18,11 @@
  *     Both lists are advice: what they name never fails the run.
  *   * `--unreviewed` lists the pages that the change touched without updating `last_reviewed`, because whoever
  *     edits a page has compared it with the code. It is advice as well.
- *   * A page may carry `globs: [src/main/webapp/app/lecture/manage/**, 'src/main/java/.../lecture/dto/**']` in its
- *     front matter, a one-line list of the repository paths whose behavior it describes. `*` and `?` stay within one
- *     path segment, `**` as a whole segment spans any number of them, the wildcards also match names that start with
- *     a dot, and nothing else is special. `--validate` fails when the list is malformed or empty, or when a pattern is
- *     absolute, contains `..`, `!` or `{`, or matches no tracked file.
  *   * `--select` picks the pages that describe what the change affects, the same way every time: a page is selected
- *     when one of its globs matches a changed path, when a screenshot of documentation/screenshots/manifest.json shows
- *     it and has a changed `source`, when it mentions a changed file as `--impact` does, or when the change edits it.
- *     It also lists every changed path below src/main/ that no page claims, and warns when more than `--max-pages`
- *     pages are selected. `--json` prints the same as JSON for a script. It is advice: the selection never fails the run,
- *     not even above the cap.
+ *     when a screenshot of documentation/screenshots/manifest.json shows it and has a changed `source`, when it mentions
+ *     a changed file as `--impact` does, or when the change edits it. It also lists every changed path below src/main/
+ *     that no page claims, and warns when more than `--max-pages` pages are selected. `--json` prints the same as JSON
+ *     for a script. It is advice: the selection never fails the run, not even above the cap.
  *
  * The change is the difference between `--base` and HEAD, or the file names in the file of `--files-from`, which is
  * how a workflow with a shallow checkout passes the list of the files of a pull request. A renamed file contributes its
@@ -65,8 +59,6 @@ const LAST_REVIEWED = /^last_reviewed:\s*['"]?([^'"\n]*?)['"]?\s*$/m;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const INLINE_CODE = /`([^`\n]+)`/g;
 const FENCE = /^\s*(```|~~~)/;
-const GLOBS = /^globs:(.*)$/m;
-const FLOW_LIST = /^\s*\[(.*)\]\s*$/;
 const DAY = 24 * 60 * 60 * 1000;
 
 const code = (text) => '`' + text + '`';
@@ -119,8 +111,6 @@ function localToday() {
 
 function validate(today, root) {
     const problems = [];
-    let files;
-    const tracked = () => (files ??= git(['ls-files', '-z'], root).split('\0').filter(Boolean));
     for (const [page, text] of Object.entries(readPages(root))) {
         const { date, reason } = reviewedOn(text);
         if (reason) {
@@ -128,7 +118,6 @@ function validate(today, root) {
         } else if (date > today) {
             problems.push(`${page}: last_reviewed ${date} is in the future`);
         }
-        problems.push(...globProblems(text, tracked).map((problem) => `${page}: ${problem}`));
     }
     return problems;
 }
@@ -246,99 +235,9 @@ export function affectedScreenshots(changed, screenshots) {
     return screenshots.filter(({ image, source = [] }) => !paths.includes(`${DOCS_ROOT}/${image}`) && source.some((entry) => paths.some((path) => covers(entry, path))));
 }
 
-/** Splits a flow list on the commas that are not inside a quoted item. */
-export function splitOutsideQuotes(text) {
-    const items = [''];
-    let quote = '';
-    for (const char of text) {
-        if (quote) {
-            quote = char === quote ? '' : quote;
-        } else if (char === "'" || char === '"') {
-            quote = char;
-        } else if (char === ',') {
-            items.push('');
-            continue;
-        }
-        items[items.length - 1] += char;
-    }
-    return items;
-}
-
-/** The glob patterns of a page's front matter and, when the `globs` key is malformed, the reason. */
-export function globsOf(text) {
-    const front = FRONT_MATTER.exec(text);
-    const match = front && GLOBS.exec(front[1]);
-    if (!match) {
-        return { patterns: [], reason: null };
-    }
-    const flow = FLOW_LIST.exec(match[1]);
-    if (!flow) {
-        return { patterns: [], reason: "has a globs key that is not a one-line list of the form [pattern, 'pattern']" };
-    }
-    const patterns = splitOutsideQuotes(flow[1])
-        .map((item) => item.trim())
-        .map((item) => (item.length >= 2 && item[0] === item.at(-1) && `'"`.includes(item[0]) ? item.slice(1, -1).trim() : item));
-    if (!patterns.some(Boolean)) {
-        return { patterns: [], reason: 'has an empty globs list' };
-    }
-    if (!patterns.every(Boolean)) {
-        return { patterns: [], reason: 'has an empty item in its globs list' };
-    }
-    return { patterns, reason: null };
-}
-
-// In a segment that is not `*` or `**`, a run of `*` matches any characters but `/`, `?` one of them, and the rest itself.
-const translateSegment = (segment) =>
-    segment.replace(/\*+|\?|[^*?]+/gu, (token) => (token[0] === '*' ? '[^/]*' : token === '?' ? '[^/]' : token.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')));
-
-const globs = new Map();
-
-/**
- * The regular expression of a glob, which matches a whole repository path. `*` and `?` stay within one segment, `**` as
- * a whole segment spans zero or more segments, the wildcards match names that start with a dot, and every other character,
- * `[`, `]`, `{` and `!` included, is literal. These are the rules of Python's glob.translate(recursive=True,
- * include_hidden=True) with brackets escaped, which the script used before.
- */
-export function globRegex(pattern) {
-    if (!globs.has(pattern)) {
-        const segments = pattern.split('/');
-        const last = segments.length - 1;
-        const source = segments.map((segment, i) => {
-            if (segment === '*') {
-                return i < last ? '[^/]+/' : '[^/]+';
-            }
-            if (segment === '**') {
-                // the separator after `**` is part of the group, so that it also matches no segment at all
-                return i === last ? '.*' : segments[i + 1] === '**' ? '' : '(?:.+/)?';
-            }
-            return translateSegment(segment) + (i < last ? '/' : '');
-        });
-        globs.set(pattern, new RegExp(`^(?:${source.join('')})$`, 'su'));
-    }
-    return globs.get(pattern);
-}
-
-/** Everything wrong with the globs of a page. `tracked` lists the files of the repository, and is only called when needed. */
-export function globProblems(text, tracked) {
-    const { patterns, reason } = globsOf(text);
-    if (reason) {
-        return [reason];
-    }
-    const problems = [];
-    for (const pattern of patterns) {
-        if (pattern.startsWith('/') || ['..', '!', '{'].some((part) => pattern.includes(part))) {
-            problems.push(`has the glob '${pattern}', which is absolute or contains '..', '!' or '{'`);
-        } else if (!tracked().some((path) => globRegex(pattern).test(path))) {
-            problems.push(`has the glob '${pattern}', which matches no tracked file`);
-        }
-    }
-    return problems;
-}
-
-// Each source yields the changed paths that a page claims, each with what made the claim: the glob, the manifest source path,
-// the inline code span, or the page itself. The order is the order of the output.
+// Each source yields the changed paths that a page claims, each with what made the claim: the manifest source path, the inline
+// code span, or the page itself. The order is the order of the output.
 const MATCHERS = {
-    globs: (page, changed) => page.globs.flatMap((pattern) => changed.filter((path) => globRegex(pattern).test(path)).map((path) => [path, pattern])),
     manifest: (page, changed) => page.sources.flatMap((source) => changed.filter((path) => covers(source, path)).map((path) => [path, source])),
     mentions: (page, changed) => {
         const spans = referencesOf(page.text);
@@ -367,7 +266,7 @@ export function select(changed, maxPages, pageTexts = readPages(), manifest = re
         if (GENERATED_PAGES.has(path)) {
             continue;
         }
-        const page = { path, text: pageTexts[path], globs: globsOf(pageTexts[path]).patterns, sources: sources.get(path) ?? [] };
+        const page = { path, text: pageTexts[path], sources: sources.get(path) ?? [] };
         const reasons = new Map();
         for (const [source, matcher] of Object.entries(MATCHERS)) {
             for (const [hit, via] of matcher(page, paths)) {
