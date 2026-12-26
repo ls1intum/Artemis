@@ -47,9 +47,9 @@ export class PlagiarismCaseApi {
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getPlagiarismCaseForExerciseForStudent(courseId: number, exerciseId: number, options?: import('./request-options').RequestOptions): Observable<PlagiarismCaseInfo> {
+    getPlagiarismCaseForExerciseForStudent(courseId: number, exerciseId: number, options?: import('./request-options').RequestOptions): Observable<(PlagiarismCaseInfo) | null> {
         const url = `${this.basePath}/api/plagiarism/courses/${courseId}/exercises/${exerciseId}/plagiarism-case`;
-        return this.http.get<PlagiarismCaseInfo>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(PlagiarismCaseInfo) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
