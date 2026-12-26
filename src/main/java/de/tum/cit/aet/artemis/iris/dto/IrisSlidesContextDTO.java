@@ -23,8 +23,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record IrisSlidesContextDTO(@Schema(type = "string", allowableValues = {
-        "slides" }, requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("type") @NonNull String type, @Positive @NonNull Long lectureUnitId, @Min(1) @NonNull Integer page)
-        implements IrisMessageContextDTO{
+        "slides" }, requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("type") @NonNull String type,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Positive @NonNull Long lectureUnitId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Min(1) @NonNull Integer page) implements IrisMessageContextDTO{
 
     /**
      * Convenience constructor that automatically sets the type to "slides".

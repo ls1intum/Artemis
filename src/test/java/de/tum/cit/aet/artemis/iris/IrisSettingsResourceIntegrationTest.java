@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.iris;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Map;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -166,7 +164,7 @@ class IrisSettingsResourceIntegrationTest extends AbstractIrisIntegrationTest {
                 current.proactiveStruggleEnabled());
 
         String url = "/api/iris/courses/" + course1.getId() + "/iris-settings";
-        var response = request.putWithResponseBody(url, update, IrisCourseSettingsWithRateLimitDTO.class, HttpStatus.OK, Map.of("X-Frame-Options", "DENY"));
+        var response = request.putWithResponseBody(url, update, IrisCourseSettingsWithRateLimitDTO.class, HttpStatus.OK);
 
         assertThat(response).isNotNull();
         assertThat(response.settings().variant()).isEqualTo(IrisPipelineVariant.ADVANCED);
