@@ -18,5 +18,9 @@ dd ::ng-deep fa-icon {
 dd {
     min-width: 0;
     margin: 0;
+}
+
+dd,
+.markdown-preview {
     overflow-wrap: anywhere;
 }

@@ -57,5 +57,6 @@
 
 .exam-status-wrapper .header-icon {
     z-index: 2;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 2em;
 }

@@ -2,7 +2,7 @@
 @let exercise = data.exercise;
 <section class="my-6 min-w-0" aria-labelledby="repository-build-heading">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h4 id="repository-build-heading" class="mb-0">{{ 'artemisApp.programmingExercise.repositoryBuildOverview.title' | artemisTranslate }}</h4>
+        <h4 id="repository-build-heading" class="mb-0 text-lg">{{ 'artemisApp.programmingExercise.repositoryBuildOverview.title' | artemisTranslate }}</h4>
         <div class="flex flex-wrap gap-2">
             @if (data.editBuildPlanLink) {
                 <a tumAetUiButton severity="warn" size="small" [routerLink]="data.editBuildPlanLink" [jhiFeatureToggleLink]="FeatureToggle.ProgrammingExercises">

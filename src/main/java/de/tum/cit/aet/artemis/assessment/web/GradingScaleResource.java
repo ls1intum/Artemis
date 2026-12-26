@@ -47,6 +47,10 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing grading scale
@@ -123,6 +127,7 @@ public class GradingScaleResource {
      * @return The desired page, sorted and matching the given query
      */
     @GetMapping("grading-scales")
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, description = "The column to sort by", schema = @Schema(type = "string"))
     @EnforceAtLeastStudent
     @ManualConfig // the search only returns the grading scales of courses in which the user is an instructor (admins see all)
     public ResponseEntity<SearchResultPageDTO<GradingScaleDTO>> getAllGradingScalesInInstructorGroupOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search) {
@@ -140,6 +145,7 @@ public class GradingScaleResource {
      */
     @PostMapping("courses/{courseId}/grading-scale")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The grading scale was created.")
     public ResponseEntity<GradingScaleDTO> createGradingScaleForCourse(@PathVariable Long courseId, @Valid @RequestBody GradingScaleUpdateDTO dto) throws URISyntaxException {
         log.debug("REST request to create a grading scale for course: {}", courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
@@ -180,6 +186,7 @@ public class GradingScaleResource {
      */
     @PostMapping("courses/{courseId}/exams/{examId}/grading-scale")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The grading scale was created.")
     public ResponseEntity<GradingScaleDTO> createGradingScaleForExam(@PathVariable Long courseId, @PathVariable Long examId, @Valid @RequestBody GradingScaleUpdateDTO dto)
             throws URISyntaxException {
         log.debug("REST request to create a grading scale for exam: {}", examId);

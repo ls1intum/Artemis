@@ -1260,6 +1260,7 @@ components:
         complaintsEnabled: {type: boolean}
         requestMoreFeedbackEnabled: {type: boolean}
         accuracyOfScores: {type: integer, format: int32}
+        presentationScore: {type: integer, format: int32}
         athenaGradingFeedbackEnabled: {type: boolean}
         athenaFormativeFeedbackEnabled: {type: boolean}
     CourseInformationSharingConfiguration:
