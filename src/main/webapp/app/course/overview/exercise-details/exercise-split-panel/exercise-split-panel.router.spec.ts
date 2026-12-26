@@ -1,3 +1,4 @@
+import { matchExerciseDetails } from 'app/course/overview/courses.route';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
 import { ApplicationRef, Component } from '@angular/core';
@@ -49,9 +50,8 @@ describe('ExerciseSplitPanelComponent browser history', () => {
                             {
                                 path: 'exercises',
                                 children: [
-                                    { path: ':exerciseId', component: CourseExerciseDetailsComponent, pathMatch: 'full' },
                                     {
-                                        path: 'quiz-exercises/:exerciseId',
+                                        matcher: matchExerciseDetails,
                                         component: CourseExerciseDetailsComponent,
                                         children: [
                                             { path: 'live', component: EmptyRouteComponent },
@@ -100,10 +100,12 @@ describe('ExerciseSplitPanelComponent browser history', () => {
     });
 
     it('replaces the automatic quiz route so Back leaves the exercise and Forward returns to the live quiz', async () => {
+        const loadDetails = vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails');
         await harness.navigateByUrl('/courses/1/exercises/1');
         await TestBed.inject(ApplicationRef).whenStable();
         expect(router.url).toBe('/courses/1/exercises/quiz-exercises/1/live');
 
+        expect(loadDetails).toHaveBeenCalledTimes(1);
         location.back();
         await vi.waitFor(() => expect(router.url).toBe('/courses'));
         location.forward();
