@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.service.learningpath;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -12,7 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -21,11 +19,9 @@ import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphEdgeDTO;
-import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathAverageProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyGraphDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
@@ -186,20 +182,8 @@ public class LearningPathService {
     public SearchResultPageDTO<LearningPathInformationDTO> getAllOfCourseOnPageWithSize(@NonNull SearchTermPageableSearchDTO<String> search, long courseId) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.LEARNING_PATH);
         final var searchTerm = search.getSearchTerm();
-        final Page<LearningPath> learningPathPage = learningPathRepository.findWithEagerUserByLoginOrNameInCourse(searchTerm, courseId, pageable);
-        final List<LearningPathInformationDTO> contentDTOs = learningPathPage.getContent().stream().map(LearningPathInformationDTO::of).toList();
-        return new SearchResultPageDTO<>(contentDTOs, learningPathPage.getTotalPages());
-    }
-
-    /**
-     * Updates progress of the learning path specified by course and user id.
-     *
-     * @param courseId id of the course the learning path is linked to
-     * @param userId   id of the user the learning path is linked to
-     */
-    public void updateLearningPathProgress(long courseId, long userId) {
-        final var learningPath = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(courseId, userId);
-        learningPath.ifPresent(this::updateLearningPathProgress);
+        var page = learningPathRepository.findInformationByLoginOrNameInCourse(searchTerm, courseId, pageable);
+        return new SearchResultPageDTO<>(page.getContent(), page.getTotalPages());
     }
 
     /**
@@ -214,13 +198,9 @@ public class LearningPathService {
 
         final float completed = competencyProgresses.stream().filter(CompetencyProgressService::isMastered).count();
         final var numberOfCompetencies = learningPath.getCompetencies().size();
-        if (numberOfCompetencies == 0) {
-            learningPath.setProgress(0);
-        }
-        else {
-            learningPath.setProgress(Math.round(completed * 100 / numberOfCompetencies));
-        }
-        learningPathRepository.save(learningPath);
+        int progress = numberOfCompetencies == 0 ? 0 : Math.round(completed * 100 / numberOfCompetencies);
+        learningPathRepository.updateProgress(learningPath.getId(), progress);
+        learningPath.setProgress(progress);
         log.debug("Updated LearningPath (id={}) for user (id={})", learningPath.getId(), userId);
     }
 
@@ -231,18 +211,9 @@ public class LearningPathService {
      * @return the average progress as a double (0.0 to 100.0)
      */
     public LearningPathAverageProgressDTO getAverageProgressForCourse(long courseId) {
-        List<LearningPath> learningPaths = learningPathRepository.findAllByCourseIdForEnrolledStudents(courseId);
-
-        if (learningPaths.isEmpty()) {
-            return new LearningPathAverageProgressDTO(courseId, 0.0, 0);
-        }
-
-        double totalProgress = learningPaths.stream().mapToInt(LearningPath::getProgress).sum();
-
-        double averageProgress = totalProgress / learningPaths.size();
-        averageProgress = Math.round(averageProgress * 100.0) / 100.0;
-
-        return new LearningPathAverageProgressDTO(courseId, averageProgress, learningPaths.size());
+        var totals = learningPathRepository.findProgressTotalsForEnrolledStudents(courseId);
+        double average = totals.totalStudents() == 0 ? 0.0 : (double) totals.totalProgress() / totals.totalStudents();
+        return new LearningPathAverageProgressDTO(courseId, Math.round(average * 100.0) / 100.0, totals.totalStudents());
     }
 
     /**
@@ -284,11 +255,9 @@ public class LearningPathService {
         if (!learningPath.getUser().equals(currentUser)) {
             throw new AccessForbiddenException("You are not allowed to start this learning path.");
         }
-        else if (learningPath.isStartedByStudent()) {
+        if (learningPathRepository.startForUser(learningPathId, currentUser.getId()) == 0) {
             throw new ConflictException("Learning path already started.", "LearningPath", "learningPathAlreadyStarted");
         }
-        learningPath.setStartedByStudent(true);
-        learningPathRepository.save(learningPath);
     }
 
     /**
@@ -334,46 +303,28 @@ public class LearningPathService {
     }
 
     /**
-     * Generates the graph of competencies with the student's progress for the given learning path.
+     * Generates the graph for the authorized learning path's course, including prerequisites.
      *
-     * @param learningPath the learning path for which the graph should be generated
-     * @param user         the user for which the progress should be loaded
-     * @return dto containing the competencies and relations of the learning path
+     * @param courseId the course of the learning path
+     * @param userId   the user whose progress should be displayed
+     * @return the competency graph with individual mastery percentages
      */
-    public LearningPathCompetencyGraphDTO generateLearningPathCompetencyGraph(@NonNull LearningPath learningPath, @NonNull User user) {
-        Set<CourseCompetency> competencies = learningPath.getCompetencies();
-        Set<Long> competencyIds = competencies.stream().map(CourseCompetency::getId).collect(Collectors.toSet());
-        Map<Long, CompetencyProgress> competencyProgresses = competencyProgressRepository.findAllByCompetencyIdsAndUserId(competencyIds, user.getId()).stream()
-                .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
-
-        Set<CompetencyGraphNodeDTO> progressDTOs = competencies.stream().map(competency -> {
-            var competencyProgressOptional = Optional.ofNullable(competencyProgresses.get(competency.getId()));
-            var masteryProgress = competencyProgressOptional.map(CompetencyProgressService::getMasteryProgress).orElse(0.0);
-            return CompetencyGraphNodeDTO.of(competency, Math.floor(masteryProgress * 100), CompetencyGraphNodeDTO.CompetencyNodeValueType.MASTERY_PROGRESS);
-        }).collect(Collectors.toSet());
-
-        Set<CompetencyRelation> relations = competencyRelationRepository.findAllWithHeadAndTailByCourseId(learningPath.getCourse().getId());
-        Set<CompetencyGraphEdgeDTO> relationDTOs = relations.stream().map(CompetencyGraphEdgeDTO::of).collect(Collectors.toSet());
-        return new LearningPathCompetencyGraphDTO(progressDTOs, relationDTOs);
+    public LearningPathCompetencyGraphDTO generateLearningPathCompetencyGraph(long courseId, long userId) {
+        return new LearningPathCompetencyGraphDTO(courseCompetencyRepository.findStudentGraphNodes(courseId, userId), getGraphEdges(courseId));
     }
 
     /**
-     * Generates the graph of competencies with the student's progress for the given learning path.
+     * Generates the graph with average mastery for each competency in a course.
      *
-     * @param courseId the id of the course for which the graph should be generated
-     * @return dto containing the competencies and relations of the learning path
+     * @param courseId the course to summarize
+     * @return the competency graph with average mastery
      */
     public LearningPathCompetencyGraphDTO generateLearningPathCompetencyInstructorGraph(long courseId) {
-        List<CourseCompetency> competencies = courseCompetencyRepository.findByCourseIdOrderById(courseId);
-        Set<CompetencyGraphNodeDTO> progressDTOs = competencies.stream().map(competency -> {
-            double averageMasteryProgress = competencyProgressRepository.findAverageOfAllNonZeroStudentProgressByCompetencyId(competency.getId());
-            return CompetencyGraphNodeDTO.of(competency, averageMasteryProgress, CompetencyGraphNodeDTO.CompetencyNodeValueType.AVERAGE_MASTERY_PROGRESS);
-        }).collect(Collectors.toSet());
+        return new LearningPathCompetencyGraphDTO(courseCompetencyRepository.findInstructorGraphNodes(courseId), getGraphEdges(courseId));
+    }
 
-        Set<CompetencyRelation> relations = competencyRelationRepository.findAllWithHeadAndTailByCourseId(courseId);
-        Set<CompetencyGraphEdgeDTO> relationDTOs = relations.stream().map(CompetencyGraphEdgeDTO::of).collect(Collectors.toSet());
-
-        return new LearningPathCompetencyGraphDTO(progressDTOs, relationDTOs);
+    private Set<CompetencyGraphEdgeDTO> getGraphEdges(long courseId) {
+        return competencyRelationRepository.findRelationDTOsByCourseId(courseId).stream().map(CompetencyGraphEdgeDTO::of).collect(Collectors.toSet());
     }
 
     /**
@@ -417,17 +368,19 @@ public class LearningPathService {
         LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
         Long userId = learningPath.getUser().getId();
         Set<Long> competencyIds = learningPath.getCompetencies().stream().map(CourseCompetency::getId).collect(Collectors.toSet());
-        Map<Long, CompetencyProgress> competencyProgresses = competencyProgressRepository.findAllByCompetencyIdsAndUserId(competencyIds, userId).stream()
-                .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
+        Map<Long, CompetencyProgress> competencyProgresses = competencyIds.isEmpty() ? Map.of()
+                : competencyProgressRepository.findAllByCompetencyIdsAndUserId(competencyIds, userId).stream()
+                        .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
         Set<LectureUnit> lectureUnits = learningPath.getCompetencies().stream()
                 .flatMap(competency -> competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit)).collect(Collectors.toSet());
-        Map<Long, LectureUnitCompletion> completions = api.findByLectureUnitsAndUserId(lectureUnits, userId).stream()
-                .collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), cp -> cp));
+        Map<Long, LectureUnitCompletion> completions = lectureUnits.isEmpty() ? Map.of()
+                : api.findByLectureUnitsAndUserId(lectureUnits, userId).stream().collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), cp -> cp));
         Set<Long> exerciseIds = learningPath.getCompetencies().stream().flatMap(competency -> competency.getExerciseLinks().stream())
                 .map(exerciseLink -> exerciseLink.getExercise().getId()).collect(Collectors.toSet());
         // A student can have more than one participation per exercise, e.g. a graded one and a practice one after the due date
-        Map<Long, Set<StudentParticipation>> studentParticipations = studentParticipationRepository.findDistinctAllByExerciseIdInAndStudentId(exerciseIds, userId).stream()
-                .collect(Collectors.groupingBy(participation -> participation.getExercise().getId(), Collectors.toSet()));
+        Map<Long, Set<StudentParticipation>> studentParticipations = exerciseIds.isEmpty() ? Map.of()
+                : studentParticipationRepository.findDistinctAllByExerciseIdInAndStudentId(exerciseIds, userId).stream()
+                        .collect(Collectors.groupingBy(participation -> participation.getExercise().getId(), Collectors.toSet()));
         learningPath.getCompetencies().forEach(competency -> {
             if (competencyProgresses.containsKey(competency.getId())) {
                 competency.setUserProgress(Set.of(competencyProgresses.get(competency.getId())));

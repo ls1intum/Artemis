@@ -3,7 +3,7 @@
 }
 
 .iris-suggestion-field {
-    background: var(--tutor-suggestion-background);
+    background: var(--raised-bg);
     border-radius: 5px;
     width: 100%;
     padding: 10px;
@@ -20,14 +20,14 @@
 
 .timestamp-container {
     text-align: right;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--tumaet-ui-muted-color);
     margin-bottom: 8px;
 }
 
 .iris-tutor-suggestion-chat-container {
     max-height: 300px;
-    background: var(--iris-secondary-background);
+    background: var(--module-bg);
     display: flex;
 }
 

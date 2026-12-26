@@ -146,16 +146,16 @@
                         <section class="presentation-overview">
                             <div class="presentation-statistics" data-testid="presentation-overview-statistics">
                                 <div class="presentation-statistic">
-                                    <strong class="text-base leading-tight text-(--primary)">{{ statistics()?.totalCount ?? '-' }}</strong>
-                                    <span class="text-[0.6875rem] text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.statistics.total"></span>
+                                    <strong class="text-sm leading-tight text-(--primary)">{{ statistics()?.totalCount ?? '-' }}</strong>
+                                    <span class="text-xs text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.statistics.total"></span>
                                 </div>
                                 <div class="presentation-statistic">
-                                    <strong class="text-base leading-tight text-state-success">{{ assessedStudentCount() ?? '-' }}</strong>
-                                    <span class="text-[0.6875rem] text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.assessed"></span>
+                                    <strong class="text-sm leading-tight text-state-success">{{ assessedStudentCount() ?? '-' }}</strong>
+                                    <span class="text-xs text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.assessed"></span>
                                 </div>
                                 <div class="presentation-statistic">
-                                    <strong class="text-base leading-tight text-state-warning">{{ pendingStudentCount() ?? '-' }}</strong>
-                                    <span class="text-[0.6875rem] text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.pending"></span>
+                                    <strong class="text-sm leading-tight text-state-warning">{{ pendingStudentCount() ?? '-' }}</strong>
+                                    <span class="text-xs text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.pending"></span>
                                 </div>
                             </div>
 

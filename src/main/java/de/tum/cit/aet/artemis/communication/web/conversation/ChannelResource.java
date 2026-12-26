@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -155,14 +156,12 @@ public class ChannelResource extends ConversationManagementResource {
     private ResponseEntity<List<ChannelDTO>> courseChannelsOverview(Long courseId, boolean studentVisibility, boolean memberVisibility) {
         checkCommunicationEnabledElseThrow(courseId);
         var requestingUser = userRepository.getUserWithCourseRolesAndAuthorities();
-        var channels = studentVisibility ? conversationService.filterVisibleChannelsForStudents(channelRepository.findChannelsByCourseId(courseId).stream()).toList()
-                : channelRepository.findAllByCourseIdOrderByNameAsc(courseId);
-        var channelDTOs = conversationDTOService.convertChannelsToDTOs(requestingUser, channels).stream();
+        var channels = channelRepository.findChannelList(courseId, requestingUser.getId(), false, studentVisibility, ZonedDateTime.now()).stream().map(ChannelDTO::new).toList();
+        var channelDTOs = conversationDTOService.convertChannelsToDTOs(requestingUser, courseId, channels).stream();
         if (memberVisibility) {
             channelDTOs = filterVisibleChannelsForNonInstructors(channelDTOs);
         }
         var sortedChannelDTOs = channelDTOs.sorted(Comparator.comparing(ChannelDTO::getName)).toList();
-        conversationDTOService.fillSubTypeReferenceDates(sortedChannelDTOs);
         return ResponseEntity.ok(sortedChannelDTOs);
     }
 
@@ -180,13 +179,7 @@ public class ChannelResource extends ConversationManagementResource {
         var requestingUser = userRepository.getUserWithAuthorities();
         var course = courseRepository.findByIdElseThrow(courseId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, requestingUser);
-        var channels = channelRepository.findChannelsByCourseId(courseId).stream();
-
-        // Filter channels that are either course-wide or public and, if associated with a lecture/exercise/exam,
-        // ensure it's visible to students
-        var filteredChannelSummaries = conversationService.filterVisibleChannelsForStudents(channels).filter(summary -> summary.getIsCourseWide() || summary.getIsPublic());
-        var channelDTOs = filteredChannelSummaries.map(summary -> new ChannelIdAndNameDTO(summary.getId(), summary.getName()));
-
+        var channelDTOs = channelRepository.findPublicChannelNames(courseId, ZonedDateTime.now()).stream();
         return ResponseEntity.ok(channelDTOs.sorted(Comparator.comparing(ChannelIdAndNameDTO::name)).toList());
     }
 
@@ -213,7 +206,7 @@ public class ChannelResource extends ConversationManagementResource {
         checkEntityIdMatchesPathIds(channel, Optional.of(courseId), Optional.empty());
         checkChannelMembership(channel, requestingUser);
 
-        return ResponseEntity.ok(conversationDTOService.convertChannelToDTO(requestingUser, channel));
+        return ResponseEntity.ok(conversationDTOService.findChannelDTO(requestingUser, channel).orElse(null));
     }
 
     /**
@@ -240,7 +233,7 @@ public class ChannelResource extends ConversationManagementResource {
         checkEntityIdMatchesPathIds(channel, Optional.of(courseId), Optional.empty());
         checkChannelMembership(channel, requestingUser);
 
-        return ResponseEntity.ok(conversationDTOService.convertChannelToDTO(requestingUser, channel));
+        return ResponseEntity.ok(conversationDTOService.findChannelDTO(requestingUser, channel).orElse(null));
     }
 
     /**
@@ -271,15 +264,13 @@ public class ChannelResource extends ConversationManagementResource {
             throw new BadRequestAlertException("User generated channels cannot start with $", "channel", "channelNameInvalid");
         }
 
-        var createdChannel = channelService.createChannel(course, channelDTO.toChannel(), Optional.of(userRepository.getUserWithAuthorities()));
+        var createdChannel = channelService.createChannel(course, channelDTO.toChannel(), Optional.of(requestingUser));
 
         if (createdChannel.getIsCourseWide()) {
             var addedToChannelNotification = new AddedToChannelNotification(courseId, course.getTitle(), course.getCourseIcon(), requestingUser.getName(), createdChannel.getName(),
                     createdChannel.getId());
-            var recipients = userRepository.getUsersInCourse(course);
-
-            courseNotificationService.sendCourseNotification(addedToChannelNotification,
-                    recipients.stream().filter(user -> !Objects.equals(user.getId(), requestingUser.getId())).toList());
+            var recipients = userRepository.findAllCourseNotificationRecipients(courseId).stream().filter(recipient -> !recipient.id().equals(requestingUser.getId())).toList();
+            courseNotificationService.sendCourseNotificationToRecipients(addedToChannelNotification, recipients);
         }
 
         return ResponseEntity.created(new URI("/api/channels/" + createdChannel.getId())).body(conversationDTOService.convertChannelToDTO(requestingUser, createdChannel));

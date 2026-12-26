@@ -45,7 +45,7 @@ td.col-actions {
 
 .drag-handle {
     cursor: grab;
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
 }
 
 .drag-handle:active {

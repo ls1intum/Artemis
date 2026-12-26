@@ -309,7 +309,7 @@ public class StaffGitTokenService {
         if (authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
             return;
         }
-        List<Long> exerciseIds = programmingExerciseRepository.findAllWithCategoriesByCourseId(course.getId()).stream().map(DomainObject::getId).toList();
+        List<Long> exerciseIds = programmingExerciseRepository.findIdsByCourseId(course.getId());
         if (!exerciseIds.isEmpty()) {
             staffGitTokenRepository.deleteAllByUserIdAndExerciseIdIn(user.getId(), exerciseIds);
         }

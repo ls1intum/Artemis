@@ -25,16 +25,24 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleUtilService;
+import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupRegistrationTestRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
 class CourseStudentDataExportServiceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
@@ -69,6 +77,15 @@ class CourseStudentDataExportServiceTest extends AbstractSpringIntegrationLocalC
 
     @Autowired
     private LLMTokenUsageService llmTokenUsageService;
+
+    @Autowired
+    private ConversationUtilService conversationUtilService;
+
+    @Autowired
+    private TutorialGroupUtilService tutorialGroupUtilService;
+
+    @Autowired
+    private TutorialGroupRegistrationTestRepository tutorialGroupRegistrationRepository;
 
     private Path tempDir;
 
@@ -117,6 +134,34 @@ class CourseStudentDataExportServiceTest extends AbstractSpringIntegrationLocalC
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1")
+    void exportsOnlyPostsRepliesAndRegistrationsOfTheRequestedCourse() throws IOException {
+        var course = courseUtilService.addEmptyCourse();
+        var other = courseUtilService.addEmptyCourse();
+        var login = TEST_PREFIX + "student1";
+        var student = userUtilService.getUserByLogin(login);
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        var reply = conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(login, course, "Included message");
+        conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(login, other, "Other message");
+        var group = tutorialGroupUtilService.createAndSaveTutorialGroup(course, "Group A", tutor, 20, "Campus");
+        var otherGroup = tutorialGroupUtilService.createAndSaveTutorialGroup(other, "Group B", tutor, 20, "Campus");
+        tutorialGroupRegistrationRepository.save(new TutorialGroupRegistration(student, group, TutorialGroupRegistrationType.SELF_REGISTRATION));
+        tutorialGroupRegistrationRepository.save(new TutorialGroupRegistration(student, otherGroup, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION));
+
+        var errors = new ArrayList<String>();
+        courseStudentDataExportService.exportAllStudentData(course.getId(), tempDir, errors);
+        assertThat(errors).isEmpty();
+
+        var posts = Files.readAllLines(tempDir.resolve("student-data/posts.csv"));
+        assertThat(posts).hasSize(3);
+        assertThat(posts.get(1)).startsWith("POST," + reply.getPost().getId() + "," + login + ",").contains("Included message");
+        assertThat(posts.get(2)).startsWith("ANSWER," + reply.getId() + "," + login + ",").endsWith(",," + reply.getPost().getId());
+        var registrations = Files.readAllLines(tempDir.resolve("student-data/tutorial-group-registrations.csv"));
+        assertThat(registrations).hasSize(2);
+        assertThat(registrations.get(1)).isEqualTo(group.getId() + ",Group A," + login + "," + student.getName() + ",SELF_REGISTRATION");
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testExportLlmTokenUsage_containsPromptCacheColumns() throws IOException {
         Course course = courseUtilService.createCourse();
@@ -137,6 +182,22 @@ class CourseStudentDataExportServiceTest extends AbstractSpringIntegrationLocalC
         assertThat(values.get(header.indexOf("NumCachedInputTokens"))).isEqualTo("900");
         assertThat(values.get(header.indexOf("NumCacheWriteInputTokens"))).isEqualTo("50");
         assertThat(values.get(header.indexOf("TotalCostUsd"))).isEqualTo("1.8E-5");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1")
+    void scoreColumnsIncludeUnreleasedAndBonusExercisesButOmitExcludedExercises() {
+        var course = courseUtilService.addEmptyCourse();
+        var release = ZonedDateTime.now().plusDays(1);
+        for (var inclusion : IncludedInOverallScore.values()) {
+            var exercise = TextExerciseFactory.generateTextExercise(release, release.plusDays(1), release.plusDays(2), course);
+            exercise.setTitle(inclusion.name());
+            exercise.setIncludedInOverallScore(inclusion);
+            exerciseRepository.save(exercise);
+        }
+
+        assertThat(courseRepository.findScoreColumnsForExport(course.getId())).extracting(CourseScoreColumnDTO::title)
+                .containsExactlyInAnyOrder(IncludedInOverallScore.INCLUDED_COMPLETELY.name(), IncludedInOverallScore.INCLUDED_AS_BONUS.name());
     }
 
     @Test
@@ -190,9 +251,12 @@ class CourseStudentDataExportServiceTest extends AbstractSpringIntegrationLocalC
         gradingScaleRepository.save(gradingScale);
 
         List<String> errors = new ArrayList<>();
+        queryInterceptor.startQueryCount();
         courseStudentDataExportService.exportAllStudentData(course.getId(), tempDir, errors);
 
         assertThat(errors).isEmpty();
+
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from grading_scale ")).hasSize(1);
 
         // Verify course-scores.csv contains grade columns
         Path courseScoresFile = tempDir.resolve("student-data").resolve("course-scores.csv");

@@ -944,4 +944,22 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         org.assertj.core.api.Assertions.assertThat(resultRepository.count()).isEqualTo(results);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void parametersOutOfRangeAreRejectedByBothPlagiarismActions() throws Exception {
+        var course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
+        var exercise = course.getExercises().iterator().next();
+        var invalidParameters = java.util.List.of(new String[] { "150", "0", "0", "invalidSimilarityThreshold" }, new String[] { "50", "-1", "0", "invalidMinimumScore" },
+                new String[] { "50", "0", "-1", "invalidMinimumSize" });
+        for (String action : java.util.List.of("check-plagiarism", "check-plagiarism-jplag-report")) {
+            for (String[] parameters : invalidParameters) {
+                request.performMvcRequest(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/programming/programming-exercises/{id}/" + action, exercise.getId())
+                                .param("similarityThreshold", parameters[0]).param("minimumScore", parameters[1]).param("minimumSize", parameters[2]))
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errorKey").value(parameters[3]));
+            }
+        }
+    }
+
 }

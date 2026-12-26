@@ -1,12 +1,12 @@
 .warning {
     font-weight: bold;
-    font-size: 18px;
+    font-size: var(--text-lg);
 }
 
 .warning .warning-problem {
     margin: 0;
     padding-left: 20px;
-    font-size: 15px;
+    font-size: var(--text-sm);
 }
 
 .warning .warning-problem .warning-problem-element {
@@ -18,7 +18,7 @@
     list-style-type: none;
     margin: 0;
     padding-left: 0;
-    font-size: 15px;
+    font-size: var(--text-sm);
     font-weight: normal;
 }
 

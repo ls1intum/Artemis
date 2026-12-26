@@ -266,7 +266,7 @@ public class TextAssessmentResource extends AssessmentResource {
         final var latestResult = submission.getLatestResult();
         if (latestResult != null) {
             latestResult.getFeedbacks().clear();
-            resultService.deleteResult(latestResult, true);
+            resultService.deleteResult(latestResult);
             submission.setResults(Set.of());
             submissionRepository.save(submission);
         }
@@ -450,10 +450,8 @@ public class TextAssessmentResource extends AssessmentResource {
                 // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
                 textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
             }
-            textSubmission = textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission.getId(), correctionRound);
-            // reconnect with participation
-            textSubmission.setParticipation(participation);
-            // set it since it has changed
+            // A claim or creation that races with this snapshot is checked under the submission lock.
+            textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
             result = textSubmission.getResultForCorrectionRound(correctionRound);
         }
 

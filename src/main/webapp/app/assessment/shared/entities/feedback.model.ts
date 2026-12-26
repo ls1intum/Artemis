@@ -8,12 +8,12 @@ import { GradingInstructionDTO } from 'app/exercise/shared/exercise-update-share
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 
 export enum FeedbackHighlightColor {
-    RED = 'rgba(219, 53, 69, 0.6)',
+    RED = 'color-mix(in srgb, var(--danger) 60%, transparent)',
     // Apollon paints this behind an element's own white body, so a low alpha washed out to nothing on the canvas.
-    CYAN = 'rgba(23, 162, 184, 0.6)',
-    BLUE = 'rgba(0, 123, 255, 0.6)',
-    YELLOW = 'rgba(255, 193, 7, 0.6)',
-    GREEN = 'rgba(40, 167, 69, 0.6)',
+    CYAN = 'color-mix(in srgb, var(--category-sky) 80%, transparent)',
+    BLUE = 'color-mix(in srgb, var(--primary) 60%, transparent)',
+    YELLOW = 'color-mix(in srgb, var(--warning) 60%, transparent)',
+    GREEN = 'color-mix(in srgb, var(--success) 60%, transparent)',
 }
 
 export type FeedbackSeverity = 'high' | 'medium' | 'low';
@@ -208,6 +208,11 @@ export class Feedback implements BaseEntity {
         return Feedback.hasDetailText(that) || !!that.gradingInstruction?.feedback;
     }
 
+    /** An explicit description, even an empty one, marks `text` as a title. Older feedback stored the comment there. */
+    public static isTextTitle(that: Feedback): boolean {
+        return that.detailText != undefined;
+    }
+
     /**
      * Checks for equality of two feedbacks. Only checking the ids is not enough because they are undefined for inline
      * feedbacks before they are saved.
@@ -378,25 +383,10 @@ export class Feedback implements BaseEntity {
  * @returns formatted string representing the feedback text ready to display
  */
 export const buildFeedbackTextForReview = (feedback: Feedback, addFeedbackText = true): string => {
-    const includeText = addFeedbackText && !!feedback.text && !Feedback.isFeedbackSuggestion(feedback);
-    let feedbackText = '';
-    if (feedback.gradingInstruction?.feedback) {
-        feedbackText = feedback.gradingInstruction.feedback;
-        if (feedback.detailText) {
-            feedbackText = feedbackText + '\n' + feedback.detailText;
-        }
-        if (includeText) {
-            feedbackText = feedbackText + '\n' + feedback.text;
-        }
-    } else if (feedback.detailText) {
-        feedbackText = feedback.detailText;
-    } else if (includeText) {
-        feedbackText = feedback.text!;
-    }
-
-    // escape special characters like "<", ">", "&" to render them correctly
-    feedbackText = escapeString(feedbackText);
-    return convertToHtmlLinebreaks(feedbackText);
+    // Only a missing description falls back to the legacy comment. An empty one belongs to a title.
+    const comment = feedback.detailText ?? (addFeedbackText && !Feedback.isFeedbackSuggestion(feedback) ? feedback.text : undefined);
+    const feedbackText = [feedback.gradingInstruction?.feedback, comment].filter(Boolean).join('\n');
+    return convertToHtmlLinebreaks(escapeString(feedbackText));
 };
 /**
  * Helper method to find subsequent feedback for the review. When the feedback has a link with grading instruction,

@@ -20,7 +20,7 @@ set -e
 #                         supporting_scripts/ci/E2E-tests/determine-relevant-tests.sh
 #   --skip-server       Reuse already-running server
 #   --skip-client       Reuse already-running client
-#   --skip-db           Reuse already-running Postgres
+#   --skip-db           Reuse running PostgreSQL, PlantUML and exam PDF renderers
 #   --headed            Run Playwright in headed mode
 #   --ui                Open Playwright UI mode
 #   --video             Enable video recording (off by default to save CPU)
@@ -299,7 +299,7 @@ if [ "$SKIP_DB" = false ]; then
     fi
 
     docker compose --env-file .env -f "$COMPOSE_FILE" down -v 2>/dev/null || true
-    docker compose --env-file .env -f "$COMPOSE_FILE" up -d
+    docker compose --env-file .env -f "$COMPOSE_FILE" up -d --build
 
     echo "Waiting for Postgres to be ready..."
     TIMEOUT=60
@@ -315,7 +315,7 @@ if [ "$SKIP_DB" = false ]; then
     echo -e "${GREEN}Postgres ready (${ELAPSED}s)${NC}"
 else
     echo ""
-    echo -e "${YELLOW}Step 1: Skipping Postgres (--skip-db)${NC}"
+    echo -e "${YELLOW}Step 1: Reusing PostgreSQL, PlantUML and exam PDF renderers (--skip-db)${NC}"
 fi
 
 # =============================================================================
@@ -441,6 +441,8 @@ if [ "$SKIP_SERVER" = false ]; then
     export ARTEMIS_VERSIONCONTROL_PASSWORD="artemis_admin"
     export ARTEMIS_CONTINUOUSINTEGRATION_EMPTYCOMMITNECESSARY="true"
     export ARTEMIS_CONTINUOUSINTEGRATION_ARTEMISAUTHENTICATIONTOKENVALUE="demo"
+    export ARTEMIS_EXAMPDF_ENABLED="true"
+    export ARTEMIS_EXAMPDF_URL="http://localhost:8078"
     # Use minimal C Docker image for faster E2E builds (~2s vs ~5s)
     export ARTEMIS_CONTINUOUSINTEGRATION_BUILD_IMAGES_C_DEFAULT="ls1tum/artemis-c-minimal-docker:1.0.0"
 
@@ -464,6 +466,8 @@ if [ "$SKIP_SERVER" = false ]; then
     # Feature usage flushes every five minutes in production, and FeatureUsage.spec.ts asserts that a counter reaches
     # the database. Matches deployment/docker/artemis/config/playwright.env, which the containerised stacks read instead.
     export ARTEMIS_FEATURE_USAGE_FLUSH_INTERVAL="10s"
+    # Let a scheduled refresh run after quiz evaluation within the student progress test.
+    export ARTEMIS_ATLAS_PROGRESSREFRESHINTERVAL="5s"
     export SERVER_URL="http://localhost:8080"
     # When Iris is enabled, Pyris runs in a container and must reach Artemis on the
     # host for status callbacks. server.url is the artemisBaseUrl Artemis hands to

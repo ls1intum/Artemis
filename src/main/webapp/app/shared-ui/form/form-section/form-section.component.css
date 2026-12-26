@@ -1,0 +1,52 @@
+:host {
+    display: block;
+}
+
+/* A form hides a section with the attribute, so its fields stay part of the form. */
+:host([hidden]) {
+    display: none;
+}
+
+.form-section {
+    display: flow-root;
+    padding: 20px 20px 0;
+    background: var(--module-bg);
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+/* Actions that do not fit beside the title move to a line of their own and stay at the right. */
+.form-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    margin-bottom: 16px;
+}
+
+.form-section-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+}
+
+/*
+ * The space at the end of the panel is a margin, not a padding: it collapses with the margin of the last field, so every section
+ * ends alike, whichever field is the last one that is shown.
+ */
+.form-section-content {
+    margin-bottom: 20px;
+}
+
+.form-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-inline-start: auto;
+}
+
+@container form-page (max-width: 40rem) {
+    .form-section {
+        padding-inline: 14px;
+    }
+}

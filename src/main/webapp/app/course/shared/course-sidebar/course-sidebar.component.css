@@ -118,6 +118,7 @@ button.nav-link-sidebar {
     width: 100%;
     border: 0;
     background: none;
+    /* stylelint-disable-next-line rule-selector-property-disallowed-list -- it looks like the links around it */
     font: inherit;
     text-align: start;
 }
@@ -137,8 +138,12 @@ button.nav-link-sidebar {
 .nav-link-sidebar:hover,
 .nav-link-sidebar.active {
     width: 100%;
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--raised-bg);
+    color: var(--tumaet-ui-accent-color);
+}
+
+.nav-link-sidebar.active {
+    background-color: var(--primary-bg);
 }
 
 /*
@@ -160,10 +165,6 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     cursor: pointer;
 }
 
-.three-dots:hover {
-    color: var(--link-item-color);
-}
-
 /*
  * The "more" menu renders in an overlay, but its template belongs to this component, so these rules reach it. Entries
  * look like the sidebar entries they stand in for, on a surface as narrow as the sidebar.
@@ -172,7 +173,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     min-width: 10rem;
     max-width: var(--sidebar-nav-width);
     padding: 0;
-    background-color: var(--dropdown-bg);
+    background-color: var(--module-bg);
     border-color: var(--border-color);
     border-radius: 0.25rem;
     box-shadow: none;
@@ -187,7 +188,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     justify-content: flex-start;
     gap: 0;
     padding: 0.5rem;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
 }
 
 .more-menu .more-menu-action {

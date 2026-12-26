@@ -88,28 +88,22 @@ then pin the result with a wire-contract test; `AthenaConfigWireContractTest` is
 
 ## Distributed data
 
-**Rule.** Use Redis clients only in provider adapters. Everything crossing a node boundary, including the
-build job queue, feature toggles, scheduling messages, websocket broker status, LTI state, Pyris
-jobs, and `@Cacheable` caches, goes through `DistributedDataProvider` in
-`src/main/java/de/tum/cit/aet/artemis/core/service/distributed/`.
+Use `DistributedDataProvider` in `src/main/java/de/tum/cit/aet/artemis/core/service/distributed/`.
+Local keeps state in one JVM. Redis shares state across processes through Redis or Valkey.
+`src/test/java/de/tum/cit/aet/artemis/shared/architecture/DistributedDataProviderArchitectureTest.java`
+restricts Redisson and Spring Data Redis dependencies to named adapters.
 
-**Enforced by.**
-`src/test/java/de/tum/cit/aet/artemis/shared/architecture/DistributedDataProviderArchitectureTest.java`,
-which fails the build if a production class outside a small named set of provider adapters depends
-on `org.redisson..` or `org.springframework.data.redis..`.
+- Use `getExpiringMap(name, ttl)` when an entry has a lifetime. `getMap(name)` rejects per-entry expiry.
+- Claim a slot with `putIfAbsent`. Several callers can run a `computeIfAbsent` callback.
+- For conditional `replace` and `remove`, Redis compares encoded bytes. Use `CanonicalMaps.copyOf`
+  for nested maps and test encoding stability. Local uses `equals` and can miss the problem.
+- Implement new operations for both providers and add a case to
+  `src/test/java/de/tum/cit/aet/artemis/core/service/distributed/AbstractDistributedDataTest.java`.
 
-**Why it is not merely stylistic.** The provider is selected by `artemis.distributed-data.provider`.
-Single-process installations use the Local provider and need no connection to a shared store.
-
-**Adding a capability.** Add it to `DistributedDataProvider`, implement it for Local and Redis, and add a case to
-`src/test/java/de/tum/cit/aet/artemis/core/service/distributed/AbstractDistributedDataTest.java`.
-That suite is the only thing keeping the two providers in agreement.
-
-**Entry lifetimes.** Request them at the call site with `getExpiringMap(name, ttl)`. `getMap(name)`
-rejects a per-entry TTL on purpose: a provider-level map configuration only applies to that one
-provider, so a TTL configured there would silently not apply under a different provider.
-
-Full guidance: `documentation/docs/developer/guidelines/distributed-data.mdx`.
+Register a new root payload in `DistributedDataSurfaceTest.DECLARED_ROOTS` if the test does not
+already discover it. Review `build/distributed-data-surface.actual.txt` on a mismatch. Explain the
+compatibility decision before changing the baseline. Incompatible formats require an adjacent schema
+migration with explicit preservation decisions. See `documentation/docs/developer/guidelines/distributed-data.mdx`.
 
 ## Websocket topics
 
@@ -163,39 +157,22 @@ Full guidance: section "Connect a feature to a language model" in `documentation
 
 ## Caching
 
-**Rule.** No `@Cache` (Hibernate second-level) annotations on entities or associations.
+Keep Hibernate second-level caching disabled. `ArchitectureTest.testNoHibernateSecondLevelCacheAnnotation`
+rejects Hibernate `@Cache` on entities and associations. `testNoEntityAsCacheValue` rejects entities,
+including those in containers, on Spring `@Cacheable` and `@CachePut` methods. Project only the fields
+the reader needs. Check permissions even on a hit.
 
-**Enforced by.** `testNoHibernateSecondLevelCacheAnnotation` in `ArchitectureTest.java`.
+Trace the cache name in `src/main/java/de/tum/cit/aet/artemis/core/config/cache/RoutingCacheManager.java`.
 
-**Why.** The second-level cache is disabled cluster-wide. `@Modifying @Query` repository methods
-bypass its invalidation, and because there is no service-level `@Transactional` there is no clean
-place to coordinate eviction within a REST call. Both produced cross-node stale-read bugs.
+- **Per node.** `files`, `plantUmlPng` and `plantUmlSvg` use Caffeine. On a file change,
+  `FileService` calls `PerNodeCacheEvictionService.evictEverywhere` with the same path string as
+  the reader. A broadcast reaches peers and expiry limits staleness if a message is lost.
+- **Shared through the provider.** Evict the same key and type on every write path. If an aggregate
+  tolerates stale reads, define its lifetime in `CacheManagerConfiguration.EXPIRING_CACHES`.
+  Unlisted shared caches have no default expiry. Check serialized DTO changes with `DistributedDataSurfaceTest`.
 
-**What to use instead.** Spring `@Cacheable`, which resolves against the `RoutingCacheManager` in
-`src/main/java/de/tum/cit/aet/artemis/core/config/cache/CacheManagerConfiguration.java`. It routes
-each cache to one of two managers:
-
-- **Per-node Caffeine**, for the blob caches named in `BLOB_CACHE_NAMES`
-  (`src/main/java/de/tum/cit/aet/artemis/core/config/cache/BlobCacheConfiguration.java`: `files`,
-  `plantUmlPng`, `plantUmlSvg`).
-- **The distributed data provider**, for everything else.
-
-Every per-node cache also expires entries after a time-to-live. That TTL is the price of moving a
-cache off the shared store, and it is the deciding question when you add one: if staleness would be
-visible for long, the cache belongs in the distributed manager instead.
-
-**Cache records, not entities.** A cached Hibernate entity carries its proxies and its association
-graph with it. Cache a DTO or a projection.
-
-**Always pair it with explicit eviction.** `@CacheEvict` on the writing service. For propagating the eviction of a
-per-node entry to every node, the pattern is
-`src/main/java/de/tum/cit/aet/artemis/core/service/cache/PerNodeCacheEvictionService.java`. It
-broadcasts over a plain topic on purpose: a dropped broadcast self-corrects within the TTL, so the
-retention cost of a reliable topic buys nothing.
-
-**The bar.** A measured performance gain that justifies the eviction-correctness work. The default
-answer is: do not cache. Full rationale and history:
-`documentation/docs/developer/guidelines/caching.mdx`.
+Report the measured gain, test reads on two nodes after a write and run the multi-node suite for
+cache changes. See `documentation/docs/developer/guidelines/caching.mdx`.
 
 ## DTOs
 
@@ -207,6 +184,12 @@ answer is: do not cache. Full rationale and history:
 **Two things that surprise people.** The rule scans test classes that live in `dto` packages too,
 so a test helper placed there must also satisfy the naming rule. And the architecture thresholds
 count violations, not DTOs, so the number in the test does not correspond to a DTO count.
+
+For OpenAPI, declare required DTO properties explicitly with
+`@Schema(requiredMode = Schema.RequiredMode.REQUIRED)`, including always-serialized primitive response flags
+and counts. There is no global primitive-field inference. Keep deliberately optional inputs optional and
+document existing omission/default/null handling; schema metadata must not change runtime validation or
+Jackson defaults. See the OpenAPI developer guide.
 
 ## Module boundaries
 

@@ -21,11 +21,11 @@ describe('CourseStatisticsService', () => {
         const service = TestBed.inject(CourseStatisticsService);
         for (let i = 0; i < 2; i++) {
             const next = vi.fn();
-            service.getPeerComparison(589).subscribe(next);
+            service.getPeerComparison(589, { search: '', type: '', excludedIds: '' }).subscribe(next);
             TestBed.inject(HttpTestingController)
                 .expectOne('api/exercise/courses/589/charts/peer-comparison')
-                .flush({ exercises: [{ exerciseId: 1, ownScore: 0 }], groupCount: 0 });
-            expect(next).toHaveBeenCalledWith({ exercises: [{ exerciseId: 1, ownScore: 0 }], groupCount: 0 });
+                .flush({ exercises: [{ exerciseId: 1, ownScore: 0 }], hasMore: false, groupCount: 0 });
+            expect(next).toHaveBeenCalledWith({ exercises: [{ exerciseId: 1, ownScore: 0 }], hasMore: false, groupCount: 0 });
         }
     });
 

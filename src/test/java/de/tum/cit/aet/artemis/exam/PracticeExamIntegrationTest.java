@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -14,7 +16,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -26,11 +27,17 @@ import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
+import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
+import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -41,6 +48,9 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private ExamTestRepository examRepository;
+
+    @Autowired
+    private StudentExamTestRepository studentExamRepository;
 
     @Autowired
     private ExamUserRepository examUserRepository;
@@ -57,6 +67,15 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Autowired
     private ParticipationUtilService participationUtilService;
 
+    @Autowired
+    private ParticipationService participationService;
+
+    @Autowired
+    private StudentParticipationTestRepository participationRepository;
+
+    @Autowired
+    private SubmissionTestRepository submissionRepository;
+
     private Course course1;
 
     private Course course2;
@@ -68,6 +87,37 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     private static final int NUMBER_OF_TUTORS = 1;
 
     private User student1;
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void practiceScoresLoadRepeatedAttemptsTogether() {
+        var exam = examUtilService.addExerciseGroupsAndExercisesToExam(practiceExam1, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var attempts = new ArrayList<Long>();
+        var participations = new ArrayList<Long>();
+        var answers = List.of("", "\t\n\u2003", "\u00a0", "answer");
+        for (int i = 0; i < answers.size(); i++) {
+            var participation = participationService.startExercise(exercise, student1, true, false);
+            var text = (TextSubmission) participation.findLatestSubmission().orElseThrow();
+            text.setText(answers.get(i));
+            submissionRepository.save(text);
+            var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);
+            attempt.setExercises(List.of(exercise));
+            attempt.setStudentParticipations(List.of(participation));
+            studentExamRepository.save(attempt);
+            attempts.add(attempt.getId());
+            participations.add(participation.getId());
+        }
+        var rows = participationRepository.findPracticeExamSubmissionScores(attempts);
+        assertThat(rows).hasSize(4).allSatisfy(row -> {
+            assertThat(row.participationId()).isEqualTo(participations.get(attempts.indexOf(row.attemptId())));
+            assertThat(row.submissionId()).isNotNull();
+            assertThat(row.hasText()).isEqualTo(!answers.get(attempts.indexOf(row.attemptId())).isBlank());
+        });
+        queryInterceptor.startQueryCount();
+        assertThat(examService.calculateExamScores(exam.getId()).studentResults()).hasSizeGreaterThanOrEqualTo(4);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("student_exam_participation") && sql.contains("submission_date")).hasSize(1);
+    }
 
     @BeforeEach
     void initTestCase() {
@@ -81,7 +131,29 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam1 = examUtilService.addPracticeExam(course1);
         examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void restartingPracticeExerciseFinishesOnlyPreviousAttemptsAndReturnsTheNewSubmission() {
+        var exam = examUtilService.addExerciseGroupsAndExercisesToExam(practiceExam1, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var first = participationService.startExercise(exercise, student1, true, false);
+        var second = participationService.startExercise(exercise, student1, true, false);
+        var testRun = participationService.startExercise(exercise, student1, true, true);
+
+        assertThat(first.getAttempt()).isZero();
+        assertThat(second.getAttempt()).isOne();
+        assertThat(testRun.getAttempt()).isEqualTo(2);
+        assertThat(second.getSubmissions()).singleElement().satisfies(submission -> {
+            assertThat(submission.getId()).isNotNull();
+            assertThat(submission.getParticipation().getId()).isEqualTo(second.getId());
+        });
+        assertThat(participationRepository.findByIdElseThrow(first.getId()).getInitializationState()).isEqualTo(InitializationState.FINISHED);
+        assertThat(participationRepository.findByIdElseThrow(second.getId()).getInitializationState()).isEqualTo(InitializationState.FINISHED);
+        var savedTestRun = participationRepository.findByIdElseThrow(testRun.getId());
+        assertThat(savedTestRun.isTestRun()).isTrue();
+        assertThat(savedTestRun.getInitializationState()).isEqualTo(InitializationState.INITIALIZED);
     }
 
     @Test
@@ -300,7 +372,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         StudentExam studentExam = examUtilService.setupStudentExamWithSubmission(exam, programmingExercise, student);
         participationUtilService.setupSubmissionWithTwoResults(programmingExercise, student);
 
-        StudentExamWithGradeDTO studentGrade = examService.getStudentExamGradesForSummary(student, studentExam, false);
+        StudentExamWithGradeDTO studentGrade = examService.getStudentExamGradesForOwnerSummary(studentExam, true);
         assertThat(studentGrade).isNotNull();
         assertThat(studentGrade.studentExam().user().id()).isEqualTo(student.getId());
         // Verify the student sees the correct points from the first correction (8.0), not 0

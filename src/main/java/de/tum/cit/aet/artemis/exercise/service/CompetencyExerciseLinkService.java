@@ -124,6 +124,8 @@ public class CompetencyExerciseLinkService {
 
             final var existingLinksByCompetencyId = entity.getCompetencyLinks().stream().collect(Collectors.toMap(link -> link.getCompetency().getId(), Function.identity()));
 
+            submittedCompetencyIds.removeAll(existingLinksByCompetencyId.keySet());
+            var addedCompetencies = competencyRepositoryApi.get().resolveCompetencies(submittedCompetencyIds);
             Set<CompetencyExerciseLink> updatedLinks = new HashSet<>();
 
             for (var dtoLink : dto.competencyLinks()) {
@@ -140,7 +142,7 @@ public class CompetencyExerciseLinkService {
                     updatedLinks.add(existingLink);
                 }
                 else {
-                    var competency = competencyRepositoryApi.get().findCompetencyOrPrerequisiteByIdElseThrow(competencyId);
+                    var competency = addedCompetencies.get(competencyId);
                     // Validate that the competency belongs to the same course as the exercise
                     Long exerciseCourseId = entity.getCourseViaExerciseGroupOrCourseMember() != null ? entity.getCourseViaExerciseGroupOrCourseMember().getId() : null;
                     Long competencyCourseId = competency.getCourse() != null ? competency.getCourse().getId() : null;
@@ -206,14 +208,13 @@ public class CompetencyExerciseLinkService {
         if (competencyLinks == null || competencyLinks.isEmpty() || competencyRepositoryApi.isEmpty()) {
             return new HashSet<>();
         }
-        // Load each competency individually as a managed entity. Using findAllById on the
-        // abstract CourseCompetency (SINGLE_TABLE inheritance) can return empty results
-        // under Hibernate 6.6+ due to polymorphic query issues.
+        var ids = competencyLinks.stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());
+        var competencies = competencyRepositoryApi.get().resolveCompetencies(ids);
         Set<CompetencyExerciseLink> resolvedLinks = new HashSet<>();
         Long exerciseCourseId = exercise.getCourseViaExerciseGroupOrCourseMember() != null ? exercise.getCourseViaExerciseGroupOrCourseMember().getId() : null;
         for (CompetencyExerciseLink link : competencyLinks) {
             long competencyId = link.getCompetency().getId();
-            CourseCompetency managedCompetency = competencyRepositoryApi.get().findCompetencyOrPrerequisiteByIdElseThrow(competencyId);
+            CourseCompetency managedCompetency = competencies.get(competencyId);
             // Skip competencies that belong to a different course (can happen during cross-course import)
             Long competencyCourseId = managedCompetency.getCourse() != null ? managedCompetency.getCourse().getId() : null;
             if (exerciseCourseId != null && competencyCourseId != null && !Objects.equals(exerciseCourseId, competencyCourseId)) {

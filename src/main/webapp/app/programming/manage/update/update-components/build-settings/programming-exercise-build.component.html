@@ -1,0 +1,108 @@
+<!-- The section stays in the page while it is hidden, because a change of the sandbox that is still running settles in its card -->
+<jhi-form-section titleKey="artemisApp.exercise.form.sections.build" [hidden]="!isDisplayed()">
+    <!-- Static code analysis checkbox -->
+    @if (displayedSettings()?.staticCodeAnalysis) {
+        <div>
+            <div class="flex items-center gap-2 mb-1">
+                <tumaet-ui-checkbox
+                    inputId="field_staticCodeAnalysisEnabled"
+                    name="staticCodeAnalysisEnabled"
+                    [disabled]="
+                        !!programmingExercise().buildConfig?.sequentialTestRuns || (!programmingExerciseCreationConfig().isImportFromExistingExercise && !!programmingExercise().id)
+                    "
+                    [ngModel]="programmingExercise().staticCodeAnalysisEnabled"
+                    (ngModelChange)="programmingExercise().staticCodeAnalysisEnabled = $event; programmingExerciseChange.emit(programmingExercise())"
+                    (changed)="programmingExerciseCreationConfig().onStaticCodeAnalysisChanged()"
+                />
+                <label class="mb-0" for="field_staticCodeAnalysisEnabled" jhiTranslate="artemisApp.programmingExercise.enableStaticCodeAnalysis.title"></label>
+                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.enableStaticCodeAnalysis.description" />
+            </div>
+        </div>
+    }
+    <!-- Sequential Test Runs checkbox
+    It would be very complicated to change the sequential test run feature after an exercise is created, which is why it can only be activated if the exercise was not yet created.
+    The test repository of an imported exercise already has its final structure, so the imported value is locked on every import path.-->
+    @if (displayedSettings()?.sequentialTestRuns) {
+        <div>
+            <div class="flex items-center gap-2 mb-1">
+                <tumaet-ui-checkbox
+                    name="sequentialTestRuns"
+                    inputId="field_sequentialTestRuns"
+                    [disabled]="
+                        !!programmingExercise().id ||
+                        programmingExerciseCreationConfig().isImportFromFile ||
+                        programmingExerciseCreationConfig().isExternalImport ||
+                        !!programmingExercise().staticCodeAnalysisEnabled
+                    "
+                    [ngModel]="programmingExercise().buildConfig!.sequentialTestRuns"
+                    (ngModelChange)="programmingExercise().buildConfig!.sequentialTestRuns = $event; programmingExerciseChange.emit(programmingExercise())"
+                />
+                <label class="mb-0" for="field_sequentialTestRuns" jhiTranslate="artemisApp.programmingExercise.sequentialTestRuns.title"></label>
+                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.sequentialTestRuns.description" />
+            </div>
+        </div>
+    }
+    @if (displayedSettings()?.checkoutSolutionRepository) {
+        <div class="flex items-center gap-2 mb-1">
+            <tumaet-ui-checkbox
+                name="checkoutSolutionRepository"
+                inputId="field_checkoutSolutionRepository"
+                [ngModel]="programmingExercise().buildConfig!.checkoutSolutionRepository"
+                (ngModelChange)="programmingExercise().buildConfig!.checkoutSolutionRepository = $event; programmingExerciseChange.emit(programmingExercise())"
+                (changed)="programmingExerciseCreationConfig().onCheckoutSolutionRepositoryChanged()"
+            />
+            <label class="mb-0" for="field_checkoutSolutionRepository" jhiTranslate="artemisApp.programmingExercise.checkoutSolutionRepository.title"></label>
+            <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.checkoutSolutionRepository.description" />
+        </div>
+    }
+    @if (displayedSettings()?.recreateBuildPlans) {
+        <div class="flex items-center gap-2 mb-1">
+            <tumaet-ui-checkbox
+                name="recreateBuildPlans"
+                inputId="field_recreateBuildPlans"
+                [(ngModel)]="importOptions().recreateBuildPlans"
+                (changed)="programmingExerciseCreationConfig().recreateBuildPlanChange()"
+            />
+            <label class="mb-0" for="field_recreateBuildPlans" jhiTranslate="artemisApp.programmingExercise.recreateBuildPlans.title"></label>
+            <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.recreateBuildPlans.description" />
+        </div>
+    }
+
+    <div class="mt-4 flex flex-col gap-(--spacing-divider) empty:hidden">
+        @if (areRepositoriesDisplayed()) {
+            <jhi-form-fold
+                titleKey="artemisApp.programmingExercise.repositories"
+                [summary]="'artemisApp.programmingExercise.repositoryCount' | artemisTranslate: { count: repositoryCount }"
+                [invalid]="repositoriesInvalid()"
+                data-testid="repositories-fold"
+            >
+                <jhi-programming-exercise-repositories
+                    (programmingExerciseChange)="programmingExerciseChange.emit($event)"
+                    [programmingExercise]="programmingExercise()"
+                    [programmingExerciseCreationConfig]="programmingExerciseCreationConfig()"
+                    [isImport]="isImport()"
+                    [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
+                    [shortNameValid]="shortNameValid()"
+                    [showAuxiliaryRepositories]="!!displayedSettings()?.auxiliaryRepositories"
+                    [programmingLanguage]="displayedSettings()?.programmingLanguage"
+                    [checkoutSolutionRepository]="!!programmingExercise().buildConfig?.checkoutSolutionRepository"
+                />
+            </jhi-form-fold>
+        }
+        <!-- Closed until a window is wanted. The simple mode shows it only for a window that a date change there invalidated, which blocks saving -->
+        @if (showBuildTimeWindow()) {
+            <jhi-programming-exercise-build-time-window
+                (programmingExerciseChange)="programmingExerciseChange.emit($event)"
+                [programmingExercise]="programmingExercise()"
+                [buildTimeWindow]="programmingExercise().buildConfig?.advancedSettings?.buildTimeWindow"
+                [error]="buildTimeWindowError()"
+            />
+        }
+    </div>
+    <!-- The simple mode only hides the sandbox card; the card reloads when it is shown again -->
+    @if (showSandbox()) {
+        <div class="mt-4" [hidden]="isSimpleMode()" data-testid="sandbox-card-container">
+            <jhi-sandbox-configuration-card [programmingExercise]="programmingExercise()" [visible]="!isSimpleMode()" />
+        </div>
+    }
+</jhi-form-section>

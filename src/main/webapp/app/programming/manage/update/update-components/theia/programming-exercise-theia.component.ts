@@ -1,11 +1,11 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Subscription, finalize } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { FormsModule } from '@angular/forms';
 import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { OnlineIdeExperienceLevel } from 'app/programming/shared/entities/programming-exercise-build.config';
-import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { TheiaService } from 'app/programming/shared/services/theia.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -23,10 +23,13 @@ export class ProgrammingExerciseTheiaComponent {
     private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
     readonly programmingExercise = input.required<ProgrammingExercise>();
-    readonly programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
+    /** Passed separately, because the language section changes the exercise in place, which the input above does not signal. */
+    readonly programmingLanguage = input.required<ProgrammingLanguage | undefined>();
 
-    programmingLanguage?: ProgrammingLanguage;
     readonly theiaImages = signal<object>({});
+    /** Whether the images are on their way. Until then a missing image is nothing the user can correct. */
+    readonly loading = signal(false);
     readonly experienceLevels = Object.values(OnlineIdeExperienceLevel);
 
     /** The entries of the image select: the name of each image the server offers for the language. */
@@ -46,32 +49,26 @@ export class ProgrammingExerciseTheiaComponent {
     });
 
     constructor() {
-        // Replicates the previous ngOnChanges behavior: whenever either input changes, reload the
-        // Theia images if (and only if) the programming language differs from the one last loaded.
-        // Reading both inputs registers the effect as a dependency on each of them.
-        effect(() => {
-            this.programmingExercise();
-            this.programmingExerciseCreationConfig();
-            if (this.shouldReloadTemplate()) {
-                this.loadTheiaImages();
-            }
+        effect((onCleanup) => {
+            this.programmingLanguage();
+            const subscription = untracked(() => this.loadTheiaImages());
+            // A slower response for the previous language must not select its image.
+            onCleanup(() => subscription?.unsubscribe());
         });
     }
 
     onTheiaImageChange(theiaImage: string) {
         if (this.programmingExercise().buildConfig) {
             this.programmingExercise().buildConfig!.theiaImage = theiaImage;
+            this.programmingExerciseChange.emit(this.programmingExercise());
         }
     }
 
     onExperienceLevelChange(experienceLevel: OnlineIdeExperienceLevel | undefined) {
         if (this.programmingExercise().buildConfig) {
             this.programmingExercise().buildConfig!.onlineIdeExperienceLevel = experienceLevel;
+            this.programmingExerciseChange.emit(this.programmingExercise());
         }
-    }
-
-    shouldReloadTemplate(): boolean {
-        return this.programmingExercise().programmingLanguage !== this.programmingLanguage;
     }
 
     /**
@@ -81,41 +78,47 @@ export class ProgrammingExerciseTheiaComponent {
     resetImageSelection() {
         if (this.programmingExercise().buildConfig) {
             this.programmingExercise().buildConfig!.theiaImage = undefined;
+            this.programmingExerciseChange.emit(this.programmingExercise());
         }
     }
 
-    /**
-     * Loads the predefined template for the selected programming language if there is one available.
-     * @private
-     */
-    loadTheiaImages() {
-        const programmingExercise = this.programmingExercise();
-        if (!programmingExercise || !programmingExercise.programmingLanguage) {
-            return;
+    /** Loads the images for the programming language and selects the first one if none is selected. */
+    loadTheiaImages(): Subscription | undefined {
+        const language = this.programmingLanguage();
+        if (!language) {
+            return undefined;
         }
 
-        this.programmingLanguage = programmingExercise.programmingLanguage;
+        this.loading.set(true);
+        return this.theiaService
+            .getTheiaImages(language)
+            .pipe(
+                finalize(() => {
+                    this.loading.set(false);
+                }),
+            )
+            .subscribe({
+                next: (images) => {
+                    if (!images) {
+                        // Remove selection if no image is available
+                        this.theiaImages.set({});
+                        this.resetImageSelection();
+                        return;
+                    }
 
-        this.theiaService.getTheiaImages(this.programmingLanguage).subscribe({
-            next: (images) => {
-                if (!images) {
-                    // Remove selection if no image is available
+                    this.theiaImages.set(images);
+
+                    // Set the first image as default if none is selected
+                    const buildConfig = this.programmingExercise().buildConfig;
+                    if (buildConfig && !buildConfig.theiaImage && Object.values(images).length > 0) {
+                        buildConfig.theiaImage = Object.values(images).first();
+                        this.programmingExerciseChange.emit(this.programmingExercise());
+                    }
+                },
+                error: () => {
                     this.theiaImages.set({});
                     this.resetImageSelection();
-                    return;
-                }
-
-                this.theiaImages.set(images);
-
-                // Set the first image as default if none is selected
-                if (programmingExercise.buildConfig && !programmingExercise.buildConfig.theiaImage && Object.values(images).length > 0) {
-                    programmingExercise.buildConfig.theiaImage = Object.values(images).first();
-                }
-            },
-            error: () => {
-                this.theiaImages.set({});
-                this.resetImageSelection();
-            },
-        });
+                },
+            });
     }
 }

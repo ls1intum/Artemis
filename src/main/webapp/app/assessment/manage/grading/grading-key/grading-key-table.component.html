@@ -1,12 +1,16 @@
 <div>
     <div class="max-w-full overflow-x-auto">
-        <table class="text-left w-auto mx-auto" tumAetUiTable [striped]="true">
+        <table class="text-left w-auto mx-auto" tumAetUiTable [size]="isExam() ? 'normal' : 'small'" [striped]="true">
             <thead>
                 <tr>
-                    <th jhiTranslate="{{ isBonus() ? 'artemisApp.exam.examSummary.bonus' : 'artemisApp.exam.examSummary.grade' }}"></th>
-                    <th jhiTranslate="artemisApp.exam.examSummary.interval"></th>
+                    @if (isExam()) {
+                        <th [jhiTranslate]="isBonus() ? 'artemisApp.exam.examSummary.bonus' : 'artemisApp.exam.examSummary.grade'"></th>
+                    } @else {
+                        <th [jhiTranslate]="isBonus() ? 'artemisApp.gradingSystem.gradeType.bonus' : 'artemisApp.gradingSystem.gradeType.grade'"></th>
+                    }
+                    <th [jhiTranslate]="isExam() ? 'artemisApp.exam.examSummary.interval' : 'artemisApp.gradingSystem.intervalTab.percentageMode'"></th>
                     @if (hasPointsSet()) {
-                        <th jhiTranslate="artemisApp.exam.examSummary.intervalPoints"></th>
+                        <th [jhiTranslate]="isExam() ? 'artemisApp.exam.examSummary.intervalPoints' : 'artemisApp.gradingSystem.intervalTab.pointsMode'"></th>
                     }
                 </tr>
             </thead>

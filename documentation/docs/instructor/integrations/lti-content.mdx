@@ -1,0 +1,143 @@
+---
+id: lti-content
+title: Link Artemis Content in Moodle and Open edX
+sidebar_label: Link LTI Content
+last_reviewed: 2026-12-24
+---
+
+import Image, {ImageSize} from "../../../src/components/Image/Image";
+import TumLiveVideo from "../../../src/components/TumLiveVideo/TumLiveVideo";
+import moodleSelectContentImg from "./assets/lti-configuration/moodle_select_content.png";
+import moodleSelectContentNewImg from "./assets/lti-configuration/moodle_select_content_new.png";
+import moodleSelectContentLinkImg from "./assets/lti-configuration/moodle_select_content_link.png";
+import moodleSelectContentLinkGroupedImg from "./assets/lti-configuration/moodle_select_content_link_grouped.png";
+
+import moodleEditmodeImg from "./assets/lti-configuration/moodle_editmode.png";
+import moodleAddExternalToolImg from "./assets/lti-configuration/moodle_add_external_tool.png";
+import moodleAddExternalToolPageImg from "./assets/lti-configuration/moodle_add_external_tool_page.png";
+
+import edxAddExerciseLinkImg from "./assets/lti-configuration/edx_add_exercise_link.png";
+
+Before adding a link, [connect your online course to the registered platform](/instructor/integrations/lti-configuration#sharing-access-to-a-course).
+Use **Deep Linking** to pick content directly in [Moodle](#deep-linking-for-moodle) or
+[Open edX](#deep-linking-for-edx). If your platform does not offer it, use a
+[manual launch URL](#manual-link-creation) for an exercise or lecture.
+
+The following types of content can be linked to the LMS via LTI:
+
+| Content Type     | Description                                                                 |
+|------------------|-----------------------------------------------------------------------------|
+| Exercises        | Standard exercise types (e.g., programming, quizzes) can be linked.         |
+| Lectures         | Single lecture units are linkable.                                          |
+| Iris Dashboard   | Provides contextual AI assistance for students.                             |
+| Competencies     | Tracks student progress and mastery of learning goals with visual stats.    |
+| Learning Paths   | Personalized content recommendations based on student performance.          |
+| Exercise Groups  | Custom exercise groups created by instructor during the content linking process. |
+| Lecture Groups   | Custom lecture groups created by instructor during the content linking process.  |
+
+> **Note**
+> To link the Iris dashboard to the LMS, instructors must first activate the course dashboard for their Artemis course.
+
+## Link creation via Deep Linking
+
+> **Warning**
+> The following process, recommended for instructors, assumes completion of the tool-platform registration.
+> Deep Linking launches require an existing instructor role account in Artemis. Platform users without an account in Artemis cannot use this feature.
+
+### Deep Linking for Moodle
+
+1. As a Moodle course instructor, navigate to the relevant course
+2. Activate the *Edit Mode* in the top right corner.
+3. Select *Add an activity or resource* under the relevant topic.
+4. Select the pre-configured Artemis tool from the activity chooser.
+5. If it does not exist, select External Tool, then select a pre-configured tool from the dropdown list.
+6. Click the *Select content* button
+7. Artemis will navigate you to the login page to log in using your instructor account.
+8. Select the Artemis course to which you have access.
+
+<Image src={moodleSelectContentImg} alt={"Moodle Deep Linking Select Course"} size={ImageSize.large} />
+
+9. Moodle will show a table of linkable Artemis content
+
+<Image src={moodleSelectContentNewImg} alt={"Moodle Deep Linking Select Content"} size={ImageSize.large} />
+
+10. Select an item from the table, then click on *Link*.
+
+<Image src={moodleSelectContentLinkImg} alt={"Moodle Deep Link Content"} size={ImageSize.medium} />
+
+11. (Optional) Select multiple exercises or lectures and select the "Activate exercise grouping" to create a custom content group. This allows students to navigate between the exercises or lectures of the group using a sidebar.
+
+<Image src={moodleSelectContentLinkGroupedImg} alt={"Moodle Deep Linking Select Grouped Content"} size={ImageSize.medium} />
+
+12. Save and return the course.
+
+### Deep Linking for edX
+
+1. As an instructor, in other words, a staff user for the edX course, navigate to Studio for your course.
+2. Locate the unit and the corresponding LTI component in Studio. With the LTI Store, the component needs *Configuration Type* *Existing*, the *Filter Key* in *LTI Reusability ID*, and the scored and user-sharing settings from the registration section.
+3. In the LTI component page in Studio, locate the *Deep Linking Launch - Configure tool* link at the bottom and navigate.
+4. Artemis will redirect you to the login page to login using your instructor account.
+5. Select the Artemis course to which you have access.
+6. Select from a list of content, then click on *Link*.
+7. Once the configuration is complete, close this tab.
+8. Navigate to the Studio and refresh the page; the Deep Linking setup will be complete.
+9. The content you selected in the tool will be presented to your students in the LMS.
+
+> **Note**
+> Publish the block before launching the content selector. See the [Open edX instructions](https://docs.openedx.org/en/latest/educators/how-tos/course_development/exercise_tools/set_up_lti_1_3_component.html).
+
+## Manual Link Creation
+
+### Retrieve LTI 1.3 Launch URL from Artemis
+
+Open the online course in course management and select **LTI Configuration**.
+In **Exercises** or **Lectures**, copy the **LTI 1.3 Launch URL** for the item.
+Each item has its own URL. Use that address in [Moodle](#link-exercise-or-lectures-to-moodle)
+or [Open edX](#link-exercise-or-lectures-to-edx).
+
+### Link exercise or lectures to Moodle
+
+With the LTI 1.3 Launch URL copied, you can now link the exercise or lecture in Moodle:
+
+1. As a Moodle instructor, navigate to the course where you want to link the Artemis exercise or lecture.
+2. Once inside the course, turn on the Edit Mode. This mode allows you to make changes and add resources to the course.
+
+<Image src={moodleEditmodeImg} alt={"Moodle - Edit Course"} size={ImageSize.large} />
+
+3. Click on the Add an activity or resource button, which includes a list of available activities and resources. From this list, select the External tool option.
+
+<Image src={moodleAddExternalToolImg} alt={"Moodle - Add External Tool"} size={ImageSize.medium} />
+
+4. In the settings for the external tool, add an *Activity Name*.
+5. Then you will find a field labeled *Tool URL*. Paste the previously copied LTI 1.3 Launch URL from Artemis into this field.
+6. After entering the URL, click the *Save and Return to Course* button to finalize the addition. The linked Artemis exercise or lecture should now be accessible directly from the Moodle course.
+
+<Image src={moodleAddExternalToolPageImg} alt={"Moodle - Add External Tool Page"} size={ImageSize.large} />
+
+This video describes how to manually link exercises from an Artemis course into a Moodle course:
+
+<div style={{ textAlign: "center" }}>
+    <TumLiveVideo src="42796" title="Artemis and Moodle Manual Linking" height={300} />
+</div>
+
+### Link exercise or lectures to edX
+
+1. As an edX course instructor, navigate to Studio for the course.
+2. Locate the unit and the corresponding LTI component in Studio.
+3. Click on *Edit* for the LTI component.
+4. Paste the item URL in **LTI 1.3 Launch URL** (called **Tool URL** in older versions). If a reusable configuration hides the field, [use deep linking](#deep-linking-for-edx) or ask the administrator to enable [per-component launch URLs](/instructor/integrations/lti-configuration#register-once-per-open-edx-instance-lti-store).
+5. Save the LTI Component and click on *Publish* to make LTI Component accessible for the students.
+
+<Image src={edxAddExerciseLinkImg} alt={"edX - Add Tool URL"} size={ImageSize.large} />
+
+This video describes how to manually link exercises from an Artemis course into an edX course:
+
+<div style={{ textAlign: "center" }}>
+    <TumLiveVideo src="42769" title="Artemis and edX Manual Linking" height={300} />
+</div>
+
+
+## Verify the link
+
+Open the published activity with a student account and check the course and item shown by Artemis.
+If a launch opens the wrong exercise or shows a blank page, see [Common issues](/instructor/integrations/lti-configuration#common-issues).

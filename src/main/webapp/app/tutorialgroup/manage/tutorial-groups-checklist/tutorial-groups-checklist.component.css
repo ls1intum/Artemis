@@ -28,6 +28,7 @@
     width: 44px;
     height: 44px;
     border-radius: 0.5rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.2rem;
 
     /* Framed like the empty-state icon: the section icon on a surface tile, not a solid primary button. */
@@ -38,14 +39,14 @@
 
 .checklist-hero-title {
     margin: 0 0 0.15rem;
-    font-size: 1.05rem;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
 .checklist-hero-desc {
     margin: 0;
     color: var(--tumaet-ui-muted-color);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 /* Each prerequisite is its own card: the status, what it is, and the way to do it, on one line. */
@@ -73,7 +74,7 @@
 
 .checklist-step-desc {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--tumaet-ui-muted-color);
 }
 

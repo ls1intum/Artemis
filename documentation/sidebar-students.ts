@@ -11,6 +11,7 @@ const sidebars: SidebarsConfig = {
                 'getting-started/general',
                 'getting-started/courses',
                 'getting-started/account',
+                'getting-started/ai-experience',
                 'getting-started/user-experience',
                 'getting-started/mobile-applications',
             ],
@@ -21,6 +22,7 @@ const sidebars: SidebarsConfig = {
             link: { type: 'doc', id: 'exercises/intro' },
             items: [
                 'exercises/programming-exercise',
+                'exercises/comprehension-checks',
                 'exercises/quiz-exercise',
                 'exercises/modeling-exercise',
                 'exercises/text-exercise',

@@ -261,7 +261,7 @@ public class ExamRoomDistributionResource {
             throw new BadRequestAlertException("Can't automatically determine seat of unpersisted room", ENTITY_NAME, "room.noAutomaticSeat");
         }
 
-        examRoomDistributionService.reseatStudent(reseatInformation.examUserId(), reseatInformation.newRoom(), reseatInformation.newSeat());
+        examRoomDistributionService.reseatStudent(examId, reseatInformation.examUserId(), reseatInformation.newRoom(), reseatInformation.newSeat());
         return ResponseEntity.ok().build();
     }
 }

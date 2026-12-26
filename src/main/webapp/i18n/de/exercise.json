@@ -6,8 +6,6 @@
                 "createLabel": "Übung erstellen"
             },
             "editor": {
-                "activeSettings": "Aktive erweiterte Einstellungen",
-                "customChannel": "Eigener Kanalname",
                 "textSubmission": "Studierende geben ihre Antwort als Text in Artemis ein."
             },
             "sections": {
@@ -150,6 +148,7 @@
             "credits": "Credits",
             "feedback": "Feedback (Studierende)",
             "editText": "Als Text bearbeiten",
+            "gradingInstructionsAmbiguousEdit": "Der Text der Bewertungsanweisungen konnte nicht gespeichert werden. Achte darauf, dass jede [instruction] mit genau einer Zeile [maxCountInScore] endet. Falls das so ist, ist unklar, welche vorhandenen Kriterien du geändert hast: Mache deine letzten Änderungen rückgängig und ändere dann ein Kriterium nach dem anderen oder wechsle zu \"Bearbeiten\".",
             "assessmentCriteriaGeneration": {
                 "generate": "Bewertungskriterien generieren",
                 "generating": "Wird generiert…",
@@ -200,8 +199,8 @@
             "pointsError": "Muss eine Zahl zwischen 1 und 9999 sein.",
             "bonusPoints": "Bonuspunkte",
             "bonusPointsError": "Muss eine Zahl zwischen 0 und 9999 sein.",
-            "includedInOverallScoreCourseLabel": "Diese Aufgabe bei der Berechnung des Kursergebnisses einbeziehen",
-            "includedInOverallScoreExamLabel": "Diese Aufgabe bei der Berechnung des Klausurergebnisses einbeziehen",
+            "includedInOverallScoreCourseLabel": "Zählt zum Kursergebnis",
+            "includedInOverallScoreExamLabel": "Zählt zum Klausurergebnis",
             "includedInOverallScore": "Miteinbezogen in Ergebnis",
             "includedCompletely": "Miteinbezogen",
             "categoriesTooltip": "Du kannst bis zu drei Kategorien pro Aufgabe definieren (Kategorie eingeben und ENTER drücken, oder Kommas nutzen, um mehrere Werte zu trennen). Du bist frei in der Wahl, allerdings wird empfohlen, die gewählten Bezeichnungen konsistent zu nutzen, da sie auch für Studierende sichtbar sind.",
@@ -213,10 +212,14 @@
             "yes": "Ja",
             "bonus": "Bonus",
             "no": "Nein",
-            "createAction": "Erstellen",
-            "importAction": "Importieren",
             "difficulty": "Schwierigkeit",
             "noLevel": "Keine Angabe",
+            "noDifficulty": "Keine",
+            "scoreOption": {
+                "included": "Ja",
+                "bonus": "Bonus",
+                "optional": "Optional"
+            },
             "easy": "Leicht",
             "medium": "Mittel",
             "hard": "Schwer",
@@ -234,7 +237,7 @@
             "categories": "Kategorien",
             "noCategory": "Keine Kategorie",
             "selectCategories": "Kategorien auswählen",
-            "participation": "Teilnahme",
+            "workMode": "Arbeitsform",
             "participations": "Teilnahmen",
             "submissions": "Einreichungen",
             "teams": "Teams",
@@ -380,6 +383,49 @@
                 }
             },
             "form": {
+                "create": "Aufgabe erstellen",
+                "footer": {
+                    "fieldToCorrect": "1 Feld zu korrigieren:",
+                    "fieldsToCorrect": "{{count}} Felder zu korrigieren, zuerst:",
+                    "question": "Frage {{index}}",
+                    "readyToCreate": "Bereit zum Erstellen",
+                    "readyToImport": "Bereit zum Importieren"
+                },
+                "mode": {
+                    "label": "Formularmodus",
+                    "simple": "Einfach",
+                    "advanced": "Erweitert",
+                    "simpleName": "Einfacher Modus",
+                    "advancedName": "Erweiterter Modus"
+                },
+                "navigation": {
+                    "label": "Abschnitte",
+                    "complete": "vollständig",
+                    "needsAttention": "muss korrigiert werden",
+                    "empty": "leer",
+                    "position": "{{current}} von {{total}}",
+                    "toFix": "{{count}} zu korrigieren"
+                },
+                "sections": {
+                    "general": "Allgemein",
+                    "problem": "Aufgabenstellung",
+                    "language": "Sprache",
+                    "build": "Build",
+                    "participation": "Teilnahme",
+                    "solution": "Beispiellösung",
+                    "questions": "Fragen",
+                    "schedule": "Zeitplan",
+                    "grading": "Bewertung",
+                    "comprehension": "Verständnisprüfung"
+                },
+                "folds": {
+                    "none": "Keine",
+                    "on": "An",
+                    "off": "Aus",
+                    "linked": "{{count}} verknüpft",
+                    "criteria": "Kriterien: {{count}}",
+                    "text": "Vorhanden"
+                },
                 "title": {
                     "undefined": "Du musst einen Titel angeben.",
                     "pattern": "Der Titel darf nur aus Buchstaben, Zahlen und '_', '-' oder Leerzeichen bestehen.",
@@ -399,6 +445,7 @@
                 },
                 "packageName": {
                     "undefined": "Du musst einen Package-Namen angeben.",
+                    "invalid": "Der Package-Name ist ungültig.",
                     "pattern": {
                         "JAVA": "Der Package-Name muss aus einem oder mehreren gültigen Java-Bezeichnern bestehen, die mit '.' getrennt sind, z.B. \"net.java\". Die Namen \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" und \"com.tngtech\" sind nicht erlaubt, ebenso wenig Namen innerhalb eines Packages, das für die Tests und ihre Bibliotheken reserviert ist, etwa \"java\", \"org.apache\", \"org.junit\" oder \"de.tum.cit.ase.ares\" (z.B. \"java.util\").",
                         "KOTLIN": "Der Package-Name muss aus einem oder mehreren gültigen Kotlin-Bezeichnern bestehen, die mit '.' getrennt sind, z.B. \"net.kotlin\". Die Namen \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" und \"com.tngtech\" sind nicht erlaubt, ebenso wenig Namen innerhalb eines Packages, das für die Tests und ihre Bibliotheken reserviert ist, etwa \"java\", \"org.apache\", \"org.junit\" oder \"de.tum.cit.ase.ares\" (z.B. \"java.util\").",
@@ -424,7 +471,8 @@
                 "minTeamSize": {
                     "min": "Die minimale Teamgröße darf nicht weniger als eine Person betragen.",
                     "max": "Die minimale Teamgröße darf nicht mehr als 99 Personen betragen.",
-                    "required": "Du musst die minimale Teamgröße angeben."
+                    "required": "Du musst die minimale Teamgröße angeben.",
+                    "greaterThanMax": "Die minimale Teamgröße darf nicht größer als die maximale Teamgröße sein."
                 },
                 "maxTeamSize": {
                     "min": "Die maximale Teamgröße darf nicht weniger als eine Person betragen.",

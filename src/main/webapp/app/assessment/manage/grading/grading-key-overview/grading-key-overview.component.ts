@@ -1,7 +1,7 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
+import { GradeType } from 'app/assessment/shared/entities/grading-scale.model';
 import { ArtemisNavigationUtilService, findParamInRouteHierarchy } from 'app/foundation/util/navigation.utils';
 import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
 import { faPrint } from '@fortawesome/free-solid-svg-icons/faPrint';
@@ -10,13 +10,12 @@ import { loadGradingKeyUrlParams } from 'app/assessment/manage/grading/grading-k
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { GradingKeyTableComponent } from 'app/assessment/manage/grading/grading-key/grading-key-table.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 @Component({
     selector: 'jhi-grade-key-overview',
     templateUrl: './grading-key-overview.component.html',
     styleUrls: ['./grading-key-overview.css'],
-    imports: [TranslateDirective, GradingKeyTableComponent, FaIconComponent, ArtemisTranslatePipe, TumAetUiButtonDirective],
+    imports: [TranslateDirective, GradingKeyTableComponent, FaIconComponent, TumAetUiButtonDirective],
 })
 export class GradingKeyOverviewComponent implements OnInit {
     private route = inject(ActivatedRoute);
@@ -28,28 +27,21 @@ export class GradingKeyOverviewComponent implements OnInit {
     readonly faChevronLeft = faChevronLeft;
     readonly faPrint = faPrint;
 
-    plagiarismGrade?: string;
-    noParticipationGrade?: string;
-
+    readonly GradeType = GradeType;
     readonly isExam = signal<boolean>(false);
 
     courseId?: number;
     examId?: number;
 
-    title?: string;
-    gradeSteps: GradeStep[] = [];
-    studentGradeOrBonusPointsOrGradeBonus?: string;
-    isBonus = false;
-    readonly forBonus = signal<boolean>(undefined!);
+    readonly forBonus = signal(false);
 
     ngOnInit(): void {
-        const { courseId, examId, forBonus, isExam, studentGradeOrBonusPointsOrGradeBonus } = loadGradingKeyUrlParams(this.route);
+        const { courseId, examId, forBonus, isExam } = loadGradingKeyUrlParams(this.route);
 
         this.courseId = courseId;
         this.examId = examId;
         this.forBonus.set(forBonus);
         this.isExam.set(isExam);
-        this.studentGradeOrBonusPointsOrGradeBonus = studentGradeOrBonusPointsOrGradeBonus;
     }
 
     /**

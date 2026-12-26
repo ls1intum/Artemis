@@ -945,6 +945,25 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void testPlagiarismViewWhileOwnIndividualDueDateIsOpen_notAllowed() throws Exception {
+        programmingExercise.setDueDate(ZonedDateTime.now().minusHours(1));
+        programmingExerciseRepository.save(programmingExercise);
+        addPlagiarismCaseToProgrammingExercise(TEST_PREFIX + "student1", TEST_PREFIX + "student2");
+        // the due date of student 1 is over, but student 2 still may submit because of an individual due date
+        var ownParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student2");
+        ownParticipation.setIndividualDueDate(ZonedDateTime.now().plusDays(1));
+        ownParticipation = programmingExerciseStudentParticipationRepository.save(ownParticipation);
+
+        request.getMap(participationsBaseUrl + participation.getId() + "/repository/files-plagiarism-view", HttpStatus.FORBIDDEN, String.class, FileType.class);
+        request.get(participationsBaseUrl + participation.getId() + "/repository/file-plagiarism-view", HttpStatus.FORBIDDEN, byte[].class, fileParams(currentLocalFileName));
+
+        ownParticipation.setIndividualDueDate(ZonedDateTime.now().minusMinutes(1));
+        programmingExerciseStudentParticipationRepository.save(ownParticipation);
+        request.get(participationsBaseUrl + participation.getId() + "/repository/file-plagiarism-view", HttpStatus.OK, byte[].class, fileParams(currentLocalFileName));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetFileAsDifferentStudentWithRelevantPlagiarismCase() throws Exception {
         programmingExercise.setDueDate(ZonedDateTime.now().minusHours(1));
         programmingExerciseRepository.save(programmingExercise);
@@ -1499,21 +1518,55 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
         var firstResult = submission.getLatestResult();
-        var firstLogs = List.of(new BuildLogEntry(ZonedDateTime.now(), "first failed result"));
-        buildLogEntryService.saveBuildLogs(firstLogs, submission, firstResult);
+        var firstLog = new BuildLogEntry(ZonedDateTime.now(), "first failed result");
+        firstLog.setContainerName("first_private_checks");
+        buildLogEntryService.saveBuildLogs(List.of(firstLog), submission, firstResult);
 
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
         var secondResult = submission.getLatestResult();
         var secondLogs = List.of(new BuildLogEntry(ZonedDateTime.now().plusSeconds(1), "second failed result"));
         buildLogEntryService.saveBuildLogs(secondLogs, submission, secondResult);
 
-        var firstReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + firstResult.getId(), HttpStatus.OK, BuildLogEntry.class);
+        String firstResponse = request.get(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + firstResult.getId(), HttpStatus.OK, String.class);
+        assertThat(firstResponse).doesNotContain("containerName", "first_private_checks");
+        List<BuildLogEntry> firstReceivedLogs = objectMapper.readValue(firstResponse, new TypeReference<>() {
+        });
         var secondReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + secondResult.getId(), HttpStatus.OK, BuildLogEntry.class);
         var latestReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
 
         assertThat(firstReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("first failed result");
         assertThat(secondReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("second failed result");
         assertThat(latestReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("second failed result");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testBuildLogsHideContainerNamesFromStudents() throws Exception {
+        var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
+        participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
+        var result = submission.getLatestResult();
+        var entry = new BuildLogEntry(ZonedDateTime.now(), "compilation failed");
+        entry.setContainerName("private_checks");
+        buildLogEntryService.saveBuildLogs(List.of(entry), submission, result);
+
+        var url = participationsBaseUrl + participation.getId() + "/buildlogs";
+        for (String endpoint : List.of(url, url + "?resultId=" + result.getId())) {
+            String response = request.get(endpoint, HttpStatus.OK, String.class);
+            assertThat(response).contains("compilation failed").doesNotContain("containerName", "private_checks");
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testBuildLogsKeepContainerNamesForStaff() throws Exception {
+        var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
+        participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
+        var entry = new BuildLogEntry(ZonedDateTime.now(), "compilation failed");
+        entry.setContainerName("private_checks");
+        buildLogEntryService.saveBuildLogs(List.of(entry), submission, submission.getLatestResult());
+
+        String response = request.get(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, String.class);
+        assertThat(response).contains("compilation failed", "containerName", "private_checks");
     }
 
     /**

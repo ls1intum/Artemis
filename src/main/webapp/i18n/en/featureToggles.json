@@ -69,6 +69,10 @@
                     "name": "Exam Mode",
                     "description": "Enables exam mode for conducting secure online assessments with proctoring features."
                 },
+                "examPdf": {
+                    "name": "Exam PDF Export",
+                    "description": "Students can download their exam summary as a PDF."
+                },
                 "plagiarism": {
                     "name": "Plagiarism Detection",
                     "description": "Enables plagiarism detection using JPlag for text, modeling, and programming exercises."
@@ -128,6 +132,10 @@
                 "passkey-admin": {
                     "name": "Passkey Required for Admin Features",
                     "description": "When enabled, administrators must authenticate with a passkey to access admin features. Requires Passkey Authentication to be active."
+                },
+                "metis": {
+                    "name": "Metis comprehension checks",
+                    "description": "Asks students comprehension questions about their own solution after the due date of a programming exercise"
                 }
             },
             "toggles": {
