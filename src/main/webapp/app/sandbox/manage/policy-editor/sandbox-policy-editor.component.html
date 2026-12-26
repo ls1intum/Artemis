@@ -25,6 +25,45 @@
                 }
                 <!-- Policies that were shown stay mounted, locked, while a read fails and Retry runs, so an open dialog keeps what was entered in it -->
                 @if (!loadFailed() || loaded()) {
+                    <div class="flex items-start gap-3 border-0 border-b border-solid border-(--tumaet-ui-border-color) pb-3" data-testid="sandbox-scan">
+                        <tumaet-ui-toggle-switch
+                            inputId="sandboxScanLibraries"
+                            ariaLabelledBy="sandboxScanLibrariesLabel"
+                            [ngModel]="shownScanning()"
+                            [ngModelOptions]="{ standalone: true }"
+                            [disabled]="scanDisabled()"
+                            (changed)="requestScan($event)"
+                            data-testid="sandbox-scan-toggle"
+                        />
+                        <span class="flex flex-col gap-2">
+                            <span id="sandboxScanLibrariesLabel" class="text-sm font-semibold" [jhiTranslate]="prefix + 'scan.label'"></span>
+                            <span class="text-muted-color text-sm">
+                                {{ prefix + 'scan.help' | artemisTranslate }}
+                                @if (scanBlockedByReadOnly()) {
+                                    <span data-testid="sandbox-scan-read-only">{{ prefix + 'scan.readOnly' | artemisTranslate }}</span>
+                                } @else if (scanUnavailable()) {
+                                    <span data-testid="sandbox-scan-unavailable">{{ prefix + 'scan.unavailable' | artemisTranslate }}</span>
+                                } @else if (partiallyScanning() && pendingScan() === undefined) {
+                                    <span data-testid="sandbox-scan-partial">{{ prefix + 'scan.partial' | artemisTranslate }}</span>
+                                }
+                            </span>
+                            @if (partiallyScanning() && pendingScan() === undefined) {
+                                <span>
+                                    <button
+                                        type="button"
+                                        tumAetUiButton
+                                        severity="secondary"
+                                        variant="outlined"
+                                        size="small"
+                                        [disabled]="scanDisabled() || !loaded()?.scanAvailable"
+                                        (click)="requestScan(true)"
+                                        data-testid="sandbox-scan-all"
+                                        [jhiTranslate]="prefix + 'scan.all'"
+                                    ></button>
+                                </span>
+                            }
+                        </span>
+                    </div>
                     @for (policy of policies(); track policy.id) {
                         <jhi-sandbox-policy-panel
                             [policy]="policy"
@@ -124,8 +163,13 @@
                 }
                 @case ('saved') {
                     <tumaet-ui-message severity="success" [icon]="faCircleCheck" role="status" dismissible (dismissed)="dismissBanner()" data-testid="sandbox-banner-saved">
-                        <span class="font-semibold block" [jhiTranslate]="prefix + 'banner.saved'"></span>
-                        <span class="text-sm">{{ prefix + 'banner.savedText' | artemisTranslate: { hash: current.hash } }}</span>
+                        @if (current.scan; as scan) {
+                            <span class="font-semibold block" [jhiTranslate]="prefix + scan + '.savedTitle'"></span>
+                            <span class="text-sm">{{ prefix + scan + '.savedText' | artemisTranslate: { hash: current.hash } }}</span>
+                        } @else {
+                            <span class="font-semibold block" [jhiTranslate]="prefix + 'banner.saved'"></span>
+                            <span class="text-sm">{{ prefix + 'banner.savedText' | artemisTranslate: { hash: current.hash } }}</span>
+                        }
                     </tumaet-ui-message>
                 }
                 @case ('conflict') {
@@ -166,18 +210,20 @@
                                 <span class="font-semibold block" [jhiTranslate]="prefix + (current.action === 'resume' ? 'banner.processingFailed' : 'banner.failed')"></span>
                                 <span class="text-sm">{{ current.message }}</span>
                             </span>
-                            <button
-                                type="button"
-                                tumAetUiButton
-                                severity="secondary"
-                                variant="outlined"
-                                size="small"
-                                [disabled]="editingDisabled()"
-                                (click)="current.action === 'resume' ? resumeProcessing() : openReview()"
-                                data-testid="sandbox-banner-retry"
-                            >
-                                {{ prefix + 'banner.retry' | artemisTranslate }}
-                            </button>
+                            @if (current.action) {
+                                <button
+                                    type="button"
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="outlined"
+                                    size="small"
+                                    [disabled]="editingDisabled()"
+                                    (click)="current.action === 'resume' ? resumeProcessing() : openReview()"
+                                    data-testid="sandbox-banner-retry"
+                                >
+                                    {{ prefix + 'banner.retry' | artemisTranslate }}
+                                </button>
+                            }
                         </span>
                     </tumaet-ui-message>
                 }
@@ -239,6 +285,7 @@
         (unsavedRequested)="renderYamlUnsaved()"
     />
 }
+<jhi-sandbox-scan-dialog [(visible)]="scanDialogOpen" [scanning]="pendingScan() ?? true" (confirmed)="switchScanning()" (cancelled)="cancelScan()" />
 <jhi-sandbox-confirm-dialog
     [(visible)]="discardOpen"
     [header]="discardHeader"

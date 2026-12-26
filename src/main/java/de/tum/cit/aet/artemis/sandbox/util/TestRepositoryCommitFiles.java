@@ -21,7 +21,6 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
-import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
@@ -62,19 +61,6 @@ public final class TestRepositoryCommitFiles {
      */
     public static BuildFiles buildFiles(Repository repository, RevTree tree) throws IOException {
         return new BuildFiles(readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null), readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null));
-    }
-
-    /**
-     * Like {@link TestRepositoryCheckout#detectBuildTool(java.nio.file.Path)}, for a commit.
-     *
-     * @param repository the exercise-tests repository
-     * @param tree       the tree of the commit
-     * @return the build tool of the commit, if it has a Gradle or Maven build file that pins an Ares version
-     * @throws IOException if the build files cannot be read
-     */
-    public static Optional<BuildTool> detectBuildTool(Repository repository, RevTree tree) throws IOException {
-        BuildFiles buildFiles = buildFiles(repository, tree);
-        return TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom());
     }
 
     /**

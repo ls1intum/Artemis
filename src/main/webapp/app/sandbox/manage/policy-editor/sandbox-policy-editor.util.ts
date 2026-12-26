@@ -374,6 +374,28 @@ export function isSamePolicyFile(first: PolicyFile, second: PolicyFile | undefin
     return second !== undefined && first.content !== undefined && first.content === second.content && !tests.added.length && !tests.removed.length;
 }
 
+/**
+ * The end of every language configuration that checks the calls into the libraries students use while the tests run, which needs the Ares agent; like the
+ * server, the editor counts each of them as scanning the libraries.
+ */
+const INSTRUMENTATION = '_INSTRUMENTATION';
+/** The part of a language configuration that decides whether the libraries are scanned. */
+const ANALYSIS_AND_WEAVING = /_(ARCHUNIT|WALA)_AND_(ASPECTJ|INSTRUMENTATION)$/;
+
+/** @returns whether a policy scans the libraries students use */
+export function scansLibraries(document: PolicyDocument | undefined): boolean {
+    return document?.languageConfiguration?.endsWith(INSTRUMENTATION) ?? false;
+}
+
+/** @returns the document with library scanning switched on or off; one that already is as requested keeps its language configuration */
+export function withScanning(document: PolicyDocument, on: boolean): PolicyDocument {
+    if (scansLibraries(document) === on) {
+        return document;
+    }
+    const languageConfiguration = document.languageConfiguration?.replace(ANALYSIS_AND_WEAVING, on ? '_WALA_AND_INSTRUMENTATION' : '_ARCHUNIT_AND_ASPECTJ');
+    return cloneWith(document, { languageConfiguration });
+}
+
 /** @returns the file name of a new policy: its name in PascalCase with the YAML extension, e.g. {@code StressTests.yaml} for "Stress tests" */
 export function policyFileName(name: string): string {
     const words = name

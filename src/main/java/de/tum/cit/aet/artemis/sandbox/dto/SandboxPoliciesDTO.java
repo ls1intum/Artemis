@@ -17,12 +17,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param baseCommitHash    the commit the policies were read from; a change of them names it, so that it can be refused if the policies changed since
  * @param lastCommit        that commit, with its author and date
  * @param frameworkVersion  the Ares version the build file of that commit pins; absent if it pins none
+ * @param scanAvailable     whether the build of that commit attaches the Ares agent, which scanning the libraries students use needs
  * @param policies          the policy files that active {@code @Policy} annotations point to, sorted by path
  * @param newPolicyTemplate the document a new policy starts with: the language configuration of the build tool and the package of the exercise; absent if
  *                              the build tool cannot be detected
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SandboxPoliciesDTO(String baseCommitHash, CommitDTO lastCommit, @Nullable String frameworkVersion, List<PolicyDTO> policies,
+public record SandboxPoliciesDTO(String baseCommitHash, CommitDTO lastCommit, @Nullable String frameworkVersion, boolean scanAvailable, List<PolicyDTO> policies,
         @Nullable SandboxPolicyDocumentDTO newPolicyTemplate) {
 
     /**
