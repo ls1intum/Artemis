@@ -2,7 +2,7 @@
 id: grade-and-publish
 title: Grade an Exam and Publish Results
 sidebar_label: Grade and Publish
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -10,6 +10,7 @@ import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../../src/components/Image/Image";
 import gradeKeyEditor from './assets/grade_key_editor.png';
 import examStatistics from './assets/exam_statistics.png';
+import examStudentResults from './assets/exam-student-results.png';
 import examExampleSolutionPublicationDate from './assets/exam_example_solution_publication_date.png';
 
 Points become grades through a grading key, and both become visible to students on the date you set. Neither step
@@ -29,13 +30,10 @@ Artemis shows the point equivalent of each step alongside the percentage.
 
 <Image src={gradeKeyEditor} alt="Grading key editor with the default grade steps" size={ImageSize.large} caption="The default grading key" />
 
-Two fields decide how the key behaves at the edges. **Inclusivity** settles which grade a score exactly on a
-boundary receives. **Grade Type** chooses between the two kinds of key:
+**Inclusivity** decides which grade owns a shared boundary. **Grade Type** determines how the result is used.
 
-- **Grade** produces a final grade with names you choose. Set **First Passing Grade** so Artemis knows which steps
-  count as a pass.
-- **Bonus** produces bonus points instead, which contribute to the grade of another course or exam rather than
-  standing on their own.
+- **Grade** produces a final grade. Set **First Passing Grade** to define a pass.
+- **Bonus** lets another exam use this result as a [bonus source](/instructor/assessment-grading/grading#bonus).
 
 The import and export buttons save a key as CSV and load it into another course or exam, which is how a
 department's standard key gets reused rather than retyped.
@@ -46,6 +44,19 @@ department's standard key gets reused rather than retyped.
   overlap, and a key with either produces grades nobody can defend.
 
 </Callout>
+
+### Check an exam grade near a boundary
+
+Artemis rounds each exercise's points and the total to the [course precision](/instructor/course-management/course-configuration#exercises-and-grading).
+It divides that total by the exam maximum and multiplies by 100. The grading key uses
+this percentage **before rounding it for display**. A value within 0.01 percentage
+points of a boundary can count as equal to it.
+
+For example, suppose the first passing grade starts at 50% and the course uses one
+decimal place. A student with **124.9 of 250 points** earns **49.96%**. The table
+shows **50%**, but 49.96% is 0.04 percentage points below the boundary, outside
+the tolerance. The student fails. To check a disputed grade, calculate the percentage
+from the points and maximum. The export also rounds the displayed percentage.
 
 ## Publication of Results
 
@@ -59,22 +70,36 @@ their results in their summary. It is usually the end of assessment, but nothing
 result. Average, median and standard deviation are given for the exam as a whole, and students' own difficulty
 ratings per exercise are collected alongside them, which is the most useful input into next year's exam.
 
-Two filters change what the figures are computed from — **Include only submitted exams** and **Include only
-exercises with at least one non-empty submission**. Both exist because unsubmitted exams and undrawn exercises
-distort an average badly:
+Check the submission status before interpreting a zero in **Student Results** or the export.
 
-- An unsubmitted exam is never assessed, so it appears as no score at all. Where a grading key exists, its student
-  receives the no-participation grade described under [Grading](/instructor/assessment-grading/grading).
-- An exercise can be in no individual exam at all, if Artemis happened to draw a different exercise from its group
-  every time.
+- For a scheduled exam marked **Not submitted**, the table and export show
+  **0 points and 0%** overall, even if the student saved answers.
+  With a grading key, the [no-participation grade](/instructor/assessment-grading/grading#special-grades)
+  defaults to `X`. The exercise columns can be blank even when
+  [Assess unsubmitted exams](/instructor/exams/assess-an-exam#assessment) has recorded zero-point results on the assessment dashboard.
+- For an exam marked **Submitted**, an empty answer can earn zero while other answers
+  count. A student who handed in the exam can also earn zero overall.
+
+Unsubmitted attempts count as zero in the unfiltered average. For example, one submitted
+exam with a score of 16 points and one unsubmitted exam give an average of 8 points. Select
+**Include only submitted exams** to see the average of 16 points for the submitted exam alone.
+Use **Include only exercises with at least one non-empty submission** to leave entirely
+empty attempts out of the statistics table. Neither option removes attempts from the export.
 
 <Image src={examStatistics} alt="Exam scores page with distribution and per-exercise statistics" size={ImageSize.large} caption="The scores page of an exam" />
 
-**Export** writes the scores as CSV, which is what goes into a university system such as
-[TUM Online](https://campus.tum.de). Each row carries the student's name, username, email and registration number,
-the exercises they were assigned, their score per exercise, overall exam points and score, grade before any bonus,
-presentation score, and whether they submitted and passed. The file also carries the aggregated per-exercise
-statistics — number of participations and average score.
+Under **Student Results**, search by name, login, email or registration number. Set **Min. %** or **Max. %**
+to limit the overall score, or choose **Submitted** or **Not submitted** to check submission status. These
+filters apply across pages and leave the statistics above the table unchanged.
+
+Each exercise group has a column for the points and percentage. When a score is available,
+hover over it or use the Tab key to see which exercise the student received.
+
+<Image src={examStudentResults} alt="Student results with a minimum score of 40 percent, and the title of the assigned exercise shown above a score" size={ImageSize.large} caption="Individual exam results" />
+
+**Export** retrieves all attempts as Excel or CSV, even when filters are active. Each row includes the student's name, login, email
+and registration number, overall points and score, submission status and any available exercise results.
+When a grading key applies, the file also includes the grade and, for graded exams, whether the student passed.
 
 For practice exams, each attempt is scored from its own automatically assessed exercises. The score export includes **Maximum Exam Points** for each attempt, so the points and percentage use the same automatic subtotal even when attempts have different maxima.
 

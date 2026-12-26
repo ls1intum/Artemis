@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261223225720-03" author="krusche">
+        <!-- Hibernate persists audit timestamps in UTC, independently of the database session's time zone.
+             Include new results committed between the migration and the first refresh. -->
+        <sql dbms="postgresql">INSERT INTO competency_refresh_cursor (id, modified_at, last_result_id) VALUES (1, CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 0)</sql>
+        <sql dbms="mysql">INSERT INTO competency_refresh_cursor (id, modified_at, last_result_id) VALUES (1, UTC_TIMESTAMP(3), 0)</sql>
+        <rollback>
+            <delete tableName="competency_refresh_cursor">
+                <where>id = 1</where>
+            </delete>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

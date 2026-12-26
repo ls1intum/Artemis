@@ -85,7 +85,7 @@
 
 .timeline-item-row .timeline-label {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     line-height: 1.25rem;
 }
@@ -104,6 +104,7 @@
 .timeline-datepicker-info-icon {
     display: inline-flex;
     width: 1rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1rem;
 
     /* The state colour itself, as the border and the circle use: the -foreground tokens are for text on a state background. */

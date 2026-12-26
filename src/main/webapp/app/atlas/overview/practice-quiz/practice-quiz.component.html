@@ -3,10 +3,10 @@
     @if (state() === 'OVERVIEW') {
         <div class="flex items-center justify-between border-b pb-4 mb-6">
             <div>
-                <h2 class="text-2xl font-bold flex items-center gap-2.5">
+                <h2 class="text-lg font-bold flex items-center gap-2.5">
                     <fa-icon [icon]="faListCheck" class="text-primary" />
                     <span>Smart Quiz</span>
-                    <span class="text-xs font-normal px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-surface-200"> exploratory </span>
+                    <span class="text-xs font-normal px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-border"> exploratory </span>
                 </h2>
                 <p class="text-sm text-muted-color mt-1">Practice course concepts on-demand. These quizzes do not affect your grade.</p>
             </div>
@@ -17,7 +17,7 @@
     @if (errorMessage()) {
         <div class="mb-4 p-3 rounded-lg border border-state-danger text-state-danger bg-surface-sunken flex items-center justify-between">
             <span>{{ errorMessage() }}</span>
-            <button type="button" class="text-state-danger hover:opacity-75 font-bold px-2" (click)="errorMessage.set(null)">✕</button>
+            <button type="button" class="border-0 bg-transparent text-state-danger hover:opacity-75 font-bold px-2" (click)="errorMessage.set(null)">✕</button>
         </div>
     }
 
@@ -31,7 +31,7 @@
         <!-- 1. OVERVIEW / DASHBOARD STATE -->
         @case ('OVERVIEW') {
             <!-- Minimalist Action Card -->
-            <div class="bg-surface-card border border-surface-200 rounded-xl p-6 shadow-sm mb-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="bg-surface-raised border border-border rounded-xl p-6 shadow-sm mb-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="flex items-center gap-3.5">
                     <div class="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <fa-icon [icon]="faListCheck" class="text-lg" />
@@ -61,8 +61,8 @@
             </div>
 
             <!-- Past Sessions Section -->
-            <div class="bg-surface-card border border-surface-200 rounded-xl p-6 shadow-sm">
-                <h3 class="text-base font-bold text-color mb-4 flex items-center gap-2">
+            <div class="bg-surface-raised border border-border rounded-xl p-6 shadow-sm">
+                <h3 class="text-sm font-bold text-color mb-4 flex items-center gap-2">
                     <fa-icon [icon]="faHistory" class="text-muted-color" />
                     Past Quizzes
                 </h3>
@@ -77,13 +77,13 @@
                         {{ 'artemisApp.courseOverview.practiceQuiz.historyUnavailable' | artemisTranslate }}
                     </output>
                 } @else if (pastSessions()?.length === 0) {
-                    <div class="text-center py-8 bg-surface-sunken rounded-lg border border-dashed border-surface-200">
+                    <div class="text-center py-8 bg-surface-sunken rounded-lg border border-dashed border-border">
                         <p class="text-muted-color text-sm mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.noPastQuizzes"></p>
                     </div>
                 } @else {
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
-                            <thead class="bg-surface-sunken text-muted-color text-xs uppercase font-semibold border-b border-surface-200">
+                            <thead class="bg-surface-sunken text-muted-color text-xs uppercase font-semibold border-b border-border">
                                 <tr>
                                     <th class="px-4 py-3">#</th>
                                     <th class="px-4 py-3">Date</th>
@@ -93,7 +93,7 @@
                                     <th class="px-4 py-3 text-end">Action</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-surface-200">
+                            <tbody class="divide-y divide-border">
                                 @for (s of pastSessions(); track s.id) {
                                     <tr class="hover:bg-surface-hover transition">
                                         <td class="px-4 py-3 font-mono text-xs text-muted-color">#{{ s.id }}</td>
@@ -146,10 +146,10 @@
             @if (currentSession(); as session) {
                 <div>
                     <!-- Standard Artemis Quiz Header -->
-                    <div id="quiz-header" class="flex items-center justify-between gap-2 pb-2 border-b border-surface-200 mb-4">
+                    <div id="quiz-header" class="flex items-center justify-between gap-2 pb-2 border-b border-border mb-4">
                         <div class="flex items-center gap-2.5">
-                            <h3 class="text-xl font-bold text-color mb-0">Smart Quiz</h3>
-                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-surface-200">
+                            <h3 class="text-lg font-bold text-color mb-0">Smart Quiz</h3>
+                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-border">
                                 {{ activeQuestions().length }} Questions • Practice
                             </span>
                         </div>
@@ -209,7 +209,7 @@
                             }
 
                             <!-- Bottom Submit Action -->
-                            <div class="flex items-center justify-between pt-4 border-t border-surface-200">
+                            <div class="flex items-center justify-between pt-4 border-t border-border">
                                 <button tumAetUiButton type="button" severity="secondary" variant="outlined" [disabled]="isSubmitting()" (click)="backToOverview()">Cancel</button>
                                 <button tumAetUiButton type="button" [disabled]="isSubmitting()" (click)="submitQuiz()">
                                     <fa-icon [icon]="faCheck" class="me-1" />
@@ -227,9 +227,9 @@
             @if (reviewSession(); as review) {
                 <div>
                     <!-- Standard Artemis Review Header with Score -->
-                    <div id="quiz-header" class="flex flex-col md:flex-row items-center justify-between gap-4 pb-3 border-b border-surface-200 mb-4">
+                    <div id="quiz-header" class="flex flex-col md:flex-row items-center justify-between gap-4 pb-3 border-b border-border mb-4">
                         <div class="flex items-center gap-2.5">
-                            <h3 class="text-xl font-bold text-color mb-0">Smart Quiz Review</h3>
+                            <h3 class="text-lg font-bold text-color mb-0">Smart Quiz Review</h3>
                             <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-state-success border border-state-success"> Completed </span>
                         </div>
 

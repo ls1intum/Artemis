@@ -1,4 +1,9 @@
 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.difficulty"></label>
 <div>
-    <jhi-difficulty-picker data-testid="difficulty-picker" [exercise]="programmingExercise()" [difficulty]="difficulty()" />
+    <jhi-difficulty-picker
+        data-testid="difficulty-picker"
+        [exercise]="programmingExercise()"
+        [difficulty]="difficulty()"
+        (ngModelChange)="programmingExerciseChange.emit(programmingExercise())"
+    />
 </div>

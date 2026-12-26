@@ -111,6 +111,7 @@ export class FitTextDirective implements AfterViewInit, OnInit, OnDestroy {
     };
 
     private setStyles = (fontSize: number, lineHeight: number | string, display: string): void => {
+        // oxlint-disable-next-line localRules/enforce-text-and-button-sizes -- the size that makes the text fit into its box
         this.renderer.setStyle(this.fitTextElement, 'fontSize', fontSize.toString() + this.fontUnit());
         this.renderer.setStyle(this.fitTextElement, 'lineHeight', lineHeight.toString());
         this.renderer.setStyle(this.fitTextElement, 'display', display);

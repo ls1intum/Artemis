@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.tutorialgroup.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -7,6 +8,7 @@ import java.util.Set;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -53,7 +55,12 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByStudentIsInAndTypeAndTutorialGroupCourse(Set<User> students, TutorialGroupRegistrationType type, Course course);
+    @Query("""
+            DELETE FROM TutorialGroupRegistration registration
+            WHERE registration.student IN :students AND registration.type = :type
+                AND registration.tutorialGroup IN (SELECT tg FROM TutorialGroup tg WHERE tg.course = :course)
+            """)
+    void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course);
 
     /**
      * Deletes all tutorial group registrations for a given course.
@@ -117,4 +124,7 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
             """)
     List<TutorialGroupStudentDTO> searchUnregisteredStudents(@Param("tutorialGroupId") long tutorialGroupId, @Param("courseId") long courseId,
             @Param("loginOrName") String loginOrName, Pageable pageable);
+
+    @EntityGraph(attributePaths = "student")
+    List<TutorialGroupRegistration> findAllByTutorialGroupIn(Collection<TutorialGroup> groups);
 }

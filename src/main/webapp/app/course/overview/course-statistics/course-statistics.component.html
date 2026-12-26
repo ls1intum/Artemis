@@ -7,7 +7,7 @@
     <div class="statistics-page">
         <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
-                <h1 class="m-0 text-2xl font-semibold tracking-tight" jhiTranslate="artemisApp.courseOverview.statistics.redesign.title"></h1>
+                <h1 class="m-0 text-lg font-semibold tracking-tight" jhiTranslate="artemisApp.courseOverview.statistics.redesign.title"></h1>
                 <p class="mt-2 mb-0 text-sm text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.subtitle"></p>
             </div>
             <a
@@ -20,7 +20,7 @@
         </header>
         @if (showFilters()) {
             <fieldset data-testid="statistics-filters" class="mb-6 rounded-xl border border-(--border-color) bg-(--tumaet-ui-content-background) p-5">
-                <legend class="float-none w-auto px-2 text-base font-semibold" jhiTranslate="artemisApp.courseOverview.statistics.includeIndividualCategories"></legend>
+                <legend class="float-none w-auto px-2 text-sm font-semibold" jhiTranslate="artemisApp.courseOverview.statistics.includeIndividualCategories"></legend>
                 <p class="mb-4 text-sm text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.filterScope"></p>
                 <div class="flex flex-wrap gap-x-6 gap-y-3">
                     <label class="flex items-center gap-2 text-sm font-normal"
@@ -68,7 +68,7 @@
                             </svg>
                         }
                         <div data-testid="total-score-label" class="statistics-score-center" [attr.aria-hidden]="hasScoreRingData() ? 'true' : null">
-                            <strong class="text-3xl tabular-nums">{{ displayedScores().overallPercentage }}%</strong
+                            <strong class="text-lg tabular-nums">{{ displayedScores().overallPercentage }}%</strong
                             ><span class="mt-1 text-sm tabular-nums text-muted-color">{{ displayedScores().creditedPoints }} / {{ displayedScores().maximumPoints }} pt</span>
                         </div>
                     </div>
@@ -131,7 +131,7 @@
                         <h2 class="m-0 text-sm font-medium" jhiTranslate="artemisApp.courseOverview.statistics.redesign.submittedExercises"></h2>
                         <p class="mt-2 mb-0 text-xs text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.submissionMeaning"></p>
                     </div>
-                    <span class="whitespace-nowrap text-3xl font-semibold tabular-nums"
+                    <span class="whitespace-nowrap text-lg font-semibold tabular-nums"
                         >{{ submittedExerciseCount() }} <span class="text-lg font-normal text-muted-color">/ {{ releasedExercises().length }}</span></span
                     >
                 </div>
@@ -141,7 +141,7 @@
                             <h2 class="m-0 text-sm font-medium" jhiTranslate="artemisApp.courseOverview.statistics.redesign.learningMaterials"></h2>
                             <p class="mt-2 mb-0 text-xs text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.markedComplete"></p>
                         </div>
-                        <span class="whitespace-nowrap text-3xl font-semibold tabular-nums">
+                        <span class="whitespace-nowrap text-lg font-semibold tabular-nums">
                             @if (materialsLoading() || materialsFailed()) {
                                 —
                             } @else {
@@ -153,7 +153,7 @@
                 @if (showCompetencies()) {
                     <div class="flex flex-1 items-center justify-between gap-4 p-6">
                         <h2 class="m-0 text-sm font-medium" jhiTranslate="artemisApp.courseOverview.statistics.redesign.masteredCompetencies"></h2>
-                        <span class="whitespace-nowrap text-3xl font-semibold tabular-nums">
+                        <span class="whitespace-nowrap text-lg font-semibold tabular-nums">
                             @if (competenciesLoading() || competenciesFailed()) {
                                 —
                             } @else {
