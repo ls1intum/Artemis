@@ -7,8 +7,8 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
@@ -160,7 +160,8 @@ class MavenCentralRateLimitNotificationServiceIntegrationTest extends AbstractPr
 
         mavenCentralRateLimitNotificationService.notifyInstructorsIfBuildWasRateLimited(exercise.getId(), exercise.getProgrammingLanguage(), buildLogs);
 
-        verify(mailSendingService, after(1000).never()).buildAndSendAsync(any(), anyString(), anyList(), eq(TEMPLATE), anyMap());
+        awaitAsyncWork();
+        verify(mailSendingService, never()).buildAndSendAsync(any(), anyString(), anyList(), eq(TEMPLATE), anyMap());
     }
 
     @Test
@@ -169,7 +170,8 @@ class MavenCentralRateLimitNotificationServiceIntegrationTest extends AbstractPr
 
         mavenCentralRateLimitNotificationService.notifyInstructorsIfBuildWasRateLimited(exercise.getId(), exercise.getProgrammingLanguage(), buildLogs);
 
-        verify(mailSendingService, after(1000).never()).buildAndSendAsync(any(), anyString(), anyList(), eq(TEMPLATE), anyMap());
+        awaitAsyncWork();
+        verify(mailSendingService, never()).buildAndSendAsync(any(), anyString(), anyList(), eq(TEMPLATE), anyMap());
     }
 
     @Test
@@ -179,14 +181,16 @@ class MavenCentralRateLimitNotificationServiceIntegrationTest extends AbstractPr
 
         mavenCentralRateLimitNotificationService.notifyInstructorsIfBuildWasRateLimited(exercise.getId(), exercise.getProgrammingLanguage(), buildLogs);
 
-        verify(mailSendingService, after(1000).never()).buildAndSendAsync(any(), anyString(), anyList(), eq(TEMPLATE), anyMap());
+        awaitAsyncWork();
+        verify(mailSendingService, never()).buildAndSendAsync(any(), anyString(), anyList(), eq(TEMPLATE), anyMap());
     }
 
     @Test
     void shouldNotNotifyForOtherProgrammingLanguages() {
         mavenCentralRateLimitNotificationService.notifyInstructorsIfBuildWasRateLimited(exercise.getId(), ProgrammingLanguage.PYTHON, rateLimitedBuildLogs());
 
-        verify(mailSendingService, after(1000).never()).buildAndSendAsync(any(), anyString(), anyList(), eq(TEMPLATE), anyMap());
+        awaitAsyncWork();
+        verify(mailSendingService, never()).buildAndSendAsync(any(), anyString(), anyList(), eq(TEMPLATE), anyMap());
     }
 
     @Test

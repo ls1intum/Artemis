@@ -3,7 +3,7 @@ package de.tum.cit.aet.artemis.iris.struggle;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -184,8 +184,9 @@ class IrisLegacyTriggerFlagTest extends AbstractIrisIntegrationTest {
         // The @EventListener still fires; the early return lives inside it, so the listener itself is still invoked.
         await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> verify(irisChatSessionService, times(1)).handleNewResultEvent(eq(event)));
 
-        // after(2000) lets the async dispatch settle, so never() does not race ahead of a call still in flight.
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
+        // The dispatch is asynchronous, so never() must not race ahead of a call still in flight.
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
     }
 
     // The per-course half of the switch: the instance-wide flag is a deployment kill switch, this one is what an
@@ -206,7 +207,8 @@ class IrisLegacyTriggerFlagTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(event);
 
         await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> verify(irisChatSessionService, times(1)).handleNewResultEvent(eq(event)));
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
     }
 
     // The counterpart, so the two tests above cannot pass by the pipeline never firing in this fixture.
