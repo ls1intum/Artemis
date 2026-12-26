@@ -25,9 +25,11 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
 
     async function status(page: Page): Promise<PreparationStatus> {
         const response = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/student-exams/start-exercises/status`);
+        if (response.status() === 204) {
+            return null;
+        }
         expect(response.status()).toBe(200);
-        const body = await response.text();
-        return body ? (JSON.parse(body) as PreparationStatus) : null;
+        return (await response.json()) as PreparationStatus;
     }
 
     async function openStatusPopover(page: Page) {
