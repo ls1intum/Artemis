@@ -587,6 +587,10 @@ public final class Constants {
      */
     public static final String MODULE_FEATURE_EXAM_PDF = "examPdf";
 
+    public static final String MODULE_FEATURE_SERVER_STATEMENTS = "serverProblemStatements";
+
+    public static final String MODULE_FEATURE_SERVER_EXAM_STATEMENTS = "serverExamStatements";
+
     /**
      * The name of the module feature used for synchronizing user details from an external LDAP system.
      */
@@ -715,6 +719,12 @@ public final class Constants {
      * The name of the property used to enable or disable the exam PDF renderer. When it is not enabled, the exam summary cannot be exported as a PDF.
      */
     public static final String EXAM_PDF_ENABLED_PROPERTY_NAME = "artemis.exam-pdf.enabled";
+
+    public static final String HTML_MATH_PROPERTY_NAME = "artemis.math-renderer.html-enabled";
+
+    public static final String SERVER_STATEMENTS_PROPERTY_NAME = "artemis.math-renderer.web-enabled";
+
+    public static final String SERVER_EXAM_STATEMENTS_PROPERTY_NAME = "artemis.math-renderer.live-exams-enabled";
 
     /**
      * The name of the property used to enable or disable LDAP-based user synchronization.

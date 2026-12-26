@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { HttpContext, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { Service, inject, signal } from '@angular/core';
@@ -38,6 +39,7 @@ export type ButtonTooltipType = 'submitted' | 'submittedSubmissionLimitReached' 
 
 @Service()
 export class ExamParticipationService {
+    private readonly statements = inject(ProblemStatementRenderService);
     private examApi = inject(ExamApi);
     private examSummaryPdfApi = inject(ExamSummaryPdfApi);
     private studentExamApi = inject(StudentExamApi);
@@ -137,6 +139,7 @@ export class ExamParticipationService {
             // During the conduction, blocking the student on a failed request would be worse than letting them work on
             // the copy cached on this device, which is a faithful snapshot of the exam they were handed.
             catchError(() => of(this.getStudentExamFromLocalStorage(courseId, examId))),
+            tap((exam) => this.prepareStatements(exam)),
         );
     }
 
@@ -147,7 +150,14 @@ export class ExamParticipationService {
      * @param examId the id of the exam
      */
     public loadStudentExamWithExercisesForConductionFromLocalStorage(courseId: number, examId: number): Observable<StudentExam | undefined> {
-        return of(this.getStudentExamFromLocalStorage(courseId, examId));
+        return of(this.getStudentExamFromLocalStorage(courseId, examId)).pipe(tap((exam) => this.prepareStatements(exam)));
+    }
+
+    private prepareStatements(exam?: StudentExam) {
+        // This opportunistic work must never block start or offline recovery.
+        if (exam) {
+            this.statements.openExam(exam);
+        }
     }
 
     /**
@@ -257,6 +267,7 @@ export class ExamParticipationService {
         return this.studentExamConductionApi.getTestRunForConduction(courseId, examId, testRunId).pipe(
             map((response) => {
                 const convertedStudentExam = ExamParticipationService.convertStudentExamDateFromServer(ExamParticipationService.toStudentExam(response));
+                this.prepareStatements(convertedStudentExam);
                 this.currentlyLoadedStudentExam.next(convertedStudentExam);
                 return convertedStudentExam;
             }),
@@ -282,11 +293,18 @@ export class ExamParticipationService {
      * @param studentExam the student exam to submit
      */
     public submitStudentExam(courseId: number, examId: number, studentExam: StudentExam): Observable<void> {
+        const studentExamId = studentExam.id;
         return this.studentExamApi.submitStudentExam(courseId, examId, toSubmitStudentExamDTO(studentExam)).pipe(
+            tap(() => this.statements.closeExam(examId, studentExamId)),
             catchError((error: HttpErrorResponse) => {
                 if (error.status === 403 && error.headers.get('x-null-error') === 'error.submissionNotInTime') {
                     return throwError(() => new Error('artemisApp.studentExam.submissionNotInTime'));
                 } else if (error.status === 409 && error.headers.get('x-null-error') === 'error.alreadySubmitted') {
+                    this.statements.closeExam(examId, studentExamId);
+                    // A retry can confirm a hand-in whose original response was lost. Keep a newer attempt's recovery flag.
+                    if (studentExamId && this.lastSaveFailed(courseId, examId) && this.getStudentExamFromLocalStorage(courseId, examId)?.id === studentExamId) {
+                        this.setLastSaveFailed(false, courseId, examId);
+                    }
                     return throwError(() => new Error('artemisApp.studentExam.alreadySubmitted'));
                 } else {
                     return throwError(() => new Error('artemisApp.studentExam.handInFailed'));

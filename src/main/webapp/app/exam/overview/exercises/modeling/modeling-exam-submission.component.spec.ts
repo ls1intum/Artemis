@@ -1,5 +1,4 @@
 import { ChangeDetectorRef, Component, input, model } from '@angular/core';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ApollonEditor, UMLModel } from '@tumaet/apollon';
@@ -33,7 +32,6 @@ class StubModelingEditorComponent {
         return this.umlModel() ?? ({} as UMLModel);
     }
 }
-import { ExamExerciseUpdateHighlighterComponent } from 'app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
 import { ExerciseSaveButtonComponent } from 'app/exam/overview/exercises/exercise-save-button/exercise-save-button.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -44,8 +42,8 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
-import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
+import { of } from 'rxjs';
 
 describe('ModelingExamSubmissionComponent', () => {
     let fixture: ComponentFixture<ModelingExamSubmissionComponent>;
@@ -85,8 +83,6 @@ describe('ModelingExamSubmissionComponent', () => {
                 StubModelingEditorComponent,
                 ModelingExamSubmissionComponent,
                 TranslatePipeMock,
-                MockDirective(MarkdownDirective),
-                MockComponent(ExamExerciseUpdateHighlighterComponent),
                 MockComponent(ExerciseSaveButtonComponent),
                 MockDirective(TranslateDirective),
             ],
@@ -200,12 +196,13 @@ describe('ModelingExamSubmissionComponent', () => {
         });
     });
 
-    describe('updateProblemStatement', () => {
-        it('should update problem statement', () => {
-            const newProblemStatement = 'new problem statement';
-            comp.updateProblemStatement(TestBed.inject(ArtemisMarkdownService).safeHtmlForMarkdown(newProblemStatement));
-            expect((comp.problemStatementHtml() as any).changingThisBreaksApplicationSecurity).toEqual(htmlForMarkdown(newProblemStatement));
-        });
+    it('displays the live exam statement for the exercise', () => {
+        mockExercise.id = 42;
+        const render = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'render').mockReturnValue(of('<strong>Exam snapshot</strong>'));
+        fixture.detectChanges();
+
+        expect(render).toHaveBeenCalledWith(mockExercise.problemStatement, undefined, { kind: 'exam', exerciseId: 42 });
+        expect(fixture.nativeElement.querySelector('[jhiExerciseStatement] strong')?.textContent).toBe('Exam snapshot');
     });
 
     describe('updateSubmissionFromView', () => {

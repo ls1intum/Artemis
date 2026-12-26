@@ -1,0 +1,14 @@
+<jhi-exam-exercise-update-highlighter
+    #highlighter
+    [exercise]="exercise()"
+    (problemStatementUpdateEvent)="localHtml.set(highlighter.showHighlightedDifferences() || !exercise().id ? $event : undefined)"
+/>
+@if (localHtml() || exercise().problemStatement) {
+    <p class="markdown-preview mb-4">
+        @if (localHtml(); as html) {
+            <span jhiExerciseStatement [innerHTML]="html"></span>
+        } @else if (exercise().id) {
+            <span jhiExerciseStatement [jhiProblemStatement]="exercise().problemStatement" [liveExamId]="exercise().id"></span>
+        }
+    </p>
+}

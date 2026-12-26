@@ -1415,6 +1415,18 @@ describe('ExamParticipationComponent', () => {
             expect(modelingSpy).toHaveBeenCalledWith(modelingSubmission, 13);
         });
 
+        it('never restores local answers over a submitted attempt before the exam ends', () => {
+            const { studentExam } = buildResumeStudentExam();
+            studentExam.id = 1;
+            studentExam.submitted = true;
+            studentExam.exam!.examSummaryPublicationDate = dayjs().add(1, 'hour');
+            vi.spyOn(examParticipationService, 'lastSaveFailed').mockReturnValue(true);
+            const restore = vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConductionFromLocalStorage').mockReturnValue(of(undefined));
+            comp.handleStudentExam(studentExam);
+            expect(restore).not.toHaveBeenCalled();
+            expect(comp.studentExam()).toBe(studentExam);
+        });
+
         it('should not show the restore notification on a normal (not failed) start', () => {
             const studentExam = new StudentExam();
             studentExam.exam = new Exam();

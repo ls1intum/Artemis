@@ -47,7 +47,7 @@
                         class="markdown-editor"
                         [framed]="true"
                         [domainActions]="domainActionsProblemStatement"
-                        [exerciseStatementPreview]="true"
+                        [statementPreviewRenderer]="statementPreviewRenderer"
                         [markdown]="textExercise.problemStatement"
                         (markdownChange)="exerciseState.patch('problemStatement', $event)"
                     />

@@ -1,3 +1,4 @@
+import { ExamExerciseUpdateHighlighterComponent } from 'app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -11,8 +12,8 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
-import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
+import { of } from 'rxjs';
 
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -108,15 +109,38 @@ describe('TextExamSubmissionComponent', () => {
         expect(textSubmission.isSynced).toBe(false);
     });
 
-    it('should update problem statement of the exercise', () => {
+    it('displays the live exam statement for the exercise', () => {
+        exercise.id = 42;
+        exercise.problemStatement = 'Initial statement';
         fixture.componentRef.setInput('exercise', exercise);
         fixture.componentRef.setInput('studentSubmission', textSubmission);
-        component.exercise().problemStatement = 'old problem statement';
-        const newProblemStatement = 'new problem statement';
+        const render = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'render').mockReturnValue(of('<strong>Exam snapshot</strong>'));
+        fixture.detectChanges();
 
-        component.updateProblemStatement(TestBed.inject(ArtemisMarkdownService).safeHtmlForMarkdown(newProblemStatement));
+        expect(render).toHaveBeenCalledWith(exercise.problemStatement, undefined, { kind: 'exam', exerciseId: 42 });
+        expect(fixture.nativeElement.querySelector('[jhiExerciseStatement] strong')?.textContent).toBe('Exam snapshot');
 
-        expect((component.problemStatementHtml() as any).changingThisBreaksApplicationSecurity).toBe(htmlForMarkdown(newProblemStatement));
+        const highlighter = fixture.debugElement.query(By.directive(ExamExerciseUpdateHighlighterComponent)).componentInstance as ExamExerciseUpdateHighlighterComponent;
+        highlighter.updateExerciseProblemStatementById(42, 'Revised statement');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[jhiExerciseStatement]').textContent).toContain('Revised');
+        expect(render).toHaveBeenCalledTimes(1);
+
+        highlighter.toggleHighlightedProblemStatement(new MouseEvent('click'));
+        fixture.detectChanges();
+        expect(render).toHaveBeenLastCalledWith('Revised statement', undefined, { kind: 'exam', exerciseId: 42 });
+    });
+
+    it('keeps exam timeline statements local even when the exercise has an id', () => {
+        exercise.id = 42;
+        exercise.problemStatement = 'Initial statement';
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('studentSubmission', textSubmission);
+        fixture.componentRef.setInput('examTimeline', true);
+        const render = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'render');
+        fixture.detectChanges();
+        expect(render).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.querySelector('[jhiExerciseStatement]')).toBeNull();
     });
 
     it('should trigger text editor events', async () => {

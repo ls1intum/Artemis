@@ -48,6 +48,7 @@
                 <jhi-programming-exercise-student-trigger-build-button class="me-2" [exercise]="exercise()" [participation]="studentParticipation()" [btnSize]="ButtonSize.SMALL" />
             </div>
             <jhi-programming-exercise-instructions
+                [liveExam]="true"
                 editorSidebar
                 (onNoInstructionsAvailable)="showEditorInstructions = false"
                 [exercise]="exercise()"
@@ -95,7 +96,7 @@
             </div>
         </div>
         @if (exercise()) {
-            <jhi-programming-exercise-instructions [exercise]="exercise()" [participation]="studentParticipation()" [personalParticipation]="true" />
+            <jhi-programming-exercise-instructions [liveExam]="true" [exercise]="exercise()" [participation]="studentParticipation()" [personalParticipation]="true" />
         }
     </div>
 }

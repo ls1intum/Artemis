@@ -1,7 +1,6 @@
 import { Component, OnInit, computed, inject, input, model, signal } from '@angular/core';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { TranslateService } from '@ngx-translate/core';
-import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import dayjs from 'dayjs/esm';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
@@ -15,13 +14,11 @@ import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/ex
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
-import { SafeHtml } from '@angular/platform-browser';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ExamExerciseHeaderComponent } from 'app/exam/overview/exercises/exam-exercise-header/exam-exercise-header.component';
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { ExamExerciseUpdateHighlighterComponent } from '../exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
+import { ExamProblemStatementComponent } from '../exam-problem-statement/exam-problem-statement.component';
 import { UpperCasePipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { addPublicFilePrefix } from 'app/app.constants';
@@ -38,12 +35,11 @@ import { finalize } from 'rxjs/operators';
     templateUrl: './file-upload-exam-submission.component.html',
     providers: [{ provide: ExamSubmissionComponent, useExisting: FileUploadExamSubmissionComponent }],
     imports: [
-        ExerciseStatementStylesDirective,
         TranslateDirective,
         ExamExerciseHeaderComponent,
         ResizeableContainerComponent,
         FaIconComponent,
-        ExamExerciseUpdateHighlighterComponent,
+        ExamProblemStatementComponent,
         UpperCasePipe,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
@@ -56,13 +52,11 @@ export class FileUploadExamSubmissionComponent extends ExamSubmissionComponent i
     private alertService = inject(AlertService);
     private translateService = inject(TranslateService);
     private fileService = inject(FileService);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
 
     exerciseType = ExerciseType.FILE_UPLOAD;
 
     studentSubmission = model.required<FileUploadSubmission>();
     exercise = input.required<FileUploadExercise>();
-    readonly problemStatementHtml = signal<SafeHtml | undefined>(undefined);
 
     readonly uploading = signal(false);
     readonly uploadFailed = signal(false);
@@ -103,16 +97,7 @@ export class FileUploadExamSubmissionComponent extends ExamSubmissionComponent i
      */
     ngOnInit() {
         // show submission answers in UI
-        this.problemStatementHtml.set(this.artemisMarkdown.safeHtmlForMarkdown(this.exercise()?.problemStatement));
         this.updateViewFromSubmission();
-    }
-
-    /**
-     * Updates the problem statement html of the currently loaded file upload exercise which is part of the user's student exam.
-     * @param newProblemStatementHtml is the updated problem statement html that should be displayed to the user.
-     */
-    updateProblemStatement(newProblemStatementHtml: SafeHtml): void {
-        this.problemStatementHtml.set(newProblemStatementHtml);
     }
 
     /**

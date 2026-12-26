@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -164,6 +165,16 @@ describe('MarkdownEditorMonacoComponent', () => {
         fixture.detectChanges();
         comp.onTabChange(TAB_PREVIEW);
         expect(emitSpy).toHaveBeenCalledOnce();
+    });
+
+    it('immediately replaces the previous preview with escaped current text while waiting for the server', () => {
+        vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'enabled').mockReturnValue(true);
+        fixture.componentRef.setInput('statementPreviewRenderer', TestBed.inject(ProblemStatementRenderService));
+        fixture.detectChanges();
+        comp.defaultPreviewHtml.set('Old preview');
+        vi.spyOn(comp.monacoEditor()!, 'getText').mockReturnValue('<b>New draft</b>');
+        comp.onTabChange(TAB_PREVIEW);
+        expect(comp.defaultPreviewHtml()).toBe('<pre>&lt;b&gt;New draft&lt;/b&gt;</pre>');
     });
 
     it('should preview the live Monaco value before the debounced text change emits', () => {
@@ -921,7 +932,7 @@ describe('MarkdownEditorMonacoComponent', () => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('[artemis-exercise-statement]')).toBeNull();
 
-            fixture.componentRef.setInput('exerciseStatementPreview', true);
+            fixture.componentRef.setInput('statementPreviewRenderer', TestBed.inject(ProblemStatementRenderService));
             fixture.detectChanges();
 
             const styledElements = fixture.nativeElement.querySelectorAll('[artemis-exercise-statement]');

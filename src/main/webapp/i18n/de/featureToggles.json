@@ -65,6 +65,14 @@
                     "name": "Deimos (Analyse bösartiger Teilnahmen)",
                     "description": "Aktiviert das Deimos-Modul, mit dem Lehrende Teilnahmen an Programmieraufgaben mithilfe eines LLM auf bösartiges Verhalten prüfen können."
                 },
+                "serverProblemStatements": {
+                    "name": "Serverseitige Darstellung von Aufgabenstellungen",
+                    "description": "Der Server stellt Aufgabenstellungen, Formeln und Diagramme dar."
+                },
+                "serverExamStatements": {
+                    "name": "Serverseitige Darstellung von Prüfungsaufgaben",
+                    "description": "Der Server stellt Aufgaben in neu gestarteten Prüfungen dar, wenn die serverseitige Darstellung von Aufgabenstellungen aktiviert ist."
+                },
                 "exam": {
                     "name": "Prüfungsmodus",
                     "description": "Aktiviert den Prüfungsmodus für die Durchführung sicherer Online-Prüfungen mit Beaufsichtigungsfunktionen."
