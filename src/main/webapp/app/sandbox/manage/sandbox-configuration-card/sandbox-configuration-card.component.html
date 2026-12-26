@@ -34,9 +34,9 @@
                                 <span class="text-muted-color" jhiTranslate="artemisApp.sandbox.subtitle"></span>
                                 <span class="sf-pill" [class]="'sf-pill--' + statusVariant()" data-testid="sandbox-status-pill">
                                     @if (isBusy()) {
-                                        <fa-icon [icon]="faCircleNotch" class="sf-spin text-[10px]" />
+                                        <fa-icon [icon]="faCircleNotch" class="sf-spin text-xs" />
                                     } @else if (status() === SandboxCardStatus.ERROR || isMisconfigured()) {
-                                        <fa-icon [icon]="faTriangleExclamation" class="text-[10px]" />
+                                        <fa-icon [icon]="faTriangleExclamation" class="text-xs" />
                                     } @else {
                                         <span class="sf-dot"></span>
                                     }

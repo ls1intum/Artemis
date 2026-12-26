@@ -3,20 +3,12 @@ package de.tum.cit.aet.artemis.exam.util;
 import static java.time.ZonedDateTime.now;
 
 import java.time.ZonedDateTime;
-import java.util.HashSet;
-import java.util.Set;
 
-import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
-import de.tum.cit.aet.artemis.exam.domain.ExamSession;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
-import de.tum.cit.aet.artemis.exam.dto.ExamSessionDTO;
-import de.tum.cit.aet.artemis.exam.dto.ExamWithIdAndCourseDTO;
-import de.tum.cit.aet.artemis.exam.dto.StudentExamWithIdAndExamAndUserDTO;
 
 /**
  * Factory for creating Exams and related objects.
@@ -218,29 +210,5 @@ public class ExamFactory {
         generateExerciseGroup(mandatory, exam);
 
         return exam;
-    }
-
-    /**
-     * Creates a Set of ExamSessionDTOs from the given exam sessions
-     *
-     * @param session1 The first exam session
-     * @param session2 The second exam session
-     * @return The created set of ExamSessionDTOs
-     */
-    public static Set<ExamSessionDTO> createExpectedExamSessionDTOs(ExamSession session1, ExamSession session2) {
-        var expectedDTOs = new HashSet<ExamSessionDTO>();
-        var firstStudentExamDTO = new StudentExamWithIdAndExamAndUserDTO(session1.getStudentExam().getId(),
-                new ExamWithIdAndCourseDTO(session1.getStudentExam().getExam().getId(), new CourseWithIdDTO(session1.getStudentExam().getExam().getCourse().getId())),
-                new UserWithIdAndLoginDTO(session1.getStudentExam().getUser().getId(), session1.getStudentExam().getUser().getLogin()));
-        var secondStudentExamDTO = new StudentExamWithIdAndExamAndUserDTO(session2.getStudentExam().getId(),
-                new ExamWithIdAndCourseDTO(session2.getStudentExam().getExam().getId(), new CourseWithIdDTO(session2.getStudentExam().getExam().getCourse().getId())),
-                new UserWithIdAndLoginDTO(session2.getStudentExam().getUser().getId(), session2.getStudentExam().getUser().getLogin()));
-        var firstExamSessionDTO = new ExamSessionDTO(session1.getId(), session1.getBrowserFingerprintHash(), session1.getIpAddress(), session1.getSuspiciousReasons(),
-                session1.getCreatedDate(), firstStudentExamDTO);
-        var secondExamSessionDTO = new ExamSessionDTO(session2.getId(), session2.getBrowserFingerprintHash(), session2.getIpAddress(), session2.getSuspiciousReasons(),
-                session2.getCreatedDate(), secondStudentExamDTO);
-        expectedDTOs.add(firstExamSessionDTO);
-        expectedDTOs.add(secondExamSessionDTO);
-        return expectedDTOs;
     }
 }

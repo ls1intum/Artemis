@@ -7,7 +7,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExternalSubmissionService } from 'app/exercise/external-submission/external-submission.service';
-import { ExternalSubmissionCandidate } from 'app/exercise/external-submission/external-submission-candidate.model';
+import type { ExternalSubmissionCandidate } from 'app/openapi/model/external-submission-candidate';
 import { EXTERNAL_SUBMISSION_SEARCH_MIN_LENGTH, ExternalSubmissionStudentSearchComponent } from 'app/exercise/external-submission/external-submission-student-search.component';
 import { PageableResult } from 'app/foundation/pagination/pageable-table';
 

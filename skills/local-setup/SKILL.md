@@ -1,11 +1,36 @@
 ---
 name: local-setup
-description: Set up or troubleshoot a local Artemis server and client development environment.
+description: Run or troubleshoot Artemis locally from the checkout or with Docker Compose, including PostgreSQL, debugging and Mailpit.
 ---
 
 # Get Artemis running locally
 
-## Prerequisites
+## Choose the environment
+
+From the repository root, identify the Docker host and existing resources before starting or stopping anything.
+
+```bash
+docker context show
+docker compose ls -a
+docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+docker volume ls --filter name=artemis
+```
+
+Reuse a suitable environment after confirming its owner and revision. The standard Compose files set
+fixed names such as `artemis-postgres` and `artemis-postgres-data`. Changing `-p` alone leaves them shared.
+
+- **Published image or PR reproduction.** Use the [Compose sandbox](../../documentation/docs/developer/docker-compose.mdx#check-the-configuration).
+  It needs only Docker with Compose. Keep the same shell, project name and override files throughout.
+  Check `artemis_sandbox config --images` before startup and `artemis_sandbox images` afterwards.
+  For a specific revision, [match the image to the commit](../../documentation/docs/developer/docker-debugging.mdx#use-your-own-pr-image-optional).
+- **Local edits.** Run the checkout below or build a distinct local image. A published image excludes working tree changes.
+- **Grading programming exercises.** The sandbox has no build agent. Use the
+  [LocalVC and LocalCI setup](../../documentation/docs/about/try.mdx#run-it-locally-with-docker) on a suitable host.
+
+Record the checkout or image revision, host ports, readiness result and which services you left running.
+Stop only what you started. Keep existing volumes. Avoid printing the resolved Compose configuration or secrets.
+
+## Prerequisites for a source build
 
 | Tool   | Version          | Note                                                                  |
 | ------ | ---------------- | --------------------------------------------------------------------- |
@@ -45,33 +70,35 @@ pnpm install --frozen-lockfile
 Use `--frozen-lockfile` unless you are deliberately changing dependencies, in which case plain
 `pnpm install` lets the lockfile update.
 
-## Two ways to run
+## Run the checkout
 
-**Full stack in one command.** Slower to restart, fine for server work where the client rarely
-changes:
+For a new database, follow the [PostgreSQL instructions](../../documentation/docs/developer/docker-compose.mdx#standalone-usage-non-containerized-artemis).
+Check `pg_isready`, merge the [datasource settings](../../documentation/docs/developer/setup.mdx#postgresql-setup)
+into `application-local.yml` under `src/main/resources/config/`. Create the file if missing.
+For LocalVC set `artemis.version-control.url` to `http://localhost:8080`. Keep `local` last in the active profiles.
+The `dev` profile defaults to MySQL. Keep existing local settings when adding the database connection.
 
-```bash
-./gradlew bootRun
-```
-
-**Server and client separately.** This is what you want for client work, because the Angular dev
-server does hot module replacement:
+**Bundled client.** For server work, start both parts with Gradle.
 
 ```bash
-./gradlew bootRun -x webapp   # terminal 1: server only
-pnpm start                    # terminal 2: Angular dev server with HMR
+./gradlew bootRun --args='--spring.profiles.active=dev,artemis,localci,localvc,scheduling,buildagent,core,local'
 ```
 
-The client is then on port 9000 and the server on 8080.
+**Live client updates.** For Angular work, start the two processes separately.
 
-Expect roughly thirty seconds of startup. That is the normal cold start, not a symptom. Disabling
-feature modules barely changes it, because most of it is Spring context work that lazy
-initialisation already defers.
+```bash
+# Terminal 1
+./gradlew bootRun -x webapp --args='--spring.profiles.active=dev,artemis,localci,localvc,scheduling,buildagent,core,local'
+# Terminal 2
+pnpm start
+```
+
+The Angular dev server listens on port 9000. For either setup, check the server with
+`curl -fsS http://127.0.0.1:8080/management/health/readiness` and expect `{"status":"UP"}`.
 
 ## Companion services
 
-Two features need a helper next to the server. The rest of Artemis works without them. A feature
-that misses its helper fails, and the server log names the cause.
+If diagrams or plagiarism checks fail, check the corresponding service and the server log.
 
 | Feature                               | Needs                                              | Provide it                                                                                                                                                  |
 | ------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -83,9 +110,30 @@ Both show on the admin health page in the group Integrations (**PlantUML diagram
 command, if the renderer is unreachable or the engine is missing. Details and symptoms are in
 `documentation/docs/developer/setup.mdx`.
 
+## Choose a local account
+
+Check the target is your own local server and identify its database and active profiles. Use a separate
+browser profile per user. Start at `/sign-in`, enter the login and select **Continue**.
+
+- For manual role checks, use [demo accounts](../../documentation/docs/developer/local-user-management.mdx#try-a-course-role).
+  Seeding needs `demo`, `core` and `scheduling`. Verify the course and role before testing the action.
+  An administrator can mask missing access.
+- For a specific permission, [create a local account](../../documentation/docs/developer/local-user-management.mdx#create-an-internal-account)
+  and assign the role on the course. The global Student role alone grants no course membership.
+- For [OIDC](../../documentation/docs/developer/keycloak-oidc-setup.mdx) or
+  [SAML2](../../documentation/docs/developer/keycloak-saml2-setup.mdx), use one provider at a time with
+  [local Keycloak](../../documentation/docs/developer/local-user-management.mdx#start-local-keycloak).
+  Confirm the redirect stays local before entering test credentials. An internal login always takes the password path.
+  `use-external` controls password reset links.
+
+[Check the sign-in method](../../documentation/docs/developer/local-user-management.mdx#verify-the-sign-in-method)
+separately from successful sign-in and course access. Report the profile, method, role and observed behavior.
+Keep credentials, tokens and cookies private.
+
 ## Test users
 
-The users you log in as locally are seeded by Liquibase, not created by a script.
+Liquibase seeds the Playwright accounts with the `e2e` context. The single-node runner sets
+`SPRING_LIQUIBASE_CONTEXTS=dev,e2e`. An ordinary `dev` migration alone does not seed them.
 `src/main/resources/config/liquibase/e2e/users.csv` provides exactly seven, each with its login as
 the password:
 
@@ -100,9 +148,8 @@ the password:
 | `artemis_test_user_16` | `instructor`                 |
 
 The numbering is deliberately not contiguous, so do not assume `artemis_test_user_5` exists. The
-names are exported from `src/test/playwright/support/users.ts`. A database that has run the
-migrations already has these users, and `src/test/playwright/init/importUsers.spec.ts` verifies
-them rather than creating anything.
+names are exported from `src/test/playwright/support/users.ts`.
+`src/test/playwright/init/importUsers.spec.ts` verifies that the accounts can sign in.
 
 `supporting_scripts/create_test_users.sh` is a different, much smaller thing: it creates three
 users, `aa01aaa` through `aa03aaa`, through the admin REST API, and it takes the server as a
@@ -117,9 +164,9 @@ for normal development or for Playwright.
 
 ## Seeing outgoing mail
 
-Artemis only sends mail when it is configured to. To view what it would send, run a local Mailpit
-alongside the server and point the mail configuration at it. See
-`documentation/docs/developer/mailpit-setup.mdx`.
+Follow [Mailpit setup](../../documentation/docs/developer/mailpit-setup.mdx) for the host JVM or Compose.
+Check the SMTP destination and sender before triggering a local message. Verify delivery in the inbox.
+Keep reset links and message contents out of the report.
 
 ## When it will not start
 
@@ -141,15 +188,18 @@ an error: the aggregate answers HTTP 200 and the admin health page names the com
 (HTTP 503) means a critical component fails, such as the database. For "is the server up?" use the
 readiness endpoint and look for "Started ArtemisApp" in the log.
 
-**Port already in use.** `./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --stop` frees 8080 and 9000 by killing the
-server and client. The LocalVC SSH listener on 7921 lives inside the server JVM, so it goes with it.
+**Port already in use.** Inspect `lsof -nP -iTCP -sTCP:LISTEN` and `docker ps -a`. Identify the
+checkout and owner before reusing a service. Leave unrelated processes alone. The E2E runner's
+`--stop` can kill listeners and delete the development database volume `artemis-postgres-data`.
 
 ## Running things
+
+For Playwright, follow [e2e-pr-check](../e2e-pr-check/SKILL.md) before starting a runner.
+Use a disposable stack. Even a fresh single-node start can remove the shared database volume.
 
 ```bash
 ./gradlew test -x webapp        # server tests, needs Docker
 pnpm run vitest                 # client tests, watch mode
-./supporting_scripts/e2e/run-e2e-tests-local-fast.sh   # E2E, brings up everything it needs
 pnpm run lint                   # client lint
 ./gradlew spotlessApply         # fix Java formatting
 ```

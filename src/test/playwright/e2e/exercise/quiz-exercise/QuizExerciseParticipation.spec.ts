@@ -621,7 +621,8 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
     });
 
     test.describe('DnD Quiz with several drag items', () => {
-        const dragItemTexts = ['+ attribute: Type', '+ method()', 'Case 1', 'Case 2', 'Case 3', 'Enumeration', 'Class', 'Interface'];
+        // Enough items for several rows, so that the view can scroll while the pointer stays over the list.
+        const dragItemTexts = Array.from({ length: 12 }, (_, index) => `Element ${index + 1} of the diagram`);
         let quizExercise: QuizExercise;
 
         test.beforeEach('Create DnD quiz', async ({ login, exerciseAPIRequests }) => {

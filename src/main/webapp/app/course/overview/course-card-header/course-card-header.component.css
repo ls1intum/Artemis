@@ -28,12 +28,12 @@
 }
 
 .course-card-header .course-title {
-    font-size: 16px;
+    font-size: var(--text-sm);
     color: inherit;
     margin-top: 0;
 
     /*
-     * Three lines (3 * 1.2 * 16px = 57.6px) fit into the 85px header. The clamp ends the title with an ellipsis,
+     * Three lines (3 * 1.2 * 14px = 50.4px) fit into the 85px header. The clamp ends the title with an ellipsis,
      * where a fixed max-height cut the fourth line in half. The full title is available as tooltip.
      */
     display: -webkit-box;
@@ -53,7 +53,7 @@
     /* same size as the course icons */
     height: 65px;
     min-width: 65px;
-    background-color: var(--course-image-bg);
+    background-color: var(--body-bg);
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -62,12 +62,12 @@
 }
 
 .course-card-header .course-circle .course-initial {
-    /* the responsive size of a fourth-level heading */
-    font-size: calc(1.275rem + 0.3vw);
+    font-size: var(--text-lg);
 }
 
 @media (min-width: 1200px) {
     .course-card-header .course-circle .course-initial {
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- letters that fill a picture */
         font-size: 1.5rem;
     }
 }

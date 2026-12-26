@@ -28,7 +28,7 @@ describe('DifficultyBadge', () => {
     it('should show an info badge if no difficulty level should be shown', () => {
         fixture.componentRef.setInput('showNoLevel', true);
 
-        expect(component.badgeClass()).toBe('bg-state-info');
+        expect(component.badgeClass()).toBe('bg-state-info text-(--tumaet-ui-state-info-contrast)');
     });
 
     it('should show no badge if the exercise has no difficulty level', () => {
@@ -41,20 +41,20 @@ describe('DifficultyBadge', () => {
         exercise.difficulty = DifficultyLevel.EASY;
         fixture.componentRef.setInput('exercise', exercise);
 
-        expect(component.badgeClass()).toBe('bg-state-success');
+        expect(component.badgeClass()).toBe('bg-state-success text-(--tumaet-ui-state-success-contrast)');
     });
 
     it('should a warning badge for medium difficulty exercises', () => {
         exercise.difficulty = DifficultyLevel.MEDIUM;
         fixture.componentRef.setInput('exercise', exercise);
 
-        expect(component.badgeClass()).toBe('bg-state-warning');
+        expect(component.badgeClass()).toBe('bg-state-warning text-(--tumaet-ui-state-warning-contrast)');
     });
 
     it('should a danger badge for hard exercises', () => {
         exercise.difficulty = DifficultyLevel.HARD;
         fixture.componentRef.setInput('exercise', exercise);
 
-        expect(component.badgeClass()).toBe('bg-state-danger');
+        expect(component.badgeClass()).toBe('bg-state-danger text-(--tumaet-ui-state-danger-contrast)');
     });
 });

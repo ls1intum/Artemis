@@ -20,6 +20,7 @@
 }
 
 .frame .success-content .success-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 5rem;
 }
 

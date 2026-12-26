@@ -1,4 +1,4 @@
-<h4 jhiTranslate="metrics.jvm.memory.title"></h4>
+<h4 class="text-lg" jhiTranslate="metrics.jvm.memory.title"></h4>
 @if (!updating() && jvmMemoryMetrics()) {
     <div class="flex flex-col gap-4">
         @for (entry of jvmMemoryMetrics() | keyvalue; track entry) {

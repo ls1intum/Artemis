@@ -9,7 +9,7 @@
     <p class="text-muted-color mb-4" jhiTranslate="artemisApp.courseRequest.admin.subtitle"></p>
 
     <!-- Pending Requests Table -->
-    <h4 class="mb-4" jhiTranslate="artemisApp.courseRequest.admin.pendingTitle"></h4>
+    <h4 class="mb-4 text-lg" jhiTranslate="artemisApp.courseRequest.admin.pendingTitle"></h4>
     <div class="mb-12 overflow-x-auto">
         <table tumAetUiTable size="small" [striped]="true" data-testid="pending-table">
             <thead>
@@ -145,7 +145,7 @@
     </div>
 
     <!-- Decided Requests Table -->
-    <h4 class="mb-4" jhiTranslate="artemisApp.courseRequest.admin.decidedTitle"></h4>
+    <h4 class="mb-4 text-lg" jhiTranslate="artemisApp.courseRequest.admin.decidedTitle"></h4>
     <tumaet-ui-table-layout [loading]="loading()" [empty]="decidedRequests().length === 0 && !loading()" emptyTitle="artemisApp.courseRequest.admin.noDecidedRequests">
         <table tumAetUiTable size="small" [striped]="true" data-testid="decided-table">
             <thead>

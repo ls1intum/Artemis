@@ -119,8 +119,9 @@ public class LearningPathNavigationService {
         CourseLearnerProfile courseLearnerProfile = courseLearnerProfileOf(learningPath);
         RecommendationState recommendationState = learningPathRecommendationService.getRecommendedOrderOfAllCompetencies(learningPath);
         var learningObjects = recommendationState.recommendedOrderOfCompetencies().stream().map(competencyId -> recommendationState.competencyIdMap().get(competencyId))
-                .flatMap(competency -> learningPathRecommendationService.getOrderOfLearningObjectsForCompetency(competency, learningPathUser, courseLearnerProfile, false).stream()
-                        .map(learningObject -> createLearningPathNavigationObjectDTO(learningObject, false, learningPathUser, competency)))
+                .flatMap(competency -> learningPathRecommendationService
+                        .getOrderOfLearningObjectsForCompetency(competency, learningPathUser, courseLearnerProfile, false, recommendationState).stream()
+                        .map(learningObject -> learningObject.toNavigationObject(false, competency.getId())))
                 .toList();
         return new LearningPathNavigationOverviewDTO(learningObjects);
     }

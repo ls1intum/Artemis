@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,6 +12,8 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.domain.SuspiciousSessionReason;
+import de.tum.cit.aet.artemis.exam.domain.SuspiciousSessionsAnalysisOptions;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamSessionService;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
@@ -98,4 +102,44 @@ class ExamSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         assertThat(examSessionById.get().getIpAddressAsIpAddress().toCanonicalString()).isEqualTo("2001:db8::8a2e:370:7334");
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void missingSessionValuesDoNotLinkUnrelatedStudents() {
+        var exam = studentExam1.getExam();
+        var other = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "tutor1");
+        examSessionService.startExamSession(studentExam1, "first", null, null, new IPAddressString("192.0.2.1").getAddress());
+        examSessionService.startExamSession(studentExam1, null, null, null, new IPAddressString("192.0.2.2").getAddress());
+        examSessionService.startExamSession(other, "second", null, null, new IPAddressString("192.0.2.3").getAddress());
+
+        var fingerprint = new SuspiciousSessionsAnalysisOptions(false, true, false, false, false);
+        assertThat(examSessionService.retrieveAllSuspiciousExamSessionsByExamId(exam.getId(), fingerprint, Optional.empty())).isEmpty();
+
+        examSessionService.startExamSession(other, " ", null, null, null);
+        var both = new SuspiciousSessionsAnalysisOptions(true, true, false, false, false);
+        assertThat(examSessionService.retrieveAllSuspiciousExamSessionsByExamId(exam.getId(), both, Optional.empty())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void missingValuesDoNotSuppressMatchesOnTheOtherField() {
+        var exam = studentExam1.getExam();
+        var other = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "tutor1");
+        var address = new IPAddressString("192.0.2.1").getAddress();
+        examSessionService.startExamSession(studentExam1, null, null, null, address);
+        examSessionService.startExamSession(other, "second", null, null, address);
+        examSessionService.startExamSession(studentExam1, "shared", null, null, null);
+        examSessionService.startExamSession(other, "shared", null, null, new IPAddressString("192.0.2.2").getAddress());
+
+        var both = new SuspiciousSessionsAnalysisOptions(true, true, false, false, false);
+        var groups = examSessionService.retrieveAllSuspiciousExamSessionsByExamId(exam.getId(), both, Optional.empty());
+        assertThat(groups).hasSize(2).allSatisfy(group -> assertThat(group.examSessions()).hasSize(2));
+        assertThat(groups).anySatisfy(group -> assertThat(group.examSessions()).allSatisfy(row -> {
+            assertThat(row.ipAddress()).isEqualTo("192.0.2.1");
+            assertThat(row.suspiciousReasons()).containsExactly(SuspiciousSessionReason.DIFFERENT_STUDENT_EXAMS_SAME_IP_ADDRESS);
+        }));
+        assertThat(groups).anySatisfy(group -> assertThat(group.examSessions()).allSatisfy(row -> {
+            assertThat(row.browserFingerprintHash()).isEqualTo("shared");
+            assertThat(row.suspiciousReasons()).containsExactly(SuspiciousSessionReason.DIFFERENT_STUDENT_EXAMS_SAME_BROWSER_FINGERPRINT);
+        }));
+    }
 }

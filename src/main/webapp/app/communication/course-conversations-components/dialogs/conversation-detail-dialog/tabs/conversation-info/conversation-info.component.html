@@ -86,7 +86,7 @@
         }
         <!-- Notification -->
         <div id="notification-section" class="flex flex-col gap-2 px-2 py-1">
-            <h6 class="m-0 text-base font-medium" jhiTranslate="artemisApp.dialogs.conversationDetail.infoTab.notification">Notification</h6>
+            <h6 class="m-0 text-sm font-medium" jhiTranslate="artemisApp.dialogs.conversationDetail.infoTab.notification">Notification</h6>
             <p class="m-0 text-sm text-muted-color" data-testid="notification-description">
                 @if (!isNotificationsEnabled()) {
                     <span jhiTranslate="artemisApp.dialogs.conversationDetail.infoTab.notificationsDisabled"></span>
@@ -114,8 +114,8 @@
         </div>
         <!-- More Info -->
         <div id="moreinfo-section" class="flex flex-col gap-2 px-2 py-1">
-            <h6 class="m-0 text-base font-medium" jhiTranslate="artemisApp.dialogs.conversationDetail.infoTab.moreInfo">More info</h6>
-            <div class="flex flex-col gap-2 text-[0.9rem] text-muted-color">
+            <h6 class="m-0 text-sm font-medium" jhiTranslate="artemisApp.dialogs.conversationDetail.infoTab.moreInfo">More info</h6>
+            <div class="flex flex-col gap-2 text-sm text-muted-color">
                 @if (activeConversation()?.creator) {
                     <div class="flex items-center gap-2">
                         <fa-icon [icon]="faUser" />
@@ -135,7 +135,7 @@
             </div>
         </div>
         @if (saveStatus() !== 'idle') {
-            <div class="absolute right-2 bottom-2 text-[0.8rem]">
+            <div class="absolute right-2 bottom-2 text-xs">
                 @if (saveStatus() === 'saving') {
                     <span class="text-muted-color" jhiTranslate="artemisApp.dialogs.conversationDetail.infoTab.saving"></span>
                 } @else if (saveStatus() === 'saved') {

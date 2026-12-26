@@ -11,7 +11,6 @@ import TumLiveVideo from "../../../src/components/TumLiveVideo/TumLiveVideo";
 import notificationWebImg from "../assets/notifications/notification-web.png";
 import notificationGeneralImg from "../assets/notifications/notification-general.png";
 import notificationEmailImg from "../assets/notifications/notification-email.png";
-import userSettingsImg from "../assets/notifications/user-settings.png";
 import securityNotificationsImg from "../assets/notifications/notification-security.png";
 import notificationPushImg from "../assets/notifications/notification-push.png";
 import notificationSettingsImg from "../assets/notifications/notification-settings.png";
@@ -20,16 +19,16 @@ Artemis offers customizable notifications through multiple channels: web, email,
 
 ## Web Notifications
 
-Web notifications appear in the bottom right corner of your screen immediately when received. They automatically disappear after a short time. You can:
+Web notifications appear in the bottom right corner of your screen immediately when received. On the **Communication** page they appear in the top right corner, so that they do not cover the message box. They automatically disappear after a short time. You can:
 
 * Click on a notification to navigate directly to the relevant page (such as a message channel)
 * Hide a notification by hovering over it and clicking the X icon in the top right corner, which also marks it as seen
 
-<Image src={notificationWebImg} alt={"notification-web"} size={ImageSize.large} />
+<Image src={notificationWebImg} alt={"A channel with a web notification about a new thread answer in the top right corner"} size={ImageSize.large} />
 
 All notifications you receive (whether through web, push, or email) are accessible by clicking the bell icon in the top right corner of the course page. Notifications are organized into categories (General and Communication) and can be archived to keep your feed organized.
 
-<Image src={notificationGeneralImg} alt={"notification-general"} size={ImageSize.small} />
+<Image src={notificationGeneralImg} alt={"The list of course notifications with the categories General and Communication"} size={ImageSize.small} />
 
 <TumLiveVideo src="61337" title="Web Notifications" />
 
@@ -47,20 +46,20 @@ In addition to course-specific notifications, Artemis can send email alerts for 
 * **New Passkey Added** – Alerts you when a new passkey is registered.
 * **Personal VCS Token Expired** – Informs you when your personal VCS token (deprecated) expires.
 * **SSH Key Expired** – Warns you when your SSH key is no longer valid.
+* **Password Changed** – Confirms that the password of your account was changed.
+* **Passkeys, SSH Keys or Git Tokens Revoked** – Informs you when other credentials of your account were removed.
 
 Instructors of ongoing courses can also receive **System Announcements** by email when administrators send a system notification.
 
 The notification types listed above are on by default for standard accounts and off by default for test accounts. You can change each setting under **User Settings → Profile → Notifications**.
 For emails without their own setting, such as password resets, see [email delivery for test users](/admin/email-delivery#test-users-do-not-receive-e-mail-until-they-ask-for-it).
 
-<Image src={userSettingsImg} alt={"user-settings"} size={ImageSize.small} />
-
 Here you can:
 
 1. Enable or disable each type of security-related email.
 2. Access related configuration pages via quick links (e.g., “View SSH Key Settings”).
 
-<Image src={securityNotificationsImg} alt={"security-notifications"} size={ImageSize.large} />
+<Image src={securityNotificationsImg} alt={"The profile page of the user settings with a switch for each email notification"} size={ImageSize.large} />
 
 ## Push Notifications
 
@@ -86,7 +85,7 @@ These settings can be configured at the course level:
 
 For convenience, Artemis provides preset configurations that you can apply with a single click.
 
-<Image src={notificationSettingsImg} alt={"notification-settings"} size={ImageSize.large} />
+<Image src={notificationSettingsImg} alt={"The notification settings of a course with switches for push, email and web app for each type"} size={ImageSize.large} />
 
 <TumLiveVideo src="61335" title="Notification Settings" />
 

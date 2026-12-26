@@ -1,12 +1,15 @@
 package de.tum.cit.aet.artemis.atlas.service.learningpath;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,15 +20,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
+import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO.LearningObjectType;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectService;
+import de.tum.cit.aet.artemis.atlas.service.LearningObjectService.ExerciseProgress;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendationService.RecommendationState;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
@@ -35,8 +41,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 class LearningPathRecommendationServiceTest {
 
     private LearningObjectService objects;
-
-    private ParticipantScoreService scores;
 
     private CompetencyProgressTestRepository progress;
 
@@ -49,10 +53,9 @@ class LearningPathRecommendationServiceTest {
     @BeforeEach
     void setUp() {
         objects = mock(LearningObjectService.class);
-        scores = mock(ParticipantScoreService.class);
         progress = mock(CompetencyProgressTestRepository.class);
         relations = mock(de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository.class);
-        service = new LearningPathRecommendationService(relations, objects, scores, progress, null, null);
+        service = new LearningPathRecommendationService(relations, objects, progress, null, null);
         user.setId(1L);
     }
 
@@ -67,11 +70,9 @@ class LearningPathRecommendationServiceTest {
         var completed = exercise(13L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, easy, 1.0), new CompetencyExerciseLink(competency, medium, 0.5),
                 new CompetencyExerciseLink(competency, hard, 0.3), new CompetencyExerciseLink(competency, completed, 1.0)));
-        when(objects.isCompletedByUser(completed, user)).thenReturn(true);
-        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
         var profile = new CourseLearnerProfile();
         profile.setAimForGradeOrBonus(aim);
-        var result = service.getRecommendedOrderOfLearningObjects(user, profile, competency, 1.0, true);
+        var result = service.getRecommendedOrderOfLearningObjects(user, profile, competency, 1.0, true, () -> new ExerciseProgress(Set.of(completed.getId()), 0));
         assertThat(result).doesNotContain(completed).contains(easy, hard);
         assertThat(result.indexOf(easy)).isLessThan(result.indexOf(hard));
         if (aim == 5) {
@@ -105,7 +106,7 @@ class LearningPathRecommendationServiceTest {
         var first = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var second = exercise(11L, DifficultyLevel.MEDIUM, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, first, 1.0), new CompetencyExerciseLink(competency, second, 0.5)));
-        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
+        when(objects.getExerciseProgress(competency, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
         var state = state(Map.of(2L, competency), List.of(2L), Map.of(2L, 10d));
         var profile = new CourseLearnerProfile();
         var result = service.findLearningObject(user, profile, state, List.of(),
@@ -116,6 +117,7 @@ class LearningPathRecommendationServiceTest {
         assertThat(service.findLearningObject(user, profile, state, List.of(), result)).isNull();
         assertThat(service.findLearningObject(user, profile, state, List.of(),
                 new LearningPathNavigationObjectDTO(999L, false, "missing", 2L, LearningObjectType.EXERCISE, false, false))).isNull();
+        verify(objects).getExerciseProgress(competency, user);
     }
 
     @Test
@@ -135,9 +137,8 @@ class LearningPathRecommendationServiceTest {
         var first = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var second = exercise(11L, DifficultyLevel.MEDIUM, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, first, 1.0), new CompetencyExerciseLink(competency, second, 0.5)));
-        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
-        when(relations.getMatchingCompetenciesByCompetencyId(2L)).thenReturn(Set.of(2L));
-        var path = new de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath();
+        when(objects.getExerciseProgress(competency, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
+        var path = new LearningPath();
         path.setUser(user);
         path.setCompetencies(Set.of(competency));
         var state = state(Map.of(2L, competency), List.of(2L), Map.of(2L, 100d));
@@ -164,17 +165,68 @@ class LearningPathRecommendationServiceTest {
         future.setSoftDueDate(ZonedDateTime.now().plusDays(20));
         var match = competency(3L);
         match.setMasteryThreshold(100);
-        when(relations.getMatchingCompetenciesByCompetencyId(1L)).thenReturn(Set.of(1L));
-        when(relations.getMatchingCompetenciesByCompetencyId(2L)).thenReturn(Set.of(2L, 3L));
-        when(relations.getMatchingCompetenciesByCompetencyId(3L)).thenReturn(Set.of(2L, 3L));
-        var path = new de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath();
+        when(relations.findForRecommendations(Set.of(1L, 2L, 3L))).thenReturn(Set.of(new CompetencyRelationDTO(1L, 2L, 3L, RelationType.MATCHES)));
+        var path = new LearningPath();
         path.setCompetencies(new java.util.LinkedHashSet<>(List.of(overdue, future, match)));
         var result = service.getRecommendedOrderOfNotMasteredCompetencies(path);
         assertThat(result.recommendedOrderOfCompetencies().getFirst()).isEqualTo(1L);
         assertThat(result.recommendedOrderOfCompetencies()).hasSize(2);
         assertThat(result.recommendedOrderOfCompetencies()).containsAnyOf(2L, 3L);
-        org.mockito.Mockito.verify(relations).getMatchingCompetenciesByCompetencyId(2L);
-        org.mockito.Mockito.verify(relations, org.mockito.Mockito.never()).getMatchingCompetenciesByCompetencyId(3L);
+        verify(relations).findForRecommendations(Set.of(1L, 2L, 3L));
+        verifyNoMoreInteractions(relations);
+    }
+
+    @Test
+    void matchesAreTransitiveAndCountEachRelationshipToTheSamePrior() {
+        var clusters = CompetencyCluster.groupByCompetency(Set.of(1L, 2L, 3L, 4L),
+                Set.of(new CompetencyRelationDTO(1L, 2L, 1L, RelationType.MATCHES), new CompetencyRelationDTO(2L, 2L, 3L, RelationType.MATCHES),
+                        new CompetencyRelationDTO(3L, 3L, 1L, RelationType.MATCHES), new CompetencyRelationDTO(4L, 1L, 4L, RelationType.EXTENDS),
+                        new CompetencyRelationDTO(5L, 2L, 4L, RelationType.EXTENDS), new CompetencyRelationDTO(6L, 3L, 4L, RelationType.ASSUMES)));
+        assertThat(clusters.get(1L)).isEqualTo(new CompetencyCluster(Set.of(1L, 2L, 3L), Set.of(4L), 2, 1, Map.of(1L, Set.of(4L), 2L, Set.of(4L), 3L, Set.of(4L))));
+        assertThat(clusters.get(2L)).isSameAs(clusters.get(1L));
+        assertThat(clusters.get(3L)).isSameAs(clusters.get(1L));
+        assertThat(clusters.get(4L)).isEqualTo(new CompetencyCluster(Set.of(4L), Set.of(), 0, 0, Map.of()));
+    }
+
+    @Test
+    void recommendationFetchesPrerequisitesOfMatchingCompetenciesOutsideThePathInOneBatch() {
+        var path = new LearningPath();
+        var first = competency(1L);
+        first.setMasteryThreshold(100);
+        path.setCompetencies(Set.of(first));
+        var incoming = new CompetencyRelationDTO(1L, 2L, 1L, RelationType.MATCHES);
+        var outgoing = new CompetencyRelationDTO(2L, 1L, 3L, RelationType.MATCHES);
+        when(relations.findForRecommendations(Set.of(1L))).thenReturn(Set.of(incoming, outgoing));
+        when(relations.findForRecommendations(Set.of(2L, 3L))).thenReturn(Set.of(incoming, outgoing, new CompetencyRelationDTO(3L, 3L, 4L, RelationType.ASSUMES)));
+        var result = service.getRecommendedOrderOfNotMasteredCompetencies(path);
+        assertThat(result.clusters().get(1L)).isEqualTo(new CompetencyCluster(Set.of(1L, 2L, 3L), Set.of(4L), 0, 1, Map.of(3L, Set.of(4L))));
+        assertThat(result.clusters().get(1L).directPriorsOf(1L)).isEmpty();
+        assertThat(result.recommendedOrderOfCompetencies()).containsExactly(1L);
+        verify(relations).findForRecommendations(Set.of(1L));
+        verify(relations).findForRecommendations(Set.of(2L, 3L));
+        verifyNoMoreInteractions(relations);
+    }
+
+    @Test
+    void renderingLoadsPriorProgressOnlyWhenTheDirectPrerequisiteIsOutsideThePath() {
+        var path = new LearningPath();
+        var first = competency(1L);
+        first.setMasteryThreshold(100);
+        path.setCompetencies(Set.of(first));
+        when(relations.findForRecommendations(Set.of(1L))).thenReturn(Set.of(new CompetencyRelationDTO(1L, 1L, 2L, RelationType.EXTENDS)));
+        when(objects.getExerciseProgress(first, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
+        var state = service.getRecommendedOrderOfNotMasteredCompetencies(path);
+        assertThat(service.getOrderOfLearningObjectsForCompetency(first, user, new CourseLearnerProfile(), false, state)).isEmpty();
+        verify(progress).findAllPriorByCompetencyId(first, user);
+        verifyNoMoreInteractions(progress);
+    }
+
+    @Test
+    void emptyPathDoesNotReadRelations() {
+        var path = new LearningPath();
+        path.setCompetencies(Set.of());
+        assertThat(service.getRecommendedOrderOfNotMasteredCompetencies(path).recommendedOrderOfCompetencies()).isEmpty();
+        verifyNoInteractions(relations);
     }
 
     private Competency competency(long id) {
@@ -200,8 +252,6 @@ class LearningPathRecommendationServiceTest {
     }
 
     private RecommendationState state(Map<Long, CourseCompetency> competencies, List<Long> order, Map<Long, Double> mastery) {
-        var prior = new java.util.HashMap<Long, Set<Long>>();
-        competencies.keySet().forEach(id -> prior.put(id, Set.of()));
-        return new RecommendationState(competencies, order, Set.of(), mastery, Map.of(), prior, Map.of(), Map.of());
+        return new RecommendationState(competencies, order, Set.of(), mastery, CompetencyCluster.groupByCompetency(competencies.keySet(), Set.of()), new HashMap<>());
     }
 }

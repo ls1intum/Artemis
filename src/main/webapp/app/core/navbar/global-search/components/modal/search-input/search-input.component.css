@@ -17,7 +17,7 @@
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--tok-accent) 28%, transparent);
     border-radius: 0.45rem;
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     line-height: 1.2;
     background: transparent;
     cursor: pointer;
@@ -34,7 +34,7 @@
 }
 
 .tok--course {
-    --tok-accent: var(--info);
+    --tok-accent: var(--category-teal);
 }
 
 .tok--exclude {
@@ -80,7 +80,7 @@
 }
 
 .tok-ic {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--tok-accent);
 }
 
@@ -98,7 +98,7 @@
     color: var(--text-body-secondary);
     cursor: pointer;
     padding: 0 0.3rem;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     opacity: 0.6;
 }
 
@@ -169,16 +169,16 @@
     gap: 0.4rem;
     flex-shrink: 0;
     padding: 0.3rem 0.6rem;
-    border: 1px dashed var(--global-search-border-color);
+    border: 1px dashed var(--border-color);
     border-radius: 0.5rem;
     background: transparent;
     color: var(--text-body-secondary);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     cursor: pointer;
 }
 
 .filter-trigger:hover:not(:disabled) {
-    background: var(--global-search-item-hover-bg);
+    background: var(--raised-bg);
     border-color: var(--primary);
     color: var(--body-color);
 }
@@ -195,8 +195,9 @@
 
 .filter-trigger-kbd {
     padding: 0.05rem 0.35rem;
-    border: 1px solid var(--global-search-border-color);
+    border: 1px solid var(--border-color);
     border-radius: 0.3rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- a label smaller than text */
     font-size: 0.72rem;
 }
 
@@ -206,7 +207,7 @@
 }
 
 .op-course {
-    color: var(--info);
+    color: color-mix(in srgb, var(--category-teal) 60%, var(--body-color));
 }
 
 .op-exclude {

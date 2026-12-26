@@ -1,5 +1,5 @@
 .activity-card {
-    background: var(--popover-bg);
+    background: var(--module-bg);
 }
 
 .activity-step:not(:last-child)::after {

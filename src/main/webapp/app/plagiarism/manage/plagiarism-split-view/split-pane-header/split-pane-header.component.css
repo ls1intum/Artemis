@@ -34,7 +34,7 @@
 }
 
 .split-pane-header-file:hover {
-    background-color: lightskyblue;
+    background-color: var(--raised-bg);
 }
 
 .split-pane-header-file-with-match {
@@ -47,12 +47,13 @@
 
 .split-pane-header-files {
     list-style: none;
-    margin: 0.5rem 0;
-    padding: 0;
+    margin: 0;
+    padding: 0.5rem 0;
     max-height: 300px;
     overflow: scroll;
+    background-color: var(--raised-bg);
 }
 
 .split-pane-header-file.hover {
-    background-color: var(--data-table-dropdown-item-selected-background-color);
+    background-color: var(--primary-bg);
 }

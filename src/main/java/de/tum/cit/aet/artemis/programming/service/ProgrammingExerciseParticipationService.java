@@ -24,7 +24,6 @@ import org.springframework.util.FileSystemUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
@@ -33,7 +32,6 @@ import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
-import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -72,10 +70,6 @@ public class ProgrammingExerciseParticipationService {
 
     private final BareGitRepositoryService bareGitRepositoryService;
 
-    private final ResultRepository resultRepository;
-
-    private final SubmissionRepository submissionRepository;
-
     private final UserRepository userRepository;
 
     private final TempFileUtilService tempFileUtilService;
@@ -83,8 +77,7 @@ public class ProgrammingExerciseParticipationService {
     public ProgrammingExerciseParticipationService(SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
             TemplateProgrammingExerciseParticipationRepository templateParticipationRepository, ProgrammingExerciseStudentParticipationRepository studentParticipationRepository,
             ParticipationRepository participationRepository, GitService gitService, BareGitRepositoryService bareGitRepositoryService,
-            Optional<VersionControlService> versionControlService, ResultRepository resultRepository, SubmissionRepository submissionRepository, UserRepository userRepository,
-            TempFileUtilService tempFileUtilService) {
+            Optional<VersionControlService> versionControlService, UserRepository userRepository, TempFileUtilService tempFileUtilService) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.solutionParticipationRepository = solutionParticipationRepository;
         this.templateParticipationRepository = templateParticipationRepository;
@@ -92,8 +85,6 @@ public class ProgrammingExerciseParticipationService {
         this.versionControlService = versionControlService;
         this.gitService = gitService;
         this.bareGitRepositoryService = bareGitRepositoryService;
-        this.resultRepository = resultRepository;
-        this.submissionRepository = submissionRepository;
         this.tempFileUtilService = tempFileUtilService;
         this.userRepository = userRepository;
     }
@@ -435,16 +426,15 @@ public class ProgrammingExerciseParticipationService {
      * @throws EntityNotFoundException if no participation exists with the given ID
      */
     public ProgrammingExerciseStudentParticipation findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(long participationId) throws EntityNotFoundException {
-        ProgrammingExerciseStudentParticipation participation = studentParticipationRepository.findByIdElseThrow(participationId);
-        Optional<Submission> latestSubmissionOptional = submissionRepository.findLatestSubmissionByParticipationId(participationId);
-        if (latestSubmissionOptional.isEmpty()) {
+        var editor = studentParticipationRepository.findEditorParticipationElseThrow(participationId, ZonedDateTime.now());
+        var participation = editor.participation();
+        if (editor.submission().isEmpty()) {
             participation.setSubmissions(Set.of());
             return participation;
         }
-        Submission latestSubmission = latestSubmissionOptional.get();
-        // The editor reads inline feedback from the first result, so preserve the official result first.
-        var results = resultRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(latestSubmission.getId(), ZonedDateTime.now());
-        latestSubmission.setResults(new LinkedHashSet<>(results));
+        // Assemble the filtered response after the read transaction, preserving official feedback first.
+        Submission latestSubmission = editor.submission().get();
+        latestSubmission.setResults(new LinkedHashSet<>(editor.results()));
         participation.setSubmissions(Set.of(latestSubmission));
         return participation;
     }
