@@ -1,6 +1,6 @@
 <div
     [id]="'competency-card-' + competency()?.id"
-    class="relative -mx-2 my-2 flex cursor-pointer flex-wrap items-center justify-between rounded-lg bg-(--overview-light-background-color) px-4 py-2 hover:bg-(--hover-slightly-darker-body-bg)"
+    class="relative -mx-2 my-2 flex cursor-pointer flex-wrap items-center justify-between rounded-lg border border-(--border-color) bg-(--module-bg) px-4 py-2 hover:bg-(--raised-bg)"
     [class]="isMastered ? 'text-(--text-body-secondary)' : ''"
 >
     @if (courseId() && !isPrerequisite() && competency()?.id) {

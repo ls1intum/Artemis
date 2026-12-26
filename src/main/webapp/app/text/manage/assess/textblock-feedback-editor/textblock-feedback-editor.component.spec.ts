@@ -390,9 +390,9 @@ describe('TextBlockFeedbackEditorComponent', () => {
     });
 
     it('should colour a grading instruction by its credits', () => {
-        expect(component.getInstrColour({ credits: 1 } as GradingInstruction)).toBe('var(--sgi-assessment-layout-positive-background)');
-        expect(component.getInstrColour({ credits: 0 } as GradingInstruction)).toBe('var(--sgi-assessment-layout-zero-background)');
-        expect(component.getInstrColour({ credits: -1 } as GradingInstruction)).toBe('var(--sgi-assessment-layout-negative-background)');
+        expect(component.getInstrColour({ credits: 1 } as GradingInstruction)).toBe('var(--success-bg)');
+        expect(component.getInstrColour({ credits: 0 } as GradingInstruction)).toBe('var(--warning-bg)');
+        expect(component.getInstrColour({ credits: -1 } as GradingInstruction)).toBe('var(--danger-bg)');
         // an instruction without a usable credit value keeps the default colour
         expect(component.getInstrColour({ credits: undefined } as unknown as GradingInstruction)).toBeUndefined();
     });

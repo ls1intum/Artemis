@@ -117,7 +117,7 @@ export class QuizStatisticComponent extends AbstractQuizStatisticComponent imple
             const ratedCounter = statistic?.ratedCorrectCounter ?? 0;
             const unratedCounter = statistic?.unRatedCorrectCounter ?? 0;
             this.label.push(i + 1 + '.');
-            this.backgroundColor.push('#5bc0de');
+            this.backgroundColor.push('var(--category-sky)');
             this.ratedData.push(ratedCounter);
             this.unratedData.push(unratedCounter);
             this.ratedAverage = this.ratedAverage + ratedCounter * question.points!;
@@ -127,12 +127,12 @@ export class QuizStatisticComponent extends AbstractQuizStatisticComponent imple
         // set Background for invalid questions = grey
         for (let i = 0; i < quizQuestions.length; i++) {
             if (quizQuestions[i].invalid) {
-                this.backgroundColor[i] = '#949494';
+                this.backgroundColor[i] = 'var(--category-slate)';
             }
         }
 
         // add data for the last bar (Average)
-        this.backgroundColor.push('#1e3368');
+        this.backgroundColor.push('var(--body-color)');
         /*
          * we do not use roundScoreSpecifiedByCourseSettings() here as it is not necessary to make the rounding of the average correct solutions
          * in a quiz dependent of the individual course settings

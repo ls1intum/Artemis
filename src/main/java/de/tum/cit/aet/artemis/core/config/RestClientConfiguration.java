@@ -140,6 +140,18 @@ public class RestClientConfiguration {
         return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, VERY_SHORT_READ_TIMEOUT).build();
     }
 
+    // ---- Logos
+
+    /**
+     * @param builder the Spring Boot client builder
+     * @return an unauthenticated client for the public Logos health check
+     */
+    @Bean
+    public RestClient shortTimeoutLogosRestClient(RestClient.Builder builder) {
+        // Logos waits up to two seconds for its gateway before returning the health payload.
+        return configured(builder, VERY_SHORT_CONNECTION_TIMEOUT, 3_000).build();
+    }
+
     // ---- Exam PDF renderer
 
     /**

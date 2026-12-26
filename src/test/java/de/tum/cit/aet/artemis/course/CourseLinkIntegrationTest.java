@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -249,6 +250,10 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
             courseLinkRepository.updateSeriesId(course.getId(), seriesId);
             return Optional.of(directory.resolve("archive.zip"));
         });
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(1).run();
+            return null;
+        }).when(exporter).publishArchive(any(), any(), any());
         var archive = new CourseArchiveService(courseRepository, exporter, null, null, null, Optional.empty(), Optional.empty(), null, mock(CourseOperationProgressService.class));
         ReflectionTestUtils.setField(archive, "courseArchivesDirPath", directory);
         beforeLink.setEndDate(FIXED_START.minusYears(1));

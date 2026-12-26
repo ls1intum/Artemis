@@ -124,7 +124,7 @@ describe('GradingKeyOverviewComponent actual route purpose requests', () => {
     const management = managementRoutes.find((route) => route.path === ':examId/student-exams/:studentExamId/summary/overview/grading-key')!;
     const student = examParticipationRoute.find((route) => route.path === 'overview/grading-key')!;
     const course = courseStatisticsRoutes.find((route) => route.path === 'grading-key')!;
-    const courseEndpoint = 'api/assessment/courses/345/grading-scale/grade-steps';
+    const courseEndpoint = '/api/assessment/courses/345/grading-scale/grade-steps';
     const steps: GradeStepsDTO = {
         title: 'Published exam',
         gradeType: GradeType.GRADE,
@@ -144,8 +144,8 @@ describe('GradingKeyOverviewComponent actual route purpose requests', () => {
     });
 
     it.each([
-        { name: 'student exam view', config: student, examId: '123', expected: 'api/assessment/courses/345/exams/123/grading-scale/grade-steps' },
-        { name: 'instructor management view', config: management, examId: '123', expected: 'api/assessment/courses/345/exams/123/grading-scale' },
+        { name: 'student exam view', config: student, examId: '123', expected: '/api/assessment/courses/345/exams/123/grading-scale/grade-steps' },
+        { name: 'instructor management view', config: management, examId: '123', expected: '/api/assessment/courses/345/exams/123/grading-scale' },
         { name: 'course grade', config: course, examId: undefined, expected: courseEndpoint, gradeType: GradeType.GRADE, help: 'gradeInfo' },
         { name: 'course bonus', config: course, examId: undefined, expected: courseEndpoint, gradeType: GradeType.BONUS, help: 'bonusInfo' },
     ])('requests the fixed API and shows the matching help in $name', async ({ config, examId, expected, gradeType = GradeType.GRADE, help }) => {

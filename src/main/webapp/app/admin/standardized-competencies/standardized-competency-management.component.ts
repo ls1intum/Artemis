@@ -18,7 +18,7 @@ import { onError } from 'app/foundation/util/global.utils';
 import { AdminStandardizedCompetencyService } from 'app/admin/standardized-competencies/admin-standardized-competency.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { Subject, forkJoin, map } from 'rxjs';
+import { Subject, finalize, forkJoin, map } from 'rxjs';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
@@ -124,7 +124,8 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
         this.isLoading.set(true);
         const getKnowledgeAreasObservable = this.standardizedCompetencyService.getAllForTreeView();
         const getSourcesObservable = this.standardizedCompetencyService.getSources();
-        forkJoin([getKnowledgeAreasObservable, getSourcesObservable]).subscribe({
+        const catalog = forkJoin([getKnowledgeAreasObservable, getSourcesObservable]);
+        catalog.pipe(finalize(() => this.isLoading.set(false))).subscribe({
             next: ([knowledgeAreasResponse, sourcesResponse]) => {
                 this.sourcesForSelect.set(sourcesResponse.body!);
 
@@ -135,10 +136,12 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
                     this.addSelfAndDescendantsToMap(knowledgeArea);
                     this.addSelfAndDescendantsToSelectArray(knowledgeArea);
                 });
-
-                this.isLoading.set(false);
             },
-            error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
+            error: (error: HttpErrorResponse) => {
+                if (!this.alertService.showsHttpErrorAlert(error)) {
+                    onError(this.alertService, error);
+                }
+            },
         });
     }
 

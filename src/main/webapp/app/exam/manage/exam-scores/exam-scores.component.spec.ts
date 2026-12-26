@@ -51,7 +51,9 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { GradingScaleDTO, toGradingScaleDTO } from 'app/assessment/shared/entities/grading-scale-dto.model';
+import { GradingScaleApi } from 'app/openapi/api/grading-scale-api';
+import type { GradingScale as GradingScaleResponse } from 'app/openapi/model/grading-scale';
+import { toGradingScaleResponse } from 'test/helpers/sample/grading-scale-response';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@e965/xlsx', async (importOriginal) => {
@@ -66,6 +68,7 @@ describe('ExamScoresComponent', () => {
     let comp: ExamScoresComponent;
     let examService: ExamManagementService;
     let gradingService: GradingService;
+    let gradingScaleApi: GradingScaleApi;
 
     const gradeStep1: GradeStep = {
         isPassingGrade: false,
@@ -264,15 +267,8 @@ describe('ExamScoresComponent', () => {
     beforeEach(() => {
         TestBed.configureTestingModule({
             providers: [
+                MockProvider(GradingScaleApi, { getGradingScaleForExam: () => of(toGradingScaleResponse(new GradingScale())) }),
                 MockProvider(GradingService, {
-                    findGradingScaleForExam: () => {
-                        return of(
-                            new HttpResponse({
-                                body: toGradingScaleDTO(new GradingScale()),
-                                status: 200,
-                            }),
-                        );
-                    },
                     findMatchingGradeStep: () => {
                         return gradeStep1;
                     },
@@ -298,6 +294,7 @@ describe('ExamScoresComponent', () => {
         examService = TestBed.inject(ExamManagementService);
         vi.spyOn(TestBed.inject(CourseManagementService), 'findForInstructor').mockReturnValue(of(new HttpResponse({ body: { id: 123, accuracyOfScores: 1 } as Course })));
         gradingService = TestBed.inject(GradingService);
+        gradingScaleApi = TestBed.inject(GradingScaleApi);
     });
 
     afterEach(() => {
@@ -390,10 +387,10 @@ describe('ExamScoresComponent', () => {
     it('uses the current grading scale for export even if the table refreshes during the download', () => {
         const results = new Subject<ExamScoreDTO>();
         mockScores(examScoreDTO).mockReturnValue(results);
-        vi.spyOn(gradingService, 'findGradingScaleForExam')
-            .mockReturnValueOnce(of(new HttpResponse<GradingScaleDTO>()))
-            .mockReturnValueOnce(of(new HttpResponse({ body: toGradingScaleDTO(gradingScale) })))
-            .mockReturnValue(of(new HttpResponse<GradingScaleDTO>()));
+        vi.spyOn(gradingScaleApi, 'getGradingScaleForExam')
+            .mockReturnValueOnce(of(null as unknown as GradingScaleResponse))
+            .mockReturnValueOnce(of(toGradingScaleResponse(gradingScale)))
+            .mockReturnValue(of(null as unknown as GradingScaleResponse));
         fixture.detectChanges();
         expect(comp.gradingScaleExists()).toBe(false);
         const exportExcel = vi.spyOn(comp, 'exportAsExcel').mockImplementation(() => {});
@@ -410,7 +407,7 @@ describe('ExamScoresComponent', () => {
 
     it('keeps the submitted median and distribution when the snapshot is replaced', () => {
         mockScores(examScoreDTO);
-        vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>()));
+        vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(null as unknown as GradingScaleResponse));
         fixture.detectChanges();
         comp.toggleFilterForSubmittedExam();
         comp.table.changePage(0);
@@ -446,7 +443,7 @@ describe('ExamScoresComponent', () => {
 
     it('histogram should have correct entries', () => {
         mockScores(examScoreDTO);
-        vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ status: 404 })));
+        vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(null as unknown as GradingScaleResponse));
         fixture.detectChanges();
 
         expectCorrectExamScoreDto(comp, examScoreDTO);
@@ -528,7 +525,7 @@ describe('ExamScoresComponent', () => {
 
     it('histogram should skip not submitted exams', () => {
         mockScores(examScoreDTO);
-        vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ status: 404 })));
+        vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(null as unknown as GradingScaleResponse));
         fixture.detectChanges();
         comp.toggleFilterForSubmittedExam();
 
@@ -999,7 +996,7 @@ describe('ExamScoresComponent', () => {
             achievedPresentationScore: 3,
         };
         mockScores(dto);
-        vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse({ body: toGradingScaleDTO(gradingScale) })));
+        vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(toGradingScaleResponse(gradingScale)));
         fixture.detectChanges();
         const finalGrades = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-testid="exam-final-grade"]')).map((cell) => cell.textContent?.trim());
         expect(finalGrades.slice(0, 2)).toEqual(['-', '1.0']);
@@ -1194,7 +1191,7 @@ describe('ExamScoresComponent', () => {
         const examScoreDTOWithGrades = examScoreDTO;
         examScoreDTOWithGrades.studentResults[0].hasPassed = true;
         mockScores(examScoreDTOWithGrades);
-        vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse({ body: toGradingScaleDTO(gradingScale) })));
+        vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(toGradingScaleResponse(gradingScale)));
         vi.spyOn(gradingService, 'sortGradeSteps').mockImplementation((steps) => steps);
         vi.spyOn(gradingService, 'findMatchingGradeStep').mockReturnValue(gradingScale.gradeSteps[0]);
         fixture.detectChanges();
@@ -1226,7 +1223,7 @@ describe('ExamScoresComponent', () => {
         examScoreDTOOnePassing.studentResults[0].hasPassed = true;
         it('should set table state correctly if non empty submissions filter is activated', () => {
             mockScores(examScoreDTOOnePassing);
-            vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ body: toGradingScaleDTO(gradingScale) })));
+            vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(toGradingScaleResponse(gradingScale)));
             comp.filterForNonEmptySubmissions.set(false);
             comp.ngOnInit();
 
@@ -1272,7 +1269,7 @@ describe('ExamScoresComponent', () => {
 
         it('should set table state correctly if only submitted exams filter is activated', () => {
             mockScores(examScoreDTOOnePassing);
-            vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ body: toGradingScaleDTO(gradingScale) })));
+            vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(toGradingScaleResponse(gradingScale)));
             comp.filterForSubmittedExams.set(false);
             comp.ngOnInit();
 
@@ -1318,7 +1315,7 @@ describe('ExamScoresComponent', () => {
 
         it('should set table state correctly if both exams are activated', () => {
             mockScores(examScoreDTOOnePassing);
-            vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ body: toGradingScaleDTO(gradingScale) })));
+            vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(toGradingScaleResponse(gradingScale)));
             comp.ngOnInit();
             comp.filterForNonEmptySubmissions.set(false);
             comp.filterForSubmittedExams.set(false);

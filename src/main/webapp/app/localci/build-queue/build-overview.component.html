@@ -20,7 +20,7 @@
 
         <div class="mb-12">
             <div class="flex items-center gap-4 mb-4">
-                <h5 id="build-queue-running-heading" class="mb-0 flex items-center gap-2">
+                <h5 id="build-queue-running-heading" class="mb-0 flex items-center gap-2 text-lg">
                     <span jhiTranslate="artemisApp.buildAgents.runningBuildJobs"></span>
                     <tumaet-ui-tag severity="info" [value]="runningBuildJobs().length.toString()" />
                 </h5>
@@ -48,7 +48,7 @@
         </div>
         <div class="mb-12">
             <div class="flex items-center gap-4 mb-4">
-                <h5 id="build-queue-queued-heading" class="mb-0 flex items-center gap-2">
+                <h5 id="build-queue-queued-heading" class="mb-0 flex items-center gap-2 text-lg">
                     <span jhiTranslate="artemisApp.buildQueue.queuedBuildJobs"></span>
                     <tumaet-ui-tag severity="secondary" [value]="queuedBuildJobs().length.toString()" />
                 </h5>
@@ -74,7 +74,7 @@
             />
         </div>
         <div>
-            <h5 id="build-queue-finished-heading" class="mb-4 flex items-center gap-2">
+            <h5 id="build-queue-finished-heading" class="mb-4 flex items-center gap-2 text-lg">
                 <span jhiTranslate="artemisApp.buildQueue.finishedBuildJobs"></span>
                 <tumaet-ui-tag severity="info" [value]="finishedBuildJobs().length.toString()" />
             </h5>

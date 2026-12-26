@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.course.service;
 
+import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.COURSE_ARCHIVE;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.nio.file.Files;
@@ -161,9 +162,11 @@ public class CourseArchiveService {
             if (archivedCoursePath.isPresent()) {
                 progressService.verifyOperationClaim(operationClaim);
                 String archiveName = archivedCoursePath.get().getFileName().toString();
-                if (courseRepository.updateCourseArchivePath(course.getId(), archiveName) == 0) {
-                    throw new IllegalStateException("Course " + course.getId() + " was deleted during archive creation");
-                }
+                courseExamExportService.publishArchive(COURSE_ARCHIVE.at(course.getId()), () -> {
+                    if (courseRepository.updateCourseArchivePath(course.getId(), archiveName) == 0) {
+                        throw new IllegalStateException("Course " + course.getId() + " was deleted during archive creation");
+                    }
+                }, exportErrors);
                 course.setCourseArchivePath(archiveName);
                 progressService.completeOperation(operationClaim, TOTAL_ARCHIVE_STEPS, exportErrors.size());
             }

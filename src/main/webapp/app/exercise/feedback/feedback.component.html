@@ -1,5 +1,5 @@
 @if (!isExamReviewPage() && !dialogRef) {
-    <div class="flex justify-between bg-[var(--artemis-dark)] text-white">
+    <div class="flex justify-between bg-[var(--navbar-bg)] text-white">
         @if (taskName()) {
             <h3 [innerHTML]="'artemisApp.result.detail.feedbackForTask' | artemisTranslate: { taskName: taskName() }"></h3>
         } @else {

@@ -49,11 +49,19 @@
                             <span>{{ getAssessmentTypeTranslationKey(rating.assessmentType) | translate }}</span>
                         </td>
                         <td>
-                            <span><star-rating checkedColor="gold" uncheckedColor="grey" [value]="rating.rating || 0" size="24" [readOnly]="true" [totalStars]="5" /></span>
+                            <span
+                                ><star-rating
+                                    checkedColor="var(--warning)"
+                                    uncheckedColor="var(--border-color)"
+                                    [value]="rating.rating || 0"
+                                    size="24"
+                                    [readOnly]="true"
+                                    [totalStars]="5"
+                            /></span>
                         </td>
                         <td class="text-center">
                             <!-- TODO: also support navigating into Athena assessments in the future -->
-                            @if (rating.assessmentType !== AssessmentType.AUTOMATIC_ATHENA) {
+                            @if (rating.assessmentType !== AssessmentType.AutomaticAthena) {
                                 <button type="button" (click)="openResult(rating)" tumAetUiButton severity="primary" size="small">
                                     <fa-icon [icon]="faFolderOpen" [fixedWidth]="true" />
                                     <span>{{ 'artemisApp.ratingList.openSubmission' | translate }}</span>
