@@ -12,9 +12,11 @@ import type { TextBlock as TextBlockResponse } from 'app/openapi/model/text-bloc
 import type { ExampleSubmissionRequest } from 'app/openapi/model/example-submission-request';
 import type { Feedback as FeedbackRequest } from 'app/openapi/model/feedback';
 import type { SubmissionRequest } from 'app/openapi/model/submission-request';
+import { VisibilityValues } from 'app/openapi/model/visibility';
 
 /**
  * Picks the feedback fields the server reads. The client feedback links back to its result, so sending it whole would not serialize.
+ * The client model does not declare the visibility, but feedback loaded from the server carries it, and an assessment save writes it back.
  */
 export function toFeedbackRequest(feedback: Feedback): FeedbackRequest {
     return {
@@ -26,6 +28,7 @@ export function toFeedbackRequest(feedback: Feedback): FeedbackRequest {
         credits: feedback.credits,
         positive: feedback.positive,
         type: feedback.type,
+        visibility: 'visibility' in feedback ? VisibilityValues.find((visibility) => visibility === feedback.visibility) : undefined,
         gradingInstruction: feedback.gradingInstruction,
         testCase: feedback.testCase
             ? {
