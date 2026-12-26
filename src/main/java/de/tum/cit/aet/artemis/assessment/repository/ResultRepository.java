@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static java.util.Arrays.asList;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
-import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -26,12 +25,19 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.ScoreDistributionDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.CorrectionRoundCountDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoresAggregatedInformation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
@@ -41,6 +47,228 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 @Lazy
 @Repository
 public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
+
+    /**
+     * Aggregate one eligible result per participant. Apply the rating filter before ranking so that practice
+     * attempts never hide an earlier rated score. Teams count once, independently of their size.
+     *
+     * @param exerciseIds exercises to summarize
+     * @param ratedOnly   whether to ignore practice attempts
+     * @return one summary per exercise with scores
+     */
+    @Query("""
+            SELECT ranked.exerciseId, AVG(ranked.score), MAX(ranked.score), COUNT(*)
+            FROM (
+                SELECT e.id AS exerciseId, p.student.id AS studentId, p.team.id AS teamId, r.score AS score,
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, p.student.id, p.team.id ORDER BY p.id DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
+                FROM StudentParticipation p
+                    JOIN p.exercise e
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE e.id IN :exerciseIds AND ((e.mode = TEAM AND p.team.id IS NOT NULL) OR (e.mode <> TEAM AND p.student.id IS NOT NULL))
+                    AND r.score IS NOT NULL AND r.completionDate IS NOT NULL AND (:ratedOnly = FALSE OR r.rated = TRUE)
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+            WHERE ranked.positionInHistory = 1
+            GROUP BY ranked.exerciseId
+            """)
+    List<ExerciseScoresAggregatedInformation> findExerciseScoreSummaries(@Param("exerciseIds") Set<Long> exerciseIds, @Param("ratedOnly") boolean ratedOnly);
+
+    /**
+     * Weight each exercise by its number of rated participants.
+     *
+     * @param exerciseIds exercises to include
+     * @return the weighted mean in percent, or zero when no rated results exist
+     */
+    default double findAvgRatedScore(Set<Long> exerciseIds) {
+        if (exerciseIds.isEmpty()) {
+            return 0;
+        }
+        var rows = findExerciseScoreSummaries(exerciseIds, true);
+        long count = rows.stream().mapToLong(ExerciseScoresAggregatedInformation::count).sum();
+        return count == 0 ? 0 : rows.stream().mapToDouble(row -> row.averageScoreAchieved() * row.count()).sum() / count;
+    }
+
+    record EarnedScore(long exerciseId, long userId, double score) {
+    }
+
+    /**
+     * For course exercises, pick one result per participation before comparing scores, so a lower regrade
+     * can replace an older score. Expand teams before taking each learner's best rated score per exercise.
+     * For exams, rank all attempts together to keep the latest rated attempt. Learners with only practice
+     * work still take part in the presentation calculation with zero rated points.
+     *
+     * @param exerciseIds exercises contributing to the total
+     * @return the rated percentage for each learner and exercise
+     */
+    @Query("""
+            SELECT ranked.exerciseId, COALESCE(ranked.studentId, teammate.id), COALESCE(MAX(ranked.score), 0.0)
+            FROM (
+                SELECT e.id AS exerciseId, p.student.id AS studentId, p.team.id AS teamId, CASE WHEN r.rated = TRUE THEN r.score ELSE NULL END AS score,
+                    CAST(ROW_NUMBER() OVER (
+                        PARTITION BY e.id, p.team.id, CASE WHEN e.course.id IS NOT NULL THEN p.id ELSE p.student.id END
+                        ORDER BY CASE WHEN r.rated = TRUE THEN 0 ELSE 1 END, p.id DESC, s.id DESC, r.id DESC
+                    ) AS long) AS positionInHistory
+                FROM StudentParticipation p
+                    JOIN p.exercise e
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE e.id IN :exerciseIds AND ((e.mode = TEAM AND p.team.id IS NOT NULL) OR (e.mode <> TEAM AND p.student.id IS NOT NULL))
+                    AND r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+                LEFT JOIN Team team ON team.id = ranked.teamId
+                LEFT JOIN team.students teammate
+            WHERE ranked.positionInHistory = 1 AND (ranked.studentId IS NOT NULL OR teammate.id IS NOT NULL)
+            GROUP BY ranked.exerciseId, COALESCE(ranked.studentId, teammate.id)
+            """)
+    List<EarnedScore> findEarnedScores(@Param("exerciseIds") Set<Long> exerciseIds);
+
+    /**
+     * Preserve the zero bucket for participants who have only unrated attempts.
+     *
+     * @param exerciseId exercise to summarize
+     * @return the number of participants in each score bucket
+     */
+    @Query("""
+            SELECT COUNT(*), ranked.score
+            FROM (
+                SELECT e.id AS exerciseId, p.student.id AS studentId, p.team.id AS teamId, CASE WHEN r.rated = TRUE THEN r.score ELSE NULL END AS score,
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, p.student.id, p.team.id ORDER BY CASE WHEN r.rated = TRUE THEN 0 ELSE 1 END, p.id DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
+                FROM StudentParticipation p
+                    JOIN p.exercise e
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE e.id = :exerciseId AND ((e.mode = TEAM AND p.team.id IS NOT NULL) OR (e.mode <> TEAM AND p.student.id IS NOT NULL))
+                    AND r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+            WHERE ranked.positionInHistory = 1
+            GROUP BY ranked.score
+            """)
+    List<ScoreDistributionDTO> getScoreDistributionForExercise(@Param("exerciseId") long exerciseId);
+
+    /**
+     * Select each participant's latest eligible rated result before expanding team memberships.
+     * Only active course students contribute to the comparison groups.
+     *
+     * @param courseId    course whose students are compared
+     * @param exerciseIds reference exercises included in the overall score
+     * @return the sum and count of assessed percentages per student
+     */
+    @Query("""
+            SELECT student.id, SUM(ranked.score), COUNT(*)
+            FROM (
+                SELECT p.student.id AS studentId, p.team.id AS teamId, r.score AS score,
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, p.student.id, p.team.id ORDER BY p.id DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
+                FROM StudentParticipation p
+                    JOIN p.exercise e
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE e.id IN :exerciseIds AND ((e.mode = TEAM AND p.team.id IS NOT NULL) OR (e.mode <> TEAM AND p.student.id IS NOT NULL))
+                    AND r.rated = TRUE AND r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+                LEFT JOIN Team team ON team.id = ranked.teamId
+                LEFT JOIN team.students teammate
+                JOIN User student ON student.id = COALESCE(ranked.studentId, teammate.id)
+                JOIN student.courseRoles role
+            WHERE ranked.positionInHistory = 1 AND student.deleted = FALSE
+                AND role.course.id = :courseId AND role.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+            GROUP BY student.id
+            """)
+    List<StudentScoreAverageDTO> findStudentAveragesForComparison(@Param("courseId") long courseId, @Param("exerciseIds") Set<Long> exerciseIds);
+
+    /**
+     * Weight team results by the number of matching peers, but count independent participations for anonymity.
+     * Exclude every team of the requester, including when a teammate belongs to the selected group.
+     *
+     * @param exerciseIds         visible exercises
+     * @param studentIds          selected peers, excluding the requester
+     * @param requestingStudentId learner requesting the chart
+     * @return peer average and independent participant count per exercise
+     */
+    @Query("""
+            SELECT ranked.exerciseId, AVG(ranked.score), COUNT(DISTINCT ranked.participationId)
+            FROM (
+                SELECT e.id AS exerciseId, p.id AS participationId, r.score AS score,
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, p.student.id, p.team.id, teammate.id ORDER BY p.id DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
+                FROM StudentParticipation p
+                    JOIN p.exercise e
+                    LEFT JOIN p.team team
+                    LEFT JOIN team.students teammate
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE e.id IN :exerciseIds
+                    AND ((e.mode <> TEAM AND p.student.id IN :studentIds) OR teammate.id IN :studentIds)
+                    AND NOT EXISTS (SELECT 1 FROM Team own JOIN own.students requester WHERE own = team AND requester.id = :requestingStudentId)
+                    AND r.rated = TRUE AND r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+            WHERE ranked.positionInHistory = 1
+            GROUP BY ranked.exerciseId
+            """)
+    List<PeerExerciseAverageDTO> findPeerExerciseAverages(@Param("exerciseIds") Set<Long> exerciseIds, @Param("studentIds") Set<Long> studentIds,
+            @Param("requestingStudentId") long requestingStudentId);
+
+    /**
+     * Rank eligible attempts in scheduler order, filtering out unrated work first when {@code ratedOnly} is set.
+     * Use separate indexed paths for the student's own participations and their teams. Individual practice
+     * participations on team exercises do not count. Keep separate rows for different teams.
+     *
+     * @param exerciseIds exercises to consider
+     * @param studentId   student whose individual and team results to read
+     * @param ratedOnly   whether to exclude unrated results before selecting the latest score
+     * @return the latest eligible score for each exercise and team
+     */
+    @Query("""
+            SELECT ranked.exerciseId, ranked.score
+            FROM (
+                SELECT e.id AS exerciseId, r.score AS score,
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, owned.teamId ORDER BY owned.participationId DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
+                FROM (
+                    SELECT p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
+                    FROM StudentParticipation p
+                    WHERE p.student.id = :studentId AND p.exercise.id IN :exerciseIds AND p.exercise.mode <> TEAM
+                    UNION ALL
+                    SELECT p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
+                    FROM StudentParticipation p
+                        JOIN p.team.students student
+                    WHERE student.id = :studentId AND p.exercise.id IN :exerciseIds
+                ) owned
+                    JOIN Exercise e ON e.id = owned.exerciseId
+                    JOIN Submission s ON s.participation.id = owned.participationId
+                    JOIN s.results r
+                WHERE r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (:ratedOnly = FALSE OR r.rated = TRUE)
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+            WHERE ranked.positionInHistory = 1
+            """)
+    List<OwnExerciseScoreDTO> findLatestScoresForStudent(@Param("exerciseIds") Set<Long> exerciseIds, @Param("studentId") long studentId, @Param("ratedOnly") boolean ratedOnly);
+
+    /**
+     * Find students affected by a competency link. An eligible result suffices, including unrated practice on
+     * individual exercises. Expand team results to current members without loading the user entities.
+     *
+     * @param exerciseId exercise newly linked to a competency
+     * @return distinct student IDs with eligible individual or team results
+     */
+    @Query("""
+            SELECT DISTINCT COALESCE(p.student.id, teammate.id)
+            FROM StudentParticipation p
+                JOIN p.exercise e
+                LEFT JOIN p.team t
+                LEFT JOIN t.students teammate
+            WHERE e.id = :exerciseId
+                AND ((e.mode <> TEAM AND p.student.id IS NOT NULL) OR (e.mode = TEAM AND teammate.id IS NOT NULL))
+                AND EXISTS (
+                    SELECT 1 FROM Submission s JOIN s.results r
+                    WHERE s.participation = p AND r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                        AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+                )
+            """)
+    Set<Long> findStudentIdsWithEligibleResults(@Param("exerciseId") long exerciseId);
 
     /**
      * Identifies the result addressed by a stored complaint response on the given submission.
@@ -63,7 +291,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      *
      * @param resultId the id of the result to delete
      */
-    @Modifying
+    // Flush scheduled child deletes before the bulk statement can trigger database cascades.
+    @Modifying(flushAutomatically = true)
     @Transactional // ok because of delete
     @Query("""
             DELETE FROM Result r
@@ -162,9 +391,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     Optional<Result> findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(long participationId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "feedbacks" })
-    Optional<Result> findResultWithFeedbacksById(long resultId);
-
     @EntityGraph(type = LOAD, attributePaths = { "feedbacks", "submission" })
     Optional<Result> findResultWithSubmissionAndFeedbacksById(long resultId);
 
@@ -250,35 +476,27 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     Optional<Result> findWithEagerSubmissionAndFeedbackAndAssessmentNoteById(long resultId);
 
     /**
-     * Gets the number of assessments with a rated result set by an assessor for an exercise
+     * Count distinct participations with an on-time, completed, rated assessment on a submitted non-programming exercise.
      *
-     * @param exerciseId the exercise to get the number for
-     * @return the number of assessments with a rated result set by an assessor
+     * @param exerciseIds exercises displayed on the dashboard
+     * @return finished assessment counts by exercise
      */
     @Query("""
-            SELECT COUNT(DISTINCT p.id)
-            FROM ParticipantScore p
-            WHERE p.exercise.id = :exerciseId
-                AND p.lastResult IS NOT NULL
-                AND p.lastResult.assessor IS NOT NULL
-            """)
-    long countNumberOfRatedResultsForExercise(@Param("exerciseId") long exerciseId);
-
-    @Query("""
-            SELECT COUNT(DISTINCT p)
+            SELECT e.id, COUNT(DISTINCT p.id)
             FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
                 JOIN p.exercise e
-            WHERE e.id = :exerciseId
+            WHERE e.id IN :exerciseIds
                 AND p.testRun = FALSE
                 AND r.assessor IS NOT NULL
                 AND r.rated = TRUE
                 AND s.submitted = TRUE
                 AND r.completionDate IS NOT NULL
                 AND (e.dueDate IS NULL OR s.submissionDate <= e.dueDate)
+            GROUP BY e.id
             """)
-    long countNumberOfFinishedAssessmentsForExerciseIgnoreTestRuns(@Param("exerciseId") long exerciseId);
+    List<ExerciseMapEntryDTO> countFinishedAssessmentsByExercise(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * Counts the submissions of text, modeling and file upload exercises with at least one finished manual result, ignoring test runs.
@@ -328,25 +546,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     long countNumberOfAssessedProgrammingParticipationsForExerciseIdsIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * @param exerciseId id of exercise
-     * @return a list that contains the count of manual assessments for each studentParticipation of the exercise
-     */
-    @Query("""
-            SELECT COUNT(r.id)
-            FROM StudentParticipation p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE p.exercise.id = :exerciseId
-                AND p.testRun = FALSE
-                AND s.submitted = TRUE
-                AND r.completionDate IS NOT NULL
-                AND r.rated = TRUE
-                AND r.assessor IS NOT NULL
-            GROUP BY p.id
-            """)
-    List<Long> countNumberOfFinishedAssessmentsByExerciseIdIgnoreTestRuns(@Param("exerciseId") long exerciseId);
-
-    /**
      * Use this method only for exams!
      * Given an exerciseId and the tutorId, return the number of locked assessments that have been finished, for that exerciseId and each correctionRound
      *
@@ -369,25 +568,30 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     List<Long> countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRoundsIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("tutorId") long tutorId);
 
     /**
-     * count the number of finished assessments of an exam with given exerciseIds
+     * Count each participation once per completed round, even when its results span submissions.
+     * Group in the database so only one row per exercise crosses the wire.
      *
-     * @param exerciseIds ids of the exercises
-     * @return a list that contains the count of manual assessments for each studentParticipation of the exercise ids
+     * @param exerciseIds exam exercises to include
+     * @return the counts for exercises with finished assessments
      */
     @Query("""
-            SELECT COUNT(r.id)
-            FROM StudentParticipation p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE p.exercise.id IN :exerciseIds
-                AND p.testRun = FALSE
-                AND s.submitted = TRUE
-                AND r.completionDate IS NOT NULL
-                AND r.rated = TRUE
-                AND r.assessor IS NOT NULL
-            GROUP BY p.id
+            SELECT finished.exerciseId, COUNT(*), SUM(CASE WHEN finished.assessments >= 2 THEN 1 ELSE 0 END)
+            FROM (
+                SELECT p.exercise.id AS exerciseId, COUNT(r.id) AS assessments
+                FROM StudentParticipation p
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE p.exercise.id IN :exerciseIds
+                    AND p.testRun = FALSE
+                    AND s.submitted = TRUE
+                    AND r.completionDate IS NOT NULL
+                    AND r.rated = TRUE
+                    AND r.assessor IS NOT NULL
+                GROUP BY p.exercise.id, p.id
+            ) finished
+            GROUP BY finished.exerciseId
             """)
-    List<Long> countNumberOfFinishedAssessmentsByExerciseIdsIgnoreTestRuns(@Param("exerciseIds") Collection<Long> exerciseIds);
+    List<CorrectionRoundCountDTO> countFinishedAssessmentRoundsByExercise(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     @Query("""
             SELECT COUNT(DISTINCT p)
@@ -417,70 +621,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 AND s.submissionDate > p.exercise.dueDate
             """)
     long countNumberOfAssessmentsByTypeForExerciseAfterDueDate(@Param("exerciseId") long exerciseId, @Param("types") List<AssessmentType> types);
-
-    @Query("""
-            SELECT r
-            FROM Exercise e
-                JOIN e.studentParticipations p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE e.id = :exerciseId
-                AND p.student.id = :studentId
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
-                AND r.score IS NOT NULL
-                AND r.completionDate IS NOT NULL
-            ORDER BY p.id DESC, s.id DESC, r.id DESC
-            """)
-    List<Result> getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
-
-    @Query("""
-            SELECT r
-            FROM Exercise e
-                JOIN e.studentParticipations p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE e.id = :exerciseId
-                AND p.team.id = :teamId
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
-                AND r.score IS NOT NULL
-                AND r.completionDate IS NOT NULL
-            ORDER BY p.id DESC, s.id DESC, r.id DESC
-            """)
-    List<Result> getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(@Param("exerciseId") long exerciseId, @Param("teamId") long teamId);
-
-    @Query("""
-            SELECT r
-            FROM Exercise e
-                JOIN e.studentParticipations p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE e.id = :exerciseId
-                AND p.student.id = :studentId
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
-                AND r.score IS NOT NULL
-                AND r.completionDate IS NOT NULL
-                AND r.rated = TRUE
-            ORDER BY p.id DESC, s.id DESC, r.id DESC
-            """)
-    List<Result> getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
-
-    @Query("""
-            SELECT r
-            FROM Exercise e
-                JOIN e.studentParticipations p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE e.id = :exerciseId
-                AND p.team.id = :teamId
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
-                AND r.score IS NOT NULL
-                AND r.completionDate IS NOT NULL
-                AND r.rated = TRUE
-            ORDER BY p.id DESC, s.id DESC, r.id DESC
-            """)
-    List<Result> getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(@Param("exerciseId") long exerciseId, @Param("teamId") long teamId);
-
-    List<Result> findAllByLastModifiedDateAfter(Instant lastModifiedDate);
 
     /**
      * Checks if a result for the given participation exists.
@@ -583,10 +723,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default DueDateStat[] countNumberOfFinishedAssessmentsForExamExerciseForCorrectionRounds(Exercise exercise, int numberOfCorrectionRounds) {
 
-        // here we receive a list which contains an entry for each student participation of the exercise.
-        // the entry simply is the number of already created and submitted manual results, so the number is either 1 or 2
-        List<Long> countList = countNumberOfFinishedAssessmentsByExerciseIdIgnoreTestRuns(exercise.getId());
-        return convertDatabaseResponseToDueDateStats(countList, numberOfCorrectionRounds);
+        return countNumberOfFinishedAssessmentsForExamForCorrectionRounds(Set.of(exercise.getId()), numberOfCorrectionRounds);
     }
 
     /**
@@ -623,10 +760,13 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default DueDateStat[] countNumberOfFinishedAssessmentsForExamForCorrectionRounds(Collection<Long> exerciseIds, int numberOfCorrectionRounds) {
 
-        // here we receive a list which contains an entry for each student participation of the exam.
-        // the entry simply is the number of already created and submitted manual results, so the number is either 1 or 2
-        List<Long> countList = countNumberOfFinishedAssessmentsByExerciseIdsIgnoreTestRuns(exerciseIds);
-        return convertDatabaseResponseToDueDateStats(countList, numberOfCorrectionRounds);
+        if (numberOfCorrectionRounds == 0) {
+            return new DueDateStat[0];
+        }
+        var counts = countFinishedAssessmentRoundsByExercise(exerciseIds);
+        long first = counts.stream().mapToLong(CorrectionRoundCountDTO::firstRound).sum();
+        long second = counts.stream().mapToLong(CorrectionRoundCountDTO::secondRound).sum();
+        return CorrectionRoundCountDTO.forRounds(numberOfCorrectionRounds, first, second);
     }
 
     /**
@@ -673,7 +813,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return a number of assessments for the exercise
      */
     default long countNumberOfFinishedAssessmentsForExercise(long exerciseId) {
-        return countNumberOfFinishedAssessmentsForExerciseIgnoreTestRuns(exerciseId);
+        return countFinishedAssessmentsByExercise(Set.of(exerciseId)).stream().mapToLong(ExerciseMapEntryDTO::value).sum();
     }
 
     /**
@@ -745,16 +885,36 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
-     * This function is used for submitting a manual assessment/result.
-     * It updates the completion date and saves the updated result in the database.
+     * Submit the stored assessment in the same persistence context that loads its feedback. Dirty checking
+     * only writes the changed result fields, without merging all the feedback and long texts again.
      *
-     * @param result the result that should be submitted
-     * @return the updated result
+     * @param resultId saved assessment
+     * @param exercise exercise used to calculate the score
+     * @return the completed result with its submission and participants
      */
-    default Result submitManualAssessment(Result result) {
-        result.setCompletionDate(ZonedDateTime.now());
-        save(result);
+    @Transactional
+    default Result submitStoredAssessment(long resultId, Exercise exercise) {
+        Result result = findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(resultId);
+        prepareForSubmission(result, exercise);
         return result;
+    }
+
+    @EntityGraph(attributePaths = { "feedbacks", "feedbacks.longFeedbackText" })
+    Optional<Result> findForAssessmentUpdateById(long id);
+
+    /**
+     * Prefetch the previous feedback and its optional long texts in one query so Hibernate can reconcile
+     * the submitted collection and remove missing entries without fetching each child separately.
+     *
+     * @param result the incoming assessment
+     * @return persisted result
+     */
+    @Transactional
+    default Result saveAssessmentWithFeedback(Result result) {
+        if (result.getId() != null) {
+            findForAssessmentUpdateById(result.getId());
+        }
+        return save(result);
     }
 
     /**
@@ -765,6 +925,14 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return the saved result
      */
     default Result submitResult(Result result, Exercise exercise) {
+        prepareForSubmission(result, exercise);
+        Result savedResult = saveAssessmentWithFeedback(result);
+        // Workaround to prevent the assessor or participant turning into a proxy object after saving
+        savedResult.setAssessor(result.getAssessor());
+        return savedResult;
+    }
+
+    private void prepareForSubmission(Result result, Exercise exercise) {
         // Exam results, manual programming results and example submissions are always rated.
         if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || Boolean.TRUE.equals(result.isExampleResult())) {
             result.setRated(true);
@@ -775,11 +943,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
         result.setCompletionDate(ZonedDateTime.now());
         calculateScoreFromFeedback(result, exercise);
-
-        Result savedResult = save(result);
-        // Workaround to prevent the assessor or participant turning into a proxy object after saving
-        savedResult.setAssessor(result.getAssessor());
-        return savedResult;
     }
 
     /**
@@ -833,19 +996,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return totalPoints;
     }
 
-    /**
-     * Finds the highest visible result id for a participation. Completed automatic results, Athena results, and completed manual assessments after the
-     * assessment due date or when no due date is set are visible. A multi-container build's result stays without a completion date until its last container
-     * has finished, so the previous finished result stays visible meanwhile. Selecting only the id avoids loading the result history. The caller applies exam
-     * masking.
-     *
-     * @param participationId the participation to load the latest visible result id for
-     * @param dateTime        the reference time compared against the assessment due date (usually now)
-     * @return the latest visible result id, or empty if none is visible
-     */
-    @Query("""
-            SELECT r.id
-            FROM Result r
+    // Both fetch variants must use the same release rules. A multi-container build stays incomplete until its last container finishes.
+    String LATEST_VISIBLE_RESULT_FILTER = """
             WHERE r.id = (
                 SELECT MAX(r2.id) FROM Result r2
                     JOIN r2.submission s2 JOIN s2.participation p2 LEFT JOIN p2.exercise e2
@@ -855,8 +1007,22 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                     OR (r2.completionDate IS NOT NULL AND (e2.assessmentDueDate IS NULL OR e2.assessmentDueDate < :dateTime))
                 )
             )
-            """)
-    Optional<Long> findLatestVisibleResultIdForParticipation(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
+            """;
+
+    @Query("""
+            SELECT r
+            FROM Result r
+                LEFT JOIN FETCH r.feedbacks
+            """ + LATEST_VISIBLE_RESULT_FILTER)
+    Optional<Result> findLatestVisibleWithFeedbacks(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
+
+    @Query("""
+            SELECT r
+            FROM Result r
+                LEFT JOIN FETCH r.feedbacks
+                LEFT JOIN FETCH r.submission
+            """ + LATEST_VISIBLE_RESULT_FILTER)
+    Optional<Result> findLatestVisibleWithSubmissionAndFeedbacks(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
 
     /**
      * Get the latest result a student may see for a participation, together with the list of feedback items, applying the course release gate.
@@ -867,15 +1033,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return an optional result (might exist or not).
      */
     default Optional<Result> findLatestVisibleResultWithFeedbacksForParticipation(long participationId, boolean withSubmission, ZonedDateTime dateTime) {
-        Optional<Long> latestVisibleResultId = findLatestVisibleResultIdForParticipation(participationId, dateTime);
-        if (latestVisibleResultId.isEmpty()) {
-            return Optional.empty();
-        }
-        long id = latestVisibleResultId.get();
-        if (withSubmission) {
-            return findResultWithSubmissionAndFeedbacksById(id);
-        }
-        return findResultWithFeedbacksById(id);
+        return withSubmission ? findLatestVisibleWithSubmissionAndFeedbacks(participationId, dateTime) : findLatestVisibleWithFeedbacks(participationId, dateTime);
     }
 
     default Result findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(long resultId) {
@@ -890,6 +1048,20 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default Result findWithSubmissionAndFeedbackAndTeamStudentsByIdElseThrow(long resultId) {
         return getValueElseThrow(findWithSubmissionAndFeedbackAndTeamStudentsById(resultId), resultId);
+    }
+
+    /**
+     * Load the saved programming assessment for delivery before completing it. A failed read leaves the
+     * draft intact. The tutor's score is already calculated, so only the completion date changes here.
+     *
+     * @param resultId ID of the saved assessment
+     * @return the completed assessment with submission, feedback and assessment note
+     */
+    @Transactional
+    default Result completeProgrammingAssessment(long resultId) {
+        Result assessment = findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(resultId);
+        assessment.setCompletionDate(ZonedDateTime.now());
+        return assessment;
     }
 
     default Result findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(long resultId) {
@@ -926,32 +1098,4 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                )
             """)
     Set<Result> findLatestResultsWithAssessmentNoteBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
-
-    @Query("""
-            SELECT r
-            FROM Submission s
-                JOIN s.results r
-                LEFT JOIN FETCH r.feedbacks f
-            WHERE s.id = :submissionId
-                AND r.id IN (
-                    SELECT MAX(r2.id)
-                    FROM Submission s2
-                        JOIN s2.results r2
-                    WHERE s2.id = :submissionId
-                        AND (
-                            (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
-                            OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
-                            OR (
-                                r2.completionDate IS NOT NULL
-                                AND (
-                                    s2.participation.exercise.assessmentDueDate IS NULL
-                                    OR s2.participation.exercise.assessmentDueDate < :dateTime
-                                )
-                            )
-                        )
-                    GROUP BY CASE WHEN r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
-                )
-            ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
-            """)
-    List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(@Param("submissionId") long submissionId, @Param("dateTime") ZonedDateTime dateTime);
 }

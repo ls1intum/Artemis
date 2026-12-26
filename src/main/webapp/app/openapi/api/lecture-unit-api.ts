@@ -15,7 +15,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { GetLectureUnitById200Response } from '../model/get-lecture-unit-by-id200response';
+import { LectureUnitGetLectureUnitById200Response } from '../model/lecture-unit-get-lecture-unit-by-id200response';
 import { LectureUnitForLearningPathNodeDetails } from '../model/lecture-unit-for-learning-path-node-details';
 import { LectureUnitMaterialVersions } from '../model/lecture-unit-material-versions';
 import { LectureUnitCombinedStatus } from '../model/lecture-unit-combined-status';
@@ -65,9 +65,9 @@ export class LectureUnitApi {
      * @param lectureUnitId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getLectureUnitById(lectureUnitId: number, options?: import('./request-options').RequestOptions): Observable<GetLectureUnitById200Response> {
+    getLectureUnitById(lectureUnitId: number, options?: import('./request-options').RequestOptions): Observable<LectureUnitGetLectureUnitById200Response> {
         const url = `${this.basePath}/api/lecture/lecture-units/${lectureUnitId}`;
-        return this.http.get<GetLectureUnitById200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<LectureUnitGetLectureUnitById200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

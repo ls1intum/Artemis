@@ -78,17 +78,19 @@ export class GradingScaleApi {
      *
      *
      * @param searchTerm
+     * @param sortedColumn The column to sort by
      * @param page
      * @param pageSize
      * @param sortingOrder
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getAllGradingScalesInInstructorGroupOnPage(searchTerm: string, page?: number, pageSize?: number, sortingOrder?: SortingOrder, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOGradingScale> {
+    getAllGradingScalesInInstructorGroupOnPage(searchTerm: string, sortedColumn: string, page?: number, pageSize?: number, sortingOrder?: SortingOrder, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOGradingScale> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'pageSize', pageSize);
         appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
+        appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/assessment/grading-scales${queryString ? `?${queryString}` : ''}`;
         return this.http.get<SearchResultPageDTOGradingScale>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });

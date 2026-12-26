@@ -236,16 +236,6 @@ public class ExamRegistrationService {
     }
 
     /**
-     * Returns <code>true</code> if the current user is registered for the exam
-     *
-     * @param examId the id of the exam
-     * @return <code>true</code> if the user is registered for the exam, false if this is not the case or the exam does not exist
-     */
-    public boolean isCurrentUserRegisteredForExam(Long examId) {
-        return isUserRegisteredForExam(examId, userRepository.getUser().getId());
-    }
-
-    /**
      * Returns <code>true</code> if the user with the given id is registered for the exam
      *
      * @param examId the id of the exam
@@ -265,39 +255,30 @@ public class ExamRegistrationService {
      * @param currentUser the user to be registered in the exam
      */
     public void checkRegistrationOrRegisterStudentToPracticeExam(Course course, long examId, User currentUser) {
-        Exam exam = examRepository.findByIdWithExamUsersElseThrow(examId);
+        Exam exam = examRepository.findByIdElseThrow(examId);
 
         if (exam.getExamMode().isReal()) {
             throw new BadRequestAlertException("Self-Registration is only allowed for practice exams", "ExamRegistrationService", "SelfRegistrationOnlyForRealExams");
         }
 
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, currentUser);
-        Optional<ExamUser> registeredExamUserOptional = examUserRepository.findByExamIdAndUserId(exam.getId(), currentUser.getId());
-        ExamUser registeredExamUser = null;
-        if (registeredExamUserOptional.isEmpty()) {
-            try {
-                registeredExamUser = createExamUser(exam, currentUser);
-            }
-            catch (DataIntegrityViolationException e) {
-                // A second request of the same user, for example a double click, may have registered the user first. Only then the user is registered, which is what this
-                // method ensures. Any other violation, for example an exam that was deleted in the meantime, is an error.
-                if (examUserRepository.findByExamIdAndUserId(exam.getId(), currentUser.getId()).isEmpty()) {
-                    throw e;
-                }
-                log.debug("User {} was registered for the practice exam with id {} by a request at the same time", currentUser.getLogin(), exam.getId());
-                return;
-            }
+        if (examRepository.isUserRegisteredForExam(examId, currentUser.getId())) {
+            return;
         }
 
-        // We only need to update the registered exam users, if the user is not yet registered for the practice exam
-        if (registeredExamUser != null && !exam.getExamUsers().contains(registeredExamUser)) {
-            exam.addExamUser(registeredExamUser);
-            examRepository.save(exam);
-
-            AuditEvent auditEvent = new AuditEvent(currentUser.getLogin(), Constants.ADD_USER_TO_EXAM, "PracticeExam=" + exam.getTitle());
-            auditEventRepository.add(auditEvent);
-            log.info("User {} has self-registered to the practice exam {} with id {}", currentUser.getLogin(), exam.getTitle(), exam.getId());
+        // ExamUser owns the relationship. Saving the exam would merge the entire roster.
+        try {
+            createExamUser(exam, currentUser);
         }
+        catch (DataIntegrityViolationException e) {
+            // A concurrent request can win the insert. Only suppress the failure if the registration now exists.
+            if (!examRepository.isUserRegisteredForExam(examId, currentUser.getId())) {
+                throw e;
+            }
+            return;
+        }
+        auditEventRepository.add(new AuditEvent(currentUser.getLogin(), Constants.ADD_USER_TO_EXAM, "PracticeExam=" + exam.getTitle()));
+        log.info("User {} has self-registered to the practice exam {} with id {}", currentUser.getLogin(), exam.getTitle(), exam.getId());
     }
 
     /**
@@ -335,9 +316,7 @@ public class ExamRegistrationService {
         // An unassigned attempt has no student whose participations we could look up.
         if (deleteParticipationsAndSubmission && studentExam.getUser() != null) {
             List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerSubmissions(studentExam);
-            for (var participation : participations) {
-                participationDeletionService.delete(participation.getId(), true);
-            }
+            participationDeletionService.deleteExamParticipationsById(participations.stream().map(StudentParticipation::getId).toList());
         }
 
         // Delete the student exam
@@ -373,22 +352,20 @@ public class ExamRegistrationService {
     /**
      * Adds all students registered in the course to the given exam
      *
-     * @param courseId Id of the course
-     * @param exam     the exam with eagerly loaded registered users to which the course students should be added
+     * @param exam the exam to which the course students should be added
      */
-    public void addAllStudentsOfCourseToExam(Long courseId, Exam exam) {
+    public void addAllStudentsOfCourseToExam(Exam exam) {
         checkRegistrationOpen(exam);
-        Course course = courseRepository.findByIdElseThrow(courseId);
+        long courseId = exam.getCourse().getId();
         // Load students with their authorities eagerly so that isAdmin() can access
         // user.getAuthorities() without triggering a LazyInitializationException on
         // the detached entity after the Hibernate session has been closed.
-        var students = new ArrayList<>(userRepository.findAllByCourseIdAndCourseRolesInWithAuthorities(course.getId(), Set.of(CourseRole.STUDENT)));
+        var students = new ArrayList<>(userRepository.findAllByCourseIdAndCourseRolesInWithAuthorities(courseId, Set.of(CourseRole.STUDENT)));
 
-        // Pre-fetch already-registered user IDs from the eagerly loaded exam users to avoid one per-student DB query.
-        Set<Long> registeredUserIds = exam.getExamUsers() != null ? exam.getExamUsers().stream().map(eu -> eu.getUser().getId()).collect(Collectors.toSet()) : Set.of();
+        Set<Long> registeredUserIds = examUserRepository.findUserIdsByExamId(exam.getId());
         // Pre-fetch the ids of all course staff once to avoid one isStaffMemberOfCourse EXISTS query per student.
-        Set<Long> staffUserIds = userCourseRoleRepository.findUsersByCourse_IdAndRoleIn(course.getId(), CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT)).stream()
-                .map(User::getId).collect(Collectors.toSet());
+        Set<Long> staffUserIds = userCourseRoleRepository.findUsersByCourse_IdAndRoleIn(courseId, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT)).stream().map(User::getId)
+                .collect(Collectors.toSet());
 
         Map<String, Object> userData = new HashMap<>();
         userData.put("exam", exam.getTitle());
@@ -404,10 +381,7 @@ public class ExamRegistrationService {
             }
         }
 
-        // Batch-insert all new exam users in one round trip instead of one INSERT per student.
-        saveNewExamUsers(exam, newExamUsers).forEach(exam::addExamUser);
-
-        examRepository.save(exam);
+        saveNewExamUsers(exam, newExamUsers);
         AuditEvent auditEvent = new AuditEvent(userRepository.getUser().getLogin(), Constants.ADD_USER_TO_EXAM, userData);
         auditEventRepository.add(auditEvent);
         generateAndPrepareMissingExams(exam);
@@ -496,11 +470,11 @@ public class ExamRegistrationService {
         }
     }
 
-    private ExamUser createExamUser(Exam exam, User user) {
+    private void createExamUser(Exam exam, User user) {
         ExamUser examUser = new ExamUser();
         examUser.setExam(exam);
         examUser.setUser(user);
-        return examUserRepository.save(examUser);
+        examUserRepository.save(examUser);
     }
 
     /**

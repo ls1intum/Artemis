@@ -56,7 +56,7 @@ import de.tum.cit.aet.artemis.shared.WeaviateTestConfiguration;
         "artemis.continuous-integration.image-cleanup.info-push-interval-seconds=31536000", "artemis.continuous-integration.image-cleanup.info-push-delay-seconds=31536000",
         "spring.liquibase.enabled=true", "artemis.iris.enabled=true", "artemis.iris.health-ttl=500", "info.contact=test@localhost",
         "artemis.version-control.build-agent-use-ssh=true", "artemis.version-control.ssh-private-key-folder-path=local/server-integration-test-localci-batch/ssh-keys",
-        "artemis.hyperion.enabled=true", "artemis.deimos.enabled=true", "artemis.atlas.enabled=true", "artemis.atlas.atlasllm.enabled=true",
+        "artemis.hyperion.enabled=true", "artemis.deimos.enabled=true", "artemis.metis.enabled=true", "artemis.atlas.enabled=true", "artemis.atlas.atlasllm.enabled=true",
         // Use separate repo paths for LocalCI/LocalVC tests to isolate from other test buckets
         "artemis.failed-build-logs-path=./local/server-integration-test-localci-batch/failed-build-logs",
         "artemis.repo-clone-path=./local/server-integration-test-localci-batch/repos",

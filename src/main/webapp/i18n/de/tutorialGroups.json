@@ -174,10 +174,8 @@
                     "edit": "Übungsgruppe bearbeiten",
                     "create": "Übungsgruppe erstellen"
                 },
-                "sectionTitle": {
-                    "generalInformation": "Generelle Informationen",
-                    "defineSessionPlan": "Sessionplan definieren"
-                },
+                "sessionSchedule": "Sessionplan",
+                "createSessions": "Sessions erstellen",
                 "inputLabel": {
                     "title": "Titel",
                     "tutor": "Tutor",
@@ -225,13 +223,12 @@
                     "teachingPeriodNotAfterFirstSessionEnd": "Das Ende der Tutoriumsperiode muss nach dem Ende der ersten Session liegen.",
                     "tutorRequired": "Bitte wähle ein Tutor.",
                     "locationRequired": "Bitte wähle einen Ort.",
-                    "locationLength": "Ort darf maximal 255 Zeichen enthalten. Das System entfernt automatisch führende/abschließende Leerzeichen.",
-                    "noChanges": "Ändere etwas, bevor du speicherst."
+                    "locationLength": "Ort darf maximal 255 Zeichen enthalten. Das System entfernt automatisch führende/abschließende Leerzeichen."
                 },
                 "networkError": {
                     "updateGroup": "Beim Bearbeiten der Gruppe ist etwas schief gegangen. Bitte versuche es erneut.",
                     "createGroup": "Beim Erstellen der Gruppe ist etwas schief gegangen. Bitte versuche es erneut.",
-                    "fetchSchedule": "Beim laden des Sessionplans ist etwas schief gegangen. Bitte versuche es erneut, indem du die Seite neu lädst.",
+                    "fetchSchedule": "Der Terminplan der Übungsgruppe konnte nicht geladen werden.",
                     "fetchLanguages": "Beim laden der vom Kurs benutzten Sprachen ist etwas schief gegangen. Bitte lade die Seite neu, falls du beim Auswählen der Sprache bereits benutzte Sprachen vorgeschlagen bekommen willst."
                 },
                 "confirmSaveDialog": {

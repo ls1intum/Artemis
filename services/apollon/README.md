@@ -39,7 +39,7 @@ Send JSON directly or under `model` as an object or JSON string. The service acc
 
 Legacy v2 arrays and v3 ID-keyed collections share the same drawing pipeline as v4. The converter reads the historical version `2.0` as `2.0.0` in memory. The request body and the normalized diagram must each fit within 4 MiB. The renderer limits geometry, node count and edges. Invalid JSON returns 400, an unsupported content type returns 415 and an oversized request returns 413. Unsupported models, oversized output and PDF glyphs without a matching font return 422.
 
-Two persistent worker processes accept one diagram each. The server admits at most 14 simultaneous requests including up to 12 waiting jobs when both workers are busy. It allows five seconds to obtain a worker, then 30 seconds to render at most 16 MiB. Saturation returns 503 with a retry delay. A canceled or timed-out job terminates its worker. The next request starts a replacement. A render timeout returns 504.
+Two persistent worker processes accept one diagram each. The server admits at most 14 simultaneous requests including up to 12 waiting jobs when both workers are busy. It allows five seconds to obtain a worker, then 10 seconds to render at most 16 MiB. Saturation returns 503 with a retry delay. A canceled or timed-out job terminates its worker. The next request starts a replacement. A render timeout returns 504.
 
 ## Updating Apollon
 

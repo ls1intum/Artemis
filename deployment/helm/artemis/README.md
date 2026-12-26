@@ -100,6 +100,13 @@ that capability.
 This MVP does not include runtime sandboxes such as gVisor/Kata, production secret management, highly available data services, object storage,
 or named network profiles. Autoscaling of the build-agent controllers is optional, see below.
 
+## Exam PDF renderer
+
+Set `examPdf.enabled=true` to run the renderer for the PDF export of exam summaries. The chart then deploys it and sets
+`ARTEMIS_EXAMPDF_ENABLED` and `ARTEMIS_EXAMPDF_URL` on the Artemis nodes. Without it, Artemis hides the export button. The
+renderer keeps no data, so `examPdf.replicas` can be raised at any time. See
+[Exam PDF Renderer](https://docs.artemis.tum.de/admin/extensions-setup#exam-pdf-renderer) for its limits.
+
 ## Autoscaling the build agents
 
 By default the number of build-agent controllers is `buildAgents.replicaCount`. With `buildAgents.autoscaling.enabled=true` the chart creates a

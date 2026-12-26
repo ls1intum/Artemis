@@ -194,7 +194,7 @@ public class ProgrammingExerciseParticipationResource {
         // hide details that should not be shown to the students; masking happens by mapping fewer DTOs, never by mutating the loaded (possibly managed) submission
         Collection<Result> results = submission == null || hideResults ? List.of() : submission.getResults();
         // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
-        resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
+        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submission == null ? List.of()
                 : List.of(ProgrammingSubmissionWithResultsDTO.of(submission, mapResults(results)));
@@ -202,7 +202,9 @@ public class ProgrammingExerciseParticipationResource {
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.ofForStudent(participation.getProgrammingExercise(),
                 programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(participation.getProgrammingExercise().getId()));
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
-        response = withExerciseContentForRequester(participation, response);
+        if (!teachesExercise) {
+            response = response.withoutStaffContentOfExercise();
+        }
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -232,11 +234,9 @@ public class ProgrammingExerciseParticipationResource {
         List<ProgrammingSubmission> submissions = participation.getSubmissions().stream().filter(ProgrammingSubmission.class::isInstance).map(ProgrammingSubmission.class::cast)
                 .toList();
 
-        if (!hideResults) {
-            // hide details that should not be shown to the students; masking (when it applies) happens by mapping fewer DTOs below, never by mutating the loaded submissions
-            Set<Result> results = submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
-            resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
-        }
+        Set<Result> results = hideResults ? Set.of()
+                : submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
+        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()
                 // the result of a build that is still running holds only part of its feedback, so it is left out like on the other student endpoints
@@ -245,7 +245,9 @@ public class ProgrammingExerciseParticipationResource {
                 .toList();
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.of(participation.getProgrammingExercise());
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
-        response = withExerciseContentForRequester(participation, response);
+        if (!teachesExercise) {
+            response = response.withoutStaffContentOfExercise();
+        }
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -312,7 +314,10 @@ public class ProgrammingExerciseParticipationResource {
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<ProgrammingParticipationLatestResultDTO> getLatestResultWithFeedbacksForProgrammingExerciseParticipation(@PathVariable Long participationId,
             @RequestParam(defaultValue = "false") boolean withSubmission) {
-        var participation = participationRepository.findByIdElseThrow(participationId);
+        // Result.submission and Submission.participation are eager for both fetch variants. Reuse the same participation for authorization and
+        // filtering. Without a visible result we still check existence and permissions before returning an empty response.
+        var result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participationId, withSubmission, ZonedDateTime.now());
+        var participation = result.map(value -> value.getSubmission().getParticipation()).orElseGet(() -> participationRepository.findByIdElseThrow(participationId));
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
 
         // This endpoint also serves text and other student participations (findByIdElseThrow is not restricted to programming), so the exam hiding must apply to every student
@@ -321,15 +326,10 @@ public class ProgrammingExerciseParticipationResource {
             return ResponseEntity.ok(null);
         }
 
-        // Apply the same release gate as the sibling student endpoints: a not-yet-released manual assessment must not leak its score, so only a visible result (automatic, or a
-        // completed manual assessment after the assessment due date) is returned, falling back to an earlier automatic result. The exam hiding above runs first.
-        Optional<Result> result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now());
         // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
-        result.ifPresent(value -> resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value)));
-
-        boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
-        boolean teachesExercise = authCheckService.isAtLeastTeachingAssistantForExercise(participation.getExercise());
         return result.map(value -> {
+            boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value));
+            boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
             var response = ProgrammingParticipationLatestResultDTO.of(value);
             if (!teachesExercise) {
                 response = response.withoutStaffContentOfExercise();
@@ -787,13 +787,6 @@ public class ProgrammingExerciseParticipationResource {
         }
     }
 
-    /** Only the teaching staff of the exercise receives its staff content, such as the grading instructions. */
-    private ProgrammingExerciseStudentParticipationDTO withExerciseContentForRequester(ProgrammingExerciseStudentParticipation participation,
-            ProgrammingExerciseStudentParticipationDTO response) {
-        ProgrammingExercise exercise = participation.getProgrammingExercise();
-        return exercise != null && authCheckService.isAtLeastTeachingAssistantForExercise(exercise) ? response : response.withoutStaffContentOfExercise();
-    }
-
     private boolean canSeeParticipantInformation(ProgrammingExerciseStudentParticipation participation) {
         return participationAuthCheckService.canSeeParticipantInformation(participation);
     }
@@ -807,12 +800,9 @@ public class ProgrammingExerciseParticipationResource {
     private void hasAccessToParticipationElseThrow(ProgrammingExerciseStudentParticipation participation) {
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
         ZonedDateTime exerciseStartDate = participation.getExercise().getParticipationStartDate();
-        if (exerciseStartDate != null) {
-            boolean isStudent = authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null);
-            boolean exerciseNotStarted = exerciseStartDate.isAfter(ZonedDateTime.now());
-            if (isStudent && exerciseNotStarted) {
-                throw new AccessForbiddenException("Participation not yet started");
-            }
+        if (exerciseStartDate != null && exerciseStartDate.isAfter(ZonedDateTime.now())
+                && authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null)) {
+            throw new AccessForbiddenException("Participation not yet started");
         }
     }
 

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
@@ -20,20 +21,29 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.calendar.dto.ExamCalendarEventDTO;
+import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
+import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.dto.ActiveExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamDeletionInfoDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamForQuestionPoolDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO;
+import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 /**
@@ -44,22 +54,46 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 @Repository
 public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
 
+    @Query("""
+            SELECT COALESCE(e.numberOfCorrectionRoundsInExam, 1), e.numberOfExercisesInExam
+            FROM Exam e
+            WHERE e.id = :examId
+            """)
+    Optional<ExamChecklistDTO.SettingsDTO> findChecklistSettings(@Param("examId") long examId);
+
     /**
      * Counts the real exams of the given courses for the public usage dashboard. Practice exams (the practice format for students) and exams whose title starts
      * with "test" or "mock", in any letter case, are demos or trials of instructors and not real exams.
      *
      * @param courseIds the courses
-     * @return the number of real exams of these courses
+     * @return real exams, registrations and started attempts, excluding test runs, test users and deleted users
      */
     @Query("""
-            SELECT COUNT(e.id)
-            FROM Exam e
-            WHERE e.course.id IN :courseIds
-                AND e.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                AND LOWER(e.title) NOT LIKE 'test%'
-                AND LOWER(e.title) NOT LIKE 'mock%'
+            WITH realExams AS (
+                SELECT e.id AS id
+                FROM Exam e
+                WHERE e.course.id IN :courseIds
+                    AND e.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                    AND LOWER(e.title) NOT LIKE 'test%'
+                    AND LOWER(e.title) NOT LIKE 'mock%'
+            )
+            SELECT new de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO(
+                (SELECT COUNT(e.id) FROM realExams e),
+                (SELECT COUNT(eu.id)
+                    FROM ExamUser eu
+                    WHERE eu.exam.id IN (SELECT e.id FROM realExams e)
+                        AND eu.user.deleted = FALSE
+                        AND eu.user.isTestUser = FALSE),
+                (SELECT COUNT(se.id)
+                    FROM StudentExam se
+                    WHERE se.exam.id IN (SELECT e.id FROM realExams e)
+                        AND se.started = TRUE
+                        AND (se.testRun IS NULL OR se.testRun = FALSE)
+                        AND se.user.deleted = FALSE
+                        AND se.user.isTestUser = FALSE)
+            )
             """)
-    long countRealExamsInCourses(@Param("courseIds") Set<Long> courseIds);
+    ExamStatisticsDTO summarizeRealExams(@Param("courseIds") Set<Long> courseIds);
 
     /**
      * @param entityIds the ids to check
@@ -179,14 +213,14 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     Set<Exam> findByCourseIdForUser(@Param("courseId") Long courseId, @Param("userId") long userId, @Param("now") ZonedDateTime now);
 
     @Query("""
-            SELECT exam
+            SELECT exam.id, exam.title, exam.examMode, course.id, course.title, exam.visibleDate, exam.startDate, exam.endDate
             FROM Exam exam
-                JOIN FETCH exam.course course
+                JOIN exam.course course
             WHERE course.testCourse = FALSE
                 AND exam.endDate >= :date
             ORDER BY exam.startDate ASC
             """)
-    List<Exam> findAllByEndDateGreaterThanEqual(@Param("date") ZonedDateTime date);
+    List<UpcomingExamDTO> findAllByEndDateGreaterThanEqual(@Param("date") ZonedDateTime date);
 
     /**
      * Returns all exams visible to a user who is at least a teaching assistant in the corresponding course.
@@ -324,102 +358,67 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     @EntityGraph(type = LOAD, attributePaths = { "examUsers", "exerciseGroups", "exerciseGroups.exercises" })
     Optional<Exam> findWithExamUsersAndExerciseGroupsAndExercisesById(long examId);
 
-    @Query("""
-            SELECT DISTINCT e
-            FROM Exam e
-                LEFT JOIN FETCH e.exerciseGroups eg
-                LEFT JOIN FETCH eg.exercises ex
-            WHERE TYPE(ex) = QuizExercise
-                AND EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-            """)
-    List<Exam> getExamsWithQuizExercisesForWhichUserHasInstructorAccess(@Param("userId") long userId);
-
-    @Query("""
-            SELECT DISTINCT e
-            FROM Exam e
-                LEFT JOIN FETCH e.exerciseGroups eg
-                LEFT JOIN FETCH eg.exercises ex
-            WHERE TYPE(ex) = QuizExercise
-            """)
-    List<Exam> findAllWithQuizExercisesWithEagerExerciseGroupsAndExercises();
-
     /**
-     * Query which fetches all the exams for which the user is instructor in the course and matching the search criteria.
-     *
-     * @param searchTerm search term
-     * @param userId     id of the user
-     * @param pageable   Pageable
-     * @return Page with search results
+     * @param examId exam to score
+     * @return registered accounts without multiplying the roster by the exam's exercises
      */
     @Query("""
-            SELECT e
+            SELECT DISTINCT u.id, u.login
+            FROM ExamUser registration
+                JOIN registration.user u
+            WHERE registration.exam.id = :examId
+            """)
+    List<UserWithIdAndLoginDTO> findExamScoreParticipants(@Param("examId") long examId);
+
+    @Query("""
+            SELECT DISTINCT e.id, e.title
+            FROM QuizExercise quiz
+                JOIN quiz.exerciseGroup eg
+                JOIN eg.exam e
+                JOIN UserCourseRole ucr ON ucr.course.id = e.course.id
+            WHERE ucr.user.id = :userId
+                AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
+            """)
+    List<ExamForQuestionPoolDTO> findQuestionPoolExamsForInstructor(@Param("userId") long userId);
+
+    @Query("""
+            SELECT DISTINCT e.id, e.title
+            FROM QuizExercise quiz
+                JOIN quiz.exerciseGroup eg
+                JOIN eg.exam e
+            """)
+    List<ExamForQuestionPoolDTO> findAllQuestionPoolExams();
+
+    @Query("""
+            SELECT e.id, e.title, e.examMode, c.id, c.title, c.testCourse
             FROM Exam e
-            WHERE EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                JOIN e.course c
+            WHERE (:withExercises = FALSE OR e.exerciseGroups IS NOT EMPTY)
+                AND EXISTS (
+                    SELECT 1 FROM UserCourseRole r
+                    WHERE r.user.id = :userId AND r.course = c AND r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
+                )
                 AND (
                     CONCAT(e.id, '') = :searchTerm
                     OR LOWER(e.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                    OR LOWER(e.course.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
+                    OR LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
                 )
             """)
-    Page<Exam> queryBySearchTermInCoursesWhereInstructor(@Param("searchTerm") String searchTerm, @Param("userId") long userId, Pageable pageable);
+    Page<ExamForImportListDTO> findForImportByInstructor(@Param("searchTerm") String searchTerm, @Param("withExercises") boolean withExercises, @Param("userId") long userId,
+            Pageable pageable);
 
-    /**
-     * Query which fetches all the exams with at least one exercise group for which the user is instructor in the course and matching the search criteria.
-     *
-     * @param searchTerm search term
-     * @param userId     id of the user
-     * @param pageable   Pageable
-     * @return Page with search results
-     */
     @Query("""
-            SELECT e
+            SELECT e.id, e.title, e.examMode, c.id, c.title, c.testCourse
             FROM Exam e
-            WHERE EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-                AND e.exerciseGroups IS NOT EMPTY
+                JOIN e.course c
+            WHERE (:withExercises = FALSE OR e.exerciseGroups IS NOT EMPTY)
                 AND (
                     CONCAT(e.id, '') = :searchTerm
                     OR LOWER(e.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                    OR LOWER(e.course.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
+                    OR LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
                 )
             """)
-    Page<Exam> queryNonEmptyBySearchTermInCoursesWhereInstructor(@Param("searchTerm") String searchTerm, @Param("userId") long userId, Pageable pageable);
-
-    /**
-     * Query which fetches all the exams for an admin and matching the search criteria.
-     *
-     * @param searchTerm search term
-     * @param pageable   Pageable
-     * @return Page with search results
-     */
-    @Query("""
-            SELECT e
-            FROM Exam e
-            WHERE (
-                CONCAT(e.id, '') = :searchTerm
-                OR LOWER(e.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                OR LOWER(e.course.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-            )
-            """)
-    Page<Exam> queryBySearchTermInAllCourses(@Param("searchTerm") String searchTerm, Pageable pageable);
-
-    /**
-     * Query which fetches all the exams with at least one exercise Group for an admin and matching the search criteria.
-     *
-     * @param searchTerm search term
-     * @param pageable   Pageable
-     * @return Page with search results
-     */
-    @Query("""
-            SELECT e
-            FROM Exam e
-            WHERE e.exerciseGroups IS NOT EMPTY
-                AND (
-                    CONCAT(e.id, '') = :searchTerm
-                    OR LOWER(e.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                    OR LOWER(e.course.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                )
-            """)
-    Page<Exam> queryNonEmptyBySearchTermInAllCourses(@Param("searchTerm") String searchTerm, Pageable pageable);
+    Page<ExamForImportListDTO> findAllForImport(@Param("searchTerm") String searchTerm, @Param("withExercises") boolean withExercises, Pageable pageable);
 
     // IMPORTANT: NEVER use the following EntityGraph because it will lead to crashes for exams with many users
     // The problem is that 2000 student Exams with 10 exercises and 2000 existing participations would load 2000*10*2000 = 40 mio objects
@@ -542,7 +541,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      *
      * @return the list of all exams
      */
-    default List<Exam> findAllCurrentAndUpcomingExams() {
+    default List<UpcomingExamDTO> findAllCurrentAndUpcomingExams() {
         return findAllByEndDateGreaterThanEqual(ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS));
     }
 
@@ -781,4 +780,41 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             WHERE exam.id = :examId
             """)
     Optional<Long> findCourseIdById(@Param("examId") long examId);
+
+    /**
+     * @param ids items to label
+     * @return exam labels for the requested ids
+     */
+    @Query("""
+            SELECT item.id, item.title
+            FROM Exam item
+            WHERE item.id IN :ids
+            """)
+    List<ContentTitleDTO> findExamTitles(@Param("ids") Collection<Long> ids);
+
+    /**
+     * @param examId item to index
+     * @return current metadata if the item exists
+     */
+    @Query("""
+            SELECT e.id, e.course.id, e.title, e.startText, e.endText, e.visibleDate, e.startDate, e.endDate, e.examMode
+            FROM Exam e
+            WHERE e.id = :examId
+            """)
+    Optional<ExamSearchMetadataDTO> findExamForIndex(@Param("examId") long examId);
+
+    /**
+     * Read questions and programming participations in the same persistence context as their exercises.
+     * The separate collection queries avoid multiplying questions, submissions and exercises in a single join.
+     *
+     * @param examId      the requested exam
+     * @param loadDetails read the exercise-specific details
+     * @return the exam including the requested details
+     */
+    @Transactional(readOnly = true) // ok because the detail queries share the already loaded exam and exercises
+    default Exam findWithExerciseDetails(long examId, Consumer<Exam> loadDetails) {
+        var exam = findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
+        loadDetails.accept(exam);
+        return exam;
+    }
 }

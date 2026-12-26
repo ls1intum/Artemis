@@ -20,7 +20,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.regex.Pattern;
@@ -30,6 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -44,24 +44,23 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
+import de.tum.cit.aet.artemis.communication.dto.CoursePostExportDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.core.util.StatisticsUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.iris.api.IrisSettingsApi;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 
 /**
  * Service for exporting student data from a course for archival purposes.
@@ -93,6 +92,10 @@ public class CourseStudentDataExportService {
     private static final Pattern UNSAFE_TITLE_CHARACTER = Pattern.compile("[^a-zA-Z0-9-_]");
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    // The two reports used to load independently. Keep their two chances to read the inputs even for failures
+    // without a Spring transient classification. Never repeat a file write.
+    private static final RetryTemplate SCORE_READ = RetryTemplate.builder().maxAttempts(2).retryOn(RuntimeException.class).noBackoff().build();
 
     private final ParticipationRepository participationRepository;
 
@@ -163,6 +166,7 @@ public class CourseStudentDataExportService {
      * @param outputDir the directory where the student-data folder will be created
      * @param errors    list to collect any export errors
      * @return list of paths to exported files
+     * @throws IllegalStateException if both reads of the shared course score inputs fail
      */
     public List<Path> exportAllStudentData(long courseId, Path outputDir, List<String> errors) {
         List<Path> exportedFiles = new ArrayList<>();
@@ -171,11 +175,7 @@ public class CourseStudentDataExportService {
             Path studentDataDir = outputDir.resolve("student-data");
             Files.createDirectories(studentDataDir);
 
-            // Export course scores (aggregated student scores with per-exercise breakdown)
-            exportCourseScores(courseId, studentDataDir, errors).ifPresent(exportedFiles::add);
-
-            // Export course grade distribution (if grading scale exists)
-            exportCourseGradeDistribution(courseId, studentDataDir, errors).ifPresent(exportedFiles::add);
+            exportCourseScoresAndGrades(courseId, studentDataDir, errors, exportedFiles);
 
             // Note: Exam scores are exported separately by CourseArchiveService to avoid circular dependencies
 
@@ -292,8 +292,8 @@ public class CourseStudentDataExportService {
      */
     private Optional<Path> exportPosts(long courseId, Path outputDir, List<String> errors) {
         try {
-            var posts = postRepository.findAllByCourseId(courseId);
-            var answerPosts = answerPostRepository.findAllByCourseId(courseId);
+            var posts = postRepository.findPostsForCourseExport(courseId);
+            var answerPosts = answerPostRepository.findAnswersForCourseExport(courseId);
 
             if (posts.isEmpty() && answerPosts.isEmpty()) {
                 log.info("No posts found for course {}", courseId);
@@ -304,25 +304,8 @@ public class CourseStudentDataExportService {
             lines.add("Type,Id,AuthorLogin,CreationDate,Content,ConversationId,ParentPostId");
 
             // Export regular posts
-            for (var post : posts) {
-                String authorLogin = post.getAuthor() != null ? post.getAuthor().getLogin() : "";
-                String creationDate = post.getCreationDate() != null ? post.getCreationDate().format(DATE_FORMATTER) : "";
-                String content = escapeCSV(post.getContent());
-                String conversationId = post.getConversation() != null ? String.valueOf(post.getConversation().getId()) : "";
-
-                lines.add(String.join(",", "POST", String.valueOf(post.getId()), authorLogin, creationDate, content, conversationId, ""));
-            }
-
-            // Export answer posts
-            for (var answerPost : answerPosts) {
-                String authorLogin = answerPost.getAuthor() != null ? answerPost.getAuthor().getLogin() : "";
-                String creationDate = answerPost.getCreationDate() != null ? answerPost.getCreationDate().format(DATE_FORMATTER) : "";
-                String content = escapeCSV(answerPost.getContent());
-                String conversationId = "";
-                String parentPostId = answerPost.getPost() != null ? String.valueOf(answerPost.getPost().getId()) : "";
-
-                lines.add(String.join(",", "ANSWER", String.valueOf(answerPost.getId()), authorLogin, creationDate, content, conversationId, parentPostId));
-            }
+            posts.forEach(post -> lines.add(postExportLine("POST", post)));
+            answerPosts.forEach(answer -> lines.add(postExportLine("ANSWER", answer)));
 
             Path outputFile = outputDir.resolve("posts.csv");
             return Optional.of(writeLinesToFile(lines, outputFile));
@@ -333,6 +316,12 @@ public class CourseStudentDataExportService {
             errors.add(message);
             return Optional.empty();
         }
+    }
+
+    private String postExportLine(String type, CoursePostExportDTO post) {
+        String created = post.creationDate() == null ? "" : post.creationDate().format(DATE_FORMATTER);
+        return String.join(",", type, String.valueOf(post.id()), Objects.toString(post.authorLogin(), ""), created, escapeCSV(post.content()),
+                Objects.toString(post.conversationId(), ""), Objects.toString(post.parentPostId(), ""));
     }
 
     /**
@@ -469,9 +458,9 @@ public class CourseStudentDataExportService {
      */
     private Optional<Path> exportLLMTokenUsageTraces(long courseId, Path outputDir, List<String> errors) {
         try {
-            var traces = llmTokenUsageTraceRepository.findAllWithRequestsByCourseId(courseId);
+            var requests = llmTokenUsageTraceRepository.findRequestsForCourseExport(courseId);
 
-            if (traces.isEmpty()) {
+            if (requests.isEmpty()) {
                 log.info("No LLM token usage traces found for course {}", courseId);
                 return Optional.empty();
             }
@@ -479,26 +468,15 @@ public class CourseStudentDataExportService {
             List<String> lines = new ArrayList<>();
             lines.add("TraceId,ServiceType,UserId,ExerciseId,Time,Model,Pipeline,NumInputTokens,NumOutputTokens,NumCachedInputTokens,NumCacheWriteInputTokens,TotalCostUsd");
 
-            for (var trace : traces) {
-                String traceId = String.valueOf(trace.getId());
-                String serviceType = trace.getServiceType() != null ? trace.getServiceType().name() : "";
-                String userId = trace.getUserId() != null ? String.valueOf(trace.getUserId()) : "";
-                String exerciseId = trace.getExerciseId() != null ? String.valueOf(trace.getExerciseId()) : "";
-                String time = trace.getTime() != null ? trace.getTime().format(DATE_FORMATTER) : "";
-
-                // Export each request within the trace
-                for (var request : trace.getLLMRequests()) {
-                    String model = request.getModel() != null ? request.getModel() : "";
-                    String pipeline = request.getServicePipelineId() != null ? request.getServicePipelineId() : "";
-                    String numInputTokens = String.valueOf(request.getNumInputTokens());
-                    String numOutputTokens = String.valueOf(request.getNumOutputTokens());
-                    String numCachedInputTokens = String.valueOf(request.getNumCachedInputTokens());
-                    String numCacheWriteInputTokens = String.valueOf(request.getNumCacheWriteInputTokens());
-                    String totalCostUsd = request.getTotalCostUsd() == null ? "" : String.valueOf(request.getTotalCostUsd());
-
-                    lines.add(String.join(",", traceId, serviceType, userId, exerciseId, time, model, pipeline, numInputTokens, numOutputTokens, numCachedInputTokens,
-                            numCacheWriteInputTokens, totalCostUsd));
+            for (var request : requests) {
+                if (request.requestId() == null) {
+                    continue;
                 }
+                String time = request.time() == null ? "" : request.time().format(DATE_FORMATTER);
+                lines.add(String.join(",", String.valueOf(request.traceId()), request.serviceType() == null ? "" : request.serviceType().name(),
+                        Objects.toString(request.userId(), ""), Objects.toString(request.exerciseId(), ""), time, Objects.toString(request.model(), ""),
+                        Objects.toString(request.pipeline(), ""), String.valueOf(request.inputTokens()), String.valueOf(request.outputTokens()),
+                        String.valueOf(request.cachedInputTokens()), String.valueOf(request.cacheWriteInputTokens()), Objects.toString(request.totalCostUsd(), "")));
             }
 
             Path outputFile = outputDir.resolve("llm-token-usage.csv");
@@ -512,46 +490,58 @@ public class CourseStudentDataExportService {
         }
     }
 
-    /**
-     * Exports comprehensive course scores for all students.
-     * Includes per-exercise breakdown, exercise type summaries, presentation points, overall scores, and grades.
-     * Also includes statistics rows (max, average, median, standard deviation) at the end.
-     *
-     * @param courseId  the course ID
-     * @param outputDir the directory to write to
-     * @param errors    list to collect errors
-     * @return path to the exported file
-     */
-    private Optional<Path> exportCourseScores(long courseId, Path outputDir, List<String> errors) {
+    /** Shared only within a single archive. The distribution includes scored IDs even if a corresponding account is missing from the score sheet. */
+    private record CourseScoreData(Course course, List<CourseScoreColumnDTO> exercises, Map<Long, Map<Long, Double>> scores, Map<Long, Double> presentationScores,
+            Optional<GradingScale> gradingScale) {
+    }
+
+    private Optional<CourseScoreData> loadCourseScoreData(long courseId) {
+        var gradeScores = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId);
+        if (gradeScores.isEmpty()) {
+            return Optional.empty();
+        }
+
+        var course = courseRepository.findByIdElseThrow(courseId);
+        var exercises = courseRepository.findScoreColumnsForExport(courseId).stream()
+                .sorted(Comparator.comparing((CourseScoreColumnDTO e) -> e.type().name()).thenComparing(CourseScoreColumnDTO::title)).toList();
+        Map<Long, Map<Long, Double>> scores = new HashMap<>();
+        Map<Long, Double> presentationScores = new HashMap<>();
+        for (var score : gradeScores) {
+            scores.computeIfAbsent(score.userId(), _ -> new HashMap<>()).put(score.exerciseId(), score.score());
+            if (score.presentationScore() != null && score.presentationScore() > 0) {
+                presentationScores.merge(score.userId(), 1.0, Double::sum);
+            }
+        }
+        return Optional.of(new CourseScoreData(course, exercises, scores, presentationScores, gradingScaleRepository.findByCourseId(courseId)));
+    }
+
+    private void exportCourseScoresAndGrades(long courseId, Path outputDir, List<String> errors, List<Path> exportedFiles) {
+        CourseScoreData data;
         try {
-            Course course = courseRepository.findByIdWithEagerExercisesElseThrow(courseId);
-            Set<CourseGradeScoreDTO> gradeScores = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId);
-
-            if (gradeScores.isEmpty()) {
-                log.info("No course scores found for course {}", courseId);
-                return Optional.empty();
+            var scores = SCORE_READ.execute(_ -> loadCourseScoreData(courseId));
+            if (scores.isEmpty()) {
+                return;
             }
+            data = scores.get();
+        }
+        catch (RuntimeException e) {
+            // Without the shared input neither report can be produced. Do not let retention use
+            // an incomplete archive as the backup for a later course reset.
+            throw new IllegalStateException("Failed to load course scores for course " + courseId, e);
+        }
 
-            // Get grading scale if it exists
-            Optional<GradingScale> gradingScaleOpt = gradingScaleRepository.findByCourseId(courseId);
+        // A failure writing one file must not prevent the other one from being written.
+        exportCourseScores(data, outputDir, errors).ifPresent(exportedFiles::add);
+        data.gradingScale().flatMap(scale -> exportCourseGradeDistribution(data, scale, outputDir, errors)).ifPresent(exportedFiles::add);
+    }
 
-            // Get all exercises sorted by type and title
-            List<Exercise> exercises = course.getExercises().stream().filter(e -> e.getIncludedInOverallScore() != IncludedInOverallScore.NOT_INCLUDED)
-                    .sorted(Comparator.comparing((Exercise e) -> e.getExerciseType().name()).thenComparing(Exercise::getTitle)).toList();
-
-            // Get all student IDs from the grade scores
-            Set<Long> studentIds = gradeScores.stream().map(CourseGradeScoreDTO::userId).collect(Collectors.toSet());
-            Map<Long, User> usersById = userRepository.findAllById(studentIds).stream().collect(Collectors.toMap(User::getId, u -> u));
-
-            // Group scores by student
-            Map<Long, Map<Long, Double>> scoresByStudentAndExercise = new HashMap<>();
-            Map<Long, Double> presentationScoresByStudent = new HashMap<>();
-            for (CourseGradeScoreDTO score : gradeScores) {
-                scoresByStudentAndExercise.computeIfAbsent(score.userId(), _ -> new HashMap<>()).put(score.exerciseId(), score.score());
-                if (score.presentationScore() != null && score.presentationScore() > 0) {
-                    presentationScoresByStudent.merge(score.userId(), 1.0, Double::sum);
-                }
-            }
+    private Optional<Path> exportCourseScores(CourseScoreData data, Path outputDir, List<String> errors) {
+        Course course = data.course();
+        try {
+            var exercises = data.exercises();
+            var gradingScaleOpt = data.gradingScale();
+            var studentIds = data.scores().keySet();
+            var usersById = userRepository.findAllStudentsByIdIn(studentIds).stream().collect(Collectors.toMap(StudentDTO::id, u -> u));
 
             // Build header
             List<String> headerParts = new ArrayList<>();
@@ -561,8 +551,8 @@ public class CourseStudentDataExportService {
             headerParts.add("RegistrationNumber");
 
             // Add exercise columns
-            for (Exercise exercise : exercises) {
-                String exerciseTitle = Objects.toString(exercise.getTitle(), "");
+            for (CourseScoreColumnDTO exercise : exercises) {
+                String exerciseTitle = Objects.toString(exercise.title(), "");
                 headerParts.add(escapeCSV(exerciseTitle + " Points"));
                 headerParts.add(escapeCSV(exerciseTitle + " Score"));
             }
@@ -586,7 +576,7 @@ public class CourseStudentDataExportService {
             lines.add(String.join(",", headerParts));
 
             // Calculate max points from all exercises in the list (already filtered to exclude NOT_INCLUDED)
-            double maxPoints = exercises.stream().mapToDouble(Exercise::getMaxPoints).sum();
+            double maxPoints = exercises.stream().mapToDouble(CourseScoreColumnDTO::maxPoints).sum();
 
             // Collect statistics data
             List<Double> allOverallPoints = new ArrayList<>();
@@ -595,30 +585,30 @@ public class CourseStudentDataExportService {
 
             // Build data rows for each student
             for (Long studentId : studentIds) {
-                User user = usersById.get(studentId);
+                var user = usersById.get(studentId);
                 if (user == null) {
                     continue;
                 }
 
-                Map<Long, Double> studentScores = scoresByStudentAndExercise.getOrDefault(studentId, Map.of());
+                Map<Long, Double> studentScores = data.scores().get(studentId);
 
                 List<String> rowParts = new ArrayList<>();
-                rowParts.add(escapeCSV(user.getName()));
-                rowParts.add(user.getLogin());
-                rowParts.add(user.getEmail() != null ? user.getEmail() : "");
-                rowParts.add(user.getRegistrationNumber() != null ? user.getRegistrationNumber() : "");
+                rowParts.add(escapeCSV(user.name()));
+                rowParts.add(user.login());
+                rowParts.add(user.email() != null ? user.email() : "");
+                rowParts.add(user.registrationNumber() != null ? user.registrationNumber() : "");
 
                 double totalPoints = 0.0;
 
                 // Add exercise columns
-                for (Exercise exercise : exercises) {
-                    Double score = studentScores.get(exercise.getId());
+                for (CourseScoreColumnDTO exercise : exercises) {
+                    Double score = studentScores.get(exercise.id());
                     double exercisePoints = 0.0;
                     double exerciseScore = 0.0;
 
                     if (score != null) {
                         exerciseScore = roundScoreSpecifiedByCourseSettings(score, course);
-                        exercisePoints = roundScoreSpecifiedByCourseSettings(score * 0.01 * exercise.getMaxPoints(), course);
+                        exercisePoints = roundScoreSpecifiedByCourseSettings(score * 0.01 * exercise.maxPoints(), course);
                         // Add to total - exercises list is already filtered to exclude NOT_INCLUDED
                         totalPoints += exercisePoints;
                     }
@@ -627,12 +617,12 @@ public class CourseStudentDataExportService {
                     rowParts.add(formatValue(exerciseScore, course));
 
                     // Collect for statistics
-                    pointsByExercise.computeIfAbsent(exercise.getId(), _ -> new ArrayList<>()).add(exercisePoints);
+                    pointsByExercise.computeIfAbsent(exercise.id(), _ -> new ArrayList<>()).add(exercisePoints);
                 }
 
                 // Presentation score
                 if (hasPresentationPoints) {
-                    double presentationScore = presentationScoresByStudent.getOrDefault(studentId, 0.0);
+                    double presentationScore = data.presentationScores().getOrDefault(studentId, 0.0);
                     rowParts.add(formatValue(presentationScore, course));
                 }
 
@@ -667,7 +657,7 @@ public class CourseStudentDataExportService {
             lines.add("---Statistics---");
 
             // Prepare data for statistics helper
-            Map<Long, Double> maxPointsByExercise = exercises.stream().collect(Collectors.toMap(Exercise::getId, Exercise::getMaxPoints));
+            Map<Long, Double> maxPointsByExercise = exercises.stream().collect(Collectors.toMap(CourseScoreColumnDTO::id, CourseScoreColumnDTO::maxPoints));
             int suffixCells = gradingScaleOpt.isPresent() ? 2 : 0;
 
             // Max row
@@ -692,7 +682,7 @@ public class CourseStudentDataExportService {
             return Optional.of(writeLinesToFile(lines, outputFile));
         }
         catch (Exception e) {
-            String message = "Failed to export course scores for course " + courseId;
+            String message = "Failed to export course scores for course " + course.getId();
             log.error(message, e);
             errors.add(message);
             return Optional.empty();
@@ -1005,53 +995,20 @@ public class CourseStudentDataExportService {
         return row;
     }
 
-    /**
-     * Exports grade distribution for a course.
-     * Includes both grade step distribution (if grading scale exists) and score interval distribution.
-     *
-     * @param courseId  the course ID
-     * @param outputDir the directory to write to
-     * @param errors    list to collect errors
-     * @return path to the exported file, or empty if no grading scale exists
-     */
-    private Optional<Path> exportCourseGradeDistribution(long courseId, Path outputDir, List<String> errors) {
+    private Optional<Path> exportCourseGradeDistribution(CourseScoreData data, GradingScale gradingScale, Path outputDir, List<String> errors) {
+        Course course = data.course();
         try {
-            Optional<GradingScale> gradingScaleOpt = gradingScaleRepository.findByCourseId(courseId);
-            if (gradingScaleOpt.isEmpty()) {
-                log.info("No grading scale found for course {}, skipping grade distribution export", courseId);
-                return Optional.empty();
-            }
-
-            Course course = courseRepository.findByIdWithEagerExercisesElseThrow(courseId);
-            Set<CourseGradeScoreDTO> gradeScores = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId);
-
-            if (gradeScores.isEmpty()) {
-                return Optional.empty();
-            }
-
-            GradingScale gradingScale = gradingScaleOpt.get();
-
-            // Calculate overall scores for each student
-            Set<Long> studentIds = gradeScores.stream().map(CourseGradeScoreDTO::userId).collect(Collectors.toSet());
-            Map<Long, Map<Long, Double>> scoresByStudentAndExercise = new HashMap<>();
-            for (CourseGradeScoreDTO score : gradeScores) {
-                scoresByStudentAndExercise.computeIfAbsent(score.userId(), _ -> new HashMap<>()).put(score.exerciseId(), score.score());
-            }
-
-            // Include all exercises that are not explicitly excluded (NOT_INCLUDED)
-            List<Exercise> exercises = course.getExercises().stream().filter(e -> e.getIncludedInOverallScore() != IncludedInOverallScore.NOT_INCLUDED).toList();
-
-            double maxPoints = exercises.stream().mapToDouble(Exercise::getMaxPoints).sum();
+            var exercises = data.exercises();
+            double maxPoints = exercises.stream().mapToDouble(CourseScoreColumnDTO::maxPoints).sum();
 
             // Calculate overall scores
             List<Double> overallScores = new ArrayList<>();
-            for (Long studentId : studentIds) {
-                Map<Long, Double> studentScores = scoresByStudentAndExercise.getOrDefault(studentId, Map.of());
+            for (var studentScores : data.scores().values()) {
                 double totalPoints = 0.0;
-                for (Exercise exercise : exercises) {
-                    Double score = studentScores.get(exercise.getId());
+                for (CourseScoreColumnDTO exercise : exercises) {
+                    Double score = studentScores.get(exercise.id());
                     if (score != null) {
-                        totalPoints += roundScoreSpecifiedByCourseSettings(score * 0.01 * exercise.getMaxPoints(), course);
+                        totalPoints += roundScoreSpecifiedByCourseSettings(score * 0.01 * exercise.maxPoints(), course);
                     }
                 }
                 double overallScore = maxPoints > 0 ? roundScoreSpecifiedByCourseSettings(totalPoints / maxPoints * 100.0, course) : 0.0;
@@ -1073,7 +1030,7 @@ public class CourseStudentDataExportService {
             return Optional.of(writeLinesToFile(lines, outputFile));
         }
         catch (Exception e) {
-            String message = "Failed to export course grade distribution for course " + courseId;
+            String message = "Failed to export course grade distribution for course " + course.getId();
             log.error(message, e);
             errors.add(message);
             return Optional.empty();
@@ -1157,7 +1114,7 @@ public class CourseStudentDataExportService {
         }
 
         try {
-            var registrations = tutorialGroupApi.get().findAllRegistrationsByCourseId(courseId);
+            var registrations = tutorialGroupApi.get().findRegistrationsForCourseExport(courseId);
 
             if (registrations.isEmpty()) {
                 log.info("No tutorial group registrations found for course {}", courseId);
@@ -1167,14 +1124,10 @@ public class CourseStudentDataExportService {
             List<String> lines = new ArrayList<>();
             lines.add("TutorialGroupId,TutorialGroupTitle,StudentLogin,StudentName,RegistrationType");
 
-            for (TutorialGroupRegistration registration : registrations) {
-                String tutorialGroupId = registration.getTutorialGroup() != null ? String.valueOf(registration.getTutorialGroup().getId()) : "";
-                String tutorialGroupTitle = registration.getTutorialGroup() != null ? escapeCSV(registration.getTutorialGroup().getTitle()) : "";
-                String studentLogin = registration.getStudent() != null ? registration.getStudent().getLogin() : "";
-                String studentName = registration.getStudent() != null ? escapeCSV(registration.getStudent().getName()) : "";
-                String registrationType = registration.getType() != null ? registration.getType().name() : "";
-
-                lines.add(String.join(",", tutorialGroupId, tutorialGroupTitle, studentLogin, studentName, registrationType));
+            for (var registration : registrations) {
+                String name = User.displayName(registration.firstName(), registration.lastName(), registration.login());
+                lines.add(String.join(",", Objects.toString(registration.groupId(), ""), escapeCSV(registration.groupTitle()), Objects.toString(registration.login(), ""),
+                        escapeCSV(name), registration.type() == null ? "" : registration.type().name()));
             }
 
             Path outputFile = outputDir.resolve("tutorial-group-registrations.csv");
@@ -1391,12 +1344,12 @@ public class CourseStudentDataExportService {
      * @param hasGradingScale       whether a grading scale exists
      * @return the formatted max row
      */
-    private List<String> createCourseMaxRow(List<Exercise> exercises, double maxPoints, boolean hasPresentationPoints, Course course, boolean hasGradingScale) {
+    private List<String> createCourseMaxRow(List<CourseScoreColumnDTO> exercises, double maxPoints, boolean hasPresentationPoints, Course course, boolean hasGradingScale) {
         List<String> maxRow = new ArrayList<>();
         maxRow.add("Max");
         maxRow.addAll(Collections.nCopies(3, ""));
-        for (Exercise exercise : exercises) {
-            maxRow.add(formatValue(exercise.getMaxPoints(), course));
+        for (CourseScoreColumnDTO exercise : exercises) {
+            maxRow.add(formatValue(exercise.maxPoints(), course));
             maxRow.add(formatValue(100.0, course));
         }
         if (hasPresentationPoints) {
@@ -1426,17 +1379,17 @@ public class CourseStudentDataExportService {
      * @param course                the course for rounding precision
      * @return the formatted statistics row
      */
-    private List<String> createCourseStatisticsRow(String label, List<Exercise> exercises, Map<Long, List<Double>> pointsByExercise, Map<Long, Double> maxPointsByExercise,
-            Function<List<Double>, Double> statisticFunction, boolean hasPresentationPoints, List<Double> allOverallPoints, List<Double> allOverallScores, int suffixEmptyCells,
-            Course course) {
+    private List<String> createCourseStatisticsRow(String label, List<CourseScoreColumnDTO> exercises, Map<Long, List<Double>> pointsByExercise,
+            Map<Long, Double> maxPointsByExercise, Function<List<Double>, Double> statisticFunction, boolean hasPresentationPoints, List<Double> allOverallPoints,
+            List<Double> allOverallScores, int suffixEmptyCells, Course course) {
         List<String> row = new ArrayList<>();
         row.add(label);
         row.addAll(Collections.nCopies(3, ""));
 
-        for (Exercise exercise : exercises) {
-            List<Double> exercisePointsList = pointsByExercise.getOrDefault(exercise.getId(), List.of());
+        for (CourseScoreColumnDTO exercise : exercises) {
+            List<Double> exercisePointsList = pointsByExercise.getOrDefault(exercise.id(), List.of());
             double statPoints = statisticFunction.apply(exercisePointsList);
-            Double exerciseMax = maxPointsByExercise.get(exercise.getId());
+            Double exerciseMax = maxPointsByExercise.get(exercise.id());
             double statScore = exerciseMax != null && exerciseMax > 0 ? statPoints / exerciseMax * 100.0 : 0.0;
             row.add(formatValue(statPoints, course));
             row.add(formatValue(statScore, course));

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpResponse } from '@angular/common/http';
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { Subject, of } from 'rxjs';
 import { PlagiarismCaseReviewComponent } from './plagiarism-case-review.component';
@@ -137,13 +136,11 @@ describe('PlagiarismCaseReviewComponent comparison requests', () => {
     }
 
     beforeEach(async () => {
-        getComparisonForSplitView = vi.fn().mockImplementation((_courseId: number, comparisonId: number) =>
-            of(
-                new HttpResponse({
-                    body: { id: comparisonId, submissionA: { studentLogin: 'student', elements: [] }, submissionB: { studentLogin: 'other', elements: [] } },
-                }),
-            ),
-        );
+        getComparisonForSplitView = vi
+            .fn()
+            .mockImplementation((_courseId: number, comparisonId: number) =>
+                of({ id: comparisonId, submissionA: { studentLogin: 'student', elements: [] }, submissionB: { studentLogin: 'other', elements: [] } }),
+            );
         // The real split view decides when a comparison is requested, so only its template is replaced.
         await TestBed.configureTestingModule({
             imports: [PlagiarismCaseReviewComponent],

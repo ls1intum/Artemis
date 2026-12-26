@@ -274,7 +274,6 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
 
         // EXERCISES, ASSESSMENT and the rest of the course
         seed(UserDeletionReferencePolicy.PARTICIPATION, userId, values("discriminator", "SP", "exercise_id", exerciseId));
-        seed(UserDeletionReferencePolicy.PARTICIPANT_SCORE, userId, values("exercise_id", exerciseId, "discriminator", "SS"));
         seed(UserDeletionReferencePolicy.RESULT_ASSESSOR, userId, values("submission_id", submissionId, "exercise_id", exerciseId));
         seed(UserDeletionReferencePolicy.ASSESSMENT_NOTE_CREATOR, userId, values("result_id", resultId));
         seed(UserDeletionReferencePolicy.COMPLAINT_STUDENT, userId, values("result_id", resultId, "complaint_type", "COMPLAINT", "exercise_id", exerciseId));

@@ -135,8 +135,7 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
         msg.addContent(new IrisTextMessageContent("Have you considered the empty input?"));
         msg.setOrigin(IrisMessageOrigin.PROACTIVE_STRUGGLE);
         msg.setSender(IrisMessageSender.LLM);
-        msg.setSession(session);
-        session.getMessages().add(msg);
+        session.setMessages(List.of(msg));
         saveChatSessionWithMessages(session);
 
         List<IrisChatSessionDTO> result = request.getList(overviewUrl(), HttpStatus.OK, IrisChatSessionDTO.class);
@@ -188,11 +187,10 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
     void getSessionById_leavesOutConversationSummaries() throws Exception {
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         IrisChatSession session = IrisChatSessionFactory.createCourseChatSessionForUser(course, user);
-        addMessage(session, IrisMessageSender.USER, new IrisTextMessageContent("What is a hash table?"));
-        addMessage(session, IrisMessageSender.LLM, new IrisTextMessageContent("A hash table maps keys to values."));
         var summary = new IrisJsonMessageContent();
         summary.setJsonContent("{\"summary\":\"The student asked what a hash table is.\",\"coversThroughMessageId\":1}");
-        addMessage(session, IrisMessageSender.SUMMARY, summary);
+        session.setMessages(List.of(message(IrisMessageSender.USER, new IrisTextMessageContent("What is a hash table?")),
+                message(IrisMessageSender.LLM, new IrisTextMessageContent("A hash table maps keys to values.")), message(IrisMessageSender.SUMMARY, summary)));
         saveChatSessionWithMessages(session);
 
         IrisChatSessionResponseDTO response = request.get(sessionUrl(session.getId()), HttpStatus.OK, IrisChatSessionResponseDTO.class);
@@ -452,12 +450,11 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
         return "/api/iris/chat/sessions?courseId=" + courseId;
     }
 
-    private static void addMessage(IrisSession session, IrisMessageSender sender, IrisMessageContent content) {
+    private static IrisMessage message(IrisMessageSender sender, IrisMessageContent content) {
         var message = new IrisMessage();
         message.addContent(content);
         message.setSender(sender);
-        message.setSession(session);
-        session.getMessages().add(message);
+        return message;
     }
 
     private void saveChatSessionWithMessages(IrisSession session) {

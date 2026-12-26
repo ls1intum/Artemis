@@ -74,7 +74,8 @@ public class ChannelDTO extends ConversationDTO {
 
     public ChannelDTO(Channel channel) {
         super(channel, "channel");
-        this.setSubTypeWithReferenceFromChannel(channel);
+        setSubType(channel.getExercise() == null ? null : channel.getExercise().getId(), channel.getLecture() == null ? null : channel.getLecture().getId(),
+                channel.getExam() == null ? null : channel.getExam().getId(), channel.getTopic());
         this.name = channel.getName();
         this.description = channel.getDescription();
         this.isPublic = channel.getIsPublic();
@@ -82,6 +83,26 @@ public class ChannelDTO extends ConversationDTO {
         this.isArchived = channel.getIsArchived();
         this.isAnnouncementChannel = channel.getIsAnnouncementChannel();
         this.isCourseWide = channel.getIsCourseWide();
+    }
+
+    public ChannelDTO(ChannelListEntryDTO row) {
+        this();
+        setId(row.id());
+        setCreationDate(row.creationDate());
+        setLastMessageDate(row.lastMessageDate());
+        if (row.creatorId() != null) {
+            setCreator(new ConversationUserDTO(row.creatorId(), row.creatorLogin(), row.creatorFirstName(), row.creatorLastName(), row.creatorImageUrl()));
+        }
+        name = row.name();
+        description = row.description();
+        topic = row.topic();
+        isPublic = row.isPublic();
+        isAnnouncementChannel = row.announcement();
+        isArchived = row.archived();
+        isCourseWide = row.courseWide();
+        setSubType(row.exerciseId(), row.lectureId(), row.examId(), topic);
+        subTypeReferenceStartDate = row.startDate();
+        subTypeReferenceEndDate = row.endDate();
     }
 
     public ChannelDTO() {
@@ -210,20 +231,20 @@ public class ChannelDTO extends ConversationDTO {
                 + tutorialGroupTitle + "}" + super.toString();
     }
 
-    private void setSubTypeWithReferenceFromChannel(Channel channel) {
-        if (channel.getExercise() != null) {
+    private void setSubType(Long exerciseId, Long lectureId, Long examId, String channelTopic) {
+        if (exerciseId != null) {
             this.subType = ChannelSubType.EXERCISE;
-            this.subTypeReferenceId = channel.getExercise().getId();
+            this.subTypeReferenceId = exerciseId;
         }
-        else if (channel.getLecture() != null) {
+        else if (lectureId != null) {
             this.subType = ChannelSubType.LECTURE;
-            this.subTypeReferenceId = channel.getLecture().getId();
+            this.subTypeReferenceId = lectureId;
         }
-        else if (channel.getExam() != null) {
+        else if (examId != null) {
             this.subType = ChannelSubType.EXAM;
-            this.subTypeReferenceId = channel.getExam().getId();
+            this.subTypeReferenceId = examId;
         }
-        else if (channel.getTopic() != null && channel.getTopic().contains("FeedbackDiscussion")) {
+        else if (channelTopic != null && channelTopic.contains("FeedbackDiscussion")) {
             this.subType = ChannelSubType.FEEDBACK_DISCUSSION;
         }
         else {

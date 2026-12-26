@@ -37,7 +37,7 @@
 }
 
 .plagiarism-run-details-info {
-    font-size: 1.4rem;
+    font-size: var(--text-lg);
     font-weight: bold;
 }
 

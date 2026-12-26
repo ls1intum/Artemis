@@ -57,7 +57,9 @@ import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
@@ -243,6 +245,123 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         plagiarismComparisonRepository.save(plagiarismComparison);
 
         request.get("/api/text/text-submissions/" + this.textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionAfterNotification_allowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", true);
+
+        var submission = request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.OK, TextSubmissionResponseDTO.class);
+
+        assertThat(submission.text()).as("the notified student sees the text it was compared with").isEqualTo(textSubmission.getText());
+        assertThat(submission.participation()).as("Should anonymize participation").isNull();
+        assertThat(submission.results()).as("Should anonymize results").isNullOrEmpty();
+        assertThat(submission.submissionDate()).as("Should anonymize submission date").isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionWithoutNotification_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", false);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_deniedComparisonStillLinkedToNotifiedCase_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        var plagiarismCase = compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", true);
+        // a denial that raced with a confirmation can leave the denied comparison linked to the case
+        var plagiarismComparison = plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(plagiarismCase.getId()).getPlagiarismSubmissions().iterator().next()
+                .getPlagiarismComparison();
+        plagiarismComparisonRepository.updatePlagiarismComparisonStatus(plagiarismComparison.getId(), PlagiarismStatus.DENIED);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionWithVerdictButWithoutPost_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        // older cases can carry a verdict without a post, which does not reveal the text of another student
+        var plagiarismCase = compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", false);
+        plagiarismCase.setVerdict(PlagiarismVerdict.WARNING);
+        plagiarismCaseRepository.save(plagiarismCase);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionBeforeDueDate_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(releasedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(releasedTextExercise, TEST_PREFIX + "student2", true);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionWhileOwnIndividualDueDateIsOpen_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", true);
+        // the due date of student 1 is over, but student 2 still may submit because of an individual due date
+        long student2Id = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student2").getId();
+        var ownParticipation = participationRepository.findByExerciseIdAndStudentId(finishedTextExercise.getId(), student2Id).getFirst();
+        ownParticipation.setIndividualDueDate(ZonedDateTime.now().plusDays(1));
+        participationRepository.save(ownParticipation);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = OTHER_PREFIX + "student42", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionOfOtherCourse_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(finishedTextExercise, OTHER_PREFIX + "student42", true);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    /**
+     * Compares the text submission of student 1 with a submission of another student, whose plagiarism case is optionally communicated to that student.
+     *
+     * @return the plagiarism case of the other student
+     */
+    private PlagiarismCase compareWithSubmissionOf(TextExercise exercise, String otherStudentLogin, boolean notified) {
+        TextSubmission otherSubmission = textExerciseUtilService.saveTextSubmission(exercise, ParticipationFactory.generateTextSubmission("other text", Language.ENGLISH, true),
+                otherStudentLogin);
+        PlagiarismComparison plagiarismComparison = new PlagiarismComparison();
+        plagiarismComparison.setPlagiarismResult(textExerciseUtilService.createPlagiarismResultForExercise(exercise));
+        PlagiarismSubmission submissionA = new PlagiarismSubmission();
+        submissionA.setStudentLogin(TEST_PREFIX + "student1");
+        submissionA.setSubmissionId(textSubmission.getId());
+        plagiarismComparison.setSubmissionA(submissionA);
+        PlagiarismSubmission submissionB = new PlagiarismSubmission();
+        submissionB.setStudentLogin(otherStudentLogin);
+        submissionB.setSubmissionId(otherSubmission.getId());
+        plagiarismComparison.setSubmissionB(submissionB);
+        PlagiarismCase plagiarismCase = new PlagiarismCase();
+        plagiarismCase.setExercise(exercise);
+        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
+        if (notified) {
+            Post post = new Post();
+            post.setAuthor(userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "instructor1"));
+            post.setTitle("Title Plagiarism Case Post");
+            post.setContent("Content Plagiarism Case Post");
+            post.setVisibleForStudents(true);
+            post.setPlagiarismCase(plagiarismCase);
+            postRepository.save(post);
+        }
+        submissionB.setPlagiarismCase(plagiarismCase);
+        // a case is only linked to a comparison that was confirmed
+        plagiarismComparison.setStatus(PlagiarismStatus.CONFIRMED);
+        plagiarismComparisonRepository.save(plagiarismComparison);
+        return plagiarismCase;
     }
 
     @Test
@@ -781,8 +900,18 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
         TextSubmission existing = textExerciseUtilService.saveTextSubmission(exercise, notSubmittedTextSubmission, TEST_PREFIX + "student1");
         var autosave = new TextSubmissionRequestDTO(existing.getId(), "Updated exam answer", Language.ENGLISH, false);
+        queryInterceptor.startQueryCount();
         var saved = request.putWithResponseBody("/api/text/exercises/" + exercise.getId() + "/text-submissions", autosave, TextSubmissionResponseDTO.class, HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into submission_version ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from submission ") && sql.contains(" join participation "));
+        var version = submissionVersionRepository.findLatestVersion(existing.getId()).orElseThrow();
+        assertThat(version.getContent()).contains(autosave.text());
+        assertThat(version.getAuthor().getId()).isEqualTo(userTestRepository.getUser().getId());
+        assertThat(version.getCreatedDate()).isNotNull();
+        assertThat(version.getLastModifiedDate()).isCloseTo(version.getCreatedDate(), org.assertj.core.api.Assertions.within(1, ChronoUnit.MILLIS));
+        assertThat(submissionVersionRepository.insertVersion(existing.getId(), -1L, "missing author", version.getCreatedDate())).isZero();
+        assertThat(submissionVersionRepository.insertVersion(-1L, version.getAuthor().getId(), "missing submission", version.getCreatedDate())).isZero();
         assertThat(saved.id()).isEqualTo(existing.getId());
         assertThat(testSubmissionTestRepository.findByIdElseThrow(existing.getId()).getText()).isEqualTo(autosave.text());
     }

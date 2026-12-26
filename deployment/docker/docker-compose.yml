@@ -6,6 +6,8 @@
 
 include:
     - plantuml.yml
+    - exam-pdf.yml
+    - math-renderer.yml
 
 services:
     artemis-app:

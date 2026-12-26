@@ -211,8 +211,8 @@ Contributions are welcome, from bug reports and documentation fixes to new featu
 transparency policy, and where the detailed guidelines live.
 
 Development in Artemis follows a documented engineering process: feature request, feature proposal,
-implementation against the coding guidelines, automated tests, manual verification on a test server,
-peer review, feature-maintainer approval, and a final review by an Artemis maintainer. See
+an agreed scope, implementation against the coding guidelines, automated tests, a manual test, AI review,
+and human review depending on the author and the risk. An Artemis maintainer merges the change. See
 [Open-source development](https://docs.artemis.tum.de/developer/open-source) and the
 [development process](https://docs.artemis.tum.de/developer/development-process).
 

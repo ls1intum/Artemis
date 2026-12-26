@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.atlas.service.practice;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyInfoDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeExerciseScoreDTO;
@@ -49,11 +52,11 @@ public class PracticeCompetencyStateService {
      */
     public List<PracticeCompetencyState> loadCompetencyStates(long courseId, User user, SignalSource signalSource, boolean withSignals) {
         List<PracticeCompetencyInfoDTO> competencies = courseCompetencyRepository.findAllPracticeCompetencyInfoByCourseId(courseId);
-        ToDoubleFunction<PracticeCompetencyInfoDTO> signals = withSignals ? loadSignals(courseId, user, signalSource) : _ -> 0.0;
+        ToDoubleFunction<PracticeCompetencyInfoDTO> signals = withSignals ? loadSignals(courseId, user, signalSource, competencies) : _ -> 0.0;
         return competencies.stream().map(info -> new PracticeCompetencyState(info.competencyId(), signals.applyAsDouble(info), releaseDate(info))).toList();
     }
 
-    private ToDoubleFunction<PracticeCompetencyInfoDTO> loadSignals(long courseId, User user, SignalSource signalSource) {
+    private ToDoubleFunction<PracticeCompetencyInfoDTO> loadSignals(long courseId, User user, SignalSource signalSource, List<PracticeCompetencyInfoDTO> competencies) {
         return switch (signalSource) {
             case MASTERY -> {
                 Map<Long, PracticeCompetencyProgressDTO> progress = loadProgress(courseId, user);
@@ -70,11 +73,25 @@ public class PracticeCompetencyStateService {
                 };
             }
             case RECENT_SCORE -> {
-                Map<Long, List<PracticeExerciseScoreDTO>> scores = courseCompetencyRepository.findAllPracticeExerciseScoresByCourseIdAndUser(courseId, user).stream()
-                        .collect(Collectors.groupingBy(PracticeExerciseScoreDTO::competencyId));
+                Map<Long, List<PracticeExerciseScoreDTO>> scores = loadExerciseScores(user, competencies);
                 yield info -> PracticeSignalCalculator.recentScore(scores.getOrDefault(info.competencyId(), List.of()));
             }
         };
+    }
+
+    /**
+     * Loads the latest released score of the student in each exercise linked to the competencies, with the same queries as the mastery calculation.
+     */
+    private Map<Long, List<PracticeExerciseScoreDTO>> loadExerciseScores(User user, List<PracticeCompetencyInfoDTO> competencies) {
+        Set<Long> competencyIds = competencies.stream().map(PracticeCompetencyInfoDTO::competencyId).collect(Collectors.toSet());
+        List<MasteryExerciseDTO> links = courseCompetencyRepository.findMasteryExercises(competencyIds);
+        Set<Long> exerciseIds = links.stream().map(MasteryExerciseDTO::exerciseId).collect(Collectors.toSet());
+        Map<Long, List<MasteryResultDTO>> results = courseCompetencyRepository.findMasteryResults(exerciseIds, Set.of(user.getId())).stream()
+                .collect(Collectors.groupingBy(MasteryResultDTO::exerciseId));
+        return links.stream()
+                .flatMap(link -> results.getOrDefault(link.exerciseId(), List.of()).stream()
+                        .map(result -> new PracticeExerciseScoreDTO(link.competencyId(), link.exerciseId(), link.weight(), result.score(), result.completed().toInstant())))
+                .collect(Collectors.groupingBy(PracticeExerciseScoreDTO::competencyId));
     }
 
     private Map<Long, PracticeCompetencyProgressDTO> loadProgress(long courseId, User user) {

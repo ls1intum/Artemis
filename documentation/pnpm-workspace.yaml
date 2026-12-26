@@ -43,6 +43,8 @@ overrides:
   # cheerio-select and css-select 4 and 5, which ask for ^6 or ^7. 8.x has the same API; it is an ES module, which their
   # CommonJS require() loads on Node 26. Build-time tooling only, never served.
   css-what: '8.1.0'
+  # Cheerio, css-select and htmlparser2 still request domutils 2 or 3. Traversal and feed parsing fixes start at 4.1.0.
+  'domutils@<4.1.0': '4.1.2'
   # Kept on the 3.x line (consumers require ^3); 4.x is an API break.
   # Must stay >= 3.1.6, which fixed CVE-2026-76172, CVE-2026-75899, CVE-2026-75975
   # and CVE-2026-75931 (host confusion / SSRF via URI normalization).
@@ -96,10 +98,13 @@ overrides:
   'ws@>=7.0.0 <7.5.14': '7.5.15'
   'ws@>=8.0.0 <8.23.0': '8.23.2'
 
-# Share the root/UI depth guard with Docusaurus's chokidar and glob tooling.
-# Version-based audit findings remain visible until upstream ships a fix.
 patchedDependencies:
+  # Share the root/UI depth guard with Docusaurus's chokidar and glob tooling.
+  # Version-based audit findings remain visible until upstream ships a fix.
   braces@3.0.3: ../config/pnpm/patches/braces@3.0.3.patch
+  # css-select and cheerio-select use domutils as their adapter when indexing the docs.
+  # Restore its isTag re-export until both use domhandler directly.
+  domutils@4.1.2: ../config/pnpm/patches/domutils@4.1.2.patch
 
 allowBuilds:
   '@swc/core': true
