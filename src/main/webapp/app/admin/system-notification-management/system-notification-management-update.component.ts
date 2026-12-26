@@ -9,7 +9,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { DatePickerControlDirective } from 'app/shared-ui/date-picker-control/date-picker-control.directive';
 import { AdminSystemNotificationService } from 'app/core/notification/system-notification/admin-system-notification.service';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
@@ -164,8 +164,10 @@ export class SystemNotificationManagementUpdateComponent implements OnInit {
         if (notificationDate && expireDate && !expireDate.isAfter(notificationDate)) {
             expireDateControl.setErrors(cloneWith(expireDateControl.errors ?? {}, { expireMustBeAfterNotification: true }));
         } else if (expireDateControl?.hasError('expireMustBeAfterNotification')) {
-            // A date that is there has no other error, and one that is not has been validated since
-            expireDateControl.setErrors(null);
+            // Keep the other errors: the picker holds its last valid date while the typed text is not a date.
+            const errors = deepClone(expireDateControl.errors!);
+            delete errors['expireMustBeAfterNotification'];
+            expireDateControl.setErrors(Object.keys(errors).length ? errors : null);
         }
         return null;
     }

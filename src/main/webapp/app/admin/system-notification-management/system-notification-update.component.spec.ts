@@ -343,6 +343,18 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             expect(saveButton().getAttribute('aria-disabled')).toBe('false');
         });
 
+        it('should still ask for a date when the order is corrected but the typed text is not a date', () => {
+            fixture.detectChanges();
+            type('notificationDate', '02.02.2099 10:15');
+            type('expireDate', '01.02.2099 10:15');
+            type('expireDate', '13.06.');
+
+            type('notificationDate', '31.01.2099 10:15');
+
+            expect(component.form.get('expireDate')?.errors).toEqual({ invalidDate: true });
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+        });
+
         it('should explain and mark the expire date when it is not after the notification date', () => {
             fixture.detectChanges();
             expect(errorOf('expireDate')).toBeUndefined();
