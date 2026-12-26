@@ -82,10 +82,9 @@
                 "attention": "Attention! ",
                 "markdownWarning": "You can edit the problem statement after importing the exercise.",
                 "embeddedFilesWarning": "All embedded files are available in the problem statement after the import.",
-                "search": "Search for exercise",
-                "loading": "Loading...",
-                "searchInCourses": "Search in courses?",
-                "searchInExams": "Search in exams?",
+                "search": "Search by title or course",
+                "searchInCourses": "Courses",
+                "searchInExams": "Exams",
                 "preview": {
                     "title": "Preview: {{ title }}",
                     "buttonLabel": "Preview {{ title }}",
@@ -96,11 +95,10 @@
                     "title": "Title",
                     "language": "Language",
                     "course": "Course",
-                    "exam": "Exam",
-                    "examQuestion": "Exam Question",
-                    "doImport": "Import"
+                    "doImport": "Import",
+                    "courseOrExam": "Course or exam"
                 },
-                "tabTitle": "From instance"
+                "tabTitle": "From Artemis"
             },
             "importFromFile": {
                 "tabTitle": "From file",

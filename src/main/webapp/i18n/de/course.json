@@ -139,7 +139,6 @@
                 "button": "Aus Kurs importieren",
                 "selectCourse": "Quellkurs auswählen",
                 "selectOptions": "Importoptionen auswählen",
-                "searchPlaceholder": "Nach einem Kurs suchen...",
                 "noCourses": "Keine Kurse gefunden",
                 "relation": {
                     "PREVIOUS_INSTANCE": "Vorherige Durchführung",

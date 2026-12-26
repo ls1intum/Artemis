@@ -82,10 +82,9 @@
                 "attention": "Achtung! ",
                 "markdownWarning": "Die Aufgabenstellung kann nach dem Import geändert werden.",
                 "embeddedFilesWarning": "Alle eingebetteten Dateien sind erst nach dem Import in der Aufgabenstellung verfügbar.",
-                "search": "Suche nach einer Aufgabe",
-                "loading": "Lade...",
-                "searchInCourses": "Suche in Kursen?",
-                "searchInExams": "Suche in Klausuren?",
+                "search": "Nach Titel oder Kurs suchen",
+                "searchInCourses": "Kurse",
+                "searchInExams": "Klausuren",
                 "preview": {
                     "title": "Vorschau: {{ title }}",
                     "buttonLabel": "Vorschau von {{ title }}",
@@ -96,11 +95,10 @@
                     "title": "Titel",
                     "language": "Sprache",
                     "course": "Kurs",
-                    "exam": "Klausur",
-                    "examQuestion": "Klausuraufgabe",
-                    "doImport": "Importieren"
+                    "doImport": "Importieren",
+                    "courseOrExam": "Kurs oder Klausur"
                 },
-                "tabTitle": "Von dieser Instanz"
+                "tabTitle": "Aus Artemis"
             },
             "importFromFile": {
                 "tabTitle": "Aus einer Datei",

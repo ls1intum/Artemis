@@ -139,7 +139,6 @@
                 "button": "Import from Course",
                 "selectCourse": "Select Source Course",
                 "selectOptions": "Select Import Options",
-                "searchPlaceholder": "Search for a course...",
                 "noCourses": "No courses found",
                 "relation": {
                     "PREVIOUS_INSTANCE": "Previous instance",

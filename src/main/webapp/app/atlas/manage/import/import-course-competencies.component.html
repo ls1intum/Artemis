@@ -1,60 +1,90 @@
-<div>
-    <h2 id="page-heading" [jhiTranslate]="'artemisApp.' + entityType + '.import.title'"></h2>
-    <jhi-competency-search [search]="filter" (searchChange)="filterChange($event)" />
-    <h3 class="mt-2" jhiTranslate="artemisApp.competency.import.searchTableHeader"></h3>
-    @if (searchedCourseCompetencies().resultsOnPage?.length) {
-        <jhi-import-competencies-table [content]="searchedCourseCompetencies()" [search]="search" (searchChange)="searchChange($event)">
-            <ng-template let-competency="competency">
-                <jhi-button
-                    [btnType]="ButtonType.SECONDARY"
-                    title="entity.action.select"
-                    (onClick)="selectCompetency(competency)"
-                    [disabled]="disabledIds().includes(competency.id!)"
-                />
-            </ng-template>
-        </jhi-import-competencies-table>
-    } @else {
-        <span jhiTranslate="artemisApp.competency.import.searchTableEmpty"></span>
-    }
-    <h3 class="mt-2" [jhiTranslate]="'artemisApp.' + entityType + '.import.selectedTableHeader'"></h3>
-    @if (selectedCourseCompetencies.resultsOnPage?.length) {
-        <jhi-import-competencies-table
-            [content]="selectedCourseCompetencies"
-            [search]="selectedCourseCompetenciesSearch"
-            (searchChange)="sortSelected($event)"
-            [displayPagination]="false"
-        >
-            <ng-template let-competency="competency">
-                <jhi-button [btnType]="ButtonType.ERROR" [icon]="faTrash" (onClick)="removeCompetency(competency)" />
-            </ng-template>
-        </jhi-import-competencies-table>
-    } @else {
-        <span [jhiTranslate]="'artemisApp.' + entityType + '.import.selectedTableEmpty'"></span>
-    }
-    <div class="mt-6">
-        @if (allowRelationImport) {
-            <div class="mb-1 flex">
-                <span [jhiTranslate]="'artemisApp.competency.import.importRelations'"></span>
-                <input
-                    [attr.aria-label]="'artemisApp.competency.import.importRelations' | artemisTranslate"
-                    type="checkbox"
-                    class="ms-2"
-                    [(ngModel)]="importRelations"
-                    name="importRelations"
-                />
+<div *titleBarTitle class="flex items-center gap-1">
+    <h5 id="page-heading" class="m-0 truncate" [jhiTranslate]="'artemisApp.' + entityType + '.import.title'"></h5>
+</div>
+<div class="page-scroll-layout">
+    <div class="form-page">
+        <div class="page-scroll-layout__content" cdkScrollable>
+            <div class="form-page-panel">
+                <jhi-competency-search [search]="filter" (searchChange)="filterChange($event)">
+                    <tumaet-ui-select-button
+                        size="small"
+                        data-testid="import-competencies-view"
+                        [options]="views"
+                        [ngModel]="view()"
+                        (ngModelChange)="view.set($event)"
+                        [allowEmpty]="false"
+                        [itemTemplate]="viewItem"
+                    />
+                </jhi-competency-search>
+                <ng-template #viewItem let-option>
+                    <span [jhiTranslate]="'artemisApp.competency.import.' + option" [translateValues]="{ count: selectedCourseCompetencies().length }"></span>
+                </ng-template>
+                @if (view() === 'all') {
+                    <jhi-import-competencies-table
+                        class="mt-3 block"
+                        [content]="searchedCourseCompetencies()"
+                        [search]="search"
+                        (searchChange)="searchChange($event)"
+                        [loading]="isLoading()"
+                        emptyTitle="artemisApp.competency.import.searchTableEmpty"
+                        [selectedIds]="selectedIds()"
+                        [disabledIds]="disabledIds()"
+                        (selectionChange)="changeSelection($event)"
+                    />
+                } @else {
+                    <jhi-import-competencies-table
+                        class="mt-3 block"
+                        [content]="{ resultsOnPage: selectedCourseCompetencies(), numberOfPages: 1 }"
+                        [search]="selectedCourseCompetenciesSearch"
+                        (searchChange)="sortSelected($event)"
+                        [displayPagination]="false"
+                        [emptyTitle]="'artemisApp.' + entityType + '.import.selectedTableEmpty'"
+                        [selectedIds]="selectedIds()"
+                        (selectionChange)="changeSelection($event)"
+                    />
+                }
             </div>
+        </div>
+    </div>
+    <div class="page-bottom-bar">
+        <span class="text-sm font-medium" role="status" jhiTranslate="global.importTable.selected" [translateValues]="{ count: selectedCourseCompetencies().length }"></span>
+        @if (selectedCourseCompetencies().length) {
+            <tumaet-ui-button class="page-bottom-bar-optional" variant="text" size="small" data-testid="import-competencies-clear" (clicked)="selectedCourseCompetencies.set([])">
+                <span jhiTranslate="global.importTable.clearSelection"></span>
+            </tumaet-ui-button>
         }
-        <div>
-            <jhi-button id="cancelButton" [btnType]="ButtonType.SECONDARY" [title]="'entity.action.cancel'" [icon]="faBan" (onClick)="onCancel()" />
-            <jhi-button
-                [btnType]="ButtonType.SECONDARY"
+        @if (allowRelationImport) {
+            <span class="flex min-w-0 items-center gap-2">
+                <tumaet-ui-checkbox inputId="importRelations" [(checked)]="importRelations" />
+                <label for="importRelations" class="mb-0 truncate" jhiTranslate="artemisApp.competency.import.importRelations"></label>
+            </span>
+        }
+        <div class="ms-auto flex shrink-0 gap-2">
+            <button
+                id="cancelButton"
+                tumAetUiButton
+                type="button"
+                size="small"
+                severity="secondary"
+                [attr.aria-label]="'entity.action.cancel' | artemisTranslate"
+                (click)="onCancel()"
+            >
+                <fa-icon [icon]="faBan" />
+                <span class="page-bottom-bar-label" jhiTranslate="entity.action.cancel"></span>
+            </button>
+            <button
                 id="importButton"
-                [title]="'entity.action.import'"
-                [icon]="faFileImport"
+                data-button-intent="workflow"
+                data-button-intent-reason="Confirms the selection, the main action of the footer"
+                tumAetUiButton
+                type="button"
+                size="small"
                 [disabled]="!isSubmitPossible()"
-                [isLoading]="isLoading()"
-                (onClick)="onSubmit()"
-            />
+                (click)="onSubmit()"
+            >
+                <fa-icon [icon]="faFileImport" />
+                <span jhiTranslate="global.importTable.importSelected" [translateValues]="{ count: selectedCourseCompetencies().length }"></span>
+            </button>
         </div>
     </div>
 </div>
