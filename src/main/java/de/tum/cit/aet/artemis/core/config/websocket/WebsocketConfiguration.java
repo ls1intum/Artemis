@@ -56,10 +56,13 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.util.Assert;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.config.annotation.DelegatingWebSocketMessageBrokerConfiguration;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import org.springframework.web.socket.messaging.DefaultSimpUserRegistry;
 import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 import org.springframework.web.socket.messaging.SessionUnsubscribeEvent;
@@ -71,6 +74,7 @@ import org.springframework.web.util.WebUtils;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.config.InetSocketAddressValidator;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -79,6 +83,7 @@ import de.tum.cit.aet.artemis.core.security.jwt.JwtWithSource;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketSubscriptionInterceptor;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketTopicRegistry;
+import de.tum.cit.aet.artemis.core.service.WebsocketConnectionService;
 
 @Profile(PROFILE_CORE)
 @Configuration
@@ -90,6 +95,11 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
     private static final Logger log = LoggerFactory.getLogger(WebsocketConfiguration.class);
 
     public static final String IP_ADDRESS = "IP_ADDRESS";
+
+    /** The attribute of a connection that names the user session whose token opened it. Missing for a token issued before sessions were stored. */
+    private static final String USER_SESSION_ID = "USER_SESSION_ID";
+
+    private static final String REVOCATION_VERSION = "REVOCATION_VERSION";
 
     /**
      * The prefix of the destinations clients send messages to. They are handled by {@code @MessageMapping} methods, which check the permissions of the sender themselves,
@@ -108,6 +118,12 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
      * with their repositories into the startup graph.
      */
     private final ObjectProvider<WebsocketTopicRegistry> websocketTopicRegistry;
+
+    /** Resolved when the first client connects rather than injected, for the same reason. */
+    private final ObjectProvider<UserSessionService> userSessionService;
+
+    /** Resolved when the first client connects rather than injected, for the same reason. */
+    private final ObjectProvider<WebsocketConnectionService> websocketConnectionService;
 
     /**
      * The origin of the pages of Artemis, e.g. {@code https://artemis.tum.de}, derived from {@code server.url}
@@ -130,11 +146,14 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
     private String brokerPassword;
 
     public WebsocketConfiguration(JsonMapper jsonMapper, TaskScheduler messageBrokerTaskScheduler, TokenProvider tokenProvider,
-            ObjectProvider<WebsocketTopicRegistry> websocketTopicRegistry, @Value("${server.url}") String serverUrl, ArtemisProperties artemisProperties) {
+            ObjectProvider<WebsocketTopicRegistry> websocketTopicRegistry, ObjectProvider<UserSessionService> userSessionService,
+            ObjectProvider<WebsocketConnectionService> websocketConnectionService, @Value("${server.url}") String serverUrl, ArtemisProperties artemisProperties) {
         this.jsonMapper = jsonMapper;
         this.messageBrokerTaskScheduler = messageBrokerTaskScheduler;
         this.tokenProvider = tokenProvider;
         this.websocketTopicRegistry = websocketTopicRegistry;
+        this.userSessionService = userSessionService;
+        this.websocketConnectionService = websocketConnectionService;
         this.serverOrigin = normalizeOrigin(serverUrl);
         this.corsConfiguration = artemisProperties.getCors();
     }
@@ -396,6 +415,49 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
         registration.setSendTimeLimit(15_000)           // ms – disconnect if we can’t send within 15s
                 .setSendBufferSizeLimit(512 * 1024) // bytes – per-session buffer limit
                 .setTimeToFirstMessage(20_000);     // give clients 20s to send first frame
+        registration.addDecoratorFactory(this::rememberConnections);
+    }
+
+    /**
+     * Keeps track of the open connections of each user session, so that they can be closed when the session ends.
+     */
+    private WebSocketHandler rememberConnections(WebSocketHandler handler) {
+        return new WebSocketHandlerDecorator(handler) {
+
+            @Override
+            public void afterConnectionEstablished(@NonNull WebSocketSession session) throws Exception {
+                if (!(session.getAttributes().get(USER_SESSION_ID) instanceof String userSessionId)) {
+                    super.afterConnectionEstablished(session);
+                    return;
+                }
+                var connections = websocketConnectionService.getObject();
+                connections.add(userSessionId, session);
+                boolean established = false;
+                try {
+                    // A logout before registration could not close this socket. Recheck only if a notification overlapped the upgrade.
+                    if (!Long.valueOf(connections.revocationVersion()).equals(session.getAttributes().get(REVOCATION_VERSION))
+                            && !userSessionService.getObject().isActive(userSessionId)) {
+                        session.close(WebsocketConnectionService.SESSION_ENDED);
+                        return;
+                    }
+                    super.afterConnectionEstablished(session);
+                    established = true;
+                }
+                finally {
+                    if (!established) {
+                        connections.remove(userSessionId, session);
+                    }
+                }
+            }
+
+            @Override
+            public void afterConnectionClosed(@NonNull WebSocketSession session, @NonNull CloseStatus closeStatus) throws Exception {
+                if (session.getAttributes().get(USER_SESSION_ID) instanceof String userSessionId) {
+                    websocketConnectionService.getObject().remove(userSessionId, session);
+                }
+                super.afterConnectionClosed(session, closeStatus);
+            }
+        };
     }
 
     /**
@@ -423,7 +485,20 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
                         attributes.put(IP_ADDRESS, servletRequest.getRemoteAddress());
 
                         JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(servletRequest.getServletRequest(), tokenProvider);
-                        return jwtWithSource != null;
+                        String userSessionId = jwtWithSource == null ? null : tokenProvider.getSessionId(jwtWithSource.jwt());
+                        if (userSessionId != null) {
+                            // Subscribe and record the version before the database read, even for the first socket on this node.
+                            attributes.put(REVOCATION_VERSION, websocketConnectionService.getObject().revocationVersion());
+                        }
+                        if (jwtWithSource == null || !userSessionService.getObject().isActive(userSessionId)) {
+                            // Answered explicitly, so that a client can tell a missing or ended session from a server problem and stop retrying with the same token.
+                            response.setStatusCode(HttpStatus.UNAUTHORIZED);
+                            return false;
+                        }
+                        if (userSessionId != null) {
+                            attributes.put(USER_SESSION_ID, userSessionId);
+                        }
+                        return true;
                     }
                     catch (IllegalArgumentException e) {
                         response.setStatusCode(HttpStatusCode.valueOf(400));

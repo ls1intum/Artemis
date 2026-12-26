@@ -7,9 +7,9 @@ import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
 import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
 import { faPersonChalkboard } from '@fortawesome/free-solid-svg-icons/faPersonChalkboard';
-import { CalendarEventTypeEnum } from 'app/openapi/model/calendar-event';
+import { CalendarEventType } from 'app/openapi/model/calendar-event-type';
 
-const eventTypeIconMap: Record<CalendarEventTypeEnum, IconProp> = {
+const eventTypeIconMap: Record<CalendarEventType, IconProp> = {
     ['LECTURE']: faChalkboardUser,
     ['TUTORIAL']: faPersonChalkboard,
     ['EXAM']: faGraduationCap,
@@ -20,7 +20,7 @@ const eventTypeIconMap: Record<CalendarEventTypeEnum, IconProp> = {
     ['FILE_UPLOAD_EXERCISE']: faFileArrowUp,
 };
 
-export function getIconForEventType(type: CalendarEventTypeEnum): IconProp {
+export function getIconForEventType(type: CalendarEventType): IconProp {
     return eventTypeIconMap[type];
 }
 
@@ -43,17 +43,18 @@ export enum CalendarEventFilterOption {
     ExerciseEvents = 'exerciseEvents',
 }
 
-const eventTypeToColorClassMap: Record<CalendarEventTypeEnum, string> = {
-    ['EXAM']: 'var(--pastel-teal)',
-    ['LECTURE']: 'var(--pastel-blue)',
-    ['TUTORIAL']: 'var(--pastel-purple)',
-    ['TEXT_EXERCISE']: 'var(--pastel-cyan)',
-    ['MODELING_EXERCISE']: 'var(--pastel-cyan)',
-    ['PROGRAMMING_EXERCISE']: 'var(--pastel-cyan)',
-    ['FILE_UPLOAD_EXERCISE']: 'var(--pastel-cyan)',
-    ['QUIZ_EXERCISE']: 'var(--pastel-cyan)',
+const eventTypeToColorClassMap: Record<CalendarEventType, string> = {
+    ['EXAM']: 'var(--category-amber)',
+    ['LECTURE']: 'var(--category-sky)',
+    ['TUTORIAL']: 'var(--category-teal)',
+    ['TEXT_EXERCISE']: 'var(--category-indigo)',
+    ['MODELING_EXERCISE']: 'var(--category-indigo)',
+    ['PROGRAMMING_EXERCISE']: 'var(--category-indigo)',
+    ['FILE_UPLOAD_EXERCISE']: 'var(--category-indigo)',
+    ['QUIZ_EXERCISE']: 'var(--category-indigo)',
 };
 
-export function getColorForEventType(type: CalendarEventTypeEnum): string {
-    return eventTypeToColorClassMap[type];
+/** The fill of an event. It is a bit darker than the category color, so that the small white label can be read in both themes. */
+export function getColorForEventType(type: CalendarEventType): string {
+    return `color-mix(in srgb, ${eventTypeToColorClassMap[type]} 90%, var(--shadow-color))`;
 }

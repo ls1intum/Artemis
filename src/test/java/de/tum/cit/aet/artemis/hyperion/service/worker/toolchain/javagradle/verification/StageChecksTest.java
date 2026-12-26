@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -875,6 +877,16 @@ class StageChecksTest {
 
             assertThat(result.passed()).isFalse();
             assertThat(result.observation()).contains("no student-facing instruction", "[task][First]", "[task][Second]");
+        }
+
+        @Test
+        void retriesTransientDiagramValidationOnTheSameStatement() {
+            sandbox.problemStatement = "# Title\n@startuml\nclass A\n@enduml\n";
+            when(verifier.hasInvalidDiagramSyntax(sandbox.problemStatement)).thenThrow(new DifferentialVerifier.VerificationInfrastructureException("Unavailable", null))
+                    .thenReturn(false);
+
+            assertThat(check(GenerationStage.STATEMENT).passed()).isTrue();
+            verify(verifier, times(2)).hasInvalidDiagramSyntax(sandbox.problemStatement);
         }
 
         @Test

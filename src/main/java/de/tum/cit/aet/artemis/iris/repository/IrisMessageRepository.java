@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.iris.repository;
 
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import jakarta.persistence.LockModeType;
@@ -180,95 +179,6 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             WHERE m.id = :messageId AND m.proactiveOutcome IS NULL
             """)
     int setProactiveOutcomeIfNull(@Param("messageId") long messageId, @Param("outcome") IrisProactiveOutcome outcome);
-
-    /**
-     * The id of the session a message belongs to, but only when that session is the given user's own. Used to find
-     * the row to lock before a delete, and it doubles as the ownership pre-check: a foreign or missing message
-     * yields empty, so the caller stops before it locks anything.
-     *
-     * @param messageId the message to look up
-     * @param userId    the requesting user; a message in another user's session is not found
-     * @return the owning session's id, or empty when the message does not exist or is not this user's
-     */
-    @Query("""
-            SELECT m.session.id
-            FROM IrisMessage m
-            WHERE m.id = :messageId
-                AND m.session.userId = :userId
-            """)
-    Optional<Long> findOwnedSessionId(@Param("messageId") long messageId, @Param("userId") long userId);
-
-    /**
-     * The message's position in its session's ordered list. Native, because {@code iris_message_order} is an
-     * {@link jakarta.persistence.OrderColumn} and therefore not a mapped field JPQL could select.
-     *
-     * @param messageId the message to look up
-     * @return the row's list index, or empty when the row is gone
-     */
-    @Query(value = """
-            SELECT iris_message_order
-            FROM iris_message
-            WHERE id = :messageId
-            """, nativeQuery = true)
-    Optional<Integer> findListIndex(@Param("messageId") long messageId);
-
-    /**
-     * The highest index a session's messages currently occupy, one past which an append takes. Native for the same
-     * reason as {@link #findListIndex}. A locking read, because a plain one is answered from the transaction's
-     * snapshot on MySQL and would miss a row committed since, handing out an index that row already holds. The
-     * {@code NULL} filter skips a row between its insert and its {@link #setListIndex}, where the engines disagree
-     * over how it sorts.
-     *
-     * @param sessionId the session to append to
-     * @return the highest index in use, or empty for a session with no messages
-     */
-    @Query(value = """
-            SELECT iris_message_order
-            FROM iris_message
-            WHERE session_id = :sessionId
-                AND iris_message_order IS NOT NULL
-            ORDER BY iris_message_order DESC
-            LIMIT 1
-                FOR UPDATE
-            """, nativeQuery = true)
-    Optional<Integer> findHighestListIndexForUpdate(@Param("sessionId") long sessionId);
-
-    /**
-     * Write an inserted message's position in its session's ordered list. An append inserts through the message side
-     * rather than through the collection that owns {@code iris_message_order}, so the column is set here.
-     *
-     * @param messageId the message to place
-     * @param listIndex the index it takes
-     * @return number of rows updated, which the caller checks is exactly one
-     */
-    @Transactional // ok because of modifying query
-    @Modifying
-    @Query(value = """
-            UPDATE iris_message
-            SET iris_message_order = :listIndex
-            WHERE id = :messageId
-            """, nativeQuery = true)
-    int setListIndex(@Param("messageId") long messageId, @Param("listIndex") int listIndex);
-
-    /**
-     * Close the hole a deleted row leaves in its session's list indices. A plain delete does not go through the
-     * collection that owns {@code iris_message_order}, and the gap is not cosmetic: Hibernate materialises an ordered
-     * collection by index, so the next load puts a {@code null} on the missing one and fails. The caller holds the
-     * session write lock, so this cannot interleave with an append allocating the next index.
-     *
-     * @param sessionId    the session whose list is being compacted
-     * @param removedIndex the index the deleted row occupied
-     * @return number of rows shifted
-     */
-    @Transactional // ok because of modifying query
-    @Modifying
-    @Query(value = """
-            UPDATE iris_message
-            SET iris_message_order = iris_message_order - 1
-            WHERE session_id = :sessionId
-                AND iris_message_order > :removedIndex
-            """, nativeQuery = true)
-    int compactMessageOrderAfter(@Param("sessionId") long sessionId, @Param("removedIndex") int removedIndex);
 
     /**
      * Atomic guarded delete for stale-row suppression: proactive origin, null {@code proactiveOutcome} and the

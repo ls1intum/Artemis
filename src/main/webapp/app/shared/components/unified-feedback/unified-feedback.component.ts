@@ -7,6 +7,8 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
 import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
@@ -32,6 +34,20 @@ import { FormsModule } from '@angular/forms';
 import { POINTS_MAX_FRACTION_DIGITS, PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { autogrowTextarea } from 'app/foundation/util/textarea-autogrow.util';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { MAX_SCORE_ACCURACY, roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
+
+/** The most fraction digits that number formatting accepts. */
+const MAX_DISPLAY_FRACTION_DIGITS = 20;
+
+/**
+ * The number of fraction digits that a stored credit needs to be shown exactly. They are counted in the shortest representation of the number, so that a value
+ * such as 0.1 needs one digit and not the digits of its binary approximation, and a stored credit with more than five digits is not rounded either.
+ */
+function fractionDigitsOf(value: number): number {
+    const [mantissa, exponent] = Math.abs(value).toString().split('e');
+    const digits = (mantissa.split('.')[1]?.length ?? 0) - Number(exponent ?? 0);
+    return Math.min(Math.max(digits, 0), MAX_DISPLAY_FRACTION_DIGITS);
+}
 
 export type FeedbackType = 'correct' | 'needs_revision' | 'not_attempted' | 'non_compliant';
 
@@ -115,6 +131,7 @@ export class UnifiedFeedbackComponent {
 
     feedbackContent = input<string>('');
     points = input<number>(0);
+    /** Decimal places of the course score accuracy. Typed credits are rounded to it; without it, they stay as typed. */
     scoreAccuracy = input<number | undefined>(undefined);
     type = input<FeedbackType | undefined>(undefined);
     title = input<string | undefined>(undefined);
@@ -153,6 +170,8 @@ export class UnifiedFeedbackComponent {
     private readonly titleTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('titleTextarea');
     private readonly confirmIcon = viewChild(ConfirmIconComponent);
 
+    /** Whether the tutor changed the points since they were last committed, so that a stored value that was not touched is not rounded when the field is left. */
+    private creditsEdited = false;
     private static nextDetailInputId = 0;
     /** Connects the visible Feedback label of the assessment card to its textarea. */
     protected readonly detailInputId = `unified-feedback-detail-${UnifiedFeedbackComponent.nextDetailInputId}`;
@@ -161,7 +180,8 @@ export class UnifiedFeedbackComponent {
 
     private readonly feedbackTypeConfigs: Record<FeedbackType, FeedbackTypeConfig> = {
         correct: { icon: faCheck, alertClass: 'unified-feedback--success' },
-        needs_revision: { icon: faExclamationTriangle, alertClass: 'unified-feedback--info' },
+        // Feedback without points informs rather than warns, like the zero badge on the Apollon canvas
+        needs_revision: { icon: faInfo, alertClass: 'unified-feedback--info' },
         not_attempted: { icon: faMinus, alertClass: 'unified-feedback--neutral' },
         non_compliant: { icon: faTimes, alertClass: 'unified-feedback--danger' },
     };
@@ -233,11 +253,14 @@ export class UnifiedFeedbackComponent {
 
     /**
      * Signed, compact points label for the read-only pill, e.g. `+10`, `-5`, `0` (no "Point(s)" word).
-     * Assessment cards show the exact credits the tutor gives, which may have more digits than the course rounds scores to.
+     * Assessment cards show the exact credits the tutor gives, which may have more digits than the course rounds scores to, and at least the digits that the course keeps for typed credits and that the stored value has, up to the largest course accuracy.
      */
     readonly pointsLabel = computed(() => {
         const points = this.effectivePoints();
-        const formatted = this.localeConversionService.toLocaleString(points, this.assessmentLayout() ? POINTS_MAX_FRACTION_DIGITS : this.scoreAccuracy());
+        const formatted = this.localeConversionService.toLocaleString(
+            points,
+            this.assessmentLayout() ? Math.max(POINTS_MAX_FRACTION_DIGITS, this.scoreAccuracy() ?? 1, fractionDigitsOf(points)) : this.scoreAccuracy(),
+        );
         return points > 0 ? `+${formatted}` : formatted;
     });
 
@@ -279,6 +302,7 @@ export class UnifiedFeedbackComponent {
     readonly dismissTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedback'));
     readonly dismissConfirmTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedbackConfirmation'));
     readonly pointsAriaLabel = computed(() => this.artemisTranslatePipe.transform('artemisApp.exercise.score'));
+
     /**
      * A plain method, not a computed: consumers (drag-and-drop rubric assignment, the rubric dropdown) mutate
      * `feedback().gradingInstruction` in place rather than replacing the feedback object, so a computed signal
@@ -317,15 +341,24 @@ export class UnifiedFeedbackComponent {
     protected readonly Feedback = Feedback;
     protected readonly faTimes = faTimes;
     protected readonly faTrashAlt = faTrashAlt;
+    protected readonly faLink = faLink;
     protected readonly faPaste = faPaste;
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faExclamationTriangle = faExclamationTriangle;
     protected readonly faMinus = faMinus;
 
-    /** Points are graded in half steps throughout Artemis, so the arrow keys and the step buttons of the points input move in the same increments. */
     protected readonly CREDITS_MIN = -MAX_MANUAL_CREDITS;
     protected readonly CREDITS_MAX = MAX_MANUAL_CREDITS;
-    protected readonly CREDITS_STEP = 0.5;
+
+    /** Step of the arrow keys and buttons of the points input. Typed values are not snapped to it, see {@link onCreditsCommit}. Half a point, or a whole point when the course rounds to whole points: half steps would be rounded away again when the field is left. */
+    protected readonly creditsStep = computed(() => (this.scoreAccuracy() === 0 ? 1 : 0.5));
+    /**
+     * Lets the points input take one digit more than the course keeps, so that the digit that decides the rounding can be typed (0.1236 at accuracy 3),
+     * at least the default limit of the points input. A stored credit with more digits, for example after the course accuracy was lowered, stays fully visible.
+     */
+    protected readonly creditsMaxFractionDigits = computed(() =>
+        Math.max(POINTS_MAX_FRACTION_DIGITS, this.scoreAccuracy() === undefined ? MAX_SCORE_ACCURACY : this.scoreAccuracy()! + 1, fractionDigitsOf(this.feedbackCredits() ?? 0)),
+    );
 
     private currentTitlePrefix(): string {
         const raw = this.feedbackTitle() ?? '';
@@ -359,8 +392,18 @@ export class UnifiedFeedbackComponent {
         }
     }
 
+    /** Tells the host, whose applied instructions and score depend on the link. For an accepted AI suggestion, unlinking is an edit like any other. */
+    onInstructionLinkRemoved(): void {
+        this.markAdaptedIfSuggestion();
+        this.instructionUnlinked.emit();
+    }
+
     onTitleInput(value: string): void {
         this.feedbackTitle.set(`${this.nextTitlePrefix()}${value}`);
+        // Keep title-only feedback distinct from a legacy comment after reloading.
+        if (this.feedbackDetail() == undefined) {
+            this.feedbackDetail.set('');
+        }
     }
 
     onTitleTextareaInput(): void {
@@ -374,22 +417,27 @@ export class UnifiedFeedbackComponent {
 
     /**
      * Takes over the value of the points input on every keystroke and step, so that clearing the field invalidates the
-     * score immediately. The value is only snapped onto the half-point grid when the field is left, see
-     * {@link onCreditsCommit}, because snapping while typing would fight the caret (typing `1.3` would jump to `1.5`).
+     * score immediately. The value is only rounded when the field is left, see {@link onCreditsCommit},
+     * because rounding while typing would fight the caret (typing `1.25` would jump to `1.3` after the second digit).
      */
     onCreditsChange(value: number | undefined): void {
+        this.creditsEdited = true;
         this.feedbackCredits.set(value);
         this.markAdaptedIfSuggestion();
     }
 
     /**
-     * Snaps the typed credits onto the half-point grid and into the bounds when the field is left or Enter is pressed.
-     * The points input shows the snapped value again because {@link feedbackCredits} is bound to it with `[ngModel]`.
+     * Rounds the typed credits to the score accuracy of the course (without a course they stay as typed) and brings them
+     * into the bounds when the field is left or Enter is pressed. Any value with that many decimal places is kept,
+     * it is not snapped to the half-point step of the arrow keys.
+     * The points input shows the rounded value again because {@link feedbackCredits} is bound to it with `[ngModel]`.
      */
     onCreditsCommit(): void {
-        if (this.feedback()?.gradingInstruction) {
+        // A stored credit that the tutor did not touch stays as it is, even if it has more decimal places than the course keeps now.
+        if (this.feedback()?.gradingInstruction || !this.creditsEdited) {
             return;
         }
+        this.creditsEdited = false;
         const normalized = this.normalizedCredits(this.feedbackCredits());
         if (normalized !== this.feedbackCredits()) {
             this.feedbackCredits.set(normalized);
@@ -400,7 +448,11 @@ export class UnifiedFeedbackComponent {
         if (value === null || value === undefined || !Number.isFinite(value)) {
             return undefined;
         }
-        return Math.min(this.CREDITS_MAX, Math.max(this.CREDITS_MIN, Math.round(value / this.CREDITS_STEP) * this.CREDITS_STEP));
+        // Without a course the credits stay as typed. The examples of the tutor training have none, and a tutor has to be able to enter a stored reference credit exactly.
+        const accuracy = this.scoreAccuracy();
+        // Round the magnitude so that halves go away from zero like on the server (-0.25 becomes -0.3), and add 0 so that a tiny negative value is 0, not -0.
+        const rounded = accuracy === undefined ? value + 0 : Math.sign(value) * roundValueSpecifiedByCourseSettings(Math.abs(value), { accuracyOfScores: accuracy }) + 0;
+        return Math.min(this.CREDITS_MAX, Math.max(this.CREDITS_MIN, rounded));
     }
 
     handleDeleteConfirmed(): void {
@@ -459,18 +511,18 @@ export class UnifiedFeedbackComponent {
             return '';
         }
         if (feedback.text) {
+            // An assessor may clear a suggestion's title, leaving only its prefix; show the same default title the
+            // editor offered as placeholder instead of an empty heading.
             if (Feedback.isFeedbackSuggestion(feedback)) {
-                return Feedback.stripSuggestionPrefix(feedback.text);
+                return Feedback.stripSuggestionPrefix(feedback.text).trim() || this.defaultTitlePlaceholder();
             }
             if (Feedback.isNonGradedFeedbackSuggestion(feedback)) {
-                return feedback.text.slice(NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER.length);
+                return feedback.text.slice(NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER.length).trim() || this.defaultTitlePlaceholder();
             }
             if (Feedback.isStaticCodeAnalysisFeedback(feedback)) {
                 return feedback.text.slice(STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER.length);
             }
-            // Only use feedback.text as title when detailText exists as separate content;
-            // otherwise text is used as content by buildFeedbackTextForReview and would duplicate here.
-            if (feedback.detailText) {
+            if (Feedback.isTextTitle(feedback)) {
                 return feedback.text;
             }
             return this.artemisTranslatePipe.transform(this.feedbackTypeTitleKeys[this.inferredType()]);

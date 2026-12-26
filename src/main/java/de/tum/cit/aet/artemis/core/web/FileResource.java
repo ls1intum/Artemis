@@ -208,7 +208,7 @@ public class FileResource {
         if (file.getSize() > Constants.MAX_FILE_SIZE_COMMUNICATION) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "The file is too large. Maximum file size is " + Constants.MAX_FILE_SIZE_COMMUNICATION + " bytes.");
         }
-        conversationFileAccessApi.checkCanAccessConversationFilesElseThrow(courseId, conversationId, userRepository.getUser().getId());
+        conversationFileAccessApi.checkCanAccessConversationFilesElseThrow(courseId, conversationId, userRepository.getUserIdElseThrow());
         URI uri = fileUploadService.saveConversationFile(file, courseId, conversationId);
         return ResponseEntity.created(uri).body(new FileUploadResponseDTO(uri.toString()));
     }
@@ -373,6 +373,10 @@ public class FileResource {
     public ResponseEntity<byte[]> getCourseIcon(@PathVariable Long courseId) {
         log.debug("REST request to get icon for course : {}", courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
+        // A course without an icon has no file to serve; building the location from a null filename would end in a 500 instead of a 404.
+        if (course.getCourseIcon() == null) {
+            throw new EntityNotFoundException("CourseIcon", courseId);
+        }
         // NOTE: we do not enforce a check if the user is a student in the course here, because the course icon is not criticial and we do not want to waste resources
         return responseEntityForFilePath(new FileSystemLocation.CourseIcon(course.getCourseIcon()).path());
     }

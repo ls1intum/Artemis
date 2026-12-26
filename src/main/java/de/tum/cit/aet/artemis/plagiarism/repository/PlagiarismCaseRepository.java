@@ -7,16 +7,21 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDTO;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionForCaseDTO;
 
@@ -188,14 +193,12 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     List<PlagiarismCaseOverviewDTO> findOverviewDtosByExamId(@Param("examId") Long examId);
 
     @Query("""
-            SELECT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-                LEFT JOIN FETCH plagiarismCase.post p
-            WHERE plagiarismCase.exercise.id = :exerciseId
-                AND plagiarismCase.student.id = :userId
-                AND p.id IS NOT NULL
+            SELECT pc.id, pc.verdict, pc.createdByContinuousPlagiarismControl
+            FROM PlagiarismCase pc
+                JOIN pc.post post
+            WHERE pc.exercise.id = :exerciseId AND pc.student.id = :userId
             """)
-    Optional<PlagiarismCase> findByStudentIdAndExerciseIdWithPost(@Param("userId") Long userId, @Param("exerciseId") Long exerciseId);
+    Optional<PlagiarismCaseInfoDTO> findNotifiedCaseInfo(long userId, long exerciseId);
 
     @Query("""
             SELECT plagiarismCase
@@ -210,39 +213,42 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     Optional<PlagiarismCase> findByStudentIdAndExerciseIdWithPostAndAnswerPost(@Param("userId") Long userId, @Param("exerciseId") Long exerciseId);
 
     @Query("""
-            SELECT plagiarismCase
+            SELECT DISTINCT NEW de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO(
+                COALESCE(pc.student.id, teamStudent.id), pc.exercise.id, pc.verdict, pc.verdictPointDeduction)
+            FROM PlagiarismCase pc
+                LEFT JOIN pc.team.students teamStudent
+            WHERE pc.exercise.exerciseGroup.exam.id = :examId
+                AND (pc.student IS NOT NULL OR teamStudent.id IS NOT NULL)
+                AND (:allStudents = TRUE OR COALESCE(pc.student.id, teamStudent.id) IN :studentIds)
+            """)
+    List<PlagiarismCaseScoreDTO> findExamScoreInformation(long examId, boolean allStudents, Set<Long> studentIds);
+
+    /**
+     * Projects the plagiarism fields that affect the course scores of all students in a course, like {@link #findScoreInformationByStudentIdAndExerciseIds} for one student.
+     * Team cases are resolved to one entry per team member; a team case without members has no affected student and is left out.
+     *
+     * @param courseId    the course whose exercises are looked at
+     * @param allStudents whether to include every student in the course
+     * @param studentIds  students to include when allStudents is false
+     * @return the score-relevant plagiarism cases of the course exercises
+     */
+    @Query("""
+            SELECT DISTINCT NEW de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO(
+                COALESCE(plagiarismCase.student.id, teamStudent.id),
+                plagiarismCase.exercise.id,
+                plagiarismCase.verdict,
+                plagiarismCase.verdictPointDeduction)
             FROM PlagiarismCase plagiarismCase
-            WHERE plagiarismCase.exercise.exerciseGroup.exam.id = :examId
+                LEFT JOIN plagiarismCase.team.students teamStudent
+            WHERE plagiarismCase.exercise.course.id = :courseId
+                AND (:allStudents = TRUE OR COALESCE(plagiarismCase.student.id, teamStudent.id) IN :studentIds)
+                AND (plagiarismCase.student IS NOT NULL OR teamStudent.id IS NOT NULL)
             """)
-    List<PlagiarismCase> findByExamId(@Param("examId") Long examId);
+    List<PlagiarismCaseScoreDTO> findCourseScoreInformation(long courseId, boolean allStudents, Set<Long> studentIds);
 
-    @Query("""
-            SELECT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-            WHERE plagiarismCase.exercise.exerciseGroup.exam.id = :examId
-                AND plagiarismCase.student.id = :studentId
-            """)
-    List<PlagiarismCase> findByExamIdAndStudentId(@Param("examId") Long examId, @Param("studentId") Long studentId);
-
-    // The left join fetches are done on ManyToOne relationships to avoid that Hibernate fetches
-    @Query("""
-            SELECT DISTINCT p
-            FROM PlagiarismCase p
-                LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH p.exercise
-                LEFT JOIN FETCH p.team
-                LEFT JOIN FETCH p.post
-            WHERE p.exercise.course.id = :courseId
-            """)
-    List<PlagiarismCase> findByCourseId(@Param("courseId") Long courseId);
-
-    // The left join fetches are done on ManyToOne relationships to avoid that Hibernate fetches
-    @Query("""
-            SELECT DISTINCT new de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDTO(p.id, p.verdict, p.student.id)
-            FROM PlagiarismCase p
-            WHERE p.exercise.course.id = :courseId
-            """)
-    List<PlagiarismCaseDTO> findPlagiarismCaseDtoByCourseId(@Param("courseId") Long courseId);
+    default List<PlagiarismCaseScoreDTO> findScoreInformationByCourseId(long courseId) {
+        return findCourseScoreInformation(courseId, true, Set.of());
+    }
 
     /**
      * The plagiarism cases affecting one student in a course, including those attached to their team.
@@ -483,4 +489,152 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
                 AND plagiarismCase.exercise.id = :exerciseId
             """)
     long countByExerciseId(@Param("exerciseId") long exerciseId);
+
+    /**
+     * Sets the verdict of a plagiarism case, but only if the case has no verdict yet, the student was notified with a post and the case still contains a
+     * confirmed comparison as evidence: a new plagiarism check can remove the comparisons of a case without a verdict, an editor can reset the status of a
+     * comparison, and a verdict cannot be reverted.
+     * All conditions are part of the update itself, so two concurrent verdicts cannot both succeed, and a case whose post was already deleted gets no verdict.
+     * The bulk update bypasses the auditing listener, so the last modification is set explicitly, to the date of the verdict and the login of the instructor.
+     *
+     * @param plagiarismCaseId      the id of the plagiarism case
+     * @param verdict               the verdict
+     * @param verdictMessage        the message of a warning, otherwise null
+     * @param verdictPointDeduction the point deduction in percent of a point deduction verdict, otherwise 0
+     * @param verdictDate           the date of the verdict
+     * @param verdictBy             the instructor who determined the verdict
+     * @return 1 if the verdict was set, 0 if the case already has a verdict, no post or no confirmed comparison
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE PlagiarismCase plagiarismCase
+            SET plagiarismCase.verdict = :verdict,
+                plagiarismCase.verdictMessage = :verdictMessage,
+                plagiarismCase.verdictPointDeduction = :verdictPointDeduction,
+                plagiarismCase.verdictDate = :verdictDate,
+                plagiarismCase.verdictBy = :verdictBy,
+                plagiarismCase.lastModifiedDate = :#{#verdictDate.toInstant()},
+                plagiarismCase.lastModifiedBy = :#{#verdictBy.login}
+            WHERE plagiarismCase.id = :plagiarismCaseId
+                AND plagiarismCase.verdict IS NULL
+                AND EXISTS (
+                    SELECT post.id
+                    FROM Post post
+                    WHERE post.plagiarismCase.id = plagiarismCase.id
+                )
+                AND EXISTS (
+                    SELECT plagiarismSubmission.id
+                    FROM PlagiarismSubmission plagiarismSubmission
+                    WHERE plagiarismSubmission.plagiarismCase.id = plagiarismCase.id
+                        AND plagiarismSubmission.plagiarismComparison.status = de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus.CONFIRMED
+                )
+            """)
+    int setVerdictIfAbsent(@Param("plagiarismCaseId") long plagiarismCaseId, @Param("verdict") PlagiarismVerdict verdict, @Param("verdictMessage") String verdictMessage,
+            @Param("verdictPointDeduction") int verdictPointDeduction, @Param("verdictDate") ZonedDateTime verdictDate, @Param("verdictBy") User verdictBy);
+
+    Optional<PlagiarismCase> findByIdAndVerdictIsNullAndPlagiarismSubmissionsIsEmpty(long id);
+
+    /**
+     * Rechecks the case when cleaning up a previously selected candidate.
+     * Deleting the entity also removes its notification, answers and reactions.
+     *
+     * @param plagiarismCaseId the id of the case
+     * @return whether the case was deleted
+     */
+    @Transactional // ok because entity removal must cascade to the notification and its replies
+    default boolean deleteIfWithoutSubmissionsAndVerdict(long plagiarismCaseId) {
+        var candidate = findByIdAndVerdictIsNullAndPlagiarismSubmissionsIsEmpty(plagiarismCaseId);
+        candidate.ifPresent(this::delete);
+        return candidate.isPresent();
+    }
+
+    @Query("""
+            SELECT DISTINCT submission.plagiarismCase.id
+            FROM PlagiarismSubmission submission
+            WHERE submission.plagiarismComparison.id = :comparisonId
+                AND submission.plagiarismCase IS NOT NULL
+            """)
+    List<Long> findCaseIdsByComparisonId(@Param("comparisonId") long comparisonId);
+
+    @Modifying
+    @Query("""
+            UPDATE PlagiarismSubmission submission
+            SET submission.plagiarismCase = NULL
+            WHERE submission.plagiarismComparison.id = :comparisonId
+            """)
+    void detachSubmissionsOfComparison(@Param("comparisonId") long comparisonId);
+
+    /**
+     * A comparison that supports a recorded verdict must remain confirmed for both students.
+     *
+     * @param comparisonId the id of the comparison
+     * @param status       the requested status
+     * @return the number of updated comparisons
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE PlagiarismComparison comparison
+            SET comparison.status = :status
+            WHERE comparison.id = :comparisonId
+                AND NOT EXISTS (
+                    SELECT submission.id
+                    FROM PlagiarismSubmission submission
+                    WHERE submission.plagiarismComparison.id = :comparisonId
+                        AND submission.plagiarismCase.verdict IS NOT NULL
+                )
+            """)
+    int updateComparisonStatusIfNoVerdict(@Param("comparisonId") long comparisonId, @Param("status") PlagiarismStatus status);
+
+    /**
+     * Denies the comparison and removes its submissions from both cases only if the status update succeeded.
+     *
+     * @param comparisonId the id of the comparison
+     * @return whether the comparison was denied
+     */
+    @Transactional // ok because the status change and removal of the submissions must commit together
+    default boolean denyPlagiarismComparisonIfCasesHaveNoVerdict(long comparisonId) {
+        if (updateComparisonStatusIfNoVerdict(comparisonId, PlagiarismStatus.DENIED) == 0) {
+            return false;
+        }
+        var caseIds = findCaseIdsByComparisonId(comparisonId);
+        detachSubmissionsOfComparison(comparisonId);
+        caseIds.forEach(this::deleteIfWithoutSubmissionsAndVerdict);
+        return true;
+    }
+
+    /**
+     * The outcome of {@link #deletePostIfNoVerdict}.
+     */
+    enum PostDeletionResult {
+        /** The post was deleted. */
+        DELETED,
+        /** The case has a verdict, so its notification is kept. */
+        VERDICT_DETERMINED,
+        /** The case does not exist or its post is not the given one, for example because it was already deleted. */
+        POST_NOT_FOUND
+    }
+
+    /**
+     * Deletes the notification post of a plagiarism case, together with its answers and reactions, unless the case has a verdict.
+     * Match the post id so a repeated deletion cannot remove a new notification.
+     *
+     * @param plagiarismCaseId the id of the plagiarism case
+     * @param postId           the id of the post to delete
+     * @return whether the post was deleted, or why not
+     */
+    @Transactional // ok because orphan removal requires a managed case
+    default PostDeletionResult deletePostIfNoVerdict(long plagiarismCaseId, long postId) {
+        var plagiarismCase = findById(plagiarismCaseId);
+        if (plagiarismCase.isEmpty() || plagiarismCase.get().getPost() == null || !plagiarismCase.get().getPost().getId().equals(postId)) {
+            return PostDeletionResult.POST_NOT_FOUND;
+        }
+        if (plagiarismCase.get().getVerdict() != null) {
+            return PostDeletionResult.VERDICT_DETERMINED;
+        }
+        // the case removes its orphaned post when the transaction commits, and the post removes its answers and reactions
+        plagiarismCase.get().setPost(null);
+        return PostDeletionResult.DELETED;
+    }
 }

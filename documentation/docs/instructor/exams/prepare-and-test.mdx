@@ -42,7 +42,7 @@ The **Students** menu offers three ways to add people, and an export of the list
 - **Export to CSV** goes the other way, and is the quickest way to hand a participant list to an examination
   office.
 
-<Image src={importStudentsDialog} alt="Import Users dialog with a CSV file selected" size={ImageSize.large} caption="Importing students from a CSV file" />
+<Image src={importStudentsDialog} alt="Import Users dialog with an example of the CSV format and the file selection" size={ImageSize.large} caption="Importing students from a CSV file" />
 
 **Deregister all students** empties the registration list. Removing a student, individually or in bulk, offers to
 delete the participations and submissions belonging to their individual exam as well; without that, the work stays
@@ -71,7 +71,7 @@ In **Distribute students**, open **Exam Room Management** to view the available 
 
 <Image
     src={contextualRoomOverview}
-    alt="Exam room overview listing Friedrich L. Bauer Hörsaal with its building and default and maximum capacities"
+    alt="Exam room overview listing four rooms with their buildings and default and maximum capacities"
     size={ImageSize.large}
     caption="The room overview available to the course Instructor from the exam’s room-distribution dialog."
 />
@@ -88,7 +88,7 @@ replaces the paper attendance list. That page explains the expected PDF layout a
 A student exam is one student's copy of the exam: one exercise drawn from each
 [exercise group](/instructor/exams/add-exercises#exercise-groups), so that no two students necessarily get the same
 paper. Artemis takes the count from **Number of exercises in exam** in the
-[exam configuration](/instructor/exams/create-an-exam#exam-exercises).
+[exam configuration](/instructor/exams/create-an-exam#exercises).
 
 **Generate individual exams**, in the **Individual exams** menu, creates one for every registered student. Run it
 again and it overwrites what is there, so use **Generate missing individual exams** after adding late registrations
@@ -106,7 +106,7 @@ lose an exercise. Adding a replacement to a group does not assign it to those st
 run **Generate individual exams** and then **Prepare exercise start** again. Open an individual exam with **View**
 to see whether it contains fewer exercises than configured.
 
-<Image src={incompleteIndividualExam} alt="Individual exam detail showing one of two configured exercises for a student" size={ImageSize.large} caption="An individual exam with a missing exercise" />
+<Image src={incompleteIndividualExam} alt="Individual exam detail with the warning that it contains five of the six configured exercises" size={ImageSize.large} caption="An individual exam with a missing exercise" />
 
 The same page lists every individual exam once it has been generated. **View** opens one and shows the student,
 their working time, their participation status, their summary and their scores, along with the assessor responsible
@@ -152,10 +152,10 @@ exercises are skipped.
     caption="Choosing the exercises for a test run"
 />
 
-From there you work through the exam as a student would, submit, and end the run. A banner marks the whole time as
+From there you work through the exam as a student would, submit, and end the run. A **Test Run** label marks the whole time as
 a test run so it cannot be confused with the real thing.
 
-<Image src={testRunConduction} alt="Test run conduction, marked by a banner in the top left" size={ImageSize.large} caption="A test run in progress" />
+<Image src={testRunConduction} alt="Test run conduction, marked by a label beside the exam title" size={ImageSize.large} caption="A test run in progress" />
 
 Once you have completed a run you can assess it, which exercises the correction workflow before real submissions
 arrive — only the person who created the run can assess it. Opening its **Summary** shows what a student sees after

@@ -72,10 +72,14 @@ class GroupChatIntegrationTest extends AbstractConversationTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void startGroupChat_asStudent1WithStudent2AndStudent3_shouldCreateGroupChat() throws Exception {
         // when
+        queryInterceptor.startQueryCount();
         var chat = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/group-chats",
                 new GroupChatCreationDTO(List.of(testPrefix + "student2", testPrefix + "student3")), GroupChatDTO.class, HttpStatus.CREATED);
         // then
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(8);
         assertThat(chat).isNotNull();
+        assertThat(chat.getMembers()).hasSize(3).filteredOn(member -> Boolean.TRUE.equals(member.getIsRequestingUser())).singleElement()
+                .satisfies(member -> assertThat(member.getLogin()).isEqualTo(testPrefix + "student1"));
         assertParticipants(chat.getId(), 3, "student1", "student2", "student3");
         // all conversation participants should be notified that the conversation has been "created"
         verifyMultipleParticipantTopicWebsocketSent(CommunicationCrudAction.CREATE, chat.getId(), "student2", "student3");
@@ -361,9 +365,11 @@ class GroupChatIntegrationTest extends AbstractConversationTest {
         // given
         GroupChatDTO chat = createGroupChatWithStudent1To3();
         // when
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/group-chats/" + chat.getId() + "/deregister", List.of(testPrefix + "student2"),
                 HttpStatus.OK);
         // then
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(9);
         assertParticipants(chat.getId(), 2, "student1", "student3");
         verifyMultipleParticipantTopicWebsocketSent(CommunicationCrudAction.DELETE, chat.getId(), "student2");
         verifyMultipleParticipantTopicWebsocketSent(CommunicationCrudAction.UPDATE, chat.getId(), "student1", "student3");
@@ -436,9 +442,12 @@ class GroupChatIntegrationTest extends AbstractConversationTest {
 
         GroupChatDTO chat = createGroupChatWithStudent1To3();
 
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/group-chats/" + chat.getId() + "/register",
                 List.of(testPrefix + "student4", testPrefix + "student5"), HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration "))
+                .hasSizeLessThanOrEqualTo(10);
         await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> {
             List<CourseNotification> notifications = courseNotificationRepository.findAll();
 

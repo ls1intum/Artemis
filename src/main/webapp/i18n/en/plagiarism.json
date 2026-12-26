@@ -6,7 +6,7 @@
             "viewCases": "View Case(s)",
             "deny": "Deny",
             "denyAfterConfirmModalTitle": "Change from confirm to deny",
-            "denyAfterConfirmModalText": "Are you sure that you want to change the decision from confirming the plagiarism to denying it? This will delete the corresponding plagiarism case incl. the communication with the student and the verdict and cannot be undone.",
+            "denyAfterConfirmModalText": "Are you sure that you want to change the decision from confirming the plagiarism to denying it? The comparison is removed from the plagiarism cases of both students. A case without any other comparison is deleted together with the communication with the student, and this cannot be undone. If one of the cases already has a verdict, the comparison can no longer be denied.",
             "warning": "Confirmation/Denial of plagiarism will be lost when refreshing the page.",
             "inspection": "Plagiarism Inspection",
             "plagiarism": "Plagiarism",
@@ -60,11 +60,11 @@
             "fetchingResults": "Fetching plagiarism results...",
             "replyToAccusation": "Reply to Accusation",
             "replyToAccusationDueDateNotification": "You can provide a statement to this accusation until <b>{{ dueDate }}</b> the latest.",
-            "showContinuousPlagiarismControl": "Show Continuous Plagiarism Control",
-            "hideContinuousPlagiarismControl": "Hide Continuous Plagiarism Control",
+            "plagiarismControl": "Plagiarism control",
             "continuousPlagiarismControlTooltip": "Continuous Plagiarism Control automatically triggers a plagiarism check each night. Detected are marked as plagiarism and students are gently notified about this fact.",
             "continuousPlagiarismControlEnabled": "Enable Continuous Plagiarism Control",
             "continuousPlagiarismControlPostDueDateChecksEnabled": "Check the submissions for plagiarism one more time after the due date.",
+            "continuousPlagiarismControlTeamExercise": "Continuous plagiarism control is not available for team exercises, because its plagiarism cases concern individual students. A manual plagiarism check shows similar team submissions, but they cannot be confirmed as plagiarism cases.",
             "validation": {
                 "mustBeInteger": "Value must be a whole number (no decimals)."
             },
@@ -73,7 +73,7 @@
                     "title": "Clean up plagiarism comparisons",
                     "question": "Are you sure that you want to delete all unused plagiarism comparisons? This cannot be undone.",
                     "deleteAll": "Delete all plagiarism comparisons",
-                    "warning": "ALL plagiarism cases will be deleted including the plagiarism result and run details.",
+                    "warning": "All plagiarism comparisons and check results of this exercise will be deleted, including the comparisons shown in existing plagiarism cases. The cases themselves, their messages and verdicts are kept. Cases that continuous plagiarism control created and that have no verdict may be removed later, together with their messages, when the control runs again.",
                     "submit": "Clean up"
                 }
             },
@@ -85,7 +85,7 @@
                 "resolvedPlagiarismCase": "Resolved Plagiarism Case",
                 "notification": {
                     "title": "Plagiarism Case: {{ exercise }}",
-                    "body": "Dear <b>{{ student }}</b>,<br><br>After a meticulous review of your final submission for the exercise \"{{ exercise }}\" {{ inCourseOrExam }} \"{{ courseOrExam }}\", we have concluded that you have committed plagiarism. This is a violation of the <a href=\"{{ cocLink }}\">Student Code of Conduct</a> of the School of Computation, Information and Technology that you have agreed upon. The <a href=\"{{ apsoLink }}\">Allgemeine Studien- und Prüfungsordnung</a> (General Examination and Study Regulations) regulates consequences for such cases in §22.1. This means that the exam in question can potentially be graded \"5.0 (U)\", which can have serious consequences for your further studies.<br><br><b>You have one week (until {{ dueDate }}) to provide a statement about this particular case directly in Artemis (not via E-Mail).</b><br><br>Best regards,<br>{{ instructor }}",
+                    "body": "Dear **{{ student }}**,\n\nAfter a meticulous review of your final submission for the exercise \"{{ exercise }}\" {{ inCourseOrExam }} \"{{ courseOrExam }}\", we have concluded that you have committed plagiarism. This is a violation of the [Student Code of Conduct]({{ cocLink }}) of the School of Computation, Information and Technology that you have agreed upon. The [Allgemeine Studien- und Prüfungsordnung]({{ apsoLink }}) (General Examination and Study Regulations) regulates consequences for such cases in §22.1. This means that the exam in question can potentially be graded \"5.0 (U)\", which can have serious consequences for your further studies.\n\n**You have one week (until {{ dueDate }}) to provide a statement about this particular case directly in Artemis (not via E-Mail).**\n\nBest regards,\n\n{{ instructor }}",
                     "inCourse": "in the course",
                     "inExam": "in the exam"
                 },
@@ -125,7 +125,8 @@
                 "notifyStudent": "Notify student",
                 "print": "Print",
                 "studentNotified": "Student has been notified.",
-                "viewComparisons": "View comparisons"
+                "viewComparisons": "View comparisons",
+                "unavailable": "This plagiarism case is not available. It may have been removed, or it belongs to another student."
             },
             "cases": {
                 "pageTitle": "Plagiarism Cases",

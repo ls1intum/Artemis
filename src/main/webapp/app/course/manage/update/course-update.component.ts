@@ -63,6 +63,7 @@ import { FeatureToggleHideDirective } from 'app/foundation/feature-toggle/featur
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
 import { FileService } from 'app/foundation/service/file.service';
+import { SaveShortcutDirective } from 'app/shared-ui/form/form-footer/save-shortcut.directive';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 
 /**
@@ -122,6 +123,7 @@ const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
     templateUrl: './course-update.component.html',
     styleUrls: ['./course-update.component.css'],
     imports: [
+        SaveShortcutDirective,
         FormsModule,
         ReactiveFormsModule,
         ImageComponent,
@@ -807,6 +809,13 @@ export class CourseUpdateComponent implements OnInit {
      * @param error The error for providing feedback
      */
     private onSaveError(error: HttpErrorResponse) {
+        if (error.error?.errorKey === 'timeZoneCannotBeRemoved') {
+            // The server skips its own alert for this error, and its title is English only: another instructor set the time zone after this form was loaded
+            this.alertService.addAlert({ type: AlertType.DANGER, message: 'error.timeZoneCannotBeRemoved' });
+            this.isSaving.set(false);
+            window.scrollTo(0, 0);
+            return;
+        }
         const errorMessage = error.error ? error.error.title : error.headers?.get('x-artemisapp-alert');
         if (errorMessage) {
             this.alertService.addAlert({

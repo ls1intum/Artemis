@@ -8,15 +8,26 @@
 # All three processes connect to the same Valkey service using REDIS_PASSWORD.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+    - exam-pdf.yml
+    - math-renderer.yml
+
 services:
-    artemis-app-node-1:
-        &artemis-app-base
+    artemis-app-jplag:
+        extends:
+            file: ./test-server-services.yml
+            service: artemis-app-jplag
+
+    artemis-app-node-1: &artemis-app-base
         container_name: artemis-app-node-1
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
-        depends_on:
-            &depends-on-base
+        networks: [artemis, documents, math]
+        depends_on: &depends-on-base
+            artemis-app-plantuml:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
             redis:
@@ -24,9 +35,11 @@ services:
             activemq-broker:
                 condition: service_healthy
         environment:
-            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
+            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: '172.16.0.0/12,10.0.0.0/8,192.168.0.0/16'
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
+            - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
@@ -45,9 +58,11 @@ services:
             artemis-app-node-1:
                 condition: service_healthy
         environment:
-            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
+            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: '172.16.0.0/12,10.0.0.0/8,192.168.0.0/16'
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
         env_file:
+            - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
@@ -63,14 +78,14 @@ services:
             - artemis
 
     postgres:
-      extends:
-        file: ./postgres.yml
-        service: postgres
-      restart: always
-      env_file:
-        - ${DATABASE_ENV_FILE:-./postgres/default.env}
-      volumes:
-        - ${DATABASE_VOLUME_MOUNT:-./.docker-data/artemis-postgres-data}:/var/lib/postgresql
+        extends:
+            file: ./postgres.yml
+            service: postgres
+        restart: always
+        env_file:
+            - ${DATABASE_ENV_FILE:-./postgres/default.env}
+        volumes:
+            - ${DATABASE_VOLUME_MOUNT:-./.docker-data/artemis-postgres-data}:/var/lib/postgresql
 
     artemis-app-buildagent:
         extends:
@@ -108,14 +123,14 @@ services:
             - ./nginx/artemis-ssh-upstream-two-nodes.conf:/etc/nginx/includes/artemis-ssh-upstream.conf:ro
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_PATH:-../../src/test/playwright/certs/artemis-nginx+4.pem}
-              target: "/certs/fullchain.pem"
+              target: '/certs/fullchain.pem'
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_KEY_PATH:-../../src/test/playwright/certs/artemis-nginx+4-key.pem}
-              target: "/certs/priv_key.pem"
+              target: '/certs/priv_key.pem'
 
 networks:
     artemis:
-        driver: "bridge"
+        driver: 'bridge'
         name: artemis
 
 volumes:

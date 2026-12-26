@@ -254,13 +254,6 @@
                 "shortAnswerMapping": "Kurzantwort-Zuordnung",
                 "programmingExerciseTestCase": "Programmingaufgabentestfall",
                 "exerciseHint": "Aufgabenhinweis",
-                "exerciseTypes": {
-                    "programming": "Programmierung",
-                    "modeling": "Modellierung",
-                    "text": "Text",
-                    "fileUpload": "Datei-Upload",
-                    "quiz": "Quiz"
-                },
                 "messages": {
                     "post": "Beitrag",
                     "answerPost": "Antwort",
@@ -323,6 +316,7 @@
                     "buildQueue": "Build Übersicht",
                     "cleanup": "Aufräumen",
                     "features": "Features",
+                    "exerciseStyles": "Aufgabenstile",
                     "imprint": "Impressum",
                     "privacy": "Datenschutz",
                     "notifications": "Mitteilungen",
@@ -335,7 +329,6 @@
                 "collapseMenu": "Menü einklappen (Strg + M)",
                 "expandMenu": "Menü ausklappen (Strg + M)",
                 "upcomingExamsAndExercises": "Kommende Prüfungen & Übungen",
-                "userManagement": "Verwaltung von Nutzer:innen",
                 "organizationManagement": "Organisationsverwaltung",
                 "systemNotifications": "Systemmitteilungen",
                 "courseRequests": "Kursanfragen",
@@ -562,11 +555,7 @@
             "addTutorial": "Tutorium hinzufügen",
             "addExam": "Klausur hinzufügen",
             "addCompetency": "Kompetenz hinzufügen",
-            "addFaq": "FAQ hinzufügen",
-            "addStudent": "Studierenden hinzufügen",
-            "addTutor": "Tutor:in hinzufügen",
-            "addEditor": "Editor:in hinzufügen",
-            "addInstructor": "Lehrenden hinzufügen"
+            "addFaq": "FAQ hinzufügen"
         },
         "detail": {
             "field": "Feld",

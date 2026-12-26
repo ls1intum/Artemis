@@ -79,6 +79,29 @@ describe('CodeEditorRepositoryFileService', () => {
         httpTestingController.expectOne({ method: 'GET', url: `api/programming/participations/7/repository/commits/${commitId}/files` }).flush({});
         expect(await result).toEqual({});
     });
+
+    it('should ask for the state of the shown comparison in the plagiarism view', async () => {
+        const files = firstValueFrom(service.getRepositoryContentForPlagiarismView([DomainType.PARTICIPATION, { id: 7 }], 3));
+        const filesRequest = httpTestingController.expectOne((req) => req.method === 'GET' && req.url === 'api/programming/participations/7/repository/files-plagiarism-view');
+        expect(filesRequest.request.params.get('plagiarismSubmissionId')).toBe('3');
+        filesRequest.flush({});
+        expect(await files).toEqual({});
+
+        const file = firstValueFrom(service.getFileForPlagiarismView('a.txt', [DomainType.PARTICIPATION, { id: 7 }], 3));
+        const fileRequest = httpTestingController.expectOne((req) => req.method === 'GET' && req.url === 'api/programming/participations/7/repository/file-plagiarism-view');
+        expect(fileRequest.request.params.get('plagiarismSubmissionId')).toBe('3');
+        expect(fileRequest.request.params.get('file')).toBe('a.txt');
+        fileRequest.flush('content');
+        expect(await file).toEqual({ fileContent: 'content' });
+    });
+
+    it('should not send a comparison in the plagiarism view if none is known', async () => {
+        const files = firstValueFrom(service.getRepositoryContentForPlagiarismView([DomainType.PARTICIPATION, { id: 7 }]));
+        const filesRequest = httpTestingController.expectOne((req) => req.method === 'GET' && req.url === 'api/programming/participations/7/repository/files-plagiarism-view');
+        expect(filesRequest.request.params.has('plagiarismSubmissionId')).toBe(false);
+        filesRequest.flush({});
+        await files;
+    });
 });
 
 describe('CodeEditorRepositoryService pull routing', () => {

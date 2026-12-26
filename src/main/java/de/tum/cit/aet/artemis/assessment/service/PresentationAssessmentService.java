@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.assessment.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationRubricRatingDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentInstanceRepository;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentRepository;
@@ -110,6 +112,17 @@ public class PresentationAssessmentService {
         if (courseConfigurationRepository.findPresentationAssessmentsEnabledByCourseId(courseId).filter(Boolean::booleanValue).isEmpty()) {
             throw new AccessForbiddenException("Presentation assessments are disabled for this course.");
         }
+    }
+
+    /**
+     * Loads the presentations of the requesting user in the course.
+     *
+     * @param courseId the course id
+     * @return the presentations of the user, earliest first
+     */
+    public List<StudentPresentationAssessmentDTO> getPresentationsForStudent(long courseId) {
+        checkPresentationAssessmentsEnabled(courseId);
+        return presentationAssessmentInstanceRepository.findAllOfStudentByCourseId(courseId, userRepository.getUserIdElseThrow(), ZonedDateTime.now());
     }
 
     /**
@@ -366,7 +379,7 @@ public class PresentationAssessmentService {
         long expectedVersion = assessment.getVersion();
         PresentationAssessmentInstance instance = findInstanceElseThrow(courseId, assessmentId, instanceId);
         User assessor = instance.getAssessor();
-        if (assessor != null && !authorizationCheckService.isAtLeastInstructorInCourse(courseId) && !assessor.getId().equals(userRepository.getUser().getId())) {
+        if (assessor != null && !authorizationCheckService.isAtLeastInstructorInCourse(courseId) && !assessor.getId().equals(userRepository.getUserIdElseThrow())) {
             throw new AccessForbiddenException("Tutors and editors cannot delete presentations assessed by someone else");
         }
         presentationAssessmentRepository.deleteInstanceIfVersionMatches(courseId, assessmentId, expectedVersion, instance);
@@ -437,7 +450,10 @@ public class PresentationAssessmentService {
                 () -> new BadRequestAlertException("The assessor must be at least a tutor in the course", PresentationAssessmentInstance.ENTITY_NAME, "assessorNotInCourse"));
     }
 
-    /** Whether the request grades the presentation with the result of its grading method; results of another method are rejected when the data is applied. */
+    /**
+     * Whether the request grades the presentation with the result of its grading method; results of another method are rejected when the data is applied.
+     * The instance dialog counts the same in hasResultOf.
+     */
     private static boolean hasResult(PresentationGradingMethod gradingMethod, @Nullable Boolean passed, @Nullable Double resultPoints, @Nullable RubricGrade grade) {
         return switch (gradingMethod) {
             case PASS_FAIL -> passed != null;
@@ -492,6 +508,10 @@ public class PresentationAssessmentService {
             @Nullable RubricGrade grade) {
         if (dto.presentationDate().toLocalDate().isBefore(EARLIEST_PRESENTATION_DATE)) {
             throw new BadRequestAlertException("The presentation date cannot be before 1970-01-01", PresentationAssessmentInstance.ENTITY_NAME, "presentationDateBeforeUnixEpoch");
+        }
+        if (dto.presentationDate().isAfter(ZonedDateTime.now()) && hasResult(assessment.getGradingMethod(), dto.passed(), dto.resultPoints(), grade)) {
+            throw new BadRequestAlertException("A presentation can only be assessed once it has taken place", PresentationAssessmentInstance.ENTITY_NAME,
+                    "assessedBeforePresentation");
         }
         applyResult(assessment, instance, dto, grade);
         instance.setPresentationDate(dto.presentationDate());

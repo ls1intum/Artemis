@@ -6,7 +6,7 @@
             "viewCases": "Fälle ansehen",
             "deny": "Ablehnen",
             "denyAfterConfirmModalTitle": "Wechsel von Bestätigen zu Ablehnen",
-            "denyAfterConfirmModalText": "Bist du dir sicher, dass du die Entscheidung von \"Bestätigung des Plagiats\" in \"Ablehnung\" ändern möchtest? Dadurch wird der entsprechende Plagiatsfall einschließlich der Kommunikation mit dem/der Studierenden und des Urteils gelöscht und kann nicht rückgängig gemacht werden.",
+            "denyAfterConfirmModalText": "Bist du dir sicher, dass du die Entscheidung von \"Bestätigung des Plagiats\" in \"Ablehnung\" ändern möchtest? Der Vergleich wird aus den Plagiatsfällen beider Studierenden entfernt. Ein Fall ohne weiteren Vergleich wird einschließlich der Kommunikation mit dem/der Studierenden gelöscht, und das kann nicht rückgängig gemacht werden. Hat einer der Fälle bereits ein Urteil, kann der Vergleich nicht mehr abgelehnt werden.",
             "warning": "Die Bestätigung/Ablehnung eines Plagiats geht beim Neuladen der Seite verloren.",
             "inspection": "Plagiatskontrolle",
             "plagiarism": "Plagiat",
@@ -49,7 +49,7 @@
             "minimumTokenCount": "Minimale Tokenanzahl",
             "minimumSizeTooltipTextExercise": "Es werden nur diejenigen Abgaben berücksichtigt, die mindestens so viele Wörter beinhalten wie der angegebene Wert.",
             "minimumTokenCountTooltipProgrammingExercise": "Nur Abgaben berücksichtigen, die mindestens diese Anzahl an Tokens enthalten. Hilft dabei, sehr kleine oder unvollständige Abgaben vor der Plagiatsprüfung herauszufiltern.",
-            "plagiarismCaseResponsePeriod": "Antwortfrist bezüglich signifikanten Ähnlichkeit Plagiatsfälle in Tagen",
+            "plagiarismCaseResponsePeriod": "Antwortfrist für Plagiatsfälle in Tagen",
             "plagiarismCaseResponsePeriodTooltip": "Falls die Signifikante Ähnlichkeit nach dem Fälligkeitsdatum der Übung weiter besteht, zeigt das System die Anzahl der verbleibenden Tage an, in denen die Studierenden eine Antwort formulieren müssen (ohne diese jedoch durchzusetzen).",
             "noInfoAvailable": "Keine Information verfügbar",
             "caution": "Die Plagiatskontrolle kann für große Kurse sehr lange dauern.",
@@ -60,11 +60,11 @@
             "fetchingResults": "Plagiate werden geladen...",
             "replyToAccusation": "Stellung zu dem Vorwurf nehmen",
             "replyToAccusationDueDateNotification": "Du kannst dich spätestens bis zum <b>{{ dueDate }}</b> zu dem Vorwurf äußern.",
-            "showContinuousPlagiarismControl": "Zeige Kontinuierliche Plagiatskontrolle",
-            "hideContinuousPlagiarismControl": "Verstecke Kontinuierliche Plagiatskontrolle",
+            "plagiarismControl": "Plagiatskontrolle",
             "continuousPlagiarismControlTooltip": "Die kontinuierliche Plagiatskontrolle löst jede Nacht automatisch eine Plagiatskontrolle aus. Aufgedeckte Fälle werden als Plagiat gekennzeichnet und die Studierenden werden darüber behutsam informiert.",
             "continuousPlagiarismControlEnabled": "Aktiviere Kontinuierliche Plagiatskontrolle",
             "continuousPlagiarismControlPostDueDateChecksEnabled": "Führe die Überprüfung der Abgaben nach der Einreichungsfrist ein weiteres Mal durch.",
+            "continuousPlagiarismControlTeamExercise": "Die kontinuierliche Plagiatskontrolle ist für Teamaufgaben nicht verfügbar, weil ihre Plagiatsfälle einzelne Studierende betreffen. Eine manuelle Plagiatsprüfung zeigt ähnliche Teamabgaben, sie lassen sich aber nicht als Plagiatsfälle bestätigen.",
             "validation": {
                 "mustBeInteger": "Der Wert muss eine ganze Zahl sein (keine Dezimalzahlen)."
             },
@@ -73,7 +73,7 @@
                     "title": "Plagiatsvergleiche aufräumen",
                     "question": "Bist du sicher, dass du alle unbenutzten Plagiatsvergleiche löschen willst? Dies kann nicht rückgängig gemacht werden.",
                     "deleteAll": "Lösche alle Plagiatsvergleiche",
-                    "warning": "Es werden ALLE Plagiatsvergleiche gelöscht, einschließlich des Ergebnisses der Plagiatskontrolle und der Statistiken.",
+                    "warning": "Alle Plagiatsvergleiche und Prüfergebnisse dieser Aufgabe werden gelöscht, auch die Vergleiche in bestehenden Plagiatsfällen. Die Fälle selbst, ihre Nachrichten und Urteile bleiben erhalten. Fälle, die die kontinuierliche Plagiatskontrolle angelegt hat und die noch kein Urteil haben, können später zusammen mit ihren Nachrichten entfernt werden, wenn die Kontrolle erneut läuft.",
                     "submit": "Aufräumen"
                 }
             },
@@ -85,7 +85,7 @@
                 "resolvedPlagiarismCase": "Gelöster Plagiatsfall",
                 "notification": {
                     "title": "Plagiatsfall: {{ exercise }}",
-                    "body": "Liebe(r) <b>{{ student }}</b>,<br><br>Nach einer sorgfältigen Durchsicht deiner finalen Abgabe zur Übung \"{{ exercise }}\" {{ inCourseOrExam }} \"{{ courseOrExam }}\" sind wir zu dem Schluss gekommen, dass du ein Plagiat begangen hast. Dies ist ein Verstoß gegen die <a href=\"{{ cocLink }}\">Grundsätze guter studentischer Praxis</a> die School of Computation, Information and Technology, denen Du zugestimmt hast. Die <a href=\"{{ apsoLink }}\">Allgemeine Studien- und Prüfungsordnung</a> regelt in §22.1 die Konsequenzen für solche Fälle. Dies bedeutet, dass die betreffende Prüfung potentiell mit \"5,0 (U)\" bewertet werden kann, was schwerwiegende Folgen für dein weiteres Studium haben kann.<br><br><b>Du hast eine Woche Zeit (bis {{ dueDate }}), um eine Stellungnahme zu diesem Fall direkt in Artemis abzugeben (nicht per E-Mail).</b><br><br>Mit freundlichen Grüßen,<br>{{ instructor }}",
+                    "body": "Liebe(r) **{{ student }}**,\n\nNach einer sorgfältigen Durchsicht deiner finalen Abgabe zur Übung \"{{ exercise }}\" {{ inCourseOrExam }} \"{{ courseOrExam }}\" sind wir zu dem Schluss gekommen, dass du ein Plagiat begangen hast. Dies ist ein Verstoß gegen die [Grundsätze guter studentischer Praxis]({{ cocLink }}) der School of Computation, Information and Technology, denen Du zugestimmt hast. Die [Allgemeine Studien- und Prüfungsordnung]({{ apsoLink }}) regelt in §22.1 die Konsequenzen für solche Fälle. Dies bedeutet, dass die betreffende Prüfung potentiell mit \"5,0 (U)\" bewertet werden kann, was schwerwiegende Folgen für dein weiteres Studium haben kann.\n\n**Du hast eine Woche Zeit (bis {{ dueDate }}), um eine Stellungnahme zu diesem Fall direkt in Artemis abzugeben (nicht per E-Mail).**\n\nMit freundlichen Grüßen,\n\n{{ instructor }}",
                     "inCourse": "im Kurs",
                     "inExam": "in der Prüfung"
                 },
@@ -125,7 +125,8 @@
                 "notifyStudent": "Studierende:n benachrichtigen",
                 "print": "Drucken",
                 "studentNotified": "Studierende:r wurde benachrichtigt.",
-                "viewComparisons": "Vergleiche ansehen"
+                "viewComparisons": "Vergleiche ansehen",
+                "unavailable": "Dieser Plagiatsfall ist nicht verfügbar. Er wurde möglicherweise entfernt oder gehört zu einer anderen Person."
             },
             "cases": {
                 "pageTitle": "Plagiatsfälle",

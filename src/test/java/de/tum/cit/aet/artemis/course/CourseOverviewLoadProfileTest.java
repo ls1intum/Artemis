@@ -1,14 +1,12 @@
 package de.tum.cit.aet.artemis.course;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 import jakarta.persistence.EntityManagerFactory;
 
@@ -85,10 +83,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
  * every other tab. The assertions below are deliberately loose upper bounds — the exact numbers move with unrelated
  * changes — but they fail loudly if an endpoint starts loading an order of magnitude more than it needs.
  * <p>
- * The logged table is the measurement referenced in the pull request. Query counts are exact (Hibernate JDBC prepared
- * statement counts, measured with a warm cache — the unread-notification count behind for-overview is {@code @Cacheable},
- * so a cold first request issues one more query than reported); timings come from Testcontainers on a developer machine
- * and are only meaningful relative to each other, not as production latencies.
+ * The table reports Hibernate prepared statement counts. Testcontainers timings are useful for local comparisons only.
  */
 class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -107,12 +102,7 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
     private static final int MAX_EXERCISE_OVERVIEW_PAYLOAD_BYTES = 20_000;
 
     /**
-     * Projection queries for the exercise-only fixture must remain bounded as its 20 exercise graphs grow. The
-     * request itself deterministically issues 8; the ceiling leaves headroom above that for the small residual
-     * variance of {@code participantScoreScheduleService}'s own asynchronous settling (competency-progress
-     * follow-up work that can still be in flight for the last processed result even once {@code isIdle()} reports
-     * true), which {@link #shouldNotHydrateTheExerciseEntityGraph()} cannot fully eliminate without changing that
-     * shared production service.
+     * Projection queries for the exercise-only fixture must remain bounded as its 20 exercise graphs grow.
      */
     private static final int MAX_EXERCISE_OVERVIEW_QUERIES = 12;
 
@@ -255,10 +245,6 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
         Exam exam = examUtilService.addExamWithExerciseGroup(course, true);
         examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 1, 1);
 
-        // Result creation schedules asynchronous participant-score updates. Drain them before profiling so their
-        // repository work is not attributed to whichever overview endpoint happens to run first.
-        await().atMost(60, TimeUnit.SECONDS).until(() -> participantScoreScheduleService.isIdle());
-
         statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
     }
@@ -298,6 +284,14 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
         result.setPassedTestCaseCount(8);
         result.setCodeIssueCount(3);
         resultTestRepository.save(result);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void courseEntryLoadsOnlyTheAuthorizedHeaderAndCapabilities() throws Exception {
+        var url = "/api/course/courses/" + course.getId();
+        assertThatDb(() -> request.get(url + "/for-overview", HttpStatus.OK, CourseForOverviewDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(2);
+        assertThatDb(() -> request.get(url + "/available-tabs", HttpStatus.OK, CourseAvailableTabsDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
     }
 
     @Test
@@ -449,10 +443,6 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldNotHydrateTheExerciseEntityGraph() throws Exception {
-        // Its per-minute catch-up cron cannot be mocked away like the other two scanners: setUp()'s own idle-wait
-        // relies on its real debounced processing of the results just created. Stopping it here, once that
-        // processing has already settled, keeps its fixed-delay initial scan from firing mid-measurement instead.
-        participantScoreScheduleService.shutdown();
         statistics.clear();
 
         // Count the request's queries with the thread-scoped HibernateQueryInterceptor (via assertThatDb), not the
@@ -597,7 +587,6 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
         TextExercise assessedExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now().minusDays(4), ZonedDateTime.now().minusDays(3),
                 ZonedDateTime.now().minusDays(2));
         participationUtilService.createParticipationSubmissionAndResult(assessedExercise.getId(), student, 10.0, 0.0, 80, true);
-        await().atMost(60, TimeUnit.SECONDS).until(() -> participantScoreScheduleService.isIdle());
 
         var withSubmission = request.get("/api/course/courses/" + course.getId() + "/exercises-for-overview", HttpStatus.OK, CourseExercisesForOverviewDTO.class);
 

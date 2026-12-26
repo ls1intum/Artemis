@@ -25,7 +25,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -81,7 +80,6 @@ class ProgrammingExamIntegrationTest extends AbstractSpringIntegrationJenkinsLoc
         course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         examUtilService.addExam(course1);
 
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
     }
 
     @AfterEach
@@ -96,8 +94,6 @@ class ProgrammingExamIntegrationTest extends AbstractSpringIntegrationJenkinsLoc
             createdProjectKey = null;
         }
 
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 500;
-        participantScoreScheduleService.shutdown();
     }
 
     @Test
@@ -203,6 +199,8 @@ class ProgrammingExamIntegrationTest extends AbstractSpringIntegrationJenkinsLoc
         ProgrammingExercise importedProgrammingExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences((ProgrammingExercise) importedExercise);
 
         assertThat(importedProgrammingExercise.getId()).isNotEqualTo(sourceExercise.getId());
+        // This context runs with the Metis module switched off, and the import still gives the exercise its Metis configuration.
+        exerciseUtilService.assertHasPermanentConfigurations(importedProgrammingExercise.getId());
         assertThat(importedProgrammingExercise.getTitle()).isEqualTo(sourceExercise.getTitle());
         assertThat(importedProgrammingExercise.getShortName()).isEqualTo(sourceExercise.getShortName());
         assertThat(importedProgrammingExercise.getProgrammingLanguage()).isEqualTo(sourceExercise.getProgrammingLanguage());

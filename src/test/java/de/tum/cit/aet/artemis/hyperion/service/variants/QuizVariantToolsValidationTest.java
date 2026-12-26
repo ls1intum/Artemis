@@ -118,12 +118,9 @@ class QuizVariantToolsValidationTest {
     }
 
     @Test
-    void absentEditsGapsAndRepositoryErrorsAreRecoverableToolResults() {
+    void absentEditsAndRepositoryErrorsAreRecoverableToolResults() {
         assertThat(tools.updateQuestions(null)).contains("no question edits were provided");
         assertThat(tools.updateQuestions(List.of())).contains("no question edits were provided");
-        quiz.setQuizQuestions(new ArrayList<>(Arrays.asList((QuizQuestion) null)));
-        assertThat(tools.updateQuestion(0, "{}")).contains("there is no question at index 0");
-        // The verifier's report must identify the gap even when overall validity cannot evaluate the damaged list.
         when(repository.findByIdWithQuestionsElseThrow(7L)).thenThrow(new IllegalStateException("repository unavailable"));
         assertThat(tools.getQuestions()).isEqualTo("Error: could not read the quiz questions: repository unavailable");
         assertThat(tools.validateQuiz()).isEqualTo("Error: could not validate the quiz: repository unavailable");

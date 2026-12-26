@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.notification.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -83,21 +84,23 @@ public interface UserCourseNotificationStatusRepository extends ArtemisJpaReposi
     void updateUserCourseNotificationStatusForUserIdCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId,
             @Param("status") UserCourseNotificationStatusType status);
 
+    record UnseenCount(long courseId, long count) {
+    }
+
     /**
-     * Counts the number of unseen course notifications for a specific user in a specific course.
+     * Count unseen notifications for the dashboard's visible courses in one pass.
      *
-     * @param userId   the ID of the user
-     * @param courseId the ID of the course
-     * @return the count of unseen notifications
+     * @param userId    the dashboard viewer
+     * @param courseIds the active courses visible to the viewer
+     * @return unseen counts by course, omitting courses with no unseen notifications
      */
     @Query("""
-            SELECT COUNT(ucns)
-            FROM UserCourseNotificationStatus ucns
-            WHERE ucns.user.id = :userId
-                AND ucns.courseNotification.course.id = :courseId
-                AND ucns.status = 0
+            SELECT s.courseNotification.course.id, COUNT(s)
+            FROM UserCourseNotificationStatus s
+            WHERE s.user.id = :userId AND s.status = 0 AND s.courseNotification.course.id IN :courseIds
+            GROUP BY s.courseNotification.course.id
             """)
-    Long countUnseenCourseNotificationsForUserInCourse(@Param("userId") Long userId, @Param("courseId") Long courseId);
+    List<UnseenCount> countUnseenByCourse(@Param("userId") long userId, @Param("courseIds") Set<Long> courseIds);
 
     /**
      * Find all course notification status by user id.

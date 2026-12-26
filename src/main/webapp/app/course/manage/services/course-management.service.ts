@@ -1,3 +1,5 @@
+import { ScorePage, ScorePageRequest } from 'app/assessment/manage/score-table/score-table';
+import type { CourseGradeInformationStudent } from 'app/openapi/model/course-grade-information-student';
 import { onUserChange } from 'app/core/auth/user-change.util';
 import { OnDestroy, Service, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
@@ -66,30 +68,28 @@ export type EntityArrayResponseType = HttpResponse<Course[]>;
 
 export type RoleGroup = 'tutors' | 'students' | 'instructors' | 'editors';
 
-/** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
-export class CourseGradeInformationDTO {
-    gradeScores!: GradeScoreDTO[];
-    students!: StudentGradeDTO[];
+export interface CourseScoreRow {
+    student: CourseGradeInformationStudent;
+    points: StudentCoursePointsDTO;
+    score: number;
+    participated: number;
+    successful: number;
+    plagiarism: boolean;
 }
 
-/** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
-export class StudentGradeDTO {
-    id!: number;
-    login!: string;
-    firstName!: string;
-    lastName!: string;
-    name!: string;
-    registrationNumber?: string;
-    email!: string;
+export interface CourseScoreSummary {
+    includedPoints?: number[];
+    totalPoints?: number[];
+    average: StudentCoursePointsDTO;
+    averageParticipated: number;
+    averageSuccessful: number;
 }
 
-/** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
-export class GradeScoreDTO {
-    participationId!: number;
-    userId!: number;
-    exerciseId!: number;
-    score!: number;
-    presentationScore!: number;
+export interface StudentCoursePointsDTO {
+    overallPoints: number;
+    uncappedPoints: number;
+    presentationPoints: number;
+    pointsByType: Partial<Record<ExerciseType, number>>;
 }
 
 @Service()
@@ -434,12 +434,8 @@ export class CourseManagementService implements OnDestroy {
         this.scoresStorageService.setStoredAchievedPointsPerVariantGroup(courseId, scores.achievedPointsPerVariantGroup);
     }
 
-    /**
-     * finds all participants of the course corresponding to the given unique identifier
-     * @param courseId - the id of the course
-     */
-    findGradeScores(courseId: number): Observable<CourseGradeInformationDTO> {
-        return this.http.get<CourseGradeInformationDTO>(`api/assessment/courses/${courseId}/grade-scores`);
+    getCourseScorePage(courseId: number, query: ScorePageRequest): Observable<ScorePage<CourseScoreRow, CourseScoreSummary>> {
+        return this.http.post<ScorePage<CourseScoreRow, CourseScoreSummary>>(`api/assessment/courses/${courseId}/grade-scores/page`, query);
     }
 
     /**

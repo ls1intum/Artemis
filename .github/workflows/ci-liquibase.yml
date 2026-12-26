@@ -106,7 +106,7 @@ jobs:
       - name: Spring AI session migration with existing data
         if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_spring_ai_session')
         run: python3 supporting_scripts/liquibase/test_spring_ai_session_migration.py --database ${{ matrix.database }}
-      - name: Exam registration migration with existing data
+      - name: Exam registration and student exam migrations with existing data
         if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_exam_user_unique')
         run: python3 supporting_scripts/liquibase/test_exam_user_unique_migration.py --database ${{ matrix.database }}
       - name: Quiz open submission migration with existing data

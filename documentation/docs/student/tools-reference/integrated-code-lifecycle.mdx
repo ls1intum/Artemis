@@ -2,7 +2,7 @@
 id: integrated-code-lifecycle
 title: Integrated Code Lifecycle
 sidebar_label: Integrated Code Lifecycle
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -46,7 +46,7 @@ group runs up to and including the commit Artemis built, so it is usually one pu
 are numbered `3.2`, `3.3` and so on. The **Commits** column counts them. Groups open expanded; **Collapse all**
 folds each one down to its first row and **Expand all** opens them again.
 
-<Image src={commitHistory} alt="The commit history, with three groups, the last carrying three commits numbered 3, 3.2 and 3.3" size={ImageSize.large} caption="Three groups, the oldest holding three commits and ending at the template" />
+<Image src={commitHistory} alt="The commit history, with three groups and their results, the last carrying three commits numbered 3, 3.2 and 3.3" size={ImageSize.large} caption="Three groups, the oldest holding three commits and ending at the template" />
 
 **A result belongs to the group, not to each commit in it.** A push of five commits produces one result, against
 the commit that was built, and the other four rows leave the **Result** column empty. That is also why a push still
@@ -86,7 +86,7 @@ You can also click **Show Alternatives** to reveal other ways to open your repos
 
 <Callout variant={CalloutVariant.info}>
 
-  No **Code** button on an exercise means your instructor has not enabled **Allow Offline IDE** for it. Work on that
+  No **Code** button on an exercise means your instructor has not enabled **Local IDE** for it. Work on that
   exercise in the online editor.
 
 </Callout>
@@ -100,35 +100,34 @@ You can also click **Show Alternatives** to reveal other ways to open your repos
 
 ### Git Authentication Methods
 
-Artemis supports three Git authentication methods: Git tokens, SSH keys, and passwords over HTTPS.
+Artemis supports two Git authentication methods: Git tokens and SSH keys.
 In the **Access your Repository** dialog, you can choose from whichever of these methods your administrator has enabled.
 
-| Method | Setup | Scope | Worth knowing |
-|---|---|---|---|
-| **Token** | none | one exercise repository | The default, and the right answer for almost every student |
-| **SSH** | a key pair, once | every exercise repository | Worth the setup if you work across many exercises |
-| **HTTPS** | none | every exercise repository | Your Artemis password, typed into Git |
+| Method    | Setup            | Scope                     | Worth knowing                                              |
+| --------- | ---------------- | ------------------------- | ---------------------------------------------------------- |
+| **Token** | none             | one exercise repository   | The default, and the right answer for almost every student |
+| **SSH**   | a key pair, once | every exercise repository | Worth the setup if you work across many exercises          |
 
-### HTTPS (not recommended)
+<Callout variant={CalloutVariant.warning}>
 
-With the **HTTPS** option, Git connects to Artemis over HTTPS and authenticates with your Artemis username and
-password. Artemis automatically includes your username in the clone URL. You provide your Artemis password
-separately to Git or your Git client.
+**Passwords do not work for Git any more.** Artemis no longer accepts your account password for Git over HTTPS, because a leaked password gives access to your whole account.
+If Git answers with "Passwords are not supported for Git any more", the remote of your local repository still uses your password.
+Open the exercise in Artemis, click **Code**, choose **Token**, copy the address and run `git remote set-url origin <address>` in your local repository.
+If your computer saved the old password (in the macOS keychain, the Windows Credential Manager or a Git credential helper), delete that entry as well, or Git keeps sending it.
 
-We do not recommend using this method because if your Artemis password leaks, someone could use it to access your
-account and all your repositories. To limit the potential impact of a leak, use the method below.
+</Callout>
 
 ### Token (recommended)
 
 The Git token authentication method is built around Git over HTTPS.
 
 A student Git token is a strong random password that Artemis generates automatically. Its access scope is limited to
-the repository of the exercise you are accessing, so the impact of a leak is minimized compared to normal Git over HTTPS.
+the repository of the exercise you are accessing, so the impact of a leak is limited to that one repository.
 Artemis builds the HTTPS clone URL for you by putting your Artemis username in the username field
 and the token in the password field.
 
 Simply copy the URL and use it to clone your repository with no further setup. Since Artemis includes the token in
-the URL, there is no need to provide a password separately, as described in the HTTPS section above.
+the URL, there is no need to provide a password separately.
 
 You can review and revoke your Git tokens under **Credentials → Git Tokens** in User Settings. The list shows which exercise each token covers.
 
@@ -227,7 +226,7 @@ The first time you clone over SSH, whether from a terminal or through an IDE, yo
 server's fingerprint and ask whether to trust it. Before accepting, make sure the fingerprint matches one shown
 in the Artemis dialog. To open it, go to **Credentials → SSH Keys** in User Settings and click **Server Fingerprints**.
 
-<Image src={sshFingerprints} alt="The SSH Server Fingerprints dialog showing an ECDSA host key fingerprint" size={ImageSize.large} />
+<Image src={sshFingerprints} alt="The SSH Server Fingerprints dialog showing the fingerprints of an RSA, an ECDSA and an Ed25519 host key" size={ImageSize.large} />
 
 If none match, or if your Git software later informs you that the fingerprint has changed,
 please do not proceed and contact your instructor.

@@ -3,8 +3,10 @@ package de.tum.cit.aet.artemis.core.service.llm;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 import jakarta.annotation.PreDestroy;
 
@@ -12,17 +14,19 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientResponseException;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
-import de.tum.cit.aet.artemis.core.config.llm.LlmEnabled;
+import de.tum.cit.aet.artemis.core.config.CoreOrHyperionWorkerEnabled;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Api;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Endpoint;
@@ -34,7 +38,7 @@ import io.micrometer.observation.ObservationRegistry;
  * {@code LlmClientArchitectureTest} keeps it so. Responses presets use {@link OpenAiResponsesChatModel}, and embeddings presets use
  * {@link #embed}. Both use the configured endpoint and preset options.
  */
-@Conditional(LlmEnabled.class)
+@Conditional(CoreOrHyperionWorkerEnabled.class)
 @Lazy
 @Service
 public class LlmClientService {
@@ -43,6 +47,9 @@ public class LlmClientService {
     public static final String PRESET_METADATA_KEY = "artemis.llm.preset";
 
     private static final Duration MAX_EMBEDDING_CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
+    /** Words of an HTTP 400 answer that refuses a requested structured output; vLLM names its grammar engine or the schema feature. */
+    private static final List<String> STRUCTURED_OUTPUT_TERMS = List.of("response_format", "text.format", "json_schema", "schema", "structured output", "grammar", "guided");
 
     private final LlmProperties properties;
 
@@ -61,6 +68,19 @@ public class LlmClientService {
         this.properties = properties;
         this.jsonMapper = LlmHttpClient.wireMapper(jsonMapper);
         this.observationRegistry = observationRegistry;
+    }
+
+    /**
+     * Runs a synchronous model call with a per-call check immediately before each HTTP retry. The guard can
+     * abort the retry by throwing if the caller is no longer authorized to send the same request.
+     *
+     * @param guard   check to run after the retry delay
+     * @param request the original model call
+     * @param <T>     result type of the call
+     * @return the result of the call
+     */
+    public static <T> T withRetryGuard(Runnable guard, Supplier<T> request) {
+        return ScopedValue.where(LlmHttpClient.RETRY_GUARD, guard).call(request::get);
     }
 
     /**
@@ -115,6 +135,38 @@ public class LlmClientService {
         }
         var client = client(preset, timeout, 0);
         return client.post("embeddings", new EmbeddingRequest(preset.model(), inputs, "float"), LlmEmbeddingResponse.class);
+    }
+
+    /**
+     * The options of a call whose answer the provider constrains to a JSON schema: the preset's options with the schema as the Responses API's
+     * {@code text.format} of type {@code json_schema}. Pass them with the call, {@code chatClient.prompt().options(options)}. Engines support
+     * different subsets of JSON Schema, and an endpoint that supports none answers with HTTP 400.
+     *
+     * @param presetName a configured preset
+     * @param jsonSchema the JSON schema the answer must match
+     * @return the options of the call, as the builder {@code ChatClient} takes
+     * @throws IllegalArgumentException when the preset is not configured
+     */
+    public ChatOptions.Builder<LlmChatOptions.Builder> structuredOutputOptions(String presetName, String jsonSchema) {
+        return options(preset(presetName)).mutate().outputSchema(jsonSchema);
+    }
+
+    /**
+     * Tells whether a call failed because its endpoint refused the structured output it asked for (see {@link #structuredOutputOptions}): the
+     * provider answered HTTP 400 and named the response format, the schema or the grammar engine. The caller can then repeat the call without
+     * the format.
+     *
+     * @param failure the exception of the failed call
+     * @return whether the endpoint refused the structured output
+     */
+    public static boolean isStructuredOutputRejection(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (cause instanceof RestClientResponseException response && response.getStatusCode().value() == 400) {
+                String answer = (response.getResponseBodyAsString() + " " + response.getMessage()).toLowerCase(Locale.ROOT);
+                return STRUCTURED_OUTPUT_TERMS.stream().anyMatch(answer::contains);
+            }
+        }
+        return false;
     }
 
     /**
