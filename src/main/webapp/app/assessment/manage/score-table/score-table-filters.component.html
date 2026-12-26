@@ -1,0 +1,60 @@
+@let query = table();
+<tumaet-ui-icon-field [icon]="faSearch">
+    <input
+        tumAetUiInput
+        tumAetUiInputSize="small"
+        type="search"
+        class="w-72 pl-9"
+        maxlength="255"
+        data-testid="score-search"
+        [placeholder]="'artemisApp.scoreTable.placeholder' | artemisTranslate"
+        [attr.title]="'artemisApp.scoreTable.search' | artemisTranslate"
+        [attr.aria-label]="'artemisApp.scoreTable.search' | artemisTranslate"
+        [ngModel]="query.search()"
+        (ngModelChange)="query.search.set($event); query.filter()"
+    />
+</tumaet-ui-icon-field>
+<input
+    tumAetUiInput
+    tumAetUiInputSize="small"
+    type="number"
+    step="any"
+    class="w-24"
+    data-testid="score-min"
+    [placeholder]="'artemisApp.scoreTable.min' | artemisTranslate"
+    [attr.aria-label]="'artemisApp.scoreTable.min' | artemisTranslate"
+    [ngModel]="query.minScore()"
+    (ngModelChange)="query.minScore.set($event ?? undefined); query.filter()"
+/>
+<input
+    tumAetUiInput
+    tumAetUiInputSize="small"
+    type="number"
+    step="any"
+    class="w-24"
+    data-testid="score-max"
+    [placeholder]="'artemisApp.scoreTable.max' | artemisTranslate"
+    [attr.aria-label]="'artemisApp.scoreTable.max' | artemisTranslate"
+    [ngModel]="query.maxScore()"
+    (ngModelChange)="query.maxScore.set($event ?? undefined); query.filter()"
+/>
+@if (exam()) {
+    <tumaet-ui-select
+        size="small"
+        class="w-44"
+        data-testid="score-submitted"
+        [ariaLabel]="'artemisApp.scoreTable.status' | artemisTranslate"
+        [options]="[
+            { label: 'artemisApp.scoreTable.all' | artemisTranslate, value: 'all' },
+            { label: 'artemisApp.scoreTable.submitted' | artemisTranslate, value: 'yes' },
+            { label: 'artemisApp.scoreTable.missing' | artemisTranslate, value: 'no' },
+        ]"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="query.submitted() === undefined ? 'all' : query.submitted() ? 'yes' : 'no'"
+        (ngModelChange)="query.submitted.set($event === 'all' ? undefined : $event === 'yes'); query.changePage(0)"
+    />
+}
+<button type="button" tumAetUiButton variant="text" size="small" [disabled]="!query.filtered()" (click)="query.clearFilters()" data-testid="score-clear">
+    <span jhiTranslate="entity.action.clear"></span>
+</button>

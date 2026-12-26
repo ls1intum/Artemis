@@ -122,7 +122,7 @@ public class SubmissionFilterService {
          * automatically determined score.
          */
         Result automaticResult = submission.getAutomaticResults().stream().filter(Result::isRated).filter(result -> !result.isAthenaBased())
-                .max(Comparator.comparing(Result::getId)).orElse(null);
+                .filter(result -> !result.isBuildInProgress()).max(Comparator.comparing(Result::getId)).orElse(null);
         if (automaticResult != null) {
             automaticResult.setSubmission(submission);
         }

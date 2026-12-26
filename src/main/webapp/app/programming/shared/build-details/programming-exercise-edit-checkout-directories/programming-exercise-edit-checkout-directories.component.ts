@@ -5,7 +5,6 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 
 import { BuildPlanCheckoutDirectoriesDTO } from 'app/programming/shared/entities/build-plan-checkout-directories-dto';
 
-import { Subject } from 'rxjs';
 import { FormsModule, NgModel } from '@angular/forms';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -55,7 +54,6 @@ export class ProgrammingExerciseEditCheckoutDirectoriesComponent {
     });
 
     readonly formValid = signal(true);
-    formValidChanges = new Subject();
 
     field_assignmentRepositoryCheckoutPath = viewChild<NgModel>('field_assignmentRepositoryCheckoutPath');
     field_testRepositoryCheckoutPath = viewChild<NgModel>('field_testRepositoryCheckoutPath');
@@ -94,7 +92,6 @@ export class ProgrammingExerciseEditCheckoutDirectoriesComponent {
             (!this.field_solutionRepositoryCheckoutPath() || this.field_solutionRepositoryCheckoutPath()?.valid),
         );
         this.formValid.set(isFormValid && this.areValuesUnique([this.assignmentCheckoutPath(), this.testCheckoutPath(), this.solutionCheckoutPath()]));
-        this.formValidChanges.next(this.formValid());
     }
 
     areValuesUnique(values: (string | undefined)[]): boolean {

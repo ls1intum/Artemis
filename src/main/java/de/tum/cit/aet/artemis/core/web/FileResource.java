@@ -208,7 +208,7 @@ public class FileResource {
         if (file.getSize() > Constants.MAX_FILE_SIZE_COMMUNICATION) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "The file is too large. Maximum file size is " + Constants.MAX_FILE_SIZE_COMMUNICATION + " bytes.");
         }
-        conversationFileAccessApi.checkCanAccessConversationFilesElseThrow(courseId, conversationId, userRepository.getUser().getId());
+        conversationFileAccessApi.checkCanAccessConversationFilesElseThrow(courseId, conversationId, userRepository.getUserIdElseThrow());
         URI uri = fileUploadService.saveConversationFile(file, courseId, conversationId);
         return ResponseEntity.created(uri).body(new FileUploadResponseDTO(uri.toString()));
     }

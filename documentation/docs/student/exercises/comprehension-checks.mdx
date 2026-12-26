@@ -1,0 +1,78 @@
+---
+id: comprehension-checks
+title: Answer a Comprehension Check
+sidebar_label: Comprehension Checks
+last_reviewed: 2026-12-24
+---
+
+import Image, {ImageSize} from "../../../src/components/Image/Image";
+import start from './assets/programming/metis-start.png';
+import answering from './assets/programming/metis-answering.png';
+import followUp from './assets/programming/metis-follow-up.png';
+import feedback from './assets/programming/metis-feedback.png';
+
+After you submit a [programming exercise](/student/exercises/programming-exercise), your instructor may ask
+you to explain decisions in your code. **Metis** generates questions about your changes and gives feedback
+on your answers. Course staff can read your answers. **Your exercise score stays the same.**
+
+## Choose where your work is processed
+
+Metis uses [your AI choice](/student/getting-started/ai-experience) in your account settings.
+It can send parts of your code to the model after the due date to prepare questions, even before you open
+the check. It uses your answers to generate feedback.
+
+- **On-premise** keeps processing on university infrastructure. If your university offers only a cloud model for Metis, the check is skipped.
+- **Cloud** allows processing on Microsoft Azure. If only a local model is available, Metis uses that model.
+- **No AI** or no choice yet means Metis skips your check.
+
+You can change your choice at any time. It applies to future requests, including questions an instructor regenerates.
+
+## Find your check
+
+1. Open **Exercises** in your course, select the programming exercise and open **Comprehension check**
+   beside **Exercise Details**.
+2. Check the opening and closing times. Your tutorial group may have its own window. If the instructor
+   is reviewing questions, come back at the time shown.
+3. Read the number of questions and start only when you have time to finish. You have one attempt.
+   Select **Start question 1** to begin the timer.
+
+<Image src={start} alt="Comprehension check tab with two questions, the closing time and Start question 1" size={ImageSize.medium}
+       caption="Opening the tab lets you read the instructions before the timer starts." />
+
+## Explain your code
+
+Open the file named above the question. Use the actual values and decisions in your code to explain what
+happens. For example, when Bubble Sort processes `[3, 1, 2]`, the first comparison moves 3 past 1, and
+the second moves it past 2. Now 3 is in its final position. This explains why the next pass can stop earlier.
+
+<Image src={answering} alt="The class BubbleSort beside a timed question asking why the next pass can stop one position earlier" size={ImageSize.large}
+       caption="Use the file name above the question to find the relevant code." />
+
+Select **Submit answer** when you are ready. **Time left** counts down from the moment the question appears.
+Keep the tab open. When time runs out, Artemis submits what you have typed. Switching tabs does not pause
+the timer. Once you submit, you cannot change that answer.
+
+A short follow-up may ask for a missing detail. It has its own timer. In the example below, the first answer
+describes what the program does. The follow-up asks why the loop bound changes.
+
+<Image src={followUp} alt="An answer about comparing neighboring elements, followed by a question about the smaller upper bound and an answer with a worked example" size={ImageSize.medium}
+       caption="A concrete example can clarify what your first answer left out." />
+
+## Read your feedback
+
+Return to the same tab after your window closes. If there is no end time, feedback becomes visible when
+you complete the check. Under **Your answers and ratings**, read the explanation beside each rating.
+The scale has 5 or 7 points. The model can misunderstand an answer. If you disagree, show your instructor
+the relevant lines of code and explain your reasoning.
+
+<Image src={feedback} alt="A completed check showing the student’s two answers, ratings out of five and written feedback" size={ImageSize.medium}
+       caption="Each rating comes with an explanation you can discuss in a tutorial." />
+
+## If you cannot start
+
+- **No submission before the due date** means Metis could not use a submission for this check.
+  Starting an exercise alone does not submit code.
+- If the check was skipped because of [your AI choice](#choose-where-your-work-is-processed), you can
+  review your preference while the window is open.
+- If the window is about to close, there may be too little time left to start another question.
+  Ask your instructor about [the window for your group](/instructor/exercises/programming-exercise/comprehension-checks#set-the-answer-window).

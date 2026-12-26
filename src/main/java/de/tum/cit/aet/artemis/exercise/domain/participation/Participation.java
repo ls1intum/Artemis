@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.exercise.domain.participation;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,6 +24,7 @@ import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 
 import org.hibernate.annotations.ConcreteProxy;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -231,6 +233,21 @@ public abstract class Participation extends DomainObject implements Participatio
     public Result findLatestResult() {
         var latestSubmission = this.findLatestSubmission();
         return latestSubmission.map(Submission::getLatestResult).orElse(null);
+    }
+
+    /**
+     * Finds the latest result like {@link #findLatestResult()}, leaving out the result of a running multi-container build (see {@link Result#isBuildInProgress()}). If the
+     * latest submission has no other result, the latest finished result of an earlier submission is returned. The same warning as for {@link #findLatestResult()} applies.
+     *
+     * @return the latest finished result or null
+     */
+    @Nullable
+    public Result findLatestFinishedResult() {
+        if (submissions == null) {
+            return null;
+        }
+        return submissions.stream().filter(Objects::nonNull).sorted(Comparator.reverseOrder()).map(Submission::getLatestFinishedResult).filter(Objects::nonNull).findFirst()
+                .orElse(null);
     }
 
     /**

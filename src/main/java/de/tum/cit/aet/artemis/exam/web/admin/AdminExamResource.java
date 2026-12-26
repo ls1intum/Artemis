@@ -15,7 +15,6 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 
@@ -47,9 +46,7 @@ public class AdminExamResource {
     public ResponseEntity<List<UpcomingExamDTO>> getCurrentAndUpcomingExams() {
         log.debug("REST request to get all upcoming exams");
 
-        List<Exam> upcomingExams = examRepository.findAllCurrentAndUpcomingExams();
-        List<UpcomingExamDTO> upcomingExamDTOs = upcomingExams.stream().map(UpcomingExamDTO::of).toList();
-        return ResponseEntity.ok(upcomingExamDTOs);
+        return ResponseEntity.ok(examRepository.findAllCurrentAndUpcomingExams());
     }
 
 }

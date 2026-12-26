@@ -36,7 +36,7 @@ class AllowedToolsTest extends AbstractSpringIntegrationIndependentTest {
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password",
                 List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
 
-        String jwt = tokenProvider.createToken(authentication, 24 * 60 * 60 * 1000, ToolTokenType.SCORPIO);
+        String jwt = tokenProvider.createToken(authentication, 24 * 60 * 60 * 1000, ToolTokenType.SCORPIO, false, null);
         Cookie cookie = new Cookie(Constants.JWT_COOKIE_NAME, jwt);
 
         request.performMvcRequest(get("/api/core/test/testAllowedToolTokenScorpio").cookie(cookie)).andExpect(status().isOk());
@@ -48,7 +48,7 @@ class AllowedToolsTest extends AbstractSpringIntegrationIndependentTest {
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password",
                 List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
 
-        String jwt = tokenProvider.createToken(authentication, 24 * 60 * 60 * 1000, null);
+        String jwt = tokenProvider.createToken(authentication, 24 * 60 * 60 * 1000, null, false, null);
         Cookie cookie = new Cookie(Constants.JWT_COOKIE_NAME, jwt);
 
         request.performMvcRequest(get("/api/core/test/testAllowedToolTokenScorpio").cookie(cookie)).andExpect(status().isOk());
@@ -60,7 +60,7 @@ class AllowedToolsTest extends AbstractSpringIntegrationIndependentTest {
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password",
                 List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
 
-        String jwt = tokenProvider.createToken(authentication, 24 * 60 * 60 * 1000, ToolTokenType.SCORPIO);
+        String jwt = tokenProvider.createToken(authentication, 24 * 60 * 60 * 1000, ToolTokenType.SCORPIO, false, null);
         Cookie cookie = new Cookie(Constants.JWT_COOKIE_NAME, jwt);
 
         request.performMvcRequest(get("/api/core/test/testNoAllowedToolToken").cookie(cookie)).andExpect(status().isForbidden());

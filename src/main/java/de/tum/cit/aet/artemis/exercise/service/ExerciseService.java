@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exercise.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_START_WAIT_TIME_MINUTES;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedByCourseSettings;
 import static java.time.ZonedDateTime.now;
 
 import java.time.ZonedDateTime;
@@ -11,7 +10,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -24,7 +22,6 @@ import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -34,14 +31,12 @@ import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
-import de.tum.cit.aet.artemis.assessment.domain.ParticipantScore;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.RatingService;
 import de.tum.cit.aet.artemis.assessment.service.TutorLeaderboardService;
@@ -62,8 +57,8 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.api.ExamLiveEventsApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -77,8 +72,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.service.TestCasePointsService;
-import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.quiz.service.QuizBatchService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
@@ -98,8 +91,6 @@ public class ExerciseService {
     private final AuditEventRepository auditEventRepository;
 
     private final ExerciseRepository exerciseRepository;
-
-    private final ParticipantScoreRepository participantScoreRepository;
 
     private final SubmissionRepository submissionRepository;
 
@@ -127,8 +118,6 @@ public class ExerciseService {
 
     private final ExampleSubmissionRepository exampleSubmissionRepository;
 
-    private final QuizBatchService quizBatchService;
-
     private final Optional<ExamLiveEventsApi> examLiveEventsApi;
 
     private final GroupNotificationScheduleService groupNotificationScheduleService;
@@ -143,10 +132,10 @@ public class ExerciseService {
 
     public ExerciseService(ExerciseRepository exerciseRepository, AuthorizationCheckService authCheckService, AuditEventRepository auditEventRepository,
             TeamRepository teamRepository, ProgrammingExerciseRepository programmingExerciseRepository, StudentParticipationRepository studentParticipationRepository,
-            ResultRepository resultRepository, SubmissionRepository submissionRepository, ParticipantScoreRepository participantScoreRepository, Optional<LtiApi> ltiApi,
-            UserRepository userRepository, ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService,
-            ComplaintResponseRepository complaintResponseRepository, GradingCriterionRepository gradingCriterionRepository, FeedbackRepository feedbackRepository,
-            RatingService ratingService, ExampleSubmissionRepository exampleSubmissionRepository, QuizBatchService quizBatchService, Optional<ExamLiveEventsApi> examLiveEventsApi,
+            ResultRepository resultRepository, SubmissionRepository submissionRepository, Optional<LtiApi> ltiApi, UserRepository userRepository,
+            ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService, ComplaintResponseRepository complaintResponseRepository,
+            GradingCriterionRepository gradingCriterionRepository, FeedbackRepository feedbackRepository, RatingService ratingService,
+            ExampleSubmissionRepository exampleSubmissionRepository, Optional<ExamLiveEventsApi> examLiveEventsApi,
             GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
             ParticipationFilterService participationFilterService, TestCasePointsService testCasePointsService,
             ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
@@ -156,7 +145,6 @@ public class ExerciseService {
         this.auditEventRepository = auditEventRepository;
         this.submissionRepository = submissionRepository;
         this.teamRepository = teamRepository;
-        this.participantScoreRepository = participantScoreRepository;
         this.ltiApi = ltiApi;
         this.studentParticipationRepository = studentParticipationRepository;
         this.userRepository = userRepository;
@@ -168,7 +156,6 @@ public class ExerciseService {
         this.feedbackRepository = feedbackRepository;
         this.ratingService = ratingService;
         this.exampleSubmissionRepository = exampleSubmissionRepository;
-        this.quizBatchService = quizBatchService;
         this.examLiveEventsApi = examLiveEventsApi;
         this.groupNotificationScheduleService = groupNotificationScheduleService;
         this.competencyRelationApi = competencyRelationApi;
@@ -340,8 +327,8 @@ public class ExerciseService {
             if (isStudent) {
                 exercise.filterSensitiveInformation();
             }
-            setAssignedTeamIdForExerciseAndUser(exercise, user);
         }
+        setAssignedTeamIds(exercises, user.getId());
         return exercises;
     }
 
@@ -370,82 +357,6 @@ public class ExerciseService {
         // students for this course might not have the right to see it, so we have to
         // filter out exercises that are not released (or explicitly made visible to students) yet
         return exercises.stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet());
-    }
-
-    /**
-     * Loads additional details for team exercises and for active quiz exercises
-     * Assumes that the exercises are already been loaded (i.e. no proxy)
-     *
-     * @param course          corresponding course: exercises
-     * @param user            the user entity
-     * @param loadQuizBatches only necessary when loading one course
-     */
-    public void loadExerciseDetailsIfNecessary(Course course, User user, boolean loadQuizBatches) {
-        for (Exercise exercise : course.getExercises()) {
-            // only necessary for team exercises
-            setAssignedTeamIdForExerciseAndUser(exercise, user);
-
-            // Filter out questions so users cannot see which answer options are correct.
-            if (exercise instanceof QuizExercise quizExercise) {
-                quizExercise.filterSensitiveInformation();
-
-                // if the quiz is not active the batches do not matter and there is no point in loading them
-                if (loadQuizBatches && quizExercise.isQuizStarted() && !quizExercise.isQuizEnded()) {
-                    // delete the proxy as it doesn't work; getQuizBatchForStudent will load the batches from the DB directly
-                    quizExercise.setQuizBatches(quizBatchService.getQuizBatchForStudentByLogin(quizExercise, user.getLogin()).stream().collect(Collectors.toSet()));
-                }
-            }
-        }
-    }
-
-    /**
-     * Updates the points of related exercises if the points of exercises have changed
-     *
-     * @param originalMaxPoints   the original max points
-     * @param originalBonusPoints the original bonus points
-     * @param updatedExercise     the updatedExercise
-     */
-    @Async
-    public void updatePointsInRelatedParticipantScores(Double originalMaxPoints, Double originalBonusPoints, Exercise updatedExercise) {
-        updatePointsInRelatedParticipantScoresInternal(originalMaxPoints, originalBonusPoints, updatedExercise);
-    }
-
-    /**
-     * Updates related participant scores on the calling thread.
-     *
-     * @param originalMaxPoints   the original maximum points
-     * @param originalBonusPoints the original bonus points
-     * @param updatedExercise     the updated exercise
-     */
-    public void updatePointsInRelatedParticipantScoresSynchronously(Double originalMaxPoints, Double originalBonusPoints, Exercise updatedExercise) {
-        updatePointsInRelatedParticipantScoresInternal(originalMaxPoints, originalBonusPoints, updatedExercise);
-    }
-
-    private void updatePointsInRelatedParticipantScoresInternal(Double originalMaxPoints, Double originalBonusPoints, Exercise updatedExercise) {
-        boolean arePointsStillCorrect = Objects.equals(originalMaxPoints, updatedExercise.getMaxPoints()) && Objects.equals(originalBonusPoints, updatedExercise.getBonusPoints());
-        if (arePointsStillCorrect) {
-            return;
-        }
-
-        List<ParticipantScore> participantScoreList = participantScoreRepository.findAllByExercise(updatedExercise);
-        if (participantScoreList.isEmpty()) {
-            return;
-        }
-
-        Course course = updatedExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        for (ParticipantScore participantScore : participantScoreList) {
-            Double lastPoints = null;
-            Double lastRatedPoints = null;
-            if (participantScore.getLastScore() != null) {
-                lastPoints = roundScoreSpecifiedByCourseSettings(participantScore.getLastScore() * 0.01 * updatedExercise.getMaxPoints(), course);
-            }
-            if (participantScore.getLastRatedScore() != null) {
-                lastRatedPoints = roundScoreSpecifiedByCourseSettings(participantScore.getLastRatedScore() * 0.01 * updatedExercise.getMaxPoints(), course);
-            }
-            participantScore.setLastPoints(lastPoints);
-            participantScore.setLastRatedPoints(lastRatedPoints);
-        }
-        participantScoreRepository.saveAll(participantScoreList);
     }
 
     public void logDeletion(@NonNull Exercise exercise, @NonNull Course course, @NonNull User user) {
@@ -528,29 +439,30 @@ public class ExerciseService {
     }
 
     /**
-     * Get one exercise with all exercise hints and all student questions + answers and with all categories
+     * Load the exercise details before resolving the viewer's course access.
      *
-     * @param exerciseId the id of the exercise to find
-     * @param user       the current user
-     * @return the exercise
+     * @param exerciseId the id of the exercise
+     * @return the exercise with its categories, submission policy and variant group
      */
-    public Exercise findOneWithDetailsForStudents(Long exerciseId, User user) {
-        var exercise = exerciseRepository.findByIdWithDetailsForStudent(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
-        setAssignedTeamIdForExerciseAndUser(exercise, user);
-        return exercise;
+    public Exercise findOneWithDetailsForStudents(Long exerciseId) {
+        return exerciseRepository.findByIdWithDetailsForStudent(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
     }
 
     /**
-     * Sets the transient attribute "studentAssignedTeamId" that contains the id of the team to which the user is assigned
+     * Resolve all team assignments together, including the computed but unassigned state.
      *
-     * @param exercise the exercise for which to set the attribute
-     * @param user     the user for which to check to which team (or no team) they belong to
+     * @param exercises exercises displayed to the user
+     * @param userId    the user viewing the exercises
      */
-    private void setAssignedTeamIdForExerciseAndUser(Exercise exercise, User user) {
-        // if the exercise is not team-based, there is nothing to do here
-        if (exercise.isTeamMode()) {
-            Optional<Team> team = teamRepository.findOneByExerciseIdAndUserId(exercise.getId(), user.getId());
-            exercise.setStudentAssignedTeamId(team.map(Team::getId).orElse(null));
+    public void setAssignedTeamIds(Collection<Exercise> exercises, long userId) {
+        var teamExercises = exercises.stream().filter(Exercise::isTeamMode).toList();
+        if (teamExercises.isEmpty()) {
+            return;
+        }
+        var assignments = teamRepository.findAssignmentsForCourseOverview(teamExercises.stream().map(Exercise::getId).toList(), userId).stream()
+                .collect(Collectors.toMap(ExerciseTeamAssignmentDTO::exerciseId, ExerciseTeamAssignmentDTO::teamId));
+        for (var exercise : teamExercises) {
+            exercise.setStudentAssignedTeamId(assignments.get(exercise.getId()));
             exercise.setStudentAssignedTeamIdComputed(true);
         }
     }

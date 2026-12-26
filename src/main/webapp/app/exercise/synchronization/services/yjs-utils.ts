@@ -136,8 +136,8 @@ const renderRemoteSelectionStyles = () => {
 .yRemoteSelectionHead-${clientId}::after {
     content:"${initials || label}";
     background:${safeColor};
-    color:#fff;
-    font-size:10px;
+    color:var(--text-on-dark);
+    font-size:var(--text-xs);
     line-height:1;
     border-radius:3px;
     padding:2px 4px;
@@ -147,7 +147,7 @@ const renderRemoteSelectionStyles = () => {
     opacity:0.7;
     z-index:5;
     user-select:none;
-    box-shadow:0 1px 2px rgba(0,0,0,0.25);
+    box-shadow:0 1px 2px color-mix(in srgb, var(--shadow-color) 25%, transparent);
 }
 .yRemoteSelectionHead-${clientId}:hover::after {
     content:"${label}";

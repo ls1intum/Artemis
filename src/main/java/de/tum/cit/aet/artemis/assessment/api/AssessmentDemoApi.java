@@ -26,13 +26,6 @@ public class AssessmentDemoApi implements AbstractApi {
     }
 
     /**
-     * Lets the participant scores follow result changes right away, so that the results the demo exercises create get participant scores as well.
-     */
-    public void activateParticipantScores() {
-        assessmentDemoService.activateParticipantScores();
-    }
-
-    /**
      * Creates the grading scale of the demo course if the course does not have one yet.
      *
      * @param course the demo course.

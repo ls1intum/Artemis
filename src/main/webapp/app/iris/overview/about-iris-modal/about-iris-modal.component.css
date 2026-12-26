@@ -3,7 +3,7 @@
 }
 
 .about-iris__muted {
-    color: var(--iris-label-color);
+    color: var(--text-body-secondary);
 }
 
 .about-iris__divider {
@@ -17,6 +17,6 @@
 }
 
 .about-iris__icon--expect {
-    background-color: color-mix(in srgb, var(--iris-tertiary-background) 70%, transparent);
-    color: var(--iris-label-color);
+    background-color: color-mix(in srgb, var(--raised-bg) 70%, transparent);
+    color: var(--text-body-secondary);
 }

@@ -59,12 +59,12 @@
 }
 
 .plagiarism-sidebar .plagiarism-info-tab.selected {
-    background-color: color-mix(in srgb, lightskyblue 50%, transparent);
+    background-color: var(--primary-bg);
     font-weight: bold;
 }
 
-.plagiarism-sidebar .plagiarism-info-tab:hover {
-    background-color: lightskyblue;
+.plagiarism-sidebar .plagiarism-info-tab:hover:not(.selected) {
+    background-color: var(--raised-bg);
 }
 
 .plagiarism-sidebar .plagiarism-list {
@@ -84,7 +84,7 @@
 }
 
 .plagiarism-sidebar .plagiarism-list-item-students {
-    font-size: 10px;
+    font-size: var(--text-xs);
 }
 
 .plagiarism-sidebar .plagiarism-list-item-content {
@@ -98,15 +98,15 @@
 }
 
 .plagiarism-sidebar .plagiarism-list-item.selected {
-    background-color: color-mix(in srgb, lightskyblue 50%, transparent);
+    background-color: var(--primary-bg);
 }
 
 .plagiarism-sidebar .plagiarism-list-item.selected .plagiarism-name {
     font-weight: bold;
 }
 
-.plagiarism-sidebar .plagiarism-list-item:hover {
-    background-color: lightskyblue;
+.plagiarism-sidebar .plagiarism-list-item:hover:not(.selected) {
+    background-color: var(--raised-bg);
 }
 
 .plagiarism-sidebar .plagiarism-empty {
@@ -118,7 +118,7 @@
 }
 
 .plagiarism-sidebar .plagiarism-status-indicator {
-    background-color: var(--body-bg);
+    background-color: color-mix(in srgb, var(--text-body-secondary) 50%, transparent);
     border-radius: 50%;
     flex-shrink: 0;
     height: 8px;

@@ -3,7 +3,7 @@
         <jhi-text-editor
             [viewingPurpose]="viewingPurpose()"
             [participationId]="exercise().studentParticipations![0].id"
-            [expandProblemStatement]="expandProblemStatement()"
+            [expandProblemStatement]="false"
             [inputExercise]="isAfterResultsArePublished() ? undefined : exercise()"
             [inputParticipation]="isAfterResultsArePublished() ? undefined : exercise().studentParticipations![0]"
             [inputSubmission]="isAfterResultsArePublished() ? undefined : submission()"

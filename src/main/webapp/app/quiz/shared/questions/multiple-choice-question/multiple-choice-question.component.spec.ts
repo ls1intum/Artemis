@@ -515,9 +515,8 @@ describe('MultipleChoiceQuestionComponent', () => {
 
             // The answer's own text element keeps its styling (this also proves that the styles are applied).
             expect(getComputedStyle(answerText).paddingRight).toBe('8px');
-            expect(getComputedStyle(answerText).fontSize).toBe('16px');
             // KaTeX text elements must not get the answer's padding. The font size cannot be asserted here: jsdom has no
-            // KaTeX stylesheet, and the inherited default is already 16px. The same selector applies both declarations.
+            // KaTeX stylesheet and does not resolve the variable of the size. The same selector applies both declarations.
             expect(katexText).not.toBeNull();
             expect(getComputedStyle(katexText).paddingRight).not.toBe('8px');
         });

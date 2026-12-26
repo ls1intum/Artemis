@@ -1,6 +1,6 @@
 <div class="flex flex-col gap-4">
-    <h2 class="m-0 text-xl leading-none font-bold" jhiTranslate="artemisApp.userSettings.categories.IDE_PREFERENCES"></h2>
-    <p class="m-0 text-[var(--artemis-control-muted)]">
+    <h2 class="m-0 text-lg leading-none font-bold" jhiTranslate="artemisApp.userSettings.categories.IDE_PREFERENCES"></h2>
+    <p class="m-0 text-muted-color">
         <span jhiTranslate="artemisApp.userSettings.idePreferencesPage.description"></span>
     </p>
     @if (!isLoading() && showJetBrainsHelp()) {
@@ -14,7 +14,7 @@
     } @else {
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="flex min-w-0 flex-col gap-4">
-                <h3 class="m-0 text-base leading-none font-medium text-[var(--tumaet-ui-text-color)]">
+                <h3 class="m-0 text-sm leading-none font-medium text-[var(--tumaet-ui-text-color)]">
                     {{ 'artemisApp.userSettings.idePreferencesPage.default' | artemisTranslate }}:
                 </h3>
                 <div
@@ -25,6 +25,7 @@
                     @for (ide of defaultIdeOptions(); track ide.deepLink) {
                         <button
                             type="button"
+                            data-button-size-reason="A card to choose from"
                             class="relative flex min-h-24 cursor-pointer items-center justify-center rounded-xl border border-[var(--tumaet-ui-border-color)] bg-[var(--tumaet-ui-overlay-background)] font-semibold text-[var(--tumaet-ui-text-color)] transition-[border-color,background-color,box-shadow] duration-150 hover:border-[var(--tumaet-ui-primary-color)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tumaet-ui-focus-color)] aria-pressed:border-[var(--tumaet-ui-primary-color)] aria-pressed:bg-[color-mix(in_srgb,var(--tumaet-ui-primary-color)_9%,var(--tumaet-ui-overlay-background))] aria-pressed:shadow-[inset_0_0_0_1px_var(--tumaet-ui-primary-color)]"
                             [attr.aria-pressed]="programmingLanguageToIde().get(ProgrammingLanguage.EMPTY)?.deepLink === ide.deepLink"
                             (click)="changeIde(ProgrammingLanguage.EMPTY, ide)"
@@ -38,7 +39,7 @@
                 </div>
             </section>
             <section class="flex min-w-0 flex-col gap-4">
-                <h3 class="m-0 text-base leading-none font-medium text-[var(--tumaet-ui-text-color)]">
+                <h3 class="m-0 text-sm leading-none font-medium text-[var(--tumaet-ui-text-color)]">
                     {{ 'artemisApp.userSettings.idePreferencesPage.languageSpecific' | artemisTranslate }}:
                 </h3>
                 <div class="flex min-h-[12.75rem] flex-col gap-4">
@@ -98,7 +99,7 @@
                                                 @if (language === ProgrammingLanguage.EMPTY && !isCreating()) {
                                                     <button
                                                         type="button"
-                                                        class="absolute inset-0 flex w-full items-center justify-center gap-2 border-0 bg-transparent font-medium text-[var(--artemis-control-muted)] enabled:cursor-pointer enabled:hover:bg-[color-mix(in_srgb,var(--tumaet-ui-primary-color)_8%,transparent)] enabled:hover:text-[var(--tumaet-ui-primary-color)] focus-visible:outline-2 focus-visible:[outline-offset:-2px] focus-visible:outline-[var(--tumaet-ui-focus-color)]"
+                                                        class="absolute inset-0 flex w-full items-center justify-center gap-2 border-0 bg-transparent font-medium text-muted-color enabled:cursor-pointer enabled:hover:bg-[color-mix(in_srgb,var(--tumaet-ui-primary-color)_8%,transparent)] enabled:hover:text-[var(--tumaet-ui-primary-color)] focus-visible:outline-2 focus-visible:[outline-offset:-2px] focus-visible:outline-[var(--tumaet-ui-focus-color)]"
                                                         data-testid="add-language-preference-button"
                                                         [disabled]="editingLanguage() !== undefined"
                                                         (click)="startCreating()"

@@ -58,19 +58,10 @@ public class SystemNotificationService {
      *
      * @return the list of notifications
      */
-    public List<SystemNotification> findAllActiveAndFutureSystemNotifications() {
+    public List<SystemNotificationDTO> findAllActiveAndFutureSystemNotificationDTOs() {
         // The 'user' does not need to be logged into Artemis, this leads to an issue when accessing custom repository methods. Therefore, a mock auth object has to be created.
         SecurityUtils.setAuthorizationObject();
         return systemNotificationRepository.findAllActiveAndFutureSystemNotifications(ZonedDateTime.now());
-    }
-
-    /**
-     * Finds all active and future system notifications and maps them to DTOs.
-     *
-     * @return the list of notification DTOs
-     */
-    public List<SystemNotificationDTO> findAllActiveAndFutureSystemNotificationDTOs() {
-        return findAllActiveAndFutureSystemNotifications().stream().map(SystemNotificationDTO::from).toList();
     }
 
     /**

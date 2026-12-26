@@ -36,6 +36,7 @@ describe('UserSettingsSidebarComponent', () => {
         expect(Array.from(links, (link: HTMLAnchorElement) => link.getAttribute('href'))).toEqual([
             '/user-settings/profile',
             '/user-settings/credentials',
+            '/user-settings/sessions',
             '/user-settings/exercises',
         ]);
     });
@@ -49,6 +50,7 @@ describe('UserSettingsSidebarComponent', () => {
         expect(Array.from(links, (link: HTMLAnchorElement) => link.getAttribute('href'))).toEqual([
             '/user-settings/profile',
             '/user-settings/credentials',
+            '/user-settings/sessions',
             '/user-settings/learning',
             '/user-settings/ai-experience',
             '/user-settings/exercises',

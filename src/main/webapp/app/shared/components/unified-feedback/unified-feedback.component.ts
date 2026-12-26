@@ -7,6 +7,8 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
 import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
@@ -178,7 +180,8 @@ export class UnifiedFeedbackComponent {
 
     private readonly feedbackTypeConfigs: Record<FeedbackType, FeedbackTypeConfig> = {
         correct: { icon: faCheck, alertClass: 'unified-feedback--success' },
-        needs_revision: { icon: faExclamationTriangle, alertClass: 'unified-feedback--info' },
+        // Feedback without points informs rather than warns, like the zero badge on the Apollon canvas
+        needs_revision: { icon: faInfo, alertClass: 'unified-feedback--info' },
         not_attempted: { icon: faMinus, alertClass: 'unified-feedback--neutral' },
         non_compliant: { icon: faTimes, alertClass: 'unified-feedback--danger' },
     };
@@ -299,6 +302,7 @@ export class UnifiedFeedbackComponent {
     readonly dismissTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedback'));
     readonly dismissConfirmTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedbackConfirmation'));
     readonly pointsAriaLabel = computed(() => this.artemisTranslatePipe.transform('artemisApp.exercise.score'));
+
     /**
      * A plain method, not a computed: consumers (drag-and-drop rubric assignment, the rubric dropdown) mutate
      * `feedback().gradingInstruction` in place rather than replacing the feedback object, so a computed signal
@@ -337,6 +341,7 @@ export class UnifiedFeedbackComponent {
     protected readonly Feedback = Feedback;
     protected readonly faTimes = faTimes;
     protected readonly faTrashAlt = faTrashAlt;
+    protected readonly faLink = faLink;
     protected readonly faPaste = faPaste;
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faExclamationTriangle = faExclamationTriangle;
@@ -387,8 +392,18 @@ export class UnifiedFeedbackComponent {
         }
     }
 
+    /** Tells the host, whose applied instructions and score depend on the link. For an accepted AI suggestion, unlinking is an edit like any other. */
+    onInstructionLinkRemoved(): void {
+        this.markAdaptedIfSuggestion();
+        this.instructionUnlinked.emit();
+    }
+
     onTitleInput(value: string): void {
         this.feedbackTitle.set(`${this.nextTitlePrefix()}${value}`);
+        // Keep title-only feedback distinct from a legacy comment after reloading.
+        if (this.feedbackDetail() == undefined) {
+            this.feedbackDetail.set('');
+        }
     }
 
     onTitleTextareaInput(): void {
@@ -496,18 +511,18 @@ export class UnifiedFeedbackComponent {
             return '';
         }
         if (feedback.text) {
+            // An assessor may clear a suggestion's title, leaving only its prefix; show the same default title the
+            // editor offered as placeholder instead of an empty heading.
             if (Feedback.isFeedbackSuggestion(feedback)) {
-                return Feedback.stripSuggestionPrefix(feedback.text);
+                return Feedback.stripSuggestionPrefix(feedback.text).trim() || this.defaultTitlePlaceholder();
             }
             if (Feedback.isNonGradedFeedbackSuggestion(feedback)) {
-                return feedback.text.slice(NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER.length);
+                return feedback.text.slice(NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER.length).trim() || this.defaultTitlePlaceholder();
             }
             if (Feedback.isStaticCodeAnalysisFeedback(feedback)) {
                 return feedback.text.slice(STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER.length);
             }
-            // Only use feedback.text as title when detailText exists as separate content;
-            // otherwise text is used as content by buildFeedbackTextForReview and would duplicate here.
-            if (feedback.detailText) {
+            if (Feedback.isTextTitle(feedback)) {
                 return feedback.text;
             }
             return this.artemisTranslatePipe.transform(this.feedbackTypeTitleKeys[this.inferredType()]);

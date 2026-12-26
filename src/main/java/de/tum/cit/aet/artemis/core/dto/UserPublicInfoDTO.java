@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
@@ -41,6 +42,17 @@ public class UserPublicInfoDTO {
 
     public UserPublicInfoDTO() {
         // Empty constructor needed for Jackson.
+    }
+
+    /** Builds a public profile from the roles and profile fields of one search result. */
+    public UserPublicInfoDTO(MemberSearchDTO member) {
+        this.id = member.id();
+        this.login = member.login();
+        this.firstName = member.firstName();
+        this.lastName = member.lastName();
+        this.name = User.displayName(firstName, lastName, login);
+        this.imageUrl = ServedFileUrl.profilePicture(id, member.imageUrl());
+        assignRoleProperties(member.roles(), this);
     }
 
     public UserPublicInfoDTO(User user) {
