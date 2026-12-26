@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMIN
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,7 +46,6 @@ import de.tum.cit.aet.artemis.core.util.ArtemisApp;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
@@ -273,10 +273,11 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
      * @param session          The chat session
      * @param uncommittedFiles The uncommitted files from the client
      * @param context          Optional list of context objects providing information about what the user is viewing (not persisted)
-     * @param clientId         Identifies the browser tab the message was sent from, so a command Iris issues mid-pipeline is addressed back to it; null if the client sent none
+     * @param trigger          the user message and originating browser tab, or null for a run without a user message
      */
-    public void requestAndHandleResponseWithAdditionalData(IrisChatSession session, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId) {
-        chatPipelineExecutionService.execute(session, Optional.empty(), Optional.empty(), Optional.empty(), uncommittedFiles, context, clientId);
+    public void requestAndHandleResponseWithAdditionalData(IrisChatSession session, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context,
+            @Nullable IrisChatTrigger trigger) {
+        chatPipelineExecutionService.execute(session, Optional.empty(), Optional.empty(), Optional.empty(), uncommittedFiles, context, trigger);
     }
 
     // -------------------------------------------------------------------------
@@ -425,12 +426,11 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
 
         double successThreshold = 100.0; // TODO: Retrieve configuration from Iris settings
 
-        // Check if the user has already successfully submitted before
-        var successfulSubmission = recentSubmissions.stream()
-                .anyMatch(submission -> submission.getLatestResult() != null && submission.getLatestResult().getScore() == successThreshold);
-        if (!successfulSubmission && recentSubmissions.size() >= 3) {
-            var listOfScores = recentSubmissions.stream().map(Submission::getLatestResult).filter(Objects::nonNull).map(Result::getScore).toList();
-
+        // Preliminary AI feedback must not replace build scores in the student's progress history.
+        var listOfScores = recentSubmissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)
+                .filter(result -> !result.isAthenaBased() && result.getScore() != null).max(Comparator.comparing(Result::getId)).stream()).map(Result::getScore).toList();
+        var successfulSubmission = listOfScores.stream().anyMatch(score -> score == successThreshold);
+        if (!successfulSubmission && listOfScores.size() >= 3) {
             // Check if the student needs intervention based on their recent score trajectory
             var needsIntervention = needsIntervention(listOfScores);
             if (needsIntervention) {
@@ -572,27 +572,17 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
      * @param user        the requesting user
      */
     public void applyContextChange(IrisChatSession session, IrisChatMode newMode, long newEntityId, User user) {
-        // No pre-check on the caller's copy: it can be stale in both directions, so a switch to A while another
-        // request has moved the session to B would return early and leave it on B. Only the check under the lock
-        // decides. This one depends on the target and the user alone, so it stays outside that lock.
+        // A caller can hold a stale session. The repository checks the stored context before recording a transition.
         var resolved = resolveAndAuthorize(newMode, newEntityId, user);
 
-        // Marker append and context update under one session write lock, in the repository. If the append were the
-        // only holder it would release the lock on its own commit, and the context update would cascade-merge a
-        // stale message list that orphanRemoval then prunes.
         IrisMessage savedMarker = irisSessionRepository.switchContextAndAppendMarker(session.getId(), newMode, newEntityId, resolved.course().getId(), resolved.entityName());
 
-        if (savedMarker == null) {
-            // Lost the race to an identical switch, so mirror the context and stay quiet.
-            session.setMode(newMode);
-            session.setEntityId(newEntityId);
-            return;
-        }
-
-        // Callers read the mode straight after this call, and the locked instance they never see is the updated one.
+        // A bulk update bypasses the caller's session instance.
         session.setMode(newMode);
         session.setEntityId(newEntityId);
-        sendOverWebsocket(session, savedMarker);
+        if (savedMarker != null) {
+            sendOverWebsocket(session, savedMarker);
+        }
     }
 
     /**
@@ -671,8 +661,7 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         var course = resolveAndAuthorize(IrisChatMode.COURSE_CHAT, handoff.courseId(), user).course();
         var context = handoff.context();
         if (context != null) {
-            // Validated before the session exists, so a rejected handoff leaves no empty chat behind. The same course is checked like the context switch below checks it
-            // under the session lock.
+            // Validate before creating the session so a rejected handoff leaves no empty chat behind.
             var target = resolveAndAuthorize(context.mode(), context.entityId(), user);
             if (!course.getId().equals(target.course().getId())) {
                 throw new ConflictException("New context must belong to the same course as the session", "Iris", "irisCourseMismatch");

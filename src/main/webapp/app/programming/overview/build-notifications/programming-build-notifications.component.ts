@@ -86,7 +86,7 @@ export class ProgrammingBuildNotificationsComponent {
                 let initialResult = true;
                 let hasNoPendingSubmission = false;
                 let latestResultIsAthena = false;
-                const resultSubscription = this.participationWebsocketService.subscribeForLatestResultOfParticipation(participationId, true, exerciseId).subscribe((result) => {
+                const resultSubscription = this.participationWebsocketService.subscribeForLatestResultOfParticipation(participationId, true).subscribe((result) => {
                     latestResultIsAthena = result?.assessmentType === AssessmentType.AUTOMATIC_ATHENA;
                     if (initialResult) {
                         // This BehaviorSubject immediately replays its previous result. It is the
@@ -109,7 +109,7 @@ export class ProgrammingBuildNotificationsComponent {
                     this.onResult(result);
                 });
                 const submissionSubscription = this.submissionService
-                    .getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true)
+                    .getLatestPendingSubmissionByParticipationId(participationId, this.exercise(), true)
                     .subscribe(({ submissionState, submission, buildTimingInfo }) => {
                         hasNoPendingSubmission = submissionState === ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION;
                         if (submissionState === ProgrammingSubmissionState.IS_QUEUED || submissionState === ProgrammingSubmissionState.IS_BUILDING_PENDING_SUBMISSION) {

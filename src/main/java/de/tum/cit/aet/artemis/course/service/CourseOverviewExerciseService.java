@@ -244,10 +244,13 @@ public class CourseOverviewExerciseService {
         ParticipationOverviewRowDTO firstRow = participationRows.getFirst();
         // The projection also includes the latest automatic fallback submission. A newer manual assessment may not
         // be released yet, so choose the latest visible submission rather than discarding the fallback first.
-        Set<SubmissionOverviewDTO> submissions = participationRows.stream().filter(row -> row.submissionId() != null)
+        List<SubmissionOverviewDTO> visibleSubmissions = participationRows.stream().filter(row -> row.submissionId() != null)
                 .collect(Collectors.groupingBy(ParticipationOverviewRowDTO::submissionId)).values().stream()
                 .sorted((first, second) -> compareSubmissions(second.getFirst(), first.getFirst())).map(rows -> visibleSubmission(rows.getFirst(), rows, exercise, calculationTime))
-                .flatMap(Optional::stream).findFirst().map(Set::of).orElse(Set.of());
+                .flatMap(Optional::stream).toList();
+        // A newer submission awaiting its first official result should not hide the rated CI fallback.
+        Set<SubmissionOverviewDTO> submissions = visibleSubmissions.stream().filter(submission -> !submission.results().isEmpty()).findFirst()
+                .or(() -> visibleSubmissions.stream().findFirst()).map(Set::of).orElse(Set.of());
 
         boolean hasSubmitted = participationRows.stream().anyMatch(row -> row.submissionId() != null && (Boolean.TRUE.equals(row.submitted())
                 || exercise.type() == ExerciseType.PROGRAMMING && row.submissionDate() != null || row.resultId() != null && Boolean.TRUE.equals(row.resultRated())));
@@ -255,8 +258,14 @@ public class CourseOverviewExerciseService {
                 firstRow.testRun(), firstRow.individualDueDate(), firstRow.repositoryUri(), submissions, hasSubmitted);
     }
 
-    private Optional<SubmissionOverviewDTO> visibleSubmission(ParticipationOverviewRowDTO submissionRow, List<ParticipationOverviewRowDTO> submissionRows,
+    private Optional<SubmissionOverviewDTO> visibleSubmission(ParticipationOverviewRowDTO submissionRow, List<ParticipationOverviewRowDTO> allSubmissionRows,
             ExerciseForCourseOverviewDTO exercise, ZonedDateTime calculationTime) {
+        // The result of a build that is still running holds only part of its feedback and no score, so it is left out like on the other student views; the
+        // previous result of the submission then stays visible, and a submission with no other result is shown as one without a result yet.
+        List<ParticipationOverviewRowDTO> submissionRows = allSubmissionRows.stream().filter(row -> !isBuildInProgress(row)).toList();
+        if (exercise.type() == ExerciseType.PROGRAMMING) {
+            submissionRows = submissionRows.stream().filter(row -> row.resultAssessmentType() != AssessmentType.AUTOMATIC_ATHENA).toList();
+        }
         ParticipationOverviewRowDTO latestResultRow = submissionRows.stream().filter(row -> row.resultId() != null)
                 .max(Comparator.comparingLong(ParticipationOverviewRowDTO::resultId)).orElse(null);
         if (latestResultRow != null && latestResultRow.resultAssessmentType() == AssessmentType.AUTOMATIC_ATHENA && !isGradeRelevant(latestResultRow)) {
@@ -331,6 +340,10 @@ public class CourseOverviewExerciseService {
 
     private static boolean isManual(@Nullable AssessmentType assessmentType) {
         return assessmentType == AssessmentType.MANUAL || assessmentType == AssessmentType.SEMI_AUTOMATIC;
+    }
+
+    private static boolean isBuildInProgress(ParticipationOverviewRowDTO row) {
+        return row.resultId() != null && row.resultAssessmentType() == AssessmentType.AUTOMATIC && row.resultCompletionDate() == null;
     }
 
     private static boolean isAutomatic(ParticipationOverviewRowDTO row) {

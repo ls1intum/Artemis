@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseManagementOverviewDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 
 /**
@@ -35,26 +35,10 @@ public class CourseOverviewService {
     }
 
     /**
-     * Fetches a list of Courses
-     *
-     * @param onlyActive Whether to include courses with a past endDate
-     * @return A list of Courses for the course management overview
+     * @param onlyActive whether to restrict the result to courses that have not ended
+     * @return courses visible to the current user on the management overview
      */
-    public List<Course> getAllCoursesForManagementOverview(boolean onlyActive) {
-        var user = userRepository.getUserWithAuthorities();
-        boolean isAdmin = authCheckService.isCurrentUserAdminAccessEnabled();
-        if (isAdmin && !onlyActive) {
-            // TODO: we should avoid using findAll() here, as it might return a huge amount of data
-            return courseRepository.findAll();
-        }
-
-        if (isAdmin) {
-            return courseRepository.findAllNotEnded(ZonedDateTime.now());
-        }
-        if (onlyActive) {
-            return courseRepository.findAllNotEndedCoursesByManagementRole(ZonedDateTime.now(), user.getId());
-        }
-
-        return courseRepository.findAllCoursesByManagementRole(user.getId());
+    public List<CourseManagementOverviewDTO> getAllCoursesForManagementOverview(boolean onlyActive) {
+        return courseRepository.findForManagementOverview(userRepository.getUserIdElseThrow(), authCheckService.isCurrentUserAdminAccessEnabled(), onlyActive, ZonedDateTime.now());
     }
 }

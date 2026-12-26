@@ -12,7 +12,7 @@ import {
 } from './apollon-model.util';
 import testClassDiagramV3 from 'test/helpers/sample/modeling/test-models/class-diagram.json';
 import testClassDiagramV4 from 'test/helpers/sample/modeling/test-models/class-diagram-v4.json';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 const CURRENT_MODEL_VERSION = normalizeApollonModel({ version: '4.0.0', type: UMLDiagramType.ClassDiagram, nodes: [], edges: [] } as unknown as ApollonModelData).version;
 
 describe('apollon-model.util', () => {

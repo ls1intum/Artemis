@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.sharing.config.SharingEnabled;
 
 /**
@@ -47,6 +48,7 @@ public class SharingHealthIndicator implements HealthIndicator {
             health = Health.up();
         }
 
+        health.withDetail(HealthDetails.PRODUCT, "Sharing Platform connector");
         var entries = snapshot.entries();
         for (int i = entries.size() - 1; i >= 0; i--) {
             var entry = entries.get(i);

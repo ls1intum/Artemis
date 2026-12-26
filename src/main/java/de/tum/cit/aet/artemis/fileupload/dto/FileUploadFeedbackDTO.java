@@ -5,11 +5,14 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import tools.jackson.databind.annotation.JsonSerialize;
+
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
+import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 
 /**
  * DTO representing feedback for a file upload submission.
@@ -26,8 +29,9 @@ import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
  * @param gradingInstruction  the structured grading instruction linked to this feedback
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record FileUploadFeedbackDTO(Long id, @Nullable String text, @Nullable String detailText, @Nullable Boolean hasLongFeedbackText, @Nullable String reference,
-        @Nullable Double credits, @Nullable Boolean positive, @Nullable FeedbackType type, @Nullable Visibility visibility, @Nullable GradingInstructionDTO gradingInstruction) {
+public record FileUploadFeedbackDTO(Long id, @Nullable String text, @JsonSerialize(using = KeepEmptyStringSerializer.class) @Nullable String detailText,
+        @Nullable Boolean hasLongFeedbackText, @Nullable String reference, @Nullable Double credits, @Nullable Boolean positive, @Nullable FeedbackType type,
+        @Nullable Visibility visibility, @Nullable GradingInstructionDTO gradingInstruction) {
 
     /**
      * Factory method to create a {@link FileUploadFeedbackDTO} from a {@link Feedback} entity.

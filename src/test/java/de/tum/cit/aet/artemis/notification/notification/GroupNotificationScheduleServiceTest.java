@@ -90,7 +90,8 @@ class GroupNotificationScheduleServiceTest extends AbstractSpringIntegrationLoca
         manualResult.setAssessmentType(AssessmentType.MANUAL);
         resultRepository.saveAndFlush(manualResult);
 
-        exercise.setAssessmentDueDate(now().plus(DELAY_MS, ChronoUnit.MILLIS));
+        // Save and reload the exercise before the assessment deadline. An elapsed deadline cancels the notification.
+        exercise.setAssessmentDueDate(now().plusSeconds(2));
         exerciseRepository.saveAndFlush(exercise);
         Long exerciseId = exercise.getId();
         instanceMessageReceiveService.processScheduleAssessedExerciseSubmittedNotification(exerciseId);

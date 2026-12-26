@@ -316,4 +316,35 @@ class TextExerciseFeedbackServiceTest {
         verify(athenaFeedbackRequestRepository, never()).failAthenaFeedbackRequest(any());
     }
 
+    @Test
+    void keepsTheFullTextOfLongFeedbackAndMarksIt() throws Exception {
+        TextSubmission submission = new TextSubmission();
+        submission.setId(7L);
+        submission.setText("A useful student answer");
+        User requestingUser = new User();
+        when(userRepository.getUser()).thenReturn(requestingUser);
+        String longDescription = "Detailed feedback. ".repeat(100);
+        var longFeedbackItem = new TextFeedbackDTO(null, 1L, 7L, "Detailed", longDescription, 4.0, null, null, null);
+        when(athenaFeedbackApi.getTextFeedbackSuggestions(textExercise, submission, false, requestingUser)).thenReturn(List.of(longFeedbackItem));
+        CountDownLatch completed = new CountDownLatch(1);
+        AtomicReference<Result> completedResult = new AtomicReference<>();
+        doAnswer(invocation -> {
+            Result result = invocation.getArgument(1);
+            if (Boolean.TRUE.equals(result.isSuccessful())) {
+                completedResult.set(result);
+                completed.countDown();
+            }
+            return null;
+        }).when(resultWebsocketService).broadcastNewResult(eq(participation), any(Result.class));
+
+        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
+
+        assertThat(completed.await(2, TimeUnit.SECONDS)).isTrue();
+        assertThat(completedResult.get().getFeedbacks()).singleElement().satisfies(item -> {
+            // The client loads the full text of a marked feedback instead of showing the preview
+            assertThat(item.getHasLongFeedbackText()).isTrue();
+            assertThat(item.getLongFeedback()).hasValueSatisfying(longFeedback -> assertThat(longFeedback.getText()).isEqualTo(longDescription));
+            assertThat(item.getDetailText()).hasSizeLessThan(longDescription.length()).endsWith(" [...]");
+        });
+    }
 }

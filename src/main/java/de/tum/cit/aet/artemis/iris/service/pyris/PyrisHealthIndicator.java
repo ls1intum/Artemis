@@ -21,6 +21,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisHealthStatusDTO;
@@ -100,6 +101,7 @@ public class PyrisHealthIndicator implements HealthIndicator {
         ConnectorHealth connectorHealth;
         var additionalInfo = new HashMap<String, Object>();
         additionalInfo.put(IRIS_URL_KEY, irisUrl);
+        additionalInfo.put(HealthDetails.PRODUCT, "Pyris");
 
         try {
             URI healthUri = UriComponentsBuilder.fromUri(irisUrl).path("/api/v1/health/").build(true).toUri();
@@ -112,6 +114,7 @@ public class PyrisHealthIndicator implements HealthIndicator {
             else {
                 try {
                     PyrisHealthStatusDTO body = objectMapper.readValue(json, PyrisHealthStatusDTO.class);
+                    HealthDetails.versionFromJson(objectMapper, json).ifPresent(version -> additionalInfo.put(HealthDetails.VERSION, version));
                     flattenModulesInto(additionalInfo, body.modules());
                     restartWatchService.observeBootId(body.bootId());
                     connectorHealth = new ConnectorHealth(body.isHealthy(), additionalInfo, null);

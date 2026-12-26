@@ -49,7 +49,7 @@ describe('CourseSidebarItemService', () => {
                 {
                     routerLink: `${courseId}/exams`,
                     icon: faFileAlt,
-                    iconColor: '#f59e0b',
+                    iconColor: 'var(--category-amber)',
                     title: 'Exams',
                     testId: 'exam-tab',
                     translation: 'artemisApp.courseOverview.menu.exams',
@@ -58,7 +58,7 @@ describe('CourseSidebarItemService', () => {
                 {
                     routerLink: `${courseId}/exercises`,
                     icon: faCode,
-                    iconColor: '#6366f1',
+                    iconColor: 'var(--category-indigo)',
                     title: 'Exercises',
                     translation: 'artemisApp.courseOverview.menu.exercises',
                     hidden: false,
@@ -92,7 +92,7 @@ describe('CourseSidebarItemService', () => {
             expect(items[2]).toEqual({
                 routerLink: '2/exercises',
                 icon: faCode,
-                iconColor: '#6366f1',
+                iconColor: 'var(--category-indigo)',
                 title: 'Exercises',
                 translation: 'artemisApp.courseOverview.menu.exercises',
                 hidden: false,
@@ -155,7 +155,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: `${courseId}/exams`,
                 icon: faFileAlt,
-                iconColor: '#f59e0b',
+                iconColor: 'var(--category-amber)',
                 title: 'Exams',
                 testId: 'exam-tab',
                 translation: 'artemisApp.courseOverview.menu.exams',
@@ -169,7 +169,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: 'exams',
                 icon: faFileAlt,
-                iconColor: '#f59e0b',
+                iconColor: 'var(--category-amber)',
                 title: 'Exams',
                 testId: 'exam-tab',
                 translation: 'artemisApp.courseOverview.menu.exams',
@@ -183,7 +183,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: `${courseId}/lectures`,
                 icon: faChalkboardTeacher,
-                iconColor: '#0ea5e9',
+                iconColor: 'var(--category-sky)',
                 title: 'Lectures',
                 translation: 'artemisApp.courseOverview.menu.lectures',
                 testId: 'lectures',
@@ -197,7 +197,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: 'lectures',
                 icon: faChalkboardTeacher,
-                iconColor: '#0ea5e9',
+                iconColor: 'var(--category-sky)',
                 title: 'Lectures',
                 translation: 'artemisApp.courseOverview.menu.lectures',
                 testId: 'lectures',
@@ -223,7 +223,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: `${courseId}/competency-management`,
                 icon: faBullseye,
-                iconColor: 'var(--competency-icon-color)',
+                iconColor: 'var(--category-green)',
                 title: 'Competency Management',
                 translation: 'artemisApp.courseOverview.menu.competencies',
                 hidden: false,
@@ -236,7 +236,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: 'competencies',
                 icon: faBullseye,
-                iconColor: 'var(--competency-icon-color)',
+                iconColor: 'var(--category-green)',
                 title: 'Competencies',
                 translation: 'artemisApp.courseOverview.menu.competencies',
                 hidden: false,
@@ -273,7 +273,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: `${courseId}/faqs`,
                 icon: faQuestion,
-                iconColor: '#ec4899',
+                iconColor: 'var(--category-pink)',
                 title: 'FAQs',
                 translation: 'artemisApp.courseOverview.menu.faq',
                 hidden: false,
@@ -286,7 +286,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: 'faq',
                 icon: faQuestion,
-                iconColor: '#ec4899',
+                iconColor: 'var(--category-pink)',
                 title: 'FAQs',
                 translation: 'artemisApp.courseOverview.menu.faq',
                 hidden: false,
@@ -388,7 +388,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: `${courseId}/tutorial-groups`,
                 icon: faUsers,
-                iconColor: '#8b5cf6',
+                iconColor: 'var(--category-violet)',
                 title: 'Tutorials',
                 translation: 'artemisApp.courseOverview.menu.tutorialGroups',
                 hidden: false,

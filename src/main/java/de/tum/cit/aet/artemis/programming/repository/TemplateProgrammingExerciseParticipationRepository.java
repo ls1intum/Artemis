@@ -80,8 +80,9 @@ public interface TemplateProgrammingExerciseParticipationRepository
     @Query("""
             SELECT DISTINCT tp
             FROM TemplateProgrammingExerciseParticipation tp
+                JOIN FETCH tp.programmingExercise exercise
                 LEFT JOIN FETCH tp.submissions s
-            WHERE tp.programmingExercise.id IN :exerciseIds
+            WHERE exercise.id IN :exerciseIds
                 AND (
                     s.id = (
                         SELECT MAX(s2.id)

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,12 +48,12 @@ import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingInstructionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.web.ResultWebsocketService;
+import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultBuildJob;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
@@ -112,8 +113,6 @@ public class ResultService {
 
     private final ComplaintRepository complaintRepository;
 
-    private final ParticipantScoreRepository participantScoreRepository;
-
     private final AuthorizationCheckService authCheckService;
 
     private final ExerciseDateService exerciseDateService;
@@ -144,18 +143,17 @@ public class ResultService {
 
     private final SubmissionFilterService submissionFilterService;
 
-    private final Optional<ParticipantScoreScheduleService> participantScoreScheduleService;
+    private final Optional<CompetencyProgressApi> competencyProgressApi;
 
     public ResultService(UserRepository userRepository, ResultRepository resultRepository, AssessmentNoteRepository assessmentNoteRepository, Optional<LtiApi> ltiApi,
             ResultWebsocketService resultWebsocketService, ComplaintResponseRepository complaintResponseRepository, RatingRepository ratingRepository,
             FeedbackRepository feedbackRepository, LongFeedbackTextRepository longFeedbackTextRepository, ComplaintRepository complaintRepository,
-            ParticipantScoreRepository participantScoreRepository, AuthorizationCheckService authCheckService, ExerciseDateService exerciseDateService,
-            Optional<StudentExamApi> studentExamApi, BuildJobRepository buildJobRepository, BuildLogEntryService buildLogEntryService,
-            StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            ProgrammingExerciseRepository programmingExerciseRepository, SubmissionFilterService submissionFilterService,
-            Optional<ParticipantScoreScheduleService> participantScoreScheduleService, TestCaseFeedbackRepository testCaseFeedbackRepository,
+            AuthorizationCheckService authCheckService, ExerciseDateService exerciseDateService, Optional<StudentExamApi> studentExamApi, BuildJobRepository buildJobRepository,
+            BuildLogEntryService buildLogEntryService, StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
+            ProgrammingExerciseRepository programmingExerciseRepository, SubmissionFilterService submissionFilterService, TestCaseFeedbackRepository testCaseFeedbackRepository,
             ScaFeedbackRepository scaFeedbackRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
-            GradingInstructionRepository gradingInstructionRepository) {
+            GradingInstructionRepository gradingInstructionRepository, Optional<CompetencyProgressApi> competencyProgressApi) {
+        this.competencyProgressApi = competencyProgressApi;
         this.userRepository = userRepository;
         this.resultRepository = resultRepository;
         this.assessmentNoteRepository = assessmentNoteRepository;
@@ -167,7 +165,6 @@ public class ResultService {
         this.gradingInstructionRepository = gradingInstructionRepository;
         this.longFeedbackTextRepository = longFeedbackTextRepository;
         this.complaintRepository = complaintRepository;
-        this.participantScoreRepository = participantScoreRepository;
         this.authCheckService = authCheckService;
         this.exerciseDateService = exerciseDateService;
         this.studentExamApi = studentExamApi;
@@ -177,7 +174,6 @@ public class ResultService {
         this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.submissionFilterService = submissionFilterService;
-        this.participantScoreScheduleService = participantScoreScheduleService;
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.scaFeedbackRepository = scaFeedbackRepository;
         this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
@@ -258,42 +254,31 @@ public class ResultService {
     /**
      * Deletes a result and all its dependent data (feedbacks, long feedback texts, complaints, ratings, assessment notes).
      * <p>
-     * <b>IMPORTANT — Two deletion paths exist due to Hibernate constraints:</b>
-     * <p>
-     * The {@link Result} entity has {@code @OneToMany(cascade = ALL, orphanRemoval = true)} relationships to
-     * {@link Feedback} and {@link de.tum.cit.aet.artemis.assessment.domain.AssessmentNote AssessmentNote}. The
-     * deletion strategy depends on whether the {@code feedbacks} collection was eagerly loaded (initialized)
-     * or is still a lazy proxy:
-     * <p>
-     * <b>Path 1 — Feedbacks initialized:</b>
-     * Only non-cascaded references (complaints, ratings, participant scores) are deleted via JPQL.
-     * Feedbacks and long feedback texts are left for Hibernate cascade during {@code em.remove()}.
-     * We use {@code deleteById} (not {@code delete(result)}) to load a fresh managed entity, avoiding
-     * {@code em.merge()} on a potentially detached entity. {@code deleteById} fires {@code @PreRemove} in
-     * {@link ResultListener}.
-     * <p>
-     * <b>Path 2 — Feedbacks NOT initialized (lazy proxy):</b>
-     * We MUST NOT touch the feedbacks collection or call JPA delete, as either would trigger lazy
-     * loading. Instead, all child entities (feedbacks, long feedback texts, assessment notes) and the
-     * result itself are bulk-deleted via JPQL, completely bypassing Hibernate's cascade logic.
-     * Since JPQL bypasses {@code @PreRemove}, this method compensates by explicitly calling
-     * {@link ParticipantScoreScheduleService#scheduleTask} when {@code shouldClearParticipantScore = true}.
-     * <p>
-     * <b>DO NOT CHANGE</b> the two-path structure or the deletion order without carefully considering:
-     * (1) Hibernate lazy-loading behavior for uninitialized collections,
-     * (2) FK constraints between {@code long_feedback_text -> feedback -> result} and {@code assessment_note -> result},
-     * (3) the {@code @PreRemove} lifecycle callback in {@link ResultListener} and which callers compensate for its absence.
+     * Use cascade removal for initialized feedback and bulk deletion for uninitialized feedback.
      *
-     * @param result                      the result to delete
-     * @param shouldClearParticipantScore true when deleting a single result (synchronously clears stale participant score
-     *                                        references via {@code clearAllByResultId}); false during bulk deletion when
-     *                                        participant scores are already handled by the caller
+     * @param result result to remove
      */
-    public void deleteResult(Result result, boolean shouldClearParticipantScore) {
+    public void deleteResult(Result result) {
+        deleteResultsOfParticipation(Set.of(result));
+    }
+
+    /**
+     * All attempts for one participation affect the same learners and competencies. Mark them once
+     * while the result is still visible and commit the marker with the deletions.
+     *
+     * @param results results belonging to a single participation
+     */
+    public void deleteResultsOfParticipation(Set<Result> results) {
+        if (!results.isEmpty()) {
+            removeResult(results.iterator().next().getId(), () -> results.forEach(this::deleteResultAndReferences));
+        }
+    }
+
+    private void deleteResultAndReferences(Result result) {
         log.debug("Delete result {}", result.getId());
         Long resultId = result.getId();
-        // Delete references that are NOT cascade-reachable from Result (complaints, ratings, participant scores).
-        deleteNonCascadedResultReferences(resultId, shouldClearParticipantScore);
+        // Delete references that are NOT cascade-reachable from Result (complaints, ratings).
+        deleteNonCascadedResultReferences(resultId);
 
         if (Hibernate.isInitialized(result.getFeedbacks())) {
             // Path 1: Feedbacks were eagerly loaded. Let Hibernate cascade handle feedbacks and long feedback texts.
@@ -310,74 +295,32 @@ public class ResultService {
             feedbackRepository.deleteByResult_Id(resultId);
             testCaseFeedbackRepository.deleteByResultId(resultId);
             scaFeedbackRepository.deleteByResultId(resultId);
-            // Since JPQL bypasses @PreRemove in ResultListener, we must explicitly schedule
-            // participant score recalculation here for single-result deletions. For bulk deletions
-            // (shouldClearParticipantScore=false), the caller handles scores separately.
-            if (shouldClearParticipantScore && participantScoreScheduleService.isPresent() && result.getSubmission() != null
-                    && result.getSubmission().getParticipation() instanceof StudentParticipation participation
-                    && ParticipantScoreScheduleService.hasParticipantScore(participation)) {
-                participantScoreScheduleService.get().scheduleTask(participation.getExercise().getId(), participation.getParticipant().getId(), resultId);
-            }
             assessmentNoteRepository.deleteByResultId(resultId);
             resultRepository.deleteResultById(resultId);
         }
     }
 
     /**
-     * Deletes a result from an already loaded participation graph using Hibernate's cascade lifecycle. Participant
-     * scores are removed by the caller. Bulk SQL deletion would leave managed children in the parent's orphan-removal
-     * collection and cause another deletion when the submission is removed in the same transaction.
-     *
-     * @param result the result belonging to the participation being deleted
-     */
-    public void deleteResultWithCascade(Result result) {
-        deleteNonCascadedResultReferences(result.getId(), false);
-        result.getSubmission().getResults().remove(result);
-        resultRepository.deleteById(result.getId());
-    }
-
-    /**
      * Deletes references to a result that are NOT cascade-deleted by Hibernate.
-     * Complaints, complaint responses, ratings, and participant scores have no cascade
+     * Complaints, complaint responses, and ratings have no cascade
      * relationship from Result and must be explicitly deleted.
      *
-     * @param resultId                    the id of the result
-     * @param shouldClearParticipantScore whether to clear participant scores
+     * @param resultId the id of the result
      */
-    private void deleteNonCascadedResultReferences(Long resultId, boolean shouldClearParticipantScore) {
+    private void deleteNonCascadedResultReferences(Long resultId) {
         complaintResponseRepository.deleteByComplaint_Result_Id(resultId);
         complaintRepository.deleteByResult_Id(resultId);
         ratingRepository.deleteByResult_Id(resultId);
-        if (shouldClearParticipantScore) {
-            participantScoreRepository.clearAllByResultId(resultId);
-        }
     }
 
-    /**
-     * Bulk-deletes all entities that reference the given result via foreign keys, using JPQL DELETE statements.
-     * <p>
-     * <b>NOTE:</b> This method does NOT delete the result itself. The result must be deleted separately by the caller,
-     * either via JPA {@code resultRepository.delete(result)} or via JPQL {@code resultRepository.deleteResultById(id)}.
-     * See {@link #deleteResult} for the full deletion flow.
-     * <p>
-     * <b>NOTE:</b> This method does NOT delete {@code assessment_note} rows. Assessment notes are handled in
-     * {@link #deleteResult} via {@code assessmentNoteRepository.deleteByResultId()} on the JPQL path,
-     * or via JPA cascade on the standard path.
-     * <p>
-     * The deletion order is important to respect FK constraints:
-     * {@code complaint_response -> complaint}, {@code long_feedback_text -> feedback -> result}.
-     * <p>
-     * Also used standalone by {@link AssessmentService#deleteAssessment} where the result is deleted implicitly
-     * via JPA orphan removal when it is removed from the submission's results list.
-     *
-     * @param resultId                    the id of the result for which all references should be deleted
-     * @param shouldClearParticipantScore true when deleting a single result (synchronously nullifies stale references
-     *                                        in the participant_score table); false during bulk deletion when participant
-     *                                        scores are already handled by the caller
-     */
-    public void deleteResultReferences(Long resultId, boolean shouldClearParticipantScore) {
+    void removeResult(long resultId, Runnable delete) {
+        competencyProgressApi.ifPresentOrElse(api -> api.withResultRemoval(resultId, delete), delete);
+    }
+
+    /** Bulk-delete references before orphan removal from a submission. */
+    void deleteResultReferences(Long resultId) {
         log.debug("Delete result references {}", resultId);
-        deleteNonCascadedResultReferences(resultId, shouldClearParticipantScore);
+        deleteNonCascadedResultReferences(resultId);
         // Order matters: long_feedback_text has a FK to feedback, so delete it first.
         longFeedbackTextRepository.deleteByFeedbackResultId(resultId);
         feedbackRepository.deleteByResult_Id(resultId);
@@ -386,11 +329,7 @@ public class ResultService {
     }
 
     /**
-     * Store the given feedback to the passed result (by replacing all existing feedback) with a workaround for Hibernate exceptions.
-     * <p>
-     * With ordered collections (like result and feedback here), we have to be very careful with the way we persist the objects in the database.
-     * We must first persist the child object without a relation to the parent object. Then, we recreate the association and persist the parent object.
-     * <p>
+     * Store the given feedback in the result, replacing previous items.
      * If the result is not saved (shouldSave = false), the caller is responsible to save the result (which will persist the feedback changes as well)
      *
      * @param result       the result with should be saved with the given feedback
@@ -399,17 +338,13 @@ public class ResultService {
      * @return the updated (and potentially saved) result
      */
     public Result storeFeedbackInResult(@NonNull Result result, Collection<Feedback> feedbackList, boolean shouldSave) {
-        var savedFeedbacks = saveFeedbackWithHibernateWorkaround(result, new ArrayList<>(feedbackList));
+        var savedFeedbacks = prepareFeedback(result, new ArrayList<>(feedbackList), shouldSave);
         result.setFeedbacks(savedFeedbacks);
         return shouldSaveResult(result, shouldSave);
     }
 
     /**
-     * Add the feedback to the passed result with a workaround for Hibernate exceptions.
-     * <p>
-     * With ordered collections (like result and feedback here), we have to be very careful with the way we persist the objects in the database.
-     * We must first persist the child object without a relation to the parent object. Then, we recreate the association and persist the parent object.
-     * <p>
+     * Add the feedback to the result, retaining previous items.
      * If the result is not saved (shouldSave = false), the caller is responsible to save the result (which will persist the feedback changes as well)
      *
      * @param result       the result with should be saved with the given feedback
@@ -419,7 +354,7 @@ public class ResultService {
      */
     @NonNull
     public Result addFeedbackToResult(@NonNull Result result, @NonNull List<Feedback> feedbackList, boolean shouldSave) {
-        List<Feedback> savedFeedbacks = saveFeedbackWithHibernateWorkaround(result, feedbackList);
+        List<Feedback> savedFeedbacks = prepareFeedback(result, feedbackList, shouldSave);
         result.addFeedbacks(savedFeedbacks);
         return shouldSaveResult(result, shouldSave);
     }
@@ -455,12 +390,17 @@ public class ResultService {
      * @param participation the results belong to.
      * @param results       collection of results of this participation
      * @param user          the user for which the information should be filtered if it is an empty optional, the currently logged-in user is used
+     * @return whether the viewer may see staff content on the exercise
      */
-    public void filterSensitiveInformationIfNecessary(final Participation participation, final Collection<Result> results, Optional<User> user) {
+    public boolean filterSensitiveInformationIfNecessary(final Participation participation, final Collection<Result> results, Optional<User> user) {
         results.forEach(Result::filterSensitiveInformation);
-        if (!authCheckService.isAtLeastTeachingAssistantForExercise(participation.getExercise(), user.orElse(null)) || isOwnExamTestRun(participation, user.orElse(null))) {
+        var exercise = participation.getExercise();
+        boolean teachesExercise = user.map(viewer -> authCheckService.isAtLeastTeachingAssistantForExercise(exercise, viewer))
+                .orElseGet(() -> authCheckService.isAtLeastTeachingAssistantInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId()));
+        if (!results.isEmpty() && (!teachesExercise || isOwnExamTestRun(participation, user.orElse(null)))) {
             filterInformation(participation, results);
         }
+        return teachesExercise;
     }
 
     /**
@@ -479,10 +419,11 @@ public class ResultService {
      *
      * @param participation the results belong to
      * @param results       the results to complete and filter, in place
+     * @return whether the viewer may see staff content on the exercise, so the response mapper can reuse the same decision
      */
-    public void attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
+    public boolean attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
         programmingFeedbackSynthesizerService.attachSynthesizedFeedback(results);
-        filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
+        return filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
     }
 
     private void filterInformation(Participation participation, Collection<Result> results) {
@@ -577,41 +518,35 @@ public class ResultService {
      * @return a list of results as described above for the given exercise.
      */
     public List<Result> resultsForExercise(Set<StudentParticipation> participations, boolean withSubmissions) {
-        // First pass: pick the single relevant submission per participation. Note that the relevance filter may replace a submission's results
-        // (see SubmissionFilterService for programming submissions), so getLatestGradingResult() must only be read after filtering.
-        final List<Submission> relevantSubmissions = new ArrayList<>();
+        Map<Long, Submission> submissionsByResultId = new LinkedHashMap<>();
         for (StudentParticipation participation : participations) {
-            // Filter out participations without students / teams
             if (participation.getParticipant() == null) {
                 continue;
             }
-
-            Optional<Submission> optionalSubmission = submissionFilterService.getLatestSubmissionWithResult(participation.getSubmissions(), true);
-            if (optionalSubmission.isEmpty() || optionalSubmission.get().getLatestGradingResult() == null) {
-                continue;
-            }
-            participation.setSubmissionCount(participation.getSubmissions().size());
-            relevantSubmissions.add(optionalSubmission.get());
+            submissionFilterService.getLatestResultForExport(participation.getSubmissions()).ifPresent(result -> {
+                participation.setSubmissionCount(participation.getSubmissions().size());
+                submissionsByResultId.put(result.getId(), result.getSubmission());
+            });
         }
 
         // Second pass: load feedbacks (and the assessor) for exactly the results selected above. The participations were loaded without feedbacks on purpose, because
         // fetch-joining them for every result of the exercise multiplies the row count by the feedback fan-out and then discards most of it.
         // The load has to select Result rather than Feedback: a @OneToMany collection is only marked initialized when the owning entity is fetched with the collection, and
         // spring.jpa.open-in-view is disabled, so the entities returned here are detached. The assessor is included for the same reason - it is lazy but gets serialized.
-        final Set<Long> relevantResultIds = relevantSubmissions.stream().map(submission -> submission.getLatestGradingResult().getId()).collect(Collectors.toSet());
+        final Set<Long> relevantResultIds = submissionsByResultId.keySet();
         final Map<Long, Result> resultsWithFeedbacks = relevantResultIds.isEmpty() ? Map.of()
                 : resultRepository.findResultsWithFeedbacksAndAssessorByIdIn(relevantResultIds).stream().collect(Collectors.toMap(Result::getId, Function.identity()));
 
         final List<Result> results = new ArrayList<>();
-        for (Submission submission : relevantSubmissions) {
+        for (var entry : submissionsByResultId.entrySet()) {
             // Skip results that disappeared between the two queries (e.g. a concurrent assessment deletion). The first-pass result must not be used as a fallback: it comes from
             // a closed session with an uninitialized feedbacks collection, so reading it would throw a LazyInitializationException in the callers that sum up the feedbacks.
-            Result result = resultsWithFeedbacks.get(submission.getLatestGradingResult().getId());
+            Result result = resultsWithFeedbacks.get(entry.getKey());
             if (result == null) {
                 continue;
             }
             if (withSubmissions) {
-                result.setSubmission(submission);
+                result.setSubmission(entry.getValue());
             }
             results.add(result);
         }
@@ -628,7 +563,9 @@ public class ResultService {
     }
 
     /**
-     * Get a map of result ids to the respective build job ids if build log files for this build job exist.
+     * Get a map of result ids to the respective build job ids if build log files for this build job exist. The containers
+     * of a multi-container build link their jobs to one result; such a result maps to the first of its jobs that has a
+     * log file, in the order of the job ids.
      *
      * @param participationId the participation id for which the results and build logs should be checked
      * @return a map of result ids to respective build job ids if the build log files exist, null otherwise
@@ -643,61 +580,46 @@ public class ResultService {
                 names = programmingExerciseRepository.findNames(buildJob.programmingExerciseId());
             }
             if (buildLogEntryService.buildJobHasLogFile(buildJob.buildJobId(), names)) {
-                logsAvailability.put(buildJob.resultId(), buildJob.buildJobId());
+                logsAvailability.merge(buildJob.resultId(), buildJob.buildJobId(), (known, other) -> known.compareTo(other) <= 0 ? known : other);
             }
             else {
-                logsAvailability.put(buildJob.resultId(), null);
+                // a sibling job of the same result may have a log file, which this job must not hide
+                logsAvailability.putIfAbsent(buildJob.resultId(), null);
             }
         }
         return logsAvailability;
     }
 
     @NonNull
-    private List<Feedback> saveFeedbackWithHibernateWorkaround(@NonNull Result result, @NonNull List<Feedback> feedbackList) {
+    private List<Feedback> prepareFeedback(Result result, List<Feedback> feedbackList, boolean saveResult) {
         validateGradingInstructions(feedbackList, result.getExerciseId());
-        List<Feedback> savedFeedbacks = new ArrayList<>();
-
-        // Fetch long feedback texts associated with the provided feedback list
-        Map<Long, LongFeedbackText> longFeedbackTextMap = longFeedbackTextRepository
-                .findByFeedbackIds(feedbackList.stream().filter(feedback -> feedback.getId() != null && feedback.getHasLongFeedbackText()).map(Feedback::getId).toList()).stream()
-                .collect(Collectors.toMap(longFeedbackText -> longFeedbackText.getFeedback().getId(), Function.identity()));
-
-        feedbackList.forEach(feedback -> {
-            handleFeedbackPersistence(feedback, result, longFeedbackTextMap);
-            savedFeedbacks.add(feedback);
-        });
-
-        return savedFeedbacks;
-    }
-
-    private void handleFeedbackPersistence(Feedback feedback, Result result, Map<Long, LongFeedbackText> longFeedbackTextMap) {
-        // The feedback owns the foreign key to its result, so it is saved together with it. This used to detach the
-        // feedback first, which was needed while a result held its feedback in an ordered list and which wrote a row
-        // without a parent for as long as the surrounding save took.
-        feedback.setResult(result);
-
-        // Connect old long feedback text to the feedback before saving, otherwise it would be deleted
-        if (feedback.getId() != null && feedback.getHasLongFeedbackText()) {
-
-            // If the long feedback is not empty, it means that changes have been made on the client, so we do not want
-            // to override the new long feedback with its previous version
-            if (feedback.getLongFeedback().isPresent()) {
-                // Delete the old long feedback so we don't get a duplicate key error
-                longFeedbackTextRepository.deleteByFeedbackId(feedback.getId());
-            }
-            else {
-                LongFeedbackText longFeedback = longFeedbackTextMap.get(feedback.getId());
-                if (longFeedback != null) {
-                    feedback.setLongFeedbackText(Set.of(longFeedback));
-                }
-                else {
-                    // the flag is stale: no long feedback text exists behind it
-                    feedback.setHasLongFeedbackText(false);
+        var withLongText = feedbackList.stream().filter(feedback -> feedback.getId() != null && feedback.getHasLongFeedbackText()).toList();
+        var retainedIds = withLongText.stream().filter(feedback -> feedback.getLongFeedback().isEmpty()).map(Feedback::getId).toList();
+        if (!retainedIds.isEmpty()) {
+            var stored = longFeedbackTextRepository.findByFeedbackIds(retainedIds).stream().collect(Collectors.toMap(text -> text.getFeedback().getId(), Function.identity()));
+            for (Feedback feedback : withLongText) {
+                if (feedback.getLongFeedback().isEmpty()) {
+                    LongFeedbackText text = stored.get(feedback.getId());
+                    if (text == null) {
+                        feedback.setHasLongFeedbackText(false);
+                    }
+                    else {
+                        feedback.setLongFeedbackText(Set.of(text));
+                    }
                 }
             }
         }
-
-        feedbackRepository.saveAndFlush(feedback);
+        feedbackList.forEach(feedback -> feedback.setResult(result));
+        // When the result is saved now, its cascade persists the complete feedback set in one transaction.
+        // Callers deferring the result save still need the generated feedback IDs immediately.
+        if (!saveResult && !feedbackList.isEmpty()) {
+            var replacedIds = withLongText.stream().map(Feedback::getId).filter(id -> !retainedIds.contains(id)).toList();
+            if (!replacedIds.isEmpty()) {
+                longFeedbackTextRepository.deleteByFeedbackIds(replacedIds);
+            }
+            feedbackRepository.saveAllAndFlush(feedbackList);
+        }
+        return feedbackList;
     }
 
     @NonNull
@@ -710,7 +632,7 @@ public class ResultService {
             // Set all long feedback IDs to null to make hibernate aware that the long feedback doesn't exist.
             result.getFeedbacks().forEach(feedback -> feedback.getLongFeedback().ifPresent(longFeedbackText -> longFeedbackText.setId(null)));
             // Note: This also saves the feedback objects in the database because of the 'cascade = CascadeType.ALL' option.
-            return resultRepository.save(result);
+            return resultRepository.saveAssessmentWithFeedback(result);
         }
         else {
             return result;
@@ -964,7 +886,9 @@ public class ResultService {
         // Use the persisted result state to still clean up the old LongFeedbackText row for that feedback id.
         result.getFeedbacks().stream().filter(feedback -> feedback.getId() != null && updatedFeedbackIds.contains(feedback.getId()) && feedback.getHasLongFeedbackText())
                 .map(Feedback::getId).forEach(feedbackIdsWithLongText::add);
-        longFeedbackTextRepository.deleteByFeedbackIds(new ArrayList<>(feedbackIdsWithLongText));
+        if (!feedbackIdsWithLongText.isEmpty()) {
+            longFeedbackTextRepository.deleteByFeedbackIds(new ArrayList<>(feedbackIdsWithLongText));
+        }
         List<Feedback> feedbacks = new ArrayList<>(feedbackList);
         result.updateAllFeedbackItems(feedbacks, true);
     }

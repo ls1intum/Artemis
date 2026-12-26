@@ -141,6 +141,32 @@ describe('ParticipationComponent', () => {
         expect(search).toHaveBeenCalledWith(1, expect.anything(), 'exam');
     });
 
+    describe('topics of a programming exercise', () => {
+        const examGroup = { id: 8, exam: { id: 9, course } };
+
+        it.each([
+            ['a tutor of a course exercise', { isAtLeastTutor: true }, true, true],
+            ['a tutor of an exam exercise', { exerciseGroup: examGroup, course: undefined, isAtLeastTutor: true }, false, false],
+            ['an editor of an exam exercise', { exerciseGroup: examGroup, course: undefined, isAtLeastTutor: true, isAtLeastEditor: true }, true, false],
+            [
+                'an instructor of an exam exercise',
+                { exerciseGroup: examGroup, course: undefined, isAtLeastTutor: true, isAtLeastEditor: true, isAtLeastInstructor: true },
+                true,
+                true,
+            ],
+        ])('should only open the topics that the server sends to %s', (_, access: Partial<Exercise>, submissions: boolean, results: boolean) => {
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: { ...exercise, ...access, type: ExerciseType.PROGRAMMING } })));
+            vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
+            const subscribe = vi.spyOn(TestBed.inject(WebsocketService), 'subscribe');
+
+            componentFixture.detectChanges();
+
+            const topics = subscribe.mock.calls.map(([topic]) => topic);
+            expect(topics.includes('/topic/exercise/1/newSubmissions')).toBe(submissions);
+            expect(topics.includes('/topic/exercise/1/newResults')).toBe(results);
+        });
+    });
+
     describe('Initialization', () => {
         it('should initialize with exerciseId from route', () => {
             const exerciseFindStub = vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: exercise })));
@@ -797,11 +823,11 @@ describe('ParticipationComponent', () => {
                 presentationScoreEnabled: true,
                 course,
             });
-            component.gradeStepsDTO.set({ presentationsNumber: 2, gradeSteps: [], gradeType: undefined as any, title: '', plagiarismGrade: '', noParticipationGrade: '' });
+            component.gradeSteps.set({ presentationsNumber: 2, gradeSteps: [] });
 
             expect(component.gradedPresentationEnabled()).toBe(true);
 
-            component.gradeStepsDTO.set({ presentationsNumber: 0, gradeSteps: [], gradeType: undefined as any, title: '', plagiarismGrade: '', noParticipationGrade: '' });
+            component.gradeSteps.set({ presentationsNumber: 0, gradeSteps: [] });
             expect(component.gradedPresentationEnabled()).toBe(false);
         });
     });
@@ -1078,7 +1104,7 @@ describe('ParticipationComponent', () => {
 
         beforeEach(() => {
             component.exercise.set(gradedExercise);
-            component.gradeStepsDTO.set({ presentationsNumber: 2, gradeSteps: [], gradeType: undefined as any, title: '', plagiarismGrade: '', noParticipationGrade: '' });
+            component.gradeSteps.set({ presentationsNumber: 2, gradeSteps: [] });
         });
 
         it('should call update and reload on success', () => {
@@ -1142,7 +1168,7 @@ describe('ParticipationComponent', () => {
         });
 
         it('should not call update when gradedPresentationEnabled is false', () => {
-            component.gradeStepsDTO.set({ presentationsNumber: 0, gradeSteps: [], gradeType: undefined as any, title: '', plagiarismGrade: '', noParticipationGrade: '' });
+            component.gradeSteps.set({ presentationsNumber: 0, gradeSteps: [] });
             const updateStub = vi.spyOn(participationService, 'update');
 
             component.addGradedPresentation({ ...sampleDto, presentationScore: 50 });
@@ -1222,17 +1248,40 @@ describe('ParticipationComponent', () => {
             expect(resultServiceStub).toHaveBeenCalledExactlyOnceWith(['participantName'], 'results-names.csv');
         });
 
-        it('should export names with team students format', () => {
-            const exportDto: ParticipationNameExportDTO = { participantName: 'Team A', participantIdentifier: 'team-a', teamStudentNames: ['Alice', 'Bob'] };
-            vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([exportDto]));
+        it('should include the team header and short names when the first team has no members', () => {
+            component.exercise.set({ ...exercise, teamMode: true });
+            const emptyTeam: ParticipationNameExportDTO = { participantName: 'Empty', participantIdentifier: 'empty' };
+            const team: ParticipationNameExportDTO = { participantName: 'Team A', participantIdentifier: 'team-a', teamStudentNames: ['Alice', 'Bob'] };
+            vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([emptyTeam, team]));
             const resultServiceStub = vi.spyOn(resultService, 'triggerDownloadCSV');
 
             component.exportNames();
 
-            const rows: string[] = resultServiceStub.mock.calls[0][0];
-            expect(rows[0]).toBe('Team Name,Team Short Name,Students');
-            expect(rows[1]).toContain('Team A');
-            expect(rows[1]).toContain('Alice');
+            expect(resultServiceStub).toHaveBeenCalledExactlyOnceWith(['Team Name,Team Short Name,Students', 'Empty,empty,""', 'Team A,team-a,"Alice, Bob"'], 'results-names.csv');
+        });
+
+        it('escapes team fields and treats spreadsheet formulas as text, including for empty teams', () => {
+            component.exercise.set({ ...exercise, teamMode: true });
+            const empty: ParticipationNameExportDTO = { participantName: '=SUM(1,2)', participantIdentifier: 'abc,def' };
+            const team: ParticipationNameExportDTO = { participantName: 'A "team"\nB', participantIdentifier: ' +123', teamStudentNames: ['@student', 'Alice "A"'] };
+            vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([empty, team]));
+            const download = vi.spyOn(resultService, 'triggerDownloadCSV');
+
+            component.exportNames();
+
+            expect(download).toHaveBeenCalledExactlyOnceWith(
+                ['Team Name,Team Short Name,Students', `"'=SUM(1,2)","abc,def",""`, `"A ""team""\nB",' +123,"'@student, Alice ""A"""`],
+                'results-names.csv',
+            );
+        });
+
+        it('escapes formula-like individual names without adding a header', () => {
+            vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([{ participantName: '-1,2' }]));
+            const download = vi.spyOn(resultService, 'triggerDownloadCSV');
+
+            component.exportNames();
+
+            expect(download).toHaveBeenCalledExactlyOnceWith([`"'-1,2"`], 'results-names.csv');
         });
 
         it('should not export when participant list is empty', () => {

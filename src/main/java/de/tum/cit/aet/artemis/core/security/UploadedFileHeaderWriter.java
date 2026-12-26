@@ -16,7 +16,7 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * Locks down responses that carry files users uploaded.
  * <p>
  * Uploaded files are served under the Artemis origin with a content type derived from their extension, and several upload paths accept SVG or HTML. Opened directly, such a
- * file is a document of the Artemis origin, and the application-wide policy allows inline scripts, so a script in it would act with the session of whoever opens the link.
+ * file is a document of the Artemis origin. The application policy permits scripts from that origin and the reviewed inline scripts of the client.
  * This writer replaces that policy for uploaded files with one that renders them in a sandbox without any script, which also covers files that were stored before uploads
  * were checked. Embedding a file with {@code <img>} or fetching it from the client is unaffected, since neither applies the policy of the fetched response.
  * <p>

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,6 +30,9 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
@@ -42,6 +44,7 @@ import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.lecture.api.LectureApi;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
+import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
 
 /**
@@ -82,19 +85,19 @@ public class CourseService {
      * Search for all courses fitting a {@link SearchTermPageableSearchDTO search query}. The result is paged.
      *
      * @param search The search query defining the search term and the size of the returned page
-     * @param user   The user for whom to fetch all available lectures
+     * @param userId The ID of the user searching for courses to import
      * @return A wrapper object containing a list of all found courses and the total number of pages
      */
-    public SearchResultPageDTO<Course> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final User user) {
+    public SearchResultPageDTO<CourseForImportDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, long userId) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.COURSE);
 
         final var searchTerm = search.getSearchTerm();
-        final Page<Course> coursePage;
+        final Page<CourseForImportDTO> coursePage;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            coursePage = courseRepository.findByTitleIgnoreCaseContaining(searchTerm, pageable);
+            coursePage = courseRepository.findForImportByTitleIgnoreCaseContaining(searchTerm, pageable);
         }
         else {
-            coursePage = courseRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, user.getId(), pageable);
+            coursePage = courseRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, userId, pageable);
         }
         return new SearchResultPageDTO<>(coursePage.getContent(), coursePage.getTotalPages());
     }
@@ -109,12 +112,14 @@ public class CourseService {
     public void fetchParticipationsWithSubmissionsAndResultsForCourses(Collection<Course> courses, User user, boolean includeTestRuns) {
         var exercises = courses.stream().flatMap(course -> course.getExercises().stream()).collect(Collectors.toSet());
         var participationsOfUserInExercises = studentParticipationRepository.getAllParticipationsOfUserInExercises(user, exercises, includeTestRuns);
+        // The dashboard filter clears the exercise reference, so index the participations before applying it.
+        var participationsByExercise = participationsOfUserInExercises.stream().collect(Collectors.groupingBy(p -> p.getExercise().getId(), Collectors.toSet()));
         // the exercises are also filtered for a user without any participation
         for (Course course : courses) {
             boolean isStudent = !authCheckService.isAtLeastTeachingAssistantInCourse(course, user);
             for (Exercise exercise : course.getExercises()) {
                 // add participation with submission and result to each exercise
-                exerciseService.filterExerciseForCourseDashboard(exercise, participationsOfUserInExercises, isStudent);
+                exerciseService.filterExerciseForCourseDashboard(exercise, participationsByExercise.get(exercise.getId()), isStudent);
                 // remove sensitive information from the exercise for students
                 if (isStudent) {
                     exercise.filterSensitiveInformation();
@@ -124,20 +129,19 @@ public class CourseService {
     }
 
     /**
-     * Get all courses for the given user
-     *
-     * @param user the user entity
-     * @return an unmodifiable set of all courses for the user
+     * @param userId the current user
+     * @return visible active courses with the labels and icons shown in the dropdown
      */
-    public Set<Course> findAllActiveForUser(User user) {
-        ZonedDateTime now = ZonedDateTime.now();
-        // Admins see every active course — no per-course visibility check needed since isAdmin always returns true.
-        if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            return new HashSet<>(courseRepository.findAllActive(now));
-        }
-        // Non-admins only see courses they are a member of: push that filter into the query (indexed join) so we load
-        // only the user's own courses instead of all active courses + an in-memory visibility check per course.
-        return new HashSet<>(courseRepository.findAllActiveWhereUserHasAnyRole(user.getId(), now));
+    public Set<CourseDropdownDTO> getCoursesForDropdown(long userId) {
+        return courseRepository.findActiveForUser(userId, authCheckService.isCurrentUserAdminAccessEnabled(), ZonedDateTime.now(), CourseDropdownDTO.class);
+    }
+
+    /**
+     * @param userId the current user
+     * @return IDs of active courses for the user's notification subscriptions
+     */
+    public Set<CourseWithIdDTO> getCoursesForNotifications(long userId) {
+        return courseRepository.findActiveForUser(userId, authCheckService.isCurrentUserAdminAccessEnabled(), ZonedDateTime.now(), CourseWithIdDTO.class);
     }
 
     /**
@@ -163,32 +167,28 @@ public class CourseService {
         var courseIds = userVisibleCourses.stream().map(DomainObject::getId).collect(Collectors.toSet());
         // TODO Performance: we only need the total score, the number of exercises and exams and - in case there is one - the currently active exercise(s)/exam(s)
         // we do NOT need to retrieve this information and send it to the client
-        Set<Exercise> allExercises = exerciseRepository.findByCourseIds(courseIds);
+        Set<Exercise> allExercises = courseIds.isEmpty() ? Set.of() : exerciseRepository.findByCourseIdIn(courseIds);
 
         if (log.isDebugEnabled()) {
             log.debug("findAllExercisesByCourseIds finished with {} exercises after {}", allExercises.size(), TimeLogUtil.formatDurationFrom(startFindAllExercises));
         }
 
         long startFilterAll = System.nanoTime();
-        // Pre-assign the course back-reference on all exercises to prevent Hibernate 7 lazy proxy initialization.
-        // findByCourseIds only returns course exercises (not exam exercises), so we can safely set the course directly.
-        Map<Long, Course> courseById = userVisibleCourses.stream().collect(Collectors.toMap(DomainObject::getId, c -> c));
-        allExercises.forEach(ex -> {
-            Course c = courseById.get(ex.getCourseViaExerciseGroupOrCourseMember().getId());
-            if (c != null) {
-                ex.setCourse(c);
-            }
-        });
-
+        Map<Long, Set<Exercise>> exercisesByCourse = allExercises.stream()
+                .collect(Collectors.groupingBy(exercise -> exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), Collectors.toSet()));
         var courses = userVisibleCourses.stream().peek(course -> {
-            // connect the exercises with the course
-            course.setExercises(allExercises.stream().filter(ex -> course.equals(ex.getCourseViaExerciseGroupOrCourseMember())).collect(Collectors.toSet()));
+            var exercises = exercisesByCourse.getOrDefault(course.getId(), Set.of());
+            exercises.forEach(exercise -> exercise.setCourse(course));
+            course.setExercises(exercises);
             course.setExercises(exerciseService.filterExercisesForCourse(course, user, false));
-            exerciseService.loadExerciseDetailsIfNecessary(course, user, false);
             // we do not send actual lectures or exams to the client, not needed
             course.setLectures(Set.of());
             course.setExams(Set.of());
         }).collect(Collectors.toSet());
+
+        var visibleExercises = courses.stream().flatMap(course -> course.getExercises().stream()).toList();
+        exerciseService.setAssignedTeamIds(visibleExercises, user.getId());
+        visibleExercises.stream().filter(QuizExercise.class::isInstance).forEach(Exercise::filterSensitiveInformation);
 
         if (log.isDebugEnabled()) {
             log.debug("all {} filterExercisesForCourse individually finished together after {}", courses.size(), TimeLogUtil.formatDurationFrom(startFilterAll));

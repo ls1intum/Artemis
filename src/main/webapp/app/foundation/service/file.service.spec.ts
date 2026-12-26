@@ -185,6 +185,21 @@ describe('FileService', () => {
             expect(newWindow!.location.href).toBe(encodedUrl);
         });
 
+        it('should download the file through a link when the browser opens no new window', () => {
+            vi.spyOn(window, 'open').mockReturnValue(null);
+            const clickedLinks: HTMLAnchorElement[] = [];
+            vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+                clickedLinks.push(this);
+            });
+
+            const newWindow = fileService.downloadFileByAttachmentName('http://example.com/files/attachment.pdf', 'Lecture Slides', 4);
+
+            expect(newWindow).toBeNull();
+            expect(clickedLinks).toHaveLength(1);
+            expect(clickedLinks[0].href).toBe('http://example.com/files/Lecture%20Slides.pdf?version=4');
+            expect(clickedLinks[0].hasAttribute('download')).toBe(true);
+        });
+
         it('should include the attachment version in the download URL', () => {
             const downloadUrl = 'http://example.com/files/attachment.pdf';
             const newWindowMock = { location: { href: '' } } as Window;

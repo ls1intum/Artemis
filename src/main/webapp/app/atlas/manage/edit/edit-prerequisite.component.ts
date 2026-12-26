@@ -10,13 +10,15 @@ import { PrerequisiteFormComponent } from 'app/atlas/manage/forms/prerequisite/p
 import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
 import { PrerequisiteService } from 'app/atlas/manage/services/prerequisite.service';
 import { CourseCompetencyFormData } from 'app/atlas/manage/forms/course-competency-form.component';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 @Component({
     selector: 'jhi-edit-prerequisite',
     templateUrl: './edit-prerequisite.component.html',
-    imports: [PrerequisiteFormComponent, TranslateDirective, TumAetUiProgressSpinnerComponent, ArtemisTranslatePipe],
+    imports: [PrerequisiteFormComponent, CourseTitleBarTitleDirective, DocumentationButtonComponent, TranslateDirective, TumAetUiProgressSpinnerComponent, ArtemisTranslatePipe],
 })
 export class EditPrerequisiteComponent extends EditCourseCompetencyComponent implements OnInit {
     private prerequisiteService = inject(PrerequisiteService);
@@ -74,19 +76,19 @@ export class EditPrerequisiteComponent extends EditCourseCompetencyComponent imp
         this.prerequisite().masteryThreshold = masteryThreshold;
         this.prerequisite().optional = optional;
 
-        this.isLoading.set(true);
+        this.isSaving.set(true);
 
         this.prerequisiteService
             .update(this.prerequisite(), this.courseId)
-            .pipe(
-                finalize(() => {
-                    this.isLoading.set(false);
-                    // currently at /course-management/{courseId}/prerequisite-management/{competencyId}/edit, going to /course-management/{courseId}/competency-management/
-                    void this.router.navigate(['../../../competency-management/'], { relativeTo: this.activatedRoute });
-                }),
-            )
+            .pipe(finalize(() => this.isSaving.set(false)))
             .subscribe({
+                next: () => this.navigateBack(),
                 error: (res: HttpErrorResponse) => onError(this.alertService, res),
             });
+    }
+
+    protected navigateBack() {
+        // currently at /course-management/{courseId}/prerequisite-management/{competencyId}/edit, going to /course-management/{courseId}/competency-management/
+        void this.router.navigate(['../../../competency-management/'], { relativeTo: this.activatedRoute });
     }
 }

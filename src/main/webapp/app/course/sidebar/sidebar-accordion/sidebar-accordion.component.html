@@ -28,7 +28,7 @@
                 </div>
                 <div class="icon-container">
                     @if (totalUnreadMessagesPerGroup()[groupKey] > 0 && collapseStateInternal()[groupKey]) {
-                        <span class="unread-count me-2">{{ totalUnreadMessagesPerGroup()[groupKey] }}</span>
+                        <span class="unread-count me-2">{{ totalUnreadMessagesPerGroup()[groupKey] > 99 ? '99+' : totalUnreadMessagesPerGroup()[groupKey] }}</span>
                     }
                     <fa-icon [icon]="faChevronRight" class="rotate-icon inline-block align-middle" [class.rotated]="!collapseStateInternal()[groupKey]" />
                 </div>
@@ -44,7 +44,7 @@
                         <div class="p-1">
                             @for (weekGroup of getGroupedByWeek(groupKey); track weekGroup.start?.valueOf(); let first = $first) {
                                 @if (weekGroup.showDateHeader) {
-                                    <div class="text-(--text-body-secondary) text-[0.875em] py-2" [ngClass]="{ 'pt-0': first }">
+                                    <div class="text-(--text-body-secondary) text-xs py-2" [ngClass]="{ 'pt-0': first }">
                                         {{
                                             weekGroup.isNoDate
                                                 ? ('artemisApp.courseOverview.sidebar.noDate' | artemisTranslate)

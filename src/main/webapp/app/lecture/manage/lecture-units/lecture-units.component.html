@@ -1,9 +1,4 @@
 <div class="flex flex-col gap-6">
-    <div class="flex flex-col gap-1">
-        <h3 id="artemisApp.lecture.sections.units" tabindex="-1" class="m-0 scroll-mt-4" jhiTranslate="artemisApp.lecture.sections.units"></h3>
-        <p class="lecture-units-hint m-0 text-sm" jhiTranslate="artemisApp.lecture.sections.unitsDescription"></p>
-    </div>
-
     <jhi-lecture-unit-management
         [lectureId]="lecture().id"
         [emitEditEvents]="true"
@@ -17,22 +12,22 @@
         [showDropZone]="false"
     />
 
-    <section class="lecture-units-panel flex flex-col gap-3.5 rounded-lg p-3.5 sm:p-6" aria-labelledby="lecture-add-content-title" data-testid="lecture-add-content">
-        <h4 id="lecture-add-content-title" class="m-0" jhiTranslate="artemisApp.lecture.addContent.title"></h4>
+    <section class="flex flex-col gap-3.5" aria-labelledby="lecture-add-content-title" data-testid="lecture-add-content">
+        <h4 id="lecture-add-content-title" class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.lecture.addContent.title"></h4>
         <jhi-unit-creation-card [emitEvents]="true" (onUnitCreationCardClicked)="onCreateLectureUnit($event)" />
         @if (!isEditingLectureUnit() && isAnyUnitFormOpen()) {
             <div #editFormContainer class="lecture-unit-form flex scroll-mt-4 flex-col gap-3.5 rounded-lg p-3.5 sm:p-6" data-testid="lecture-unit-create-form">
-                <h5 class="m-0" jhiTranslate="artemisApp.lecture.newLectureUnit"></h5>
+                <h5 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.lecture.newLectureUnit"></h5>
                 <ng-container [ngTemplateOutlet]="unitForms" />
             </div>
         }
         <jhi-pdf-drop-zone heading="artemisApp.lecture.pdfUpload.dropZoneContentTitle" [disabled]="isUploadingPdfs()" (filesDropped)="onPdfFilesDropped($event)" />
     </section>
 
-    <section class="lecture-units-panel flex flex-col gap-3.5 rounded-lg p-3.5 sm:p-6" aria-labelledby="lecture-split-pdf-title" data-testid="lecture-split-pdf">
+    <section class="flex flex-col gap-3.5" aria-labelledby="lecture-split-pdf-title" data-testid="lecture-split-pdf">
         <div class="flex flex-col gap-1">
-            <h4 id="lecture-split-pdf-title" class="m-0" jhiTranslate="artemisApp.lecture.splitPdf.title"></h4>
-            <p class="lecture-units-hint m-0 text-sm" jhiTranslate="artemisApp.lecture.splitPdf.description"></p>
+            <h4 id="lecture-split-pdf-title" class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.lecture.splitPdf.title"></h4>
+            <p class="text-muted-color m-0 text-sm" jhiTranslate="artemisApp.lecture.splitPdf.description"></p>
         </div>
         @if (pdfUnits().length) {
             <div class="flex flex-wrap items-end gap-3.5">
@@ -62,14 +57,14 @@
                 </button>
             </div>
         } @else {
-            <p class="lecture-units-hint m-0 text-sm" data-testid="lecture-split-pdf-none" jhiTranslate="artemisApp.lecture.splitPdf.noPdf"></p>
+            <p class="text-muted-color m-0 text-sm" data-testid="lecture-split-pdf-none" jhiTranslate="artemisApp.lecture.splitPdf.noPdf"></p>
         }
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <button tumAetUiButton type="button" severity="secondary" variant="text" size="small" data-testid="lecture-split-other-pdf" (click)="chooseOtherPdf()">
                 <fa-icon [icon]="faFileArrowUp" />
                 <span jhiTranslate="artemisApp.lecture.splitPdf.otherPdf"></span>
             </button>
-            <span class="lecture-units-hint text-sm" jhiTranslate="artemisApp.lecture.splitPdf.otherPdfHint"></span>
+            <span class="text-muted-color text-sm" jhiTranslate="artemisApp.lecture.splitPdf.otherPdfHint"></span>
             <input
                 #otherPdfInput
                 hidden
@@ -93,14 +88,12 @@
                 <span class="flex items-center gap-1.5" role="status" data-testid="lecture-unit-save-status" [attr.data-state]="state.kind">
                     @switch (state.kind) {
                         @case ('saving') {
-                            <fa-icon [icon]="faSpinner" animation="spin" class="lecture-units-hint" />
-                            <span class="lecture-units-hint" jhiTranslate="artemisApp.lecture.unitEditor.saving"></span>
+                            <fa-icon [icon]="faSpinner" animation="spin" class="text-muted-color" />
+                            <span class="text-muted-color" jhiTranslate="artemisApp.lecture.unitEditor.saving"></span>
                         }
                         @case ('saved') {
                             <fa-icon [icon]="faCheck" class="text-state-success" />
-                            <span class="lecture-units-hint">{{
-                                'artemisApp.lecture.unitEditor.saved' | artemisTranslate: { time: (state.at | artemisDate: 'time' : true) }
-                            }}</span>
+                            <span class="text-muted-color">{{ 'artemisApp.lecture.unitEditor.saved' | artemisTranslate: { time: (state.at | artemisDate: 'time' : true) } }}</span>
                         }
                         @case ('invalid') {
                             <fa-icon [icon]="faTriangleExclamation" class="text-state-warning" />
@@ -116,7 +109,7 @@
                             </span>
                         }
                         @default {
-                            <span class="lecture-units-hint" jhiTranslate="artemisApp.lecture.unitEditor.autosaveHint"></span>
+                            <span class="text-muted-color" jhiTranslate="artemisApp.lecture.unitEditor.autosaveHint"></span>
                         }
                     }
                 </span>

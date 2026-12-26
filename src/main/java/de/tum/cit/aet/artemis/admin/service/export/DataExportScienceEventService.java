@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
-import java.util.Set;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
@@ -17,7 +16,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.atlas.api.ScienceEventApi;
 import de.tum.cit.aet.artemis.atlas.config.AtlasNotPresentException;
-import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent;
 
 /**
  * A Service to create the science event export data for users.
@@ -44,20 +42,8 @@ public class DataExportScienceEventService {
      */
     public void createScienceEventExport(String login, Path workingDirectory) throws IOException {
         var api = scienceEventApi.orElseThrow(() -> new AtlasNotPresentException(ScienceEventApi.class));
-        var scienceEvents = api.findAllByIdentity(login);
-        createScienceEventExportFile(workingDirectory, scienceEvents);
-    }
-
-    /**
-     * Creates a CSV file containing the science event data from a given set of science events.
-     *
-     * @param workingDirectory the directory where the export file should be created
-     * @param scienceEvents    the set of science events to be exported
-     * @throws IOException if the file cannot be created
-     */
-    private void createScienceEventExportFile(Path workingDirectory, Set<ScienceEvent> scienceEvents) throws IOException {
-
-        if (scienceEvents == null || scienceEvents.isEmpty()) {
+        var scienceEvents = api.findAllForExportByIdentity(login);
+        if (scienceEvents.isEmpty()) {
             return;
         }
 
@@ -66,7 +52,7 @@ public class DataExportScienceEventService {
 
         try (final CSVPrinter printer = new CSVPrinter(Files.newBufferedWriter(workingDirectory.resolve("science_events" + CSV_FILE_EXTENSION)), csvFormat)) {
             for (var scienceEvent : scienceEvents) {
-                printer.printRecord(scienceEvent.getTimestamp(), scienceEvent.getType(), scienceEvent.getCourseId(), scienceEvent.getResourceId());
+                printer.printRecord(scienceEvent.timestamp(), scienceEvent.type(), scienceEvent.courseId(), scienceEvent.resourceId());
             }
         }
     }

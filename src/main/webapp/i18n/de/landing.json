@@ -9,6 +9,12 @@
             "tagline": "Open Source, für Universitäten und Bildungseinrichtungen",
             "title": "Interaktives Lernen mit individuellem Feedback.",
             "subtitle": "Artemis ist eine Open-Source-Plattform, mit der Universitäten skalierbares, interaktives Lernen mit individuellem Feedback, authentischen Prüfungen, adaptivem Lernen und verantwortungsvoller KI-Unterstützung anbieten können. Institutionen betreiben Artemis auf ihrer eigenen Infrastruktur.",
+            "metis": {
+                "title": "Verständnisprüfungen mit Metis",
+                "description": "Nach der Abgabefrist stellt Metis Studierenden Fragen zu ihrem eigenen Code. Studierende erhalten Feedback und Lehrende sehen, welche Themen sie vertiefen können. Die Note bleibt unverändert.",
+                "student": "Fragen beantworten",
+                "instructor": "Verständnisprüfung einrichten"
+            },
             "actions": {
                 "getStarted": "Loslegen",
                 "documentation": "Dokumentation",

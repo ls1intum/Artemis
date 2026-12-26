@@ -1,8 +1,0 @@
-{
-    "extends": "./tsconfig.base.json",
-    "compilerOptions": {
-        "outDir": "./out-tsc/spec",
-        "types": ["node"]
-    },
-    "include": ["src/**/*.d.ts", "src/**/*.spec.ts", "test-providers.ts", "test-setup.ts"]
-}

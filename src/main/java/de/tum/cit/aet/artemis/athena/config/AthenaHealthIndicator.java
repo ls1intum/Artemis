@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.athena.config;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +18,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 
 /**
  * Service determining the health of the Athena service and its assessment modules.
@@ -53,7 +55,8 @@ public class AthenaHealthIndicator implements HealthIndicator {
 
     private static String moduleHealthToString(AthenaModuleHealth moduleHealth) {
         var healthString = moduleHealth.healthy ? GREEN_CIRCLE : RED_CIRCLE;
-        healthString += " " + moduleHealth.url + " (" + moduleHealth.exerciseType + ")";
+        // the address of a module may carry a token in its query, which must not be shown
+        healthString += " " + Objects.toString(HealthDetails.displayUrl(moduleHealth.url), "") + " (" + moduleHealth.exerciseType + ")";
         return healthString;
     }
 
@@ -64,10 +67,12 @@ public class AthenaHealthIndicator implements HealthIndicator {
     public Health health() {
         var additionalInfo = new HashMap<String, Object>();
         additionalInfo.put(ATHENA_URL_KEY, athenaUrl);
+        additionalInfo.put(HealthDetails.PRODUCT, "Athena");
         ConnectorHealth health;
         try {
             // The response is read as a String and deserialized here with the injected mapper, which does not depend on the converters of the client.
             final var responseBody = shortTimeoutRestClient.get().uri(athenaUrl + "/health").retrieve().body(String.class);
+            HealthDetails.versionFromJson(objectMapper, responseBody).ifPresent(version -> additionalInfo.put(HealthDetails.VERSION, version));
             final var healthResponse = responseBody != null ? objectMapper.readValue(responseBody, AthenaHealthResponse.class) : null;
             final var athenaStatus = healthResponse != null ? healthResponse.status() : null;
 

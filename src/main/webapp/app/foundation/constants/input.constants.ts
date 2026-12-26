@@ -40,9 +40,11 @@ export const COURSE_SHORT_NAME_MAX_LENGTH = 24;
  */
 export const PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH = 36;
 export const PROGRAMMING_EXERCISE_NAME_MAX_LENGTH = DEFAULT_JPA_STRING_COLUMN_LENGTH;
-/** Programming exercise titles must only contain alphanumeric characters, or whitespaces, or '_' or '-' **/
-export const EXERCISE_TITLE_NAME_PATTERN = '^[a-zA-Z0-9-_ ]+';
-export const EXERCISE_TITLE_NAME_REGEX = new RegExp(EXERCISE_TITLE_NAME_PATTERN);
+/**
+ * Programming exercise titles may only contain letters, combining marks, digits, whitespace, '_' and '-', across the whole title.
+ * Keep in sync with TITLE_NAME_PATTERN in Constants.java, whose \s matches only ASCII whitespace.
+ **/
+export const EXERCISE_TITLE_NAME_REGEX = /^[\p{L}\p{M}\p{N}_\- \t\n\v\f\r]*$/u;
 /** Prefixes must follow the login pattern **/
 export const LOGIN_PATTERN = /^[_'.@A-Za-z0-9-]*$/;
 /** Maximum length of the user prefix of an online course. Keep in sync with OnlineCourseConfiguration.MAX_USER_PREFIX_LENGTH in Java. **/

@@ -5,7 +5,7 @@ import { Observable } from 'rxjs';
 import { ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 
 export type ProgrammingExerciseCreationConfig = {
-    titleNamePattern: string;
+    titleNamePattern: RegExp | undefined;
     shortNamePattern: RegExp;
     updateRepositoryName: (auxiliaryRepository: AuxiliaryRepository) => (newValue: string) => string | undefined;
     updateCheckoutDirectory: (editedAuxiliaryRepository: AuxiliaryRepository) => (newValue: string) => string | undefined;
@@ -35,11 +35,10 @@ export type ProgrammingExerciseCreationConfig = {
     onProjectTypeChange: (projectType: ProjectType) => ProjectType | undefined;
     staticCodeAnalysisAllowed: boolean;
     onStaticCodeAnalysisChanged: () => void;
+    onCheckoutSolutionRepositoryChanged: () => void;
     maxPenaltyPattern: string;
     sequentialTestRunsAllowed: boolean;
-    problemStatementLoaded: boolean;
     templateParticipationResultLoaded: boolean;
-    hasUnsavedChanges: boolean;
     rerenderSubject: Observable<void>;
     validIdeSelection: () => boolean | undefined;
     validOnlineIdeSelection: () => boolean | undefined;
@@ -48,5 +47,4 @@ export type ProgrammingExerciseCreationConfig = {
     recreateBuildPlanChange: () => void; // default false
     isExamMode: boolean;
     isEdit: boolean;
-    showSummary: boolean;
 };

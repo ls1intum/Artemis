@@ -11,7 +11,7 @@ import { ActivatedRoute, ActivatedRouteSnapshot, Router, convertToParamMap } fro
 import { TranslateService } from '@ngx-translate/core';
 import { AssessmentInstructionsComponent } from 'app/assessment/manage/assessment-instructions/assessment-instructions/assessment-instructions.component';
 import { ExampleSubmission } from 'app/assessment/shared/entities/example-submission.model';
-import { Feedback, FeedbackCorrectionErrorType } from 'app/assessment/shared/entities/feedback.model';
+import { Feedback, FeedbackCorrectionErrorType, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -25,10 +25,9 @@ import { State } from 'app/text/manage/example-text-submission/example-text-subm
 import { ExampleTextSubmissionComponent } from 'app/text/manage/example-text-submission/example-text-submission.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { ScoreDisplayComponent } from 'app/exercise/score-display/score-display.component';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -78,8 +77,6 @@ describe('ExampleTextSubmissionComponent', () => {
                 FaIconComponent,
                 ExampleTextSubmissionComponent,
                 MockDirective(TranslateDirective),
-                MockComponent(ResizeableContainerComponent),
-                MockComponent(ScoreDisplayComponent),
                 MockComponent(TextAssessmentAreaComponent),
                 MockComponent(AssessmentInstructionsComponent),
                 MockComponent(UnreferencedFeedbackComponent),
@@ -108,8 +105,6 @@ describe('ExampleTextSubmissionComponent', () => {
                         TranslateDirective,
                         HelpIconComponent,
                         ConfirmAutofocusButtonComponent,
-                        ResizeableContainerComponent,
-                        ScoreDisplayComponent,
                         TextAssessmentAreaComponent,
                         AssessmentInstructionsComponent,
                         UnreferencedFeedbackComponent,
@@ -121,8 +116,6 @@ describe('ExampleTextSubmissionComponent', () => {
                         MockDirective(TranslateDirective),
                         MockComponent(HelpIconComponent),
                         MockComponent(ConfirmAutofocusButtonComponent),
-                        MockComponent(ResizeableContainerComponent),
-                        MockComponent(ScoreDisplayComponent),
                         MockComponent(TextAssessmentAreaComponent),
                         MockComponent(AssessmentInstructionsComponent),
                         MockComponent(UnreferencedFeedbackComponent),
@@ -285,6 +278,31 @@ describe('ExampleTextSubmissionComponent', () => {
         expect(exampleSubmissionService.getExampleSubmission).not.toHaveBeenCalled();
         expect(assessmentsService.getExampleResult).not.toHaveBeenCalled();
         expect(comp.state.constructor.name).toBe('NewState');
+    });
+
+    it('shows the example score with the course precision even when the exercise loads after the feedback', async () => {
+        vi.spyOn(comp, 'ngOnInit').mockImplementation(() => {});
+        const exerciseResponse = new Subject<HttpResponse<TextExercise>>();
+        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(exerciseResponse);
+        vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
+        result.id = 4;
+        result.feedbacks = [{ type: FeedbackType.MANUAL_UNREFERENCED, credits: 1.25 } as Feedback];
+        vi.spyOn(assessmentsService, 'getExampleResult').mockReturnValue(of(result));
+        TestBed.inject(ActivatedRoute).snapshot = new MockActivatedRoute({ exerciseId: EXERCISE_ID, exampleSubmissionId: EXAMPLE_SUBMISSION_ID }).snapshot;
+
+        await comp['initializeExampleTextSubmissionComponent']();
+        fixture.detectChanges();
+        expect(debugElement.query(By.directive(ScoreDisplayComponent))).toBeNull();
+
+        exercise.course = { id: 7, accuracyOfScores: 2 };
+        exercise.maxPoints = 5;
+        exerciseResponse.next(new HttpResponse({ body: exercise }));
+        exerciseResponse.complete();
+        fixture.detectChanges();
+
+        const score = debugElement.query(By.directive(ScoreDisplayComponent)).componentInstance as ScoreDisplayComponent;
+        expect(score.maxPoints()).toBe(5);
+        expect(score.roundedScore()).toBe(1.25);
     });
 
     it('passes referenced and unreferenced feedback to example assessment usage hints', () => {

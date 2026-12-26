@@ -70,13 +70,11 @@ public class TutorialGroupImportService {
                 savedGroup.setTutorialGroupSchedule(newSchedule);
             }
 
-            // Create channel for the tutorial group
-            tutorialGroupChannelManagementService.createChannelForTutorialGroup(savedGroup);
-
             importedGroups.add(savedGroup);
         }
 
         log.debug("Imported {} tutorial groups to course {}", importedGroups.size(), targetCourse.getId());
+        tutorialGroupChannelManagementService.createChannelsForImportedGroups(targetCourse, importedGroups);
         return importedGroups;
     }
 

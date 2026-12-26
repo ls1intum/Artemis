@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
 import java.io.IOException;
@@ -68,7 +66,6 @@ class LocalVCBuildTimeWindowIntegrationTest extends AbstractProgrammingIntegrati
         var fakeUser = new LdapUserDto().login(localVCBaseUsername);
         fakeUser.setUid(new LdapName("cn=" + localVCBaseUsername + ",ou=test,o=lab"));
         doReturn(Optional.of(fakeUser)).when(ldapUserService).findByLogin(localVCBaseUsername);
-        doReturn(true).when(ldapTemplate).compare(anyString(), anyString(), any());
 
         dockerClientTestService.mockInspectImage(dockerClient);
     }

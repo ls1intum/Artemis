@@ -59,4 +59,29 @@ describe('Course exercise editor preference', () => {
         exam.set(false);
         expect(editor.simple()).toBe(true);
     });
+
+    it('lists the sections in the order of the page and leaves out the hidden ones', () => {
+        const editor = editorFor(textExercise);
+        const names = (own: Parameters<typeof editor.getFormSections>[0]) => editor.getFormSections(own).map((section) => section.title.split('.').pop());
+
+        expect(names({})).toEqual(['general', 'problem', 'schedule', 'grading']);
+        expect(names({ isSolutionShown: true })).toEqual(['general', 'problem', 'solution', 'schedule', 'grading']);
+        editor.select(false);
+        expect(names({})).toEqual(['general', 'problem', 'participation', 'solution', 'schedule', 'grading']);
+        exam.set(true);
+        expect(names({})).toEqual(['general', 'problem', 'solution', 'grading']);
+    });
+
+    it('takes over what only the form knows, and ignores plagiarism settings in exams', () => {
+        const editor = editorFor(textExercise);
+        const section = (name: string, own: Parameters<typeof editor.getFormSections>[0]) => editor.getFormSections(own).find(({ title }) => title.endsWith(`.${name}`));
+
+        expect(section('problem', { isProblemValid: false })?.valid).toBe(false);
+        expect(section('solution', { isSolutionShown: true, isSolutionEmpty: false })?.empty).toBe(false);
+        const gradingIsValid = section('grading', {})?.valid;
+        exam.set(true);
+        expect(section('grading', { isPlagiarismValid: false })?.valid).toBe(gradingIsValid);
+        exam.set(false);
+        expect(section('grading', { isPlagiarismValid: false })?.valid).toBe(false);
+    });
 });

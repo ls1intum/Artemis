@@ -1,5 +1,5 @@
-import { Component, effect, input, viewChild } from '@angular/core';
-import { FormsModule, NgModel } from '@angular/forms';
+import { Component, effect, input } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -16,17 +16,6 @@ import { RemoveKeysPipe } from 'app/foundation/pipes/remove-keys.pipe';
     imports: [FormsModule, TumAetUiInputDirective, TumAetUiMessageComponent, ArtemisTranslatePipe, KeyValuePipe, RemoveKeysPipe],
 })
 export class TableEditableFieldComponent {
-    private readonly editingInputRef = viewChild<NgModel>('editingInput');
-    private editingInputOverride?: NgModel;
-
-    get editingInput(): NgModel {
-        return (this.editingInputOverride ?? this.editingInputRef())!;
-    }
-
-    set editingInput(editingInput: NgModel | undefined) {
-        this.editingInputOverride = editingInput;
-    }
-
     id = input<string>('');
     pattern = input<RegExp>();
     isRequired = input(false);

@@ -1,0 +1,31 @@
+package de.tum.cit.aet.artemis.core.dto.health;
+
+import org.jspecify.annotations.Nullable;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import de.tum.cit.aet.artemis.core.service.connectors.HealthMetricUnit;
+
+/**
+ * One number that the health page shows next to a service, for example the build agents that are online or the free disk space.
+ *
+ * @param id    what is measured, the health page translates it with {@code health.metric.<id>}
+ * @param unit  how the value is formatted
+ * @param value the current value, or the used part if {@code max} is set
+ * @param max   the total that {@code value} is part of, or {@code null} if the number stands alone
+ */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+public record HealthMetricDTO(String id, HealthMetricUnit unit, long value, @Nullable Long max) {
+
+    public static HealthMetricDTO count(String id, long value) {
+        return new HealthMetricDTO(id, HealthMetricUnit.COUNT, value, null);
+    }
+
+    public static HealthMetricDTO count(String id, long value, long max) {
+        return new HealthMetricDTO(id, HealthMetricUnit.COUNT, value, max);
+    }
+
+    public static HealthMetricDTO bytes(String id, long used, long total) {
+        return new HealthMetricDTO(id, HealthMetricUnit.BYTES, used, total);
+    }
+}

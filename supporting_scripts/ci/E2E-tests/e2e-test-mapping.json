@@ -86,8 +86,7 @@
             "sourcePaths": [
                 "src/main/webapp/app/course/overview/course-home/",
                 "src/main/java/de/tum/cit/aet/artemis/course/service/home/",
-                "src/main/java/de/tum/cit/aet/artemis/course/dto/home/",
-                "packages/tum-aet-ui/src/lib/avatar/"
+                "src/main/java/de/tum/cit/aet/artemis/course/dto/home/"
             ]
         }
     },
@@ -115,7 +114,6 @@
         "src/main/webapp/app/shared-ui/",
         "src/main/webapp/app/editor/",
         "src/main/webapp/app/openapi/",
-        "packages/tum-aet-ui/",
         "src/main/webapp/content/",
         "package.json",
         "pnpm-lock.yaml",
@@ -156,6 +154,7 @@
         "e2e/Logout.spec.ts": ["assessment", "atlas", "communication", "core", "course", "exam", "exercise", "text"],
         "e2e/Passkey.spec.ts": ["account", "core"],
         "e2e/PasskeyReminderPersistence.spec.ts": ["account", "core"],
+        "e2e/Startup.spec.ts": ["core"],
         "e2e/SystemHealth.spec.ts": ["core"],
         "e2e/admin/ClusterFormation.spec.ts": ["account", "core"],
         "e2e/admin/DataExport.spec.ts": ["account", "assessment", "communication", "core", "course", "exercise", "programming"],
@@ -884,6 +883,20 @@
             "quiz",
             "text"
         ],
+        "e2e/exam/ExamSummaryPdf.spec.ts": [
+            "assessment",
+            "communication",
+            "core",
+            "course",
+            "exam",
+            "exam-management-client",
+            "exercise",
+            "fileupload",
+            "modeling",
+            "programming",
+            "quiz",
+            "text"
+        ],
         "e2e/exam/ExamSummaryPublicationDate.spec.ts": [
             "assessment",
             "communication",
@@ -1163,6 +1176,7 @@
         "e2e/exercise/modeling/ModelingExerciseManagement.spec.ts": ["assessment", "atlas", "communication", "course", "exam", "exercise", "modeling"],
         "e2e/exercise/modeling/ModelingExerciseParticipation.spec.ts": ["assessment", "atlas", "communication", "course", "exam", "exercise", "modeling"],
         "e2e/exercise/modeling/ModelingTeamCollaboration.spec.ts": ["assessment", "atlas", "communication", "course", "exam", "exercise", "modeling"],
+        "e2e/exercise/programming/BuildPlanEditor.spec.ts": ["assessment", "atlas", "communication", "course", "exam", "exercise", "iris", "programming"],
         "e2e/exercise/programming/CodeEditorResize.spec.ts": ["assessment", "atlas", "communication", "course", "exam", "exercise", "iris", "programming"],
         "e2e/exercise/programming/ProgrammingExerciseAssessment.spec.ts": ["assessment", "atlas", "communication", "course", "exam", "exercise", "iris", "programming"],
         "e2e/exercise/programming/ProgrammingExerciseManagement.spec.ts": [
@@ -1261,6 +1275,7 @@
         "e2e/lecture/LectureManagement.spec.ts": ["assessment", "atlas", "communication", "course", "exercise", "iris", "lecture", "modeling"],
         "e2e/lecture/LectureUnitContentRenders.spec.ts": ["atlas", "communication", "course", "exam", "iris", "lecture"],
         "e2e/localci/KubernetesLocalCI.spec.ts": ["assessment", "atlas", "buildagent", "communication", "course", "exam", "exercise", "localci", "localvc", "programming"],
+        "e2e/localci/MultiContainerBuild.spec.ts": ["assessment", "atlas", "buildagent", "communication", "course", "exam", "exercise", "localci", "localvc", "programming"],
         "e2e/shared/AuthenticatedApiContext.spec.ts": ["assessment", "communication", "core", "exercise", "programming", "shared"],
         "e2e/shared/DateTimePicker.spec.ts": ["atlas", "course", "shared"],
         "e2e/shared/LayoutHelpers.spec.ts": ["shared"],
@@ -1296,6 +1311,7 @@
         "README.md",
         "CLAUDE.md",
         "AGENTS.md",
+        "REVIEW.md",
         "CONTRIBUTING.md",
         ".github/PULL_REQUEST_TEMPLATE.md",
         ".agents/",

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, model, output } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faTableColumns } from '@fortawesome/free-solid-svg-icons/faTableColumns';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -27,5 +27,5 @@ export class DiffReviewBannerComponent {
 
     protected readonly faTableColumns = faTableColumns;
     protected readonly faBan = faBan;
-    protected readonly faSave = faSave;
+    protected readonly faCheck = faCheck;
 }

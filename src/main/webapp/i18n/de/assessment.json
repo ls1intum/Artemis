@@ -7,6 +7,9 @@
             "testRunAssessment": "Bewertungstestlauf",
             "additionalFeedback": "Zusätzliches Feedback",
             "feedback": "Feedback",
+            "assessmentOfSubmission": "Bewertung der Abgabe",
+            "generalFeedback": "Allgemeines Feedback",
+            "toggleGeneralFeedback": "Allgemeines Feedback ein- oder ausblenden",
             "feedbackHint": "Dieses Feedback ist mit einer Bewertungsanweisung verbunden. Du kannst zusätzliches Feedback für dieses Abgabeelement geben. Der/Die Studierende sieht das kombinierte Feedback während der Überprüfung.",
             "feedbackCommentPlaceholder": "Du kannst hier ein Feedback abgeben...",
             "additionalFeedbackCommentPlaceholder": "Du kannst hier zusätzliches Feedback abgeben...",
@@ -14,6 +17,9 @@
                 "suggested": "KI-Feedback-Vorschlag",
                 "adapted": "Angepasster KI-Feedback-Vorschlag"
             },
+            "linkedCriterion": "Verknüpft mit",
+            "linkedCriterionFallback": "Bewertungskriterium",
+            "linkedCriterionSuffix": "Kriterium",
             "gradingInstructionUsageWarning": "Diese Bewertungsanweisung wird {{count}}-mal verwendet. Nur {{limit}} Anwendungen zählen zur Gesamtpunktzahl. Du kannst sie weiterhin für zusätzliches Feedback verwenden.",
             "subsequentFeedback": "Dies ist ein zusätzliches Feedback, das nicht in die Gesamtbewertung eingeht.",
             "error": {
@@ -61,7 +67,15 @@
                 "deductions": "Abzüge",
                 "finalScore": "Gesamt",
                 "pointsShort": "{{points}} Pkt.",
-                "pointsOfShort": "{{points}} / {{maxPoints}} Pkt."
+                "pointsOfShort": "{{points}} / {{maxPoints}} Pkt.",
+                "title": "Titel",
+                "instruction": "Anweisung",
+                "feedbackUsage": {
+                    "limited": "Verwendungen dieses Feedbacks: {{used}} von {{limit}} erlaubten.",
+                    "unlimited": "Verwendungen dieses Feedbacks: {{used}}. Dieses Feedback hat keine Nutzungsbegrenzung."
+                },
+                "decreasePoints": "Punkte verringern",
+                "increasePoints": "Punkte erhöhen"
             },
             "useAsExampleSubmissionVerificationQuestion": "Bist du dir sicher, dass du diese Abgabe als Beispielabgabe importieren möchtest?",
             "messages": {
@@ -73,7 +87,9 @@
                 "saveFailed": "Das Speichern deiner Bewertung ist fehlgeschlagen!",
                 "updateAfterComplaintSuccessful": "Die Bewertung wurde erfolgreich aktualisiert.",
                 "updateAfterComplaintFailed": "Das Aktualisieren der Bewertung ist fehlgeschlagen.",
-                "removeAssessmentInstructionLink": "Möchtest du den Link zum Bewertungsanweisung entfernen?"
+                "removeAssessmentInstructionLink": "Möchtest du den Link zum Bewertungsanweisung entfernen?",
+                "incompleteFeedbackSave": "Vervollständige Feedback-Text und Punkte vor dem Speichern.",
+                "incompleteFeedback": "Vervollständige Feedbacktexte und Punkte vor der Abgabe."
             },
             "dashboard": {
                 "warning": "Achtung: Die Einreichungsfrist ist noch nicht abgelaufen und Studierende dürfen noch ihre Einreichungen abgeben. Bitte noch nicht mit der Korrektur anfangen.",

@@ -1,13 +1,14 @@
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Competency, CompetencyWithTailRelationDTO, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyWithTailRelationDTO, CourseCompetency, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { MockExerciseService } from 'test/helpers/mocks/service/mock-exercise.service';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { take } from 'rxjs/operators';
+import { CompetencyPageableSearch, SearchResult, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { CompetencyWithTailRelationResponseDTO, CourseCompetencyResponseDTO, toCompetency, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
 
 describe('CourseCompetencyService', () => {
@@ -85,5 +86,36 @@ describe('CourseCompetencyService', () => {
         req.flush(returnedFromService);
 
         expect(resultImportAll.body).toEqual(expected);
+    });
+    describe('getForImport', () => {
+        const search: CompetencyPageableSearch = {
+            page: 1,
+            pageSize: 10,
+            sortingOrder: SortingOrder.DESCENDING,
+            sortedColumn: 'ID',
+            title: '',
+            description: '',
+            courseTitle: '',
+            semester: '',
+        };
+
+        it('maps the competencies of a page', () => {
+            let result: SearchResult<CourseCompetency> | undefined;
+            courseCompetencyService.getForImport(search).subscribe((page) => (result = page));
+
+            httpTestingController.expectOne({ method: 'GET' }).flush({ resultsOnPage: defaultCompetencies, numberOfPages: 3 });
+
+            expect(result?.resultsOnPage).toEqual([toCompetency(defaultCompetencies[0]), toPrerequisite(defaultCompetencies[1])]);
+            expect(result?.numberOfPages).toBe(3);
+        });
+
+        it('returns an empty page for a search without matches, which the server sends without resultsOnPage and numberOfPages', () => {
+            let result: SearchResult<CourseCompetency> | undefined;
+            courseCompetencyService.getForImport(search).subscribe((page) => (result = page));
+
+            httpTestingController.expectOne({ method: 'GET' }).flush({});
+
+            expect(result).toEqual({ resultsOnPage: [], numberOfPages: 0 });
+        });
     });
 });

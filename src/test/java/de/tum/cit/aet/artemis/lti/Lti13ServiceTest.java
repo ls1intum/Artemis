@@ -55,7 +55,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
+import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
@@ -136,7 +136,7 @@ class Lti13ServiceTest {
     private Lti13TokenRetriever tokenRetriever;
 
     @Mock
-    private ArtemisAuthenticationProvider artemisAuthenticationProvider;
+    private LdapUserService ldapUserService;
 
     @Mock
     private LtiPlatformConfigurationTestRepository ltiPlatformConfigurationRepository;
@@ -168,7 +168,7 @@ class Lti13ServiceTest {
         RestClient.Builder restClientBuilder = RestClient.builder();
         server = MockRestServiceServer.bindTo(restClientBuilder).build();
         lti13Service = new Lti13Service(userRepository, exerciseRepository, Optional.of(lectureRepositoryApi), courseRepository, launchRepository, ltiService,
-                resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, restClientBuilder.build(), artemisAuthenticationProvider,
+                resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, restClientBuilder.build(), Optional.of(ldapUserService),
                 ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService, exerciseDateService, ltiOidcSignInService);
         clientRegistrationId = "clientId";
         onlineCourseConfiguration = new OnlineCourseConfiguration();
@@ -438,6 +438,40 @@ class Lti13ServiceTest {
     }
 
     @Test
+    void performLaunch_personOnlyTheDirectoryKnows_getsTheAccountFromTheDirectory() {
+        launchWithoutAccountOfTheLogin();
+        doReturn(Optional.of(new User())).when(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
+
+        lti13Service.performLaunch(oidcIdToken, clientRegistrationId);
+
+        verify(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
+        verify(ltiService, never()).createNewUserFromLaunchRequest(any(), any(), any(), any());
+    }
+
+    @Test
+    void performLaunch_personOnlyTheDirectoryKnows_isAskedToSignInWhenNoAccountMayBeCreated() {
+        launchWithoutAccountOfTheLogin();
+        doReturn(Optional.empty()).when(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
+
+        assertThatExceptionOfType(LtiEmailAlreadyInUseException.class).isThrownBy(() -> lti13Service.performLaunch(oidcIdToken, clientRegistrationId));
+
+        verify(launchRepository, never()).save(any());
+    }
+
+    private void launchWithoutAccountOfTheLogin() {
+        MockExercise result = getMockExercise(true);
+        when(oidcIdToken.getClaim("sub")).thenReturn("1");
+        when(oidcIdToken.getClaim("iss")).thenReturn("https://otherDomain.com");
+        when(oidcIdToken.getClaim(Claims.LTI_DEPLOYMENT_ID)).thenReturn("1");
+        ObjectNode jsonObject = JsonObjectMapper.get().createObjectNode();
+        jsonObject.put("id", "resourceLinkUrl");
+        when(oidcIdToken.getClaim(Claims.RESOURCE_LINK)).thenReturn(jsonObject);
+        prepareForPerformExerciseLaunch(result.courseId(), result.exerciseId(), true);
+        when(ldapUserService.findLoginByAnyEmail("testuser@email.com")).thenReturn(Optional.of("directorylogin"));
+        doReturn(Optional.empty()).when(userRepository).findOneWithAuthoritiesByLogin("directorylogin");
+    }
+
+    @Test
     void performLaunch_refusedAccount_leavesNoLaunchAssociationBehind() {
         MockExercise result = getMockExercise(true);
         when(oidcIdToken.getClaim("sub")).thenReturn("1");
@@ -685,6 +719,7 @@ class Lti13ServiceTest {
     @Test
     void onNewResultNoResultForUser() {
         Course course = createOnlineCourse();
+        course.setOnlineCourse(true);
         User user = new User();
         user.setId(1L);
         Exercise exercise = new ProgrammingExercise();
@@ -704,6 +739,8 @@ class Lti13ServiceTest {
 
         lti13Service.onNewResult(participation);
 
+        verify(resultGradeRepository).findLatestGradeRelevantResultWithCompletionDate(participation.getId());
+        verifyNoInteractions(tokenRetriever);
         server.verify();
     }
 
@@ -718,6 +755,7 @@ class Lti13ServiceTest {
         result.addFeedback(feedback);
 
         Course course = createOnlineCourse();
+        course.setOnlineCourse(true);
         User user = new User();
         user.setId(1L);
         Exercise exercise = new ProgrammingExercise();
@@ -737,6 +775,8 @@ class Lti13ServiceTest {
 
         lti13Service.onNewResult(participation);
 
+        verify(resultGradeRepository).findLatestGradeRelevantResultWithCompletionDate(participation.getId());
+        verifyNoInteractions(tokenRetriever);
         server.verify();
     }
 
@@ -756,6 +796,7 @@ class Lti13ServiceTest {
         Exercise exercise = state.exercise();
         StudentParticipation participation = state.participation();
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
+        course.setOnlineCourse(true);
         ClientRegistration clientRegistration = state.clientRegistration();
 
         doReturn(course).when(courseRepository).findByIdElseThrow(course.getId());
@@ -767,6 +808,8 @@ class Lti13ServiceTest {
 
         lti13Service.onNewResult(participation);
 
+        verify(resultGradeRepository).findLatestGradeRelevantResultWithCompletionDate(participation.getId());
+        verify(tokenRetriever).getToken(clientRegistration, Scopes.AGS_SCORE);
         server.verify();
     }
 
@@ -1019,12 +1062,49 @@ class Lti13ServiceTest {
         String username = "testuser";
 
         when(ltiIdToken.getEmail()).thenReturn(email);
-        when(artemisAuthenticationProvider.getUsernameForEmail(email)).thenReturn(Optional.of(username));
+        when(ldapUserService.findLoginByAnyEmail(email)).thenReturn(Optional.of(username));
 
         lti13Service.buildLtiEmailInUseResponse(response, ltiIdToken);
 
         verify(response).addHeader("ltiSuccessLoginRequired", username);
         verify(ltiService).prepareLogoutCookie(response);
+    }
+
+    @Test
+    void buildLtiEmailInUseResponse_emailOnlyKnownToArtemis() {
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        OidcIdToken ltiIdToken = mock(OidcIdToken.class);
+        String email = "testuser@email.com";
+        User existingUser = new User();
+        existingUser.setLogin("artemisuser");
+
+        when(ltiIdToken.getEmail()).thenReturn(email);
+        when(ldapUserService.findLoginByAnyEmail(email)).thenReturn(Optional.empty());
+        when(userRepository.findOneByEmailIgnoreCase(email)).thenReturn(Optional.of(existingUser));
+
+        lti13Service.buildLtiEmailInUseResponse(response, ltiIdToken);
+
+        verify(response).addHeader("ltiSuccessLoginRequired", "artemisuser");
+    }
+
+    @Test
+    void buildLtiEmailInUseResponse_withoutDirectory() {
+        Lti13Service serviceWithoutDirectory = new Lti13Service(userRepository, exerciseRepository, Optional.of(lectureRepositoryApi), courseRepository, launchRepository,
+                ltiService, resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, RestClient.builder().build(), Optional.empty(),
+                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService, exerciseDateService, ltiOidcSignInService);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        OidcIdToken ltiIdToken = mock(OidcIdToken.class);
+        String email = "testuser@email.com";
+        User existingUser = new User();
+        existingUser.setLogin("artemisuser");
+
+        when(ltiIdToken.getEmail()).thenReturn(email);
+        when(userRepository.findOneByEmailIgnoreCase(email)).thenReturn(Optional.of(existingUser));
+
+        serviceWithoutDirectory.buildLtiEmailInUseResponse(response, ltiIdToken);
+
+        verify(response).addHeader("ltiSuccessLoginRequired", "artemisuser");
+        verifyNoInteractions(ldapUserService);
     }
 
     @Test
@@ -1034,7 +1114,7 @@ class Lti13ServiceTest {
         String email = "testuser@email.com";
 
         when(ltiIdToken.getEmail()).thenReturn(email);
-        when(artemisAuthenticationProvider.getUsernameForEmail(email)).thenReturn(Optional.empty());
+        when(ldapUserService.findLoginByAnyEmail(email)).thenReturn(Optional.empty());
 
         lti13Service.buildLtiEmailInUseResponse(response, ltiIdToken);
 

@@ -13,7 +13,8 @@ import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 
 /**
- * DTO containing Result information.
+ * Stable result representation shared with queued build jobs.
+ * Client feedback responses use {@link ResultResponseDTO} so new response fields do not change distributed serialization.
  * This does not include large reference attributes in order to send minimal data to the client.
  */
 // TODO: the result should include an actual string calculated and rounded on server side (based on exercise and course settings), this should not be done on the client side
@@ -31,5 +32,4 @@ public record ResultDTO(Long id, ZonedDateTime completionDate, Boolean successfu
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record TestCaseDTO(String testName, Long id) implements Serializable {
     }
-
 }

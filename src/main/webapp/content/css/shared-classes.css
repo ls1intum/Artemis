@@ -14,19 +14,19 @@
 }
 
 .result-orange {
-    color: var(--result-orange);
+    color: var(--warning-text);
 }
 
 a.result-orange:hover {
-    color: var(--result-orange);
+    color: var(--warning-text);
 }
 
 .result-late {
-    color: var(--result-late);
+    color: var(--text-body-secondary);
 }
 
 a.result-late:hover {
-    color: var(--result-late);
+    color: var(--text-body-secondary);
 }
 
 /*
@@ -46,7 +46,7 @@ a.result-late:hover {
 /* On hover/active, show the scrollbar in Firefox */
 .hide-scrollbar-unless-scrolling:hover,
 .hide-scrollbar-unless-scrolling:active {
-    scrollbar-color: var(--scrollbar-color) transparent;
+    scrollbar-color: var(--text-body-secondary) transparent;
 }
 
 /* WebKit scrollbar styling (Chrome, Safari, etc.) */
@@ -71,5 +71,5 @@ a.result-late:hover {
 .hide-scrollbar-unless-scrolling:hover::-webkit-scrollbar-thumb,
 .hide-scrollbar-unless-scrolling:active::-webkit-scrollbar-thumb {
     width: var(--scrollbar-width);
-    background-color: var(--scrollbar-color);
+    background-color: var(--text-body-secondary);
 }

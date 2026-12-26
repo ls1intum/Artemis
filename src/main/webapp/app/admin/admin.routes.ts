@@ -185,6 +185,12 @@ const childRoutes: Routes = [
         },
     },
     {
+        path: 'exercise-statement-stylesheet',
+        loadComponent: () => import('app/admin/exercise-statement-stylesheet/exercise-statement-stylesheet.component').then((m) => m.ExerciseStatementStylesheetComponent),
+        canDeactivate: [PendingChangesGuard],
+        data: { pageTitle: 'artemisApp.exerciseStatementStylesheet.title' },
+    },
+    {
         path: 'imprint',
         loadComponent: () => import('app/admin/legal/legal-document-update.component').then((m) => m.LegalDocumentUpdateComponent),
         data: {

@@ -9,11 +9,15 @@ import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unref
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingInstructionSelectionHost, GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
-
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { NgTemplateOutlet } from '@angular/common';
+import { Course } from 'app/course/shared/entities/course.model';
+import { MAX_SCORE_ACCURACY, round } from 'app/foundation/util/utils';
 
 //One rendered block of the feedback list: the feedback belonging to a single grading criterion.
 export interface FeedbackGroup {
+    /** Keep criterion groups distinct from Other feedback when linking inserts or removes a group. */
+    key: number | GradingCriterion | 'other';
     title: string;
     translateTitle: boolean;
     feedbacks: Feedback[];
@@ -25,7 +29,15 @@ export interface FeedbackGroup {
     selector: 'jhi-unreferenced-feedback',
     templateUrl: './unreferenced-feedback.component.html',
     styleUrls: ['./unreferenced-feedback.component.css'],
-    imports: [TumAetUiTagComponent, TumAetUiMessageComponent, TranslateDirective, UnreferencedFeedbackDetailComponent, TumAetUiButtonDirective, ArtemisTranslatePipe],
+    imports: [
+        TumAetUiTagComponent,
+        TumAetUiMessageComponent,
+        TranslateDirective,
+        UnreferencedFeedbackDetailComponent,
+        TumAetUiButtonDirective,
+        ArtemisTranslatePipe,
+        NgTemplateOutlet,
+    ],
 })
 export class UnreferencedFeedbackComponent implements GradingInstructionSelectionHost {
     private structuredGradingCriterionService = inject(StructuredGradingCriterionService);
@@ -38,6 +50,8 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
     readonly readOnly = input<boolean>(undefined!);
     readonly highlightDifferences = input<boolean>(undefined!);
     readonly resultId = input<number>(undefined!);
+    /** The course of the assessed exercise; its score accuracy decides to how many decimal places typed credits are rounded. */
+    readonly course = input<Course>();
 
     /**
      * Criteria of the assessed exercise; used to group the feedback cards by the criterion they belong to.
@@ -110,6 +124,7 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
         const contributingCredits = this.assessmentScore().contributions;
         const groups: FeedbackGroup[] = [];
         const alreadyGrouped = new Set<Feedback>();
+        const roundSum = (value: number) => this.roundSum(value);
 
         for (const criterion of this.gradingCriteria()) {
             const instructionIds = new Set((criterion.structuredGradingInstructions ?? []).map((instruction) => instruction.id));
@@ -118,12 +133,12 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
                 continue;
             }
             groupFeedbacks.forEach((feedback) => alreadyGrouped.add(feedback));
-            groups.push(toGroup(criterion.title ?? '', false, groupFeedbacks, contributingCredits));
+            groups.push(toGroup(criterion.title ?? '', false, groupFeedbacks, contributingCredits, criterion.id ?? criterion, roundSum));
         }
 
         const ungrouped = feedbacks.filter((feedback) => !alreadyGrouped.has(feedback));
         if (ungrouped.length > 0) {
-            groups.push(toGroup('artemisApp.assessment.detail.otherFeedback', true, ungrouped, contributingCredits));
+            groups.push(toGroup('artemisApp.assessment.detail.otherFeedback', true, ungrouped, contributingCredits, 'other', roundSum));
         }
         return groups;
     });
@@ -137,13 +152,26 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
         return groups.length > 1 || (groups.length === 1 && !groups[0].translateTitle);
     });
 
+    /** With group headers, the add button belongs to the Other feedback group instead of standing alone. */
+    readonly placeAddButtonWithOtherGroup = computed(() => this.showGroupHeaders() && this.feedbackGroups().some((group) => group.translateTitle));
+
+    /**
+     * Rounds a sum of credits to the score accuracy of the course, with halves away from zero like on the server. Sums of decimal credits are not exact in floating point
+     * arithmetic (0.1 + 0.2 is 0.30000000000000004), and credits stored with more decimal places than the course keeps are not shown with more either.
+     * Without a course, as in the examples of the tutor training, the sum is only rounded to the most decimal places that a course keeps.
+     */
+    private roundSum(value: number): number {
+        const accuracy = this.course()?.accuracyOfScores ?? MAX_SCORE_ACCURACY;
+        return Math.sign(value) * round(Math.abs(value), accuracy) + 0;
+    }
+
     /**
      * Awarded / deducted / final points for the assessment, using the same structured-grading usage and
      * positive/max-point capping as the assessment save path.
      */
     readonly pointsSummary = computed(() => {
         const { awarded, deducted, total } = this.assessmentScore();
-        return { awarded, deducted, total };
+        return { awarded: this.roundSum(awarded), deducted: this.roundSum(deducted), total: this.roundSum(total) };
     });
 
     constructor() {
@@ -220,6 +248,13 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
         this.appendFeedback(feedback);
     }
 
+    unapplyOneInstruction(instruction: GradingInstruction): void {
+        const feedback = this.unreferencedFeedback.findLast((item) => item.gradingInstruction?.id === instruction.id);
+        if (feedback) {
+            this.deleteFeedback(feedback);
+        }
+    }
+
     unapplyInstruction(instruction: GradingInstruction): void {
         const feedbacksToRemove = this.unreferencedFeedback.filter((feedback) => feedback.gradingInstruction?.id === instruction.id);
         feedbacksToRemove.forEach((feedback) => this.deleteFeedback(feedback));
@@ -259,23 +294,29 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
         return Math.max(...references.concat([0])) + 1;
     }
 
+    /** Adds a feedback for a grading instruction dropped onto the list, unless its usage limit is reached. */
     createAssessmentOnDrop(event: Event) {
-        this.addUnreferencedFeedback();
-        const newFeedback: Feedback | undefined = this.unreferencedFeedback.last();
-        if (newFeedback) {
-            this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(newFeedback, event);
-            this.updateFeedback(newFeedback);
+        const feedback = this.createFeedback();
+        if (this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event)) {
+            this.appendFeedback(feedback);
         }
     }
 }
 
-function toGroup(title: string, translateTitle: boolean, feedbacks: Feedback[], contributingCredits: Map<Feedback, number>): FeedbackGroup {
-    const points = feedbacks.reduce((sum, feedback) => sum + (contributingCredits.get(feedback) ?? 0), 0);
+function toGroup(
+    title: string,
+    translateTitle: boolean,
+    feedbacks: Feedback[],
+    contributingCredits: Map<Feedback, number>,
+    key: FeedbackGroup['key'],
+    roundSum: (value: number) => number,
+): FeedbackGroup {
+    const points = roundSum(feedbacks.reduce((sum, feedback) => sum + (contributingCredits.get(feedback) ?? 0), 0));
     let pointsSeverity: TumAetUiTagSeverity = 'secondary';
     if (points > 0) {
         pointsSeverity = 'success';
     } else if (points < 0) {
         pointsSeverity = 'danger';
     }
-    return { title, translateTitle, feedbacks, points, pointsSeverity };
+    return { key, title, translateTitle, feedbacks, points, pointsSeverity };
 }
