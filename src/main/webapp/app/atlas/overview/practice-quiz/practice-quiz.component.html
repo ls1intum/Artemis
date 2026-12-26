@@ -17,7 +17,7 @@
     @if (errorMessage()) {
         <div class="mb-4 p-3 rounded-lg border border-state-danger text-state-danger bg-surface-sunken flex items-center justify-between">
             <span>{{ errorMessage() }}</span>
-            <button type="button" class="text-state-danger hover:opacity-75 font-bold px-2" (click)="errorMessage.set(null)">✕</button>
+            <button type="button" class="border-0 bg-transparent text-state-danger hover:opacity-75 font-bold px-2" (click)="errorMessage.set(null)">✕</button>
         </div>
     }
 

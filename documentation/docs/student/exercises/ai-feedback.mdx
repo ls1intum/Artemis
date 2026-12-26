@@ -23,13 +23,15 @@ waiting for a tutor to get to it. You can then act on it and submit again.
 
 ## Asking for It
 
-Submit a draft, then select **Request AI feedback** on the exercise page or in
-the editor. If you see **Choose AI Experience** or **Change AI Experience**,
+Select **Submit** to hand in a draft. The **AI Feedback** window then opens below the
+button and offers **Request AI feedback**. If a programming exercise has no online editor,
+you find the action in the exercise header after your push. If you see
+**Choose AI Experience** or **Change AI Experience**,
 check [your AI mode](/student/getting-started/ai-experience). Requesting feedback
 requires **Cloud** or, where available, **On-premise**. You can skip this step
 and keep working without feedback.
 
-<Image src={requestEditor} alt="The Request AI feedback button beside a modeling exercise in the editor" size={ImageSize.large} caption="Asking for feedback on a submitted draft" />
+<Image src={requestEditor} alt="A submitted class diagram with the AI Feedback window below Submit, which offers Request AI feedback" size={ImageSize.large} caption="Asking for feedback on a submitted draft" />
 
 If you cannot find the action, check the exercise type below. Your installation
 must offer Athena and your instructor must enable formative feedback requests.
@@ -50,19 +52,20 @@ watch for it.
 
 <Image src={requestAlert} alt="A notification at the top of the page saying the feedback is ready" size={ImageSize.large} caption="Artemis tells you when the feedback has arrived" />
 
-A provisional score appears with your submission.
+On a text or modeling exercise, a provisional score appears as **Status** in the exercise header. On a programming
+exercise, **Status** keeps showing the result of the tests, and you find the AI result in the **Result history**.
 
-<Image src={requestScore} alt="A preliminary score shown in the corner of the exercise page" size={ImageSize.large} caption="The provisional score — not your grade" />
+<Image src={requestScore} alt="The header of the exercise with the status 50% (preliminary)" size={ImageSize.large} caption="The provisional score is not your grade" />
 
 Opening it shows the feedback itself, attached to the parts of your work it is about. On a modeling exercise that
 means comments on individual elements of the diagram; on a text exercise, on passages of your answer.
 
-<Image src={viewDetailed} alt="Detailed feedback shown inline against elements of a diagram" size={ImageSize.large} caption="Feedback attached to what it refers to" />
+<Image src={viewDetailed} alt="A class diagram with a mark on every assessed class and a list with the feedback on each class" size={ImageSize.large} caption="Feedback attached to what it refers to" />
 
 Every request is kept, so you can compare what you were told earlier against what you were told after your latest
-changes.
+changes. Select the arrow beside the status to open the **Result history**.
 
-<Image src={requestHistory} alt="The submission history, listing each feedback request" size={ImageSize.large} caption="Earlier requests stay available" />
+<Image src={requestHistory} alt="The open result history with 70% for the latest request and 50% for the first one" size={ImageSize.large} caption="Earlier requests stay available" />
 
 ## What You Get and What You Do Not
 
@@ -88,7 +91,7 @@ working once the deadline passes.
 
 ## Making It Read the Way You Want
 
-How detailed and how formal this feedback is are yours to set, under **User Settings → Learner Profile**. An
+How detailed and how formal this feedback is are yours to set, under **User Settings → Learning**. An
 onboarding wizard shows you examples from each end of both scales so the choice is not abstract, and you can change
 it whenever you like.
 

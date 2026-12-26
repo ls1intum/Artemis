@@ -12,6 +12,7 @@
                 <button
                     type="button"
                     class="usage__pill"
+                    data-button-size-reason="A round button to choose a semester, as high as the other buttons"
                     [attr.aria-pressed]="option.label === semester.label"
                     [attr.data-testid]="'usage-semester-' + option.label"
                     (click)="select(option.label)"

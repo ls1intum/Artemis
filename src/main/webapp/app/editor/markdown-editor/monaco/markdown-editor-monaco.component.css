@@ -116,8 +116,8 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    min-width: 32px;
-    min-height: 32px;
+    min-width: var(--control-height);
+    min-height: var(--control-height);
     line-height: 20px;
     white-space: nowrap;
     font-weight: 500;

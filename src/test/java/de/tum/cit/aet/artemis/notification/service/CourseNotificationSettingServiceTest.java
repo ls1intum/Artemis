@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyShort;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -15,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +25,7 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -58,7 +58,7 @@ class CourseNotificationSettingServiceTest {
     @Mock
     private UserCourseNotificationSettingSpecificationTestRepository userCourseNotificationSettingSpecificationRepository;
 
-    @Mock
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
     private UserCourseNotificationSettingPresetTestRepository userCourseNotificationSettingPresetRepository;
 
     @Mock
@@ -127,7 +127,7 @@ class CourseNotificationSettingServiceTest {
         courseNotificationSettingService.applyPreset(customPresetId, userId, testUser, courseId);
 
         verify(userCourseNotificationSettingPresetRepository).save(any(UserCourseNotificationSettingPreset.class));
-        verify(userCourseNotificationSettingSpecificationRepository).saveAll(any());
+        verify(userCourseNotificationSettingSpecificationRepository).applyChannelChanges(userId, courseId, Map.of(notificationTypeId, channelSettings));
     }
 
     @Test
@@ -135,64 +135,41 @@ class CourseNotificationSettingServiceTest {
         UserCourseNotificationSettingPreset existingPreset = new UserCourseNotificationSettingPreset();
         existingPreset.setSettingPreset(customPresetId);
 
-        List<UserCourseNotificationSettingSpecification> existingSpecs = new ArrayList<>();
-        existingSpecs.add(new UserCourseNotificationSettingSpecification());
-
         when(userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(userId, courseId)).thenReturn(existingPreset);
-        when(userCourseNotificationSettingSpecificationRepository.findAllEntitiesByUserIdAndCourseId(userId, courseId)).thenReturn(existingSpecs);
-        when(courseNotificationSettingPresetRegistryService.getPresetById(anyShort())).thenReturn(mockPreset);
 
         courseNotificationSettingService.applyPreset((short) 2, userId, testUser, courseId);
 
         verify(userCourseNotificationSettingPresetRepository).save(any(UserCourseNotificationSettingPreset.class));
-        verify(userCourseNotificationSettingSpecificationRepository).deleteAll(existingSpecs);
+        verify(userCourseNotificationSettingSpecificationRepository).deleteSpecifications(userId, courseId);
     }
 
     @Test
-    void shouldApplyCustomPresetFirstWhenApplyingSpecification() {
-        Map<Short, Map<NotificationChannelOption, Boolean>> notificationTypeChannels = new HashMap<>();
-        Map<NotificationChannelOption, Boolean> channelSettings = new HashMap<>();
-        channelSettings.put(NotificationChannelOption.EMAIL, true);
-        channelSettings.put(NotificationChannelOption.WEBAPP, false);
-        channelSettings.put(NotificationChannelOption.PUSH, true);
-        notificationTypeChannels.put(notificationTypeId, channelSettings);
+    void shouldMergeRequestedChannelsIntoPresetBeforeWritingOnce() {
+        when(courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class)).thenReturn(1);
+        when(courseNotificationSettingPresetRegistryService.getPresetById((short) 1)).thenReturn(mockPreset);
+        when(mockPreset.getPresetMap()).thenReturn(Map.of(NewPostNotification.class, Map.of(NotificationChannelOption.EMAIL, true, NotificationChannelOption.PUSH, false)));
+        when(courseNotificationRegistryService.getNotificationIdentifier(NewPostNotification.class)).thenReturn(notificationTypeId);
+        org.mockito.Mockito.doReturn(NewPostNotification.class).when(courseNotificationRegistryService).getNotificationClass(notificationTypeId);
 
-        when(userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseIdAndCourseNotificationTypeIn(eq(userId), eq(courseId), any()))
-                .thenReturn(new ArrayList<>());
+        courseNotificationSettingService.applySpecification(Map.of(notificationTypeId, Map.of(NotificationChannelOption.PUSH, true)), userId, true, courseId);
 
-        courseNotificationSettingService.applySpecification(notificationTypeChannels, userId, testUser, courseId);
-
-        verify(userCourseNotificationSettingPresetRepository).findUserCourseNotificationSettingPresetByUserIdAndCourseId(userId, courseId);
-        verify(userCourseNotificationSettingSpecificationRepository).saveAll(any());
+        verify(userCourseNotificationSettingPresetRepository).save(any(UserCourseNotificationSettingPreset.class));
+        verify(userCourseNotificationSettingSpecificationRepository).applyChannelChanges(userId, courseId,
+                Map.of(notificationTypeId, Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.PUSH, true)));
     }
 
     @Test
-    void shouldUpdateExistingSpecificationsWhenApplyingSpecification() {
-        Map<Short, Map<NotificationChannelOption, Boolean>> notificationTypeChannels = new HashMap<>();
-        Map<NotificationChannelOption, Boolean> channelSettings = new HashMap<>();
-        channelSettings.put(NotificationChannelOption.EMAIL, true);
-        channelSettings.put(NotificationChannelOption.WEBAPP, false);
-        channelSettings.put(NotificationChannelOption.PUSH, true);
-        notificationTypeChannels.put(notificationTypeId, channelSettings);
+    void shouldOnlyUpdateRequestedChannelsWhenAlreadyCustom() {
+        var custom = new UserCourseNotificationSettingPreset();
+        custom.setSettingPreset(customPresetId);
+        when(userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(userId, courseId)).thenReturn(custom);
+        org.mockito.Mockito.doReturn(NewPostNotification.class).when(courseNotificationRegistryService).getNotificationClass(notificationTypeId);
+        var change = Map.of(notificationTypeId, Map.of(NotificationChannelOption.EMAIL, true));
 
-        UserCourseNotificationSettingSpecification existingSpec = new UserCourseNotificationSettingSpecification();
-        existingSpec.setCourseNotificationType(notificationTypeId);
-        existingSpec.setEmail(false);
-        existingSpec.setWebapp(true);
-        existingSpec.setPush(false);
+        courseNotificationSettingService.applySpecification(change, userId, testUser, courseId);
 
-        List<UserCourseNotificationSettingSpecification> existingSpecs = new ArrayList<>();
-        existingSpecs.add(existingSpec);
-
-        when(userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseIdAndCourseNotificationTypeIn(eq(userId), eq(courseId), any())).thenReturn(existingSpecs);
-
-        UserCourseNotificationSettingPreset existingPreset = new UserCourseNotificationSettingPreset();
-        existingPreset.setSettingPreset(customPresetId);
-        when(userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(userId, courseId)).thenReturn(existingPreset);
-
-        courseNotificationSettingService.applySpecification(notificationTypeChannels, userId, testUser, courseId);
-
-        verify(userCourseNotificationSettingSpecificationRepository).saveAll(any());
+        verify(userCourseNotificationSettingPresetRepository, never()).save(any());
+        verify(userCourseNotificationSettingSpecificationRepository).applyChannelChanges(userId, courseId, change);
     }
 
     @Test
@@ -207,6 +184,7 @@ class CourseNotificationSettingServiceTest {
         existing.setWebapp(true);
         when(userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseIdAndCourseNotificationTypeIn(eq(userId), eq(courseId), any()))
                 .thenReturn(List.of(existing));
+        doCallRealMethod().when(userCourseNotificationSettingSpecificationRepository).applyChannelChanges(anyLong(), anyLong(), any());
         doReturn(NewPostNotification.class).when(courseNotificationRegistryService).getNotificationClass(notificationTypeId);
         Map<NotificationChannelOption, Boolean> partial = new HashMap<>();
         partial.put(NotificationChannelOption.EMAIL, false);
@@ -215,7 +193,7 @@ class CourseNotificationSettingServiceTest {
         assertThat(existing.isEmail()).isFalse();
         assertThat(existing.isPush()).isTrue();
         assertThat(existing.isWebapp()).isTrue();
-        verify(userCourseNotificationSettingSpecificationRepository).saveAll(List.of(existing));
+        verify(userCourseNotificationSettingSpecificationRepository, never()).save(any());
     }
 
     @Test
@@ -478,7 +456,6 @@ class CourseNotificationSettingServiceTest {
     void shouldSavePresetOfTestUserThatChoosesTheDefaultPreset() {
         // Choosing the default preset is the way for a test account to switch e-mail on, so it must be stored although it equals what is shown.
         when(courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class)).thenReturn(1);
-        when(courseNotificationSettingPresetRegistryService.getPresetById((short) 1)).thenReturn(mockPreset);
         when(userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(userId, courseId)).thenReturn(null);
 
         courseNotificationSettingService.applyPreset((short) 1, userId, true, courseId);
@@ -497,14 +474,8 @@ class CourseNotificationSettingServiceTest {
 
         courseNotificationSettingService.applyPreset(customPresetId, userId, true, courseId);
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<UserCourseNotificationSettingSpecification>> captor = ArgumentCaptor.forClass(List.class);
-        verify(userCourseNotificationSettingSpecificationRepository).saveAll(captor.capture());
-        // Copying the default preset must not switch e-mail on: the account only gets what it explicitly enables.
-        assertThat(captor.getValue()).singleElement().satisfies(specification -> {
-            assertThat(specification.isEmail()).isFalse();
-            assertThat(specification.isWebapp()).isTrue();
-        });
+        verify(userCourseNotificationSettingSpecificationRepository).applyChannelChanges(userId, courseId,
+                Map.of(notificationTypeId, Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, true, NotificationChannelOption.PUSH, false)));
     }
 
     /**

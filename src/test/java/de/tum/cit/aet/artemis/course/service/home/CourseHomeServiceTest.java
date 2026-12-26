@@ -27,7 +27,6 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeTargetKind;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeCase;
-import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeLearningDTO;
@@ -37,8 +36,13 @@ import de.tum.cit.aet.artemis.course.dto.home.CourseHomeTeachingTeamDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseHomeRepository;
 import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
+import de.tum.cit.aet.artemis.exam.api.ExamCourseHomeApi;
+import de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO;
+import de.tum.cit.aet.artemis.iris.api.IrisCourseHomeApi;
+import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeSessionsDTO;
 import de.tum.cit.aet.artemis.lecture.api.LectureCourseHomeApi;
+import de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO;
 
 class CourseHomeServiceTest {
 
@@ -67,20 +71,18 @@ class CourseHomeServiceTest {
     @BeforeEach
     void setup() {
         user.setId(7L);
-        var header = mock(CourseHomeRepository.Header.class);
+        var header = mock(CourseConfigurationRepository.HomeHeader.class);
         when(header.getId()).thenReturn(COURSE);
         when(header.getTitle()).thenReturn("Course");
-        when(header.getCourseInformationSharingConfiguration()).thenReturn(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
-        when(courses.findHeaderById(COURSE)).thenReturn(Optional.of(header));
+        user.setLogin("student");
+        when(configurations.findHomeHeaderByCourseId(COURSE)).thenReturn(Optional.of(header));
         when(authorization.isAtLeastStudentInCourse(COURSE)).thenReturn(true);
-        when(configurations.findStudentWelcomeContextByCourseId(COURSE)).thenReturn(Optional.empty());
         when(visits.read(COURSE, user.getId())).thenReturn(new CourseHomeVisitService.VisitState(null, null, 0));
         when(learning.load(anyLong(), any(), any(), any())).thenReturn(new CourseHomeLearningDTO(new CourseHomeDTO.ProgressDTO(0, 0, 0, 0), List.of(), List.of()));
         when(team.load(COURSE, 0, 3)).thenReturn(new CourseHomeTeachingTeamDTO(List.of(), false, 0));
         when(communication.load(anyLong(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
-        when(tabs.getAvailableTabs(COURSE, user, CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING, false))
-                .thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false));
+        when(tabs.getAvailableTabs(COURSE, user.getLogin(), false)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false));
     }
 
     @Test
@@ -123,16 +125,44 @@ class CourseHomeServiceTest {
     }
 
     @Test
+    void rechecksPageAvailabilityOnWelcomeMismatchAndRejectsChangedContext() {
+        var iris = mock(IrisCourseHomeApi.class);
+        var lectures = mock(LectureCourseHomeApi.class);
+        var exams = mock(ExamCourseHomeApi.class);
+        var policy = mock(CourseHomeAiPolicyService.class);
+        when(policy.canGenerate(user.getId())).thenReturn(true);
+        var sessions = new IrisCourseHomeDTO(true, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()));
+        var unavailable = new IrisCourseHomeDTO(true, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of()));
+        when(iris.loadForWelcome(anyLong(), any(), any(), any())).thenReturn(sessions);
+        when(iris.load(anyLong(), any(), any(), any())).thenReturn(unavailable, unavailable, sessions);
+        when(lectures.loadForWelcome(anyLong(), any(), any(), any())).thenReturn(new LectureCourseHomeDTO(CourseHomeSectionStatus.AVAILABLE, List.of()));
+        when(lectures.load(anyLong(), any(), any(), any())).thenThrow(new DataAccessResourceFailureException("Lecture refresh unavailable"));
+        when(exams.loadForWelcome(anyLong(), any(), any(), any())).thenReturn(new ExamCourseHomeDTO(CourseHomeSectionStatus.AVAILABLE, List.of()));
+        when(exams.load(anyLong(), any(), any(), any())).thenThrow(new DataAccessResourceFailureException("Exam refresh unavailable"));
+        var home = new CourseHomeService(courses, configurations, visits, learning, team, tabs, new CourseHomeContextService(), authorization,
+                new CourseHomeSectionsService(communication, Optional.of(lectures), Optional.of(exams), Optional.of(iris)), policy);
+
+        var page = home.load(COURSE, user, new CourseHomeQueryDTO(null), NOW);
+        var fingerprint = page.welcome().contextFingerprint();
+        assertThat(page.irisSessions().status()).isEqualTo(CourseHomeSectionStatus.UNAVAILABLE);
+        assertThat(page.sections()).containsEntry("lectures", CourseHomeSectionStatus.UNAVAILABLE).containsEntry("exams", CourseHomeSectionStatus.UNAVAILABLE);
+        assertThat(home.loadWelcome(COURSE, user, NOW, fingerprint).welcome().contextFingerprint()).isEqualTo(fingerprint);
+        assertThat(home.loadWelcome(COURSE, user, NOW, fingerprint).welcome().contextFingerprint()).isNotEqualTo(fingerprint);
+    }
+
+    @Test
     void unrelatedChatHistoryIsNotPromotedToThePrimaryLearningStep() {
         var sections = mock(CourseHomeSectionsService.class);
-        when(sections.lectures(anyLong(), any(), any(), any()))
+        when(sections.lectures(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true)))
                 .thenReturn(new de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
-        when(sections.exams(anyLong(), any(), any(), any())).thenReturn(new de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
+        when(sections.exams(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(new de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
         when(sections.discussions(anyLong(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
         var history = new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE,
                 List.of(new IrisCourseHomeSessionsDTO.ItemDTO(10L, "Weather question", "COURSE", COURSE, "Course", NOW.minusSeconds(3600))));
-        when(sections.chats(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(history);
+        when(sections.chats(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true))).thenReturn(new IrisCourseHomeDTO(true, history));
+        when(tabs.getAvailableTabs(COURSE, user.getLogin(), true)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, true, false, false, true, false, false));
         var home = new CourseHomeService(courses, configurations, visits, learning, team, tabs, new CourseHomeContextService(), authorization, sections,
                 mock(CourseHomeAiPolicyService.class));
 
@@ -196,7 +226,7 @@ class CourseHomeServiceTest {
 
     @Test
     void fingerprintFramesEachCourseFieldSeparately() {
-        var header = courses.findHeaderById(COURSE).orElseThrow();
+        var header = configurations.findHomeHeaderByCourseId(COURSE).orElseThrow();
         when(header.getTitle()).thenReturn("Alpha, description=Beta");
         when(header.getDescription()).thenReturn("Gamma");
         var home = service(Optional.empty());
@@ -209,7 +239,7 @@ class CourseHomeServiceTest {
 
     @Test
     void missingCoursesHaveADefinedNotFoundResponse() {
-        when(courses.findHeaderById(COURSE)).thenReturn(Optional.empty());
+        when(configurations.findHomeHeaderByCourseId(COURSE)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service(Optional.empty()).load(COURSE, user, new CourseHomeQueryDTO(null), NOW))
                 .isInstanceOf(de.tum.cit.aet.artemis.core.exception.EntityNotFoundException.class);
     }

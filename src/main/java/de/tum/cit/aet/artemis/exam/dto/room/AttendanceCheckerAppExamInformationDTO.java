@@ -2,7 +2,9 @@ package de.tum.cit.aet.artemis.exam.dto.room;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import jakarta.validation.constraints.NotBlank;
@@ -15,9 +17,9 @@ import org.springframework.util.StringUtils;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
-import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 
 // @formatter:off
@@ -50,36 +52,21 @@ record ExamUserLocationDTO(
     @NotBlank String roomNumber,  // examUser.plannedRoom if legacy version
     @NotBlank String seatName  // examUser.plannedSeat if legacy version
 ) {
-    static ExamUserLocationDTO plannedFrom(ExamUser examUser) {
-        final boolean isLegacy = examUser.getPlannedRoomTransient() == null || examUser.getPlannedSeatTransient() == null;
-        if (isLegacy) {
-            return new ExamUserLocationDTO(
-                null,
-                StringUtils.hasText(examUser.getPlannedRoom()) ? examUser.getPlannedRoom() : "No Room set",
-                StringUtils.hasText(examUser.getPlannedSeat()) ? examUser.getPlannedSeat() : "No Seat set"
-            );
-        } else {
-            return new ExamUserLocationDTO(
-                examUser.getPlannedRoomTransient().getId(),
-                examUser.getPlannedRoomTransient().getRoomNumber(),
-                examUser.getPlannedSeatTransient().name()
-            );
+    static Map<String, Map<String, ExamUserLocationDTO>> index(Set<ExamRoom> rooms) {
+        Map<String, Map<String, ExamUserLocationDTO>> locations = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (var room : rooms) {
+            var seats = locations.computeIfAbsent(room.getRoomNumber(), key -> new TreeMap<>(String.CASE_INSENSITIVE_ORDER));
+            for (var seat : room.getSeats()) {
+                seats.putIfAbsent(seat.name(), new ExamUserLocationDTO(room.getId(), room.getRoomNumber(), seat.name()));
+            }
         }
+        return locations;
     }
 
-    static ExamUserLocationDTO actualFrom(ExamUser examUser) {
-        if (examUser.getActualRoom() == null || examUser.getActualSeat() == null) {
-            // examUser has not been moved
-            return null;
-        }
-
-        final boolean useLegacyFields = examUser.getActualRoomTransient() == null || examUser.getActualSeatTransient() == null;
-
-        return new ExamUserLocationDTO(
-            useLegacyFields ? null : examUser.getActualRoomTransient().getId(),
-            useLegacyFields ? examUser.getActualRoom() : examUser.getActualRoomTransient().getRoomNumber(),
-            useLegacyFields ? examUser.getActualSeat() : examUser.getActualSeatTransient().name()
-        );
+    static ExamUserLocationDTO resolve(Map<String, Map<String, ExamUserLocationDTO>> locations, String room, String seat) {
+        var location = locations.getOrDefault(room, Map.of()).get(seat);
+        // Legacy assignments can coexist with managed rooms in the same exam.
+        return location != null ? location : new ExamUserLocationDTO(null, room, seat);
     }
 }
 
@@ -100,20 +87,17 @@ record ExamUserWithExamRoomAndSeatDTO (
     @NotNull ExamUserLocationDTO plannedLocation,
     @Nullable ExamUserLocationDTO actualLocation
 ) {
-    static ExamUserWithExamRoomAndSeatDTO from(ExamUser examUser) {
+    static ExamUserWithExamRoomAndSeatDTO from(ExamUserAttendanceDTO user, Map<String, Map<String, ExamUserLocationDTO>> locations) {
+        var planned = ExamUserLocationDTO.resolve(locations,
+                StringUtils.hasText(user.plannedRoom()) ? user.plannedRoom() : "No Room set",
+                StringUtils.hasText(user.plannedSeat()) ? user.plannedSeat() : "No Seat set");
+        var actual = user.actualRoom() == null || user.actualSeat() == null ? null
+                : ExamUserLocationDTO.resolve(locations, user.actualRoom(), user.actualSeat());
         return new ExamUserWithExamRoomAndSeatDTO(
-            examUser.getUser().getLogin(),
-            examUser.getUser().getFirstName(),
-            examUser.getUser().getLastName(),
-            examUser.getUser().getRegistrationNumber(),
-            examUser.getStudentImagePath(),
-            examUser.getDidCheckImage(),
-            examUser.getDidCheckName(),
-            examUser.getDidCheckRegistrationNumber(),
-            examUser.getDidCheckLogin(),
-            examUser.getSigningImagePath(),
-            ExamUserLocationDTO.plannedFrom(examUser),
-            ExamUserLocationDTO.actualFrom(examUser)
+            user.login(), user.firstName(), user.lastName(), user.registrationNumber(),
+            ServedFileUrl.examUserImage(user.id(), user.studentImagePath()),
+            user.didCheckImage(), user.didCheckName(), user.didCheckRegistrationNumber(), user.didCheckLogin(),
+            ServedFileUrl.examUserSignature(user.id(), user.signingImagePath()), planned, actual
         );
     }
 }
@@ -139,9 +123,11 @@ public record AttendanceCheckerAppExamInformationDTO(
      *
      * @param exam the exam
      * @param examRooms the rooms used in the exam
+     * @param examUsers the registered students
      * @return information for the attendance checker app
      */
-    public static AttendanceCheckerAppExamInformationDTO from(Exam exam, Set<ExamRoom> examRooms) {
+    public static AttendanceCheckerAppExamInformationDTO from(Exam exam, Set<ExamRoom> examRooms, List<ExamUserAttendanceDTO> examUsers) {
+        var locations = ExamUserLocationDTO.index(examRooms);
         return new AttendanceCheckerAppExamInformationDTO(
             exam.getId(),
             exam.getTitle(),
@@ -151,7 +137,7 @@ public record AttendanceCheckerAppExamInformationDTO(
             exam.getCourse().getId(),
             exam.getCourse().getTitle(),
             examRooms.stream().map(ExamRoomForAttendanceCheckerDTO::from).collect(Collectors.toSet()),
-            exam.getExamUsers().stream().map(ExamUserWithExamRoomAndSeatDTO::from).collect(Collectors.toSet())
+            examUsers.stream().map(user -> ExamUserWithExamRoomAndSeatDTO.from(user, locations)).collect(Collectors.toSet())
         );
     }
 }

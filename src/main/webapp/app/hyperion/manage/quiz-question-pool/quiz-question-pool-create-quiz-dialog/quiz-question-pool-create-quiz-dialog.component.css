@@ -6,7 +6,7 @@
 
 .pool-create-quiz .pool-create-quiz-intro {
     color: var(--tumaet-ui-muted-color);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     margin: 0;
 }
 

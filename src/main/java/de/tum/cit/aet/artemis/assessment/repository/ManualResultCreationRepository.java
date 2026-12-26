@@ -2,7 +2,11 @@ package de.tum.cit.aet.artemis.assessment.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.persistence.LockModeType;
 
@@ -130,32 +134,62 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
         });
     }
 
-    /**
-     * Marks the submission as submitted for the assessment dashboard and saves the exam result with its feedback if the correction round is free.
-     *
-     * @param submissionId    the id of the submission to assess
-     * @param correctionRound the correction round of the result
-     * @param newResult       the result with its feedback, not persisted yet
-     * @return the saved result, empty if a result already holds the correction round
-     */
-    @Transactional
-    default Optional<Result> saveExamResultIfCorrectionRoundIsFree(long submissionId, int correctionRound, Result newResult) {
-        var savedResult = saveManualResultUnderSubmissionLock(submissionId, correctionRound, newResult);
-        markExamSubmissionSubmitted(submissionId);
-        return savedResult;
+    record OccupiedRound(long submissionId, Integer correctionRound) {
     }
 
-    /**
-     * Marks the submission as submitted without merging a potentially stale collection of results.
-     *
-     * @param submissionId the id of the submission to mark as submitted
-     */
+    // Take the same locks as individual assessment claims, in a consistent order, before checking occupied rounds.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT s.id
+            FROM Submission s
+            WHERE s.id IN :submissionIds
+            ORDER BY s.id
+            """)
+    List<Long> lockExamSubmissions(List<Long> submissionIds);
+
+    @Query("""
+            SELECT r.submission.id, r.correctionRound
+            FROM Result r
+            WHERE r.submission.id IN :submissionIds
+                AND (r.assessmentType IS NULL
+                    OR r.assessmentType NOT IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC,
+                        de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA))
+            """)
+    Set<OccupiedRound> findOccupiedRounds(List<Long> submissionIds);
+
     @Modifying
     @Query("""
             UPDATE Submission s
             SET s.submitted = TRUE
-            WHERE s.id = :submissionId
+            WHERE s.id IN :submissionIds
                 AND (s.submitted = FALSE OR s.submitted IS NULL)
             """)
-    void markExamSubmissionSubmitted(@Param("submissionId") long submissionId);
+    void markExamSubmissionsSubmitted(List<Long> submissionIds);
+
+    /**
+     * Claim free correction rounds for one bounded batch. Even if every round is occupied the assessment
+     * dashboard must show the submission as submitted. Never merge its detached results.
+     *
+     * @param candidates unsaved results with automatic feedback
+     * @return the newly created results
+     */
+    @Transactional
+    default List<Result> saveExamResultsIfFree(List<Result> candidates) {
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        var ids = candidates.stream().map(result -> result.getSubmission().getId()).distinct().sorted().toList();
+        if (lockExamSubmissions(ids).size() != ids.size()) {
+            throw new IllegalStateException("A submission disappeared during exam assessment");
+        }
+        var occupied = new HashSet<>(findOccupiedRounds(ids));
+        var available = new ArrayList<Result>();
+        for (var candidate : candidates) {
+            if (occupied.add(new OccupiedRound(candidate.getSubmission().getId(), candidate.getCorrectionRound()))) {
+                available.add(candidate);
+            }
+        }
+        markExamSubmissionsSubmitted(ids);
+        return saveAll(available);
+    }
 }

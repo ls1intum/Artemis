@@ -6398,6 +6398,10 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
+      - name: includeStudentExam
+        in: query
+        required: false
+        schema: {type: boolean, default: true}
       responses:
         '200':
           description: OK
@@ -8932,6 +8936,7 @@ components:
         complaintsEnabled: {type: boolean}
         requestMoreFeedbackEnabled: {type: boolean}
         accuracyOfScores: {type: integer, format: int32}
+        presentationScore: {type: integer, format: int32}
         athenaGradingFeedbackEnabled: {type: boolean}
         athenaFormativeFeedbackEnabled: {type: boolean}
     CourseInformationSharingConfiguration:

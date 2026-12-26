@@ -144,6 +144,7 @@
     sub,
     sup {
         position: relative;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- smaller than the text around it */
         font-size: 0.75em;
         line-height: 0;
         vertical-align: baseline;
@@ -182,6 +183,7 @@
         padding: 9.5px;
         margin: 0 0 10px;
         overflow: auto;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- a block of code, whose letters are wider than the ones of a text */
         font-size: 13px;
         line-height: 1.4268;
         white-space: pre-wrap;
@@ -199,6 +201,7 @@
     }
 
     code {
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- its letters are wider than the ones of the text around it */
         font-size: 0.875em;
         color: var(--body-color);
         overflow-wrap: break-word;
@@ -216,6 +219,7 @@
 
     kbd {
         padding: 0.1875rem 0.375rem;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- its letters are wider than the ones of the text around it */
         font-size: 0.875em;
         color: var(--body-bg);
         background-color: var(--body-color);
@@ -283,8 +287,10 @@
     textarea {
         margin: 0;
         font-family: inherit;
+        /* stylelint-disable rule-selector-property-disallowed-list -- the defaults of the elements, which controls.css overrides */
         font-size: inherit;
         line-height: inherit;
+        /* stylelint-enable rule-selector-property-disallowed-list */
     }
 
     textarea {

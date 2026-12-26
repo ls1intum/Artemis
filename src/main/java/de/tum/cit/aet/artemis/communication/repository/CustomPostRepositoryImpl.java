@@ -54,6 +54,11 @@ public class CustomPostRepositoryImpl implements CustomPostRepository {
         // removes all duplicates from the answer posts
         List<Long> uniquePostIds = new ArrayList<>(new LinkedHashSet<>(postIds));
 
+        // Pagination precedes de-duplication. Only a short raw page proves that there are no further rows.
+        if (postIds.size() < pageable.getPageSize() && (pageable.getOffset() == 0 || !postIds.isEmpty()) && postIds.size() == uniquePostIds.size()) {
+            return new PageImpl<>(uniquePostIds, pageable, pageable.getOffset() + postIds.size());
+        }
+
         // Count query
         CriteriaQuery<Long> countQuery = builder.createQuery(Long.class);
         Root<Post> countRoot = countQuery.from(Post.class);
