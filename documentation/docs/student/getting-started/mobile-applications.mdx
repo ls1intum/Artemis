@@ -2,7 +2,7 @@
 id: mobile-applications
 title: Mobile Applications
 sidebar_label: Mobile Applications
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-14
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -30,9 +30,9 @@ so the same feature can look different on Android and iOS.
 
 ## Feature Comparison
 
-These tables were checked on **25 October 2026** against the tagged source versions
-[iOS 3.0.2](https://github.com/ls1intum/artemis-ios/tree/3.0.2) and
-[Android 3.1.0](https://github.com/ls1intum/artemis-android/tree/3.1.0), and subsequent development changes.
+These tables were checked on **14 December 2026** against the tagged source versions
+[iOS 3.2.1](https://github.com/ls1intum/artemis-ios/tree/3.2.1) and
+[Android 3.2.1](https://github.com/ls1intum/artemis-android/tree/3.2.1), and subsequent development changes.
 They describe reachable app features, rather than everything supported by the Artemis web application.
 
 | Status | Meaning |
@@ -76,18 +76,19 @@ reset-password link or use its Artemis website. Passkeys require support from th
 | Practice a quiz after it ends, when practice is enabled | Yes | Yes |
 | Answer multiple-choice, drag-and-drop, and short-answer quiz questions | Yes | Yes |
 | View quiz answers and results in the quiz workflow | Yes | Yes |
-| [Quiz training and its leaderboard](/student/exercises/quiz-training) | Yes | No |
-| Write and submit a [text exercise](/student/exercises/text-exercise) | No | Yes; starting a team exercise requires the web application |
+| [Quiz training and its leaderboard](/student/exercises/quiz-training) | Yes | Yes |
+| Write and submit a [text exercise](/student/exercises/text-exercise) | Yes; your answer is kept as a draft on the device and sent only with **Submit** | Yes; your answer is kept as a draft on the device and sent only with **Submit**, also for exercises with an assigned team |
 | Edit and submit a [modeling exercise](/student/exercises/modeling-exercise) | No | No |
 | Edit code, run builds, and submit a [programming exercise](/student/exercises/programming-exercise) | No | No |
 | Submit a [file-upload exercise](/student/exercises/file-upload-exercise) | No | No |
-| View the latest released feedback for programming, text, and file-upload exercises | Web view inside the app | Web view inside the app |
-| View the latest released feedback for a modeling exercise | No | Web view inside the app |
+| View the latest released results and feedback for programming, text, and file-upload exercises | Yes; a read-only results page next to the assessed work | Yes; a read-only results page next to the assessed work |
+| View the latest released feedback for a modeling exercise | Yes; the diagram is read-only and its feedback is linked to the diagram elements | Yes; the diagram is read-only and its feedback is linked to the diagram elements |
 | Participate in exams or practice exams | No | No |
 
 Viewing an exercise does not mean that you can submit it in the app. Use the web application for activities
-marked **No**. Exercise feedback is available only after a result has been released; quiz results use their own
-quiz screens. Uploading a file to a conversation is separate from submitting a file-upload exercise.
+marked **No**. Exercise feedback is available only after a result has been released, and the results page never
+starts or submits a participation. Uploading a file to a conversation is separate from submitting a
+file-upload exercise.
 
 ### Lectures and Learning Support
 
@@ -95,9 +96,9 @@ quiz screens. Uploading a file to a conversation is separate from submitting a f
 |---|---|---|
 | View lectures and their learning units | Yes | Yes |
 | Read text learning units | Yes | Yes |
-| View PDF lecture attachments and slides | Yes, using the system document preview | Yes, using the PDF viewer |
+| View PDF lecture attachments and slides | Yes; a full-page viewer with zoom and page navigation that remembers your position | Yes; a full-page viewer that opens at the requested slide and remembers your position |
 | Open or export lecture attachments | Yes | Yes |
-| Watch video learning units | In-app player for supported video formats; web view for other URLs | External video link |
+| Watch video learning units | Yes; a native player for MP4 and HLS with fullscreen that restores your position, and a web view for video provider pages | Yes; a native player for MP4 and HLS with speed and caption controls that restores your position, and a web page for other sources |
 | Open online learning units | External link | External link |
 | Mark learning units as completed | Yes | Yes |
 | Read and search accepted FAQs | Yes | Yes |
@@ -132,7 +133,7 @@ and managing channels require the corresponding permissions. These tables descri
 | Add emoji reactions and see who reacted | Yes | Yes |
 | Copy message text | Yes | Yes |
 | Use Markdown formatting for bold, italic, underline, strikethrough, lists, quotes, and code | Yes | Yes |
-| Edit formatted text directly with an expandable toolbar and a resizable composer | Dev | Dev |
+| Edit formatted text directly with an expandable toolbar and a resizable composer | Yes | Yes |
 | Mention course members and reference channels, exercises, lectures, and FAQs | Yes | Yes |
 | Upload images and files to messages | Yes | Yes |
 | Restore locally saved message and reply drafts | Yes | Yes |
@@ -142,9 +143,9 @@ and managing channels require the corresponding permissions. These tables descri
 | Pin messages when permitted | Yes | Yes |
 | Mark an answer as resolving a question when permitted | Yes | Yes |
 
-The development editor displays supported formatting while you type and lets you drag its handle to change its height.
+The editor displays supported formatting while you type and lets you drag its handle to change its height.
 Content that cannot be edited safely is preserved; this does not mean every Markdown construct is supported by the visual editor.
-On iOS, a slide or lecture-unit reference opens the owning lecture rather than navigating to an exact PDF page.
+In both apps, a slide reference in a message opens the lecture PDF at the requested slide.
 
 ### Finding and Viewing Messages
 
@@ -275,9 +276,9 @@ Use iOS Settings to enable or disable notification permission for the app.
 <a id="view-modeling-exercise-submission"></a>
 <a id="view-modeling-exercise-result"></a>
 
-Use the web application to [create a model, review a modeling submission, and inspect diagram feedback](/student/exercises/modeling-exercise).
-Neither mobile app currently provides a modeling editor. Android can display the latest released feedback in a web view;
-iOS requires the web application for modeling feedback.
+Use the web application to [create and submit a model](/student/exercises/modeling-exercise).
+Neither mobile app provides a modeling editor. Both apps show the latest released feedback of a modeling exercise
+as a read-only diagram.
 
 ### Reporting an iOS Problem
 

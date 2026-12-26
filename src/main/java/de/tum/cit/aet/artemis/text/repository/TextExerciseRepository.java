@@ -17,8 +17,10 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.dto.TextExerciseGradingRowDTO;
 
 /**
  * Spring Data JPA repository for the TextExercise entity.
@@ -27,6 +29,26 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Lazy
 @Repository
 public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercise, Long>, JpaSpecificationExecutor<TextExercise> {
+
+    @Query("""
+            SELECT e.id, e.title, e.shortName, e.releaseDate, e.dueDate, e.assessmentDueDate, e.maxPoints, e.bonusPoints,
+                e.includedInOverallScore, e.presentationScoreEnabled, e.mode, c.id, c.title, c.shortName, c.color, NULL, category
+            FROM TextExercise e
+                JOIN e.course c
+                LEFT JOIN e.categories category
+            WHERE c.id = :courseId
+            """)
+    List<CourseExerciseListRowDTO> findCourseListRows(@Param("courseId") long courseId);
+
+    @Query("""
+            SELECT e.id, c.id, c.title, i.id, i.credits, i.gradingScale, i.instructionDescription, i.feedback, i.usageCount
+            FROM TextExercise e
+                JOIN e.gradingCriteria c
+                LEFT JOIN c.structuredGradingInstructions i
+            WHERE e.course.id = :courseId
+            ORDER BY e.id, c.sortOrder, c.id, i.sortOrder, i.id
+            """)
+    List<TextExerciseGradingRowDTO> findCourseGradingRows(@Param("courseId") long courseId);
 
     @Query("""
             SELECT DISTINCT e

@@ -90,9 +90,6 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
     private UserUtilService users;
 
     @Autowired
-    private ParticipantScoreRepository participantScores;
-
-    @Autowired
     private CompetencyUtilService competencies;
 
     @Autowired
@@ -440,16 +437,7 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
     }
 
     private void assertGradeIntegrity(boolean team, long competencyId, Result expected, double score) {
-        // Recompute through the real selectors independently of delayed listener/message delivery.
-        participantScoreScheduleService.scheduleTask(exercise.getId(), participation.getParticipant().getId(), null);
-        participantScoreScheduleService.executeScheduledTasks();
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(participantScores.findAllByExercise(exercise)).singleElement().satisfies(saved -> {
-            assertThat(saved.getLastResult()).isNotNull().extracting(Result::getId).isEqualTo(expected.getId());
-            assertThat(saved.getLastRatedResult()).isNotNull().extracting(Result::getId).isEqualTo(expected.getId());
-            assertThat(saved.getLastScore()).isEqualTo(score);
-            assertThat(saved.getLastRatedScore()).isEqualTo(score);
-        }));
-        await().atMost(Duration.ofSeconds(5)).until(participantScoreScheduleService::isIdle);
+        assertThat(results.findExerciseScoreSummaries(Set.of(exercise.getId()), true)).singleElement().satisfies(row -> assertThat(row.averageScoreAchieved()).isEqualTo(score));
         long studentId = users.getUserByLogin("athenaclaimsstudent1").getId();
         long courseId = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
         var courseGrades = team ? participations.findTeamGradesByCourseId(courseId) : participations.findIndividualGradesByCourseId(courseId);
@@ -461,17 +449,13 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
         assertThat(courseGrades).extracting(CourseGradeScoreDTO::score).containsExactly(score);
         assertThat(ownGrades).extracting(CourseGradeScoreDTO::score).containsExactly(score);
         assertThat(overview).extracting(CourseGradeScoreDTO::score).containsExactly(score);
-        // These are the persisted StudentScore/TeamScore inputs used by competency progress and confidence.
-        assertThat(courseCompetencies.findAllExerciseInfoByCompetencyIdAndUser(competencyId, users.getUserByLogin("athenaclaimsstudent1"))).singleElement().satisfies(info -> {
-            assertThat(info.lastScore()).isEqualTo(score);
-            assertThat(info.lastPoints()).isEqualTo(score / 10.0);
+        // Mastery must select the same eligible result even when a newer Athena request exists.
+        var mastery = courseCompetencies.findMasteryResults(Set.of(exercise.getId()), Set.of(studentId));
+        assertThat(mastery).singleElement().satisfies(info -> {
+            assertThat(info.score()).isEqualTo(score);
+            assertThat(info.resultModified()).isNotNull();
         });
-        var ordered = team ? results.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exercise.getId(), participation.getParticipant().getId())
-                : results.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exercise.getId(), studentId);
-        var rated = team ? results.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exercise.getId(), participation.getParticipant().getId())
-                : results.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exercise.getId(), studentId);
-        assertThat(ordered).first().extracting(Result::getId).isEqualTo(expected.getId());
-        assertThat(rated).first().extracting(Result::getId).isEqualTo(expected.getId());
+        assertThat(courseCompetencies.findMasteryExercises(Set.of(competencyId))).extracting(link -> link.exerciseId()).contains(exercise.getId());
         assertThat(resultGrades.findLatestGradeRelevantResultWithCompletionDate(participation.getId())).isPresent().get().extracting(Result::getId).isEqualTo(expected.getId());
     }
 }

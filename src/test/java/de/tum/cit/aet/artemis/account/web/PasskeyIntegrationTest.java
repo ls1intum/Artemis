@@ -699,6 +699,32 @@ class PasskeyIntegrationTest extends AbstractSpringIntegrationIndependentTest {
             assertThat(credentials.getFirst().getLabel()).isEqualTo("Test Passkey");
         }
 
+        /**
+         * The server keeps one challenge per user. A second registration that starts before the first one is finished, in another tab or on another
+         * device, replaces it, so the first one no longer matches. That is a rejected registration, not an error of the server.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testPasskeyRegistrationWithAReplacedChallengeIsRejected() throws Exception {
+            User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+            MockHttpServletResponse firstOptions = request.performMvcRequest(post("/webauthn/register/options").contentType(MediaType.APPLICATION_JSON)).andExpect(status().isOk())
+                    .andReturn().getResponse();
+            String firstChallenge = (String) objectMapper.readValue(firstOptions.getContentAsString(), new TypeReference<Map<String, Object>>() {
+            }).get("challenge");
+            // the second registration replaces the challenge of the first
+            request.performMvcRequest(post("/webauthn/register/options").contentType(MediaType.APPLICATION_JSON)).andExpect(status().isOk());
+
+            RegistrationResponse firstResponse = webAuthnClientSimulator.createRegistrationResponse(webAuthnClientSimulator.createVirtualAuthenticator(), firstChallenge,
+                    getOrigin(), getRpId());
+            MockHttpServletResponse response = request
+                    .performMvcRequest(post("/webauthn/register").contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("publicKey", Map.of("credential", firstResponse, "label", "First Passkey")))))
+                    .andExpect(status().isBadRequest()).andReturn().getResponse();
+
+            assertThat(response.getContentAsString()).contains("passkeyRegistrationRejected");
+            assertThat(passkeyCredentialsRepository.findByUser(user.getId())).isEmpty();
+        }
+
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testFullPasskeyRegistration_MultiplePasskeys() throws Exception {

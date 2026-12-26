@@ -37,6 +37,8 @@ export class MockAccountService implements IAccountService {
     isAtLeastTutorForExercise = (exercise?: Exercise) => true;
     isAtLeastEditorForExercise = (exercise?: Exercise) => true;
     isAtLeastInstructorForExercise = (exercise?: Exercise) => true;
+    mayReceiveAllResultsOfExercise = (exercise?: Exercise) => exercise?.id !== undefined;
+    mayReceiveAllSubmissionsOfExercise = (exercise?: Exercise) => exercise?.id !== undefined;
     setAccessRightsForExercise = (exercise?: Exercise) => ({}) as any;
     setAccessRightsForCourse = (course?: Course) => ({}) as any;
     setAccessRightsForExerciseAndReferencedCourse = (exercise?: Exercise) => {};
@@ -49,8 +51,8 @@ export class MockAccountService implements IAccountService {
     getPendingEmailChange = () => of(undefined as PendingEmailChangeDTO | undefined);
     cancelPendingEmailChange = () => of(undefined as void);
     resendPendingEmailChange = () => of({} as PendingEmailChangeDTO);
-    getVcsAccessToken = (participationId: number) => of();
-    createVcsAccessToken = (participationId: number) => of();
+    getStudentGitToken = (participationId: number) => of();
+    createStudentGitToken = (participationId: number) => of();
     getToolToken = () => of();
     setUserAcceptedExternalLLMUsage = (accepted: boolean) => of();
     // Both mirror the real service so specs can observe the cached decision (the Iris chatbot gates its

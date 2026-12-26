@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.tutorialgroup.api;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -10,8 +11,8 @@ import org.springframework.stereotype.Controller;
 import de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupsConfiguration;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupRegistrationExportDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupsConfigurationRepository;
@@ -77,22 +78,10 @@ public class TutorialGroupApi extends AbstractTutorialGroupApi {
     }
 
     /**
-     * Finds all tutorial group registrations for a given course.
-     *
-     * @param courseId the ID of the course
-     * @return set of all registrations in the course
+     * @param courseId course being archived
+     * @return registration and student details for the archive
      */
-    public Set<TutorialGroupRegistration> findAllRegistrationsByCourseId(long courseId) {
-        return tutorialGroupRegistrationRepository.findAllByTutorialGroupCourseId(courseId);
-    }
-
-    /**
-     * Counts the number of tutorial group registrations for a given course.
-     *
-     * @param courseId the ID of the course
-     * @return the number of registrations
-     */
-    public long countRegistrationsByCourseId(long courseId) {
-        return tutorialGroupRegistrationRepository.findAllByTutorialGroupCourseId(courseId).size();
+    public List<TutorialGroupRegistrationExportDTO> findRegistrationsForCourseExport(long courseId) {
+        return tutorialGroupRegistrationRepository.findRegistrationsForCourseExport(courseId);
     }
 }

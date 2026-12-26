@@ -6,7 +6,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Opts a REST endpoint in to requests authenticated with a personal access token.
+ * Opts a REST endpoint in to requests authenticated with an agent token.
  * <p>
  * Access is denied by default: a token reaches an endpoint only if the endpoint carries this annotation and the token
  * holds every listed scope. The annotation does not replace the role check; every opted-in endpoint also needs an

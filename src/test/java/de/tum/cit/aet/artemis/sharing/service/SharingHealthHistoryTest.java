@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import org.springframework.web.client.RestClient;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 
 class SharingHealthHistoryTest {
 
@@ -60,7 +62,10 @@ class SharingHealthHistoryTest {
         var health = new SharingHealthIndicator(connector).health();
 
         assertThat(health.getStatus()).isEqualTo(Status.UNKNOWN);
-        assertThat(health.getDetails().values()).containsExactly("Failed validation", "Connected");
+        assertThat(health.getDetails()).containsEntry(HealthDetails.PRODUCT, "Sharing Platform connector");
+        // the events are listed after the product, the newest first
+        assertThat(health.getDetails().entrySet().stream().filter(entry -> !HealthDetails.PRODUCT.equals(entry.getKey())).map(Map.Entry::getValue))
+                .containsExactly("Failed validation", "Connected");
     }
 
     @Test

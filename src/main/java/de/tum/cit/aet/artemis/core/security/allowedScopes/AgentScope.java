@@ -4,16 +4,17 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * A capability a personal access token can be limited to.
+ * A capability an agent token can be limited to.
  * <p>
  * A scope narrows what a token may do; it never widens it. A request authenticated with a token is authorized as the
  * token's owner (their role in the course) and, on top of that, only reaches endpoints that declare the scope with
  * {@link AllowedScopes}. There is deliberately no scope for grades, exams, student data, deletion or publishing.
+ *
  */
 public enum AgentScope {
 
-    COURSES_READ("courses:read"), COMPETENCIES_READ("competencies:read"), COMPETENCIES_WRITE("competencies:write"), ANNOUNCEMENTS_POST("announcements:post"),
-    EXERCISES_DRAFT("exercises:draft"), PROGRAMMING_DRAFT("programming:draft"), PROGRAMMING_REPOSITORIES("programming:repositories"), LECTURES_WRITE("lectures:write");
+    PROGRAMMING_DRAFT("programming:draft"), EXERCISES_DRAFT("exercises:draft"), PROGRAMMING_REPOSITORIES("programming:repositories"), COURSES_READ("courses:read"),
+    COMPETENCIES_READ("competencies:read"), COMPETENCIES_WRITE("competencies:write"), ANNOUNCEMENTS_POST("announcements:post"), LECTURES_WRITE("lectures:write");
 
     private final String value;
 

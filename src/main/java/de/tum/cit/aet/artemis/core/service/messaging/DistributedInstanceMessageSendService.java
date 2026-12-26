@@ -102,12 +102,6 @@ public class DistributedInstanceMessageSendService implements InstanceMessageSen
     }
 
     @Override
-    public void sendParticipantScoreSchedule(Long exerciseId, Long participantId, Long resultId) {
-        log.info("Sending schedule participant score update for exercise {} and participant {}.", exerciseId, participantId);
-        sendMessageDelayed(MessageTopic.PARTICIPANT_SCORE_SCHEDULE, exerciseId, participantId, resultId);
-    }
-
-    @Override
     public void sendQuizExerciseStartSchedule(Long quizExerciseId) {
         log.info("Sending schedule for quiz exercise {} to broker.", quizExerciseId);
         sendMessageDelayed(MessageTopic.QUIZ_EXERCISE_START_SCHEDULE, quizExerciseId);

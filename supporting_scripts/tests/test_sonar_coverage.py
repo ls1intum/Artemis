@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
+REPOSITORIES = REPOSITORY / "gradle/isolated-repositories.init.gradle"
 INIT_SCRIPT = REPOSITORY / ".github/scripts/sonar-pr-coverage.gradle"
 REPORT = "build/reports/jacoco/sonar-pr/jacocoTestReport.xml"
 
@@ -30,7 +31,7 @@ class SonarCoverageTest(unittest.TestCase):
         cls.gradle = binaries[0]
 
     def gradle_run(self, root, *arguments, with_init=True):
-        command = [str(self.gradle), "--console=plain", "-p", str(root)]
+        command = [str(self.gradle), "--init-script", str(REPOSITORIES), "--console=plain", "-p", str(root)]
         if with_init:
             command += ["--init-script", str(INIT_SCRIPT)]
         result = subprocess.run(command + list(arguments), capture_output=True, text=True, check=False, timeout=120)
@@ -43,8 +44,9 @@ class SonarCoverageTest(unittest.TestCase):
             (root / "settings.gradle").write_text("rootProject.name = 'partial-coverage-check'\n")
             (root / "build.gradle").write_text("""
 plugins { id 'java'; id 'jacoco' }
-repositories { mavenCentral() }
 jacoco { toolVersion = '0.8.16' }
+// The seed build must use the mirror even without the coverage init script.
+assert repositories.first().url.toString() == 'https://reposilite.aet.cit.tum.de/releases'
 if (providers.gradleProperty('excludeGenerated').isPresent()) {
     ext.ignoredDirectories = ['**/Ignored_*.class']
 }

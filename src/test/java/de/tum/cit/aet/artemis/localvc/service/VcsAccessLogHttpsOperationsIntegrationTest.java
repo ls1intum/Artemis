@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
 import java.io.IOException;
@@ -97,7 +95,6 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
         fakeUser.setUid(new LdapName("cn=" + localVCBaseUsername + ",ou=test,o=lab"));
         doReturn(Optional.of(student1)).when(ldapUserService).findByLogin(student1.getLogin());
         doReturn(Optional.of(fakeUser)).when(ldapUserService).findByLogin(localVCBaseUsername);
-        doReturn(true).when(ldapTemplate).compare(anyString(), anyString(), any());
 
         dockerClientTestService.mockInspectImage(dockerClient);
 
@@ -190,7 +187,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
      * learned, so each operation is written for itself, whatever the others do.
      */
     @ParameterizedTest
-    @EnumSource(value = AuthenticationMechanism.class, names = { "PASSWORD", "PARTICIPATION_VCS_ACCESS_TOKEN", "USER_VCS_ACCESS_TOKEN", "REPOSITORY_VCS_ACCESS_TOKEN" })
+    @EnumSource(value = AuthenticationMechanism.class, names = { "PASSWORD", "STUDENT_GIT_TOKEN", "USER_VCS_ACCESS_TOKEN", "STAFF_GIT_TOKEN" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void overlappingOperationsEachWriteTheirOwnEntry(AuthenticationMechanism mechanism) {
         var advertisement = authorizedRequest("GET", RepositoryActionType.READ, mechanism);
@@ -243,7 +240,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
             assertThat(awaitEntries(1)).singleElement().satisfies(entry -> {
                 assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
                 assertThat(entry.getUser().getLogin()).isEqualTo(student1Login);
-                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.PASSWORD);
+                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
                 assertThat(entry.getCommitHash()).isEqualTo(head);
             });
         }

@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { ApollonOptions } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel } from '@tumaet/apollon/model';
 
 type MockApollonOptions = Pick<ApollonOptions, 'model' | 'collaboration' | 'labels' | 'scrollLock'>;
 
@@ -103,7 +104,6 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { ApollonDiagram } from 'app/modeling/shared/entities/apollon-diagram.model';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { UMLDiagramType, UMLModel } from '@tumaet/apollon';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import testClassDiagram from 'test/helpers/sample/modeling/test-models/class-diagram.json';
 import { deepClone } from 'app/foundation/util/deep-clone.util';

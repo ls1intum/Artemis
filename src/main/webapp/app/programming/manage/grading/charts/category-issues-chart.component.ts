@@ -54,12 +54,12 @@ export class CategoryIssuesChartComponent {
                 h: (totalStudents > 0 ? (numStudents / totalStudents) * 95 : 0) + 4 + '%',
                 color:
                     category.state === StaticCodeAnalysisCategoryState.Inactive
-                        ? '#ddd'
+                        ? 'var(--border-color)'
                         : numStudents === 0 || category.state !== StaticCodeAnalysisCategoryState.Graded
-                          ? '#28a745'
+                          ? 'var(--success)'
                           : numIssues > maxGradedIssues
-                            ? '#dc3545'
-                            : '#ffc107',
+                            ? 'var(--danger)'
+                            : 'var(--warning)',
                 tooltip: `${numStudents} student${numStudents !== 1 ? 's' : ''} ${numStudents !== 1 ? 'have' : 'has'} ${numIssues} issue${numIssues !== 1 ? 's' : ''}.`,
             };
         });

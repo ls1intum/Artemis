@@ -14,6 +14,7 @@ import org.eclipse.jgit.api.errors.CheckoutConflictException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
 import org.eclipse.jgit.lib.ObjectId;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
@@ -221,17 +223,19 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     /**
      * GET /participations/{participationId}/repository/files-plagiarism-view : Gets the files of the repository with the given participationId for the plagiarism view.
      *
-     * @param participationId the participationId of the repository we want to get the files from
+     * @param participationId        the participationId of the repository we want to get the files from
+     * @param plagiarismSubmissionId the compared submission the student looks at, so that the state of that comparison is shown; optional for older clients
      * @return a map with the file path as key and the file type as value
      */
     @FeatureUsage(UserFeature.PLAGIARISM_CHECKS)
     @GetMapping(value = "participations/{participationId}/repository/files-plagiarism-view", produces = MediaType.APPLICATION_JSON_VALUE)
     @EnforceAtLeastStudent
-    public ResponseEntity<Map<String, FileType>> getFilesForPlagiarismView(@PathVariable Long participationId) {
+    public ResponseEntity<Map<String, FileType>> getFilesForPlagiarismView(@PathVariable Long participationId,
+            @RequestParam(value = "plagiarismSubmissionId", required = false) @Nullable Long plagiarismSubmissionId) {
         log.debug("REST request to files for plagiarism view for domainId : {}", participationId);
 
         return executeAndCheckForExceptions(() -> {
-            var target = repositoryParticipationService.resolvePlagiarismViewTarget(participationId);
+            var target = repositoryParticipationService.resolvePlagiarismViewTarget(participationId, plagiarismSubmissionId);
             if (target.commitHash() != null) {
                 return new ResponseEntity<>(repositoryService.getFilesAtCommit(target.participation(), target.commitHash()), HttpStatus.OK);
             }
@@ -413,18 +417,20 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     /**
      * GET /participations/{participationId}/repository/file-plagiarism-view : Gets the file of the repository with the given participationId for the plagiarism view.
      *
-     * @param participationId the participationId of the repository we want to get the file from
-     * @param filename        the name of the file to retrieve
+     * @param participationId        the participationId of the repository we want to get the file from
+     * @param filename               the name of the file to retrieve
+     * @param plagiarismSubmissionId the compared submission the student looks at, so that the state of that comparison is shown; optional for older clients
      * @return the file with the given filename
      */
     @FeatureUsage(UserFeature.PLAGIARISM_CHECKS)
     @GetMapping(value = "participations/{participationId}/repository/file-plagiarism-view", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     @EnforceAtLeastStudent
-    public ResponseEntity<byte[]> getFileForPlagiarismView(@PathVariable Long participationId, @RequestParam("file") String filename) {
+    public ResponseEntity<byte[]> getFileForPlagiarismView(@PathVariable Long participationId, @RequestParam("file") String filename,
+            @RequestParam(value = "plagiarismSubmissionId", required = false) @Nullable Long plagiarismSubmissionId) {
         log.debug("REST request to file {} for plagiarism view for domainId : {}", filename, participationId);
 
         return executeAndCheckForExceptions(() -> {
-            var target = repositoryParticipationService.resolvePlagiarismViewTarget(participationId);
+            var target = repositoryParticipationService.resolvePlagiarismViewTarget(participationId, plagiarismSubmissionId);
             if (target.commitHash() != null) {
                 return repositoryService.getFileAtCommit(target.participation(), target.commitHash(), filename);
             }
@@ -500,6 +506,19 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     }
 
     /**
+     * Checks the commit budget of the user. Beyond the budget the files are still saved, only the commit has to wait.
+     */
+    private void checkCommitBudgetOrSaveOnlyElseThrow(Long participationId, List<FileSubmission> submissions) {
+        try {
+            repositoryParticipationService.checkCommitBudgetElseThrow(participationId);
+        }
+        catch (RateLimitExceededException e) {
+            saveFilesAndCommitChanges(participationId, submissions, false, () -> getRepositoryForFileUpdate(participationId));
+            throw e;
+        }
+    }
+
+    /**
      * Update a list of files based on the submission's content.
      *
      * @param participationId id of participation to which the files belong
@@ -511,8 +530,10 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     @EnforceAtLeastStudent
     public ResponseEntity<Map<String, String>> updateParticipationFiles(@PathVariable("participationId") Long participationId, @RequestBody List<FileSubmission> submissions,
             @RequestParam(defaultValue = "false") boolean commit) {
-
         try {
+            if (commit) {
+                checkCommitBudgetOrSaveOnlyElseThrow(participationId, submissions);
+            }
             return saveFilesAndCommitChanges(participationId, submissions, commit, () -> getRepositoryForFileUpdate(participationId));
         }
         catch (EntityNotFoundException e) {
@@ -568,6 +589,7 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     @FeatureToggle(Feature.ProgrammingExercises)
     @EnforceAtLeastStudent
     public ResponseEntity<Void> commitChanges(@PathVariable Long participationId) {
+        repositoryParticipationService.checkCommitBudgetElseThrow(participationId);
         return super.commitChanges(participationId);
     }
 
@@ -630,6 +652,9 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         ProgrammingSubmission selectedSubmission = programmingSubmission;
         List<BuildLogEntry> buildLogs = resultId.map(id -> buildLogService.getBuildLogs(selectedSubmission, id))
                 .orElseGet(() -> buildLogService.getLatestBuildLogs(selectedSubmission));
-        return ResponseEntity.ok(buildLogs.stream().map(BuildLogEntryDTO::of).toList());
+        // Owners can read their logs, but only course staff may see the internal build plan. Single-container logs need no extra role check.
+        boolean includeContainerNames = buildLogs.stream().anyMatch(entry -> entry.getContainerName() != null)
+                && authCheckService.isAtLeastTeachingAssistantInExercise(programmingExerciseRepository.getProgrammingExerciseFromParticipationElseThrow(participation).getId());
+        return ResponseEntity.ok(buildLogs.stream().map(entry -> BuildLogEntryDTO.of(entry, includeContainerNames)).toList());
     }
 }

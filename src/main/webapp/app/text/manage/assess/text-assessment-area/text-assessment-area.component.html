@@ -11,6 +11,7 @@
             (didDelete)="removeTextBlockRef($event)"
             [highlightDifferences]="highlightDifferences()"
             [criteria]="criteria()"
+            [course]="course()"
             [focusFeedback]="ref.block === blockToFocus()"
             (didHandleFocusFeedback)="didHandleFocusFeedback($event)"
         />
@@ -24,6 +25,7 @@
         [submission]="submission()"
         [allFeedbacks]="allFeedbacks()"
         [criteria]="criteria()"
+        [course]="course()"
     />
 }
 <div>

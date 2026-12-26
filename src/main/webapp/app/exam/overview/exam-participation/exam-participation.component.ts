@@ -49,7 +49,7 @@ import {
 } from 'app/exam/overview/services/exam-participation-live-events.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
-import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
+import { ExamUserApi } from 'app/openapi/api/exam-user-api';
 import { CourseOverviewTabDataService } from 'app/course/overview/services/course-overview-tab-data.service';
 import { ExamForOverview } from 'app/exam/shared/entities/exam-for-overview.model';
 import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
@@ -120,7 +120,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
     private courseService = inject(CourseManagementService);
     private courseStorageService = inject(CourseStorageService);
     private examExerciseUpdateService = inject(ExamExerciseUpdateService);
-    private examManagementService = inject(ExamManagementService);
+    private examUserApi = inject(ExamUserApi);
     private courseOverviewTabDataService = inject(CourseOverviewTabDataService);
 
     /**
@@ -253,7 +253,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
             this.examId.set(parseInt(params['examId'], 10));
             this.testRunId.set(parseInt(params['testRunId'], 10));
             // As a student can have multiple practice exams, the studentExamId is passed as a parameter.
-            const studentExamId = this.route.firstChild?.snapshot.params['studentExamId'];
+            // Read from the snapshot tree, which the router has completed before it emits: the child route of a practice exam that is navigated to has no
+            // snapshot of its own yet when this component is reused for another exam.
+            const studentExamId = this.route.snapshot.firstChild?.params['studentExamId'];
             this.practiceExam.set(!!studentExamId);
             this.studentExamId.set(studentExamId ? parseInt(studentExamId, 10) : undefined!);
             this.loadingExam.set(true);
@@ -617,7 +619,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
 
                         // setup subscription for programming exercises
                         if (exercise.type === ExerciseType.PROGRAMMING) {
-                            const programmingSubmissionSubscription = this.createProgrammingExerciseSubmission(exercise.id!, participation.id!, false);
+                            const programmingSubmissionSubscription = this.createProgrammingExerciseSubmission(exercise, participation.id!, false);
                             this.programmingSubmissionSubscriptions.push(programmingSubmissionSubscription);
                         }
                     });
@@ -807,9 +809,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         if (!isRealExam(this.exam()) || !this.exam().examWithAttendanceCheck || this.handInEarly()) {
             this.handleHandInEarly();
         } else {
-            this.examManagementService.isAttendanceChecked(this.courseId(), this.examId()).subscribe((res) => {
-                if (res.body) {
-                    this.attendanceChecked.set(res.body);
+            this.examUserApi.isAttendanceChecked(this.courseId(), this.examId()).subscribe((checked) => {
+                if (checked) {
+                    this.attendanceChecked.set(checked);
                 }
                 this.handleHandInEarly();
             });
@@ -1127,7 +1129,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                 if (participation) {
                     // for programming exercises -> wait for latest submission before showing exercise
                     if (exercise.type === ExerciseType.PROGRAMMING) {
-                        const subscription = this.createProgrammingExerciseSubmission(exercise.id!, participation.id!, true);
+                        const subscription = this.createProgrammingExerciseSubmission(exercise, participation.id!, true);
                         // we have to create a fake submission here, otherwise the navigation bar status will not work and the save mechanism might have problems
                         participation.submissions = [ProgrammingSubmission.createInitialCleanSubmissionForExam()];
                         this.programmingSubmissionSubscriptions.push(subscription);
@@ -1425,16 +1427,16 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
     }
 
     /**
-     * Creates a subscription for the latest programming exercise submission for a given exerciseId and participationId
+     * Creates a subscription for the latest programming exercise submission for a given exercise and participationId
      * This is done here, because this component exists throughout the whole lifecycle of an exam
      * (e.g. programming-exam-submission exists only while the exam is not over)
-     * @param exerciseId id of the exercise we want to subscribe to
+     * @param exercise the exercise we want to subscribe to
      * @param participationId id of the participation we want to subscribe to
      * @param fetchPending whether the latest pending submission should be fetched (true) or _only_ the websocket subscription is created (false)
      */
-    private createProgrammingExerciseSubmission(exerciseId: number, participationId: number, fetchPending: boolean): Subscription {
+    private createProgrammingExerciseSubmission(exercise: Exercise, participationId: number, fetchPending: boolean): Subscription {
         return this.programmingSubmissionService
-            .getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true, false, fetchPending)
+            .getLatestPendingSubmissionByParticipationId(participationId, exercise, true, false, fetchPending)
             .pipe(
                 filter((submissionStateObj) => submissionStateObj != undefined),
                 distinctUntilChanged(),

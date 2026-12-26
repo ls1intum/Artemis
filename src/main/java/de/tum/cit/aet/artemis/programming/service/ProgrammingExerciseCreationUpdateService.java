@@ -31,6 +31,7 @@ import tools.jackson.core.JacksonException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -47,7 +48,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -113,7 +114,7 @@ public class ProgrammingExerciseCreationUpdateService {
 
     private final Optional<AutomaticAfterDueDateService> automaticAfterDueDateService;
 
-    private final RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    private final StaffGitTokenService staffGitTokenService;
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
@@ -155,7 +156,7 @@ public class ProgrammingExerciseCreationUpdateService {
             ModuleFeatureService moduleFeatureService, TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
             Optional<VersionControlService> versionControlService, GitService gitService, CompetencyExerciseLinkService competencyExerciseLinkService,
-            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, RepositoryVcsAccessTokenService repositoryVcsAccessTokenService,
+            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, StaffGitTokenService staffGitTokenService,
             TeamAssignmentConfigRepository teamAssignmentConfigRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
             ExerciseConfigurationService exerciseConfigurationService, CourseConfigurationRepository courseConfigurationRepository) {
         this.courseConfigurationRepository = courseConfigurationRepository;
@@ -181,7 +182,7 @@ public class ProgrammingExerciseCreationUpdateService {
         this.gitService = gitService;
         this.competencyExerciseLinkService = competencyExerciseLinkService;
         this.automaticAfterDueDateService = automaticAfterDueDateService;
-        this.repositoryVcsAccessTokenService = repositoryVcsAccessTokenService;
+        this.staffGitTokenService = staffGitTokenService;
     }
 
     /**
@@ -206,7 +207,7 @@ public class ProgrammingExerciseCreationUpdateService {
      * @param buildConfig         Its build configuration, which is stored as a row of its own
      * @param emptyRepositories   if true, clear sources in template, solution, and test repositories after setup
      * @return The new setup exercise
-     * @throws GitAPIException If something during the communication with the remote Git repository went wrong
+     * @throws GitAPIException If something during the communication with the remote git repository went wrong
      * @throws IOException     If the template files couldn't be read
      */
     public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, boolean emptyRepositories)
@@ -222,7 +223,7 @@ public class ProgrammingExerciseCreationUpdateService {
      * @param emptyRepositories             if true, clear sources in template, solution, and test repositories after setup
      * @param skipRepositoryAndBuildTrigger if true, skip repository setups, initial submissions, and build plan setup
      * @return The new setup exercise
-     * @throws GitAPIException If something during the communication with the remote Git repository went wrong
+     * @throws GitAPIException If something during the communication with the remote git repository went wrong
      * @throws IOException     If the template files couldn't be read
      */
     public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, boolean emptyRepositories,
@@ -309,19 +310,18 @@ public class ProgrammingExerciseCreationUpdateService {
         programmingExerciseCreationScheduleService.performScheduleOperationsAndCheckNotifications(savedProgrammingExercise);
         programmingExerciseAtlasIrisService.updateCompetencyProgressOnCreation(savedProgrammingExercise);
 
-        // Only the competency links still need writing. Keep their cascade save, but avoid merging and re-fetching
-        // the entire exercise graph when no links were selected (or none survived resolution).
-        competencyExerciseLinkService.addCompetencyLinksForCreation(savedProgrammingExercise, competencyLinks);
+        var resolvedLinks = competencyExerciseLinkService.resolveCompetencyLinksForCreation(savedProgrammingExercise, competencyLinks);
         ProgrammingExercise createdProgrammingExercise = savedProgrammingExercise;
-        if (!savedProgrammingExercise.getCompetencyLinks().isEmpty()) {
-            createdProgrammingExercise = programmingExerciseRepository.saveForCreation(savedProgrammingExercise);
+        if (!resolvedLinks.isEmpty()) {
+            programmingExerciseRepository.addLinksToNewExercise(savedProgrammingExercise.getId(), resolvedLinks);
+            createdProgrammingExercise = programmingExerciseRepository.findForCreationByIdElseThrow(savedProgrammingExercise.getId());
         }
         createdProgrammingExercise.setTeamAssignmentConfig(storedTeamAssignmentConfig);
         createdProgrammingExercise.setPlagiarismDetectionConfig(storedPlagiarismDetectionConfig);
 
         // Pre-provision repository-scoped VCS access tokens for all current course staff for the exercise's base repositories. Done asynchronously (after the exercise is saved) so
         // exercise creation does not block on token generation for potentially many staff members; the clone-dialog lazy fallback covers the brief window before the tokens exist.
-        repositoryVcsAccessTokenService.ensureTokensForExerciseAsync(createdProgrammingExercise.getId());
+        staffGitTokenService.ensureTokensForExerciseAsync(createdProgrammingExercise.getId());
 
         return createdProgrammingExercise;
     }
@@ -402,7 +402,7 @@ public class ProgrammingExerciseCreationUpdateService {
      * @param updatedProgrammingExercise     the changed programming exercise with its new values
      * @param updatedBuildConfig             the build configuration the update carries, which is stored as a row of its own
      * @param notificationText               optional text about the changes for a notification
-     * @param originalCompetencyIds          the IDs of competencies originally linked to the exercise before the update
+     * @param originalProgress               mastery inputs before the update
      * @param originalBuildPlanConfiguration the build plan configuration before the update (for change detection)
      * @param originalReleaseDate            the release date before the update (for notification change detection)
      * @param originalAssessmentDueDate      the assessment due date before the update (for notification change detection)
@@ -411,8 +411,9 @@ public class ProgrammingExerciseCreationUpdateService {
      * @return the updated programming exercise from the database
      */
     public ProgrammingExercise updateProgrammingExercise(ProgrammingExercise updatedProgrammingExercise, ProgrammingExerciseBuildConfig updatedBuildConfig,
-            @Nullable String notificationText, Set<Long> originalCompetencyIds, @Nullable String originalBuildPlanConfiguration, @Nullable ZonedDateTime originalReleaseDate,
-            @Nullable ZonedDateTime originalAssessmentDueDate, @Nullable Duration buildAndTestOffset, @Nullable String originalProblemStatement) {
+            @Nullable String notificationText, ExerciseProgressSnapshotDTO originalProgress, @Nullable String originalBuildPlanConfiguration,
+            @Nullable ZonedDateTime originalReleaseDate, @Nullable ZonedDateTime originalAssessmentDueDate, @Nullable Duration buildAndTestOffset,
+            @Nullable String originalProblemStatement) {
         validateProblemStatementLength(updatedProgrammingExercise.getProblemStatement());
         setURLsForAuxiliaryRepositoriesOfExercise(updatedProgrammingExercise);
         connectAuxiliaryRepositoriesToExercise(updatedProgrammingExercise);
@@ -431,7 +432,7 @@ public class ProgrammingExerciseCreationUpdateService {
         // Provision repository-scoped VCS access tokens for newly added base repositories (e.g. auxiliary repositories) for the course's staff. Done asynchronously (after the
         // save)
         // so updating an exercise does not block on token generation; the clone-dialog lazy fallback covers the brief window before the tokens exist.
-        repositoryVcsAccessTokenService.ensureTokensForExerciseAsync(savedProgrammingExercise.getId());
+        staffGitTokenService.ensureTokensForExerciseAsync(savedProgrammingExercise.getId());
 
         // The returned value should use test case names since it gets send back to the client
         savedProgrammingExercise.setProblemStatement(problemStatementWithTestNames);
@@ -447,7 +448,7 @@ public class ProgrammingExerciseCreationUpdateService {
         // Use scalar-based overload since the "before" entity is the same L1-cached object
         exerciseService.notifyAboutExerciseChanges(originalReleaseDate, originalAssessmentDueDate, originalProblemStatement, updatedProgrammingExercise, notificationText);
 
-        programmingExerciseAtlasIrisService.updateCompetencyProgressOnExerciseUpdate(originalCompetencyIds, savedProgrammingExercise);
+        programmingExerciseAtlasIrisService.updateCompetencyProgressOnExerciseUpdate(originalProgress, savedProgrammingExercise);
 
         return savedProgrammingExercise;
     }

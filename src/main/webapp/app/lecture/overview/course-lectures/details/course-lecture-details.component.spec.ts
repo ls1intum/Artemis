@@ -9,7 +9,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective, MockInstance, MockPipe, MockProvider } from 'ng-mocks';
 import dayjs from 'dayjs/esm';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { EMPTY, Subject, of, throwError } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject, of, throwError } from 'rxjs';
 import { CourseLectureDetailsComponent } from 'app/lecture/overview/course-lectures/details/course-lecture-details.component';
 import { AttachmentVideoUnitComponent } from 'app/lecture/overview/course-lectures/attachment-video-unit/attachment-video-unit.component';
 import { ExerciseUnitComponent } from 'app/lecture/overview/course-lectures/exercise-unit/exercise-unit.component';
@@ -160,7 +160,10 @@ describe('CourseLectureDetailsComponent', () => {
                  * run as an unhandled rejection, without failing a single test.
                  */
                 { provide: WebsocketService, useClass: MockWebsocketService },
-                { provide: IrisChatService, useValue: { openChat: vi.fn(), pointOut$: EMPTY } },
+                {
+                    provide: IrisChatService,
+                    useValue: { openChat: vi.fn(), pointOut$: EMPTY, newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) },
+                },
                 { provide: FileService, useClass: MockFileService },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ProfileService, useClass: MockProfileService },

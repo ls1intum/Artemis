@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { ESLint } from 'eslint';
-import tsParser from '@typescript-eslint/parser';
 import * as templateParser from '@angular-eslint/template-parser';
 import processor from './button-inline-templates.mjs';
 import rule from './enforce-button-intent.mjs';
 import noBootstrapClasses from './no-bootstrap-classes.mjs';
 
 describe('button inline template enforcement', () => {
-    it('checks extracted templates and maps diagnostics back without losing TypeScript checks', async () => {
+    it('checks extracted templates, maps diagnostics back and leaves the TypeScript source to Oxlint', async () => {
         const eslint = new ESLint({
             overrideConfigFile: true,
             overrideConfig: [
-                { files: ['**/*.ts'], languageOptions: { parser: tsParser }, processor, rules: { 'no-alert': 'error' } },
+                { files: ['**/*.ts'], processor, rules: { 'no-alert': 'error' } },
                 {
                     files: ['**/*.button-intent'],
                     languageOptions: { parser: templateParser },
@@ -31,8 +30,8 @@ describe('button inline template enforcement', () => {
         ].join('\n');
         const [result] = await eslint.lintText(source, { filePath: 'example.component.ts' });
         expect(result.messages.map(({ ruleId, line }) => ({ ruleId, line })).sort((left, right) => left.line - right.line)).toEqual([
+            // `no-alert` on line 7 is not reported: the processor does not hand the TypeScript source to ESLint.
             { ruleId: 'product/buttons', line: 4 },
-            { ruleId: 'no-alert', line: 7 },
         ]);
     });
 
@@ -40,7 +39,7 @@ describe('button inline template enforcement', () => {
         const eslint = new ESLint({
             overrideConfigFile: true,
             overrideConfig: [
-                { files: ['**/*.ts'], languageOptions: { parser: tsParser }, processor },
+                { files: ['**/*.ts'], processor },
                 {
                     files: ['**/*.button-intent'],
                     languageOptions: { parser: templateParser },

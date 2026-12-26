@@ -10,6 +10,8 @@ import java.util.Set;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
@@ -55,6 +57,11 @@ public class StudentExam extends AbstractAuditingEntity {
     @Column(name = "submission_date")
     private ZonedDateTime submissionDate;
 
+    // The unique index on real attempts needs the mode on this row. The composite foreign key verifies it against the exam.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "exam_mode", nullable = false, updatable = false, length = 50)
+    private ExamMode examMode;
+
     @Column(name = "test_run")
     private Boolean testRun;
 
@@ -99,7 +106,7 @@ public class StudentExam extends AbstractAuditingEntity {
 
     @JsonIgnore
     public ExamMode getExamMode() {
-        return exam.getExamMode();
+        return examMode;
     }
 
     public void setTestRun(boolean testRun) {
@@ -159,6 +166,7 @@ public class StudentExam extends AbstractAuditingEntity {
 
     public void setExam(Exam exam) {
         this.exam = exam;
+        this.examMode = exam == null ? null : exam.getExamMode();
     }
 
     public User getUser() {
@@ -307,6 +315,24 @@ public class StudentExam extends AbstractAuditingEntity {
             return startedDate.plusSeconds(workingTime);
         }
         return examStartDate.plusSeconds(workingTime);
+    }
+
+    /**
+     * Whether the content of the exam is currently withheld from the student: in a real exam with a later date for the submission overview, an attempt that was handed in, or
+     * whose working time including the grace period is over, shows its content again only once the overview is visible.
+     *
+     * @return true if the content is withheld until the submission overview is visible
+     */
+    @JsonIgnore
+    public boolean isContentWithheldUntilSummary() {
+        if (Boolean.TRUE.equals(testRun) || exam == null || !exam.getExamMode().isReal() || exam.isExamSummaryPublished()) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(submitted)) {
+            return true;
+        }
+        ZonedDateTime end = workingTime == null ? null : getIndividualEndDateWithGracePeriod();
+        return end != null && ZonedDateTime.now().isAfter(end);
     }
 
     /**

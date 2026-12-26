@@ -267,7 +267,7 @@ adding capacity everywhere. The middle column is what to check before spending m
 <Callout variant={CalloutVariant.info}>
 
   **How students authenticate against their repositories affects the load.** Every run above had students
-  use a repository access token. An earlier run in which every student typed a password instead was
+  use a Git token. An earlier run in which every student typed a password instead was
   markedly slower, because verifying a password is deliberately expensive and it dominated everything else
   on the core nodes. That comparison predates these runs and was not recorded rigorously, so treat it as a
   caution rather than a figure to cite: see
@@ -364,7 +364,7 @@ Results from other institutions are very welcome.
 - [Security](/admin/production-setup/security) covers rate limiting, SSH access and authentication
 - [Database Tips](/admin/database-tips) collects PostgreSQL and MySQL operations
 - [Cleanup Service](/admin/cleanup-service) keeps the dataset from growing without limit
-- [Troubleshooting](/admin/troubleshooting) and [Known Issues](/admin/known-issues) list the problems
+- [Troubleshooting](/admin/troubleshooting) and [Jenkins user profiles](/admin/known-issues) list the problems
   other administrators have already hit
 - [Telemetry](/admin/telemetry) explains what Artemis reports back and how to switch it off
 

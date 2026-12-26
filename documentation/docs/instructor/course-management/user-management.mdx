@@ -2,7 +2,7 @@
 id: user-management
 title: User Management
 sidebar_label: User Management
-last_reviewed: 2026-11-26
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -14,11 +14,14 @@ Every member of a course has a course role: **Student**, **Tutor**, **Editor** o
 Only instructors of the course and administrators can open the members pages.
 </Callout>
 
+When adding tutors, share the [first assessment guide](/instructor/assessment-grading/first-assessment)
+and tell them which exercises or teams to assess.
+
 ## Opening User Management
 
 Open the **Course Management** view and select your course. You can reach a members page in these ways:
 
-- **Quick Actions**: Open the **User management** menu and select **Add student**, **Add tutor**, **Add editor** or **Add instructor**. The member counts next to the menu (**Students**, **Tutors**, **Editors**, **Instructors**) link to the same pages.
+- **Quick actions**: The tiles **Students**, **Tutors**, **Editors** and **Instructors** show how many members have each role. Click a tile to open the members page of that role.
 - **Direct URL**: Navigate to `/course-management/<course-id>/members/<role>`, where `<role>` is one of `students`, `tutors`, `editors` or `instructors` (e.g. `/course-management/42/members/students`).
 
 Each page lists the members with that role together with their profile picture, login, registration number, name and email address. You can search by login, name, email address or registration number, and sort by every column except the profile picture.

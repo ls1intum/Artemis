@@ -9,7 +9,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
@@ -146,8 +146,7 @@ public class ProgrammingExerciseUpdateResource {
     @FeatureToggle(Feature.ProgrammingExercises)
     @Operation(summary = "Update a programming exercise", description = """
             Replaces the editable settings of an existing programming exercise, so send the whole exercise: omitted flags reset to false. \
-            shortName, staticCodeAnalysisEnabled, the checkout paths and the course cannot be changed. A request with a personal access \
-            token can change only an exercise that students cannot see yet (its releaseDate is in the future) and that has no student \
+            shortName, staticCodeAnalysisEnabled, the checkout paths and the course cannot be changed. An agent token can change only an exercise that students cannot see yet (its releaseDate is in the future) and that has no student \
             participations, and the change must keep releaseDate in the future. Anything else can be changed only in the Artemis web interface. \
             The submissionPolicy of the request is ignored: the submission policy of an exercise is changed only through the submission-policy \
             endpoints of the exercise (POST, PATCH, PUT to activate or deactivate, and DELETE on programming-exercises/{exerciseId}/submission-policy). \
@@ -193,15 +192,12 @@ public class ProgrammingExerciseUpdateResource {
             final ZonedDateTime originalAssessmentDueDate = programmingExerciseBeforeUpdate.getAssessmentDueDate();
             final String originalProblemStatement = programmingExerciseBeforeUpdate.getProblemStatement();
             final String originalBuildPlanConfiguration = buildConfig.getBuildPlanConfiguration();
-            final Double originalMaxPoints = programmingExerciseBeforeUpdate.getMaxPoints();
-            final Double originalBonusPoints = programmingExerciseBeforeUpdate.getBonusPoints();
             // Save auxiliary repos before update() overwrites them on the same entity (L1 cache)
             final List<AuxiliaryRepository> originalAuxRepos = programmingExerciseBeforeUpdate.getAuxiliaryRepositories() != null
                     ? new ArrayList<>(programmingExerciseBeforeUpdate.getAuxiliaryRepositories())
                     : new ArrayList<>();
-            // Capture original competency IDs before update() mutates the entity (L1 cache)
-            final Set<Long> originalCompetencyIds = programmingExerciseBeforeUpdate.getCompetencyLinks().stream().map(link -> link.getCompetency().getId())
-                    .collect(Collectors.toSet());
+            // Capture mastery inputs before update() mutates the entity (L1 cache)
+            final var originalProgress = ExerciseProgressSnapshotDTO.of(programmingExerciseBeforeUpdate);
             final Duration originalBuildAndTestOffset = automaticAfterDueDateService.map(service -> service.getOriginalBuildAndTestOffset(programmingExerciseBeforeUpdate))
                     .orElse(null);
 
@@ -243,16 +239,11 @@ public class ProgrammingExerciseUpdateResource {
 
             // Only save after checking for errors
             ProgrammingExercise savedProgrammingExercise = programmingExerciseCreationUpdateService.updateProgrammingExercise(updatedProgrammingExercise, buildConfig,
-                    notificationText, originalCompetencyIds, originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate, originalBuildAndTestOffset,
+                    notificationText, originalProgress, originalBuildPlanConfiguration, originalReleaseDate, originalAssessmentDueDate, originalBuildAndTestOffset,
                     originalProblemStatement);
 
             exerciseService.logUpdate(updatedProgrammingExercise, updatedProgrammingExercise.getCourseViaExerciseGroupOrCourseMember(), user);
-            if (lease.coordinated()) {
-                exerciseService.updatePointsInRelatedParticipantScoresSynchronously(originalMaxPoints, originalBonusPoints, updatedProgrammingExercise);
-            }
-            else {
-                exerciseService.updatePointsInRelatedParticipantScores(originalMaxPoints, originalBonusPoints, updatedProgrammingExercise);
-            }
+
             participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedProgrammingExercise, originalDueDate);
             slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, updatedProgrammingExercise));
             if (lease.coordinated()) {

@@ -99,6 +99,7 @@ import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
 import de.tum.cit.aet.artemis.plagiarism.PlagiarismUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonStatusDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismResultDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
@@ -1771,11 +1772,14 @@ public class ProgrammingExerciseIntegrationTestService {
         var result = request.get(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
         assertPlagiarismResult(programmingExercise, result, 100.0);
 
-        // the compared commit of each side is stored, the compared ids of a programming comparison are participation ids
+        // the compared commit of each side is stored, the compared ids of a programming comparison are participation ids;
+        // a student only reads it through their own case, which confirming the comparison creates
         var comparison = result.plagiarismResult().comparisons().getFirst();
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + comparison.id() + "/status",
+                new PlagiarismComparisonStatusDTO(PlagiarismStatus.CONFIRMED), HttpStatus.OK);
         for (var submission : List.of(comparison.submissionA(), comparison.submissionB())) {
-            assertThat(plagiarismSubmissionRepository.findComparedCommitHashes(programmingExercise.getId(), submission.submissionId(), Pageable.ofSize(10))).hasSize(1)
-                    .allSatisfy(hash -> assertThat(hash).matches("[0-9a-f]{40}"));
+            assertThat(plagiarismSubmissionRepository.findComparedCommitHashes(programmingExercise.getId(), submission.submissionId(), submission.studentLogin(), submission.id(),
+                    Pageable.ofSize(10))).hasSize(1).allSatisfy(hash -> assertThat(hash).matches("[0-9a-f]{40}"));
         }
     }
 

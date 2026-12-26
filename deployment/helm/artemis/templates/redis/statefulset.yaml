@@ -20,13 +20,36 @@ spec:
         app.kubernetes.io/component: redis
       annotations:
         checksum/secret: {{ include (print $.Template.BasePath "/secret-artemis.yaml") . | sha256sum }}
+        checksum/jplag: {{ .Values.redis.jplagPassword | sha256sum }}
     spec:
       containers:
         - name: valkey
           image: "{{ .Values.redis.image.repository }}:{{ .Values.redis.image.tag }}"
           imagePullPolicy: {{ .Values.redis.image.pullPolicy }}
-          args: ["valkey-server", "--appendonly", "yes", "--requirepass", "$(REDISCLI_AUTH)"]
+          args:
+            - valkey-server
+            - --appendonly
+            - "yes"
+            - --requirepass
+            - "$(REDISCLI_AUTH)"
+            - --user
+            - jplag
+            - "on"
+            - ">$(JPLAG_REDIS_PASSWORD)"
+            - resetchannels
+            - "~artemis:jplag:*"
+            - "+@all"
+            - "-@admin"
+            - "-@dangerous"
+            - "-function"
+            - "-script|flush"
+            - "-script|kill"
+            - "-script|debug"
+            - "+info"
           env:
+            - name: JPLAG_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ include "artemis.fullname" . }}-jplag, key: JPLAG_REDIS_PASSWORD}
             - name: REDISCLI_AUTH
               valueFrom:
                 secretKeyRef:

@@ -241,12 +241,14 @@ test.describe('Programming exercise advanced participation', { tag: '@slow' }, (
                 await page.goto('/user-settings/credentials');
                 await page.getByTestId('addNewSshKeyButton').click();
                 await page.getByTestId('sshKeyField').fill(await GitExerciseParticipation.readSshPublicKey(SshEncryptionAlgorithm.ed25519));
-                await expect(page.getByTestId('sshKeyTypeHint')).toBeVisible();
+                const keyError = page.getByTestId('ssh-public-key-form-field').getByRole('alert');
+                await expect(keyError).toBeVisible();
+                await expect(keyError).toHaveText('This key type cannot be saved.');
                 await expect(saveButton).toBeDisabled();
-                // An RSA key is accepted from 3072 bits on, which the form reads from the key itself.
+
+                // RSA keys of at least 3072 bits are accepted.
                 await page.getByTestId('sshKeyField').fill(await GitExerciseParticipation.readSshPublicKey(SshEncryptionAlgorithm.rsa));
-                await expect(page.getByTestId('sshKeyTypeHint')).toBeHidden();
-                await expect(page.getByTestId('sshRsaKeyHint')).toBeHidden();
+                await expect(keyError).toBeHidden();
                 await expect(saveButton).toBeEnabled();
             });
 

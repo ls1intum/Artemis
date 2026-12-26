@@ -52,8 +52,10 @@ export class CourseCompetencyService {
                     const emptyResult: SearchResult<CourseCompetency> = { resultsOnPage: [], numberOfPages: 0 };
                     return emptyResult;
                 }
+                // The server omits an empty result list and a page count of 0, so a search without matches has neither.
                 return cloneWith(body, {
-                    resultsOnPage: body.resultsOnPage.map((dto) => this.toCourseCompetency(dto)),
+                    resultsOnPage: (body.resultsOnPage ?? []).map((dto) => this.toCourseCompetency(dto)),
+                    numberOfPages: body.numberOfPages ?? 0,
                 });
             }),
         );

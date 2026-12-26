@@ -38,7 +38,7 @@ describe('no-component-ref-set-input', () => {
                 // A member of the class.
                 { code: `class A { run() { this.componentRef.setInput('detail', detail); } }`, filename: 'src/main/webapp/app/a/b.directive.ts', errors: [error] },
                 // Optional chaining on a possibly missing reference.
-                { code: `class A { run() { this.contentRef?.setInput('text', text); } }`, filename: 'packages/tum-aet-ui/src/lib/tooltip/tooltip.directive.ts', errors: [error] },
+                { code: `class A { run() { this.contentRef?.setInput('text', text); } }`, filename: 'src/main/webapp/app/shared-ui/tooltip/tooltip.directive.ts', errors: [error] },
                 // The bracket spellings reach the same member.
                 { code: `this.ref['setInput']('a', 1);`, filename: 'src/main/webapp/app/some.service.ts', errors: [error] },
                 { code: "this.ref[`setInput`]('a', 1);", filename: 'src/main/webapp/app/some.service.ts', errors: [error] },

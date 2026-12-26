@@ -2,7 +2,7 @@
     height: 60vh;
     border: 1px solid var(--border-color);
     margin: 10px 0;
-    box-shadow: 0 2px 5px var(--pdf-preview-pdf-container-shadow);
+    box-shadow: 0 2px 5px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     z-index: 0;
     display: flex;
     flex-direction: column;
@@ -13,6 +13,7 @@
 }
 
 .empty-pdf-container fa-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 3rem;
     color: var(--text-body-secondary);
 }

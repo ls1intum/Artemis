@@ -3,7 +3,12 @@
 # Playwright Setup Local
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+    - exam-pdf.yml
+
 services:
+
     mysql:
         extends:
             file: ./mysql.yml
@@ -14,13 +19,19 @@ services:
         extends:
             file: ./artemis.yml
             service: artemis-app
+        networks: [artemis, documents]
         user: 0:0
         depends_on:
+            artemis-app-exam-pdf:
+                condition: service_healthy
+            artemis-app-plantuml:
+                condition: service_healthy
             mysql:
                 condition: service_healthy
         ports:
           - "8080:8080"
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/playwright.env
             - ./artemis/config/playwright-local.env
         environment:

@@ -122,7 +122,7 @@ public class ContinuousIntegrationTestService {
     public void testHealthRunning() throws Exception {
         mockDelegate.mockHealthInCiService(true, HttpStatus.OK);
         var health = continuousIntegrationService.health();
-        assertThat(health.additionalInfo()).containsEntry("url", ciServerUrl);
+        assertThat(health.additionalInfo()).containsEntry("url", ciServerUrl).containsEntry("product", "Jenkins").containsEntry("version", "2.462.3");
         assertThat(health.isUp()).isTrue();
     }
 

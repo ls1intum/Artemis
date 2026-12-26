@@ -4,11 +4,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Params, provideRouter } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
@@ -39,7 +38,6 @@ import { MAX_SUBMISSION_FILE_SIZE } from 'app/foundation/constants/input.constan
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { RatingComponent } from 'app/exercise/rating/rating.component';
-import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
@@ -54,6 +52,7 @@ describe('FileUploadSubmissionComponent', () => {
     let accountService: AccountService;
 
     let routeParams$: BehaviorSubject<Params>;
+    let latestResult$: BehaviorSubject<Result | undefined>;
 
     const createCourse = (id = 123): Course => {
         const course = new Course();
@@ -121,6 +120,7 @@ describe('FileUploadSubmissionComponent', () => {
 
     beforeEach(async () => {
         routeParams$ = new BehaviorSubject<Params>({ participationId: 111 });
+        latestResult$ = new BehaviorSubject<Result | undefined>(undefined);
 
         await TestBed.configureTestingModule({
             imports: [FileUploadSubmissionComponent],
@@ -145,6 +145,7 @@ describe('FileUploadSubmissionComponent', () => {
                     provide: ParticipationWebsocketService,
                     useValue: {
                         addParticipation: vi.fn(),
+                        subscribeForLatestResultOfParticipation: vi.fn(() => latestResult$),
                     },
                 },
                 {
@@ -162,7 +163,6 @@ describe('FileUploadSubmissionComponent', () => {
                         ResizeableContainerComponent,
                         UnifiedFeedbackComponent,
                         RatingComponent,
-                        ComplaintsStudentViewComponent,
                         ButtonComponent,
                         ArtemisTranslatePipe,
                         ArtemisTimeAgoPipe,
@@ -174,7 +174,6 @@ describe('FileUploadSubmissionComponent', () => {
                         MockComponent(ResizeableContainerComponent),
                         MockComponent(UnifiedFeedbackComponent),
                         MockComponent(RatingComponent),
-                        MockComponent(ComplaintsStudentViewComponent),
                         MockComponent(ButtonComponent),
                         MockPipe(ArtemisTranslatePipe),
                         MockPipe(ArtemisTimeAgoPipe),
@@ -294,6 +293,22 @@ describe('FileUploadSubmissionComponent', () => {
             expect(component.submissionFile()).toBeUndefined();
         });
 
+        it('should frame a submission assessed without any feedback as assessed', async () => {
+            const exercise = createExercise();
+            const submission = createSubmittedSubmission(exercise);
+            const result = createResult(submission);
+            result.score = 0;
+            submission.results = [result];
+            vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(submission));
+
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+
+            expect(component.showsAssessedSubmission()).toBe(true);
+            expect(fixture.nativeElement.querySelector('[data-testid="file-upload-assessed-submission"]')).not.toBeNull();
+        });
+
         it('should ignore a submission without participation', async () => {
             const submission = createSubmission();
             submission.participation = undefined;
@@ -354,6 +369,150 @@ describe('FileUploadSubmissionComponent', () => {
         });
     });
 
+    describe('results arriving while the page is open', () => {
+        const createAssessedSubmission = (title: string, credits: number): FileUploadSubmission => {
+            const submission = createSubmittedSubmission();
+            const result = createResult(submission);
+            result.feedbacks = [{ id: 1, type: FeedbackType.MANUAL_UNREFERENCED, text: title, detailText: 'Details', credits } as Feedback];
+            submission.results = [result];
+            return submission;
+        };
+
+        const shownFeedback = () => component.unreferencedFeedback()?.map((feedback) => [feedback.text, feedback.credits]);
+
+        it('should show the feedback of a newly published and of an overridden assessment', async () => {
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmittedSubmission()));
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(participationWebsocketService.subscribeForLatestResultOfParticipation).toHaveBeenCalledWith(111, true);
+            expect(load).toHaveBeenCalledOnce();
+            expect(component.showsAssessedSubmission()).toBe(false);
+
+            load.mockReturnValue(of(createAssessedSubmission('Missing axis labels', -5)));
+            latestResult$.next({ id: 999 } as Result);
+            expect(component.showsAssessedSubmission()).toBe(true);
+            expect(shownFeedback()).toEqual([['Missing axis labels', -5]]);
+
+            // An override keeps the id of the result
+            load.mockReturnValue(of(createAssessedSubmission('Missing axis units', -3)));
+            latestResult$.next({ id: 999 } as Result);
+            expect(shownFeedback()).toEqual([['Missing axis units', -3]]);
+            expect(load).toHaveBeenCalledTimes(3);
+        });
+
+        it('should load once when a result is already known', async () => {
+            latestResult$.next({ id: 999 } as Result);
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmittedSubmission()));
+
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(load).toHaveBeenCalledOnce();
+        });
+
+        it('should keep the shown feedback when a reload fails and follow the next result', async () => {
+            vi.spyOn(alertService, 'error');
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createAssessedSubmission('First', -5)));
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            load.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            latestResult$.next({ id: 999 } as Result);
+            expect(shownFeedback()).toEqual([['First', -5]]);
+            // The exercise details offer the rating for the assessment still on screen, not for the one that arrived
+            expect(component.displayedResult()?.feedbacks?.[0].text).toBe('First');
+
+            load.mockReturnValue(of(createAssessedSubmission('Second', -3)));
+            latestResult$.next({ id: 999 } as Result);
+            expect(shownFeedback()).toEqual([['Second', -3]]);
+        });
+
+        let uploadResponse: Subject<HttpResponse<FileUploadSubmission>>;
+
+        /** Answers the first request after the effect that sent it, as the server does: an immediate answer would make the effect depend on the loaded data. */
+        const openPageWithUpload = async () => {
+            const firstResponse = new Subject<FileUploadSubmission>();
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(firstResponse);
+            uploadResponse = new Subject<HttpResponse<FileUploadSubmission>>();
+            vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(uploadResponse);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            firstResponse.next(createSubmittedSubmission());
+            firstResponse.complete();
+            return load;
+        };
+
+        it.each(['before', 'during'])('should keep a replacement uploaded while a result that arrived %s the upload is loaded', async (arrival) => {
+            const load = await openPageWithUpload();
+
+            const staleResponse = new Subject<FileUploadSubmission>();
+            load.mockReturnValue(staleResponse);
+            if (arrival === 'before') {
+                latestResult$.next({ id: 999 } as Result);
+                expect(load).toHaveBeenCalledTimes(2);
+            }
+            component.submissionFile.set(createFile('replacement.pdf', 'application/pdf'));
+            // No change detection from here on: the old response may arrive before the next one
+            const upload = component.submitExercise();
+            expect(component.isSaving()).toBe(true);
+            if (arrival === 'during') {
+                latestResult$.next({ id: 999 } as Result);
+                expect(load).toHaveBeenCalledOnce();
+            }
+
+            const replacement = createSubmittedSubmission();
+            replacement.filePath = '/api/files/submissions/replacement.pdf';
+            const assessedReplacement = createAssessedSubmission('New file', -3);
+            assessedReplacement.filePath = replacement.filePath;
+            const repeatedResponse = new Subject<FileUploadSubmission>();
+            load.mockReturnValue(repeatedResponse);
+            uploadResponse.next(new HttpResponse({ body: replacement }));
+            uploadResponse.complete();
+            await upload;
+            staleResponse.next(createAssessedSubmission('Old file', -5));
+            expect(component.submittedFileName()).toBe('replacement.pdf');
+
+            repeatedResponse.next(assessedReplacement);
+            expect(component.submittedFileName()).toBe('replacement.pdf');
+            expect(shownFeedback()).toEqual([['New file', -3]]);
+        });
+
+        it('should not load again after an upload without a new result', async () => {
+            const load = await openPageWithUpload();
+
+            component.submissionFile.set(createFile('replacement.pdf', 'application/pdf'));
+            const upload = component.submitExercise();
+            fixture.detectChanges();
+            uploadResponse.next(new HttpResponse({ body: createSubmittedSubmission() }));
+            uploadResponse.complete();
+            await upload;
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(load).toHaveBeenCalledOnce();
+        });
+
+        it('should not follow the results of a submission viewed by staff', async () => {
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmittedSubmission()));
+            fixture.componentRef.setInput('viewingPurpose', 'staff-preview');
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(load).toHaveBeenCalledOnce();
+            expect(participationWebsocketService.subscribeForLatestResultOfParticipation).not.toHaveBeenCalled();
+        });
+
+        it('should stop following results once destroyed', async () => {
+            vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmittedSubmission()));
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(latestResult$.observed).toBe(true);
+
+            fixture.destroy();
+            expect(latestResult$.observed).toBe(false);
+        });
+    });
+
     describe('initialization with input values', () => {
         it('should use input values instead of loading from server', async () => {
             const exercise = createExercise();
@@ -371,6 +530,26 @@ describe('FileUploadSubmissionComponent', () => {
             expect(component.fileUploadExercise()).toEqual(exercise);
             expect(component.submission()).toEqual(submission);
             expect(component.participation()).toEqual(participation);
+        });
+
+        it('should render the rating of an exam summary without an alert box', async () => {
+            const exercise = createExercise();
+            const submission = createSubmission(exercise);
+            fixture.componentRef.setInput('inputExercise', exercise);
+            fixture.componentRef.setInput('inputSubmission', submission);
+            fixture.componentRef.setInput('inputParticipation', getParticipation(submission));
+            fixture.componentRef.setInput('displayedInExamSummary', true);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            component.result.set({ id: 1, feedbacks: [{ id: 1, text: 'Good' }] });
+            component.isOwnerOfParticipation.set(true);
+            fixture.detectChanges();
+
+            const rating: HTMLElement = fixture.nativeElement.querySelector('jhi-rating');
+            expect(rating).toBeTruthy();
+            expect(rating.classList).not.toContain('alert');
+            expect(rating.classList).not.toContain('alert-info');
         });
 
         it('should set up component with submitted file when submission is submitted', async () => {
@@ -407,23 +586,6 @@ describe('FileUploadSubmissionComponent', () => {
         it('should compute accepted file extensions from pattern', () => {
             expect(component.acceptedFileExtensions()).toContain('.pdf');
             expect(component.acceptedFileExtensions()).toContain('.png');
-        });
-
-        it('should compute isAfterAssessmentDueDate when no assessment due date', () => {
-            expect(component.isAfterAssessmentDueDate()).toBe(true);
-        });
-
-        it('should compute isAfterAssessmentDueDate when assessment due date passed', async () => {
-            const exercise = createExercise({ assessmentDueDate: dayjs().subtract(1, 'day') });
-            const submission = createSubmission(exercise);
-            vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(submission));
-
-            fixture = TestBed.createComponent(FileUploadSubmissionComponent);
-            component = fixture.componentInstance;
-            fixture.detectChanges();
-            await fixture.whenStable();
-
-            expect(component.isAfterAssessmentDueDate()).toBe(true);
         });
 
         it('should compute isLate when initialization is after due date', async () => {
@@ -830,138 +992,5 @@ describe('FileUploadSubmissionComponent', () => {
             const downloadSection = fixture.nativeElement.querySelector('[data-testid="submitted-file"]');
             expect(downloadSection).toBeTruthy();
         });
-    });
-
-    describe('card layout', () => {
-        const renderAssessedSubmission = async (displayedInExamSummary: boolean) => {
-            const exercise = createExercise();
-            const submission = createSubmittedSubmission(exercise);
-            submission.filePathUrl = '/api/core/files/test.pdf';
-
-            fixture.componentRef.setInput('inputExercise', exercise);
-            fixture.componentRef.setInput('inputSubmission', submission);
-            fixture.componentRef.setInput('inputParticipation', getParticipation(submission));
-            fixture.componentRef.setInput('displayedInExamSummary', displayedInExamSummary);
-            fixture.detectChanges();
-            await fixture.whenStable();
-
-            const result = createResult(submission);
-            const feedback = new Feedback();
-            feedback.id = 1;
-            feedback.type = FeedbackType.MANUAL_UNREFERENCED;
-            feedback.detailText = 'feedback';
-            result.feedbacks = [feedback];
-            component.result.set(result);
-            component.isOwnerOfParticipation.set(true);
-            fixture.detectChanges();
-        };
-
-        const getLeftBody = (): HTMLElement => fixture.nativeElement.querySelector('[left-body]');
-
-        it('should keep the left padding of the left body outside the exam summary', async () => {
-            await renderAssessedSubmission(false);
-
-            expect(getLeftBody().classList).toContain('ps-2');
-            expect(getLeftBody().classList).toContain('pe-2');
-        });
-
-        it('should drop only the left padding of the left body in the exam summary', async () => {
-            await renderAssessedSubmission(true);
-
-            expect(getLeftBody().classList).not.toContain('ps-2');
-            expect(getLeftBody().classList).toContain('pe-2');
-            expect(getLeftBody().classList).not.toContain('px-2');
-        });
-
-        it('should render the rating inside a column of the same width as the feedback above it, without an alert box', async () => {
-            await renderAssessedSubmission(true);
-
-            const rating: HTMLElement = fixture.nativeElement.querySelector('jhi-rating');
-            expect(rating).toBeTruthy();
-            // The rating is a quiet reaction to the feedback, so the page no longer wraps it in a coloured alert.
-            expect(rating.classList).not.toContain('alert');
-            expect(rating.classList).not.toContain('alert-info');
-            const column = rating.parentElement!;
-            expect(column.classList).toContain('xl:w-2/3');
-            expect(column.classList).not.toContain('alert');
-        });
-
-        it('should render the section headings with the 16px semibold heading style', async () => {
-            await renderAssessedSubmission(true);
-
-            const headings: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('h5'));
-            // 'Your Submission' and 'Assessed submission'
-            expect(headings).toHaveLength(2);
-            headings.forEach((heading) => {
-                expect(heading.classList).toContain('text-base');
-                expect(heading.classList).toContain('font-semibold');
-            });
-        });
-    });
-    it.each(['owner', 'staff-preview'] as const)('dispatches the explicit %s file editor purpose', async (purpose) => {
-        fixture.componentRef.setInput('viewingPurpose', purpose);
-        const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmission(createExercise())));
-        fixture.detectChanges();
-        await fixture.whenStable();
-        expect(load).toHaveBeenCalledWith(111, purpose);
-    });
-    it.each(['owner', 'staff-preview'] as const)('retains the completed %s projection through asynchronous loading and rendering', async (purpose) => {
-        const http = TestBed.inject(HttpTestingController);
-        const assessor = { id: 22, login: 'assessor' };
-        const feedback = { id: 81, credits: 3, detailText: 'Explain the solution', type: FeedbackType.MANUAL_UNREFERENCED };
-        const wireResult = { id: 999, completionDate: '2026-10-25T12:00:00Z', rated: true, score: 80, hasComplaint: true, feedbacks: [feedback] };
-        fixture.componentRef.setInput('viewingPurpose', purpose);
-        fixture.detectChanges();
-        const editor = http.expectOne(`api/fileupload/participations/111/file-upload-editor${purpose === 'staff-preview' ? '/for-staff' : ''}`);
-        editor.flush({
-            id: 789,
-            submitted: true,
-            submissionDate: '2026-10-25T10:00:00Z',
-            filePath: 'file-upload-exercises/456/submissions/789/test.pdf',
-            participation: {
-                id: 111,
-                type: ParticipationType.STUDENT,
-                isOwner: purpose === 'owner',
-                exercise: {
-                    id: 456,
-                    type: ExerciseType.FILE_UPLOAD,
-                    assessmentDueDate: '2026-10-25T12:00:00Z',
-                    isAtLeastInstructor: true,
-                    course: { id: 123, accuracyOfScores: 2, maxComplaints: 3, complaintsEnabled: true },
-                },
-            },
-            results: [{ ...wireResult, assessor: purpose === 'staff-preview' ? assessor : undefined }],
-        });
-        const legacyRequests = http.match('api/fileupload/file-upload-submissions/789/result');
-        for (const request of legacyRequests) {
-            request.flush({ ...wireResult, assessor, submission: { id: 789, submissionDate: '2026-10-25T10:00:00Z' } });
-        }
-        await fixture.whenStable();
-        fixture.detectChanges();
-        const result = component.result()!;
-        expect(result.assessor).toEqual(purpose === 'owner' ? undefined : assessor);
-        expect(legacyRequests).toHaveLength(0);
-        expect(result.id).toBe(999);
-        expect(dayjs.isDayjs(result.completionDate)).toBe(true);
-        expect(result.completionDate?.toISOString()).toBe('2026-10-25T12:00:00.000Z');
-        expect(result.submission).toBe(component.submission());
-        expect(dayjs.isDayjs(result.submission?.submissionDate)).toBe(true);
-        expect(result.feedbacks?.[0]).toBeInstanceOf(Feedback);
-        expect(component.unreferencedFeedback()?.[0]?.detailText).toBe('Explain the solution');
-        expect(result.rated).toBe(true);
-        expect(result.score).toBe(80);
-        expect(result.hasComplaint).toBe(true);
-        const renderedFeedback = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent));
-        expect(renderedFeedback.componentInstance.feedback().id).toBe(81);
-        const rating = fixture.debugElement.query(By.directive(RatingComponent));
-        expect(!!rating).toBe(purpose === 'owner');
-        if (rating) {
-            expect(rating.componentInstance.result()).toBe(result);
-            expect(rating.componentInstance.participation().id).toBe(111);
-        }
-        const complaint = fixture.debugElement.query(By.directive(ComplaintsStudentViewComponent));
-        expect(complaint.componentInstance.result()).toBe(result);
-        expect(complaint.componentInstance.isCurrentUserSubmissionAuthor()).toBe(purpose === 'owner');
-        http.verify();
     });
 });

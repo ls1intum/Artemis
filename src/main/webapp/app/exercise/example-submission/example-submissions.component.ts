@@ -2,7 +2,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
-import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
@@ -34,6 +34,7 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
         TumAetUiTooltipDirective,
         TumAetUiButtonDirective,
         TumAetUiTableDirective,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TranslateDirective,
         RouterLink,

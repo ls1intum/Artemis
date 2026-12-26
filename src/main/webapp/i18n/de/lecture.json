@@ -53,16 +53,9 @@
                 "label": "Vorlesung importieren"
             },
             "sections": {
-                "title": "Details",
-                "titleDescription": "Titel und Beschreibung, die Studierende für diese Vorlesung sehen.",
-                "period": "Zeitraum",
-                "periodDescription": "Wann die Vorlesung stattfindet. Beide Angaben sind optional.",
-                "periodOrderInvalid": "Das Ende muss nach dem Start liegen.",
+                "scheduleHelp": "Wann die Vorlesung stattfindet. Beide Angaben sind optional.",
                 "units": "Inhalte",
-                "unitsDescription": "Studierende sehen diese Inhalte in dieser Reihenfolge. Ziehe einen Inhalt, um ihn zu verschieben. Änderungen an Inhalten werden automatisch gespeichert.",
-                "navigation": "Abschnitte der Vorlesung",
-                "needsAttention": "muss überprüft werden",
-                "jumpTo": "Springe zu"
+                "unitsDescription": "Studierende sehen diese Inhalte in dieser Reihenfolge. Ziehe einen Inhalt, um ihn zu verschieben. Änderungen an Inhalten werden automatisch gespeichert."
             },
             "editFooter": {
                 "noChanges": "Keine ungespeicherten Änderungen",
@@ -72,9 +65,6 @@
                 "contentHint": "Änderungen an Inhalten werden automatisch gespeichert.",
                 "createHint": "Speichere die Vorlesung, um Inhalte hinzuzufügen.",
                 "nothingToSave": "Die Vorlesungsdetails haben keine Änderungen zum Speichern. Inhalte werden automatisch gespeichert.",
-                "detailsIncomplete": "Fülle die Pflichtangaben aus, um zu speichern.",
-                "descriptionTooLong": "Kürze die Vorlesungsbeschreibung, um zu speichern.",
-                "periodInvalid": "Korrigiere den Zeitraum der Vorlesung, um zu speichern.",
                 "savingContent": "Inhalte werden gespeichert…"
             },
             "newLectureUnit": "Neuer Inhalt",
@@ -85,12 +75,12 @@
                 "stillSaving": "Das Speichern läuft weiter."
             },
             "creationMode": {
-                "singleLectureLabel": "Einzelne Vorlesung",
-                "lectureSeriesLabel": "Vorlesungsserie"
+                "singleLectureLabel": "Einzeln",
+                "lectureSeriesLabel": "Serie"
             },
             "tutorialLecture": {
                 "tutorialLectureTooltip": "Eine Tutoriumsvorlesung ist nur Teil des Tutoriumstabs und kann benutzt werden, um Tutoriumsinhalte zur Verfügung zu stellen.",
-                "tutorialLectureCheckboxLabel": "Das ist eine Tutoriumsvorlesung.",
+                "tutorialLectureCheckboxLabel": "Tutoriumsvorlesung",
                 "title": "Lektionen"
             },
             "pdfUpload": {
@@ -122,15 +112,20 @@
                 "selectFiles": "PDFs auswählen"
             },
             "createSeries": {
-                "startAndEndDateExplanation": "Erstelle schnell eine Vorlesungsserie, indem du Title und Zeiten definierst. Füge Inhalte später hinzu. Definiere als erstes den Start und das Ende von mindestens einer Vorlesung, die du wöchentlich wiederholen willst:",
-                "seriesEndDateExplanation": "Definieren nun noch ein Datum, an dem die sich wiederholenden Vorlesungen aufhören sollen:",
+                "createLabel": "Vorlesungen erstellen",
+                "scheduleHelp": "Jeder Termin wird bis zum Ende der Serie wöchentlich wiederholt. Inhalte fügst du den Vorlesungen später hinzu.",
+                "firstLectures": "Erste Vorlesungen",
+                "addWeeklyDate": "Wöchentlichen Termin hinzufügen",
+                "removeWeeklyDate": "Wöchentlichen Termin {{ number }} entfernen",
+                "lectures": "Vorlesungen",
+                "scheduleIncomplete": "Die Vorlesungen erscheinen hier, sobald der Zeitplan vollständig ist.",
+                "allRemoved": "Du hast alle Vorlesungen der Serie entfernt. Ändere den Zeitplan, um sie neu zu erzeugen.",
+                "edited": "Bearbeitet",
                 "inputLabel": {
                     "startDate": "Start",
                     "endDate": "Ende",
-                    "seriesEndDate": "Serienenddatum"
+                    "seriesEndDate": "Ende der Serie"
                 },
-                "addInitialLectureButtonLabel": "Initiale Vorlesung hinzufügen",
-                "generatedLecturesHeading": "Generierte Vorlesungen",
                 "editLectureModalTitle": "Vorlesungsdetails bearbeiten",
                 "seriesCreationError": "Beim Erstellen der Vorlesungsserie ist etwas schiefgegangen. Bitte versuche es erneut.",
                 "updateNameError": "Beim Anpassen der Namen der bestehenden Vorlesungen ist etwas schiefgegangen. Bitte versuche es erneut.",

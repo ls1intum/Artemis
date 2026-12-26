@@ -10,6 +10,7 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -82,10 +83,11 @@ public class ModelingExerciseImportApi extends AbstractModelingApi {
      * Copies a modeling submission with its results and feedback.
      *
      * @param originalSubmission            the original submission to copy
+     * @param targetExercise                the exercise that owns the copy
      * @param gradingInstructionCopyTracker mapping from original GradingInstruction IDs to new instances
      * @return the copied submission
      */
-    public Submission copySubmission(Submission originalSubmission, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
-        return modelingExerciseImportService.copySubmission(originalSubmission, gradingInstructionCopyTracker);
+    public Submission copySubmission(Submission originalSubmission, Exercise targetExercise, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+        return modelingExerciseImportService.copySubmission(originalSubmission, targetExercise, gradingInstructionCopyTracker);
     }
 }

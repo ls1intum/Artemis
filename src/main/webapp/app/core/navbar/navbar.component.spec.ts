@@ -580,6 +580,19 @@ describe('NavbarComponent', () => {
         expect(component.breadcrumbs().some((crumb) => crumb.label === 'Renamed lecture')).toBe(true);
     });
 
+    it('should offer the full name of a breadcrumb, which is shortened when the row is too narrow', () => {
+        const lectureTitle = 'A lecture title that is far too long for the screen of a phone';
+        entityTitleServiceStub.mockImplementation((type: EntityType) => of(type === EntityType.LECTURE ? lectureTitle : 'Test'));
+        router.setUrl('/course-management/1/lectures/2/edit');
+
+        fixture.detectChanges();
+
+        const links = [...fixture.nativeElement.querySelectorAll('.jh-breadcrumb-link')] as HTMLAnchorElement[];
+        expect(links).toHaveLength(component.breadcrumbs().length);
+        expect(links.map((link) => link.title)).toEqual(links.map((link) => link.textContent.trim()));
+        expect(links.map((link) => link.title)).toContain(lectureTitle);
+    });
+
     it('should not build breadcrumbs for students', () => {
         const testUrl = '/courses/1/exercises';
         router.setUrl(testUrl);
@@ -803,6 +816,18 @@ describe('NavbarComponent', () => {
                 uri: '/course-management/1/programming-exercises/2/',
             } as MockBreadcrumb);
             expect(component.breadcrumbs()[4]).toEqual(assessmentCrumb);
+        });
+
+        it.each([
+            ['/course-management/1/programming-exercises/2/code-editor/TESTS/3', '/course-management/1/programming-exercises/2/code-editor/TESTS/'],
+            ['/course-management/1/members/students', '/course-management/1/members/'],
+        ])('should not link to a segment without a page of its own in %s', (testUrl, deadUri) => {
+            router.setUrl(testUrl);
+
+            fixture.detectChanges();
+
+            expect(component.breadcrumbs().length).toBeGreaterThan(2);
+            expect(component.breadcrumbs().map((crumb) => crumb.uri)).not.toContain(deadUri);
         });
 
         it('exercise assessment dashboard', () => {

@@ -419,7 +419,7 @@ public class ContentExtractionService {
     private ExtractedContentDTO extractFromQuizExercise(QuizExercise exercise) {
         QuizExercise source = exercise.getId() != null ? quizExerciseRepository.findByIdWithQuestionsElseThrow(exercise.getId()) : exercise;
         String title = Objects.requireNonNullElse(source.getTitle(), "");
-        List<QuizQuestion> questions = source.getQuizQuestions() == null ? List.of() : source.getQuizQuestions();
+        List<QuizQuestion> questions = source.getQuizQuestions();
         Map<String, String> metadata = baseMetadata(source);
         metadata.put("questionCount", Integer.toString(questions.size()));
         return new ExtractedContentDTO(title, renderQuizQuestions(questions), metadata);

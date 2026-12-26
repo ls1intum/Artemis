@@ -214,6 +214,7 @@
 }
 
 .cardArrow svg,
+.guideLink svg,
 .secondaryAction svg {
     width: 100%;
     height: 100%;
@@ -344,15 +345,41 @@
     white-space: nowrap;
 }
 
+.guideLink svg,
 .secondaryAction svg {
     width: 1.2rem;
     height: 1.2rem;
     transition: transform 180ms ease;
 }
 
-/* Quality strip: performance, user experience and sustainability stated on the landing page.
-   Built on the --home-* custom properties so the dark theme override on .homepage covers it too. */
-.qualityStrip {
+.metis {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 2rem;
+    align-items: center;
+}
+
+.metis img {
+    width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+    box-shadow: 0 4px 18px rgba(0, 60, 105, 0.14);
+}
+
+.metisTitle {
+    margin: 0 0 0.75rem;
+    color: var(--home-ink);
+    font-size: clamp(1.5rem, 2vw, 2rem);
+    line-height: 1.2;
+}
+
+.guideLinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+}
+
+.sectionStrip {
     position: relative;
     z-index: 0;
     padding: 3rem 0 3.25rem;
@@ -407,7 +434,7 @@
     line-height: 1.5;
 }
 
-.qualityLink {
+.guideLink {
     display: inline-flex;
     align-items: center;
     color: var(--home-tum-blue);
@@ -420,11 +447,12 @@
     width: fit-content;
 }
 
-.qualityLink:hover {
+.guideLink:hover {
     text-decoration: underline;
 }
 
 @media screen and (max-width: 996px) {
+    .metis,
     .qualityGrid {
         grid-template-columns: 1fr;
     }
@@ -538,7 +566,7 @@
     }
 }
 
-:global([data-theme='dark']) .qualityStrip {
+:global([data-theme='dark']) .sectionStrip {
     border-top-color: rgba(152, 198, 234, 0.16);
     background: rgba(16, 27, 36, 0.35);
 }

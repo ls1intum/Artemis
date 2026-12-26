@@ -29,6 +29,19 @@ test.describe('Check artemis system health', { tag: '@fast' }, () => {
         });
     }
 
+    test('Shows the overall status of the system', async () => {
+        const overallStatus = page.locator('[data-testid="overall-status"]');
+        await expect(overallStatus).toBeVisible({ timeout: 10000 });
+        // The optional external systems are not part of the test environment, so the system is operational or degraded, but its core is not down
+        await expect(overallStatus).not.toHaveAttribute('data-status', 'DOWN');
+    });
+
+    test('Identifies the database and the continuous integration server', async () => {
+        // The figures of the build capacity are only reported by LocalCI, so that they are covered by the unit tests, while every provider names its product
+        await expect(page.locator('[data-testid="healthCheck"] #db [data-testid="product-info"]')).toHaveText(/\S/, { timeout: 5000 });
+        await expect(page.locator('[data-testid="healthCheck"] #continuousIntegrationServer [data-testid="product-info"]')).toHaveText(/\S/, { timeout: 5000 });
+    });
+
     // WebSocket connection test handled separately with reload mechanism since
     // the client-side WebSocket connection may take longer to establish on CI
     test('Checks websocket connection health', async () => {

@@ -78,6 +78,7 @@ app.kubernetes.io/component: artemis
 {{- define "artemis.postgresName" -}}{{ include "artemis.fullname" . }}-postgres{{- end }}
 {{- define "artemis.redisName" -}}{{ include "artemis.fullname" . }}-redis{{- end }}
 {{- define "artemis.brokerName"   -}}{{ include "artemis.fullname" . }}-broker{{- end }}
+{{- define "artemis.examPdfName"  -}}{{ include "artemis.fullname" . }}-exam-pdf{{- end }}
 {{- define "artemis.buildAgentName" -}}{{ include "artemis.fullname" . }}-build-agent{{- end }}
 
 {{- /*
@@ -187,7 +188,7 @@ initContainers:
   # (a) Fix ownership of the shared volumes for uid/gid 1337 - many RWX
   # provisioners ignore fsGroup, so we chown as root before the app starts.
   - name: init-chown
-    image: busybox:1.37
+    image: busybox:1.38
     securityContext:
       runAsUser: 0
       runAsNonRoot: false
@@ -204,7 +205,7 @@ initContainers:
         mountPath: /opt/artemis/local
   # (b) Wait for PostgreSQL and Valkey before booting.
   - name: init-wait-deps
-    image: busybox:1.37
+    image: busybox:1.38
     command:
       - sh
       - -c
@@ -220,7 +221,7 @@ initContainers:
   # (c) Members wait for the leader to be ready so concurrent Liquibase
   # migrations on a fresh DB don't race on the artemis_version primary key.
   - name: init-wait-leader
-    image: busybox:1.37
+    image: busybox:1.38
     command:
       - sh
       - -c
@@ -240,6 +241,12 @@ containers:
     securityContext:
       {{- toYaml $.Values.artemis.containerSecurityContext | nindent 6 }}
     env:
+      {{- if ($.Values.apollon).enabled }}
+      - name: ARTEMIS_APOLLON_ENABLED
+        value: "true"
+      - name: ARTEMIS_APOLLON_CONVERSIONSERVICEURL
+        value: "http://{{ include "artemis.fullname" $ }}-apollon:8000"
+      {{- end }}
       - name: ARTEMIS_JAVA_OPTS
         value: {{ $.Values.artemis.javaOpts | quote }}
       - name: SPRING_PROFILES_ACTIVE

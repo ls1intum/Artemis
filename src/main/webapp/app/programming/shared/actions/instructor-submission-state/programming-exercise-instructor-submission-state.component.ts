@@ -73,8 +73,8 @@ export class ProgrammingExerciseInstructorSubmissionStateComponent implements On
     readonly buildingSummary = toSignal(
         toObservable(computed(() => this.exercise().id)).pipe(
             filter((exerciseId): exerciseId is number => exerciseId !== undefined),
-            switchMap((exerciseId) =>
-                this.programmingSubmissionService.getSubmissionStateOfExercise(exerciseId).pipe(
+            switchMap(() =>
+                this.programmingSubmissionService.getSubmissionStateOfExercise(this.exercise()).pipe(
                     map((buildState) => this.sumSubmissionStates(buildState)),
                     // If we would update the UI with every small change, it would seem very hectic. So we always take the latest value after 500ms.
                     debounceTime(500),

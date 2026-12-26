@@ -4,11 +4,11 @@
 
 .chat-history-item:hover,
 .chat-history-item:focus-within {
-    background-color: var(--iris-accent-background);
+    background-color: var(--raised-bg);
 }
 
-.chat-history-item--selected {
-    background-color: var(--iris-tertiary-background);
+.chat-history-item.chat-history-item--selected {
+    background-color: var(--primary-bg);
 }
 
 .chat-history-item__menu-trigger {

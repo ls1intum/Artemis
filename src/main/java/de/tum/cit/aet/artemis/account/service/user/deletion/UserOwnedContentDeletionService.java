@@ -133,7 +133,7 @@ public class UserOwnedContentDeletionService {
      * @param userId the account being deleted
      */
     public void deleteParticipations(long userId) {
-        exerciseDataCleanupRepository.findStudentParticipationIds(userId).forEach(participationId -> participationDeletionService.delete(participationId, true));
+        exerciseDataCleanupRepository.findStudentParticipationIds(userId).forEach(participationId -> participationDeletionService.delete(participationId));
     }
 
     /**

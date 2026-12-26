@@ -38,7 +38,7 @@ describe('CodeEditorSubmissionService', () => {
 
         domainChange.next([DomainType.PARTICIPATION, participationOf({ login: 'student1' } as User)]);
 
-        expect(getLatestPendingSubmission).toHaveBeenCalledWith(1, 2, true);
+        expect(getLatestPendingSubmission).toHaveBeenCalledWith(1, expect.objectContaining({ id: 2 }), true);
     });
 
     it('subscribes to the topics of the instructors for the participation of another student', () => {
@@ -46,7 +46,7 @@ describe('CodeEditorSubmissionService', () => {
 
         domainChange.next([DomainType.PARTICIPATION, participationOf({ login: 'student1' } as User)]);
 
-        expect(getLatestPendingSubmission).toHaveBeenCalledWith(1, 2, false);
+        expect(getLatestPendingSubmission).toHaveBeenCalledWith(1, expect.objectContaining({ id: 2 }), false);
     });
 
     it('subscribes to the topics of the user for the participation of the team of the user', () => {
@@ -54,7 +54,7 @@ describe('CodeEditorSubmissionService', () => {
 
         domainChange.next([DomainType.PARTICIPATION, participationOf(undefined, { students: [{ login: 'student1' }, { login: 'student2' }] } as Team)]);
 
-        expect(getLatestPendingSubmission).toHaveBeenCalledWith(1, 2, true);
+        expect(getLatestPendingSubmission).toHaveBeenCalledWith(1, expect.objectContaining({ id: 2 }), true);
     });
 
     it('treats a participation that does not say whom it belongs to as the own one', () => {
@@ -62,6 +62,6 @@ describe('CodeEditorSubmissionService', () => {
 
         domainChange.next([DomainType.PARTICIPATION, participationOf()]);
 
-        expect(getLatestPendingSubmission).toHaveBeenCalledWith(1, 2, true);
+        expect(getLatestPendingSubmission).toHaveBeenCalledWith(1, expect.objectContaining({ id: 2 }), true);
     });
 });

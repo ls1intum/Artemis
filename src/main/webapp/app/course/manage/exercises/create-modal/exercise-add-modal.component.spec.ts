@@ -70,6 +70,25 @@ describe('ExerciseAddModalComponent', () => {
         expect(visibleCardTypes()).toEqual([ExerciseType.PROGRAMMING, ExerciseType.QUIZ]);
     });
 
+    it.each([
+        { fromPreparation: true, cards: 5, extras: { state: { preparationCourseId: 6 } } },
+        { fromPreparation: false, cards: 6, extras: {} },
+    ])('offers only the creation, with a way back, when opened from the preparation: $fromPreparation', ({ fromPreparation, cards, extras }) => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
+        createComponent();
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.componentRef.setInput('fromPreparation', fromPreparation);
+        fixture.componentRef.setInput('visible', true);
+        fixture.detectChanges();
+
+        expect(document.body.querySelectorAll('.exercise-grid > .exercise-card')).toHaveLength(cards);
+        expect(document.body.querySelector('.tab-bar') === null).toBe(fromPreparation);
+
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        document.body.querySelector<HTMLButtonElement>('[data-testid="create-text-exercise"]')!.click();
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(['/course-management', 6, 'text-exercises', 'new'], extras);
+    });
+
     it('hides programming while its feature toggle is off', () => {
         vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
         featureToggleService.setFeatureToggleState(FeatureToggle.ProgrammingExercises, false);
@@ -122,6 +141,26 @@ describe('ExerciseAddModalComponent', () => {
             fixture.componentRef.setInput('visible', true);
             fixture.detectChanges();
             expect(component.activeTab()).toBe('import');
+        });
+
+        it('shows the tab from which the import was started when the user comes back, and the one of the mode afterwards', () => {
+            component.visibleChange.subscribe((visible) => fixture.componentRef.setInput('visible', visible));
+            fixture.componentRef.setInput('visible', true);
+            fixture.detectChanges();
+            component.setActiveTab('import');
+            component.close();
+            fixture.detectChanges();
+
+            component['reopenOnImportTab']();
+            fixture.detectChanges();
+            expect(component.visible()).toBe(true);
+            expect(component.activeTab()).toBe('import');
+
+            component.close();
+            fixture.detectChanges();
+            fixture.componentRef.setInput('visible', true);
+            fixture.detectChanges();
+            expect(component.activeTab()).toBe('create');
         });
 
         it('keeps the current tab for the unified mode', () => {
@@ -186,7 +225,7 @@ describe('ExerciseAddModalComponent', () => {
 
             component.navigateToCreate(card as never);
 
-            expect(navigateSpy).toHaveBeenCalledWith(['/course-management', 42, 'quiz-exercises', 'new']);
+            expect(navigateSpy).toHaveBeenCalledWith(['/course-management', 42, 'quiz-exercises', 'new'], {});
             expect(emitted).toEqual([false]);
         });
 

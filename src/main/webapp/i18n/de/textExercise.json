@@ -26,6 +26,7 @@
             "assessedSubmissionInstructor": "Die bewertete Abgabe",
             "submission": "Abgabe",
             "assessmentPending": "Bewertung ausstehend",
+            "athenaResultWithoutFeedback": "Das KI-Feedback enthält keine Kommentare zu dieser Abgabe. Achte darauf, dass deine Antwort auf die Aufgabenstellung eingeht.",
             "createExampleSubmissions": "Beispielabgabe erstellen",
             "checkPlagiarism": "Plagiatsprüfung",
             "saveSuccessful": "Deine Antwort wurde erfolgreich gespeichert!",

@@ -127,36 +127,50 @@ function buildReport(exception: unknown, context?: ErrorContext): ClientErrorRep
     };
 }
 
-/** The status of the failed request that is the error itself or its cause, or undefined if the error does not stem from a failed request. */
-function statusOfFailedRequest(exception: unknown): number | undefined {
+/**
+ * The status text of the answer that the service worker of Angular makes up when a request fails without an answer, together with the status 504. A gateway that
+ * really timed out answers without a status text over HTTP/2, and nginx names it `Gateway Time-out` over HTTP/1.1, so this text tells the two apart.
+ */
+const STATUS_TEXT_OF_SERVICE_WORKER_WITHOUT_NETWORK = 'Gateway Timeout';
+
+/** The failed request that is the error itself or its cause, or undefined if the error does not stem from a failed request. */
+function failedRequestOf(exception: unknown): { status: number; statusText?: unknown } | undefined {
     let candidate = exception;
     for (let depth = 0; depth <= MAX_CAUSES && candidate !== undefined && candidate !== null; depth++) {
-        const response = candidate as { name?: unknown; status?: unknown };
+        const response = candidate as { name?: unknown; status?: unknown; statusText?: unknown };
         if (response.name === 'HttpErrorResponse' && typeof response.status === 'number') {
-            return response.status;
+            return { status: response.status, statusText: response.statusText };
         }
         candidate = candidate instanceof Error ? candidate.cause : undefined;
     }
     return undefined;
 }
 
+/**
+ * Whether a failed request never got an answer: the browser reports the status 0 (offline, blocked or aborted), the proxy answers 499 because the client gave up, or
+ * the service worker, which handles the requests of the application, could not reach the network and made up the answer `504 Gateway Timeout`. The last one is what a
+ * tab reports that polls while its device is offline or asleep.
+ */
+function gotNoAnswer(request: { status: number; statusText?: unknown }): boolean {
+    return request.status === 0 || request.status === 499 || (request.status === 504 && request.statusText === STATUS_TEXT_OF_SERVICE_WORKER_WITHOUT_NETWORK);
+}
+
 const SEVERITY_ORDER: readonly ErrorSeverity[] = ['INFO', 'WARN', 'ERROR', 'CRITICAL'];
 
 /**
  * The severity of a report, which is the requested one unless the error is a failed request that is no error of the application:
- * - A request that never got an answer (status 0, for example offline, blocked or aborted) and one that the proxy answered with 499 because the client gave up are
- *   `INFO`: nobody can fix them on the server.
+ * - A request that never got an answer is `INFO`, see {@link gotNoAnswer}: nobody can fix it on the server.
  * - A gateway that did not get an answer in time (status 502, 503 and 504) is `WARN`, because it points at an overloaded or restarting node, not at a defect of the code.
  * Other statuses keep the requested severity, also a status of 400 to 499: it can be a defect of the client, such as a request to a path that no longer exists, and the
  * client that cannot start because of it must stay visible.
  * An error that failed because of such a request, which is its cause, is classified like the request. An error never gets a higher severity than requested.
  */
 function severityOf(exception: unknown, requested: ErrorSeverity): ErrorSeverity {
-    const status = statusOfFailedRequest(exception);
+    const request = failedRequestOf(exception);
     let cap: ErrorSeverity = 'CRITICAL';
-    if (status === 0 || status === 499) {
+    if (request && gotNoAnswer(request)) {
         cap = 'INFO';
-    } else if (status === 502 || status === 503 || status === 504) {
+    } else if (request?.status === 502 || request?.status === 503 || request?.status === 504) {
         cap = 'WARN';
     }
     return SEVERITY_ORDER.indexOf(cap) < SEVERITY_ORDER.indexOf(requested) ? cap : requested;

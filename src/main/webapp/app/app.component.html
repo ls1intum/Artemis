@@ -10,7 +10,7 @@
     }
     @if (showSkeleton()) {
         <div>
-            <div [ngClass]="{ 'bg-(--module-bg) page-content-card p-4! rounded-sm': usesModuleBackground() }">
+            <div [ngClass]="{ 'bg-(--module-bg) page-content-card p-4! rounded-md': usesModuleBackground() }">
                 <router-outlet />
             </div>
         </div>
@@ -28,7 +28,7 @@
             <jhi-llm-selection-load-error />
         }
     }
-    <jhi-setup-passkey-modal />
+    <jhi-user-nudge-host />
     @if (showSkeleton() && !isShownViaLti()) {
         @if (isTestRunExam() || !isExamStarted()) {
             <jhi-footer />

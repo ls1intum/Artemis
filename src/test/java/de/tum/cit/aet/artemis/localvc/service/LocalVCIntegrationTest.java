@@ -5,9 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PASSWORD_MIN_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -25,13 +22,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
-
-import javax.naming.InvalidNameException;
-import javax.naming.ldap.LdapName;
 
 import org.apache.commons.io.FileUtils;
 import org.assertj.core.api.ThrowingConsumer;
@@ -48,13 +41,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.config.RateLimitingProperties;
@@ -66,6 +58,7 @@ import de.tum.cit.aet.artemis.core.util.ConfigUtil;
 import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCPasswordNotSupportedException;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -83,15 +76,14 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     // Measured baselines for one authenticated git request; a clone or a push is two of these. Upper bounds, so a new
     // query fails the build.
     //
-    // The participation-token counts are the ones that matter for exam load: that is what students use. Password
-    // authentication is more expensive because it falls through to the authentication manager, which re-reads the user,
-    // writes an audit event and stamps the last login date. It is measured too so that path cannot rot unnoticed.
+    // The participation-token counts are the ones that matter for exam load: that is what students use. The personal VCS
+    // access token is measured too, so that the route of a credential that is compared first cannot rot unnoticed.
     // Each count below includes one query for the personal VCS access token, which lives in user_vcs_access_token and is
     // compared before the other credentials. Raising any of these numbers means a new query on the git authentication path,
     // which is exactly what this test exists to catch, so establish where it comes from before changing them.
-    private static final int GIT_AUTH_QUERY_COUNT = 9;
+    private static final int GIT_AUTH_QUERY_COUNT = 4;
 
-    private static final int GIT_PUSH_AUTH_QUERY_COUNT = 9;
+    private static final int GIT_PUSH_AUTH_QUERY_COUNT = 5;
 
     private static final int GIT_TOKEN_AUTH_QUERY_COUNT = 6;
 
@@ -165,8 +157,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         }
 
         // Try to fetch from the remote repository.
-        localVCLocalCITestService.testFetchThrowsException(someRepository.workingCopy(), student1Login, USER_PASSWORD, projectKey, repositorySlug, InvalidRemoteException.class,
-                "");
+        localVCLocalCITestService.testFetchThrowsException(someRepository.workingCopy(), student1Login, localVCLocalCITestService.credentialsOf(student1Login), projectKey,
+                repositorySlug, InvalidRemoteException.class, "");
 
         // Try to push to the remote repository.
         localVCLocalCITestService.testPushReturnsError(someRepository.workingCopy(), student1Login, projectKey, repositorySlug, NOT_FOUND);
@@ -176,7 +168,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     }
 
     /**
-     * Guards the git authentication and authorization path, which runs on every git request and is therefore the
+     * Guards the git authentication and authorization path with a personal VCS access token, which runs on every git request and is therefore the
      * highest-frequency database consumer of an exam.
      * <p>
      * The service method is called directly rather than through a real git fetch because the embedded git server handles
@@ -189,7 +181,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     @Test
     void testAuthenticateAndAuthorizeGitRequestQueryCount() throws Exception {
         localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-        String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + USER_PASSWORD).getBytes(StandardCharsets.UTF_8));
+        String authorizationHeader = "Basic "
+                + Base64.getEncoder().encodeToString((student1Login + ":" + localVCLocalCITestService.credentialsOf(student1Login)).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
 
@@ -201,15 +194,13 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     /**
      * The case the exam simulation actually drives: a participation-scoped token belonging to the repository's own
-     * student. Password authentication takes a different and more expensive route (it reaches the authentication
-     * manager, which re-reads the user, writes an audit event and stamps the last login date), so it is not
-     * representative of exam load.
+     * student. It is compared after the personal token, so it needs more queries than that one.
      */
     @Test
     void testAuthenticateAndAuthorizeGitRequestWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getParticipationVcsAccessToken(student, participation.getId()).getVcsAccessToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -227,7 +218,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitPushWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getParticipationVcsAccessToken(student, participation.getId()).getVcsAccessToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-receive-pack");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -240,13 +231,13 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     /**
      * The push counterpart of {@link #testAuthenticateAndAuthorizeGitRequestQueryCount}. A push authorizes as WRITE,
-     * which additionally resolves whether the participation is locked; measured, that lands on the same count as a
-     * fetch, so both paths are pinned at the same number.
+     * which additionally resolves whether the participation is locked; measured, that is one query more than a fetch.
      */
     @Test
     void testAuthenticateAndAuthorizeGitPushQueryCount() throws Exception {
         localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-        String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + USER_PASSWORD).getBytes(StandardCharsets.UTF_8));
+        String authorizationHeader = "Basic "
+                + Base64.getEncoder().encodeToString((student1Login + ":" + localVCLocalCITestService.credentialsOf(student1Login)).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-receive-pack");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
 
@@ -260,8 +251,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testFetchPush_usingVcsAccessToken() {
         var programmingParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var participationVcsAccessToken = localVCLocalCITestService.getParticipationVcsAccessToken(student, programmingParticipation.getId());
-        var token = participationVcsAccessToken.getVcsAccessToken();
+        var studentGitToken = localVCLocalCITestService.getStudentGitToken(student, programmingParticipation.getId());
+        var token = studentGitToken.getToken();
         programmingExerciseRepository.save(programmingExercise);
 
         // Fetch from and push to the remote repository with participation VCS access token
@@ -275,31 +266,20 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
         // Try to fetch and push, when token is removed and re-added, which makes the previous token invalid
         userUtilService.deleteUserVcsAccessToken(studentWithToken);
-        localVCLocalCITestService.deleteParticipationVcsAccessToken(programmingParticipation.getId());
-        localVCLocalCITestService.createParticipationVcsAccessToken(student, programmingParticipation.getId());
+        localVCLocalCITestService.deleteStudentGitToken(programmingParticipation.getId());
+        localVCLocalCITestService.createStudentGitToken(student, programmingParticipation.getId());
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
 
         // Try to fetch and push with removed participation
-        localVCLocalCITestService.deleteParticipationVcsAccessToken(programmingParticipation.getId());
+        localVCLocalCITestService.deleteStudentGitToken(programmingParticipation.getId());
         localVCLocalCITestService.deleteParticipation(programmingParticipation);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
     }
 
     @Test
-    void testFetchPush_wrongCredentials() throws InvalidNameException {
-        var student1 = new LdapUserDto().login(getTestPrefix() + "student1");
-        student1.setUid(new LdapName("cn=student1,ou=test,o=lab"));
-
-        var fakeUser = new LdapUserDto().login(localVCBaseUsername);
-        fakeUser.setUid(new LdapName("cn=" + localVCBaseUsername + ",ou=test,o=lab"));
-
-        doReturn(Optional.of(student1)).when(ldapUserService).findByLogin(student1.getLogin());
-        doReturn(Optional.of(fakeUser)).when(ldapUserService).findByLogin(localVCBaseUsername);
-
-        doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
-
+    void testFetchPush_wrongCredentials() {
         // Try to access with the wrong password.
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, "wrong-password", projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
         localVCLocalCITestService.testPushReturnsError(assignmentRepository.workingCopy(), student1Login, "wrong-password", projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
@@ -337,6 +317,23 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         // Teaching assistants and higher should still be able to fetch and push.
         localVCLocalCITestService.testFetchSuccessful(assignmentRepository.workingCopy(), tutor1Login, projectKey1, assignmentRepositorySlug);
         localVCLocalCITestService.testPushSuccessful(assignmentRepository.workingCopy(), instructor1Login, projectKey1, assignmentRepositorySlug);
+    }
+
+    @Test
+    void testAuthorizeUserOverSsh_offlineIDENotAllowed() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        programmingExercise.setAllowOfflineIde(false);
+        programmingExerciseRepository.save(programmingExercise);
+        var exercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        var repositoryUri = new LocalVCRepositoryUri(localVCBaseUri, projectKey1, assignmentRepositorySlug);
+
+        for (RepositoryActionType action : List.of(RepositoryActionType.READ, RepositoryActionType.WRITE)) {
+            assertThatExceptionOfType(LocalVCForbiddenException.class)
+                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(student1Login), exercise, action, repositoryUri, true));
+        }
+        // Teaching assistants and higher can still use git.
+        assertThat(localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(tutor1Login), exercise, RepositoryActionType.READ, repositoryUri, true))
+                .isPresent();
     }
 
     @Test
@@ -644,17 +641,16 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     }
 
     /**
-     * A non-empty but too-short password is a genuine credential issue (as opposed to a missing one) and must still be reported with the length-policy message, so that it is
-     * logged
-     * at warn rather than being downgraded to the debug level used for empty-credential probes.
+     * A non-empty but too-short password is a genuine credential issue (as opposed to a missing one), so it is told what to use instead like every other password, instead of
+     * being answered with a length policy of passwords that are not accepted at all.
      */
     @Test
-    void testFetch_tooShortPassword_reportsLengthPolicy() {
+    void testFetch_tooShortPassword_isToldThatPasswordsAreNotSupported() {
         String tooShortPassword = "a".repeat(PASSWORD_MIN_LENGTH - 1);
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", student1Login, tooShortPassword);
 
-        assertThatExceptionOfType(LocalVCAuthException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ))
-                .withMessageContaining("at least " + PASSWORD_MIN_LENGTH + " characters long");
+        assertThatExceptionOfType(LocalVCPasswordNotSupportedException.class)
+                .isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ));
     }
 
     /**
@@ -738,7 +734,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testFetch_studentAccessesSolutionRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-upload-pack", student1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-upload-pack", student1Login,
+                localVCLocalCITestService.credentialsOf(student1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ))
                 .withMessageContaining("solution");
@@ -746,7 +743,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testFetch_studentAccessesTemplateRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", student1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", student1Login,
+                localVCLocalCITestService.credentialsOf(student1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ))
                 .withMessageContaining("exercise");
@@ -754,7 +752,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testFetch_studentAccessesTestsRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-upload-pack", student1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-upload-pack", student1Login,
+                localVCLocalCITestService.credentialsOf(student1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ))
                 .withMessageContaining("tests");
@@ -762,7 +761,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testPush_studentAccessesSolutionRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-receive-pack", student1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-receive-pack", student1Login,
+                localVCLocalCITestService.credentialsOf(student1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE))
                 .withMessageContaining("solution");
@@ -770,7 +770,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testPush_studentAccessesTemplateRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", student1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", student1Login,
+                localVCLocalCITestService.credentialsOf(student1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE))
                 .withMessageContaining("exercise");
@@ -778,7 +779,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testPush_studentAccessesTestsRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-receive-pack", student1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-receive-pack", student1Login,
+                localVCLocalCITestService.credentialsOf(student1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE))
                 .withMessageContaining("tests");
@@ -788,7 +790,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testFetch_studentAccessesSolutionRepoViaInfoRefs_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/info/refs", student1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/info/refs", student1Login,
+                localVCLocalCITestService.credentialsOf(student1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ))
                 .withMessageContaining("solution");
@@ -796,7 +799,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testFetch_studentAccessesTemplateRepoViaInfoRefs_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/info/refs", student1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/info/refs", student1Login,
+                localVCLocalCITestService.credentialsOf(student1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ))
                 .withMessageContaining("exercise");
@@ -807,28 +811,32 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testFetch_tutorAccessesSolutionRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-upload-pack", tutor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-upload-pack", tutor1Login,
+                localVCLocalCITestService.credentialsOf(tutor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
     }
 
     @Test
     void testFetch_tutorAccessesTemplateRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", tutor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", tutor1Login,
+                localVCLocalCITestService.credentialsOf(tutor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
     }
 
     @Test
     void testFetch_tutorAccessesTestsRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-upload-pack", tutor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-upload-pack", tutor1Login,
+                localVCLocalCITestService.credentialsOf(tutor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
     }
 
     @Test
     void testPush_tutorAccessesSolutionRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-receive-pack", tutor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-receive-pack", tutor1Login,
+                localVCLocalCITestService.credentialsOf(tutor1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE))
                 .withMessageContaining("push");
@@ -836,7 +844,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testPush_tutorAccessesTemplateRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", tutor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", tutor1Login,
+                localVCLocalCITestService.credentialsOf(tutor1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE))
                 .withMessageContaining("push");
@@ -844,7 +853,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testPush_tutorAccessesTestsRepo_isForbidden() {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-receive-pack", tutor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-receive-pack", tutor1Login,
+                localVCLocalCITestService.credentialsOf(tutor1Login));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE))
                 .withMessageContaining("push");
@@ -855,42 +865,48 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     void testFetch_instructorAccessesSolutionRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-upload-pack", instructor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-upload-pack", instructor1Login,
+                localVCLocalCITestService.credentialsOf(instructor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
     }
 
     @Test
     void testPush_instructorAccessesSolutionRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-receive-pack", instructor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-receive-pack", instructor1Login,
+                localVCLocalCITestService.credentialsOf(instructor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE);
     }
 
     @Test
     void testFetch_instructorAccessesTemplateRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", instructor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", instructor1Login,
+                localVCLocalCITestService.credentialsOf(instructor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
     }
 
     @Test
     void testPush_instructorAccessesTemplateRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", instructor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", instructor1Login,
+                localVCLocalCITestService.credentialsOf(instructor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE);
     }
 
     @Test
     void testFetch_instructorAccessesTestsRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/info/refs", instructor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/info/refs", instructor1Login,
+                localVCLocalCITestService.credentialsOf(instructor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
     }
 
     @Test
     void testPush_instructorAccessesTestsRepo_succeeds() throws Exception {
-        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-receive-pack", instructor1Login, USER_PASSWORD);
+        MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-receive-pack", instructor1Login,
+                localVCLocalCITestService.credentialsOf(instructor1Login));
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE);
     }
@@ -975,32 +991,26 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     }
 
     @Test
-    void testFetch_expiredUserVcsAccessToken_isRejected() throws InvalidNameException {
+    void testFetch_expiredUserVcsAccessToken_isRejected() {
         localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
         // Set a VCS access token with an expiry date in the past
         String expiredToken = "vcpat-expired-token-that-is-exactly-50chars-long12";
         userUtilService.setUserVcsAccessTokenAndExpiryDateAndSave(student, expiredToken, ZonedDateTime.now().minusDays(1));
 
-        // Expired token fails user VCS token check, then falls through to participation token check
-        // (no match), then to LDAP auth which is mocked to reject
-        setupLdapToRejectAuth(student1Login);
-
+        // Expired token fails user VCS token check, then the participation token check and the staff token check (no match), and is refused
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, expiredToken, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
     }
 
     @Test
-    void testFetch_userVcsAccessTokenWithNullExpiry_isRejected() throws InvalidNameException {
+    void testFetch_userVcsAccessTokenWithNullExpiry_isRejected() {
         localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
         // Set a VCS access token with null expiry date
         String token = "vcpat-null-expiry-token-exactly-50chars-long-here1";
         userUtilService.setUserVcsAccessTokenAndExpiryDateAndSave(student, token, null);
 
-        // Null expiry date fails user VCS token check, then falls through to participation token check
-        // (no match), then to LDAP auth which is mocked to reject
-        setupLdapToRejectAuth(student1Login);
-
+        // Null expiry date fails user VCS token check, then the participation token check and the staff token check (no match), and is refused
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
     }
 
@@ -1066,6 +1076,136 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     }
 
     /**
+     * The account password is not accepted for Git over HTTPS, not even the correct one. The answer carries the explanation as plain text, which git prints as
+     * {@code remote:} lines, and it points to the documentation of the tokens.
+     */
+    @Test
+    void testCorrectAccountPasswordIsRefusedWithAnExplanationForFetchAndPush() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String repositoryUrl = localVCBaseUri + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
+            String passwordHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + USER_PASSWORD).getBytes(StandardCharsets.UTF_8));
+
+            for (String service : List.of("git-upload-pack", "git-receive-pack")) {
+                HttpResponse<String> response = sendInfoRefs(client, repositoryUrl, service, passwordHeader, "2001:db8::10");
+
+                assertThat(response.statusCode()).as("status for %s", service).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+                assertThat(response.headers().firstValue(HttpHeaders.CONTENT_TYPE)).as("content type for %s", service)
+                        .hasValueSatisfying(type -> assertThat(type).startsWith("text/plain"));
+                assertThat(response.body()).as("body for %s", service).contains("Passwords are not supported for Git any more").contains("repository access token")
+                        .contains("https://docs.artemis.tum.de/student/tools-reference/integrated-code-lifecycle#token-recommended");
+            }
+
+            // the same for a data transfer request that skips the handshake
+            HttpRequest transfer = HttpRequest.newBuilder(URI.create(repositoryUrl + "/git-upload-pack")).header(HttpHeaders.AUTHORIZATION, passwordHeader)
+                    .header("X-Forwarded-For", "2001:db8::10").POST(HttpRequest.BodyPublishers.noBody()).build();
+            HttpResponse<String> transferResponse = client.send(transfer, HttpResponse.BodyHandlers.ofString());
+            assertThat(transferResponse.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+            assertThat(transferResponse.body()).contains("Passwords are not supported for Git any more");
+        }
+    }
+
+    /**
+     * The answer to a refused credential depends on the credential alone. A login that does not exist, a deactivated one and an active one are refused in the same way, for a
+     * password of any length and on both kinds of request, so the explanation cannot be used to find out which logins exist.
+     */
+    @Test
+    void testRefusalDoesNotRevealWhichLoginsExist() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        var deactivated = userUtilService.getUserByLogin(student2Login);
+        deactivated.setActivated(false);
+        userTestRepository.save(deactivated);
+
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String repositoryUrl = localVCBaseUri + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
+            String clientAddress = "2001:db8::" + Integer.toHexString(ThreadLocalRandom.current().nextInt(1, 0x10000));
+            String unknownToken = GitTokenGenerationService.generateSecureGitToken();
+
+            for (String login : List.of(student1Login, student2Login, "nobody-" + TEST_PREFIX)) {
+                // a password of the right length, a short one and a long one
+                for (String password : List.of(USER_PASSWORD, "x", "p".repeat(150))) {
+                    String header = "Basic " + Base64.getEncoder().encodeToString((login + ":" + password).getBytes(StandardCharsets.UTF_8));
+
+                    HttpResponse<String> handshake = sendInfoRefs(client, repositoryUrl, "git-upload-pack", header, clientAddress);
+                    assertThat(handshake.statusCode()).as("handshake of %s with a password of %d characters", login, password.length()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+                    assertThat(handshake.body()).as("handshake of %s with a password of %d characters", login, password.length())
+                            .contains("Passwords are not supported for Git any more");
+
+                    HttpRequest transfer = HttpRequest.newBuilder(URI.create(repositoryUrl + "/git-upload-pack")).header(HttpHeaders.AUTHORIZATION, header)
+                            .header("X-Forwarded-For", clientAddress).POST(HttpRequest.BodyPublishers.noBody()).build();
+                    HttpResponse<String> transferResponse = client.send(transfer, HttpResponse.BodyHandlers.ofString());
+                    assertThat(transferResponse.statusCode()).as("transfer of %s with a password of %d characters", login, password.length())
+                            .isEqualTo(HttpStatus.UNAUTHORIZED.value());
+                    assertThat(transferResponse.body()).as("transfer of %s with a password of %d characters", login, password.length())
+                            .contains("Passwords are not supported for Git any more");
+
+                    // A push that skips the handshake reaches the receive pack factory before the push filter. It must not answer on its own for a login that does not exist.
+                    HttpRequest push = HttpRequest.newBuilder(URI.create(repositoryUrl + "/git-receive-pack")).header(HttpHeaders.AUTHORIZATION, header)
+                            .header("X-Forwarded-For", clientAddress).header(HttpHeaders.CONTENT_TYPE, "application/x-git-receive-pack-request")
+                            .POST(HttpRequest.BodyPublishers.noBody()).build();
+                    HttpResponse<String> pushResponse = client.send(push, HttpResponse.BodyHandlers.ofString());
+                    assertThat(pushResponse.statusCode()).as("push of %s with a password of %d characters", login, password.length()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+                    assertThat(pushResponse.body()).as("push of %s with a password of %d characters", login, password.length())
+                            .contains("Passwords are not supported for Git any more");
+                    assertThat(pushResponse.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).as("push of %s with a password of %d characters", login, password.length())
+                            .isPresent();
+                }
+
+                // a token that nothing accepts is refused without the explanation, whoever it is sent for
+                String tokenHeader = "Basic " + Base64.getEncoder().encodeToString((login + ":" + unknownToken).getBytes(StandardCharsets.UTF_8));
+                HttpResponse<String> tokenResponse = sendInfoRefs(client, repositoryUrl, "git-upload-pack", tokenHeader, clientAddress);
+                assertThat(tokenResponse.statusCode()).as("token of %s", login).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+                assertThat(tokenResponse.body()).as("token of %s", login).isEmpty();
+            }
+        }
+        finally {
+            deactivated.setActivated(true);
+            userTestRepository.save(deactivated);
+        }
+    }
+
+    /**
+     * A credential in the shape of a token that nothing accepts is a mistyped or revoked token and gets a plain refusal. Telling its owner that passwords are gone would
+     * send them in the wrong direction, and the answer must not reveal whether the token ever existed.
+     */
+    @Test
+    void testUnknownTokenIsRefusedWithoutTheExplanationOfThePasswords() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String repositoryUrl = localVCBaseUri + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
+            String unknownToken = GitTokenGenerationService.generateSecureGitToken();
+            String header = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + unknownToken).getBytes(StandardCharsets.UTF_8));
+
+            HttpResponse<String> response = sendInfoRefs(client, repositoryUrl, "git-upload-pack", header, "2001:db8::11");
+
+            assertThat(response.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+            assertThat(response.body()).isEmpty();
+        }
+    }
+
+    /**
+     * The first request of every git operation has no credentials, and git waits for this answer before it asks for them. It must stay a bare challenge, or every clone
+     * would print the explanation.
+     */
+    @Test
+    void testRequestWithoutCredentialsIsAChallengeWithoutAnExplanation() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String repositoryUrl = localVCBaseUri + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
+            HttpRequest request = HttpRequest.newBuilder(URI.create(repositoryUrl + "/info/refs?service=git-upload-pack")).header("X-Forwarded-For", "2001:db8::12").GET().build();
+
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+            assertThat(response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).hasValue("Basic");
+            assertThat(response.body()).isEmpty();
+        }
+    }
+
+    /**
      * The git servlet runs outside Spring MVC, so the ExceptionTranslator never turns a rate limit rejection into a 429
      * there: the fetch and push filters have to answer it themselves, or the exception leaves the servlet uncaught.
      * <p>
@@ -1084,9 +1224,10 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         runWithAuthenticationRateLimit(1, clientAddress -> {
             try (HttpClient client = HttpClient.newHttpClient()) {
                 String repositoryUrl = localVCBaseUri + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
-                String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + USER_PASSWORD).getBytes(StandardCharsets.UTF_8));
+                String authorizationHeader = "Basic "
+                        + Base64.getEncoder().encodeToString((student1Login + ":" + localVCLocalCITestService.credentialsOf(student1Login)).getBytes(StandardCharsets.UTF_8));
 
-                // A handshake with a wrong password keeps the only token, so the rejections below come from the limit.
+                // A handshake with a password keeps the only token, so the rejections below come from the limit.
                 String wrongAuthorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":wrong-" + USER_PASSWORD).getBytes(StandardCharsets.UTF_8));
                 assertThat(sendInfoRefs(client, repositoryUrl, "git-upload-pack", wrongAuthorizationHeader, clientAddress).statusCode()).isEqualTo(401);
 
@@ -1096,9 +1237,10 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
                     assertThat(response.headers().firstValueAsLong(HttpHeaders.RETRY_AFTER).orElse(0)).as("Retry-After for %s", service).isPositive();
                 }
 
-                // A request that skips the handshake and sends the password straight to the transfer endpoint is limited as well.
+                // A request that skips the handshake and sends a password straight to the transfer endpoint is limited as well. A token is not charged there, because the
+                // transfer requests of an operation reuse the credentials of its handshake.
                 for (String service : List.of("git-upload-pack", "git-receive-pack")) {
-                    HttpRequest transfer = HttpRequest.newBuilder(URI.create(repositoryUrl + "/" + service)).header(HttpHeaders.AUTHORIZATION, authorizationHeader)
+                    HttpRequest transfer = HttpRequest.newBuilder(URI.create(repositoryUrl + "/" + service)).header(HttpHeaders.AUTHORIZATION, wrongAuthorizationHeader)
                             .header("X-Forwarded-For", clientAddress).POST(HttpRequest.BodyPublishers.noBody()).build();
                     assertThat(client.send(transfer, HttpResponse.BodyHandlers.ofString()).statusCode()).as("transfer status for %s", service).isEqualTo(429);
                 }
@@ -1107,43 +1249,11 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     }
 
     /**
-     * A regular clone or push is several requests with the same credentials. Their correct password gives back what each of them spent, so the limit stays a bound on
-     * guessing and does not shrink the number of operations a client may run. Wrong passwords keep their tokens until the budget is spent.
-     */
-    @Test
-    void testCorrectPasswordsDoNotUseUpTheAuthenticationBudget() throws Exception {
-        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        runWithAuthenticationRateLimit(2, clientAddress -> {
-            String handshakeUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs";
-            String transferUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-upload-pack";
-
-            // more operations than the budget holds: every handshake and every transfer request with the correct password goes through
-            for (int operation = 0; operation < 4; operation++) {
-                localVCServletService.authenticateAndAuthorizeGitRequest(createGitRequest(handshakeUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ);
-                for (int i = 0; i < 3; i++) {
-                    localVCServletService.authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ);
-                }
-            }
-
-            // two wrong passwords spend the budget, at the handshake as well as on a transfer request that skips it
-            for (String uri : List.of(handshakeUri, transferUri)) {
-                assertThatExceptionOfType(AuthenticationException.class).isThrownBy(() -> localVCServletService
-                        .authenticateAndAuthorizeGitRequest(createGitRequest(uri, student1Login, "wrong-" + USER_PASSWORD, clientAddress), RepositoryActionType.READ));
-            }
-            assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> localVCServletService
-                    .authenticateAndAuthorizeGitRequest(createGitRequest(handshakeUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ));
-            assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> localVCServletService
-                    .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ));
-        });
-    }
-
-    /**
-     * A data transfer request that skips the handshake is answered as a failed login for every wrong password and spends one token for it, until the budget is
+     * A data transfer request that skips the handshake is refused for every password and spends one token for it, until the budget is
      * spent and the requests are refused with the rate limit answer.
      */
     @Test
-    void testWrongPasswordOnDataTransferRequestsSpendsAuthenticationTokens() throws Exception {
+    void testPasswordOnDataTransferRequestsSpendsAuthenticationTokens() throws Exception {
         localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
 
         runWithAuthenticationRateLimit(2, clientAddress -> {
@@ -1151,7 +1261,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
             String wrongPassword = "wrong-" + USER_PASSWORD;
 
             for (int attempt = 0; attempt < 2; attempt++) {
-                assertThatExceptionOfType(AuthenticationException.class).isThrownBy(() -> localVCServletService
+                assertThatExceptionOfType(LocalVCPasswordNotSupportedException.class).isThrownBy(() -> localVCServletService
                         .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, wrongPassword, clientAddress), RepositoryActionType.READ));
             }
 
@@ -1169,69 +1279,17 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
         runWithAuthenticationRateLimit(1, clientAddress -> {
             String handshakeUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs";
-            // a wrong password keeps its token, so the first request uses up the budget of one
+            // a password keeps its token, so the first request uses up the budget of one
             MockHttpServletRequest first = createGitRequest(handshakeUri, student1Login, "wrong-" + USER_PASSWORD, clientAddress);
             first.addHeader("X-Forwarded-For", "203.0.113.1");
-            MockHttpServletRequest second = createGitRequest(handshakeUri, student1Login, USER_PASSWORD, clientAddress);
+            MockHttpServletRequest second = createGitRequest(handshakeUri, student1Login, localVCLocalCITestService.credentialsOf(student1Login), clientAddress);
             second.addHeader("X-Forwarded-For", "203.0.113.2");
 
-            assertThatExceptionOfType(AuthenticationException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(first, RepositoryActionType.READ));
+            assertThatExceptionOfType(LocalVCPasswordNotSupportedException.class)
+                    .isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(first, RepositoryActionType.READ));
 
             assertThatExceptionOfType(RateLimitExceededException.class)
                     .isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(second, RepositoryActionType.READ));
-        });
-    }
-
-    /**
-     * Wrong passwords reduce the budget and correct ones give back what they spent, so a bound on guessing stays a bound whatever correct requests are mixed in.
-     */
-    @Test
-    void testCorrectPasswordGivesBackItsTokenAndWrongPasswordsKeepTheirs() throws Exception {
-        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        runWithAuthenticationRateLimit(3, clientAddress -> {
-            String handshakeUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs";
-            String transferUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-upload-pack";
-
-            // a correct password gives back the token that its handshake spent
-            localVCServletService.authenticateAndAuthorizeGitRequest(createGitRequest(handshakeUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ);
-            // a wrong password keeps its token: two are left
-            assertThatExceptionOfType(AuthenticationException.class).isThrownBy(() -> localVCServletService
-                    .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, "wrong-" + USER_PASSWORD, clientAddress), RepositoryActionType.READ));
-            // correct passwords give theirs back, however many there are
-            for (int i = 0; i < 5; i++) {
-                localVCServletService.authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ);
-            }
-            // the last two tokens go to wrong passwords, and nothing is left for the next request, correct password or not
-            for (int i = 0; i < 2; i++) {
-                assertThatExceptionOfType(AuthenticationException.class).isThrownBy(() -> localVCServletService
-                        .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, "wrong-" + USER_PASSWORD, clientAddress), RepositoryActionType.READ));
-            }
-            assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> localVCServletService
-                    .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ));
-        });
-    }
-
-    /**
-     * Where the allowance is a single token, a clone or push still completes: the handshake gives its token back when the password is correct, so the transfer requests
-     * that follow it find one. A wrong password keeps the token, and the next request is refused.
-     */
-    @Test
-    void testHandshakeAndTransferCompleteWithASingleToken() throws Exception {
-        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        runWithAuthenticationRateLimit(1, clientAddress -> {
-            String handshakeUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs";
-            String transferUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-upload-pack";
-
-            localVCServletService.authenticateAndAuthorizeGitRequest(createGitRequest(handshakeUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ);
-            localVCServletService.authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ);
-            localVCServletService.authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ);
-
-            assertThatExceptionOfType(AuthenticationException.class).isThrownBy(() -> localVCServletService
-                    .authenticateAndAuthorizeGitRequest(createGitRequest(handshakeUri, student1Login, "wrong-" + USER_PASSWORD, clientAddress), RepositoryActionType.READ));
-            assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> localVCServletService
-                    .authenticateAndAuthorizeGitRequest(createGitRequest(handshakeUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ));
         });
     }
 
@@ -1288,7 +1346,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         ReflectionTestUtils.setField(servletServiceTarget, "rateLimitService", limitingRateLimitService);
         try (HttpClient client = HttpClient.newHttpClient()) {
             String repositoryUrl = localVCBaseUri + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
-            String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + USER_PASSWORD).getBytes(StandardCharsets.UTF_8));
+            String authorizationHeader = "Basic "
+                    + Base64.getEncoder().encodeToString((student1Login + ":" + localVCLocalCITestService.credentialsOf(student1Login)).getBytes(StandardCharsets.UTF_8));
             String clientAddress = "2001:db8::" + Integer.toHexString(ThreadLocalRandom.current().nextInt(1, 0x10000)) + ":"
                     + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x10000));
 
@@ -1308,13 +1367,5 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         HttpRequest request = HttpRequest.newBuilder(URI.create(repositoryUrl + "/info/refs?service=" + service)).header(HttpHeaders.AUTHORIZATION, authorizationHeader)
                 .header("X-Forwarded-For", clientAddress).GET().build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
-    }
-
-    private void setupLdapToRejectAuth(String login) throws InvalidNameException {
-        var ldapUser = new LdapUserDto().login(login);
-        String cn = login.replace(TEST_PREFIX, "");
-        ldapUser.setUid(new LdapName("cn=" + cn + ",ou=test,o=lab"));
-        doReturn(Optional.of(ldapUser)).when(ldapUserService).findByLogin(login);
-        doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
     }
 }

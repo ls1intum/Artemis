@@ -1,75 +1,193 @@
-<div>
+<div class="flex flex-col gap-3">
     <h5 *adminTitleBarTitle id="health-page-heading" class="mb-0" jhiTranslate="health.title"></h5>
     <div *adminTitleBarActions>
         <tumaet-ui-button size="small" severity="secondary" variant="outlined" [icon]="faSync" [loading]="isRefreshing()" (clicked)="refresh()" data-testid="refresh-button">
             <span jhiTranslate="health.refresh.button"></span>
         </tumaet-ui-button>
     </div>
-    <div class="overflow-x-auto">
-        <table tumAetUiTable [striped]="true" data-testid="healthCheck" aria-describedby="health-page-heading">
-            <thead>
-                <tr>
-                    <!-- w-full on the first column collapses the other two to their content width. -->
-                    <th scope="col" class="w-full" jhiTranslate="health.table.service"></th>
-                    <th scope="col" jhiTranslate="health.table.status"></th>
-                    <th scope="col" jhiTranslate="health.details.details"></th>
-                </tr>
-            </thead>
-            @if (health()) {
-                <tbody>
-                    @for (componentHealth of health()!.components | keyvalue; track componentHealth) {
-                        <tr [id]="componentHealth.key">
-                            <td>
-                                {{ 'health.indicator.' + componentHealth.key | artemisTranslate }}
-                                @if (componentHealth.value?.details?.url; as url) {
-                                    <a
-                                        [href]="url"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="ms-1 inline-flex items-center gap-1 align-baseline text-primary hover:underline"
-                                        data-testid="url-tag"
-                                    >
-                                        <fa-icon [icon]="faUpRightFromSquare" class="text-xs" />
-                                        <span class="break-all">{{ url }}</span>
-                                    </a>
-                                }
-                            </td>
-                            <td data-testid="status-cell">
-                                <tumaet-ui-tag
-                                    [severity]="getBadgeSeverity(componentHealth.value!.status)"
-                                    [value]="'health.status.' + componentHealth.value!.status | artemisTranslate"
-                                    data-testid="status-tag"
-                                />
-                            </td>
-                            <td>
-                                @if (componentHealth.value!.details) {
-                                    <tumaet-ui-button
-                                        size="small"
-                                        severity="info"
-                                        [tumAetUiTooltip]="'health.details.details' | artemisTranslate"
-                                        [ariaLabel]="'health.details.details' | artemisTranslate"
-                                        (clicked)="showHealth({ key: componentHealth.key, value: componentHealth.value! })"
-                                        data-testid="details-link"
-                                    >
-                                        <fa-icon [icon]="faEye" />
-                                    </tumaet-ui-button>
-                                }
-                            </td>
-                        </tr>
+
+    @if (loadFailed()) {
+        <tumaet-ui-message severity="error" data-testid="health-load-error">
+            <span jhiTranslate="health.loadFailed"></span>
+        </tumaet-ui-message>
+    }
+
+    @if (overview(); as o) {
+        <!-- The answer to the question an administrator opens this page with: is everything working? -->
+        <section
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border-s-4 border-solid p-4"
+            [class]="bannerStyle().container"
+            data-testid="overall-status"
+            [attr.data-status]="o.status"
+        >
+            <fa-icon size="2x" [class]="bannerStyle().icon" [icon]="bannerIcon()" />
+            <!-- Only the status is announced when it changes, the time of the check below is not -->
+            <div class="min-w-0 flex-1" role="status">
+                <h2 class="m-0 text-lg font-semibold" data-testid="overall-status-text">{{ 'health.overall.' + o.status | artemisTranslate }}</h2>
+                <p class="m-0 text-muted-color" data-testid="overall-status-summary">
+                    @if (o.status === 'UP' && !o.unknownCount) {
+                        {{ 'health.overall.summary.allUp' | artemisTranslate: { total: o.serviceCount } }}
+                    } @else if (o.status === 'UP') {
+                        {{ 'health.overall.summary.unknown' | artemisTranslate: { unknown: o.unknownCount, total: o.serviceCount } }}
+                    } @else {
+                        {{ 'health.overall.summary.issues' | artemisTranslate: { down: o.downCount ?? 0, degraded: o.degradedCount ?? 0, total: o.serviceCount } }}
                     }
+                </p>
+                @if (affectedServices().length > 0) {
+                    <p class="m-0 mt-1 flex flex-wrap items-center gap-1" data-testid="affected-services">
+                        <span class="text-sm text-muted-color" jhiTranslate="health.overall.affected"></span>
+                        @for (service of affectedServices(); track service.key) {
+                            <tumaet-ui-tag size="sm" [severity]="getBadgeSeverity(service.status)" [value]="'health.indicator.' + service.key | artemisTranslate" />
+                        }
+                    </p>
+                }
+            </div>
+            <div class="text-end text-sm text-muted-color">
+                <div>{{ 'health.checkedAt' | artemisTranslate: { time: (o.checkedAt | date: 'mediumTime') } }}</div>
+                @if (shownAgeSeconds() > 0) {
+                    <div data-testid="health-age">{{ 'health.snapshotAge' | artemisTranslate: { seconds: shownAgeSeconds() } }}</div>
+                }
+                @if (isRefreshing()) {
+                    <div jhiTranslate="health.updating" data-testid="health-updating"></div>
+                }
+                <div jhiTranslate="health.autoRefresh"></div>
+            </div>
+        </section>
+
+        <!-- The frame is as tall as the space below the banner. Only its body scrolls, under the column header, and the footer is a sibling of the body, so no row shows behind it. -->
+        <tumaet-ui-table-layout>
+            <table tumAetUiTable size="small" data-testid="healthCheck" aria-describedby="health-page-heading">
+                <thead>
+                    <tr>
+                        <th scope="col" class="-top-px! w-full" jhiTranslate="health.table.service"></th>
+                        <th scope="col" class="-top-px!" jhiTranslate="health.table.status"></th>
+                        <th scope="col" class="-top-px! hidden min-w-64 md:table-cell" jhiTranslate="health.table.history"></th>
+                        <th scope="col" class="-top-px!"><span class="sr-only" jhiTranslate="health.details.details"></span></th>
+                    </tr>
+                </thead>
+                @for (group of o.groups; track group.id) {
+                    <tbody [attr.data-testid]="'health-group-' + group.id">
+                        <tr class="bg-surface-sunken">
+                            <th scope="colgroup" colspan="4" class="px-2 py-1.5 text-start">
+                                <div class="flex items-center gap-2">
+                                    <tumaet-ui-tag size="sm" [severity]="getBadgeSeverity(group.status)" [value]="'health.status.' + group.status | artemisTranslate" />
+                                    <span class="font-semibold">{{ 'health.group.' + group.id | artemisTranslate }}</span>
+                                    <span class="text-xs font-normal text-muted-color">
+                                        {{ 'health.group.operational' | artemisTranslate: { up: operationalCount(group), total: group.services.length } }}
+                                    </span>
+                                </div>
+                            </th>
+                        </tr>
+                        @for (service of group.services; track service.key) {
+                            <tr [id]="service.key" [attr.data-status]="service.status">
+                                <td>
+                                    <div class="font-medium">{{ 'health.indicator.' + service.key | artemisTranslate }}</div>
+                                    @if (service.product || service.version) {
+                                        <div class="text-xs text-muted-color" data-testid="product-info">
+                                            {{ service.product }}
+                                            @if (service.version) {
+                                                <span data-testid="version-info">{{ service.version }}</span>
+                                            }
+                                        </div>
+                                    }
+                                    @if (service.url) {
+                                        <a
+                                            [attr.href]="webUrl(service.url)"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="inline-flex max-w-full items-center gap-1 text-xs"
+                                            [class]="webUrl(service.url) ? 'text-accent hover:underline' : 'text-muted-color'"
+                                            data-testid="url-tag"
+                                        >
+                                            @if (webUrl(service.url)) {
+                                                <fa-icon [icon]="faUpRightFromSquare" class="text-xs" />
+                                            }
+                                            <span class="break-all">{{ service.url }}</span>
+                                        </a>
+                                    }
+                                    @if (service.metrics && service.metrics.length > 0) {
+                                        <div class="mt-1 flex flex-wrap gap-1" data-testid="service-metrics">
+                                            @for (metric of service.metrics; track metric.id) {
+                                                <tumaet-ui-tag size="sm" [severity]="metricSeverity(metric)" [attr.data-testid]="'metric-' + metric.id">
+                                                    <span class="font-normal">{{ 'health.metric.' + metric.id | artemisTranslate }}</span>
+                                                    <span>{{ metricLabel(metric) }}</span>
+                                                </tumaet-ui-tag>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td data-testid="status-cell">
+                                    <tumaet-ui-tag
+                                        [severity]="getBadgeSeverity(service.status)"
+                                        [value]="'health.status.' + service.status | artemisTranslate"
+                                        data-testid="status-tag"
+                                    />
+                                </td>
+                                <td class="hidden md:table-cell">
+                                    @if (service.history?.length) {
+                                        <jhi-health-history-bar [history]="service.history!" [intervalMinutes]="o.historyIntervalSeconds / 60" />
+                                    }
+                                    <div class="mt-0.5 text-xs text-muted-color">{{ service.responseTimeMs }} ms</div>
+                                </td>
+                                <td class="text-end">
+                                    @if (service.details) {
+                                        <tumaet-ui-button
+                                            size="small"
+                                            severity="info"
+                                            [tumAetUiTooltip]="'health.details.details' | artemisTranslate"
+                                            [ariaLabel]="'health.details.details' | artemisTranslate"
+                                            (clicked)="showHealth(service)"
+                                            data-testid="details-link"
+                                        >
+                                            <fa-icon [icon]="faEye" />
+                                        </tumaet-ui-button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+                <tbody data-testid="health-group-client">
+                    <tr class="bg-surface-sunken">
+                        <th scope="colgroup" colspan="4" class="px-2 py-1.5 text-start font-semibold" jhiTranslate="health.group.client"></th>
+                    </tr>
                     <tr data-testid="websocketConnection">
-                        <td>Websocket Connection (Client -&gt; Server)</td>
+                        <td>
+                            <div class="font-medium" jhiTranslate="health.indicator.websocketClient"></div>
+                        </td>
                         <td data-testid="status-cell">
-                            <tumaet-ui-tag [severity]="websocketConnected() ? 'success' : 'danger'" data-testid="status-tag">
-                                <fa-icon [fixedWidth]="true" [icon]="websocketConnected() ? faTowerBroadcast : faExclamation" />
-                                <span>{{ (websocketConnected() ? 'connectionStatus.connected' : 'connectionStatus.disconnected') | artemisTranslate }}</span>
+                            <tumaet-ui-tag [severity]="websocketConnected().connected ? 'success' : 'danger'" data-testid="status-tag">
+                                <fa-icon [fixedWidth]="true" [icon]="websocketConnected().connected ? faTowerBroadcast : faExclamation" />
+                                <span>{{ (websocketConnected().connected ? 'connectionStatus.connected' : 'connectionStatus.disconnected') | artemisTranslate }}</span>
                             </tumaet-ui-tag>
                         </td>
-                        <td>-</td>
+                        <td class="hidden md:table-cell"></td>
+                        <td></td>
                     </tr>
                 </tbody>
-            }
-        </table>
-    </div>
+            </table>
+            <div
+                tumAetUiTableFooter
+                class="mt-2 flex flex-none flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-solid border-border bg-surface-sunken px-3 py-1.5 text-xs"
+                data-testid="health-footer"
+            >
+                <span class="font-semibold">{{ 'health.footer.services' | artemisTranslate: { total: o.serviceCount } }}</span>
+                <span class="inline-flex items-center gap-1" data-testid="footer-up"
+                    ><span class="size-2 rounded-full bg-state-success"></span>{{ 'health.footer.up' | artemisTranslate: { count: upCount() } }}</span
+                >
+                <span class="inline-flex items-center gap-1" data-testid="footer-degraded"
+                    ><span class="size-2 rounded-full bg-state-warning"></span>{{ 'health.footer.degraded' | artemisTranslate: { count: o.degradedCount ?? 0 } }}</span
+                >
+                <span class="inline-flex items-center gap-1" data-testid="footer-down"
+                    ><span class="size-2 rounded-full bg-state-danger"></span>{{ 'health.footer.down' | artemisTranslate: { count: o.downCount ?? 0 } }}</span
+                >
+                <span class="text-muted-color" jhiTranslate="health.footer.legend"></span>
+            </div>
+        </tumaet-ui-table-layout>
+    } @else if (!loadFailed()) {
+        <div class="flex justify-center p-6" data-testid="health-loading">
+            <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
+        </div>
+    }
 </div>
-<jhi-health-modal [(visible)]="showHealthModal" [health]="selectedHealth()" />
+<jhi-health-modal [(visible)]="showHealthModal" [health]="selectedService()" />

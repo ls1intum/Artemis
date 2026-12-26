@@ -36,7 +36,7 @@ public interface AgentApi {
     AgentApiResponse sendText(HttpMethod method, String path, String text);
 
     /**
-     * The Authorization header of the request being served, which carries the personal access token a call is made with.
+     * The Authorization header of the request being served, which carries the agent token a call is made with.
      *
      * @return the header value
      */

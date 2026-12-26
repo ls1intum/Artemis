@@ -239,7 +239,7 @@ describe('CodeEditorFileSyncService', () => {
             const requestCall = syncService.sendSynchronizationUpdate.mock.calls.find(
                 ([, msg]) => msg.eventType === ExerciseEditorSyncEventType.FILE_SYNC_FULL_CONTENT_REQUEST && (msg as any).filePath === FILE_PATH,
             );
-            const requestId = (requestCall?.[1] as any).requestId as string;
+            const requestId = (requestCall![1] as any).requestId as string;
 
             const laterDoc = new Y.Doc();
             laterDoc.getText('file-content').insert(0, 'Later leader');
@@ -278,7 +278,7 @@ describe('CodeEditorFileSyncService', () => {
             const requestCall = syncService.sendSynchronizationUpdate.mock.calls.find(
                 ([, msg]) => msg.eventType === ExerciseEditorSyncEventType.FILE_SYNC_FULL_CONTENT_REQUEST && (msg as any).filePath === FILE_PATH,
             );
-            const requestId = (requestCall?.[1] as any).requestId as string;
+            const requestId = (requestCall![1] as any).requestId as string;
 
             const remoteDoc = new Y.Doc();
             remoteDoc.getText('file-content').insert(0, 'Remote winner');
@@ -402,7 +402,7 @@ describe('CodeEditorFileSyncService', () => {
             const requestCall = syncService.sendSynchronizationUpdate.mock.calls.find(
                 ([, msg]) => msg.eventType === ExerciseEditorSyncEventType.FILE_SYNC_FULL_CONTENT_REQUEST && (msg as any).filePath === FILE_PATH,
             );
-            const requestId = (requestCall?.[1] as any).requestId as string;
+            const requestId = (requestCall![1] as any).requestId as string;
 
             const doc1 = new Y.Doc();
             doc1.getText('file-content').insert(0, 'Response 1');
@@ -443,7 +443,7 @@ describe('CodeEditorFileSyncService', () => {
             const requestCall = syncService.sendSynchronizationUpdate.mock.calls.find(
                 ([, msg]) => msg.eventType === ExerciseEditorSyncEventType.FILE_SYNC_FULL_CONTENT_REQUEST && (msg as any).filePath === FILE_PATH,
             );
-            const requestId = (requestCall?.[1] as any).requestId as string;
+            const requestId = (requestCall![1] as any).requestId as string;
 
             // Initial response with higher sessionId
             const initialDoc = new Y.Doc();
@@ -490,7 +490,7 @@ describe('CodeEditorFileSyncService', () => {
             const requestCall = syncService.sendSynchronizationUpdate.mock.calls.find(
                 ([, msg]) => msg.eventType === ExerciseEditorSyncEventType.FILE_SYNC_FULL_CONTENT_REQUEST && (msg as any).filePath === FILE_PATH,
             );
-            const requestId = (requestCall?.[1] as any).requestId as string;
+            const requestId = (requestCall![1] as any).requestId as string;
 
             // Initial response with lower sessionId
             const initialDoc = new Y.Doc();
@@ -539,7 +539,7 @@ describe('CodeEditorFileSyncService', () => {
             const requestCall = syncService.sendSynchronizationUpdate.mock.calls.find(
                 ([, msg]) => msg.eventType === ExerciseEditorSyncEventType.FILE_SYNC_FULL_CONTENT_REQUEST && (msg as any).filePath === FILE_PATH,
             );
-            const requestId = (requestCall?.[1] as any).requestId as string;
+            const requestId = (requestCall![1] as any).requestId as string;
 
             let replacedState: ({ filePath: string } & FileSyncState) | undefined;
             const sub = service.stateReplaced$.subscribe((s) => (replacedState = s));
@@ -826,7 +826,7 @@ describe('CodeEditorFileSyncService', () => {
             const requestCall = syncService.sendSynchronizationUpdate.mock.calls.find(
                 ([, msg]: [number, any]) => msg.eventType === ExerciseEditorSyncEventType.FILE_SYNC_FULL_CONTENT_REQUEST && msg.filePath === FILE_PATH,
             );
-            const requestId = (requestCall?.[1] as any).requestId as string;
+            const requestId = (requestCall![1] as any).requestId as string;
 
             vi.advanceTimersByTime(500);
 

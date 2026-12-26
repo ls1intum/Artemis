@@ -2,7 +2,7 @@
 id: client-error-reports
 title: Client Error Reports
 sidebar_label: Client Error Reports
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-13
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -12,7 +12,7 @@ Artemis does not send errors to an external error tracking service. When the cli
 
 ## What is reported
 
-The client reports an error that nothing else handled, for example an exception in a component, and the errors that the code of Artemis reports deliberately when a state should never happen, such as an unknown question type. A failed request with a status from 400 to 499 is not reported, because it is expected and the user is told where it happens. A failed request with a status of 500 or higher is reported.
+The client reports an error that nothing else handled, for example an exception in a component, and the errors that the code of Artemis reports deliberately when a state should never happen, such as an unknown question type. A failed request with a status from 400 to 499 is not reported, because it is expected and the user is told where it happens. A failed request with a status of 500 or higher is reported. A request that got no answer is reported as `INFO`: the browser gives it the status 0, the proxy answers 499 when the client gave up, and the service worker of the client makes up the answer `504 Gateway Timeout` when the device has no network, for example a tab that polls while the laptop sleeps. A gateway error of the server (502, 503, or a 504 that the proxy sends) is reported as `WARN`.
 
 A report contains the message and the stack of the error, the path of the page without its query and fragment, the client version, the browser as sent in the `User-Agent` header, whether the sender was signed in, and a few short labels and values that describe the situation. It never contains the login of the sender. The client sends the same error at most once per minute and at most ten reports per minute from one page, so a defective component cannot flood the server.
 

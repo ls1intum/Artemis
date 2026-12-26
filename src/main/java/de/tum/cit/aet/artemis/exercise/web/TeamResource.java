@@ -41,7 +41,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
+import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -61,6 +61,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueTeamDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseWithTeamExercisesDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;
@@ -72,6 +73,7 @@ import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
+import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.exercise.service.team.TeamService;
 
 /**
@@ -121,12 +123,16 @@ public class TeamResource {
 
     private final StudentParticipationRepository studentParticipationRepository;
 
-    private final TeamScoreRepository teamScoreRepository;
+    private final TeamAssessmentService teamAssessmentService;
+
+    private final Optional<CompetencyProgressApi> competencyProgressApi;
 
     public TeamResource(TeamRepository teamRepository, TeamService teamService, TeamWebsocketService teamWebsocketService, CourseRepository courseRepository,
             ExerciseRepository exerciseRepository, UserRepository userRepository, AuthorizationCheckService authCheckService,
             ParticipationDeletionService participationDeletionService, SubmissionService submissionService, AuditEventRepository auditEventRepository,
-            StudentParticipationRepository studentParticipationRepository, TeamScoreRepository teamScoreRepository) {
+            StudentParticipationRepository studentParticipationRepository, TeamAssessmentService teamAssessmentService, Optional<CompetencyProgressApi> competencyProgressApi) {
+        this.competencyProgressApi = competencyProgressApi;
+        this.teamAssessmentService = teamAssessmentService;
         this.teamRepository = teamRepository;
         this.teamService = teamService;
         this.teamWebsocketService = teamWebsocketService;
@@ -138,7 +144,6 @@ public class TeamResource {
         this.submissionService = submissionService;
         this.auditEventRepository = auditEventRepository;
         this.studentParticipationRepository = studentParticipationRepository;
-        this.teamScoreRepository = teamScoreRepository;
     }
 
     /**
@@ -317,6 +322,13 @@ public class TeamResource {
         savedTeam.filterSensitiveInformation();
         savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));
         var participationsOfSavedTeam = studentParticipationRepository.findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());
+        // A membership change moves the existing team results without modifying their timestamps.
+        if (!participationsOfSavedTeam.isEmpty() && (!addedStudentIds.isEmpty() || keptStudentIds.size() != existingTeamCopy.getStudents().size())) {
+            var changedStudents = new HashSet<>(existingTeamCopy.getStudents());
+            changedStudents.addAll(students);
+            changedStudents.removeIf(student -> keptStudentIds.contains(student.getId()));
+            competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectForUsersAsync(exercise, changedStudents));
+        }
         participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);
         teamWebsocketService.sendTeamAssignmentUpdate(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString())).body(TeamResponseDTO.of(savedTeam));
@@ -365,6 +377,25 @@ public class TeamResource {
     }
 
     /**
+     * Lists all eligible submissions and existing assessments for the caller's teams, without claiming them.
+     *
+     * @param exerciseId      the exercise whose queue is displayed
+     * @param correctionRound the requested assessment round
+     * @return one queue entry per participating team
+     */
+    @GetMapping("exercises/{exerciseId}/assessment-queue-teams")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<List<AssessmentQueueTeamDTO>> getAssessmentQueueTeams(@PathVariable long exerciseId,
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
+        if (!exercise.isTeamMode() || exercise.isExamExercise()) {
+            throw new BadRequestAlertException("The exercise is not a course team exercise", "exercise", "notTeamExercise");
+        }
+        submissionService.checkCorrectionRoundIsValidElseThrow(exercise, correctionRound);
+        return ResponseEntity.ok(teamAssessmentService.getAssessmentQueue(exercise, correctionRound));
+    }
+
+    /**
      * DELETE /exercises/:exerciseId/teams/:id : delete the "id" team.
      *
      * @param exerciseId the id of the exercise that the team belongs to
@@ -388,8 +419,6 @@ public class TeamResource {
         auditEventRepository.add(auditEvent);
         // Delete all participations of the team first and then the team itself
         participationDeletionService.deleteAllByTeamId(teamId);
-        // delete all team scores associated with the team
-        teamScoreRepository.deleteAllByTeamId(team.getId());
 
         teamWebsocketService.sendTeamAssignmentUpdate(exercise, team, null);
 

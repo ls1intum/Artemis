@@ -2,45 +2,67 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import ts from 'typescript';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const libRoot = resolve(repoRoot, 'packages/tum-aet-ui/src/lib');
+// The published files of the installed package: the partially compiled bundles and their type declarations.
+const packageRoot = resolve(repoRoot, 'node_modules/@tumaet/ui-angular');
 
-function componentFiles(directory) {
-    return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-        const path = join(directory, entry.name);
-        if (entry.isDirectory()) {
-            return componentFiles(path);
-        }
-        return entry.name.endsWith('.component.ts') ? [path] : [];
+function packageFiles(directory, extension) {
+    return readdirSync(resolve(packageRoot, directory))
+        .filter((name) => name.endsWith(extension))
+        .map((name) => join(packageRoot, directory, name));
+}
+
+function propertyOf(objectLiteral, name) {
+    return objectLiteral.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText() === name)?.initializer;
+}
+
+// The metadata of every component as the Angular linker reads it: `ɵɵngDeclareComponent({ type, selector, host, providers, ... })`.
+function componentDeclarations() {
+    return packageFiles('fesm2022', '.mjs').flatMap((path) => {
+        const sourceFile = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+        const declarations = [];
+        const visit = (node) => {
+            if (ts.isCallExpression(node) && node.expression.getText().endsWith('ɵɵngDeclareComponent') && ts.isObjectLiteralExpression(node.arguments[0])) {
+                const metadata = node.arguments[0];
+                const host = propertyOf(metadata, 'host');
+                const classAttribute = host && ts.isObjectLiteralExpression(host) ? propertyOf(host, 'classAttribute') : undefined;
+                declarations.push({
+                    type: propertyOf(metadata, 'type')?.getText(),
+                    selector: propertyOf(metadata, 'selector')?.text,
+                    classTokens: new Set((classAttribute?.text ?? '').split(/\s+/).filter(Boolean)),
+                    providesValueAccessor: propertyOf(metadata, 'providers')?.getText().includes('NG_VALUE_ACCESSOR') ?? false,
+                });
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(sourceFile);
+        return declarations;
     });
 }
 
-// The root class must be static so the global validity styles can exclude the control.
-function hostClassTokens(hostBlock) {
-    const staticClasses = hostBlock.match(/(?:^|\n)\s*class:\s*'([^']*)'/)?.[1] ?? '';
-    return new Set(staticClasses.split(/\s+/).filter(Boolean));
+// Classes whose declaration implements a forms control interface: the reactive `ControlValueAccessor` or a signal forms control.
+function declaredFormControlClasses() {
+    return new Set(
+        packageFiles('types', '.d.ts').flatMap((path) =>
+            [...readFileSync(path, 'utf8').matchAll(/class (\w+)[^{]*\bimplements\b[^{]*\b(?:ControlValueAccessor|FormValueControl|FormCheckboxControl)\b/g)].map(
+                (match) => match[1],
+            ),
+        ),
+    );
 }
 
 function formControlComponents() {
-    return componentFiles(libRoot)
-        .map((path) => ({ path, source: readFileSync(path, 'utf8') }))
-        .filter(({ source }) => source.includes('NG_VALUE_ACCESSOR') || source.includes('FormValueControl'))
-        .map(({ path, source }) => {
-            const hostBlock = source.match(/\n {4}host:\s*\{(.*?)\n {4}\}/s)?.[1] ?? '';
-            return {
-                path: path.slice(repoRoot.length + 1),
-                selector: source.match(/selector:\s*'([^']+)'/)?.[1],
-                classTokens: hostClassTokens(hostBlock),
-            };
-        });
+    const formControlClasses = declaredFormControlClasses();
+    return componentDeclarations().filter((component) => component.providesValueAccessor || formControlClasses.has(component.type));
 }
 
 describe('TUM AET UI form controls carry their own root class', () => {
     const controls = formControlComponents();
 
     it('finds the package form controls', () => {
-        expect(controls.length, 'components providing NG_VALUE_ACCESSOR or implementing FormValueControl').toBeGreaterThan(5);
+        expect(controls.length, 'components providing NG_VALUE_ACCESSOR or implementing a forms control interface').toBeGreaterThan(5);
         expect(controls.every((control) => control.selector?.startsWith('tumaet-ui-'))).toBe(true);
     });
 

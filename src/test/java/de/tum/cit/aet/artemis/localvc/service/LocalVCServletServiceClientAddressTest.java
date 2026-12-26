@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.security.authentication.AuthenticationManager;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
@@ -23,10 +22,10 @@ import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -48,12 +47,12 @@ class LocalVCServletServiceClientAddressTest {
         rateLimitService = mock(RateLimitService.class);
         BuildAgentNetworkConfiguration configuration = new BuildAgentNetworkConfiguration();
         configuration.setTrustedProxies(List.of(trustedProxies));
-        return new LocalVCServletService(mock(AuthenticationManager.class), mock(UserRepository.class), mock(ProgrammingExerciseRepository.class),
-                mock(ProgrammingExerciseBuildConfigRepository.class), mock(RepositoryAccessService.class), mock(ProgrammingExerciseParticipationService.class),
-                mock(AuxiliaryRepositoryService.class), Optional.empty(), mock(ParticipationVCSAccessTokenRepository.class), mock(RepositoryVCSAccessTokenRepository.class),
-                mock(AuthorizationCheckService.class), rateLimitService, mock(UserVcsAccessTokenService.class), mock(LocalVCRepositoryResolverService.class),
-                mock(LocalVCAccessLogRecorderService.class), mock(LocalVCBuildAgentAuthenticationService.class), mock(PasswordAuthenticationNoticeService.class),
-                new BuildAgentNetworkPolicy(configuration, new MockEnvironment()), mock(LocalVCAgentTokenService.class), 20L, 50L);
+        return new LocalVCServletService(mock(UserRepository.class), mock(ProgrammingExerciseRepository.class), mock(ProgrammingExerciseBuildConfigRepository.class),
+                mock(RepositoryAccessService.class), mock(ProgrammingExerciseParticipationService.class), mock(AuxiliaryRepositoryService.class), Optional.empty(),
+                mock(StudentGitTokenRepository.class), mock(StaffGitTokenRepository.class), mock(AuthorizationCheckService.class), rateLimitService,
+                mock(UserVcsAccessTokenService.class), mock(LocalVCRepositoryResolverService.class), mock(LocalVCAccessLogRecorderService.class),
+                mock(LocalVCBuildAgentAuthenticationService.class), new BuildAgentNetworkPolicy(configuration, new MockEnvironment()), mock(LocalVCAgentTokenService.class), 20L,
+                50L);
     }
 
     /**

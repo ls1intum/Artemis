@@ -1,0 +1,22 @@
+# The test-server deploy helper pre-pulls services named artemis-app* before replacing the running stack.
+services:
+    artemis-app-exam-pdf:
+        image: ghcr.io/ls1intum/artemis-exam-pdf:${ARTEMIS_DOCKER_TAG:-latest}
+        build:
+            context: ../../services/exam-pdf
+        restart: unless-stopped
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        cpus: 2
+        mem_limit: 1g
+        pids_limit: 64
+        # the renderer writes one directory per request here and removes it afterwards
+        tmpfs: ["/tmp:size=256m,noexec,nosuid,nodev,mode=1777"]
+        networks:
+            documents:
+                aliases: [exam-pdf]
+
+networks:
+    documents:
+        internal: true

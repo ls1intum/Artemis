@@ -11,6 +11,8 @@ import { AthenaCourseConfigDTO, AthenaCourseConfigService } from 'app/course/man
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockTranslateService, TranslatePipeMock } from 'test/helpers/mocks/service/mock-translate.service';
 import { MockProvider } from 'ng-mocks';
+import { AccountService } from 'app/core/auth/account.service';
+import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 
 describe('AthenaEnabledComponent', () => {
     let comp: AthenaEnabledComponent;
@@ -32,7 +34,13 @@ describe('AthenaEnabledComponent', () => {
     beforeEach(() => {
         TestBed.configureTestingModule({
             imports: [AthenaEnabledComponent, TranslatePipeMock],
-            providers: [provideRouter([]), MockProvider(AthenaCourseConfigService), MockProvider(AlertService), { provide: TranslateService, useClass: MockTranslateService }],
+            providers: [
+                provideRouter([]),
+                MockProvider(AthenaCourseConfigService),
+                MockProvider(AlertService),
+                { provide: AccountService, useClass: MockAccountService },
+                { provide: TranslateService, useClass: MockTranslateService },
+            ],
         }).compileComponents();
 
         fixture = TestBed.createComponent(AthenaEnabledComponent);
@@ -67,15 +75,15 @@ describe('AthenaEnabledComponent', () => {
         componentRef.setInput('course', course);
         fixture.detectChanges();
 
-        const disableButton = (): HTMLButtonElement => fixture.nativeElement.querySelector('[data-testid="athena-enabled-disable"]');
+        const toggle = (): HTMLButtonElement => fixture.nativeElement.querySelector('[data-testid="athena-enabled-enable"]');
         expect(comp.loaded()).toBe(false);
-        expect(disableButton().disabled).toBe(true);
+        expect(toggle().disabled).toBe(true);
 
         pending.next({ gradingFeedbackEnabled: true, formativeFeedbackEnabled: true });
         fixture.detectChanges();
 
         expect(comp.loaded()).toBe(true);
-        expect(disableButton().disabled).toBe(false);
+        expect(toggle().disabled).toBe(false);
     });
 
     it('should show an error instead of the toggle after a failed load', () => {
@@ -87,7 +95,7 @@ describe('AthenaEnabledComponent', () => {
         expect(comp.loaded()).toBe(false);
         expect(comp.loadFailed()).toBe(true);
         expect(element.querySelector('[data-testid="athena-load-failed"]')?.textContent).toContain('artemisApp.course.athenaConfig.loadFailed');
-        expect(element.querySelector('[data-testid="athena-enabled-disable"]')).toBeNull();
+        expect(element.querySelector('jhi-enabled-toggle')).toBeNull();
         expect(element.querySelector('[data-testid="athena-configure-link"]')).toBeTruthy();
     });
 
@@ -167,7 +175,7 @@ describe('AthenaEnabledComponent', () => {
         expect(element.querySelector('[data-testid="athena-configure-link"]')).toBeTruthy();
     });
 
-    it('should save the switched state when the toggle button is clicked', () => {
+    it('should save the switched state when the toggle is clicked', () => {
         initWith(bothDisabled);
         const updateSpy = vi
             .spyOn(athenaCourseConfigService, 'updateCourseConfig')

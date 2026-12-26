@@ -28,7 +28,6 @@ import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService
 import de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService;
 import de.tum.cit.aet.artemis.account.service.AccountService;
 import de.tum.cit.aet.artemis.account.service.EmailChangeService;
-import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.account.service.user.UserService;
 import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
 import de.tum.cit.aet.artemis.core.dto.PasswordChangeDTO;
@@ -46,6 +45,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 
 /**
@@ -66,7 +66,7 @@ public class AccountResource {
 
     private final UserVcsAccessTokenService userVcsAccessTokenService;
 
-    private final UserAiPreferenceService userAiPreferenceService;
+    private final StudentGitTokenService studentGitTokenService;
 
     private final UserService userService;
 
@@ -88,11 +88,11 @@ public class AccountResource {
 
     public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, FileService fileService,
             AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
-            UserVcsAccessTokenService userVcsAccessTokenService, UserAiPreferenceService userAiPreferenceService, SessionFreshnessService sessionFreshnessService,
+            UserVcsAccessTokenService userVcsAccessTokenService, StudentGitTokenService studentGitTokenService, SessionFreshnessService sessionFreshnessService,
             EmailChangeService emailChangeService, FileUploadService fileUploadService) {
         this.userRepository = userRepository;
-        this.userAiPreferenceService = userAiPreferenceService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
         this.userService = userService;
         this.accountService = accountService;
         this.fileService = fileService;
@@ -200,8 +200,8 @@ public class AccountResource {
             throw new BadRequestAlertException("At least one credential type must be selected for revocation", ENTITY_NAME, "noCredentialTypeSelected");
         }
         User user = userRepository.getUser();
-        log.info("REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, vcsAccessTokens={}", user.getLogin(), choice.passkeys(), choice.sshKeys(),
-                choice.vcsAccessTokens());
+        log.info("REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, gitTokens={}", user.getLogin(), choice.passkeys(), choice.sshKeys(),
+                choice.gitTokens());
         accountCredentialRevocationService.revokeSelectedCredentials(user, choice, "revoked by the user");
         accountSecurityNotificationService.credentialsRevoked(user, choice);
         return ResponseEntity.ok().build();
@@ -209,7 +209,7 @@ public class AccountResource {
 
     /**
      * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and
-     * cannot be created any more; the access tokens of a single participation or repository replace it.
+     * cannot be created any more; student and staff git tokens replace it.
      *
      * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)
      */
@@ -225,44 +225,44 @@ public class AccountResource {
     }
 
     /**
-     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation
+     * GET student-git-token : Gets the student git token of the current user for a participation.
      *
-     * @param participationId the participation for which the access token should be fetched
+     * @param participationId the participation for which the student git token should be fetched
      *
-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the
-     *         credentials of the account last changed
+     * @return the student git token belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the credentials of the
+     *         account last changed
      */
     @FeatureUsage(UserFeature.GIT_CREDENTIALS)
-    @GetMapping("participation-vcs-access-token")
+    @GetMapping("student-git-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
-    public ResponseEntity<String> getVcsAccessToken(@RequestParam("participationId") Long participationId) {
+    public ResponseEntity<String> getStudentGitToken(@RequestParam("participationId") Long participationId) {
         // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
 
-        log.debug("REST request to get VCS access token of user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());
+        log.debug("REST request to get student git token of user {} for participation {}", user.getLogin(), participationId);
+        return ResponseEntity.ok(studentGitTokenService.findByUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**
-     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation
+     * PUT student-git-token : Creates a student git token for the current user and participation.
      *
-     * @param participationId the participation for which the access token should be fetched
+     * @param participationId the participation for which the student git token should be created
      *
-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the
-     *         credentials of the account last changed
+     * @return the student git token belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the credentials of the
+     *         account last changed
      */
     @FeatureUsage(UserFeature.GIT_CREDENTIALS)
-    @PutMapping("participation-vcs-access-token")
+    @PutMapping("student-git-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
-    public ResponseEntity<String> createVcsAccessToken(@RequestParam("participationId") Long participationId) {
+    public ResponseEntity<String> createStudentGitToken(@RequestParam("participationId") Long participationId) {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
 
-        log.debug("REST request to create a new VCS access token for user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());
+        log.debug("REST request to create a new student git token for user {} for participation {}", user.getLogin(), participationId);
+        return ResponseEntity.ok(studentGitTokenService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**

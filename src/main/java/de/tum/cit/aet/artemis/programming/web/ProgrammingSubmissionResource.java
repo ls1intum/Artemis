@@ -54,6 +54,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
+import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
@@ -119,6 +120,8 @@ public class ProgrammingSubmissionResource {
 
     private final SelectedBuildRunStatusService selectedBuildRunStatusService;
 
+    private final TeamAssessmentService teamAssessmentService;
+
     public ProgrammingSubmissionResource(ProgrammingSubmissionService programmingSubmissionService, ProgrammingTriggerService programmingTriggerService,
             ProgrammingSubmissionMessagingService programmingSubmissionMessagingService, ExerciseRepository exerciseRepository, ParticipationRepository participationRepository,
             ProgrammingExerciseRepository programmingExerciseRepository, AuthorizationCheckService authCheckService,
@@ -126,7 +129,8 @@ public class ProgrammingSubmissionResource {
             ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, GradingCriterionRepository gradingCriterionRepository,
             SubmissionRepository submissionRepository, Optional<ContinuousIntegrationService> continuousIntegrationService, UserRepository userRepository,
             ExerciseDateService exerciseDateService, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, SelectedBuildRunStatusService selectedBuildRunStatusService) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository, SelectedBuildRunStatusService selectedBuildRunStatusService, TeamAssessmentService teamAssessmentService) {
+        this.teamAssessmentService = teamAssessmentService;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
         this.selectedBuildRunStatusService = selectedBuildRunStatusService;
         this.programmingSubmissionService = programmingSubmissionService;
@@ -452,6 +456,8 @@ public class ProgrammingSubmissionResource {
                 correctionRound);
         if (submissionWithResultOfCorrectionRound.isPresent()) {
             programmingSubmission = submissionWithResultOfCorrectionRound.get();
+            // reopening an existing assessment does not lock the submission, which is where the team assessment rules are checked otherwise
+            teamAssessmentService.checkCanAssessElseThrow(programmingSubmission, false);
         }
         else if (correctionRound < numberOfEnabledCorrectionRounds) {
             // Check lock limit
@@ -459,7 +465,8 @@ public class ProgrammingSubmissionResource {
 
             // As no manual result is present we need to lock the submission for assessment
             Result latestAutomaticResult = programmingSubmission.getLatestResult();
-            if (latestAutomaticResult == null) {
+            // Team queue links name the submission to assess; the lock assesses the latest commit of the participation anyway, so no pending submission is needed.
+            if (latestAutomaticResult == null && !programmingExercise.isTeamMode()) {
                 // if the participation does not have a result we want to create a new result for the submission of the participation.
                 // If there isn't a submission either, we should not create any result.
                 programmingSubmission = programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false).orElseThrow();
@@ -508,31 +515,29 @@ public class ProgrammingSubmissionResource {
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
         programmingExercise.setGradingCriteria(gradingCriteria);
 
-        final User user = userRepository.getUserWithAuthorities();
+        final User user = userRepository.getUserWithCourseRolesAndAuthorities();
 
         // Check if the limit of simultaneously locked submissions has been reached
-        programmingSubmissionService.checkSubmissionLockLimit(programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId());
+        programmingSubmissionService.checkSubmissionLockLimit(programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId(), user.getId());
         programmingSubmissionService.checkCorrectionRoundIsValidElseThrow(programmingExercise, correctionRound);
 
         // Before the selection: it asks Athena which submission to hand out next, and again for the response, where the
         // code editor gates the feedback suggestions on the same setting.
         courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
         // TODO Check if submission has newly created manual result for this and endpoint and endpoint above
-        ProgrammingSubmission submission = programmingSubmissionService
-                .getRandomAssessableSubmission(programmingExercise, !lockSubmission, programmingExercise.isExamExercise(), correctionRound).orElse(null);
+        Long submissionId = programmingSubmissionService.selectSubmissionForAssessment(programmingExercise, !lockSubmission, programmingExercise.isExamExercise(), correctionRound)
+                .orElse(null);
 
         // Check if tutors can start assessing the students submission
         programmingSubmissionService.checkIfExerciseDueDateIsReached(programmingExercise);
 
-        if (submission == null) {
+        if (submissionId == null) {
             // Keep the genuinely empty 200 body: the dashboard reads "no submission available" from it.
             return ResponseEntity.ok().body(null);
         }
 
-        if (lockSubmission) {
-            // NOTE: we explicitly load the feedback for the submission eagerly to avoid org.hibernate.LazyInitializationException
-            submission = programmingSubmissionService.lockAndGetProgrammingSubmission(submission.getId(), correctionRound);
-        }
+        ProgrammingSubmission submission = lockSubmission ? programmingSubmissionService.lockAndGetProgrammingSubmission(submissionId, correctionRound)
+                : (ProgrammingSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId);
         programmingSubmissionService.hideDetails(submission, user);
         // Only the manual results belong in the response. Filtering happens in the mapper, never by mutating the
         // managed submission, whose result collection is mapped with orphanRemoval.

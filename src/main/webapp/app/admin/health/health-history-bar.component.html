@@ -1,0 +1,20 @@
+<div
+    class="flex h-5 items-stretch gap-px"
+    role="img"
+    data-testid="history-bar"
+    [attr.aria-label]="'health.history.summary' | artemisTranslate: { up: summary().UP, degraded: summary().DEGRADED, down: summary().DOWN, noData: summary().noData }"
+>
+    @for (beat of beats(); track $index) {
+        <span
+            class="w-1.5 min-w-px flex-1 rounded-sm"
+            [class]="barClass(beat.status)"
+            [attr.data-status]="beat.status"
+            [attr.title]="
+                ('health.status.' + beat.status | artemisTranslate) +
+                ' (' +
+                (beat.minutesAgo === 0 ? ('health.history.now' | artemisTranslate) : ('health.history.minutesAgo' | artemisTranslate: { minutes: beat.minutesAgo })) +
+                ')'
+            "
+        ></span>
+    }
+</div>

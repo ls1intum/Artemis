@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 
@@ -27,6 +28,16 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 @Lazy
 @Repository
 public interface ModelingExerciseRepository extends ArtemisJpaRepository<ModelingExercise, Long>, JpaSpecificationExecutor<ModelingExercise> {
+
+    @Query("""
+            SELECT e.id, e.title, e.shortName, e.releaseDate, e.dueDate, e.assessmentDueDate, e.maxPoints, e.bonusPoints,
+                e.includedInOverallScore, e.presentationScoreEnabled, e.mode, c.id, c.title, c.shortName, c.color, e.diagramType, category
+            FROM ModelingExercise e
+                JOIN e.course c
+                LEFT JOIN e.categories category
+            WHERE c.id = :courseId
+            """)
+    List<CourseExerciseListRowDTO> findCourseListRows(@Param("courseId") long courseId);
 
     @Query("""
             SELECT DISTINCT e
