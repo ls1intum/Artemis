@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit, Renderer2, effect, inject, signal } from 
 import { ActivatedRouteSnapshot, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
-import { DOCUMENT, NgClass } from '@angular/common';
+import { DOCUMENT, Location, NgClass } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { LtiService } from 'app/foundation/service/lti.service';
@@ -47,6 +47,7 @@ import { LazyRouteRecoveryService } from 'app/core/navigation/lazy-route-recover
 export class AppComponent implements OnInit, OnDestroy {
     private jhiLanguageHelper = inject(JhiLanguageHelper);
     private router = inject(Router);
+    private location = inject(Location);
     private profileService = inject(ProfileService);
     private examParticipationService = inject(ExamParticipationService);
     private themeService = inject(ThemeService);
@@ -123,6 +124,8 @@ export class AppComponent implements OnInit, OnDestroy {
     }
 
     ngOnInit() {
+        // Until the first navigation has ended, the URL decides, so that a page without the navbar and footer does not show the footer for a moment.
+        this.setShowSkeleton(this.shouldShowSkeleton(this.location.path()));
         this.showPageRibbon.set(!this.getDeepestHidePageRibbon(this.router.routerState.snapshot.root));
 
         // Warm the PDFium engine in the background once the browser is idle, so the first lecture-PDF open is instant.

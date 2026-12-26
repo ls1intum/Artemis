@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { By } from '@angular/platform-browser';
-import { NgClass } from '@angular/common';
+import { Location, NgClass } from '@angular/common';
 import { Router, RouterModule, RouterOutlet } from '@angular/router';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { of } from 'rxjs';
@@ -149,6 +149,22 @@ describe('AppComponent', () => {
             expect(comp.showSkeleton()).toBe(true);
             expect(document.body.classList).not.toContain('transparent-background');
             expect(shownPage()).toBe(page);
+        });
+
+        it.each([
+            ['/', false],
+            ['/courses/1/exercises/2/problem-statement', false],
+            ['/courses', true],
+        ])('decides from the URL %s whether to show the skeleton before the first navigation has ended', (url, shown) => {
+            vi.spyOn(TestBed.inject(Location), 'path').mockReturnValue(url);
+            document.body.classList.remove('transparent-background');
+            const created = TestBed.createComponent(AppComponent);
+
+            created.detectChanges();
+
+            expect(created.componentInstance.showSkeleton()).toBe(shown);
+            expect(created.debugElement.query(By.css('jhi-footer')) !== null).toBe(shown);
+            expect(document.body.classList.contains('transparent-background')).toBe(!shown);
         });
 
         it('hides the skeleton once the navigation to the landing page has ended', async () => {
