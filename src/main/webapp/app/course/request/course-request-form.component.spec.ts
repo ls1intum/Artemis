@@ -213,10 +213,10 @@ describe('CourseRequestFormComponent', () => {
             fixture.detectChanges();
         };
 
-        it('should hand each picker the translation key of its label, which the picker translates itself', () => {
-            const labels = fixture.debugElement.queryAll(By.directive(TumAetUiDatePickerComponent)).map((picker) => picker.componentInstance.labelName());
+        it('should name each picker with the label of its field', () => {
+            const labels = ['startDate-input', 'endDate-input'].map((id) => document.getElementById(pickerInput(id).getAttribute('aria-labelledby')!));
 
-            expect(labels).toEqual(['artemisApp.courseRequest.form.startDate', 'artemisApp.courseRequest.form.endDate']);
+            expect(labels.map((label) => label?.getAttribute('for'))).toEqual(['startDate-input', 'endDate-input']);
         });
 
         it('should give each picker its host id and a prefixed input id', () => {
@@ -250,7 +250,8 @@ describe('CourseRequestFormComponent', () => {
             expect(fixture.nativeElement.querySelector('#startDate-missing')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('#endDate-missing')).toBeNull();
             expect(pickerInput('startDate-input').getAttribute('aria-invalid')).toBe('true');
-            expect(pickerInput('startDate-input').getAttribute('aria-describedby')).toBe('startDate-missing');
+            const description = document.getElementById(pickerInput('startDate-input').getAttribute('aria-describedby')!);
+            expect(description?.querySelector('#startDate-missing')).not.toBeNull();
             expect(pickerInput('startDate-input').getAttribute('aria-required')).toBe('true');
         });
 

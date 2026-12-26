@@ -58,10 +58,7 @@
                 }
             },
             "configurationForm": {
-                "hero": {
-                    "title": "Tutorial Group Configuration",
-                    "description": "Default settings applied to every tutorial group in this course."
-                },
+                "channels": "Channels",
                 "timeZoneInput": {
                     "label": "Tutorial Group Time Zone",
                     "changeWarning": "You have changed the time zone. All individually created sessions and tutorial free days will be deleted. Only scheduled sessions will be recreated in the new time zone. Are you absolutely sure you want to do this?",
@@ -69,7 +66,8 @@
                     "invalidTimeZone": "Please select a valid time zone from the list of suggestions."
                 },
                 "periodInput": {
-                    "label": "Tutorial Group Period",
+                    "start": "Start date",
+                    "end": "End date",
                     "explanation": "The period in which the tutorial groups occur in the semester. This will the default schedule of every tutorial group. It can be overridden by individual schedules. For example, if you enter '01-01-2020 - 01-06-2020' here, all tutorial groups will have a default schedule from '01-01-2020 - 01-06-2020' by default. You can change this later for individual tutorial groups.",
                     "requiredValidationError": "You need to select a period!",
                     "parseError": "Period must be in the format 'YYYY-MM-DD - YYYY-MM-DD'",

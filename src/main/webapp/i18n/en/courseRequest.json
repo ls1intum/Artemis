@@ -4,6 +4,7 @@
             "title": "Request a new course",
             "description": "Fill out the basic course information. We will notify you once an administrator processes your request.",
             "form": {
+                "course": "Course",
                 "title": "Course title",
                 "shortName": "Short name",
                 "shortNameHint": "Must be unique, 3-7 characters recommended, letters and numbers only.",

@@ -18,7 +18,7 @@ export const generateClickSubmitButton = (component: SupportedForms, fixture: Su
         const submitFormSpy = vi.spyOn(component, 'submitForm');
         const submitFormEventSpy = vi.spyOn(component.formSubmitted, 'emit');
 
-        const submitButton = fixture.debugElement.nativeElement.querySelector('#submitButton');
+        const submitButton = fixture.debugElement.nativeElement.querySelector('#save-entity');
         submitButton.click();
 
         return fixture.whenStable().then(() => {

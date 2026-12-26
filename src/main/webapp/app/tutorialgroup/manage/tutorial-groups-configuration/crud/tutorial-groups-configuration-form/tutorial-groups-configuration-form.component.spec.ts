@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockDirective, MockPipe } from 'ng-mocks';
@@ -14,6 +15,8 @@ import { Course, CourseInformationSharingConfiguration } from 'app/course/shared
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { By } from '@angular/platform-browser';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import dayjs from 'dayjs/esm';
 
 describe('TutorialGroupsConfigurationFormComponent', () => {
@@ -113,6 +116,32 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
         for (const controlName of requiredControlNames) {
             testFormIsInvalidOnMissingRequiredProperty(controlName);
         }
+    });
+
+    it('should go back to the tutorial groups of the course on cancel', () => {
+        const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        fixture.nativeElement.querySelector('#cancel-save').click();
+
+        expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/course-management', 1, 'tutorial-groups']);
+    });
+
+    it('should name the date that keeps the form from being saved in the footer', () => {
+        const blockingFields = () => {
+            runOnPushChangeDetection(fixture);
+            const footer: FormFooterComponent = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance;
+            return footer.invalidReasons().map((reason) => reason.field?.elementId);
+        };
+        expect(blockingFields()).toEqual(['period-start']);
+
+        component['onPeriodStartChange'](dayjs(validPeriodEnd));
+        expect(blockingFields()).toEqual(['period-end']);
+
+        component['onPeriodEndChange'](dayjs(validPeriodStart));
+        expect(blockingFields()).toEqual(['period-end']);
+
+        component['onPeriodStartChange'](dayjs(validPeriodStart));
+        expect(blockingFields()).toEqual([]);
     });
 
     it('should render the period error message only once the invalid period is touched/dirty', () => {

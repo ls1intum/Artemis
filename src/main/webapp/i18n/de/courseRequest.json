@@ -4,6 +4,7 @@
             "title": "Neue Kursanfrage",
             "description": "Trage die wichtigsten Kursinformationen ein. Wir melden uns, sobald ein Administrator die Anfrage bearbeitet hat.",
             "form": {
+                "course": "Kurs",
                 "title": "Kurstitel",
                 "shortName": "Kürzel",
                 "shortNameHint": "Muss eindeutig sein, 3-7 Zeichen empfohlen, nur Buchstaben und Zahlen.",

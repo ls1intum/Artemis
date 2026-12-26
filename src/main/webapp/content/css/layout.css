@@ -498,6 +498,43 @@ jhi-form-fold + jhi-form-fold {
 }
 
 /*
+ * A page with a form that has no course or administration shell around it, such as creating or requesting a course. It brings the
+ * frame of the shells: a title bar above the content card, together filling the space between navbar and footer.
+ */
+.standalone-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--navbar-height) - var(--footer-height) - var(--spacing-divider) - var(--shell-top-spacing, 0px));
+    padding: var(--spacing-divider) var(--spacing-divider) 0;
+}
+
+.standalone-page__title-bar {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: var(--title-bar-height);
+    margin-bottom: var(--spacing-divider);
+    padding: var(--title-bar-padding-block) 1rem;
+    background: var(--module-bg);
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+.standalone-page__title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+/* As high as the window leaves, unlike the card of the course shell. */
+.standalone-page__body.scrollable-content {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+}
+
+/*
  * Makes a page that brings its own sidebar (exercises, lectures, exams, communication, …) fill the shell's content
  * region, so the gap above the footer is one divider rather than a divider plus whatever height the page settles on.
  *

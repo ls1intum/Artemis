@@ -79,7 +79,8 @@
             "launchTargetTooltip": "Das empfohlene 'Launch Target' ist 'New Window', um eine optimale Benutzererfahrung zu gewährleisten",
             "requestUserEmailTooltip": "Die E-Mail des Benutzers muss gesendet werden, da sie von Artemis benötigt wird, um den Benutzer zu erstellen oder zu finden",
             "edit": {
-                "configurationForCourse": "LTI Konfiguration der Kurs {{ title }} bearbeiten",
+                "noConfiguration": "Dieser Kurs hat keine LTI-Konfiguration. Schalte zuerst \"Onlinekurs (LTI)\" in den Kurseinstellungen ein.",
+                "platform": "LTI-Plattform",
                 "documentationLink": "Detaillierte Anweisungen zur Konfiguration von LTI-Plattformen findest du in der",
                 "documentationLinkText": "LTI-Konfigurationsdokumentation",
                 "userPrefixTooltip": "Präfix für die neuen Benutzer, die für diesen Kurs erstellt werden. Es wird empfohlen, einen Wert zu verwenden, der die Benutzer eindeutig als Teil dieses Kurses identifiziert.",

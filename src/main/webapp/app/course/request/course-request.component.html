@@ -1,32 +1,35 @@
-<div class="mx-auto max-w-5xl px-4 py-6">
-    <div class="flex justify-center">
-        <div class="w-full lg:w-2/3">
-            <h2 class="mb-2" jhiTranslate="artemisApp.courseRequest.title"></h2>
-            <p class="text-muted-color mb-6" jhiTranslate="artemisApp.courseRequest.description"></p>
-
-            <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-                <jhi-course-request-form
-                    [form]="form"
-                    [semesters]="semesters"
-                    [dateRangeInvalid]="dateRangeInvalid()"
-                    [showReasonPlaceholder]="true"
-                    [previousCourseOptions]="previousCourseOptions()"
-                    [previousCourseSearchable]="previousCourseSearchable()"
-                    (previousCourseSearch)="onPreviousCourseSearch($event)"
-                />
-
-                <div class="flex justify-end">
-                    <jhi-button
-                        id="submit-course-request"
-                        [btnType]="ButtonType.PRIMARY"
-                        [btnSize]="ButtonSize.MEDIUM"
-                        type="submit"
-                        [disabled]="isSubmitting() || form.invalid"
-                        [icon]="faPaperPlane"
-                        [title]="'artemisApp.courseRequest.form.submit'"
-                    />
+<div class="standalone-page">
+    <div class="standalone-page__title-bar">
+        <h1 class="standalone-page__title" jhiTranslate="artemisApp.courseRequest.title"></h1>
+    </div>
+    <div class="standalone-page__body scrollable-content">
+        <form class="page-scroll-layout" [formGroup]="form" novalidate>
+            <div class="form-page">
+                <div class="page-scroll-layout__content" cdkScrollable>
+                    <jhi-form-section titleKey="artemisApp.courseRequest.form.course">
+                        <p class="text-muted-color mb-5" jhiTranslate="artemisApp.courseRequest.description"></p>
+                        <jhi-course-request-form
+                            [form]="form"
+                            [semesters]="semesters"
+                            [dateRangeInvalid]="dateRangeInvalid()"
+                            [showReasonPlaceholder]="true"
+                            [previousCourseOptions]="previousCourseOptions()"
+                            [previousCourseSearchable]="previousCourseSearchable()"
+                            (previousCourseSearch)="onPreviousCourseSearch($event)"
+                        />
+                    </jhi-form-section>
                 </div>
-            </form>
-        </div>
+            </div>
+            <jhi-form-footer
+                [hasNotification]="false"
+                [submitsWithEnter]="true"
+                [isCreation]="true"
+                createKey="artemisApp.courseRequest.form.submit"
+                [isSaving]="isSubmitting()"
+                [invalidReasons]="invalidReasons()"
+                (save)="submit()"
+                (onCancel)="cancel()"
+            />
+        </form>
     </div>
 </div>
