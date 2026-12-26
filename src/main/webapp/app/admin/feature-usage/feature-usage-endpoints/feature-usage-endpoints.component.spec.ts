@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { MockProvider } from 'ng-mocks';
+import { of } from 'rxjs';
 
 import { FeatureUsageEndpointsComponent } from './feature-usage-endpoints.component';
+import { FeatureUsageService } from '../feature-usage.service';
 import { FeatureInteraction, FeatureKind, FeatureUsageEndpoint } from '../feature-usage.model';
 
 describe('FeatureUsageEndpointsComponent', () => {
@@ -49,13 +52,18 @@ describe('FeatureUsageEndpointsComponent', () => {
     beforeEach(() => {
         TestBed.configureTestingModule({
             imports: [FeatureUsageEndpointsComponent],
-            providers: [{ provide: TranslateService, useClass: MockTranslateService }],
+            providers: [
+                { provide: TranslateService, useClass: MockTranslateService },
+                MockProvider(FeatureUsageService, { getEndpointTrend: () => of([{ usageDay: '2026-09-02', interaction: FeatureInteraction.ACTION, callCount: 4 }]) }),
+            ],
         });
         fixture = TestBed.createComponent(FeatureUsageEndpointsComponent);
         component = fixture.componentInstance;
         fixture.componentRef.setInput('endpoints', [commit, clone, removed]);
         fixture.componentRef.setInput('knownFeatures', new Set(['PROGRAMMING_ONLINE_EDITOR']));
         fixture.componentRef.setInput('allModulesLabel', 'All modules');
+        fixture.componentRef.setInput('days', 3);
+        fixture.componentRef.setInput('from', '2026-09-01');
         fixture.detectChanges();
     });
 
@@ -111,14 +119,22 @@ describe('FeatureUsageEndpointsComponent', () => {
         expect(cloneRow.textContent).toContain('artemisApp.featureUsage.kind.GIT');
     });
 
-    it('should ask for the trend of an endpoint with calls', () => {
-        const emitted = vi.fn();
-        component.trendRequested.subscribe(emitted);
+    it('should chart an endpoint with calls under its row, and close the chart again', () => {
+        const trendSpy = vi.spyOn(TestBed.inject(FeatureUsageService), 'getEndpointTrend');
+        fixture.componentRef.setInput('callerRole', 'EDITOR');
 
-        (fixture.nativeElement.querySelector('[data-testid="endpoint-row-1"] button') as HTMLButtonElement).click();
+        (fixture.nativeElement.querySelector('[data-testid="endpoint-row-1"] [data-testid="show-trend"]') as HTMLButtonElement).click();
+        fixture.detectChanges();
 
-        expect(emitted).toHaveBeenCalledWith(commit);
+        expect(fixture.nativeElement.querySelector('[data-testid="endpoint-trend-1"]')).not.toBeNull();
+        // the chart covers the window of the table and keeps its role filter, so it answers the same question
+        expect(trendSpy).toHaveBeenCalledWith([1], 3, 'EDITOR');
+
+        (fixture.nativeElement.querySelector('[data-testid="endpoint-row-1"] [data-testid="show-trend"]') as HTMLButtonElement).click();
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="endpoint-trend-1"]')).toBeNull();
         // nothing to chart for an endpoint nobody called
-        expect(fixture.nativeElement.querySelector('[data-testid="endpoint-row-3"] button')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="endpoint-row-3"] [data-testid="show-trend"]')).toBeNull();
     });
 });

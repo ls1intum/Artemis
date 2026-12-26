@@ -1,7 +1,7 @@
 <div [hidden]="!isLinking()" *jhiHasAnyAuthority="IS_AT_LEAST_INSTRUCTOR">
     <div class="flex shrink-0 items-center justify-between border-b border-border p-4">
         <div class="flex flex-1 flex-row pt-4 pb-1">
-            <h4 class="mb-0" jhiTranslate="artemisApp.lti13.selectContentFromCourse" [translateValues]="{ title: course()?.title }">
+            <h4 class="mb-0 text-lg" jhiTranslate="artemisApp.lti13.selectContentFromCourse" [translateValues]="{ title: course()?.title }">
                 Select content from course {{ course()?.title }}
             </h4>
             <jhi-help-icon class="ps-1" text="artemisApp.lti13.selectContentTooltip" />

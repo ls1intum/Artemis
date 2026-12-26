@@ -46,7 +46,6 @@ public class AdminExerciseResource {
     @GetMapping("exercises/upcoming")
     public ResponseEntity<List<UpcomingExerciseDTO>> getUpcomingExercises() {
         log.debug("REST request to get all upcoming exercises");
-        List<UpcomingExerciseDTO> upcomingExercises = exerciseRepository.findAllExercisesWithCurrentOrUpcomingDueDate().stream().map(UpcomingExerciseDTO::of).toList();
-        return ResponseEntity.ok(upcomingExercises);
+        return ResponseEntity.ok(exerciseRepository.findAllExercisesWithCurrentOrUpcomingDueDate());
     }
 }

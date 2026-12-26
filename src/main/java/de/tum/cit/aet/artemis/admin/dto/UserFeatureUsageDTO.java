@@ -38,9 +38,22 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
  * @param modules            the modules whose endpoints serve the feature
  * @param endpointCount      how many endpoints and recorded operations currently serve the feature
  * @param hasActionEndpoints whether any of them is an action, which is what makes {@code noActions} meaningful
+ * @param previousUseCount   actions and views over the equally long window before this one, so the page and the email can
+ *                               show a direction instead of a bare number
+ * @param trend              actions and views over the window as a few evenly sized slices, oldest first, for the small trend
+ *                               line of the row. Absent for a feature without a single action or view.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UserFeatureUsageDTO(UserFeature feature, ProductArea area, FeatureUsageStatus status, boolean noActions, long actionCount, long viewCount, long automaticCount,
         long systemCount, long errorCount, long durationSumMs, int durationMaxMs, long activeDays, long actionDays, @Nullable LocalDate lastUsedDay,
-        @Nullable LocalDate lastActionDay, List<String> modules, int endpointCount, boolean hasActionEndpoints) {
+        @Nullable LocalDate lastActionDay, List<String> modules, int endpointCount, boolean hasActionEndpoints, long previousUseCount, List<Long> trend) {
+
+    /**
+     * Actions and views, which is what use means everywhere on the page and in the email.
+     *
+     * @return the actions plus the views of the window
+     */
+    public long useCount() {
+        return actionCount + viewCount;
+    }
 }

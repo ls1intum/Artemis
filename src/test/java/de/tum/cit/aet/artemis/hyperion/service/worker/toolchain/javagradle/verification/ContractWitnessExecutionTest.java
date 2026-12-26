@@ -163,7 +163,7 @@ class ContractWitnessExecutionTest {
         when(commands.verifyScriptContent(any())).thenReturn("#!/bin/sh\n");
         when(commands.behavioralSolutionBuildCommand()).thenReturn("sh /hyperion-pristine/verify.sh solution behavior-isolated");
         when(commands.behavioralTemplateBuildCommand()).thenReturn("sh /hyperion-pristine/verify.sh template behavior-isolated");
-        return new DifferentialVerifier(commands);
+        return new DifferentialVerifier(commands, _ -> true);
     }
 
     private static GenerationInput javaExercise() {

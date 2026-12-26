@@ -459,7 +459,11 @@ class ExamRoomIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
         assertThat(examRoomRepository.count()).isPositive();
 
+        queryInterceptor.startQueryCount();
         var deletionSummary = request.delete("/api/exam/rooms/admin/outdated-and-unused", new LinkedMultiValueMap<>(), null, ExamRoomDeletionSummaryDTO.class, HttpStatus.OK);
+        var statements = queryInterceptor.getStatements();
+        assertThat(statements).filteredOn(sql -> sql.startsWith("delete ")).hasSize(2);
+        assertThat(statements).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(2);
         validateDeletionSummary(deletionSummary, 59 * (ITERATIONS - 1));
         validateDbStoredElementCounts(59, 14_589, 212);
     }

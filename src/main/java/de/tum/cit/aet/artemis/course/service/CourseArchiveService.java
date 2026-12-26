@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.course.service;
 
+import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.COURSE_ARCHIVE;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.nio.file.Files;
@@ -161,7 +162,7 @@ public class CourseArchiveService {
             if (archivedCoursePath.isPresent()) {
                 progressService.verifyOperationClaim(operationClaim);
                 course.setCourseArchivePath(archivedCoursePath.get().getFileName().toString());
-                courseRepository.saveAndFlush(course);
+                courseExamExportService.publishArchive(COURSE_ARCHIVE.at(course.getId()), () -> courseRepository.saveAndFlush(course), exportErrors);
                 progressService.completeOperation(operationClaim, TOTAL_ARCHIVE_STEPS, exportErrors.size());
             }
             else {

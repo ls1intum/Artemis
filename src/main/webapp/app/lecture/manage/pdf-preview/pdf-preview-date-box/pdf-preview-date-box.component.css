@@ -15,7 +15,7 @@
 
 .type-section .type-header {
     padding: 0.5rem;
-    background-color: var(--pdf-preview-date-box-title-background);
+    background-color: var(--raised-bg);
     font-weight: 600;
 }
 
@@ -25,7 +25,7 @@
 }
 
 .type-section .exercise-options .exercise-option:hover:not(.active) {
-    background-color: var(--pdf-preview-date-box-title-background);
+    background-color: var(--raised-bg);
 }
 
 .type-section .exercise-options .exercise-option.active {

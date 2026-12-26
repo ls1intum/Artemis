@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.aiworker.service.messaging.WorkerCommandListener;
 import de.tum.cit.aet.artemis.aiworker.service.messaging.WorkerEventPublisher;
 import de.tum.cit.aet.artemis.aiworker.service.sandbox.DockerSandboxService;
 import de.tum.cit.aet.artemis.core.config.LlmOnlyExporterConfig;
+import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.hyperion.service.worker.HyperionWorkloadService;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
@@ -111,9 +112,10 @@ class WorkerContextTest {
                 }
                 String typeName = type.getName();
                 assertThat(typeName).doesNotStartWith("org.hibernate.");
-                // the Hyperion workload calls models through the shared LLM client service; no other workload gets one
+                // Only the generation workload needs the model and diagram clients.
                 boolean selectedWorkload = "hyperion-generation".equals(context.getEnvironment().getProperty("artemis.aiworker.workload"))
-                        && (typeName.startsWith("de.tum.cit.aet.artemis.hyperion.service.worker.") || typeName.startsWith("de.tum.cit.aet.artemis.core.service.llm."));
+                        && (typeName.startsWith("de.tum.cit.aet.artemis.hyperion.service.worker.") || typeName.startsWith("de.tum.cit.aet.artemis.core.service.llm.")
+                                || PlantUmlClientService.class.isAssignableFrom(type));
                 if (typeName.startsWith("de.tum.cit.aet.artemis.") && !ArtemisApp.class.isAssignableFrom(type) && !selectedWorkload
                         && !typeName.startsWith(WorkerContextTest.class.getName() + "$") && allowedInfrastructure.stream().noneMatch(typeName::startsWith)) {
                     unexpectedBeans.add(name + "=" + typeName);

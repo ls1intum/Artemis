@@ -19,8 +19,6 @@ import importLecture from './assets/lectures/import-lecture.png';
 import unitsManagementEmpty from './assets/lectures/units-management-empty.png';
 import unitsManagement from './assets/lectures/units-management.png';
 import createAttachmentVideoUnit from './assets/lectures/create-attachment-video-unit.png';
-import sendAllLecturesToIris from './assets/lectures/send-all-lectures-to-iris.png';
-import sendOneUnitIris from './assets/lectures/send-one-unit-iris.png';
 import viewAttachmentUnit from './assets/lectures/view-attachment-unit.png';
 import createExerciseUnit from './assets/lectures/create-exercise-unit.png';
 import createOnlineUnit from './assets/lectures/create-online-unit.png';
@@ -52,13 +50,14 @@ end date. The channel name follows the title, so students find the lecture's dis
 
 <Image src={createLecture} alt="Create Lecture" size={ImageSize.large} caption={"Lecture Creation Form"}></Image>
 
-**Jump to** in the title bar scrolls to a section of the page: the details, the period and, in the editor, the content.
-It marks a section that needs attention. **Save** and **Close** stay at the bottom of the page wherever you scroll. The
-footer names the sections with unsaved changes, and **Close** turns into **Cancel** as soon as there are any; leaving
-the page with unsaved changes asks first. **Save**, or Enter in a field of the details, saves the lecture details;
-changes to the content are saved automatically. Content that could not be saved counts as unsaved as well, so the
-footer names it and leaving asks first. While content is still being saved, the footer shows **Saving content…**, and
-leaving asks you to keep editing until it is saved, because a save that fails after you left would lose the change.
+The list of sections beside the form scrolls to a section of the page: **General**, **Schedule** and, in the editor,
+**Content**. It marks a section that needs attention. **Create Lecture**, or **Save** in the editor, and **Close** stay
+at the bottom of the page wherever you scroll. The footer names the first field to correct and the sections with unsaved
+changes, and **Close** turns into **Cancel** as soon as there are any; leaving the page with unsaved changes asks first.
+**Save**, **Ctrl+S** (**Cmd+S** on macOS) or Enter in a field of **General** or **Schedule** saves the lecture details;
+changes to the content are saved automatically. Content that could not be saved counts as unsaved as well, so the footer
+names it and leaving asks first. While content is still being saved, the footer shows **Saving content…**, and leaving
+asks you to keep editing until it is saved, because a save that fails after you left would lose the change.
 Saving a new lecture opens its editor, where you add the content. Saving an existing lecture keeps the editor open and
 confirms the time of the save.
 
@@ -67,7 +66,7 @@ confirms the time of the save.
 Drop one or more PDFs onto the area at the top of the **Lectures** page, or choose **Select PDFs**. Artemis then asks
 whether the files become a new lecture, titled after the first file, or go into an existing one.
 
-<Image src={pdfUploadTarget} alt="Dialog that asks where dropped PDFs go" size={ImageSize.medium} caption={"Target of dropped PDFs"}></Image>
+<Image src={pdfUploadTarget} alt="Dialog for one selected PDF with the choice between creating a new lecture, titled 02 Requirements Elicitation, and adding it to an existing lecture" size={ImageSize.medium} caption={"Target of dropped PDFs"}></Image>
 
 Each PDF becomes one content item, which students see 15 minutes after the upload. The editor of the lecture then
 opens with a confirmation that names the lecture, the file or the number of files, and the time students can see them. It stays until you
@@ -86,7 +85,7 @@ Instructors add lecture units, called content items on the page, in the **Conten
 on the lecture's **Content** page. **Add one item** creates a text, an exercise, an online resource, or a file or
 video; dropping PDFs adds one item per file.
 
-<Image src={unitsManagementEmpty} alt="Empty Units Management" size={ImageSize.large} caption={"Content of a lecture without items"}></Image>
+<Image src={unitsManagementEmpty} alt="Lecture without content, with buttons to add a text, an exercise, an online resource, or a file or video, above the area for dropping PDFs" size={ImageSize.large} caption={"Content of a lecture without items"}></Image>
 
 Each item shows its name, its kind and whether students see it yet, and, for files, the version and the state of the
 automatic processing. The buttons on the right view, edit and delete it. Drag an item to change the order.
@@ -108,7 +107,7 @@ Enter in a single-line field saves at once. **Done** saves at once and closes th
 editor, reloading the page or closing the tab asks first while a change is still being saved, could not be saved or was
 not confirmed.
 
-<Image src={editUnitInPlace} alt="Content item edited in place" size={ImageSize.large} caption={"A content item edited in place"}></Image>
+<Image src={editUnitInPlace} alt="Text item opened in the content list with its name, release date and content, below a PDF item" size={ImageSize.large} caption={"A content item edited in place"}></Image>
 
 A file you choose is uploaded right away as the next version, and Artemis processes the content again. The form says
 which version the file becomes before you choose it, so select **Notify students about the new version** first if
@@ -121,7 +120,7 @@ after a failed upload. A new video URL is saved only when you confirm it, becaus
 again: select **Save video URL** or **Keep current URL**. Until you do, **Done**, opening another item and adding one
 keep the item open and ask you to decide first.
 
-<Image src={replaceFileInPlace} alt="New file being uploaded" size={ImageSize.large} caption={"A new file that is uploaded right away"}></Image>
+<Image src={replaceFileInPlace} alt="PDF item in editing mode while the new file is uploaded as version 2" size={ImageSize.large} caption={"A new file that is uploaded right away"}></Image>
 
 ### Split a Lecture PDF
 
@@ -133,7 +132,7 @@ slide, so it needs slides that repeat their outline before each section. Slides 
 the first item. This works for PDFs from any program, such as PowerPoint, Keynote or LaTeX, as long as their text can
 be selected. For a PDF without such slides, add the items and their slides with **Add item**.
 
-<Image src={automaticUnitProcessing} alt="Automatic Unit Processing" size={ImageSize.large} caption={"Splitting a lecture PDF"}></Image>
+<Image src={automaticUnitProcessing} alt="Section for splitting a lecture PDF, with a menu to choose the PDF and the button Split into sections" size={ImageSize.large} caption={"Splitting a lecture PDF"}></Image>
 
 The review page says how many sections Artemis found in how many slides and shows each new item with its name, its
 slides and its release date. You can rename items, change their slides, add or remove items, and name key phrases
@@ -143,7 +142,7 @@ When you split a PDF item of the lecture as an instructor, **Remove the original
 selected, so the lecture does not hold the slides twice. Removing the item also deletes the students' completions of it
 and its competency links. Clear the option to keep the PDF item, for example to move its release date instead.
 
-<Image src={processedLectureUnits} alt="Processed Lecture Units" size={ImageSize.large} caption={"Proposed items of a split PDF"}></Image>
+<Image src={processedLectureUnits} alt="Review page with three proposed items, each with a name, a slide range and a release date, and the button Create 3 items" size={ImageSize.large} caption={"Proposed items of a split PDF"}></Image>
 
 Students see all released lecture units on the lecture details page. Clicking on a unit opens its contents.
 
@@ -183,23 +182,23 @@ To add a video with automatic transcription:
 
 #### Iris Integration
 
-Either all Attachment Video Units of a lecture or specific Attachment Video Units can be sent to Iris, over the ingestion button in the lecture unit overview.
-Those transcriptions can be used to answer students' questions in the Iris chat.
+When Iris is available on your Artemis instance, Artemis sends the slides and the video transcripts of attachment video units to
+Iris automatically, and Iris uses them to answer the questions of students in the chat. In the lecture content, the status badge
+of a unit shows the progress until the unit is *Indexed*. If a badge says *Processing Failed*, click **Retry processing** next to it.
+
+Iris only indexes units with a PDF or a video from YouTube or TUM Live. A unit that only links another video shows *Not indexed*,
+and units of tutorial lectures are not processed. If processing does not start for a suitable unit, ask your administrator
+whether lecture content processing is enabled.
 
 Iris can cite the ingested slides and video transcripts in its answers. Students can open a citation at its page or
 video moment. If you replace the slides or video, a citation pinned to the older version still opens the lecture unit, but
 does not jump to the old position: that position may now refer to different content.
 
-<div style={{display: 'flex', gap: '1rem', flexWrap: 'wrap'}}>
-    <Image src={sendAllLecturesToIris} alt="Send All Lectures to Iris" size={ImageSize.large} caption={"Lecture Management Page (with Send All Lectures To Iris Button)"}></Image>
-    <Image src={sendOneUnitIris} alt="Send One Unit to Iris" size={ImageSize.large} caption={"Lecture View (with Send Unit to Iris Button for attachment lecture units)"}></Image>
-</div>
-
 #### Attachment Unit Management
 
 The **View** button on an attachment video unit opens its slides for editing.
 
-<Image src={viewAttachmentUnit} alt="View Attachment Unit" size={ImageSize.large} caption={"Attachment Unit View"}></Image>
+<Image src={viewAttachmentUnit} alt="Slides of a lecture shown as thumbnails with checkboxes, above them the buttons Hide Pages, Remove Pages and Append PDF" size={ImageSize.large} caption={"Attachment Unit View"}></Image>
 
 In the preview, instructors can enlarge pages, delete them, reorder them, merge new files, or hide pages.
 This feature enables instructors to easily edit lecture materials within the platform, without relying on external tools.

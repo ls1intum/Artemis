@@ -57,19 +57,7 @@ public class TeamService {
      * @return users whose login matched
      */
     public List<TeamSearchUserDTO> searchByLoginOrNameInCourseForExerciseTeam(Course course, Exercise exercise, String loginOrName) {
-        List<User> users = userRepository.searchByLoginOrNameInCourseWithRole(course.getId(), CourseRole.STUDENT, loginOrName);
-        List<Long> userIds = users.stream().map(User::getId).toList();
-
-        // Get list of all students (with id of assigned team) that are already assigned to a team for the exercise
-        List<long[]> userIdAndTeamIdPairs = teamRepository.findAssignedUserIdsWithTeamIdsByExerciseIdAndUserIds(exercise.getId(), userIds);
-
-        // convert Set<[userId, teamId]> into Map<userId -> teamId>
-        Map<Long, Long> userIdToTeamIdMap = userIdAndTeamIdPairs.stream().collect(Collectors.toMap(userIdAndTeamIdPair -> userIdAndTeamIdPair[0], // userId
-                userIdAndTeamIdPair -> userIdAndTeamIdPair[1] // teamId
-        ));
-
-        // Annotate to which team the user is already assigned to for the given exercise (null if not assigned)
-        return users.stream().map(user -> TeamSearchUserDTO.of(user, userIdToTeamIdMap.get(user.getId()))).toList();
+        return teamRepository.searchStudentsWithTeam(course.getId(), exercise.getId(), loginOrName);
     }
 
     /**

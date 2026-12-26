@@ -1,14 +1,17 @@
 package de.tum.cit.aet.artemis.lecture.repository;
 
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -47,4 +50,22 @@ public interface LectureUnitCompletionRepository extends ArtemisJpaRepository<Le
             WHERE lectureUnitCompletion.lectureUnit = :lectureUnit
             """)
     Set<User> findCompletedUsersForLectureUnit(@Param("lectureUnit") LectureUnit lectureUnit);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            INSERT INTO LectureUnitCompletion (id.lectureUnitId, id.userId, completedAt)
+                VALUES (:unitId, :userId, :completedAt)
+                ON CONFLICT DO NOTHING
+            """)
+    void completeIfAbsent(long unitId, long userId, ZonedDateTime completedAt);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            DELETE FROM LectureUnitCompletion completion
+            WHERE completion.id.lectureUnitId = :unitId
+                AND completion.id.userId = :userId
+            """)
+    void removeCompletion(long unitId, long userId);
 }

@@ -557,7 +557,7 @@ describe('TutorialGroupDetailComponent', () => {
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
-        expect(component.pieChartColors()).toEqual([color, 'var(--artemis-control-disabled-background)']);
+        expect(component.pieChartColors()).toEqual([color, 'var(--border-color)']);
     });
 
     it.each([
@@ -568,7 +568,7 @@ describe('TutorialGroupDetailComponent', () => {
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
-        expect(component.pieChartColors()).toEqual(['var(--artemis-control-disabled-background)']);
+        expect(component.pieChartColors()).toEqual(['var(--border-color)']);
     });
 
     it('should display no data available disclaimer if no average attendance available', () => {

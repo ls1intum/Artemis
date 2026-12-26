@@ -24,7 +24,7 @@ const expectedFooterGroups = [
             },
             {
                 labelKey: 'landing.footer.links.features.iris',
-                href: 'https://ls1intum.github.io/edutelligence/iris/',
+                href: 'https://ls1intum.github.io/Pyris/',
             },
         ],
     },

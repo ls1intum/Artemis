@@ -29,6 +29,17 @@ if [[ "${2:-}" == --detect-topology ]]; then
     esac
 fi
 umask 077
+# Both the store and the JPlag worker read this separate credential. Keep it across restarts and never copy the core's password.
+jplag_file="$source_file.jplag.env"
+if [[ ! -s "$jplag_file" ]]; then
+    temporary=$(mktemp "$jplag_file.XXXXXXXX")
+    trap 'rm -f -- "$temporary"' EXIT
+    password=$(openssl rand -hex 32)
+    printf 'JPLAG_REDIS_PASSWORD=%s\n' "$password" > "$temporary"
+    mv -f -- "$temporary" "$jplag_file"
+    unset password
+fi
+
 target="$source_file.runner.env"
 temporary=$(mktemp "$target.XXXXXXXX")
 trap 'rm -f -- "$temporary"' EXIT

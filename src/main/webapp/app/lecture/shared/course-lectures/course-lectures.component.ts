@@ -1,4 +1,6 @@
-import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, OnDestroy, OnInit, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ActivatedRoute, Router, RouterOutlet } from '@angular/router';
 import { Subscription, distinctUntilChanged, forkJoin, map } from 'rxjs';
@@ -47,6 +49,7 @@ const DEFAULT_SHOW_ALWAYS: SidebarItemShowAlways = {
     imports: [SidebarComponent, CourseSidebarToggleButtonComponent, RouterOutlet, TranslateDirective],
 })
 export class CourseLecturesComponent implements OnInit, OnDestroy, SidebarView {
+    private readonly breakpoints = inject(BreakpointObserver);
     private courseStorageService = inject(CourseStorageService);
     private route = inject(ActivatedRoute);
     private router = inject(Router);
@@ -75,18 +78,26 @@ export class CourseLecturesComponent implements OnInit, OnDestroy, SidebarView {
     accordionLectureGroups: AccordionGroups = DEFAULT_UNIT_GROUPS;
     sortedLectures: SidebarLecture[] = [];
     sidebarLectures: SidebarCardElement[] = [];
-    readonly isCollapsed = signal(false);
+    private readonly activeLectureDetails = signal<CourseLectureDetailsComponent | undefined>(undefined);
+    private readonly desktopCollapsed = signal(false);
+    // Match the course shell's narrow layout. Show one pane at a time without overwriting the desktop preference.
+    protected readonly narrow = toSignal(this.breakpoints.observe('(max-width: 655px)').pipe(map((state) => state.matches)), { initialValue: false });
+    private readonly mobileCollapsed = linkedSignal({
+        source: () => (this.narrow() ? this.activeLectureDetails()?.lecture() : undefined),
+        computation: (lecture) => !!lecture,
+    });
+    protected readonly showSidebarToggle = computed(() => !this.narrow() || !!this.activeLectureDetails()?.lecture());
+    readonly isCollapsed = computed(() => (this.narrow() ? this.mobileCollapsed() : this.desktopCollapsed()));
     readonly pageTitle = signal<string>('');
     isMultiLaunch = false;
     multiLaunchLectureIDs: number[] = [];
     readonly DEFAULT_COLLAPSE_STATE = DEFAULT_COLLAPSE_STATE;
     protected readonly DEFAULT_SHOW_ALWAYS = DEFAULT_SHOW_ALWAYS;
 
-    private readonly activeLectureDetails = signal<CourseLectureDetailsComponent | undefined>(undefined);
     protected readonly activeLectureDetailsSidebarSync = effect(() => this.activeLectureDetails()?.setSidebarToggle(this.isCollapsed(), () => this.toggleSidebar()));
 
     ngOnInit() {
-        this.isCollapsed.set(this.courseOverviewService.getSidebarCollapseStateFromStorage('lecture'));
+        this.desktopCollapsed.set(this.courseOverviewService.getSidebarCollapseStateFromStorage('lecture'));
         this.queryParamsSubscription = this.route.queryParams.subscribe((params) => {
             this.multiLaunchLectureIDs = params['lectureIDs'] ? params['lectureIDs'].split(',').map((id: string) => Number(id)) : [];
         });
@@ -210,7 +221,14 @@ export class CourseLecturesComponent implements OnInit, OnDestroy, SidebarView {
     }
 
     toggleSidebar() {
-        this.isCollapsed.update((collapsed) => !collapsed);
+        if (this.narrow()) {
+            // Only loaded details contain the control to reopen the list.
+            if (this.showSidebarToggle()) {
+                this.mobileCollapsed.update((collapsed) => !collapsed);
+            }
+            return;
+        }
+        this.desktopCollapsed.update((collapsed) => !collapsed);
         this.courseOverviewService.setSidebarCollapseState('lecture', this.isCollapsed());
     }
 
@@ -220,11 +238,13 @@ export class CourseLecturesComponent implements OnInit, OnDestroy, SidebarView {
 
     onSubRouteActivate(componentRef: unknown) {
         if (componentRef instanceof CourseLectureDetailsComponent) {
+            this.lectureSelected.set(true);
             this.activeLectureDetails.set(componentRef);
         }
     }
 
     onSubRouteDeactivate() {
+        this.activeLectureDetails.set(undefined);
         if (this.route.firstChild) {
             return;
         }

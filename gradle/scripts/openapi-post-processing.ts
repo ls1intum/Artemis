@@ -4,9 +4,8 @@ import { Node, Project, SourceFile } from "ts-morph";
 import { join } from "path";
 import { readdirSync, statSync, writeFileSync } from "fs";
 
-// Post-processes the Angular client produced by the custom generator ls1intum/openapi-generator-angular22:
-// - springdoc makes duplicate operation ids unique with a numeric suffix (startBatch_1), which the method names keep.
-// - The generator can still leave unused imports in some models, which trips noUnusedLocals.
+// Post-processes the Angular client produced by the custom generator ls1intum/openapi-generator-angular22: the generator can
+// still leave unused imports in some models, which trips noUnusedLocals.
 
 const getAllOpenApiFiles = (dir: string): string[] => {
     let results: string[] = [];
@@ -20,22 +19,6 @@ const getAllOpenApiFiles = (dir: string): string[] => {
         }
     }
     return results;
-};
-
-const stripLeadingUnderscoresAndTrailingDigitsFromAllMethods = (sourceFile: SourceFile, renamedMethodsInFile: number) => {
-    for (const clazz of sourceFile.getClasses()) {
-        for (const method of clazz.getMethods()) {
-            const oldName = method.getName();
-            const newName = oldName.replace(/^_+/, "").replace(/\d+$/, "");
-            const nameNode = method.getNameNode();
-            if (newName !== oldName && Node.isIdentifier(nameNode)) {
-                nameNode.rename(newName);
-                renamedMethodsInFile++;
-                console.log(`🔄 [${sourceFile.getBaseName()}] ${oldName} → ${newName}`);
-            }
-        }
-    }
-    return renamedMethodsInFile;
 };
 
 const normalizeLineEndings = (text: string, lineEnding: "CRLF" | "LF" = "CRLF") => {
@@ -70,11 +53,9 @@ const main = async () => {
 
     const typeChecker = project.getTypeChecker();
     let totalRemovedImports = 0;
-    let totalRenamedMethods = 0;
 
     for (const sourceFile of project.getSourceFiles()) {
         let removedImportsInFile = 0;
-        let renamedMethodsInFile = 0;
 
         for (const importDeclaration of sourceFile.getImportDeclarations()) {
             for (const namedImport of importDeclaration.getNamedImports()) {
@@ -105,7 +86,6 @@ const main = async () => {
             }
         }
 
-        renamedMethodsInFile = stripLeadingUnderscoresAndTrailingDigitsFromAllMethods(sourceFile, renamedMethodsInFile);
         const path = sourceFile.getFilePath();
         const leadingBanner = leadingBanners.get(sourceFile);
         const text = sourceFile.getFullText();
@@ -116,14 +96,13 @@ const main = async () => {
         const fixedContent = isWindows ? normalizeLineEndings(content, "CRLF") : content;
 
         writeFileSync(path, fixedContent, "utf8");
-        if (removedImportsInFile + renamedMethodsInFile > 0) {
+        if (removedImportsInFile > 0) {
             totalRemovedImports += removedImportsInFile;
-            totalRenamedMethods += renamedMethodsInFile;
-            console.log(`🧹 Removed ${removedImportsInFile} imports, renamed ${renamedMethodsInFile} methods in ${sourceFile.getBaseName()}`);
+            console.log(`🧹 Removed ${removedImportsInFile} imports in ${sourceFile.getBaseName()}`);
         }
     }
 
-    console.log(`✅ Done. Total imports removed: ${totalRemovedImports}, methods renamed: ${totalRenamedMethods}`);
+    console.log(`✅ Done. Total imports removed: ${totalRemovedImports}`);
 };
 
 main().catch((error: unknown) => {

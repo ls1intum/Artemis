@@ -1,4 +1,5 @@
 import { Service, inject } from '@angular/core';
+import type { TextAssessmentRouteData } from 'app/text/manage/assess/service/text-submission-assessment-resolve.service';
 import { ActivatedRoute } from '@angular/router';
 import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
 import { TextAssessmentEvent, TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
@@ -19,14 +20,7 @@ export class TextAssessmentAnalytics {
     private location = inject(Location);
     private profileService = inject(ProfileService);
 
-    private userId = 0;
-    private courseId = 0;
-    private textExerciseId = 0;
-    private participationId = 0;
-    private submissionId = 0;
-    private eventToSend: TextAssessmentEvent = new TextAssessmentEvent();
-    private INVALID_VALUE = -1;
-    private route!: ActivatedRoute; // set in setComponentRoute() before subscribeToRouteParameters() reads it
+    private route?: ActivatedRoute;
     public analyticsEnabled = false;
 
     constructor() {
@@ -35,16 +29,9 @@ export class TextAssessmentAnalytics {
         this.analyticsEnabled = profileInfo.textAssessmentAnalyticsEnabled || false;
     }
 
-    /**
-     * Angular services cannot inject route listeners automatically. The route needs to be injected manually, and then
-     * it can be listened upon.
-     * @param route the route instance of the component using the service
-     */
+    /** The assessment router resolves the participation again when the same editor opens another submission. */
     setComponentRoute(route: ActivatedRoute) {
-        if (this.analyticsEnabled) {
-            this.route = route;
-            this.subscribeToRouteParameters();
-        }
+        this.route = route;
     }
 
     /**
@@ -54,31 +41,23 @@ export class TextAssessmentAnalytics {
      * @param textBlockType type of the text block to be sent. It is undefined by default to support simple events too.
      */
     sendAssessmentEvent(eventType: TextAssessmentEventType, feedbackType: FeedbackType | undefined = undefined, textBlockType: TextBlockType | undefined = undefined) {
-        if (this.analyticsEnabled && !this.isExampleSubmissionRoute()) {
-            this.eventToSend.setEventType(eventType);
-            this.eventToSend.setFeedbackType(feedbackType);
-            this.eventToSend.setSegmentType(textBlockType);
-            this.assessmentsService.addTextAssessmentEvent(this.eventToSend).subscribe({
-                error: (e) => captureException('Error sending statistics: ' + e.message),
-            });
+        if (!this.analyticsEnabled || !this.route || this.location.path().includes('example-submission')) {
+            return;
         }
-    }
-
-    private isExampleSubmissionRoute() {
-        return !!this.location?.path().includes('example-submission');
-    }
-    /**
-     * Subscribes to the route parameters and updates the respective id's accordingly.
-     * Avoids having to set the id on the component's side.
-     */
-    private subscribeToRouteParameters() {
-        this.route.params.subscribe((params) => {
-            this.userId = this.accountService.userIdentity() ? Number(this.accountService.userIdentity()?.id) : this.INVALID_VALUE;
-            this.courseId = Number(params['courseId']);
-            this.textExerciseId = Number(params['exerciseId']);
-            this.participationId = Number(params['participationId']);
-            this.submissionId = Number(params['submissionId']);
-            this.eventToSend = new TextAssessmentEvent(this.userId, this.courseId, this.textExerciseId, this.participationId, this.submissionId);
+        const { data, params } = this.route.snapshot;
+        const { participation } = (data['textAssessmentData'] as TextAssessmentRouteData | undefined) ?? {};
+        // The /new route has neither id. Use the same submission as the editor.
+        const submissionId = participation?.submissions?.last()?.id;
+        const userId = this.accountService.userIdentity()?.id;
+        if (!participation?.id || !submissionId || !userId) {
+            return;
+        }
+        const event = new TextAssessmentEvent(userId, Number(params['courseId']), Number(params['exerciseId']), participation.id, submissionId);
+        event.setEventType(eventType);
+        event.setFeedbackType(feedbackType);
+        event.setSegmentType(textBlockType);
+        this.assessmentsService.addTextAssessmentEvent(event).subscribe({
+            error: (e) => captureException('Error sending statistics: ' + e.message),
         });
     }
 }

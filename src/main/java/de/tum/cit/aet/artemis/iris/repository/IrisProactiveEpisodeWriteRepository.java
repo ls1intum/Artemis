@@ -22,13 +22,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
  * The registry row gives an episode an identity that can be locked before its first message exists. Without it a
  * terminal decision is a check-then-act with nothing to serialize on. First-terminal-wins is decided here;
  * {@code iris_message.proactive_outcome} only mirrors it for the history replayed to Pyris.
- *
- * <p>
- * Lock order runs episode, then session, then message rows. No operation that goes on to append touches a message
- * row before the session row is held, because
- * {@link IrisSessionWriteRepository#deleteSupersededProactiveMessageAndCompact} takes them in that order and the
- * opposite order deadlocks against it on InnoDB: a locking read over the {@code (episode, exercise)} index holds
- * every row it scanned under REPEATABLE READ, including the ones the unindexed outcome predicate rejects.
  */
 @Lazy
 @Repository

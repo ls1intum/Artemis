@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatBasedFeatureInterface;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
+import de.tum.cit.aet.artemis.iris.service.session.IrisChatTrigger;
 import de.tum.cit.aet.artemis.iris.service.session.IrisRateLimitedFeatureInterface;
 import de.tum.cit.aet.artemis.iris.service.session.IrisSubFeatureInterface;
 import de.tum.cit.aet.artemis.iris.service.session.IrisTutorSuggestionSessionService;
@@ -113,7 +114,7 @@ public class IrisSessionService {
     /**
      * @param session The session to get a message for
      * @param <S>     The type of the session
-     * @see #requestMessageFromIris(IrisSession, Map, List, String)
+     * @see #requestMessageFromIris(IrisSession, Map, List, IrisChatTrigger)
      */
     public <S extends IrisSession> void requestMessageFromIris(S session) {
         requestMessageFromIris(session, Map.of(), List.of(), null);
@@ -126,15 +127,16 @@ public class IrisSessionService {
      * @param session          The session to get a message for
      * @param uncommittedFiles The uncommitted files from the client
      * @param context          Optional list of context objects providing information about what the user is viewing (not persisted)
-     * @param clientId         Identifies the browser tab the message was sent from, so a command Iris issues mid-pipeline is addressed back to it; null if the client sent none
+     * @param trigger          the user message and originating browser tab, or null for a run without a user message
      * @param <S>              The type of the session
      * @throws BadRequestException If the session type is invalid
      */
-    public <S extends IrisSession> void requestMessageFromIris(S session, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId) {
+    public <S extends IrisSession> void requestMessageFromIris(S session, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context,
+            @Nullable IrisChatTrigger trigger) {
         var wrapper = getIrisSessionSubService(session);
         if (wrapper.irisSubFeatureInterface instanceof IrisChatBasedFeatureInterface<S> chatWrapper) {
             if (session instanceof IrisChatSession chatSession) {
-                irisChatSessionService.requestAndHandleResponseWithAdditionalData(chatSession, uncommittedFiles, context, clientId);
+                irisChatSessionService.requestAndHandleResponseWithAdditionalData(chatSession, uncommittedFiles, context, trigger);
             }
             else {
                 chatWrapper.requestAndHandleResponse(wrapper.irisSession);

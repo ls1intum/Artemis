@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
 import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupScheduleTestRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupTestRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupsConfigurationTestRepository;
 
 class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
@@ -33,6 +34,9 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
     private TutorialGroupScheduleTestRepository tutorialGroupScheduleRepository;
 
     private Course sourceCourse;
+
+    @Autowired
+    private TutorialGroupsConfigurationTestRepository configurationRepository;
 
     private Course targetCourse;
 
@@ -59,6 +63,7 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
 
     @Test
     void importTutorialGroups_singleGroup_shouldCopyAllFields() {
+        configurationRepository.activateSettings(targetCourse.getId(), "2026-03-01", "2026-09-01", true, false);
         TutorialGroup sourceGroup = createTutorialGroup(sourceCourse, "Test Group", "Main Campus", Language.ENGLISH, 20, true, "Additional info");
 
         List<TutorialGroup> imported = tutorialGroupImportService.importTutorialGroups(sourceCourse.getId(), targetCourse, instructor);
@@ -66,6 +71,7 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
         assertThat(imported).hasSize(1);
         TutorialGroup importedGroup = imported.getFirst();
         assertThat(importedGroup.getId()).isNotNull();
+        assertThat(tutorialGroupRepository.getTutorialGroupChannel(importedGroup.getId()).orElseThrow().getIsPublic()).isFalse();
         assertThat(importedGroup.getId()).isNotEqualTo(sourceGroup.getId());
         assertThat(importedGroup.getTitle()).isEqualTo("Test Group");
         assertThat(importedGroup.getCampus()).isEqualTo("Main Campus");
@@ -87,6 +93,7 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
         List<TutorialGroup> imported = tutorialGroupImportService.importTutorialGroups(sourceCourse.getId(), targetCourse, instructor);
 
         assertThat(imported).hasSize(3);
+        assertThat(imported).allSatisfy(group -> assertThat(tutorialGroupRepository.getTutorialGroupChannel(group.getId())).isEmpty());
         assertThat(imported).extracting(TutorialGroup::getTitle).containsExactlyInAnyOrder("Group 1", "Group 2", "Group 3");
         assertThat(imported).allMatch(group -> group.getCourse().getId().equals(targetCourse.getId()));
         assertThat(imported).allMatch(group -> group.getTeachingAssistant().getId().equals(instructor.getId()));
@@ -94,6 +101,7 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
 
     @Test
     void importTutorialGroups_withSchedule_shouldCopySchedule() {
+        configurationRepository.activateSettings(targetCourse.getId(), "2026-03-01", "2026-09-01", false, false);
         TutorialGroup sourceGroup = createTutorialGroup(sourceCourse, "Scheduled Group", "Campus", Language.ENGLISH, 20, false, null);
 
         TutorialGroupSchedule schedule = new TutorialGroupSchedule();
@@ -113,6 +121,7 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
 
         assertThat(imported).hasSize(1);
         TutorialGroup importedGroup = imported.getFirst();
+        assertThat(tutorialGroupRepository.getTutorialGroupChannel(importedGroup.getId())).isEmpty();
         TutorialGroupSchedule importedSchedule = importedGroup.getTutorialGroupSchedule();
         assertThat(importedSchedule).isNotNull();
         assertThat(importedSchedule.getId()).isNotEqualTo(schedule.getId());

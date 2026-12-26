@@ -50,9 +50,8 @@ public interface ExerciseGroupRepository extends ArtemisJpaRepository<ExerciseGr
                 LEFT JOIN FETCH eg.exam eagerExam
                 LEFT JOIN FETCH eagerExam.course
             WHERE exam.id = :examId
-            ORDER BY INDEX(eg)
+            ORDER BY eg.sortOrder, eg.id
             """)
-    // INDEX() is used to retrieve the order saved by @OrderColumn, see https://en.wikibooks.org/wiki/Java_Persistence/JPQL#Special_Operators
     List<ExerciseGroup> findWithExamAndExercisesByExamId(@Param("examId") Long examId);
 
     /**

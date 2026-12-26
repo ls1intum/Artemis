@@ -2,7 +2,7 @@
 id: weaviate-setup
 title: Weaviate Setup
 sidebar_label: Weaviate Setup
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -13,7 +13,7 @@ Weaviate is used in two independent ways:
 
 - **Global search (Artemis)**: Artemis stores a search index of courses, lectures, lecture units, exercises, exams,
   FAQs, channels and posts in Weaviate. It is switched on with `artemis.weaviate.enabled` and works without Pyris.
-- **Iris / Pyris (EduTelligence)**: Pyris stores its own collections in Weaviate with its own configuration. Both can
+- **Iris / Pyris**: Pyris stores its own collections in Weaviate with its own configuration. Both can
   share one Weaviate instance if Artemis uses a non-empty `collection-prefix`, such as `Artemis_`.
 
 <Callout variant={CalloutVariant.info}>
@@ -30,10 +30,18 @@ Weaviate is used in two independent ways:
 
 ## Quick start
 
-Run the commands in this section from `deployment/docker`:
+<Callout variant={CalloutVariant.warning}>
+  The local setup allows anonymous access and publishes ports 8001 and 50051 on all interfaces by default.
+  The optional Ollama container also publishes port 11434.
+  Run it on a trusted machine with sample data. To restrict access to this computer, run the following
+  exports before starting Compose. Keep the same shell for later commands.
+</Callout>
 
 ```bash
 cd deployment/docker
+export WEAVIATE_REST_PORT=127.0.0.1:8001
+export WEAVIATE_GRPC_PORT=127.0.0.1:50051
+export OLLAMA_PORT=127.0.0.1:11434
 ```
 
 ### Keyword search
@@ -112,17 +120,30 @@ To use a remote GPU server instead, point the endpoint at it, add its `api-key` 
 The [admin guide](/admin/global-search-weaviate#connect-an-embedding-model) lists all settings and the requirements for
 the server.
 
-### Verify and stop
+### Verify search {/* #verify-and-stop */}
+
+Check the readiness endpoint. Expect HTTP 200.
 
 ```bash
-curl http://localhost:8001/v1/.well-known/ready     # 200 means Weaviate is ready
-docker compose -f ollama-embeddings.yml down
-docker compose -f weaviate.yml down
+curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:8001/v1/.well-known/ready
 ```
 
+Start Artemis with your local settings and keep the services running while you try a search.
 About 30 seconds after Artemis starts, it creates its collections. The background repair then indexes all items,
 starting at the next full minute; on a small development database this takes a few minutes. The log of the
 scheduling node shows `queued … entities the index had no record of` while it works.
+
+Sign in to Artemis and search for the title of a course or exercise you can access.
+If no results appear, check the indexing log before resetting any data.
+
+### Stop the local services
+
+When you finish, stop Artemis. Run the first command only if you started the local embedding model.
+
+```bash
+docker compose -f ollama-embeddings.yml down
+docker compose -f weaviate.yml down
+```
 
 ## How global search works
 
@@ -212,7 +233,7 @@ evaluated with. When you change a rule on purpose, update the expected chunks of
 Tests that need Weaviate start it with Testcontainers in the version `weaviate_server_version` from
 `gradle.properties`; they are skipped if Docker is not available. `SearchableEntityMultiVectorWeaviateTest` covers the
 multi-vector layout, the rebuild, vector reuse and hybrid search with a fake embedding model, without a Spring
-context:
+context. Run the tests from the repository root.
 
 ```bash
 ./gradlew test -x webapp --tests "de.tum.cit.aet.artemis.globalsearch.*"
@@ -351,6 +372,8 @@ If the Artemis log shows `Global search uses keyword search because the query co
 
 ### Resetting data
 
+This removes the entire local index volume, including any collections that Pyris shares. Use only a disposable instance.
+
 ```bash
 docker compose -f weaviate.yml down -v
 docker compose -f weaviate.yml up -d
@@ -364,4 +387,4 @@ everything from the database in the background.
 - [Weaviate documentation](https://weaviate.io/developers/weaviate)
 - [Weaviate multi-vector embeddings](https://docs.weaviate.io/weaviate/tutorials/multi-vector-embeddings)
 - [Ollama OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility)
-- [EduTelligence repository](https://github.com/ls1intum/edutelligence)
+- [Pyris deployment guide](https://ls1intum.github.io/Pyris/docs/admin/deployment)

@@ -15,7 +15,8 @@ import { MockLanguageHelper, MockTranslateService } from 'src/test/javascript/sp
 import { MockRouter } from 'src/test/javascript/spec/helpers/mocks/mock-router';
 import testClassDiagramV3 from 'src/test/javascript/spec/helpers/sample/modeling/test-models/class-diagram.json';
 import testClassDiagramV4 from 'src/test/javascript/spec/helpers/sample/modeling/test-models/class-diagram-v4.json';
-import { ApollonEditor, UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { ApollonEditor, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import * as SVGRendererAPI from 'app/quiz/manage/apollon-diagrams/exercise-generation/svg-renderer';
 import { AUTOSAVE_EXERCISE_INTERVAL } from 'app/foundation/constants/exercise-exam-constants';

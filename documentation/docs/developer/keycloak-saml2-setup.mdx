@@ -1,281 +1,132 @@
 ---
 id: keycloak-saml2-setup
-title: Keycloak SAML2 Setup
+title: Test SAML2 with Keycloak
 sidebar_label: Keycloak SAML2 Setup
-last_reviewed: 2026-11-03
+description: Sign in to a local Artemis server through Keycloak using SAML2 and verify the resulting account.
+last_reviewed: 2026-12-23
 ---
 
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
-
-This guide explains how to set up Keycloak as a SAML2 Identity Provider (IdP) for local development with Artemis.
-The provided Keycloak configuration includes a preconfigured `artemis` realm with SAML2 client settings, attribute mappers, and test users.
-
-<Callout variant={CalloutVariant.info}>
-    This setup is only needed when developing or testing SAML2 authentication features.
-    If you don't need SAML2 functionality, you can skip this setup.
-</Callout>
+Use this guide to test SAML2 with a local identity provider. For ordinary course and administration tasks,
+start with [local accounts](/developer/local-user-management).
 
 ## Prerequisites
 
-- **Docker** and **Docker Compose** installed on your machine
-- **OpenSSL** installed (for generating signing credentials)
+Use a [development database](/developer/setup#postgresql-setup), a host JVM, Docker Compose and OpenSSL.
+Run the commands from the repository root in one Bash or Zsh session.
 
 ## Start Keycloak
 
-```bash
-docker compose --env-file .env -f deployment/docker/saml-test.yml up -d
-```
-
-This starts Keycloak with the following configuration:
-
-| Service        | Port | Description                     |
-|----------------|------|---------------------------------|
-| Admin Console  | 9080 | Keycloak admin UI               |
-| SAML Endpoint  | 9080 | SAML2 protocol endpoint         |
-
-Verify Keycloak is running by opening the admin console:
-
-```
-http://localhost:9080
-```
-
-Login with `admin` / `admin`.
-
-## Generate SAML2 Signing Credentials
-
-Spring Security requires signing credentials for the SAML2 relying party registration, even if the IdP does not require signed authentication requests.
-
-Generate a self-signed certificate and private key. Write them to a directory outside your Artemis working tree, so a
-private key can never end up in a commit:
+[Start local Keycloak](/developer/local-user-management#start-local-keycloak). Check the metadata for the `artemis` realm.
 
 ```bash
-mkdir -p ~/.artemis/saml && cd ~/.artemis/saml
-
-# Generate a self-signed certificate and RSA private key
-openssl req -x509 -newkey rsa:2048 -keyout saml-key.pem -out saml-cert.crt -days 365 -nodes -subj "/CN=artemis"
-
-# Convert the private key to PKCS#8 format (required by Spring Security)
-openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in saml-key.pem -out saml-key-pkcs8.pem
+curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' \
+    http://localhost:9080/realms/artemis/protocol/saml/descriptor
 ```
 
-Find the absolute paths to the generated files (needed for the configuration):
+Wait for HTTP 200 before starting Artemis. The server reads this metadata on startup.
+
+## Generate SAML2 signing credentials
+
+Create a temporary directory outside the checkout for this run. Keep the key private.
+The following commands create a short-lived development certificate and a PKCS#8 private key.
 
 ```bash
-# Unix/macOS
-realpath saml-key-pkcs8.pem saml-cert.crt
+export LOCAL_SAML_DIR="$(mktemp -d)"
+openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj '/CN=artemis' \
+    -keyout "$LOCAL_SAML_DIR/key.pem" -out "$LOCAL_SAML_DIR/cert.crt"
+openssl pkcs8 -topk8 -nocrypt -in "$LOCAL_SAML_DIR/key.pem" -out "$LOCAL_SAML_DIR/key-pkcs8.pem"
 ```
-
-<Callout variant={CalloutVariant.warning}>
-    Keep these files outside of version control. The repository does not ignore `saml-key*.pem` or `saml-cert.crt`, so
-    generating them inside the working tree puts a private key one `git add .` away from being committed. The generated
-    key and certificate are for local development only.
-</Callout>
 
 ## Configure Artemis
 
-### Enable the SAML2 module feature
+### Enable SAML2 {/* #enable-the-saml2-module-feature */}
 
-SAML2 is now controlled by the `artemis.user-management.saml2.enabled` module-feature flag (the legacy `saml2` Spring profile has been removed).
-Add it to your `application-local.yml` and ensure your run configuration uses the standard Artemis profile set:
-
-```bash
-SPRING_PROFILES_ACTIVE=artemis,scheduling,core,dev,local
-```
-
-```yaml
-artemis:
-    user-management:
-        saml2:
-            enabled: true
-```
-
-<Callout variant={CalloutVariant.warning}>
-    Do **not** set `spring.profiles.active` inside `application-local.yml`.
-    Spring Boot does not allow setting active profiles from within a profile-specific configuration file, and the application will fail to start.
-</Callout>
-
-### Add SAML2 Configuration to `application-local.yml`
-
-Add the following to `src/main/resources/config/application-local.yml`.
-
-**When accessing Artemis at `http://localhost:8080`** (direct Spring Boot, or `./gradlew bootRun`):
-
-```yaml
-spring:
-    security:
-        saml2:
-            relyingparty:
-                registration:
-                    keycloak:
-                        entity-id: artemis
-                        signing:
-                            credentials:
-                                - private-key-location: file:<ABSOLUTE_PATH>/saml-key-pkcs8.pem
-                                  certificate-location: file:<ABSOLUTE_PATH>/saml-cert.crt
-                        assertingparty:
-                            metadata-uri: http://localhost:9080/realms/artemis/protocol/saml/descriptor
-
-saml2:
-    username-pattern: 'saml2-{first_name}_{last_name}'
-    first-name-pattern: '{first_name}'
-    last-name-pattern: '{last_name}'
-    email-pattern: '{email}'
-    registration-number-pattern: '{uid}'
-    lang-key-pattern: 'en'
-    identity-providers:
-        - metadata: http://localhost:9080/realms/artemis/protocol/saml/descriptor
-          registration-id: keycloak
-          entity-id: artemis
-
-info.saml2:
-    buttonLabel: 'SAML2 Login'
-```
-
-Replace `<ABSOLUTE_PATH>` with the actual absolute path from the `realpath` call under
-[Generate SAML2 Signing Credentials](#generate-saml2-signing-credentials).
-
-<Callout variant={CalloutVariant.warning}>
-    `lang-key-pattern` has no default. Leaving it out makes the first SAML2 login of a new user fail with a
-    `NullPointerException` and an HTTP 500 from `POST /api/core/public/saml2`, because the pattern is substituted while
-    it is still `null`.
-</Callout>
-
-<Callout variant={CalloutVariant.info}>
-    The `entity-id: artemis` must match the client ID configured in the Keycloak realm (`artemis`).
-    Without this, Spring Security generates a default entity ID based on the application URL, which Keycloak will reject with an **"Invalid Request"** error.
-</Callout>
-
-### Angular Dev Server (port 9000)
-
-When using `pnpm start` (Angular dev server on port 9000), the SAML2 paths must be proxied to the Spring Boot server. The proxy configuration in `config/client/proxy.conf.mjs` must include `/saml2/` and `/login/saml2/` — these are already configured in the project.
-
-The Keycloak realm also needs `http://localhost:9000/login/saml2/sso/keycloak` as an allowed redirect URI. This is preconfigured in the provided `artemis-realm.json`.
-
-<Callout variant={CalloutVariant.info}>
-    The SAML2 configuration in `application-local.yml` is the same regardless of whether you access
-    Artemis via port 8080 or port 9000. The Spring Boot server always runs on port 8080 — the Angular
-    dev server on port 9000 simply proxies requests to it.
-</Callout>
-
-## Containerized Artemis Setup
-
-When running Artemis as a Docker container, combine the SAML2 compose file with your Artemis compose file:
+Start Artemis in the same shell so it inherits `LOCAL_SAML_DIR`.
+The [local SAML2 settings](https://github.com/ls1intum/Artemis/blob/develop/documentation/docs/developer/assets/keycloak/saml2.yml)
+enable `artemis.user-management.saml2.enabled` and register Keycloak.
+Keep OIDC disabled during this test because it takes precedence on the sign-in form.
 
 ```bash
-docker compose --env-file .env -f deployment/docker/artemis-dev-postgres.yml -f deployment/docker/saml-test.yml up
+./gradlew bootRun --args="--spring.profiles.active=dev,artemis,core,scheduling,local \
+--spring.config.additional-location=file:./documentation/docs/developer/assets/keycloak/saml2.yml"
 ```
 
-Then uncomment the `artemis-app` service section in `deployment/docker/saml-test.yml` to mount the SAML2 configuration into the Artemis container:
+### IDE configuration {/* #add-saml2-configuration-to-application-localyml */}
 
-```yaml
-artemis-app:
-    volumes:
-        - ./saml-test/application-saml2.yml:/opt/artemis/config/application-saml2.yml
-```
+Set the same program arguments and the absolute value of `LOCAL_SAML_DIR` in your run configuration.
+Use the repository root as the working directory. Spring reads your existing `application-local.yml`
+and the additional file. The latter supplies the signing paths, metadata URI, attribute mappings and button label.
+The `lang-key-pattern` supplies a language for new users.
 
-You also need to set `ARTEMIS_USER_MANAGEMENT_SAML2_ENABLED=true` (or the equivalent `artemis.user-management.saml2.enabled: true` YAML key) in your Artemis compose configuration.
+### Angular dev server (port 9000)
 
-<Callout variant={CalloutVariant.warning}>
-    The containerized setup still requires signing credentials. Generate them as described in [Generate SAML2 Signing Credentials](#generate-saml2-signing-credentials),
-    then uncomment and update the `signing.credentials` section in `deployment/docker/saml-test/application-saml2.yml` with the paths where the credentials
-    are mounted inside the container.
-</Callout>
+For live client updates, add `-x webapp` to `bootRun` and run `pnpm start` in another terminal.
+Open `http://localhost:9000/sign-in`. The [development proxy](https://github.com/ls1intum/Artemis/blob/develop/config/client/proxy.conf.mjs)
+forwards `/saml2/` and `/login/saml2/`. The same registration works with the bundled client on port `8080`.
 
-<Callout variant={CalloutVariant.info}>
-    The containerized setup uses `keycloak:9080` as the metadata URL (Docker's internal DNS) instead of `localhost:9080`.
-    This is already configured in `deployment/docker/saml-test/application-saml2.yml`.
-</Callout>
+## Containerized Artemis setup
 
-## Test the SAML2 Login
+The example above runs Artemis on the host. For a container, the server needs a reachable metadata URL
+and read-only mounts for the signing files. The [container example](https://github.com/ls1intum/Artemis/blob/develop/deployment/docker/saml-test/application-saml2.yml)
+uses `keycloak:9080`, which requires a shared Docker network and a service named `keycloak`.
+The browser must also be able to reach the identity provider URLs advertised in the metadata.
+Configure the registration and enable the module explicitly. Mounting the example alone leaves signing unconfigured.
+See [SAML2 configuration](/admin/saml2-login-registration) for deployment settings.
 
-1. Start Keycloak: `docker compose --env-file .env -f deployment/docker/saml-test.yml up -d`
-2. Start Artemis with `artemis.user-management.saml2.enabled=true` and the configuration above
-3. Open Artemis in your browser
-4. Click **SAML2 Login** on the login page
-5. Authenticate with a test user:
-    - `saml2user1` / `password`
-    - `saml2user2` / `password`
-6. You should be redirected back to Artemis and logged in
+## Test the SAML2 login
 
-## Keycloak Admin Console
+1. Open `http://localhost:8080/sign-in`. Enter `saml2user1` and select **Continue**.
+2. Select **SAML2 Login**. Check that the browser opens the `artemis` realm on `localhost:9080`.
+3. In Keycloak, sign in with `saml2user1` and the password `password`. Expect to return to **Courses** in Artemis.
+4. In a separate browser profile, sign in as the local administrator. In **Administration → Users**, look for
+   `saml2-saml2_user1`. The example builds this login from the first and last names in the assertion.
 
-The Keycloak admin console is available at `http://localhost:9080` (credentials: `admin` / `admin`).
+You can repeat the test with `saml2user2` and the same password.
+After testing, stop the server, remove the temporary signing files you generated and run `unset LOCAL_SAML_DIR`.
+[Stop local Keycloak](/developer/local-user-management#start-local-keycloak) and restart Artemis with your usual arguments.
 
-The preconfigured `artemis` realm includes:
+## Keycloak admin console
 
-| Item              | Details                                                    |
-|-------------------|------------------------------------------------------------|
-| SAML Client       | Client ID: `artemis`                                       |
-| Test Users        | `saml2user1` / `password`, `saml2user2` / `password`       |
-| Attribute Mappers | `first_name`, `last_name`, `email`, `uid`                  |
-| Allowed Redirects | `http://localhost:8080/...` and `http://localhost:9000/...` |
+Open [local Keycloak](http://localhost:9080) with `admin` as both username and password.
+Select the `artemis` realm and client. The [realm file](https://github.com/ls1intum/Artemis/blob/develop/deployment/docker/saml-test/artemis-realm.json)
+defines the allowed callbacks and the `first_name`, `last_name`, `email` and `uid` attributes.
 
 ## Troubleshooting
 
-### "Invalid Request" on Keycloak Login Page
+### Invalid request {/* #invalid-request-on-keycloak-login-page */}
 
-This usually means the SAML entity ID sent by Artemis does not match the client ID in Keycloak.
+The relying party's `entity-id` must match the Keycloak client ID, `artemis`.
 
-**Fix:** Ensure `entity-id: artemis` is set in the Spring Security registration config (under `spring.security.saml2.relyingparty.registration.keycloak`).
+### Invalid redirect URI {/* #invalid-redirect-uri-on-keycloak-login-page */}
 
-### "Invalid redirect uri" on Keycloak Login Page
+Use `localhost` on port `8080` or `9000`. The callback path is `/login/saml2/sso/keycloak`.
+A different host name or port changes the redirect URI.
 
-Keycloak is rejecting the Assertion Consumer Service (ACS) URL because it is not in the allowed redirect URIs list.
+### Missing signing credentials {/* #signing-credentials-must-not-be-empty-on-artemis-startup */}
 
-**Fix:** The preconfigured realm allows both `localhost:8080` and `localhost:9000`. If you changed the port, update the redirect URIs in the Keycloak admin console: **Realm: artemis → Clients → artemis → Valid Redirect URIs**.
+Check that the additional configuration file loaded and that the registration includes `signing.credentials`.
 
-<Callout variant={CalloutVariant.info}>
-    The Keycloak realm is imported from `deployment/docker/saml-test/artemis-realm.json` only when the container is **first created**.
-    If you modify the realm JSON, you must **recreate** the container (not just restart it) for changes to take effect:
+### Private key not found {/* #private-key-location-does-not-exist-on-artemis-startup */}
 
-    ```bash
-    docker compose --env-file .env -f deployment/docker/saml-test.yml down
-    docker compose --env-file .env -f deployment/docker/saml-test.yml up -d
-    ```
-</Callout>
+Run `test -r "$LOCAL_SAML_DIR/key-pkcs8.pem"` and `test -r "$LOCAL_SAML_DIR/cert.crt"` in the launch shell.
+Check the environment of the server process if you use an IDE.
 
-### "Signing credentials must not be empty" on Artemis Startup
+### Invalid active profiles {/* #springprofilesactive-is-invalid-in-a-profile-specific-resource-on-startup */}
 
-Spring Security requires signing credentials for the SAML2 relying party registration.
+Set active profiles in the launch arguments. Spring rejects `spring.profiles.active` inside `application-local.yml`.
 
-**Fix:** Generate the signing credentials as described in [Generate SAML2 Signing Credentials](#generate-saml2-signing-credentials) and add the `signing.credentials` section to your `application-local.yml`.
+### Sign-in stops with HTTP 401 {/* #saml2-login-button-clicks-but-nothing-happens-401 */}
 
-### "Private key location does not exist" on Artemis Startup
+The first `POST /api/core/public/saml2` can return HTTP 401 to start the redirect.
+After the Keycloak callback, the second request should succeed. If the redirect never starts,
+check the [proxy paths](#angular-dev-server-port-9000) and the [selected sign-in method](/developer/local-user-management#verify-the-sign-in-method).
 
-The file path in `private-key-location` is incorrect or the file does not exist.
+### Container logs
 
-**Fix:** Use `realpath saml-key-pkcs8.pem` to find the correct absolute path. The path must be prefixed with `file:` (e.g., `file:/Users/you/project/saml-key-pkcs8.pem`).
+Run `local_keycloak logs --tail=80 keycloak` in the shell where you started Keycloak.
+Keep assertions and session cookies out of reports.
 
-### "spring.profiles.active is invalid in a profile-specific resource" on Startup
+### Resetting the Keycloak realm
 
-You have `spring.profiles.active` set inside `application-local.yml`, which Spring Boot does not allow in profile-specific files.
-
-**Fix:** Remove `spring.profiles.active` from `application-local.yml` and set the profiles via your IntelliJ run configuration or the `SPRING_PROFILES_ACTIVE` environment variable instead.
-
-### SAML2 Login Button Clicks but Nothing Happens (401)
-
-The browser stays on the Artemis login page after clicking "SAML2 Login".
-
-**Fix (Angular dev server):** Ensure the proxy config in `config/client/proxy.conf.mjs` includes `/saml2/` and `/login/saml2/`. Restart `pnpm start` after changes.
-
-### Container Logs
-
-Check Keycloak logs for errors:
-
-```bash
-docker compose --env-file .env -f deployment/docker/saml-test.yml logs keycloak
-```
-
-### Resetting the Keycloak Realm
-
-To completely reset the Keycloak configuration and re-import the realm:
-
-```bash
-docker compose --env-file .env -f deployment/docker/saml-test.yml down -v
-docker compose --env-file .env -f deployment/docker/saml-test.yml up -d
-```
-
-<Callout variant={CalloutVariant.warning}>
-    The `-v` flag removes the Keycloak data volume. Any manual changes made via the admin console will be lost.
-</Callout>
+A restart keeps the imported realms. To reload the JSON files, run `local_keycloak down` and then
+`local_keycloak up -d`. This discards manual changes to **both** local realms in the disposable container.
