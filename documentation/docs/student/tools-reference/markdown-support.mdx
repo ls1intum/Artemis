@@ -24,24 +24,27 @@ This Artemis flavored Markdown is used to format text content across the platfor
 
 The markdown editor contains a formatting toolbar at the top, allowing users to format text without learning Markdown syntax.
 
-In addition, images can be uploaded and included by either dragging and dropping them into the editor field or by clicking at the footer of the editor, which brings up the file selection dialog.
+In addition, images can be uploaded and included by either dragging and dropping them into the editor field or by clicking **Attach files** in the footer of the editor, which brings up the file selection dialog.
 
 To turn text into a link, select it and paste a web address (starting with `http://` or `https://`); the editor inserts the link around the selected text. Inside an existing link or in code, the address is pasted as usual.
 
-<Image src={markdownLectureExample} alt={"Markdown Lecture Example"} size={ImageSize.medium} />
+<Image src={markdownLectureExample} alt="Markdown editor with the formatting toolbar, a lecture description with headings, bold text and an image, and Attach files in the footer" size={ImageSize.medium} />
 
-The user can switch to a preview of the formatted content by clicking on the Preview button.
+The user can switch to a preview of the formatted content by clicking **Preview**.
 
-<Image src={markdownLecturePreview} alt={"Markdown Lecture Preview"} size={ImageSize.medium} />
+<Image src={markdownLecturePreview} alt="Preview of the same lecture description with the headings and the uploaded class diagram" size={ImageSize.medium} />
 
 ## Markdown Extensions For Communication
 
 Markdown is also supported in the context of communication with other users.
 Here, the Markdown syntax is extended to allow users to reference other messages, lectures, exercises or FAQs.
+Type `#` and select a channel, exercise or lecture. To reference an FAQ, open **More options** in the toolbar and select **Frequently asked questions**. The message field shows each reference as a highlighted label.
 
-<Image src={markdownPostExtensions} alt={"Markdown Post Extensions"} size={ImageSize.medium} />
+<Image src={markdownPostExtensions} alt="Message field with references to an exercise, a lecture and an FAQ" size={ImageSize.medium} />
 
-<Image src={markdownPostPreview} alt={"Markdown Post Preview"} size={ImageSize.medium} />
+In the sent message, every reference is a link with an icon for its type.
+
+<Image src={markdownPostPreview} alt="Sent message with links to exercises, a lecture, lecture slides, an FAQ, a person, a channel and another message" size={ImageSize.medium} />
 
 ## Formulas in Problem Statements
 
