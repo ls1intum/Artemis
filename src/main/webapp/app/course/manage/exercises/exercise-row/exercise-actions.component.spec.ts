@@ -20,7 +20,7 @@ import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
@@ -63,7 +63,7 @@ describe('ExerciseActionsComponent', () => {
     let fileUploadExerciseService: FileUploadExerciseService;
     let quizExerciseService: QuizExerciseService;
     let programmingExerciseService: ProgrammingExerciseService;
-    let modelingExerciseService: ModelingExerciseService;
+    let modelingExerciseApi: ModelingExerciseApi;
 
     const course = { id: 1, title: 'Course', testCourse: false } as Course;
 
@@ -84,7 +84,7 @@ describe('ExerciseActionsComponent', () => {
                 MockProvider(QuizExerciseService),
                 MockProvider(QuizExerciseLifecycleService),
                 MockProvider(ProgrammingExerciseService),
-                MockProvider(ModelingExerciseService),
+                MockProvider(ModelingExerciseApi),
                 MockProvider(DeleteDialogService),
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: FeatureToggleService, useClass: MockFeatureToggleService },
@@ -104,7 +104,7 @@ describe('ExerciseActionsComponent', () => {
         fileUploadExerciseService = TestBed.inject(FileUploadExerciseService);
         quizExerciseService = TestBed.inject(QuizExerciseService);
         programmingExerciseService = TestBed.inject(ProgrammingExerciseService);
-        modelingExerciseService = TestBed.inject(ModelingExerciseService);
+        modelingExerciseApi = TestBed.inject(ModelingExerciseApi);
 
         vi.spyOn(exerciseService, 'getDeletionSummary').mockReturnValue(of([]));
 
@@ -556,12 +556,12 @@ describe('ExerciseActionsComponent', () => {
             [ExerciseType.QUIZ, 'quizExerciseListModification'],
             [ExerciseType.MODELING, 'modelingExerciseListModification'],
         ])('deletes a %s exercise and broadcasts %s', (type, eventName) => {
-            // Quiz deletes through the generated client, whose method carries the operation name instead of `delete`.
+            // Quiz and modeling delete through the generated client, whose methods carry the operation name instead of `delete`.
             const deleters: Record<string, [Record<string, (id: number) => unknown>, string]> = {
                 [ExerciseType.TEXT]: [textExerciseService as never, 'delete'],
                 [ExerciseType.FILE_UPLOAD]: [fileUploadExerciseService as never, 'delete'],
                 [ExerciseType.QUIZ]: [TestBed.inject(QuizExerciseDeletionApi) as never, 'deleteQuizExercise'],
-                [ExerciseType.MODELING]: [modelingExerciseService as never, 'delete'],
+                [ExerciseType.MODELING]: [modelingExerciseApi as never, 'deleteModelingExercise'],
             };
             const [service, method] = deleters[type];
             const deleteSpy = vi.spyOn(service, method).mockReturnValue(of(new HttpResponse<void>()));

@@ -183,7 +183,7 @@ export class BonusComponent implements OnInit {
                 }),
             ),
             this.gradingScaleApi
-                .getAllGradingScalesInInstructorGroupOnPage(this.state.searchTerm, this.state.sortedColumn, this.state.page, this.state.pageSize, this.state.sortingOrder)
+                .getAllGradingScalesInInstructorGroupOnPage(this.state.searchTerm, this.state.page, this.state.pageSize, this.state.sortingOrder, this.state.sortedColumn)
                 .pipe(
                     tap((gradingScalesPage) => {
                         this.sourceGradingScales.set(

@@ -13,6 +13,7 @@ import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Read DTO for a {@link ModelingSubmission} returned to the client.
@@ -36,8 +37,9 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
  * @param results                the (already filtered, ordered) results
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ModelingSubmissionResponseDTO(Long id, String submissionExerciseType, String model, String explanationText, Boolean submitted, ZonedDateTime submissionDate,
-        SubmissionType type, Boolean exampleSubmission, ModelingParticipationDTO participation, List<ResultDTO> results) implements Serializable {
+public record ModelingSubmissionResponseDTO(Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String submissionExerciseType, String model, String explanationText,
+        Boolean submitted, ZonedDateTime submissionDate, SubmissionType type, Boolean exampleSubmission, ModelingParticipationDTO participation, List<ResultDTO> results)
+        implements Serializable {
 
     /**
      * Converts a {@link ModelingSubmission} into a {@link ModelingSubmissionResponseDTO} without the participation owner.

@@ -3,6 +3,8 @@ api/admin-exam-api.ts
 api/admin-exam-room-management-api.ts
 api/admin-hyperion-generation-api.ts
 api/admin-hyperion-generation-monitoring-api.ts
+api/apollon-conversion-api.ts
+api/apollon-diagram-api.ts
 api/assessment-upload-api.ts
 api/athena-api.ts
 api/attachment-video-unit-api.ts
@@ -42,6 +44,9 @@ api/metis-dashboard-api.ts
 api/metis-exercise-config-api.ts
 api/metis-question-review-api.ts
 api/metis-student-check-api.ts
+api/modeling-assessment-api.ts
+api/modeling-exercise-api.ts
+api/modeling-submission-api.ts
 api/multipart.ts
 api/online-unit-api.ts
 api/participant-score-api.ts
@@ -83,6 +88,9 @@ model/answer-option-from-editor.ts
 model/answer-option-re-evaluate.ts
 model/answer-option-with-solution.ts
 model/answer-option-without-solution.ts
+model/apollon-diagram-update.ts
+model/apollon-diagram.ts
+model/apollon-model.ts
 model/artifact-location.ts
 model/artifact-type.ts
 model/assessment-criteria-generation-request.ts
@@ -133,6 +141,7 @@ model/complaint-by-submission-query.ts
 model/complaint-feedback.ts
 model/complaint-get-complaints200response.ts
 model/complaint-request.ts
+model/complaint-response-request.ts
 model/complaint-response-update.ts
 model/complaint-response.ts
 model/complaint-type.ts
@@ -164,6 +173,7 @@ model/course-grade-overview-row.ts
 model/course-grade-overview.ts
 model/course-grade-score.ts
 model/course-information-sharing-configuration.ts
+model/course-ref.ts
 model/course-score-row.ts
 model/course-score-summary.ts
 model/course-with-id.ts
@@ -270,6 +280,7 @@ model/exam-wide-announcement-event.ts
 model/exam-with-exercise-groups.ts
 model/exam-with-id-and-course.ts
 model/exam.ts
+model/example-modeling-submission.ts
 model/example-submission-detail.ts
 model/example-submission-for-assessment-dashboard.ts
 model/example-submission-request.ts
@@ -423,8 +434,19 @@ model/metis-student-check.ts
 model/metis-tutorial-group.ts
 model/missing-content.ts
 model/missing-entity.ts
+model/modeling-assessment-update.ts
+model/modeling-assessment.ts
+model/modeling-complaint-response-item.ts
 model/modeling-exam-submission.ts
+model/modeling-example-submission.ts
+model/modeling-exercise-exam-group.ts
+model/modeling-exercise-exam-reference.ts
+model/modeling-exercise-list-item.ts
+model/modeling-exercise-response.ts
 model/modeling-feedback.ts
+model/modeling-participation.ts
+model/modeling-submission-request.ts
+model/modeling-submission-response.ts
 model/multiple-choice-question-create.ts
 model/multiple-choice-question-from-editor.ts
 model/multiple-choice-question-re-evaluate.ts
@@ -458,6 +480,7 @@ model/plagiarism-comparison-side.ts
 model/plagiarism-comparison-status.ts
 model/plagiarism-comparison-summary.ts
 model/plagiarism-comparison.ts
+model/plagiarism-detection-config.ts
 model/plagiarism-match.ts
 model/plagiarism-status.ts
 model/plagiarism-submission-element.ts
@@ -599,6 +622,7 @@ model/scoring-type.ts
 model/search-result-page-dto-exam-for-import-list.ts
 model/search-result-page-dto-feedback-detail.ts
 model/search-result-page-dto-grading-scale.ts
+model/search-result-page-dto-modeling-exercise-list-item.ts
 model/search-result-page-dto-quiz-exercise-for-search.ts
 model/search-result-page-dto-simple-lecture.ts
 model/seat-condition.ts
@@ -657,6 +681,7 @@ model/student-quiz-participation.ts
 model/student-result.ts
 model/student.ts
 model/submission-content.ts
+model/submission-export-options.ts
 model/submission-for-conduction.ts
 model/submission-for-export.ts
 model/submission-overview.ts
@@ -676,6 +701,7 @@ model/submitted-answer-from-student.ts
 model/suggested-difficulty.ts
 model/suspicious-exam-sessions.ts
 model/suspicious-session-reason.ts
+model/team-assignment-config.ts
 model/team.ts
 model/termination-reason.ts
 model/test-case.ts
@@ -719,6 +745,7 @@ model/tutorial-group-summary.ts
 model/type.ts
 model/unsupported-reason-type.ts
 model/upcoming-exam.ts
+model/update-modeling-exercise.ts
 model/update-quiz-exercise.ts
 model/user-for-detail.ts
 model/user-for-registration.ts

@@ -34,7 +34,7 @@ import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, PROFILE_LOCALCI } from 'app/app.constants';
@@ -65,7 +65,7 @@ export class ExerciseActionsComponent {
     private readonly quizExerciseService = inject(QuizExerciseService);
     private readonly quizExerciseDeletionApi = inject(QuizExerciseDeletionApi);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
-    private readonly modelingExerciseService = inject(ModelingExerciseService);
+    private readonly modelingExerciseApi = inject(ModelingExerciseApi);
     private readonly exerciseService = inject(ExerciseService);
     private readonly entityDeletionService = inject(EntityDeletionService);
     private readonly eventManager = inject(EventManager);
@@ -496,7 +496,7 @@ export class ExerciseActionsComponent {
                 finish(this.quizExerciseDeletionApi.deleteQuizExercise(exerciseId), 'quizExerciseListModification');
                 break;
             case ExerciseType.MODELING:
-                finish(this.modelingExerciseService.delete(exerciseId), 'modelingExerciseListModification');
+                finish(this.modelingExerciseApi.deleteModelingExercise(exerciseId), 'modelingExerciseListModification');
                 break;
             case ExerciseType.PROGRAMMING:
                 finish(

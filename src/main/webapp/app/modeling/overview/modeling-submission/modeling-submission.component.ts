@@ -578,8 +578,8 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
 
         if (this.submission().id) {
             this.modelingSubmissionService.update(this.submission(), this.modelingExercise().id!).subscribe({
-                next: (response) => {
-                    this.submission.set(response.body!);
+                next: (submission) => {
+                    this.submission.set(submission);
                     this.submission().participation!.submissions = [this.submission()];
                     this.participationWebsocketService.addParticipation(this.submission().participation as StudentParticipation, this.modelingExercise());
                     this.result.set(getLatestSubmissionResult(this.submission()));
@@ -590,7 +590,7 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
         } else {
             this.modelingSubmissionService.create(this.submission(), this.modelingExercise().id!).subscribe({
                 next: (submission) => {
-                    this.submission.set(submission.body!);
+                    this.submission.set(submission);
                     this.result.set(getLatestSubmissionResult(this.submission()));
                     this.onSaveSuccess();
                 },
@@ -612,8 +612,8 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
         this.autoSaveTimer.set(0);
         if (this.submission().id) {
             this.modelingSubmissionService.update(this.submission(), this.modelingExercise().id!).subscribe({
-                next: (response) => {
-                    this.submission.set(response.body!);
+                next: (submission) => {
+                    this.submission.set(submission);
                     this.refreshNonCollaborativeEditorFromSavedSubmission();
                     this.submissionChange.next(this.submission());
                     this.participation.set(this.submission().participation as StudentParticipation);
@@ -637,8 +637,8 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
             });
         } else {
             this.modelingSubmissionService.create(this.submission(), this.modelingExercise().id!).subscribe({
-                next: (response) => {
-                    this.submission.set(response.body!);
+                next: (submission) => {
+                    this.submission.set(submission);
                     this.submissionChange.next(this.submission());
                     this.participation.set(this.submission().participation as StudentParticipation);
                     this.participation().exercise = this.modelingExercise();

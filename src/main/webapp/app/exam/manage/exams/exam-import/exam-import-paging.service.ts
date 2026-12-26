@@ -20,7 +20,7 @@ export class ExamImportPagingService extends PagingService<Exam> {
     override search(pageable: SearchTermPageableSearch, options: { withExercises: boolean }): Observable<SearchResult<Exam>> {
         const sortingOrder = pageable.sortingOrder === SortingOrder.ASCENDING ? GeneratedSortingOrder.Ascending : GeneratedSortingOrder.Descending;
         return this.examApi
-            .getAllExamsOnPage(pageable.searchTerm, options.withExercises, pageable.page, pageable.pageSize, sortingOrder, pageable.sortedColumn)
+            .getAllExamsOnPage(pageable.searchTerm, pageable.page, pageable.pageSize, sortingOrder, options.withExercises, pageable.sortedColumn)
             .pipe(map((result) => ({ resultsOnPage: (result.resultsOnPage ?? []).map(toExamForImport), numberOfPages: result.numberOfPages ?? 0 })));
     }
 }

@@ -196,14 +196,14 @@ export class ExamApi {
      *
      *
      * @param searchTerm
-     * @param withExercises
      * @param page
      * @param pageSize
      * @param sortingOrder
+     * @param withExercises
      * @param sortedColumn
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getAllExamsOnPage(searchTerm: string, withExercises?: boolean, page?: number, pageSize?: number, sortingOrder?: SortingOrder, sortedColumn?: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOExamForImportList> {
+    getAllExamsOnPage(searchTerm: string, page: number, pageSize: number, sortingOrder: SortingOrder, withExercises?: boolean, sortedColumn?: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOExamForImportList> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'withExercises', withExercises);
         appendQueryParam(queryParams, 'searchTerm', searchTerm);

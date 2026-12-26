@@ -78,13 +78,13 @@ export class GradingScaleApi {
      *
      *
      * @param searchTerm
-     * @param sortedColumn The column to sort by
      * @param page
      * @param pageSize
      * @param sortingOrder
+     * @param sortedColumn The column to sort by
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getAllGradingScalesInInstructorGroupOnPage(searchTerm: string, sortedColumn: string, page?: number, pageSize?: number, sortingOrder?: SortingOrder, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOGradingScale> {
+    getAllGradingScalesInInstructorGroupOnPage(searchTerm: string, page: number, pageSize: number, sortingOrder: SortingOrder, sortedColumn: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOGradingScale> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         appendQueryParam(queryParams, 'page', page);

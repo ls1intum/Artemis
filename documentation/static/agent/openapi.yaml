@@ -201,7 +201,7 @@ paths:
       tags: [modeling-exercise-resource]
       summary: Create a modeling exercise
       description: Creates a modeling exercise in a course (set courseId; exercise
-        groups of exams are not available to tokens). A request with a agent token
+        groups of exams are not available to tokens). A request with an agent token
         must set releaseDate to a time in the future. The exercise becomes visible
         automatically at releaseDate, so the instructor must review it before that
         date and can move the date in the Artemis web interface. title, diagramType,
@@ -1994,19 +1994,33 @@ components:
           items: {$ref: '#/components/schemas/ResultDTO'}
           maxItems: 10000
         submissionExerciseType: {type: string}
+      required: [id]
     ModelingExampleSubmissionDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/ExampleModelingSubmissionDTO'}
+      required: [id, usedForTutorial]
     ModelingExerciseExamGroupDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
         isMandatory: {type: boolean}
-        exam: {$ref: '#/components/schemas/ExamReferenceDTO'}
+        exam: {$ref: '#/components/schemas/ModelingExerciseExamReferenceDTO'}
+      required: [id]
+    ModelingExerciseExamReferenceDTO:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        examMode: {$ref: '#/components/schemas/ExamMode'}
+        publishResultsDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        numberOfCorrectionRoundsInExam: {type: integer, format: int32}
+        course: {$ref: '#/components/schemas/CourseForQuizExerciseDTO'}
+      required: [id]
     ModelingExerciseResponseDTO:
       type: object
       properties:
@@ -2066,6 +2080,8 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/ModelingExerciseExamGroupDTO'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReferenceDTO'}
+      required: [allowComplaintsForAutomaticAssessments, gradingInstructionFeedbackUsed,
+        id, secondCorrectionEnabled]
     CompetencyTaxonomy:
       type: string
       enum: [REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE]
@@ -2621,6 +2637,7 @@ components:
         examId: {type: integer, format: int64}
         examTitle: {type: string}
         exerciseGroup: {$ref: '#/components/schemas/ModelingExerciseExamGroupDTO'}
+      required: [id]
     LectureUnitCombinedStatusDTO:
       type: object
       properties:

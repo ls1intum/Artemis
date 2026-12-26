@@ -2,7 +2,6 @@ import { ParticipationWebsocketService } from 'app/course/shared/services/partic
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { FileUploadExerciseDto, fromFileUploadExerciseDTO } from 'app/fileupload/shared/entities/file-upload-exercise-dto';
@@ -34,17 +33,6 @@ export class CourseExerciseService {
         return this.http
             .get<ProgrammingExercise[]>(`api/programming/courses/${courseId}/programming-exercises`, { observe: 'response' })
             .pipe(map((res: HttpResponse<ProgrammingExercise[]>) => this.processExercisesHttpResponses(res)));
-    }
-
-    /**
-     * returns all modeling exercises for the course corresponding to courseId
-     * Note: the exercises in the response do not contain participations and do not contain the course to save network bandwidth
-     * @param courseId - the unique identifier of the course
-     */
-    findAllModelingExercisesForCourse(courseId: number): Observable<HttpResponse<ModelingExercise[]>> {
-        return this.http
-            .get<ModelingExercise[]>(`api/modeling/courses/${courseId}/modeling-exercises`, { observe: 'response' })
-            .pipe(map((res: HttpResponse<ModelingExercise[]>) => this.processExercisesHttpResponses(res)));
     }
 
     /**

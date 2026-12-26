@@ -2,7 +2,7 @@ import { ModelingAssessmentService } from 'app/modeling/manage/assess/modeling-a
 import { Component, EventEmitter, input, output } from '@angular/core';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -514,8 +514,8 @@ describe('ModelingSubmissionComponent', () => {
         // Answer the HTTP requests, not the service, so the real ModelingSubmissionService conversion runs on the server payload.
         const httpMock = TestBed.inject(HttpTestingController);
         comp.ngOnInit();
-        httpMock.expectOne({ method: 'GET', url: 'api/modeling/participations/1/submissions-with-results' }).flush([serverSubmission]);
-        httpMock.expectOne({ method: 'GET', url: 'api/modeling/participations/1/latest-modeling-submission' }).flush(serverSubmission);
+        httpMock.expectOne({ method: 'GET', url: '/api/modeling/participations/1/submissions-with-results' }).flush([serverSubmission]);
+        httpMock.expectOne({ method: 'GET', url: '/api/modeling/participations/1/latest-modeling-submission' }).flush(serverSubmission);
 
         expect(comp.submission()?.results?.map((result) => result.id)).toEqual([25, 24]);
         expect(comp.result()?.id).toBe(24);
@@ -576,9 +576,9 @@ describe('ModelingSubmissionComponent', () => {
 
             comp.ngOnInit();
             if (submissionId) {
-                httpMock.expectOne({ method: 'GET', url: 'api/modeling/participations/1/submissions-with-results' }).flush([serverSubmission]);
+                httpMock.expectOne({ method: 'GET', url: '/api/modeling/participations/1/submissions-with-results' }).flush([serverSubmission]);
             }
-            httpMock.expectOne({ method: 'GET', url: 'api/modeling/participations/1/latest-modeling-submission' }).flush(serverSubmission);
+            httpMock.expectOne({ method: 'GET', url: '/api/modeling/participations/1/latest-modeling-submission' }).flush(serverSubmission);
 
             expect(comp.result()?.id).toBe(99);
             expect(comp.result()?.assessmentType).toBe(AssessmentType.MANUAL);
@@ -610,7 +610,7 @@ describe('ModelingSubmissionComponent', () => {
             const httpMock = TestBed.inject(HttpTestingController);
 
             comp.ngOnInit();
-            httpMock.expectOne({ method: 'GET', url: 'api/modeling/participations/1/latest-modeling-submission' }).flush(serverSubmission);
+            httpMock.expectOne({ method: 'GET', url: '/api/modeling/participations/1/latest-modeling-submission' }).flush(serverSubmission);
 
             expect(comp.result()).toBeUndefined();
             expect(comp.assessmentResult()).toBeUndefined();
@@ -735,7 +735,7 @@ describe('ModelingSubmissionComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.saveDiagram();
         expect(updateStub).toHaveBeenCalledOnce();
         expect(comp.submission()).toEqual(submission);
@@ -746,7 +746,7 @@ describe('ModelingSubmissionComponent', () => {
 
         fixture.detectChanges();
 
-        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         comp.saveDiagram();
@@ -764,7 +764,7 @@ describe('ModelingSubmissionComponent', () => {
             submitted: true,
             participation,
         }));
-        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         comp.submitExercise();
@@ -985,7 +985,7 @@ describe('ModelingSubmissionComponent', () => {
             submitted: true,
             participation,
         }));
-        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         fixture.detectChanges();
@@ -1149,7 +1149,7 @@ describe('ModelingSubmissionComponent', () => {
             participation,
         }));
         comp.isChanged.set(true);
-        vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         fixture.detectChanges();
