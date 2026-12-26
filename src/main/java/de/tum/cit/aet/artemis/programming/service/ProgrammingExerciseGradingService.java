@@ -89,7 +89,7 @@ import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExercise
 @Service
 public class ProgrammingExerciseGradingService {
 
-    private static final String NOT_EXECUTED_MESSAGE = "Test was not executed.";
+    private static final String NOT_EXECUTED_MESSAGE = "The build reported no result for this test, so it does not count as passed. The test may have been skipped, or the build may have stopped before running it.";
 
     private static final Logger log = LoggerFactory.getLogger(ProgrammingExerciseGradingService.class);
 
@@ -574,7 +574,7 @@ public class ProgrammingExerciseGradingService {
         if (!buildLogService.copyContainerBuildLogs(submission, aggregatedResult, manualResult, buildFailed)) {
             throw new IllegalStateException("Could not transfer the build logs of aggregate " + aggregatedResult.getId() + " to assessment " + manualResult.getId());
         }
-        buildJobRepository.relinkJobsAndDeleteAggregate(aggregatedResult.getId(), manualResult, () -> resultService.deleteResult(aggregatedResult, true));
+        buildJobRepository.relinkJobsAndDeleteAggregate(aggregatedResult.getId(), manualResult, () -> resultService.deleteResult(aggregatedResult));
         buildLogService.deleteContainerBuildLogs(submission, aggregatedResult);
     }
 
@@ -602,7 +602,7 @@ public class ProgrammingExerciseGradingService {
         if (aggregatedResult.getSubmission() instanceof ProgrammingSubmission submission) {
             buildLogService.deleteContainerBuildLogs(submission, aggregatedResult);
         }
-        resultService.deleteResult(aggregatedResult, true);
+        resultService.deleteResult(aggregatedResult);
     }
 
     /**
@@ -619,7 +619,7 @@ public class ProgrammingExerciseGradingService {
         if (supersededResult.getSubmission() instanceof ProgrammingSubmission submission) {
             buildLogService.deleteContainerBuildLogs(submission, supersededResult);
         }
-        resultService.deleteResult(supersededResult, true);
+        resultService.deleteResult(supersededResult);
     }
 
     /**
@@ -648,7 +648,7 @@ public class ProgrammingExerciseGradingService {
             if (result.getSubmission() instanceof ProgrammingSubmission submission) {
                 buildLogService.deleteContainerBuildLogs(submission, result);
             }
-            resultService.deleteResult(result, true);
+            resultService.deleteResult(result);
         }
         catch (RuntimeException e) {
             log.warn("Could not delete the abandoned aggregated result {}", result.getId(), e);
@@ -758,7 +758,7 @@ public class ProgrammingExerciseGradingService {
         }
 
         // One insert. The result owns the foreign key to its submission, so setting it before saving writes it with the
-        // insert; the participant score cron picks the result up from there. This used to insert the result without its
+        // insert. This used to insert the result without its
         // submission and then save the submission so that its cascade filled the column in, which meant selecting the
         // submission together with its participation, exercise and course for every result.
         programmingSubmission.addResult(processedResult);

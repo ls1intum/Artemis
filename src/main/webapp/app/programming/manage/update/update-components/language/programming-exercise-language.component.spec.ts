@@ -249,9 +249,10 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         it('should show the project types of a newly selected language', async () => {
             setUp(false);
             await fixture.whenStable();
-            // The parent hands over the same config object and only replaces the options on it.
-            comp.programmingExerciseCreationConfig().modePickerOptions = [{ value: ProjectType.FACT, label: 'FACT' }];
-            fixture.componentRef.setInput('isImport', true);
+            fixture.componentRef.setInput('programmingExerciseCreationConfig', {
+                ...comp.programmingExerciseCreationConfig(),
+                modePickerOptions: [{ value: ProjectType.FACT, label: 'FACT' }],
+            });
             await fixture.whenStable();
 
             expect(getProjectTypeButtons().map((button) => button.textContent?.trim())).toEqual(['FACT']);

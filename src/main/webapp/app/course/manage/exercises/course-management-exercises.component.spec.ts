@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Navigation, Router } from '@angular/router';
+import { CREATE_EXERCISE_GROUP } from 'app/course/manage/exercises/create-exercise-group';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
@@ -792,6 +793,16 @@ describe('Course Management Exercises Component', () => {
             comp.course.set({ ...course, isAtLeastInstructor: false });
             expect(comp.canExport()).toBe(false);
         });
+    });
+
+    it.each([
+        { info: CREATE_EXERCISE_GROUP, opens: true },
+        { info: undefined, opens: false },
+    ])('opens the dialog for a new group when the course overview asks for it: $opens', ({ info, opens }) => {
+        vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({ extras: { info } } as Navigation);
+        const page = TestBed.createComponent(CourseManagementExercisesComponent).componentInstance;
+        page.ngOnInit();
+        expect(page.showGroupEdit()).toBe(opens);
     });
 
     describe('group create / edit / delete', () => {

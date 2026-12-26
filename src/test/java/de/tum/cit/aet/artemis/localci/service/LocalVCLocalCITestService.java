@@ -48,7 +48,6 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
@@ -100,9 +99,6 @@ public class LocalVCLocalCITestService {
 
     @Autowired
     private UserVcsAccessTokenService userVcsAccessTokenService;
-
-    @Autowired
-    private ParticipantScoreScheduleService participantScoreScheduleService;
 
     @Autowired
     private ResultTestRepository resultRepository;
@@ -516,8 +512,6 @@ public class LocalVCLocalCITestService {
         // wait for result to be persisted
         Duration timeoutDuration = timeoutInSeconds != null ? Duration.ofSeconds(timeoutInSeconds) : Duration.ofSeconds(DEFAULT_AWAITILITY_TIMEOUT_IN_SECONDS);
         await().atMost(timeoutDuration).until(() -> {
-            participantScoreScheduleService.executeScheduledTasks();
-            await().until(participantScoreScheduleService::isIdle);
             return resultRepository.findFirstWithSubmissionsByParticipationIdOrderByCompletionDateDesc(participationId).isPresent();
         });
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

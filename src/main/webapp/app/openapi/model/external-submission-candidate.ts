@@ -11,7 +11,7 @@
 import type { ExternalSubmissionIneligibility } from './external-submission-ineligibility';
 
 export interface ExternalSubmissionCandidate {
-    login?: string;
+    login: string;
     name?: string;
     ineligibility?: ExternalSubmissionIneligibility;
 }

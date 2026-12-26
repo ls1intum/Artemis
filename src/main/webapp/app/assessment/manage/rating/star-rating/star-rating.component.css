@@ -1,12 +1,11 @@
 :root {
-    --checkedcolor: gold;
-    --uncheckedcolor: gray;
     --size: 24px;
     --halfWidth: 12px;
 }
 
 .star {
     color: var(--unCheckedColor);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: var(--size);
     width: var(--size);
     display: inline-block;

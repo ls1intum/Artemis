@@ -852,6 +852,13 @@ public class ProgrammingExerciseRepositoryService {
             case JAVA, KOTLIN -> {
                 FileUtil.replaceVariablesInDirectoryName(getRepoAbsoluteLocalPath(repository), PACKAGE_NAME_FOLDER_PLACEHOLDER, programmingExercise.getPackageFolderName());
                 replacements.put(PACKAGE_NAME_PLACEHOLDER, programmingExercise.getPackageName());
+                // Exercise and solution repositories skip the optional-section processing of the grading project.
+                Path gradleBuild = getRepoAbsoluteLocalPath(repository).resolve(BUILD_GRADLE);
+                if (Files.isRegularFile(gradleBuild)) {
+                    Map<String, Boolean> sections = new HashMap<>();
+                    mavenCentralMirrorService.addTemplateSections(sections);
+                    FileUtil.replacePlaceholderSections(gradleBuild, sections);
+                }
                 mavenCentralMirrorService.addUrlReplacement(replacements);
             }
             case SWIFT -> replaceSwiftPlaceholders(replacements, programmingExercise, repository);

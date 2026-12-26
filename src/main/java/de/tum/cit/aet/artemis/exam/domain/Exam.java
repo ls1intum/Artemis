@@ -520,11 +520,11 @@ public class Exam extends DomainObject {
     /**
      * check if the exam has started
      *
-     * @return true, if the exam has started, otherwise false
+     * @return true, if the exam has started, otherwise false; an exam without a start date has not started
      */
     @JsonIgnore
     public boolean isStarted() {
-        return startDate.isBefore(ZonedDateTime.now());
+        return startDate != null && startDate.isBefore(ZonedDateTime.now());
     }
 
     /**

@@ -9,6 +9,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { TumAetUiTabComponent, TumAetUiTabListComponent, TumAetUiTabPanelComponent, TumAetUiTabsComponent } from '@tumaet/ui-angular/tabs';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
@@ -57,13 +58,14 @@ interface GrantedTag {
 @Component({
     selector: 'jhi-sandbox-resource-access',
     templateUrl: './sandbox-resource-access.component.html',
-    styleUrl: './sandbox-policy-editor.css',
+    host: { class: 'block' },
     imports: [
         TumAetUiTabsComponent,
         TumAetUiTabListComponent,
         TumAetUiTabComponent,
         TumAetUiTabPanelComponent,
         NgTemplateOutlet,
+        TumAetUiTableDirective,
         TumAetUiTagComponent,
         TumAetUiButtonDirective,
         TumAetUiMenuComponent,

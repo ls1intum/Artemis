@@ -1035,7 +1035,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         newExercise.setCompetencyLinks(links);
 
         var created = assertThatDb(() -> request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
-                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED)).hasBeenCalledAtMostTimes(linkCount == 1 ? 120 : 260);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED)).hasBeenCalledAtMostTimes(115);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency ")).hasSizeLessThanOrEqualTo(4);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from competency_exercise ") && sql.contains(".competency_id=?"));
 
         // read the rows back, not the in-memory graph: the links are persisted only after the exercise has an id
         List<CompetencyExerciseLink> storedLinks = competencyExerciseLinkTestRepository.findByExerciseIdWithCompetency(created.id());

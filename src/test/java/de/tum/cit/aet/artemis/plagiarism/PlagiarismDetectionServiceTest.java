@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.exception.ProgrammingLanguageNotSupportedForPlagiarismDetectionException;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismDetectionService;
+import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismService;
 import de.tum.cit.aet.artemis.plagiarism.service.ProgrammingPlagiarismDetectionService;
 import de.tum.cit.aet.artemis.plagiarism.service.TextPlagiarismDetectionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -52,8 +54,10 @@ class PlagiarismDetectionServiceTest {
 
     private final PlagiarismResultRepository plagiarismResultRepository = mock();
 
+    private final PlagiarismService plagiarismService = mock();
+
     private final PlagiarismDetectionService service = new PlagiarismDetectionService(textPlagiarismDetectionService, Optional.of(programmingLanguageFeatureService),
-            programmingPlagiarismDetectionService, plagiarismResultRepository);
+            programmingPlagiarismDetectionService, plagiarismResultRepository, plagiarismService);
 
     // Constants for test content
     private static final String SIMPLE_JAVA_CONTENT = "public class Test { public static void main(String[] args) { System.out.println(\"Hello World\"); } }";
@@ -76,16 +80,22 @@ class PlagiarismDetectionServiceTest {
     void shouldExecuteChecksForTextExercise() {
         // given
         var textExercise = new TextExercise();
+        textExercise.setId(1L);
         textExercise.setPlagiarismDetectionConfig(config);
         var textPlagiarismResult = new PlagiarismResult();
         when(textPlagiarismDetectionService.checkPlagiarism(textExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .thenReturn(textPlagiarismResult);
+        var previousResult = new PlagiarismResult();
+        previousResult.setId(2L);
+        when(plagiarismResultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(1L)).thenReturn(Optional.of(previousResult));
 
         // when
         var result = service.checkTextExercise(textExercise);
 
         // then
         assertThat(result).isEqualTo(textPlagiarismResult);
+        verify(plagiarismResultRepository).save(textPlagiarismResult);
+        verify(plagiarismService).deletePlagiarismResultKeepingEvidenceOfVerdicts(2L);
     }
 
     @Test

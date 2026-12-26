@@ -257,30 +257,6 @@ public class ExerciseVersionService {
     }
 
     /**
-     * Creates a version of a pushed repository commit on the caller thread and propagates failures, so that a caller can keep the push retryable until its
-     * version exists. The snapshot records the pushed commit for its repository, also if the branch moved on meanwhile.
-     *
-     * @param targetExercise                  exercise to snapshot
-     * @param author                          version author
-     * @param triggeringRepositoryType        repository the commit was pushed to
-     * @param triggeringAuxiliaryRepositoryId auxiliary repository id, when applicable
-     * @param triggeringCommitHash            the pushed commit
-     * @return the created version ID, or {@code null} when the snapshot is unchanged
-     */
-    public Long createExerciseVersionOfCommitOrThrow(Exercise targetExercise, User author, RepositoryType triggeringRepositoryType, @Nullable Long triggeringAuxiliaryRepositoryId,
-            String triggeringCommitHash) {
-        if (targetExercise == null || targetExercise.getId() == null || author == null) {
-            throw new IllegalArgumentException("Exercise and author are required for exercise version creation");
-        }
-        Map<RepositoryType, String> repositoryCommitIds = switch (triggeringRepositoryType) {
-            case TEMPLATE, SOLUTION, TESTS -> Map.of(triggeringRepositoryType, triggeringCommitHash);
-            case AUXILIARY, USER -> Map.of();
-        };
-        return createExerciseVersionUnchecked(targetExercise, author, ExerciseEditorSyncService.getClientSessionId(), attributableTarget(triggeringRepositoryType),
-                triggeringAuxiliaryRepositoryId, triggeringCommitHash, repositoryCommitIds);
-    }
-
-    /**
      * Requests the (asynchronous) creation of an exercise version for a repository commit, identifying that commit.
      * <p>
      * The repository and the commit together are what let the resulting new commit alert be attributed to the client that made

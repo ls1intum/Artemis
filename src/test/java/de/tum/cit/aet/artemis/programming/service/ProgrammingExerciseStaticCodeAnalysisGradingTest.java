@@ -303,7 +303,7 @@ class ProgrammingExerciseStaticCodeAnalysisGradingTest {
         var messageService = mock(FeedbackMessageService.class);
         when(messageService.getOrCreate(message.getText())).thenReturn(message);
         var ingestionService = new ProgrammingExerciseFeedbackCreationService(testCaseRepository, null, null, null, categoryRepository, messageService, Optional.empty(), null,
-                null, null, "main");
+                null, "main");
         var issues = List.of(new StaticCodeAnalysisIssue(firstPath, 8, 8, 9, 9, "WhitespaceAfterCheck", "whitespace", message.getText(), "error", null),
                 new StaticCodeAnalysisIssue(secondPath, 8, 8, 9, 9, "WhitespaceAroundCheck", "whitespace", message.getText(), "error", null));
         var feedback = ingestionService.createFeedbackFromStaticCodeAnalysisReports(List.of(new StaticCodeAnalysisReportDTO(StaticCodeAnalysisTool.CHECKSTYLE, issues)));

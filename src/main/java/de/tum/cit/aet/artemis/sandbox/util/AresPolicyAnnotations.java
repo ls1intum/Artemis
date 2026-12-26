@@ -13,7 +13,6 @@ import java.util.StringJoiner;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -61,17 +60,6 @@ final class AresPolicyAnnotations {
 
     /** A type-import-on-demand such as {@code import java.util.*;}, whose first group is the package, see {@link #wildcardImports(String)}. */
     private static final Pattern WILDCARD_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
-
-    /** A declaration of a type named {@code de}, see {@link #namesTheAresPackage(String)}. */
-    private static final Pattern TYPE_DECLARATION_NAMED_DE = Pattern
-            .compile("(?<![\\p{javaJavaIdentifierPart}.])(?:class|interface|enum|record)\\s++de(?!\\p{javaJavaIdentifierPart})");
-
-    /** A declaration of a type variable named {@code de}, or such a name as a type argument, see {@link #namesTheAresPackage(String)}. */
-    private static final Pattern TYPE_VARIABLE_NAMED_DE = Pattern.compile("[<,&]\\s*+de(?:\\s++extends(?!\\p{javaJavaIdentifierPart})|\\s*+[,>&])");
-
-    /** A static-import-on-demand such as {@code import static example.Markers.*;}, whose first group is the type, see {@link #staticWildcardImports(String)}. */
-    private static final Pattern STATIC_WILDCARD_IMPORT = Pattern
-            .compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++static\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s++");
 
@@ -360,28 +348,6 @@ final class AresPolicyAnnotations {
     }
 
     /**
-     * @param source the content of a Java file
-     * @return whether the source declares or imports a type or declares a type variable named {@code de}, which shadows the first package of the fully
-     *         qualified Ares annotations where it is in scope; a use as a type argument counts too, since the name then refers to such a type
-     */
-    static boolean namesTheAresPackage(String source) {
-        if (!source.contains("de")) {
-            return false;
-        }
-        String masked = mask(source);
-        // A single-type import of a type named de, e.g. import example.de;, shadows the package in the whole file (JLS 6.4.1), like a single-static import of
-        // such a member type. Annotations are read as whitespace, so an annotated type variable, e.g. <@Marker de>, counts too.
-        // The source is also read with its annotations, since removing them as uses would remove an annotation type declared as @interface de, too.
-        return singleTypeImports(masked).stream().anyMatch(imported -> imported.equals("de") || imported.endsWith(".de")) || namesATypeDe(masked)
-                || namesATypeDe(AresTestCases.withoutAnnotations(masked));
-    }
-
-    /** @return whether the masked source declares a type or a type variable named {@code de}, or uses such a name as a type argument */
-    private static boolean namesATypeDe(String masked) {
-        return TYPE_DECLARATION_NAMED_DE.matcher(masked).find() || TYPE_VARIABLE_NAMED_DE.matcher(masked).find();
-    }
-
-    /**
      * Renders the annotation for a test method, with the same {@code withinPath} argument as the annotation of its class, so Ares resolves the policy file the
      * same way. It is always written with the fully qualified name: a simple name could refer to another type at the method, e.g. an annotation type that the
      * class declares or inherits from a superclass in another file, which the analysis of one file cannot see.
@@ -522,15 +488,9 @@ final class AresPolicyAnnotations {
             Map<String, String> methodPolicyPaths, AresTestSources.RepositoryTypes repositoryTypes) {
         Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName(), repositoryTypes);
         String lineSeparator = lineSeparatorOf(source);
-        // The fully qualified name of a new annotation starts with de, which a type named de shadows where it is in scope (JLS 6.5.4.1), e.g. a member type of
-        // the class or of a superclass in another file. Such a name cannot refer to Ares there, so the rewrite is refused.
-        boolean aresShadowed = repositoryTypes.shadowsAres() || namesTheAresPackage(source);
         methodPolicyPaths.forEach((method, target) -> {
             if (type.methodPolicies().containsKey(method)) {
                 return;
-            }
-            if (aresShadowed) {
-                throw new ShadowedAresPackageException();
             }
             Integer offset = testAnnotations.get(method);
             if (offset == null) {
@@ -727,23 +687,6 @@ final class AresPolicyAnnotations {
      */
     static List<String> wildcardImports(String masked) {
         return WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
-    }
-
-    /**
-     * @param masked the masked content of a Java file
-     * @return the types whose static members, member types included, its static-imports-on-demand import, without the whitespace Java allows around their
-     *         dots
-     */
-    static List<String> staticWildcardImports(String masked) {
-        return STATIC_WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
-    }
-
-    /**
-     * @return the packages and types whose members the wildcard imports of the masked source import, sorted, each once: a static one with {@code static}
-     *         before it, e.g. {@code static example.Markers}, since it may import member types as well
-     */
-    static List<String> allWildcardImports(String masked) {
-        return Stream.concat(wildcardImports(masked).stream(), staticWildcardImports(masked).stream().map(type -> "static " + type)).distinct().sorted().toList();
     }
 
     private static int skipWhitespace(String text, int from) {
@@ -954,17 +897,6 @@ final class AresPolicyAnnotations {
 
     private static void appendLiteralCharacter(StringBuilder masked, char character, boolean maskContent) {
         masked.append(!maskContent || isLineTerminator(character) ? character : ' ');
-    }
-
-    /**
-     * A type named like the first package of Ares, which shadows that package in the fully qualified name of a method annotation, see
-     * {@link #methodAnnotation(Annotation, String)}.
-     */
-    static final class ShadowedAresPackageException extends RuntimeException {
-
-        private ShadowedAresPackageException() {
-            super("A type named de shadows the package of the Ares annotations");
-        }
     }
 
     /**

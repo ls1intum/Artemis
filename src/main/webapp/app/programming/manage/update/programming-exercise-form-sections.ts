@@ -49,8 +49,6 @@ export const PROGRAMMING_FORM_INPUTS = {
     maxPenalty: input('grading', ProgrammingExerciseInputField.MAX_STATIC_CODE_ANALYSIS_PENALTY, text('maxStaticCodeAnalysisPenalty.title'), 'field_maxPenalty'),
     submissionLimit: input('grading', SUBMISSION_POLICY, text('submissionPolicy.submissionLimitTitle'), 'field_submissionLimit'),
     submissionPenalty: input('grading', SUBMISSION_POLICY, text('submissionPolicy.submissionPenalty.penaltyInputFieldTitle'), 'field_submissionLimitExceededPenalty'),
-    /** Only the submission policy can hold an entry that no named check reports. */
-    otherGradingEntry: { section: 'grading', setting: SUBMISSION_POLICY },
 } satisfies Record<string, ProgrammingFormInput>;
 
 /** The ids of the inputs of an auxiliary repository. A new repository has no id, so its position in the exercise identifies it. */

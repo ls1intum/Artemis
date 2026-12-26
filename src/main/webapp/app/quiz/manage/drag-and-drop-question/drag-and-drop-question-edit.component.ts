@@ -346,6 +346,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
         if (fileList?.length) {
             const file = fileList[0];
             this.setBackgroundFileFromFile(file);
+            this.questionUpdated.emit();
         }
     }
 
@@ -530,6 +531,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
         duplicatedDropLocation.width = dropLocation.width;
         duplicatedDropLocation.height = dropLocation.height;
         question.dropLocations!.push(duplicatedDropLocation);
+        this.questionUpdated.emit();
     }
 
     /**
@@ -928,6 +930,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
         // Remove current DropLocation at given index and insert the backup at the same position
         question.dropLocations!.splice(dropLocationIndex, 1);
         question.dropLocations!.splice(dropLocationIndex, 0, backupDropLocation);
+        this.questionUpdated.emit();
     }
 
     /**
@@ -951,6 +954,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
                 return updated;
             });
         }
+        this.questionUpdated.emit();
     }
 
     /**
@@ -1094,6 +1098,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
                 }
                 const dataUrlCanvas = backgroundBlankingCanvas.toDataURL('image/png');
                 this.setBackgroundFileFromFile(this.dataUrlToFile(dataUrlCanvas, 'background'));
+                this.questionUpdated.emit();
             }
         };
         image.src = this.backgroundImage().src();

@@ -2,7 +2,7 @@
 id: documentation
 title: Writing Documentation
 sidebar_label: Documentation
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -241,8 +241,12 @@ that you keep. The script needs Docker, JDK 25 and Node and takes about eight mi
 `docs-maintenance.yml` needs no stack and lists the images whose `source` files changed after the image (`--stale`) in an issue of its own, which tells you
 which images to look at first.
 
-The manifest lists the generated images in the student and instructor guides. They show the one demo course, "Introduction to Software Engineering", so
-the same users, exercises, lectures and exam run through the whole documentation. **An image has to show what the text around it says.** A screenshot
+Most entries show the demo course, "Introduction to Software Engineering". The demo students already
+belong to it, so the screenshot script creates three additional courses with open enrollment in its
+disposable database for `student-course-enrollment`. Regenerate that image with the script,
+which also allows the demo student login to enroll for this run.
+
+**An image has to show what the text around it says.** A screenshot
 does not have to reproduce the older hand-made image pixel by pixel, but it has to show the same screen and the controls that the text names. When the
 demo course cannot show them (an iPad app, the exercise list during an exam, the test cases of a programming exercise), the image
 stays manual and gets no entry, and when only the description is wrong, such as the type of a grading key or the number of questions in a list, the
@@ -316,15 +320,16 @@ deployed, not at a changelog.
 
 ## Links
 
-**Link across sections and audiences with an absolute site path:**
+Use an absolute site path when linking to another guide.
 
 ```mdx
 See [Integrated Code Lifecycle](/instructor/integrations/integrated-code-lifecycle).
 ```
 
-Relative links resolve against the page's own directory, so they break the moment a page moves into a
-subdirectory — `../assessment-grading/plagiarism-check` starts pointing one level too deep and the build fails.
-Relative links between two pages in the same directory are fine and are the exception.
+An extensionless relative link such as `./first-exam` can open a different page
+when the current URL ends in a slash. A link to the source file with its `.mdx`
+extension also works because Docusaurus resolves the file at build time.
+Use `#section-name` for a section on the current page.
 
 `onBrokenLinks`, `onBrokenAnchors` and `onBrokenMarkdownLinks` are all set to `throw`, so the build catches a link
 to a page or an anchor that does not exist. It cannot catch two things: a link whose target moved but whose anchor
@@ -351,7 +356,7 @@ pages beneath it:
 ```markdown
 | Page | Description |
 |------|-------------|
-| [Create an Exercise](/instructor/exercises/programming-exercise/create-an-exercise) | The creation form field by field, simple and advanced mode, and import |
+| [Create an Exercise](/instructor/exercises/programming-exercise/create-an-exercise) | The creation form field by field and the differences between simple and advanced mode |
 | [Write Code and Tests](/instructor/exercises/programming-exercise/write-code-and-tests) | Repositories, the problem statement, and the supported test frameworks |
 ```
 
@@ -367,9 +372,13 @@ pnpm install --frozen-lockfile
 pnpm run build
 ```
 
-The build is the only check for broken links and anchors, and it is strict: a single bad link fails it. Run
-`pnpm run start` while writing to preview a page, but run the full build before pushing — `start` tolerates things
-`build` rejects.
+From the repository root, run `pnpm run docs:integration:test` after building. The tests
+check links and section IDs in the generated HTML, including links in raw HTML that the
+build can miss. They also follow student and instructor links in the running site, including direct visits
+with and without a trailing slash. They open representative guides at phone width to check for horizontal overflow. Run `pnpm run docs:test` to build and test in one step.
+
+Use `pnpm run start` in the documentation directory for a live preview while writing.
+Run the full build before pushing because the preview tolerates broken links.
 
 The terminology check runs over documentation too, and it only sees tracked files, so stage a new page before
 running it:
@@ -401,11 +410,11 @@ Checks keep these habits honest. They only report what they can prove, so they d
 
 | Check | What it proves | Where it runs |
 | --- | --- | --- |
-| `python3 supporting_scripts/check_docs_references.py` | Every page is in its sidebar. Inline code names an existing repository path, an existing class and, for `Class.method()`, an existing method. Properties (`artemis.*`), environment variables (`ARTEMIS_*`) and the keys of a YAML example are defined in the configuration or the source. A bold label after a verb such as "Click" is a text of the English translation files. | Every pull request (`docs-checks`) |
-| `python3 supporting_scripts/check_docs_consistency.py` | The numbers, commands and examples next to the names are true. **Versions** (Java, Node, Angular, Spring Boot, PostgreSQL, Gradle) match the build files. **Defaults** of `artemis.*` properties match the YAML. **Commands** (`pnpm run`, `./gradlew`, Spring profiles, paths in shell examples) exist. **Routes** of the client pages and `/api/` paths consist of segments that the route definitions and mappings contain. **Images** are referenced, have alt text and stay within the size budget. **Examples** in JSON parse, shell passes `bash -n`, YAML has no tabs. **Removal markers** (`REMOVE_IN_ARTEMIS_<n>`) are gone once that version is reached. **Glossary**: no page uses a word of the Avoid column of the [glossary](/developer/glossary). | Every pull request (`docs-checks`) |
+| `python3 supporting_scripts/check_docs_references.py` | Every page is in its sidebar. Inline code names an existing repository path, an existing class and, for `Class.method()`, an existing method. Properties (`artemis.*`), environment variables (`ARTEMIS_*`) and the keys of a YAML example are defined in the configuration or the source. The check also covers inline assignments such as `--artemis.continuous-integration.build-timeout-seconds.max=600`. Page links use an absolute site path or a source file extension so clicks work with either form of the starting URL. A bold label after an action verb such as "Click" or before "button" must occur in the English translations. | Every pull request (`docs-checks`) |
+| `python3 supporting_scripts/check_docs_consistency.py` | The numbers, commands and examples next to the names are true. **Versions** (Java, Node, Angular, Spring Boot, PostgreSQL, Gradle) match the build files. **Defaults** of `artemis.*` properties match the YAML. The [course settings table](/instructor/course-management/course-configuration) matches the English labels, the initial values in the client and server, and the range of decimal places in the course form. **Commands** (`pnpm run`, `./gradlew`, Spring profiles, paths in shell examples) exist. **Routes** of the client pages and `/api/` paths consist of segments that the route definitions and mappings contain. **Images** are referenced, have alt text and stay within the size budget. **Examples** in JSON and Python parse, shell passes `bash -n`, YAML has no tabs. **Removal markers** (`REMOVE_IN_ARTEMIS_<n>`) are gone once that version is reached. **Glossary**: no page uses a word of the Avoid column of the [glossary](/developer/glossary). | Every pull request (`docs-checks`) |
 | `python3 supporting_scripts/check_docs_freshness.py --validate` | Every page has a valid `last_reviewed` date in its front matter. | Every pull request (`docs-checks`) |
 | `python3 supporting_scripts/generate_architecture_diagrams.py --check` | The UML diagrams of the [system design](/developer/system-design) are what their generator draws. | Every pull request (`docs-checks`) |
-| `python3 supporting_scripts/check_docs_freshness.py --impact` | Lists the pages that mention a file or a class that the pull request changes, and the edited pages that kept an old review date. It is advice and never fails. | The summary of the `docs-checks` job |
+| `python3 supporting_scripts/check_docs_freshness.py --impact` | Lists pages that mention a changed file or class and screenshots whose registered sources changed without an image update. Inspect the affected screens before recapturing. The separate `--unreviewed` report lists edited pages that kept an old review date. Both are advisory. | The summary of the `docs-checks` job |
 | `python3 supporting_scripts/check_docs_screenshots.py` | Every entry of the screenshot manifest names an existing image that its pages show, a known user, a route with a known placeholder, and existing source paths. | Every pull request (`docs-checks`) |
 | `docs-maintenance.yml` | Opens an issue for every page that was not reviewed for a year, with the owner from `.github/CODEOWNERS` of each page, one for external links that no longer work, and one for screenshots whose component or translations changed after the image. | Weekly |
 

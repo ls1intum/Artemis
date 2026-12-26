@@ -1,2 +1,9 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://reposilite.aet.cit.tum.de/releases' }
+        gradlePluginPortal()
+    }
+}
+
 rootProject.name = 'jplag'
 include 'client', 'worker'

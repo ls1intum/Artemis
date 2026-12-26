@@ -6,12 +6,16 @@ import { StandardizedCompetencyFilterStubComponent } from 'test/helpers/stubs/at
 import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
 import { StandardizedCompetencyDetailStubComponent } from 'test/helpers/stubs/atlas/standardized-competency-detail-stub.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
 import { Competency } from 'app/atlas/shared/entities/competency.model';
 import { of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ErrorHandlerInterceptor } from 'app/core/interceptor/errorhandler.interceptor';
+import { AccountService } from 'app/core/auth/account.service';
+import { HTTP_INTERCEPTORS, HttpResponse, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { KnowledgeAreaTreeStubComponent } from 'test/helpers/stubs/atlas/knowledge-area-tree-stub.component';
 import { SortService } from 'app/foundation/service/sort.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -42,10 +46,13 @@ describe('CourseImportStandardizedCompetenciesComponent', () => {
                 MockComponent(DocumentationButtonComponent),
             ],
             providers: [
+                provideHttpClient(withInterceptorsFromDi()),
+                provideHttpClientTesting(),
+                { provide: HTTP_INTERCEPTORS, useClass: ErrorHandlerInterceptor, multi: true },
+                MockProvider(AccountService),
                 { provide: ActivatedRoute, useValue: route },
                 { provide: Router, useClass: MockRouter },
                 MockProvider(CompetencyService),
-                MockProvider(StandardizedCompetencyService),
                 MockProvider(SortService),
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
@@ -59,6 +66,19 @@ describe('CourseImportStandardizedCompetenciesComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('stops loading and shows one alert when the catalog is forbidden', () => {
+        const http = TestBed.inject(HttpTestingController);
+        const alerts = TestBed.inject(AlertService);
+        componentFixture.detectChanges();
+        const tree = http.expectOne('api/atlas/standardized-competencies/for-tree-view');
+        const sources = http.expectOne('api/atlas/standardized-competencies/sources');
+        sources.flush(null, { status: 403, statusText: 'Forbidden' });
+        expect(tree.cancelled).toBe(true);
+        expect(component.canDeactivate()).toBe(true);
+        expect(alerts.alerts()).toHaveLength(1);
+        http.verify();
     });
 
     it('should load data', () => {

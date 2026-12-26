@@ -150,11 +150,30 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
     private onTouched = () => {};
 
     protected readonly faBullseye = faBullseye;
+    /** `color` fills the radio button. As a small label it would be too weak on some areas, so `textColor` is mixed with the text color. */
     protected readonly relevanceOptions = [
-        { key: 'notLinked', bars: [], color: 'var(--tumaet-ui-muted-color)', value: 'notLinked' },
-        { key: 'low', bars: [6], color: 'var(--competency-relevance-low)', value: LOW_COMPETENCY_LINK_WEIGHT },
-        { key: 'medium', bars: [6, 10], color: 'var(--competency-relevance-medium)', value: MEDIUM_COMPETENCY_LINK_WEIGHT },
-        { key: 'high', bars: [6, 10, 14], color: 'var(--competency-relevance-high)', value: HIGH_COMPETENCY_LINK_WEIGHT },
+        { key: 'notLinked', bars: [], color: 'var(--tumaet-ui-muted-color)', textColor: undefined, value: 'notLinked' },
+        {
+            key: 'low',
+            bars: [6],
+            color: 'var(--category-slate)',
+            textColor: 'color-mix(in srgb, var(--category-slate) 60%, var(--body-color))',
+            value: LOW_COMPETENCY_LINK_WEIGHT,
+        },
+        {
+            key: 'medium',
+            bars: [6, 10],
+            color: 'var(--category-teal)',
+            textColor: 'color-mix(in srgb, var(--category-teal) 60%, var(--body-color))',
+            value: MEDIUM_COMPETENCY_LINK_WEIGHT,
+        },
+        {
+            key: 'high',
+            bars: [6, 10, 14],
+            color: 'var(--category-pink)',
+            textColor: 'color-mix(in srgb, var(--category-pink) 60%, var(--body-color))',
+            value: HIGH_COMPETENCY_LINK_WEIGHT,
+        },
     ] as const;
 
     private readonly table = viewChild<ElementRef<HTMLTableElement>>('table');

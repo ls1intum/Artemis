@@ -29,7 +29,6 @@ import de.tum.cit.aet.artemis.admin.domain.DataExport;
 import de.tum.cit.aet.artemis.admin.domain.DataExportState;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
-import de.tum.cit.aet.artemis.assessment.util.StudentScoreUtilService;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
@@ -100,9 +99,6 @@ class UserDeletionDataCoverageTest extends AbstractSpringIntegrationIndependentT
 
     @Autowired
     private TeamUtilService teamUtilService;
-
-    @Autowired
-    private StudentScoreUtilService studentScoreUtilService;
 
     @Autowired
     private TutorialGroupUtilService tutorialGroupUtilService;
@@ -259,8 +255,6 @@ class UserDeletionDataCoverageTest extends AbstractSpringIntegrationIndependentT
         Exercise exercise = course.getExercises().iterator().next();
         participationUtilService.createAndSaveParticipationForExercise(exercise, target.getLogin());
         participationUtilService.createAndSaveParticipationForExercise(exercise, bystander.getLogin());
-        studentScoreUtilService.createStudentScore(exercise, target, 42.0);
-        studentScoreUtilService.createStudentScore(exercise, bystander, 42.0);
     }
 
     private void seedTutorialGroupData() {

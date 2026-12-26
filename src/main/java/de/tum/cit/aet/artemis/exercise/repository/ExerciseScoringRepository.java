@@ -27,7 +27,7 @@ public interface ExerciseScoringRepository extends Repository<Exercise, Long> {
      * @return released exercises contributing regular or bonus points
      */
     @Query("""
-            SELECT e.id, e.mode, e.includedInOverallScore, e.maxPoints
+            SELECT e.id, e.includedInOverallScore, e.maxPoints
             FROM Exercise e
             WHERE e.course.id = :courseId
                 AND (e.releaseDate IS NULL OR e.releaseDate < :now)
@@ -40,7 +40,7 @@ public interface ExerciseScoringRepository extends Repository<Exercise, Long> {
      * @return all regular and bonus exercises of the exam, independent of course release dates
      */
     @Query("""
-            SELECT e.id, e.mode, e.includedInOverallScore, e.maxPoints
+            SELECT e.id, e.includedInOverallScore, e.maxPoints
             FROM Exercise e
             WHERE e.exerciseGroup.exam.id = :examId
                 AND e.includedInOverallScore <> de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore.NOT_INCLUDED

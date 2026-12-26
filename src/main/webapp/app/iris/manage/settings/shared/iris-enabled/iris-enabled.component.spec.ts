@@ -110,11 +110,28 @@ describe('IrisEnabledComponent', () => {
         });
     });
 
+    it('should block the toggle while the settings are unknown', () => {
+        vi.spyOn(irisSettingsService, 'getCourseSettingsWithRateLimit').mockReturnValue(throwError(() => new Error('Test error')));
+        componentRef.setInput('course', course);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-enabled-enable"]').disabled).toBe(true);
+    });
+
     describe('setEnabled', () => {
         beforeEach(() => {
             vi.spyOn(irisSettingsService, 'getCourseSettingsWithRateLimit').mockReturnValue(of(mockResponse));
             componentRef.setInput('course', course);
             fixture.detectChanges();
+        });
+
+        it('should save the state of the toggle', async () => {
+            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(of(new HttpResponse({ body: mockResponse })));
+            await fixture.whenStable();
+
+            fixture.nativeElement.querySelector('[data-testid="iris-enabled-disable"]').click();
+
+            expect(updateSpy).toHaveBeenCalledExactlyOnceWith(5, { ...mockSettings, enabled: false });
         });
 
         it('should enable Iris and update server', async () => {

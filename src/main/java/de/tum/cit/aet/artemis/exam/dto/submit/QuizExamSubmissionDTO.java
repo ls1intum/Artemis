@@ -6,6 +6,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromLiveClientDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
 
 /**
  * The quiz-submission variant of {@link SubmitExamSubmissionDTO}: carries the existing submission id and the
@@ -21,6 +23,8 @@ import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromLiveCl
  * @param id               the id of the existing quiz submission the answers belong to
  * @param submittedAnswers the student's submitted answers (may be {@code null} or empty)
  */
+@Schema(requiredProperties = { "submissionExerciseType" })
+@SchemaProperty(name = "submissionExerciseType", schema = @Schema(type = "string", allowableValues = { "quiz" }))
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record QuizExamSubmissionDTO(Long id, Set<SubmittedAnswerFromLiveClientDTO> submittedAnswers) implements SubmitExamSubmissionDTO {
