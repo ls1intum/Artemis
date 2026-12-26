@@ -42,10 +42,17 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
     // Simplified listeners that do not require changed entry but just notification
     private final ConcurrentHashMap<UUID, MapListener> mapListeners = new ConcurrentHashMap<>();
 
+    /**
+     * Shared by every map, as in {@link LocalQueue}. A pool per map is never shut down, so each map that is discarded keeps
+     * its idle threads for another minute; a test creating many maps can then run the JVM out of native threads.
+     */
+    private static final ExecutorService SHARED_NOTIFICATION_EXECUTOR = Executors
+            .newCachedThreadPool(BasicThreadFactory.builder().namingPattern("local-map-listener-%d").daemon().build());
+
     private final ExecutorService notificationExecutor;
 
     public LocalMap() {
-        this(Executors.newCachedThreadPool(BasicThreadFactory.builder().namingPattern("local-map-listener-%d").daemon().build()));
+        this(SHARED_NOTIFICATION_EXECUTOR);
     }
 
     public LocalMap(ExecutorService notificationExecutor) {
