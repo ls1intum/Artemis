@@ -12,5 +12,5 @@ import type { QuizExerciseForSearch } from './quiz-exercise-for-search';
 
 export interface SearchResultPageDTOQuizExerciseForSearch {
     resultsOnPage?: Array<QuizExerciseForSearch>;
-    numberOfPages?: number;
+    numberOfPages: number;
 }

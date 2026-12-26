@@ -32,8 +32,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Service;
 
-import tools.jackson.databind.json.JsonMapper;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
@@ -58,7 +56,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
-import de.tum.cit.aet.artemis.iris.api.IrisSettingsApi;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
 
@@ -77,7 +74,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
  * <li>Competency progress records</li>
  * <li>Course learner profiles</li>
  * <li>Tutorial group registrations</li>
- * <li>Iris chat sessions</li>
  * <li>LLM token usage traces</li>
  * </ul>
  */
@@ -111,8 +107,6 @@ public class CourseStudentDataExportService {
 
     private final Optional<LearnerProfileApi> learnerProfileApi;
 
-    private final Optional<IrisSettingsApi> irisSettingsApi;
-
     private final Optional<TutorialGroupApi> tutorialGroupApi;
 
     private final GradingScaleRepository gradingScaleRepository;
@@ -121,14 +115,12 @@ public class CourseStudentDataExportService {
 
     private final UserRepository userRepository;
 
-    private final JsonMapper objectMapper;
-
     private final ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
 
     public CourseStudentDataExportService(ParticipationRepository participationRepository, PostRepository postRepository, AnswerPostRepository answerPostRepository,
             LLMTokenUsageTraceRepository llmTokenUsageTraceRepository, CourseRepository courseRepository, Optional<CompetencyProgressApi> competencyProgressApi,
-            Optional<LearnerProfileApi> learnerProfileApi, Optional<IrisSettingsApi> irisSettingsApi, Optional<TutorialGroupApi> tutorialGroupApi,
-            GradingScaleRepository gradingScaleRepository, StudentParticipationRepository studentParticipationRepository, UserRepository userRepository, JsonMapper objectMapper,
+            Optional<LearnerProfileApi> learnerProfileApi, Optional<TutorialGroupApi> tutorialGroupApi, GradingScaleRepository gradingScaleRepository,
+            StudentParticipationRepository studentParticipationRepository, UserRepository userRepository,
             ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
         this.participationRepository = participationRepository;
         this.postRepository = postRepository;
@@ -137,17 +129,15 @@ public class CourseStudentDataExportService {
         this.courseRepository = courseRepository;
         this.competencyProgressApi = competencyProgressApi;
         this.learnerProfileApi = learnerProfileApi;
-        this.irisSettingsApi = irisSettingsApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.gradingScaleRepository = gradingScaleRepository;
         this.studentParticipationRepository = studentParticipationRepository;
         this.userRepository = userRepository;
-        this.objectMapper = objectMapper;
         this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
     }
 
     /**
-     * Exports all student data for a course to the specified output directory.
+     * Exports student data for the course archive. Private Iris conversations belong only in the user's personal data export.
      * <p>
      * This method creates a "student-data" subdirectory containing:
      * <ul>
@@ -158,7 +148,6 @@ public class CourseStudentDataExportService {
      * <li>competency-progress.csv - Competency progress records</li>
      * <li>learner-profiles.csv - Course learner profiles</li>
      * <li>tutorial-group-registrations.csv - Tutorial group registrations</li>
-     * <li>iris-sessions.json - Iris chat sessions (if available)</li>
      * <li>llm-token-usage.csv - LLM token usage traces</li>
      * </ul>
      *
@@ -193,9 +182,6 @@ public class CourseStudentDataExportService {
 
             // Export tutorial group registrations
             exportTutorialGroupRegistrations(courseId, studentDataDir, errors).ifPresent(exportedFiles::add);
-
-            // Export Iris chat sessions
-            exportIrisChatSessions(courseId, studentDataDir, errors).ifPresent(exportedFiles::add);
 
             // Export LLM token usage traces
             exportLLMTokenUsageTraces(courseId, studentDataDir, errors).ifPresent(exportedFiles::add);
@@ -408,39 +394,6 @@ public class CourseStudentDataExportService {
         }
         catch (Exception e) {
             String message = "Failed to export learner profiles for course " + courseId;
-            log.error(message, e);
-            errors.add(message);
-            return Optional.empty();
-        }
-    }
-
-    /**
-     * Exports Iris chat sessions for the course.
-     *
-     * @param courseId  the course ID
-     * @param outputDir the directory to write to
-     * @param errors    list to collect errors
-     * @return path to the exported file
-     */
-    private Optional<Path> exportIrisChatSessions(long courseId, Path outputDir, List<String> errors) {
-        if (irisSettingsApi.isEmpty()) {
-            return Optional.empty();
-        }
-
-        try {
-            var sessions = irisSettingsApi.get().findCourseChatSessionsForExport(courseId);
-
-            if (sessions.isEmpty()) {
-                log.info("No Iris chat sessions found for course {}", courseId);
-                return Optional.empty();
-            }
-
-            Path outputFile = outputDir.resolve("iris-sessions.json");
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(outputFile.toFile(), sessions);
-            return Optional.of(outputFile);
-        }
-        catch (Exception e) {
-            String message = "Failed to export Iris chat sessions for course " + courseId;
             log.error(message, e);
             errors.add(message);
             return Optional.empty();

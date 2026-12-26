@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core.test_repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.jspecify.annotations.NonNull;
@@ -18,6 +19,8 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 @Repository
 @Primary
 public interface CourseTestRepository extends CourseRepository {
+
+    List<Course> findAllBySeriesId(long seriesId);
 
     @EntityGraph(type = LOAD, attributePaths = { "learningPaths" })
     Optional<Course> findWithEagerLearningPathsById(@Param("courseId") long courseId);
