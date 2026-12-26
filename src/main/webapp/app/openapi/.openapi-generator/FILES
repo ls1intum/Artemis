@@ -111,7 +111,6 @@ model/bonus.ts
 model/calendar-event-type.ts
 model/calendar-event.ts
 model/calendar-subscription-filter-option.ts
-model/category-state.ts
 model/channel-sub-type-reference-dates.ts
 model/channel-sub-type.ts
 model/channel.ts
@@ -125,7 +124,6 @@ model/code-generation-request.ts
 model/compatibility-verdict.ts
 model/competency-exercise-link.ts
 model/competency-link.ts
-model/competency-progress-confidence-reason.ts
 model/competency-taxonomy.ts
 model/competency.ts
 model/complaint-action.ts
@@ -177,7 +175,6 @@ model/difficulty-assessment.ts
 model/difficulty-delta.ts
 model/difficulty-level.ts
 model/direction.ts
-model/display-priority.ts
 model/domain-object.ts
 model/drag-and-drop-mapping-create.ts
 model/drag-and-drop-mapping-from-editor.ts
@@ -364,9 +361,7 @@ model/inferred-competency.ts
 model/ingestion-coverage-status.ts
 model/ingestion-coverage.ts
 model/ingestion-type-count.ts
-model/initial-commit-author-mode.ts
 model/initialization-state.ts
-model/ip-version.ts
 model/kind.ts
 model/language.ts
 model/layout-strategy-type.ts
@@ -454,7 +449,6 @@ model/plagiarism-case-post-summary.ts
 model/plagiarism-case-score.ts
 model/plagiarism-case-user.ts
 model/plagiarism-case-verdict-response.ts
-model/plagiarism-comparison-side.ts
 model/plagiarism-comparison-status.ts
 model/plagiarism-comparison-summary.ts
 model/plagiarism-comparison.ts
@@ -467,7 +461,6 @@ model/plagiarism-verdict-request.ts
 model/plagiarism-verdict.ts
 model/point-counter.ts
 model/policy-file-problem.ts
-model/prefix-configuration.ts
 model/presentation-assessment-instance-request.ts
 model/presentation-assessment-instance.ts
 model/presentation-assessment-instances-batch-create.ts
@@ -706,7 +699,6 @@ model/tutorial-group-free-period-session-count.ts
 model/tutorial-group-free-period.ts
 model/tutorial-group-import-data.ts
 model/tutorial-group-import-errors.ts
-model/tutorial-group-registration-type.ts
 model/tutorial-group-schedule.ts
 model/tutorial-group-session-count.ts
 model/tutorial-group-session-status.ts
@@ -725,7 +717,6 @@ model/user-for-registration.ts
 model/user-name-and-login.ts
 model/user-name.ts
 model/user-public-info.ts
-model/user-role.ts
 model/user-with-id-and-login.ts
 model/variant-generation-request.ts
 model/variant-job-detail.ts

@@ -210,7 +210,7 @@
     }
 
     tasks.register('pruneOpenApiSpec') {
-        description = 'Prune invalid $ref nodes, drop operations (and empty paths) with missing schemas, and fail on numbered operation ids and on ids without their API class'
+        description = 'Prune invalid $ref nodes, drop operations (and empty paths) with missing schemas and enums that nothing uses, and fail on numbered operation ids and on ids without their API class'
 
         doLast {
             def projectRoot = project.rootDir
@@ -246,6 +246,7 @@
                     pruneInvalidReferences(specificationMap, componentsMap)
 
                 removeOperationsWithNullSchemas(prunedSpecificationMap)
+                removeUnreferencedEnums(prunedSpecificationMap)
                 if (specification.forClient) {
                     flattenDiscriminatorAllOfBackReferences(prunedSpecificationMap)
                     failOnNumberedOperationIds(prunedSpecificationMap)
@@ -452,6 +453,32 @@
         }.keySet().toList()
 
         emptyPathNames.each { pathsMap.remove(it) }
+    }
+
+    /**
+     * Removes the enum schemas that nothing refers to. springdoc describes the enums of entities too, and an entity is not part of
+     * the specification, nor is an operation with an entity as its body. This runs on the pruned document, because the last
+     * reference to an enum can be a parameter of such an operation. An enum refers to no other schema, so one pass is enough.
+     */
+    private static void removeUnreferencedEnums(Map<String, Object> specificationMap) {
+        Map<String, Object> schemas = (specificationMap.components as Map<String, Object>)?.schemas as Map<String, Object>
+        if (schemas == null) {
+            return
+        }
+        Set<String> references = []
+        Closure<Void> collect
+        collect = { Object node ->
+            if (node instanceof Map) {
+                if (node['$ref'] instanceof String) {
+                    references << (node['$ref'] as String)
+                }
+                node.values().each { collect(it) }
+            } else if (node instanceof List) {
+                node.each { collect(it) }
+            }
+        }
+        collect(specificationMap)
+        schemas.removeAll { String name, Object schema -> (schema as Map).containsKey('enum') && !references.contains("#/components/schemas/${name}".toString()) }
     }
 
     /**

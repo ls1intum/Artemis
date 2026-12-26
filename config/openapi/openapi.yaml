@@ -11779,9 +11779,6 @@ components:
         responseText: {type: string}
         complaintIsAccepted: {type: boolean}
         action: {$ref: '#/components/schemas/ComplaintAction'}
-    CategoryState:
-      type: string
-      enum: [INACTIVE, FEEDBACK, GRADED]
     Channel:
       type: object
       properties:
@@ -11825,10 +11822,6 @@ components:
         channelId: {type: integer, format: int64}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
-    CompetencyProgressConfidenceReason:
-      type: string
-      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
-        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
     ConversationUser:
       type: object
       properties:
@@ -11844,9 +11837,6 @@ components:
         isStudent: {type: boolean}
         isChannelModerator: {type: boolean}
         isRequestingUser: {type: boolean}
-    DisplayPriority:
-      type: string
-      enum: [PINNED, ARCHIVED, NONE]
     DueDateStat:
       type: object
       properties:
@@ -11860,22 +11850,9 @@ components:
         x: {type: number, format: double, minimum: 0}
         y: {type: number, format: double, minimum: 0}
       required: [condition, name]
-    IPVersion:
-      type: string
-      enum: [IPv4, IPv6]
-    InitialCommitAuthorMode:
-      type: string
-      enum: [EXERCISE_CREATOR, PLACEHOLDER, CUSTOM]
     LayoutStrategyType:
       type: string
       enum: [FIXED_SELECTION, RELATIVE_DISTANCE]
-    PlagiarismComparisonSide:
-      type: string
-      enum: [FIRST, SECOND]
-    PrefixConfiguration:
-      type: string
-      enum: [ALL_PREFIXED_ADDRESSES_ARE_SUBNETS, PREFIXED_ZERO_HOSTS_ARE_SUBNETS,
-        EXPLICIT_SUBNETS]
     SeatCondition:
       type: string
       enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]
@@ -11884,9 +11861,6 @@ components:
       enum: [DIFFERENT_STUDENT_EXAMS_SAME_IP_ADDRESS, DIFFERENT_STUDENT_EXAMS_SAME_BROWSER_FINGERPRINT,
         SAME_STUDENT_EXAM_DIFFERENT_IP_ADDRESSES, SAME_STUDENT_EXAM_DIFFERENT_BROWSER_FINGERPRINTS,
         IP_ADDRESS_OUTSIDE_OF_RANGE]
-    TutorialGroupRegistrationType:
-      type: string
-      enum: [SELF_REGISTRATION, INSTRUCTOR_REGISTRATION]
     TutorialGroupSessionStatus:
       type: string
       enum: [ACTIVE, CANCELLED]
@@ -11938,9 +11912,6 @@ components:
         location: {type: string}
         tutorialGroupFreePeriod: {$ref: '#/components/schemas/TutorialGroupFreePeriod'}
         attendanceCount: {type: integer, format: int32}
-    UserRole:
-      type: string
-      enum: [INSTRUCTOR, TUTOR, USER]
     TutorialGroupDetailData:
       type: object
       properties:
