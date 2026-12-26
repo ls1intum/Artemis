@@ -12,6 +12,6 @@ import type { Competency } from './competency';
 
 export interface CompetencyLink {
     competency?: Competency;
-    weight?: number;
+    weight: number;
     generatedByAi?: boolean;
 }

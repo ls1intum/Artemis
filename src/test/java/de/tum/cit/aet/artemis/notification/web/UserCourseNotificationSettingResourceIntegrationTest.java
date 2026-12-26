@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.notification.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.HashMap;
@@ -9,6 +11,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -62,7 +66,7 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
         cacheManager.getCache("userCourseNotificationSettingPreset").clear();
         cacheManager.getCache("userCourseNotificationSettingSpecification").clear();
 
-        userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 0);
+        userUtilService.addUsers(TEST_PREFIX, 2, 0, 0, 0);
         user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
         course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
@@ -269,5 +273,80 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
         assertThat(responseDTO).isNotNull();
         assertThat(responseDTO.notificationTypeChannels()).isNotNull();
         assertThat(responseDTO.selectedPreset()).isEqualTo((short) 1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldPreserveCustomZeroFalseFlagsAndPartialNullOverrides() throws Exception {
+        request.performMvcRequest(
+                MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-preset", course.getId()).contentType(MediaType.APPLICATION_JSON).content("0"))
+                .andExpect(status().isOk()).andExpect(content().string(""));
+        clearSettingCaches();
+        request.performMvcRequest(MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-specification", course.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"notificationTypeChannels\":{\"1\":{\"EMAIL\":true,\"PUSH\":true,\"WEBAPP\":true}}}")).andExpect(status().isOk()).andExpect(content().string(""));
+        clearSettingCaches();
+        request.performMvcRequest(MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-specification", course.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"notificationTypeChannels\":{\"1\":{\"EMAIL\":false,\"PUSH\":null}}}")).andExpect(status().isOk()).andExpect(content().string(""));
+        clearSettingCaches();
+        request.performMvcRequest(MockMvcRequestBuilders.get("/api/notification/courses/{courseId}/settings", course.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.selectedPreset").value(0)).andExpect(jsonPath("$.notificationTypeChannels['1'].EMAIL").value(false))
+                .andExpect(jsonPath("$.notificationTypeChannels['1'].PUSH").value(true)).andExpect(jsonPath("$.notificationTypeChannels['1'].WEBAPP").value(true));
+        request.performMvcRequest(MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-specification", course.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"notificationTypeChannels\":{}}")).andExpect(status().isOk()).andExpect(content().string(""));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldSerializeAllFalseChannelFlagsWithoutDroppingTheMapEntry() throws Exception {
+        request.performMvcRequest(MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-specification", course.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"notificationTypeChannels\":{\"1\":{\"EMAIL\":false,\"PUSH\":false,\"WEBAPP\":false}}}")).andExpect(status().isOk()).andExpect(content().string(""));
+        clearSettingCaches();
+        request.performMvcRequest(MockMvcRequestBuilders.get("/api/notification/courses/{courseId}/settings", course.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.selectedPreset").value(0)).andExpect(jsonPath("$.notificationTypeChannels['1'].EMAIL").value(false))
+                .andExpect(jsonPath("$.notificationTypeChannels['1'].PUSH").value(false)).andExpect(jsonPath("$.notificationTypeChannels['1'].WEBAPP").value(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "99", "-1", "32768", "{}" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldRejectInvalidOrNullScalarPresetBodies(String body) throws Exception {
+        request.performMvcRequest(
+                MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-preset", course.getId()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldKeepSettingsScopedToCurrentUserAndCourse() throws Exception {
+        var otherUser = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        userCourseNotificationSettingPresetRepository.save(new UserCourseNotificationSettingPreset(otherUser, course, (short) 3));
+        var otherCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        request.performMvcRequest(
+                MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-preset", course.getId()).contentType(MediaType.APPLICATION_JSON).content("2"))
+                .andExpect(status().isOk()).andExpect(content().string(""));
+        clearSettingCaches();
+        request.performMvcRequest(MockMvcRequestBuilders.get("/api/notification/courses/{courseId}/settings", course.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.selectedPreset").value(2));
+        request.performMvcRequest(MockMvcRequestBuilders.get("/api/notification/courses/{courseId}/settings", otherCourse.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.selectedPreset").value(1));
+        assertThat(userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(otherUser.getId(), course.getId()).getSettingPreset())
+                .isEqualTo((short) 3);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldDenyAllThreeOperationsToNonMembers() throws Exception {
+        var foreignCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX + "foreign");
+        request.performMvcRequest(MockMvcRequestBuilders.get("/api/notification/courses/{courseId}/settings", foreignCourse.getId())).andExpect(status().isForbidden());
+        request.performMvcRequest(
+                MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-preset", foreignCourse.getId()).contentType(MediaType.APPLICATION_JSON).content("3"))
+                .andExpect(status().isForbidden());
+        request.performMvcRequest(MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-specification", foreignCourse.getId())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"notificationTypeChannels\":{}}")).andExpect(status().isForbidden());
+    }
+
+    private void clearSettingCaches() {
+        cacheManager.getCache("userCourseNotificationSettingPreset").clear();
+        cacheManager.getCache("userCourseNotificationSettingSpecification").clear();
     }
 }

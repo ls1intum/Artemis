@@ -4,11 +4,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Params, provideRouter } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
 import dayjs from 'dayjs/esm';
@@ -427,13 +428,13 @@ describe('FileUploadSubmissionComponent', () => {
             expect(shownFeedback()).toEqual([['Second', -3]]);
         });
 
-        let uploadResponse: Subject<HttpResponse<FileUploadSubmission>>;
+        let uploadResponse: Subject<FileUploadSubmission>;
 
         /** Answers the first request after the effect that sent it, as the server does: an immediate answer would make the effect depend on the loaded data. */
         const openPageWithUpload = async () => {
             const firstResponse = new Subject<FileUploadSubmission>();
             const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(firstResponse);
-            uploadResponse = new Subject<HttpResponse<FileUploadSubmission>>();
+            uploadResponse = new Subject<FileUploadSubmission>();
             vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(uploadResponse);
             fixture.detectChanges();
             await fixture.whenStable();
@@ -466,7 +467,7 @@ describe('FileUploadSubmissionComponent', () => {
             assessedReplacement.filePath = replacement.filePath;
             const repeatedResponse = new Subject<FileUploadSubmission>();
             load.mockReturnValue(repeatedResponse);
-            uploadResponse.next(new HttpResponse({ body: replacement }));
+            uploadResponse.next(replacement);
             uploadResponse.complete();
             await upload;
             staleResponse.next(createAssessedSubmission('Old file', -5));
@@ -483,7 +484,7 @@ describe('FileUploadSubmissionComponent', () => {
             component.submissionFile.set(createFile('replacement.pdf', 'application/pdf'));
             const upload = component.submitExercise();
             fixture.detectChanges();
-            uploadResponse.next(new HttpResponse({ body: createSubmittedSubmission() }));
+            uploadResponse.next(createSubmittedSubmission());
             uploadResponse.complete();
             await upload;
             fixture.detectChanges();
@@ -666,7 +667,7 @@ describe('FileUploadSubmissionComponent', () => {
             component.submissionFile.set(file);
             const newSubmission = createSubmittedSubmission();
             newSubmission.participation = component.participation();
-            vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: newSubmission })));
+            vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(of(newSubmission));
             const alertSpy = vi.spyOn(alertService, 'success');
 
             await component.submitExercise();
@@ -691,7 +692,7 @@ describe('FileUploadSubmissionComponent', () => {
             component.submissionFile.set(file);
             const newSubmission = createSubmittedSubmission();
             newSubmission.participation = component.participation();
-            vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: newSubmission })));
+            vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(of(newSubmission));
             const alertSpy = vi.spyOn(alertService, 'warning');
 
             await component.submitExercise();
@@ -734,7 +735,7 @@ describe('FileUploadSubmissionComponent', () => {
             component.submissionFile.set(file);
             const newSubmission = createSubmittedSubmission();
             newSubmission.participation = component.participation();
-            vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: newSubmission })));
+            vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(of(newSubmission));
 
             await component.submitExercise();
 
@@ -992,5 +993,76 @@ describe('FileUploadSubmissionComponent', () => {
             const downloadSection = fixture.nativeElement.querySelector('[data-testid="submitted-file"]');
             expect(downloadSection).toBeTruthy();
         });
+    });
+
+    it.each(['owner', 'staff-preview'] as const)('dispatches the explicit %s file editor purpose', async (purpose) => {
+        fixture.componentRef.setInput('viewingPurpose', purpose);
+        const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmission(createExercise())));
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(load).toHaveBeenCalledWith(111, purpose);
+    });
+    it.each(['owner', 'staff-preview'] as const)('retains the completed %s projection through asynchronous loading and rendering', async (purpose) => {
+        const http = TestBed.inject(HttpTestingController);
+        const assessor = { id: 22, login: 'assessor' };
+        const feedback = { id: 81, credits: 3, detailText: 'Explain the solution', type: FeedbackType.MANUAL_UNREFERENCED };
+        const wireResult = { id: 999, completionDate: '2026-10-25T12:00:00Z', rated: true, score: 80, hasComplaint: true, feedbacks: [feedback] };
+        fixture.componentRef.setInput('viewingPurpose', purpose);
+        fixture.detectChanges();
+        const editor = http.expectOne(`/api/fileupload/participations/111/file-upload-editor${purpose === 'staff-preview' ? '/for-staff' : ''}`);
+        editor.flush({
+            id: 789,
+            submitted: true,
+            submissionDate: '2026-10-25T10:00:00Z',
+            filePath: 'file-upload-exercises/456/submissions/789/test.pdf',
+            participation: {
+                id: 111,
+                type: ParticipationType.STUDENT,
+                isOwner: purpose === 'owner',
+                exercise: {
+                    id: 456,
+                    type: ExerciseType.FILE_UPLOAD,
+                    assessmentDueDate: '2026-10-25T12:00:00Z',
+                    isAtLeastInstructor: true,
+                    course: { id: 123, accuracyOfScores: 2, maxComplaints: 3, complaintsEnabled: true },
+                },
+            },
+            results: [{ ...wireResult, assessor: purpose === 'staff-preview' ? assessor : undefined }],
+        });
+        const legacyRequests = http.match('/api/fileupload/file-upload-submissions/789/result');
+        for (const request of legacyRequests) {
+            request.flush({ ...wireResult, assessor, submission: { id: 789, submissionDate: '2026-10-25T10:00:00Z' } });
+        }
+        await fixture.whenStable();
+        fixture.detectChanges();
+        const result = component.result()!;
+        expect(result.assessor).toEqual(purpose === 'owner' ? undefined : assessor);
+        expect(legacyRequests).toHaveLength(0);
+        expect(result.id).toBe(999);
+        expect(dayjs.isDayjs(result.completionDate)).toBe(true);
+        expect(result.completionDate?.toISOString()).toBe('2026-10-25T12:00:00.000Z');
+        expect(result.submission).toBe(component.submission());
+        expect(dayjs.isDayjs(result.submission?.submissionDate)).toBe(true);
+        expect(result.feedbacks?.[0]).toBeInstanceOf(Feedback);
+        expect(component.unreferencedFeedback()?.[0]?.detailText).toBe('Explain the solution');
+        expect(result.rated).toBe(true);
+        expect(result.score).toBe(80);
+        expect(result.hasComplaint).toBe(true);
+        const renderedFeedback = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent));
+        expect(renderedFeedback.componentInstance.feedback().id).toBe(81);
+        // On the course page the exercise details ask for the rating and offer the complaint, for the result this page displays
+        expect(component.displayedResult()).toBe(result);
+        expect(component.isOwnerOfParticipation()).toBe(purpose === 'owner');
+        expect(fixture.debugElement.query(By.directive(RatingComponent))).toBeNull();
+
+        fixture.componentRef.setInput('displayedInExamSummary', true);
+        fixture.detectChanges();
+        const rating = fixture.debugElement.query(By.directive(RatingComponent));
+        expect(!!rating).toBe(purpose === 'owner');
+        if (rating) {
+            expect(rating.componentInstance.result()).toBe(result);
+            expect(rating.componentInstance.participation().id).toBe(111);
+        }
+        http.verify();
     });
 });
