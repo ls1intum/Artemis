@@ -4,7 +4,7 @@
     --onboarding-tooltip-enter-ease: cubic-bezier(0.2, 0.9, 0.2, 1);
     --onboarding-tooltip-enter-distance: 16px;
     --onboarding-radius: 0.5rem;
-    --onboarding-modal-surface: var(--iris-primary-background);
+    --onboarding-modal-surface: var(--module-bg);
     --onboarding-border: 1px solid var(--border-color);
 }
 
@@ -21,28 +21,28 @@
 }
 
 .iris-onboarding__welcome-text {
-    background: var(--iris-primary-background);
+    background: var(--module-bg);
 }
 
 .iris-onboarding__illustration,
 .iris-onboarding__preview-icon {
-    background: var(--iris-secondary-background);
+    background: var(--raised-bg);
 }
 
 .iris-onboarding__chat-widget {
     background: var(--onboarding-modal-surface);
     border: 0.75px solid var(--border-color);
     border-radius: var(--onboarding-radius);
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--iris-shadow-color) 10%, transparent);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 .iris-onboarding__chat-header {
     border-bottom: 1px solid var(--border-color);
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--iris-shadow-color) 5%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 5%, transparent);
 }
 
 .iris-onboarding__chat-bubble {
-    background: var(--iris-tertiary-background);
+    background: var(--raised-bg);
     border-radius: var(--onboarding-radius);
 }
 
@@ -84,7 +84,7 @@
     background: var(--onboarding-modal-surface);
     border: var(--onboarding-border);
     border-radius: var(--onboarding-radius);
-    box-shadow: 0 20px 25px color-mix(in srgb, var(--iris-shadow-color) 10%, transparent);
+    box-shadow: 0 20px 25px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     width: 280px;
     z-index: 1051;
     animation: onboarding-tooltip-enter var(--onboarding-tooltip-enter-duration) var(--onboarding-tooltip-enter-ease) both;

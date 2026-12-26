@@ -319,10 +319,7 @@ public class ExamRoomService {
      * @return A summary containing some information about the deletion process.
      */
     public ExamRoomDeletionSummaryDTO deleteAllOutdatedAndUnusedExamRooms() {
-        Set<Long> outdatedAndUnusedExamRoomIds = examRoomRepository.findAllIdsOfOutdatedAndUnusedExamRooms();
-        examRoomRepository.deleteAllById(outdatedAndUnusedExamRoomIds);
-
-        return new ExamRoomDeletionSummaryDTO(outdatedAndUnusedExamRoomIds.size());
+        return new ExamRoomDeletionSummaryDTO(examRoomRepository.deleteOutdatedUnusedRooms());
     }
 
     /**

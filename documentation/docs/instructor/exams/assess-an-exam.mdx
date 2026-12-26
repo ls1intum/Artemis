@@ -21,18 +21,25 @@ import plagiarismCaseOverview from './assets/plagiarism_case_overview.png';
 import plagiarism from './assets/plagiarism.png';
 import examTimelineExample from './assets/exam_timeline_example.png';
 
-Assessment opens once the last student's working time has expired — the **Assessment** dashboard is inaccessible
-before then. Programming exercises already carry their automatic results; everything else waits for your
-correction team.
+Check the last individual working time, including extensions, before you begin marking.
+If the exam includes programming exercises, verify that the final builds have finished.
 
 ## Assessment
 
-Two actions on the **Assessment** dashboard finish the automatic part of the grading, and neither happens on its
-own:
+On the **Assessment** dashboard, check these two actions.
 
-- **Evaluate quizzes** grades every quiz submission in the exam. Skip it and the quizzes stay ungraded.
-- **Assess unsubmitted exams** awards zero points for exams that were never submitted and for empty submissions.
-  Skip it and those submissions sit in the dashboard as apparently outstanding work.
+- **Evaluate quizzes** grades the quiz submissions. Quizzes are handled separately from the other exercises.
+- **Assess unsubmitted exams** is available after the last student's working time and grace period have ended.
+  **It deletes any remaining test runs.** [Check disputed hand-ins](/instructor/exams/exam-incidents#the-student-did-not-get-a-hand-in-confirmation)
+  before running it. In each correction round it records zero points for eligible non-quiz submissions in the two cases below.
+
+| What happened | What the correction team sees | Effect on the exam |
+|---------------|-------------------------------|--------------------|
+| The student did not submit the exam. | Available exercise submissions receive zero-point results, even if they contain work. | The exam remains unsubmitted. **Student Results** and the export show 0 points and 0% overall. |
+| The student submitted the exam but left an answer empty. | The empty submission receives zero points. | The exam counts. Assess the other answers as usual. |
+
+A submitted exam can also earn zero overall. Check the submission status in
+[Student Results](/instructor/exams/grade-and-publish#exam-scores) before interpreting a zero.
 
 <Image src={assessmentDashboard} alt="Assessment dashboard showing progress per exercise" size={ImageSize.large} caption="The assessment dashboard of an exam" />
 
@@ -61,12 +68,12 @@ Setting **Number of correction rounds in exam** to two lets a second assessor gr
 
 The dashboard then reports each round separately, alongside the complaints.
 
-<Image src={secondCorrectionStatus} alt="Assessment dashboard showing both correction rounds" size={ImageSize.large} caption="Progress across two correction rounds" />
+<Image src={secondCorrectionStatus} alt="Assessment information with the number of assessments in each of the two correction rounds" size={ImageSize.large} caption="Progress across two correction rounds" />
 
-Whether tutors may work in the second round is a per-exercise switch you can flip at any time. Turning it off again
+Whether tutors may work in the second round is a switch on the dashboard of each exercise. You can flip it at any time. Turning it off again
 does not remove second assessments that already exist.
 
-<Image src={examAssessmentDashboardSecondCorrection} alt="Per-exercise switch for the second correction round" size={ImageSize.large} caption="Allowing tutors into the second round" />
+<Image src={examAssessmentDashboardSecondCorrection} alt="Second correction switched on above the list of assessors of an exercise" size={ImageSize.large} caption="Allowing tutors into the second round" />
 
 In the second round, **Start new assessment** appears again on the exercise dashboard. The second assessment starts
 as a copy of the first one's feedback, which can be overridden and added to; it is saved as a separate result
@@ -75,7 +82,7 @@ of feedback came from — currently for text, modeling and file upload exercises
 
 Both rounds are reachable from the exam's **Exercise Groups**, then **Participations** on the exercise concerned.
 
-<Image src={scoresTable} alt="Participation page listing results per student" size={ImageSize.large} caption="Results of an exercise across both rounds" />
+<Image src={scoresTable} alt="Participations with the result of each student and buttons to open the assessment of round 1 and round 2" size={ImageSize.large} caption="The assessments of both rounds" />
 
 ## Suspicious Behavior Detection
 
@@ -91,7 +98,7 @@ Choose which criteria to apply, then **Analyze Sessions**. Where the analysis fi
 
 <Image src={analysisOptions} alt="Available suspicious behaviour analysis options" size={ImageSize.large} caption="Choosing the analysis criteria" />
 
-<Image src={suspiciousBehaviorAnalysisResults} alt="Results of a suspicious behaviour analysis" size={ImageSize.large} caption="An analysis result" />
+<Image src={suspiciousBehaviorAnalysisResults} alt="Two suspicious cases: three students with the same IP address, and one student with two IP addresses and browser fingerprints" size={ImageSize.large} caption="An analysis result" />
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -118,7 +125,7 @@ Detection is per exercise, so reach it through the exam's **Exercise Groups** an
 **Plagiarism** sits among its actions. It is available for text and programming exercises; quiz, modeling and file
 upload exercises have no detection of their own.
 
-<Image src={plagiarism} alt="Plagiarism detection on a text exercise, with five comparisons at full similarity" size={ImageSize.large} caption="Plagiarism detection for one exercise" />
+<Image src={plagiarism} alt="Plagiarism detection on a programming exercise, with the code of two similar submissions side by side" size={ImageSize.large} caption="Plagiarism detection for one exercise" />
 
 <Callout variant={CalloutVariant.info}>
 

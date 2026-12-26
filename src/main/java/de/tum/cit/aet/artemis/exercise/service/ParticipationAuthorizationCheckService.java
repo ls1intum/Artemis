@@ -130,8 +130,7 @@ public class ParticipationAuthorizationCheckService {
         User student = participation.getStudent().orElseThrow(() -> new EntityNotFoundException("Participation with id " + participation.getId() + " does not have a student!"));
         // When no student exam exists for the participation (an inconsistency), hide the results rather than failing the read: a student without a student exam may not see results
         // anyway.
-        return studentExamApiValue.findByExerciseIdAndUserId(exercise.getId(), student.getId())
-                .map(studentExam -> !studentExamApiValue.shouldStudentSeeResult(studentExam, participation)).orElse(true);
+        return !studentExamApiValue.shouldStudentSeeRealExamResult(participation, student.getId());
     }
 
     /**

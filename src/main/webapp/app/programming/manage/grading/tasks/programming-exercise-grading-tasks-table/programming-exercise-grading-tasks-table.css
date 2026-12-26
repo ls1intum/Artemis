@@ -20,7 +20,7 @@
 }
 
 .task__row--inactive {
-    background-color: var(--secondary);
+    background-color: var(--raised-bg);
 }
 
 .task__row__cell {

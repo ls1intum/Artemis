@@ -626,14 +626,9 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
     Set<Long> findSubmittedExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userId") long userId);
 
     @Query("""
-            SELECT s
+            SELECT MAX(s.id)
             FROM Submission s
             WHERE s.participation.id = :participationId
-                AND s.id = (
-                    SELECT MAX(s2.id)
-                    FROM Submission s2
-                    WHERE s2.participation.id = :participationId
-                 )
             """)
-    Optional<Submission> findLatestSubmissionByParticipationId(@Param("participationId") long participationId);
+    Optional<Long> findLatestSubmissionIdByParticipationId(long participationId);
 }

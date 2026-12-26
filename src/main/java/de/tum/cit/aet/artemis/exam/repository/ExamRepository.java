@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
@@ -20,6 +21,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.calendar.dto.ExamCalendarEventDTO;
 import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
@@ -800,4 +802,19 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             WHERE e.id = :examId
             """)
     Optional<ExamSearchMetadataDTO> findExamForIndex(@Param("examId") long examId);
+
+    /**
+     * Read questions and programming participations in the same persistence context as their exercises.
+     * The separate collection queries avoid multiplying questions, submissions and exercises in a single join.
+     *
+     * @param examId      the requested exam
+     * @param loadDetails read the exercise-specific details
+     * @return the exam including the requested details
+     */
+    @Transactional(readOnly = true) // ok because the detail queries share the already loaded exam and exercises
+    default Exam findWithExerciseDetails(long examId, Consumer<Exam> loadDetails) {
+        var exam = findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
+        loadDetails.accept(exam);
+        return exam;
+    }
 }

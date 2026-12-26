@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.plagiarism.repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 
@@ -96,4 +97,11 @@ public interface PlagiarismResultRepository extends ArtemisJpaRepository<Plagiar
      * @return true if the plagiarism result exists and belongs to the exercise
      */
     boolean existsByIdAndExerciseId(long plagiarismResultId, long exerciseId);
+
+    @Query("""
+            SELECT DISTINCT result.exercise.id
+            FROM PlagiarismResult result
+            WHERE result.exercise.id IN :exerciseIds
+            """)
+    Set<Long> findExerciseIdsWithResults(@Param("exerciseIds") Collection<Long> exerciseIds);
 }

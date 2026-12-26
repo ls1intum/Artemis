@@ -23,6 +23,7 @@ const sidebars: SidebarsConfig = {
                     label: 'Client Guidelines',
                     items: [
                         'guidelines/client-development',
+                        'guidelines/client-colors-and-sizes',
                         'guidelines/client-theming',
                         'guidelines/client-tests',
                         'guidelines/tum-aet-ui-kit',

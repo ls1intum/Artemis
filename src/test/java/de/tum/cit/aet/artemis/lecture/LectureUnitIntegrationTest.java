@@ -393,17 +393,29 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void setLectureUnitCompletion() throws Exception {
         Long lectureUnitId = lecture1.getLectureUnits().getFirst().getId();
-        // Set lecture unit as completed for current user
+        queryInterceptor.startQueryCount();
         request.postWithoutLocation("/api/lecture/lectures/" + lecture1.getId() + "/lecture-units/" + lectureUnitId + "/completion?completed=true", null, HttpStatus.OK, null);
 
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from lecture_unit_user "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into lecture_unit_user ")).hasSize(1);
+        // One course role check and one access projection. Neither writing completion nor scheduling progress needs an entity lookup.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(2);
         this.lecture1 = lectureRepository.findByIdWithLectureUnitsAndCompletionsElseThrow(lecture1.getId());
         LectureUnit lectureUnit = this.lecture1.getLectureUnits().stream().filter(unit -> unit.getId().equals(lectureUnitId)).findFirst().orElseThrow();
 
         assertThat(lectureUnit.getCompletedUsers()).isNotEmpty();
         assertThat(lectureUnit.isCompletedFor(userTestRepository.getUser())).isTrue();
 
-        // Set lecture unit as uncompleted for user
+        var userId = userTestRepository.getUser().getId();
+        var completedAt = lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, userId).orElseThrow().getCompletedAt();
+        lectureUnitCompletionRepository.completeIfAbsent(lectureUnitId, userId, completedAt.plusHours(1));
+        assertThat(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, userId).orElseThrow().getCompletedAt()).isEqualTo(completedAt);
+
+        queryInterceptor.startQueryCount();
         request.postWithoutLocation("/api/lecture/lectures/" + lecture1.getId() + "/lecture-units/" + lectureUnitId + "/completion?completed=false", null, HttpStatus.OK, null);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("select ") && sql.contains(" from lecture_unit_user "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("delete from lecture_unit_user ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(2);
 
         this.lecture1 = lectureRepository.findByIdWithLectureUnitsAndCompletionsElseThrow(lecture1.getId());
         lectureUnit = this.lecture1.getLectureUnits().stream().filter(unit -> unit.getId().equals(lectureUnitId)).findFirst().orElseThrow();
@@ -898,5 +910,19 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         lectureUnitProcessingStateRepository.save(processingState);
 
         return unit;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void setLectureUnitCompletion_respectsTheLinkedExerciseRelease() throws Exception {
+        exerciseOfCourse1.setReleaseDate(ZonedDateTime.now().plusDays(1));
+        var exercise = exerciseRepository.save(exerciseOfCourse1);
+        var unit = lectureUtilService.createExerciseUnit(exercise, lecture1);
+        lectureUtilService.addLectureUnitsToLecture(lecture1, List.of(unit));
+        String endpoint = "/api/lecture/lectures/" + lecture1.getId() + "/lecture-units/" + unit.getId() + "/completion?completed=true";
+        request.postWithoutLocation(endpoint, null, HttpStatus.BAD_REQUEST, null);
+        exercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
+        exerciseRepository.save(exercise);
+        request.postWithoutLocation(endpoint, null, HttpStatus.OK, null);
     }
 }
