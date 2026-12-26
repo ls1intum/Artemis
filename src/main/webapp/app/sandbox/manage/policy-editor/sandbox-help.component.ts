@@ -9,8 +9,14 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
  */
 @Component({
     selector: 'jhi-sandbox-help',
-    template: `<button type="button" class="sp-help" [attr.aria-label]="text()" [tumAetUiTooltip]="text()"><fa-icon [icon]="faCircleQuestion" /></button>`,
-    styleUrl: './sandbox-policy-editor.css',
+    template: `<button
+        type="button"
+        class="inline-flex size-6 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-color hover:bg-(--tumaet-ui-hover-background) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color) text-sm"
+        [attr.aria-label]="text()"
+        [tumAetUiTooltip]="text()"
+    >
+        <fa-icon [icon]="faCircleQuestion" />
+    </button>`,
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [FaIconComponent, TumAetUiTooltipDirective],
     host: { class: 'inline-flex' },

@@ -6,8 +6,8 @@
     width: 100%;
     overflow-wrap: break-word;
     color: var(--body-color);
-    background-color: var(--card-bg);
-    border: 1px solid var(--card-border-color);
+    background-color: var(--module-bg);
+    border: 1px solid var(--border-color);
     transition: transform 0.2s linear;
 }
 
@@ -19,7 +19,7 @@
 
 .course-card:hover {
     transform: scale(1.012);
-    background-color: var(--hover-slightly-darker-body-bg);
+    background-color: var(--raised-bg);
 }
 
 .course-card .course-card-body .information-box-wrapper {

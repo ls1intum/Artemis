@@ -21,9 +21,9 @@
 </tumaet-ui-tabs>
 
 <ng-template #resourceContent>
-    <div class="sp-stack-4 pt-6!">
-        <div class="sp-row-between">
-            <p class="sp-mut m-0 text-sm" [jhiTranslate]="prefix + 'hint.' + activeTab()"></p>
+    <div class="flex flex-col gap-4 pt-6!">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-muted-color m-0 text-sm" [jhiTranslate]="prefix + 'hint.' + activeTab()"></p>
             <button type="button" tumAetUiButton severity="secondary" variant="outlined" [disabled]="disabled()" (click)="openAdd()" data-testid="sandbox-resource-add">
                 <fa-icon [icon]="faPlus" />
                 <span [jhiTranslate]="'artemisApp.sandbox.editor.row.' + activeTab() + '.addTitle'"></span>
@@ -31,8 +31,8 @@
         </div>
 
         @if (activeRows().length) {
-            <div class="sp-table-frame">
-                <table class="sp-table" data-testid="sandbox-resource-table">
+            <div class="overflow-x-auto">
+                <table tumAetUiTable size="small" data-testid="sandbox-resource-table">
                     <thead>
                         <tr>
                             @switch (activeTab()) {
@@ -58,25 +58,25 @@
                             }
                             <th scope="col" [jhiTranslate]="prefix + 'column.granted'"></th>
                             <th scope="col" [jhiTranslate]="prefix + 'column.source'"></th>
-                            <th scope="col" class="sp-col-actions" [jhiTranslate]="prefix + 'column.actions'"></th>
+                            <th scope="col" class="text-end whitespace-nowrap" [jhiTranslate]="prefix + 'column.actions'"></th>
                         </tr>
                     </thead>
                     <tbody>
                         @for (entry of activeRowViews(); track entry.key + entry.source) {
-                            <tr [class.sp-row-removed]="entry.source === RowSource.REMOVED" data-testid="sandbox-resource-row">
+                            <tr data-testid="sandbox-resource-row">
                                 @for (cell of entry.cells; track $index) {
                                     <td>
-                                        <span class="sp-cell sp-mono">
+                                        <span class="font-mono" [class]="{ 'text-muted-color line-through': entry.source === RowSource.REMOVED }">
                                             @if (cell !== '') {
                                                 {{ cell }}
                                             } @else {
-                                                <span class="sp-mut" [jhiTranslate]="prefix + 'noArguments'"></span>
+                                                <span class="text-muted-color" [jhiTranslate]="prefix + 'noArguments'"></span>
                                             }
                                         </span>
                                     </td>
                                 }
                                 <td>
-                                    <span class="sp-cell sp-tags">
+                                    <span class="inline-flex flex-wrap items-center gap-1">
                                         @for (tag of entry.tags; track tag.labelKey) {
                                             <tumaet-ui-tag severity="secondary" size="sm" [tumAetUiTooltip]="tag.tooltipKey | artemisTranslate: tag.params" tabindex="0">
                                                 <span [jhiTranslate]="tag.labelKey"></span>
@@ -85,7 +85,7 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <span class="sp-tags" data-testid="sandbox-resource-source">
+                                    <span class="inline-flex flex-wrap items-center gap-1" data-testid="sandbox-resource-source">
                                         @switch (entry.source) {
                                             @case (RowSource.COMMITTED) {
                                                 <tumaet-ui-tag
@@ -117,7 +117,7 @@
                                         }
                                     </span>
                                 </td>
-                                <td class="sp-col-actions">
+                                <td class="text-end whitespace-nowrap">
                                     @switch (entry.source) {
                                         @case (RowSource.REMOVED) {
                                             <button
@@ -176,7 +176,11 @@
                 </table>
             </div>
         } @else {
-            <p class="sp-empty" [jhiTranslate]="prefix + 'empty.' + activeTab()" data-testid="sandbox-resource-empty"></p>
+            <p
+                class="m-0 rounded-md border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color"
+                [jhiTranslate]="prefix + 'empty.' + activeTab()"
+                data-testid="sandbox-resource-empty"
+            ></p>
         }
     </div>
 </ng-template>

@@ -14,7 +14,7 @@
 }
 
 [data-liveness='stalled'] .hyperion-liveness {
-    color: var(--artemis-alert-warning-color);
+    color: var(--warning-text);
     font-weight: 500;
 }
 

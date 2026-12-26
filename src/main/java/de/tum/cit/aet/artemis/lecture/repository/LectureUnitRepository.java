@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 import de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase;
 import de.tum.cit.aet.artemis.lecture.domain.TranscriptionStatus;
 import de.tum.cit.aet.artemis.lecture.dto.LectureLearningStatisticsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitAccessDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
@@ -381,4 +382,16 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
                 AND TYPE(u) IN (TextUnit, OnlineUnit, AttachmentVideoUnit)
             """)
     Optional<LectureUnitSearchableEntityDTO> findLectureUnitForIndex(@Param("unitId") long unitId);
+
+    // ExerciseUnit inherits visibility from its exercise. An unlinked exercise unit has no release restriction.
+    @Query("""
+            SELECT viewer.id, l.id, l.course.id, CASE WHEN TYPE(u) = ExerciseUnit THEN e.releaseDate ELSE u.releaseDate END, e.exerciseGroup.id IS NOT NULL
+            FROM LectureUnit u
+                LEFT JOIN u.lecture l
+                LEFT JOIN ExerciseUnit eu ON eu.id = u.id
+                LEFT JOIN eu.exercise e
+                JOIN User viewer ON viewer.login = :login
+            WHERE u.id = :unitId
+            """)
+    Optional<LectureUnitAccessDTO> findCompletionAccess(long unitId, String login);
 }

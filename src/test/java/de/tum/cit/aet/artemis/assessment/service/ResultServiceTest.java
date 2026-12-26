@@ -339,7 +339,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         assertThat(result.getFeedbacks()).isNotEmpty();
         assertThat(feedbackIds).allSatisfy(id -> assertThat(feedbackRepository.findById(id)).isPresent());
 
-        resultService.deleteResult(result, true);
+        resultService.deleteResult(result);
 
         assertThat(resultRepository.findById(resultId)).isEmpty();
         assertThat(feedbackIds).allSatisfy(id -> assertThat(feedbackRepository.findById(id)).isEmpty());
@@ -373,7 +373,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         assertThat(result.getFeedbacks()).hasSize(1);
         assertThat(longFeedbackTextRepository.findByFeedbackId(feedbackId)).isPresent();
 
-        resultService.deleteResult(result, true);
+        resultService.deleteResult(result);
 
         assertThat(resultRepository.findById(resultId)).isEmpty();
         assertThat(feedbackRepository.findById(feedbackId)).isEmpty();
@@ -390,7 +390,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         assertThat(ratingRepository.findRatingByResultId(resultId)).isPresent();
 
-        resultService.deleteResult(result, true);
+        resultService.deleteResult(result);
 
         assertThat(resultRepository.findById(resultId)).isEmpty();
         assertThat(ratingRepository.findRatingByResultId(resultId)).isEmpty();
@@ -414,7 +414,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         assertThat(complaintRepository.findByResultId(resultId)).isPresent();
 
-        resultService.deleteResult(result, true);
+        resultService.deleteResult(result);
 
         assertThat(resultRepository.findById(resultId)).isEmpty();
         assertThat(complaintRepository.findByResultId(resultId)).isEmpty();
@@ -432,7 +432,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         assertThat(feedbackIds).hasSizeGreaterThan(1);
         assertThat(ratingRepository.findRatingByResultId(resultId)).isPresent();
 
-        resultService.deleteResult(result, true);
+        resultService.deleteResult(result);
 
         assertThat(resultRepository.findById(resultId)).isEmpty();
         assertThat(feedbackIds).allSatisfy(id -> assertThat(feedbackRepository.findById(id)).isEmpty());
@@ -455,7 +455,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         Long result1Id = result1.getId();
         Long result2Id = result2.getId();
 
-        resultService.deleteResult(result1, true);
+        resultService.deleteResult(result1);
 
         assertThat(resultRepository.findById(result1Id)).isEmpty();
         assertThat(resultRepository.findById(result2Id)).isPresent();
@@ -484,7 +484,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         assertThat(Hibernate.isInitialized(resultWithLazyFeedbacks.getFeedbacks())).isFalse();
 
         // This must not throw EntityNotFoundException for already bulk-deleted feedbacks
-        resultService.deleteResult(resultWithLazyFeedbacks, true);
+        resultService.deleteResult(resultWithLazyFeedbacks);
 
         assertThat(resultRepository.findById(resultId)).isEmpty();
         assertThat(feedbackRepository.findByResult(result)).isEmpty();
@@ -523,7 +523,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
         // This must delete long_feedback_text -> feedback -> result without FK violations
         // and without EntityNotFoundException for uninitialized feedbacks
-        resultService.deleteResult(resultWithLazyFeedbacks, true);
+        resultService.deleteResult(resultWithLazyFeedbacks);
 
         assertThat(resultRepository.findById(resultId)).isEmpty();
     }

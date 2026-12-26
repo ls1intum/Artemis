@@ -22,7 +22,7 @@ export abstract class AbstractQuizStatisticComponent {
 
     /** The current bar entries; updated via {@link updateChartData}. */
     protected chartEntries = signal<ChartSeriesEntry[]>([]);
-    /** The per-bar colors; quiz statistics use literal hex colors. */
+    /** The per-bar colors, as CSS variables of the theme. */
     protected chartColors = signal<string[]>([]);
     protected maxScale = signal<number | undefined>(undefined);
     protected xAxisLabel = signal('');

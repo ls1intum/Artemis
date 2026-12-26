@@ -2,7 +2,7 @@
 id: access-rights
 title: Access Rights
 sidebar_label: Access Rights
-last_reviewed: 2026-11-10
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -417,7 +417,6 @@ Apollon diagram templates are course-level reusable diagram structures that inst
 The permissions below apply to managing these templates, not to students creating their own models during exercise submissions.
 
 [//]: # (Refers to ApollonDiagramResource.java: https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/modeling/web/ApollonDiagramResource.java)
-[//]: # (TODO clarify: should TAs really be able to save, create and edit template diagrams?)
 
 | Feature                 | Instructor | Editor | Teaching Assistant | Student |
 |-------------------------|------------|--------|--------------------|---------|
@@ -436,8 +435,6 @@ The permissions below apply to managing these templates, not to students creatin
 
 ### Text Exercises
 
-[//]: # (TODO Text Exercises are not using the annotations and hardcoded access rights checks -> should be refactored to be more consistent with the other exercise types)
-
 In addition to the [General Functionality](#general-functionality) and [Shared Submission and Assessment Features](#shared-submission-and-assessment-features) above, Text Exercises have these specific features:
 
 [//]: # (Refers to TextExerciseResource.java: https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/text/web/TextExerciseResource.java)
@@ -448,7 +445,7 @@ In addition to the [General Functionality](#general-functionality) and [Shared S
 |--------------------------------|------------|--------|--------------------|---------|
 | Submit Assessment              | ✔          | ✔      | ✔                  |         |
 | Save Example Assessment        | ✔          | ✔      |                    |         |
-| Delete Example Assessment      | ✔          | ✔      | ✔                  |         |
+| Delete Example Assessment      | ✔          | ✔      |                    |         |
 | View Plagiarism Result         | ✔          | ✔      |                    |         |
 | Add Assessment Event           | ✔          | ✔      | ✔                  |         |
 | View Tutors Involved Analytics | ✔          |        |                    |         |

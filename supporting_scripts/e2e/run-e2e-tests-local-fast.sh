@@ -466,6 +466,8 @@ if [ "$SKIP_SERVER" = false ]; then
     # Feature usage flushes every five minutes in production, and FeatureUsage.spec.ts asserts that a counter reaches
     # the database. Matches deployment/docker/artemis/config/playwright.env, which the containerised stacks read instead.
     export ARTEMIS_FEATURE_USAGE_FLUSH_INTERVAL="10s"
+    # Let a scheduled refresh run after quiz evaluation within the student progress test.
+    export ARTEMIS_ATLAS_PROGRESSREFRESHINTERVAL="5s"
     export SERVER_URL="http://localhost:8080"
     # When Iris is enabled, Pyris runs in a container and must reach Artemis on the
     # host for status callbacks. server.url is the artemisBaseUrl Artemis hands to

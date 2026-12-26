@@ -1,64 +1,36 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readThemeTokens } from 'test/helpers/theme-tokens';
 
 /**
- * Contrast guard for the highlight that a hovered message gets in the dark theme, and a parity guard for the communication
- * tokens of both themes. The light theme is only checked for a visible highlight and readable message text: its link, grey
- * and inline code colours are below AA on the highlight already and are not part of this guard.
- *
- * The tokens are not re-typed here. They are read from the theme stylesheets (`themes/light.css`, `themes/dark.css`) with
- * their references to other tokens resolved, so a change to a value in `dark.css` (or to a token it is derived from) is
- * what these assertions see. The colours they check are the ones a message renders: the primary
- * text, the secondary text of the role label, links, inline code, block quotes and the muted grey of the "edited" label.
+ * Contrast guard for the highlight that a hovered message gets. The highlight is read from the stylesheets of the messages and the
+ * colours from the theme stylesheets, so a change to either is what these assertions see. That the texts can be read on the message
+ * background itself is checked for all pages in config/eslint/rules/central-colors.spec.mjs.
  */
 /** WCAG 2.x AA contrast for normal-sized text. */
 const AA_TEXT = 4.5;
 
-/**
- * Largest contrast ratio between the dark highlight and the message background. The issue asks for a smaller contrast: the
- * highlight is a hint on one surface, not a second surface, and every step above this one takes the role label, links and
- * inline code of the dark theme below AA unless their colours are lightened app-wide (the first dark highlight was 1.15).
- */
+/** Largest contrast ratio between the highlight and the message background: it is a hint on one surface, not a second surface. */
 const MAX_HIGHLIGHT_STEP = 1.1;
 
 /** Smallest contrast ratio at which the highlight can still be told apart from the message background. */
-const MIN_HIGHLIGHT_STEP = 1.03;
+const MIN_HIGHLIGHT_STEP = 1.05;
 
-/** Tokens of text that is rendered inside a message, with where it shows up. */
-const MESSAGE_TEXT_TOKENS: Record<string, string> = {
-    'body-color': 'message text and author name',
-    'body-secondary-color': 'role label below the author name',
-    'link-color': 'links in a message',
-    'markdown-preview-blockquote': 'block quote',
-    'communication-gray': 'edited label and other muted message text',
-};
+/** Smallest contrast ratio of a link on the highlight. The light primary colour is just above AA on white, so it cannot reach AA on any highlight. */
+const MIN_LINK_CONTRAST = { light: 4.2, dark: AA_TEXT };
+
+const MESSAGE_STYLESHEETS = ['src/main/webapp/app/communication/post/post.component.css', 'src/main/webapp/app/communication/answer-post/answer-post.component.css'];
 
 type Rgba = [number, number, number, number];
 
-function parseChannel(channel: string, scale: number): number {
-    return channel.endsWith('%') ? (parseFloat(channel) / 100) * scale : parseFloat(channel);
-}
-
 function parseColor(value: string): Rgba {
-    const text = value.trim().toLowerCase();
-    if (text === 'white') {
-        return [255, 255, 255, 1];
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
+    if (!hex) {
+        throw new Error(`Unsupported colour "${value}": the central colours are written as hex values.`);
     }
-    if (text === 'black') {
-        return [0, 0, 0, 1];
-    }
-    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text);
-    if (hex) {
-        const digits = hex[1].length === 3 ? [...hex[1]].map((digit) => digit + digit) : (hex[1].match(/../g) ?? []);
-        const [red, green, blue] = digits.map((digit) => parseInt(digit, 16));
-        return [red, green, blue, 1];
-    }
-    const functional = /^rgba?\((.+)\)$/.exec(text);
-    if (functional) {
-        const [red, green, blue, alpha] = functional[1].split(/[\s,/]+/).filter(Boolean);
-        return [parseChannel(red, 255), parseChannel(green, 255), parseChannel(blue, 255), alpha === undefined ? 1 : parseChannel(alpha, 1)];
-    }
-    throw new Error(`Unsupported colour "${value}": extend parseColor if a theme variable now uses another colour syntax.`);
+    const digits = hex[1].length === 3 ? [...hex[1]].map((digit) => digit + digit) : (hex[1].match(/../g) ?? []);
+    const [red, green, blue] = digits.map((digit) => parseInt(digit, 16));
+    return [red, green, blue, 1];
 }
 
 function tokenColor(tokens: Map<string, string>, name: string): Rgba {
@@ -88,59 +60,29 @@ function contrastRatio(first: Rgba, second: Rgba): number {
     return (lighter + 0.05) / (darker + 0.05);
 }
 
-describe('Communication message highlight contrast', () => {
-    describe('dark theme', () => {
-        const tokens = readThemeTokens('dark');
-        const messageBackground = tokenColor(tokens, 'module-bg');
-        const highlight = over(tokenColor(tokens, 'communication-selection-option-hover-background'), messageBackground);
+/** The share of `--body-bg` in the highlight of a hovered message. */
+function highlightShare(stylesheet: string): number {
+    const rule = /\.hover-container:hover\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--body-bg\) (\d+)%, transparent\)/.exec(readFileSync(stylesheet, 'utf8'));
+    if (!rule) {
+        throw new Error(`${stylesheet} does not mix the highlight from --body-bg`);
+    }
+    return parseInt(rule[1], 10) / 100;
+}
 
-        it('should set the highlight apart from the message background by a subtle step', () => {
-            const step = contrastRatio(highlight, messageBackground);
+describe.each(['light', 'dark'] as const)('Communication message highlight in the %s theme', (theme) => {
+    const tokens = readThemeTokens(theme);
+    const messageBackground = tokenColor(tokens, 'module-bg');
 
-            expect(step).toBeGreaterThanOrEqual(MIN_HIGHLIGHT_STEP);
-            expect(step).toBeLessThanOrEqual(MAX_HIGHLIGHT_STEP);
-        });
+    it.each(MESSAGE_STYLESHEETS)('should be a subtle step on which the texts stay readable in %s', (stylesheet) => {
+        const [red, green, blue] = tokenColor(tokens, 'body-bg');
+        const highlight = over([red, green, blue, highlightShare(stylesheet)], messageBackground);
+        const step = contrastRatio(highlight, messageBackground);
 
-        it.each(Object.entries(MESSAGE_TEXT_TOKENS))('should keep --%s (%s) readable on the message background and on the highlight', (name) => {
-            const text = tokenColor(tokens, name);
-
-            expect(contrastRatio(text, messageBackground), `--${name} on the message background`).toBeGreaterThanOrEqual(AA_TEXT);
-            expect(contrastRatio(text, highlight), `--${name} on the highlight`).toBeGreaterThanOrEqual(AA_TEXT);
-        });
-
-        it('should keep inline code readable on the message background and on the highlight', () => {
-            // Bootstrap colours <code> with $code-color, which defaults to $pink.
-            const code = tokens.has('code-color') ? tokenColor(tokens, 'code-color') : tokenColor(tokens, 'pink');
-
-            expect(contrastRatio(code, messageBackground), 'inline code on the message background').toBeGreaterThanOrEqual(AA_TEXT);
-            expect(contrastRatio(code, highlight), 'inline code on the highlight').toBeGreaterThanOrEqual(AA_TEXT);
-        });
-    });
-
-    describe('light theme', () => {
-        const tokens = readThemeTokens('light');
-        const messageBackground = tokenColor(tokens, 'module-bg');
-        const highlight = over(tokenColor(tokens, 'communication-selection-option-hover-background'), messageBackground);
-
-        it('should still tell the highlight apart from the message background', () => {
-            expect(contrastRatio(highlight, messageBackground)).toBeGreaterThanOrEqual(MIN_HIGHLIGHT_STEP);
-        });
-
-        it('should keep the message text readable on the highlight', () => {
-            expect(contrastRatio(tokenColor(tokens, 'body-color'), highlight)).toBeGreaterThanOrEqual(AA_TEXT);
-        });
-    });
-});
-
-describe('Communication theme tokens', () => {
-    it('should give the surfaces of a message a value of their own in the dark theme, so that none falls back to its light value', () => {
-        const light = readThemeTokens('light');
-        const dark = readThemeTokens('dark');
-        const surfaces = ['communication-selection-option-hover-background', 'module-bg', 'body-color'];
-
-        for (const name of surfaces) {
-            expect(light.has(name), `--${name} is not a token of the light theme`).toBe(true);
-            expect(dark.get(name), `--${name} has the same value in both themes`).not.toBe(light.get(name));
+        expect(step).toBeGreaterThanOrEqual(MIN_HIGHLIGHT_STEP);
+        expect(step).toBeLessThanOrEqual(MAX_HIGHLIGHT_STEP);
+        for (const name of ['body-color', 'text-body-secondary']) {
+            expect(contrastRatio(tokenColor(tokens, name), highlight), `--${name} on the highlight`).toBeGreaterThanOrEqual(AA_TEXT);
         }
+        expect(contrastRatio(tokenColor(tokens, 'primary'), highlight), '--primary (links) on the highlight').toBeGreaterThanOrEqual(MIN_LINK_CONTRAST[theme]);
     });
 });

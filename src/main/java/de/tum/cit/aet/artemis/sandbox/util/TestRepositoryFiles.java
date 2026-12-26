@@ -4,7 +4,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -246,19 +245,14 @@ public final class TestRepositoryFiles {
         testClasses.forEach(testClass -> testClassesByName.put(testClass.qualifiedName(), testClass));
         Map<String, AresTestSources.TypeDeclaration> typesByName = new HashMap<>();
         summaries.forEach(summary -> summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type)));
-        // Read once for the whole repository, so a type that many test classes extend is not read again for each of them.
-        AresTestInheritance.MemberTypes memberTypes = new AresTestInheritance.MemberTypes(typesByName);
-        Map<String, Set<String>> runInherited = AresTestInheritance.inheritance(testClasses, typesByName, memberTypes).runInherited();
-        AresTestInheritance.extendingNestedClasses(typesByName, memberTypes).forEach(type -> reasons.add(new UnsupportedReason(type, UnsupportedReasonType.NESTED_SUPERCLASS)));
+        Map<String, Set<String>> runInherited = AresTestInheritance.inheritance(testClasses, typesByName).runInherited();
+        AresTestInheritance.extendingNestedClasses(typesByName).forEach(type -> reasons.add(new UnsupportedReason(type, UnsupportedReasonType.NESTED_SUPERCLASS)));
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
             if (testClass.interfaceType()) {
                 // Its file already names it as an interface with tests or Ares annotations; the reasons of a test class would only repeat that.
                 continue;
             }
-            if (AresTestInheritance.extendsTooManyTestClasses(testClass, testClassesByName, typesByName)) {
-                reasons.add(new UnsupportedReason(testClass.qualifiedName(), UnsupportedReasonType.TEST_CLASS_HIERARCHY_TOO_DEEP));
-            }
-            addReasons(reasons, testClass, AresTestInheritance.methodPoliciesInEffect(testClass, testClassesByName, typesByName, memberTypes));
+            addReasons(reasons, testClass, AresTestInheritance.methodPoliciesInEffect(testClass, testClassesByName, typesByName));
             // A test method with an annotation of its own that shares the name of an inherited test, e.g. with other parameters, runs next to it under the
             // same name, so an entry could not tell which of the two uses which policy, like for annotated test methods of one class with the same name.
             Set<String> inheritedNames = runInherited.getOrDefault(testClass.qualifiedName(), Set.of());
@@ -341,126 +335,15 @@ public final class TestRepositoryFiles {
 
         /**
          * @param testClass the fully qualified name of the test class of the Java file; null if the file has none
-         * @param method    the signature of the test method the annotation is on, see {@link TestRepositoryFiles#methodSignatures}, e.g.
-         *                      {@code sorts(int)}; null for the annotation of the class
+         * @param method    the name of the test method the annotation is on, which no other test of the class has; null for the annotation of the class
          * @return whether the annotation should enforce its policy
          */
         boolean isActive(@Nullable String testClass, @Nullable String method);
     }
 
     /**
-     * The signature by which an annotation of a test method is restored, e.g. {@code sorts(int)}: a method of the same name with other parameters, e.g. one
-     * that replaced it, is another method, which keeps the state of its own annotation rather than taking over the one the earlier method had. The parameter
-     * types are named in a canonical form, see {@link RestorationKeys#of}, so writing such a type differently, e.g.
-     * {@code java.lang.String} for {@code String}, keeps the state, while a type of another package, e.g. {@code java.sql.Date} for {@code java.util.Date},
-     * makes another method.
-     *
-     * @param type  the test class
-     * @param types the types of the repository that shadow the types of {@code java.lang} and of wildcard imports
-     * @return for the name of each test method of the class with a {@code @Policy} annotation, which no other test method of the class has, its signature;
-     *         its name if the class declares no test method of that name. The signatures are indexed by name once, so a class of very many annotated methods
-     *         is read in as many steps.
-     */
-    static Map<String, String> methodSignatures(AresTestSources.TypeDeclaration type, RestorationTypes types) {
-        Map<String, AresTestCases.TestSignature> firstByName = new HashMap<>();
-        type.testSignatures().forEach(signature -> firstByName.putIfAbsent(signature.name(), signature));
-        RestorationKeys.RepositoryNames names = types.names(type);
-        Map<String, String> signatures = new HashMap<>();
-        type.methodPolicies().keySet()
-                .forEach(method -> signatures.put(method, Optional.ofNullable(firstByName.get(method)).map(signature -> RestorationKeys.of(signature, names)).orElse(method)));
-        return signatures;
-    }
-
-    /**
-     * The types of a repository that shadow a type of {@code java.lang} or of a wildcard import in a test class, so that a simple name there does not name
-     * the type of the JDK, see {@link #methodSignatures}: the top-level types of its package and the member types in scope of the class, its own and those it
-     * inherits.
-     *
-     * @param topLevelTypes the qualified names of the top-level types of the repository
-     * @param memberTypes   the member types in scope of each top-level type of the repository
-     */
-    record RestorationTypes(Set<String> topLevelTypes, AresTestInheritance.MemberTypes memberTypes) {
-
-        /**
-         * @param summaries the analyzed Java sources of a repository
-         * @return the types of the repository that shadow types of the JDK
-         */
-        static RestorationTypes of(Collection<AresTestSources.Summary> summaries) {
-            Map<String, AresTestSources.TypeDeclaration> typesByName = new HashMap<>();
-            summaries.forEach(summary -> summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type)));
-            return new RestorationTypes(Set.copyOf(typesByName.keySet()), new AresTestInheritance.MemberTypes(typesByName));
-        }
-
-        /**
-         * @return how the repository resolves simple names in the body of the class: the top-level types of its package, and the member types in scope,
-         *         also an unknown one of a supertype outside the repository
-         */
-        RestorationKeys.RepositoryNames names(AresTestSources.TypeDeclaration type) {
-            String packagePrefix = type.packageName().isEmpty() ? "" : type.packageName() + ".";
-            Optional<Set<String>> inScope = memberTypes.inScope(type);
-            Optional<Map<String, String>> qualifiedInScope = memberTypes.qualifiedInScope(type);
-            return new RestorationKeys.RepositoryNames() {
-
-                @Override
-                public boolean isMemberType(String simpleName) {
-                    return inScope.map(names -> names.contains(simpleName)).orElse(true);
-                }
-
-                @Override
-                public Optional<String> memberType(String simpleName) {
-                    // A member type the class declares itself hides any of its supertypes, also of one whose member types are unknown.
-                    if (memberTypes.declaresMember(type, simpleName)) {
-                        return Optional.of(type.qualifiedName() + "." + simpleName);
-                    }
-                    return qualifiedInScope.map(names -> names.get(simpleName));
-                }
-
-                @Override
-                public Optional<String> memberOf(String qualifiedType, String simpleName) {
-                    return memberTypes.qualifiedMember(qualifiedType, simpleName);
-                }
-
-                @Override
-                public Optional<Set<String>> staticallyImported(String qualifiedType, String simpleName) {
-                    return memberTypes.staticallyImported(qualifiedType, simpleName, type.packageName());
-                }
-
-                @Override
-                public Optional<Set<String>> importedOnDemand(String qualifiedType, String simpleName) {
-                    return memberTypes.importedOnDemand(qualifiedType, simpleName, type.packageName());
-                }
-
-                @Override
-                public String enclosingType() {
-                    return type.qualifiedName();
-                }
-
-                @Override
-                public String ancestry(Collection<String> qualifiedTypes) {
-                    return memberTypes.ancestry(qualifiedTypes);
-                }
-
-                @Override
-                public boolean knowsMember(String qualifiedType, String simpleName) {
-                    return memberTypes.knowsMember(qualifiedType, simpleName);
-                }
-
-                @Override
-                public boolean isTopLevelType(String qualifiedName) {
-                    return topLevelTypes.contains(qualifiedName);
-                }
-
-                @Override
-                public Optional<String> packageType(String simpleName) {
-                    return topLevelTypes.contains(packagePrefix + simpleName) ? Optional.of(packagePrefix + simpleName) : Optional.empty();
-                }
-            };
-        }
-    }
-
-    /**
      * @param testClass the fully qualified name of a test class
-     * @param method    the signature of the test method of an annotation, see {@link #methodSignatures}; null for the annotation of the class
+     * @param method    the name of the test method of an annotation; null for the annotation of the class
      * @return the key of the annotation in {@link #annotationStates(Map)}
      */
     public static String annotationKey(String testClass, @Nullable String method) {
@@ -475,15 +358,13 @@ public final class TestRepositoryFiles {
     public static Map<String, Boolean> annotationStates(Map<String, String> javaSources) {
         Map<String, Boolean> states = new TreeMap<>();
         List<AresTestSources.Summary> summaries = summaries(javaSources);
-        RestorationTypes restorationTypes = RestorationTypes.of(summaries);
         // The simple name Policy is resolved like the evaluation and the rewriting resolve it: a type of the same package in another file shadows Ares.
         summaries.forEach(
                 summary -> AresTestSources.relevantType(summary).filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable()).ifPresent(type -> {
                     states.put(annotationKey(type.qualifiedName(), null), type.policies().getFirst().isActivated());
-                    Map<String, String> signatures = methodSignatures(type, restorationTypes);
                     type.methodPolicies().forEach((method, annotation) -> {
                         if (annotation.isEvaluable()) {
-                            states.put(annotationKey(type.qualifiedName(), signatures.get(method)), annotation.isActivated());
+                            states.put(annotationKey(type.qualifiedName(), method), annotation.isActivated());
                         }
                     });
                 }));

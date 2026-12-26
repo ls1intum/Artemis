@@ -1,48 +1,129 @@
-<section class="h-full overflow-hidden rounded-xl border border-(--border-color) bg-(--tumaet-ui-content-background) p-5" aria-labelledby="statistics-performance-title">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-            <h2 id="statistics-performance-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.exercise-scores-chart.title"></h2>
-            <p class="mt-1 text-sm text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.performanceScope"></p>
-        </div>
-        <label class="flex items-center gap-2 text-sm font-normal"
-            ><tumaet-ui-checkbox
-                [checked]="showComparison()"
-                (checkedChange)="showComparison.set($event)"
-                [ariaLabel]="'artemisApp.courseOverview.statistics.redesign.similarStudents' | artemisTranslate" /><span
-                jhiTranslate="artemisApp.courseOverview.statistics.redesign.similarStudents"
-            ></span
-        ></label>
+<section
+    class="h-full min-w-0 rounded-xl border border-(--border-color) bg-(--tumaet-ui-content-background) p-3 sm:p-5"
+    aria-labelledby="statistics-performance-title"
+    data-testid="statistics-performance"
+>
+    <h2 id="statistics-performance-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.exercise-scores-chart.title"></h2>
+    <p class="mt-1 mb-4 text-sm text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.performanceScope"></p>
+    <div class="flex flex-wrap gap-2">
+        <input
+            #chartSearch
+            tumAetUiInput
+            type="search"
+            data-testid="performance-search"
+            class="min-w-0 flex-[2_1_12rem]"
+            tumAetUiInputSize="small"
+            [value]="search()"
+            (input)="search.set(chartSearch.value)"
+            [attr.aria-label]="'artemisApp.courseOverview.statistics.redesign.chartSearch' | artemisTranslate"
+            [placeholder]="'artemisApp.courseOverview.statistics.redesign.chartSearch' | artemisTranslate"
+        />
+        <tumaet-ui-select
+            class="min-w-0 flex-[1_1_10rem]"
+            data-testid="performance-type"
+            size="small"
+            [options]="types()"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="type()"
+            (ngModelChange)="type.set($event)"
+            [ariaLabel]="'artemisApp.courseOverview.statistics.redesign.exerciseType' | artemisTranslate"
+        />
     </div>
     @if (loading()) {
-        <p class="py-12 text-center text-muted-color" role="status" jhiTranslate="artemisApp.courseOverview.statistics.redesign.loading"></p>
+        <p class="py-8 text-center text-muted-color" role="status" jhiTranslate="artemisApp.courseOverview.statistics.redesign.loading"></p>
     } @else if (failed()) {
-        <tumaet-ui-message severity="warn"
-            ><span jhiTranslate="artemisApp.courseOverview.statistics.redesign.comparisonError"></span
-            ><tumaet-ui-button severity="secondary" size="small" variant="text" (clicked)="reload()"
-                ><span jhiTranslate="artemisApp.courseOverview.statistics.redesign.retry"></span></tumaet-ui-button
-        ></tumaet-ui-message>
+        <tumaet-ui-message severity="warn">
+            <span jhiTranslate="artemisApp.courseOverview.statistics.redesign.comparisonError"></span>
+            <button type="button" tumAetUiButton severity="secondary" size="small" variant="text" data-testid="performance-retry" (click)="reload()">
+                <span jhiTranslate="artemisApp.courseOverview.statistics.redesign.retry"></span>
+            </button>
+        </tumaet-ui-message>
     } @else if (exercises().length) {
-        <div class="max-w-full overflow-x-auto" tabindex="0" role="region" [attr.aria-label]="'artemisApp.exercise-scores-chart.title' | artemisTranslate">
-            <tumaet-ui-line-chart
-                class="block h-72"
-                [style.width.px]="chartWidth()"
-                [labels]="chartLabels()"
-                [series]="chartSeries()"
-                [config]="chartConfig()"
-                interactive
-                (dataSelect)="onSelect($event)"
-                [ariaLabel]="'artemisApp.exercise-scores-chart.title' | artemisTranslate"
-            />
-        </div>
-        @if (showComparison()) {
-            <p
-                class="mt-3 mb-0 text-xs text-muted-color"
-                [jhiTranslate]="
-                    hasComparison() ? 'artemisApp.courseOverview.statistics.redesign.comparisonExplanation' : 'artemisApp.courseOverview.statistics.redesign.comparisonUnavailable'
-                "
-            ></p>
+        @if (hasScores() || hasComparison()) {
+            <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+                <span class="inline-flex items-center gap-2">
+                    <span class="size-2.5 shrink-0 rounded-sm bg-(--tumaet-ui-primary-color)" aria-hidden="true"></span>
+                    <span jhiTranslate="artemisApp.exercise-scores-chart.yourScoreLabel"></span>
+                </span>
+                @if (hasComparison()) {
+                    <span class="inline-flex items-center gap-2">
+                        <span class="size-2.5 shrink-0 rounded-sm bg-(--tumaet-ui-muted-color)" aria-hidden="true"></span>
+                        <span jhiTranslate="artemisApp.courseOverview.statistics.redesign.similarStudents"></span>
+                    </span>
+                }
+            </div>
+        } @else {
+            <p class="my-6 text-center text-muted-color" role="status" jhiTranslate="artemisApp.courseOverview.statistics.redesign.noPageScores"></p>
+        }
+        <ul class="m-0 mt-2 list-none divide-y divide-(--border-color) p-0" data-testid="performance-bars">
+            @for (exercise of exercises(); track exercise.exerciseId) {
+                <li class="py-3" data-testid="performance-row">
+                    <div class="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
+                        <a
+                            data-testid="performance-exercise"
+                            class="min-w-0 text-sm font-medium wrap-anywhere hover:underline"
+                            [routerLink]="['/courses', courseId(), 'exercises', exercise.exerciseId]"
+                        >
+                            {{ exercise.exerciseTitle || exercise.exerciseId }}
+                        </a>
+                        <time class="text-xs text-muted-color" [attr.datetime]="exercise.deadline">{{ exercise.deadline | artemisDate: 'long-date' }}</time>
+                    </div>
+                    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 text-right text-sm tabular-nums">
+                        <div class="h-2 overflow-hidden rounded-sm bg-surface-raised" aria-hidden="true">
+                            <div class="h-full rounded-sm bg-(--tumaet-ui-primary-color)" [style.width.%]="((exercise.ownScore ?? 0) * 100) / maximum()"></div>
+                        </div>
+                        <span data-testid="performance-own">
+                            <span class="sr-only" jhiTranslate="artemisApp.exercise-scores-chart.yourScoreLabel"></span>
+                            {{ exercise.ownScore !== undefined ? exercise.ownScore + '%' : '—' }}
+                        </span>
+                        @if (hasComparison()) {
+                            <div class="h-2 overflow-hidden rounded-sm bg-surface-raised" aria-hidden="true">
+                                <div class="h-full rounded-sm bg-(--tumaet-ui-muted-color)" [style.width.%]="((exercise.peerAverage ?? 0) * 100) / maximum()"></div>
+                            </div>
+                            <span class="text-muted-color" data-testid="performance-peer">
+                                <span class="sr-only" jhiTranslate="artemisApp.courseOverview.statistics.redesign.similarStudents"></span>
+                                {{ exercise.peerAverage !== undefined ? exercise.peerAverage + '%' : '—' }}
+                            </span>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+        @if (hasComparison()) {
+            <p class="mt-1 mb-0 text-xs text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.comparisonExplanation"></p>
+        } @else if (hasScores()) {
+            <p class="mt-1 mb-0 text-xs text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.comparisonUnavailable"></p>
         }
     } @else {
-        <p class="py-12 text-center text-muted-color" jhiTranslate="artemisApp.courseOverview.statistics.redesign.noGradedResults"></p>
+        <p class="my-6 text-center text-muted-color" role="status" jhiTranslate="artemisApp.courseOverview.statistics.redesign.noGradedResults"></p>
+    }
+    @if (history().length || response()?.hasMore) {
+        <div class="mt-4 flex flex-wrap justify-between gap-2">
+            <button
+                type="button"
+                tumAetUiButton
+                size="small"
+                variant="outlined"
+                severity="secondary"
+                data-testid="performance-older"
+                [disabled]="!response()?.hasMore"
+                (click)="older()"
+            >
+                <span aria-hidden="true">←</span> <span jhiTranslate="artemisApp.courseOverview.statistics.redesign.older"></span>
+            </button>
+            <button
+                type="button"
+                tumAetUiButton
+                size="small"
+                variant="outlined"
+                severity="secondary"
+                data-testid="performance-newer"
+                (click)="newer()"
+                [disabled]="loading() || !history().length"
+            >
+                <span jhiTranslate="artemisApp.courseOverview.statistics.redesign.newer"></span> <span aria-hidden="true">→</span>
+            </button>
+        </div>
     }
 </section>

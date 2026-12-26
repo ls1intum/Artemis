@@ -552,7 +552,7 @@ public class CourseDeletionService {
     private void deleteCompetenciesOfCourse(long courseId) {
         competencyRelationApi.ifPresent(api -> api.deleteAllByCourseId(courseId));
         prerequisitesApi.ifPresent(api -> api.deleteAllByCourseId(courseId));
-        competencyProgressApi.ifPresent(api -> api.deleteAllByCourseId(courseId));
+        competencyProgressApi.ifPresent(api -> api.deleteCompetenciesByCourseId(courseId));
     }
 
     /**

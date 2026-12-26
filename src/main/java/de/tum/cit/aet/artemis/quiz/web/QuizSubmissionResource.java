@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
@@ -80,8 +79,6 @@ public class QuizSubmissionResource {
 
     private final ParticipationService participationService;
 
-    private final StudentParticipationRepository studentParticipationRepository;
-
     private final ResultWebsocketService resultWebsocketService;
 
     private final AuthorizationCheckService authCheckService;
@@ -89,8 +86,8 @@ public class QuizSubmissionResource {
     private final Optional<ExamSubmissionApi> examSubmissionApi;
 
     public QuizSubmissionResource(QuizExerciseRepository quizExerciseRepository, QuizSubmissionService quizSubmissionService, ParticipationService participationService,
-            ResultWebsocketService resultWebsocketService, UserRepository userRepository, AuthorizationCheckService authCheckService, Optional<ExamSubmissionApi> examSubmissionApi,
-            StudentParticipationRepository studentParticipationRepository) {
+            ResultWebsocketService resultWebsocketService, UserRepository userRepository, AuthorizationCheckService authCheckService,
+            Optional<ExamSubmissionApi> examSubmissionApi) {
         this.quizExerciseRepository = quizExerciseRepository;
         this.quizSubmissionService = quizSubmissionService;
         this.participationService = participationService;
@@ -98,7 +95,6 @@ public class QuizSubmissionResource {
         this.userRepository = userRepository;
         this.authCheckService = authCheckService;
         this.examSubmissionApi = examSubmissionApi;
-        this.studentParticipationRepository = studentParticipationRepository;
     }
 
     /**
@@ -142,7 +138,7 @@ public class QuizSubmissionResource {
             @Valid @RequestBody QuizSubmissionFromStudentDTO quizSubmission) {
         log.debug("REST request to submit QuizSubmission for practice : {}", quizSubmission);
         QuizExercise quizExercise = quizExerciseRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(exerciseId);
-        User user = userRepository.getUserWithAuthorities();
+        User user = userRepository.getUserWithCourseRolesAndAuthorities();
         if (!authCheckService.isAllowedToSeeCourseExercise(quizExercise, user)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .headers(HeaderUtil.createFailureAlert(applicationName, true, "submission", "Forbidden", "You are not allowed to participate in this exercise.")).body(null);
@@ -172,7 +168,6 @@ public class QuizSubmissionResource {
 
         // update and save submission
         Result result = quizSubmissionService.submitForPractice(convertedSubmission, quizExercise, participation);
-        studentParticipationRepository.saveAndFlush(participation);
 
         resultWebsocketService.broadcastNewResult(result.getSubmission().getParticipation(), result);
 

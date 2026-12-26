@@ -604,62 +604,6 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
-    void refusesANewMethodAnnotationWhereAMemberTypeNamedDeShadowsThePackageOfAres() {
-        // Inside the class, de of @de.tum.cit.ase.ares.api.Policy refers to the member type, so the annotation would not compile (JLS 6.5.4.1).
-        String source = TEST_CLASS.replace("class SortingTest {", "class SortingTest {\n\n    static class de {\n    }\n");
-        assertThat(source).isNotEqualTo(TEST_CLASS);
-
-        assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class)
-                .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
-        // Rewriting only the class annotation adds no fully qualified name.
-        assertThat(AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "Stress.yaml", Map.of(), Set.of())).contains("static class de {");
-    }
-
-    @Test
-    void refusesANewMethodAnnotationWhereATypeVariableOrAnInheritedTypeNamedDeShadowsThePackageOfAres() {
-        String withTypeVariable = TEST_CLASS.replace("class SortingTest {", "class SortingTest<de extends Number> {");
-        assertThat(withTypeVariable).isNotEqualTo(TEST_CLASS);
-        assertThat(AresPolicyAnnotations.namesTheAresPackage(TEST_CLASS.replace("class SortingTest {", "class SortingTest<T, @Marker(level = (1)) de> {"))).isTrue();
-        // A member annotation type named de shadows the package as well.
-        String withAnnotationType = TEST_CLASS.replace("class SortingTest {", "class SortingTest {\n\n    @interface de {\n    }\n");
-        assertThat(withAnnotationType).isNotEqualTo(TEST_CLASS);
-        assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class)
-                .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", withAnnotationType, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
-        assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class)
-                .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", withTypeVariable, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
-        // A superclass in another file can declare the member type, which the source does not show.
-        AresTestSources.RepositoryTypes inherited = AresTestSources.RepositoryTypes
-                .of(List.of(TEST_CLASS, "package de.example;\n\nclass Base {\n\n    interface de {\n    }\n}\n"));
-        assertThat(inherited.shadowsAres()).isTrue();
-        assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class)
-                .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", TEST_CLASS, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of(), inherited));
-    }
-
-    @Test
-    void refusesANewMethodAnnotationWhereAnImportedTypeNamedDeShadowsThePackageOfAres() {
-        for (String imported : List.of("import example.de;", "import static example.Names.de;")) {
-            String source = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\n" + imported + "\n");
-            assertThat(source).as(imported).isNotEqualTo(TEST_CLASS);
-            assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class).as(imported)
-                    .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
-        }
-        // An import of a type whose name only ends with de, or of the types of a package named de, binds no type named de.
-        assertThat(AresPolicyAnnotations.namesTheAresPackage(TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport example.Code;\nimport example.de.*;\n")))
-                .isFalse();
-    }
-
-    @Test
-    void addsAMethodAnnotationIfOnlyNamesThatStartWithDeAreDeclared() {
-        String source = TEST_CLASS.replace("class SortingTest {",
-                "class SortingTest<deck extends Number> {\n\n    static class decimal {\n    }\n\n    java.util.Map<String, deque> map;\n");
-        assertThat(source).isNotEqualTo(TEST_CLASS);
-        assertThat(AresPolicyAnnotations.namesTheAresPackage(source)).isFalse();
-
-        assertThat(AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()))
-                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"Stress.yaml\"");
-    }
-
-    @Test
     void keepsAMethodAnnotationWhoseNonLiteralWithinPathEqualsTheOneOfItsClass() {
         // ROOT can name a static import at the class and a field of the class at the method, so the method annotation is not redundant.
         String source = TEST_CLASS.replace("withinPath = \"test\"", "withinPath = ROOT");

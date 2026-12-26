@@ -1,6 +1,6 @@
 .modeling-editor-help h2,
 .modeling-editor-help h3 {
-    font-size: 1.25rem;
+    font-size: var(--text-lg);
 }
 
 .modeling-editor-help__intro {
@@ -67,7 +67,7 @@
     border-radius: 50%;
     background: var(--tumaet-ui-hover-background);
     color: var(--tumaet-ui-accent-color);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     font-weight: 700;
 }
 
@@ -178,7 +178,7 @@
 
 .modeling-editor-help__or {
     color: var(--tumaet-ui-muted-color);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
 }
 
 kbd {
@@ -190,7 +190,7 @@ kbd {
     box-shadow: 0 1px 0 var(--tumaet-ui-border-color);
     color: var(--tumaet-ui-text-color);
     font-family: inherit;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-align: center;
 }
 

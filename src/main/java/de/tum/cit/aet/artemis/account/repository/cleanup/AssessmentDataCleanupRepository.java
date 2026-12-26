@@ -97,22 +97,6 @@ public interface AssessmentDataCleanupRepository extends ArtemisJpaRepository<Co
     int detachAssessedResults(@Param("userId") long userId);
 
     @Query("""
-            SELECT score.user.id AS userId, COUNT(score) AS count
-            FROM StudentScore score
-            WHERE score.user.id IN :userIds
-            GROUP BY score.user.id
-            """)
-    List<UserReferenceCount> countStudentScores(@Param("userIds") Collection<Long> userIds);
-
-    @Modifying
-    @Transactional // ok because of delete
-    @Query("""
-            DELETE FROM StudentScore score
-            WHERE score.user.id = :userId
-            """)
-    int deleteStudentScores(@Param("userId") long userId);
-
-    @Query("""
             SELECT tutorParticipation.tutor.id AS userId, COUNT(tutorParticipation) AS count
             FROM TutorParticipation tutorParticipation
             WHERE tutorParticipation.tutor.id IN :userIds

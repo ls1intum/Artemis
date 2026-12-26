@@ -8,6 +8,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Shared response projection of a {@link StudentExam}, used by the management/test-run endpoints in
@@ -22,8 +23,8 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
  * of the seven in-scope endpoints serialize them today.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record StudentExamDTO(long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted, ZonedDateTime submissionDate, boolean testRun,
-        UserNameDTO user, ExamForStudentExamDTO exam) {
+public record StudentExamDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted,
+        ZonedDateTime submissionDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, UserNameDTO user, ExamForStudentExamDTO exam) {
 
     /** Constructs a management list entry. Both false and legacy null test-run flags denote regular exams. */
     public StudentExamDTO(long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted, ZonedDateTime submissionDate) {

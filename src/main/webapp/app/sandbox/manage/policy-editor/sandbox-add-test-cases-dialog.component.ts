@@ -97,7 +97,7 @@ interface PackageView extends SelectionView {
 @Component({
     selector: 'jhi-sandbox-add-test-cases-dialog',
     templateUrl: './sandbox-add-test-cases-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.css',
+    host: { class: 'block' },
     imports: [
         TumAetUiDialogComponent,
         TumAetUiButtonDirective,
@@ -141,10 +141,6 @@ export class SandboxAddTestCasesDialogComponent {
     private readonly initial = signal<ReadonlySet<string>>(new Set());
     /** Whether the selection of this opening is set up; it waits for the test structure, which the first opening loads. */
     private initialized = false;
-    /** What the instructor checked and unchecked before a newer structure started loading, to apply to it. */
-    private keptChanges: { added: string[]; removed: string[]; wholeClasses: string[]; releasedClasses: string[] } | undefined;
-    /** The classes of the last structure shown, which a newer one replaces. */
-    private shownClasses: ClassNode[] = [];
 
     readonly packages = computed<PackageNode[]>(() => {
         const byPackage = new Map<string, ClassNode[]>();
@@ -267,45 +263,8 @@ export class SandboxAddTestCasesDialogComponent {
 
     constructor() {
         effect(() => {
-            const classes = this.packages().flatMap((group) => group.classes);
-            if (classes.length) {
-                this.shownClasses = classes;
-            }
-        });
-        effect(() => {
-            // A whole class only expands to its test cases once the structure is there, so the selection is set up when it arrives. While a newer structure
-            // loads, e.g. after a reload, the selection is set up again from it, because one made from the old test cases could release assignments; what the
-            // instructor checked or unchecked meanwhile is kept and applied to it.
-            if (!this.visible()) {
-                this.initialized = false;
-                this.keptChanges = undefined;
-                return;
-            }
-            // A structure that failed to load, which the editor shows as empty, keeps what the instructor checked until a Retry loads it.
-            if (!this.structure() || this.structureFailed()) {
-                if (this.initialized) {
-                    untracked(() => {
-                        const initial = this.initial();
-                        const selection = this.selection();
-                        const classes = this.shownClasses;
-                        this.keptChanges = {
-                            added: [...selection].filter((key) => !initial.has(key)),
-                            removed: [...initial].filter((key) => !selection.has(key)),
-                            // A class the instructor selected as a whole stays so, also with the test cases the new structure adds, and a released class stays
-                            // released. Classes the instructor did not change follow the new structure and assignments, e.g. one removed meanwhile.
-                            wholeClasses: classes
-                                .filter(
-                                    (node) =>
-                                        node.cases.some((testCase) => !initial.has(testCase.key)) &&
-                                        node.cases.every((testCase) => !testCase.switchedOff && selection.has(testCase.key)),
-                                )
-                                .map((node) => node.qualifiedName),
-                            releasedClasses: classes
-                                .filter((node) => node.cases.some((testCase) => initial.has(testCase.key)) && !node.cases.some((testCase) => selection.has(testCase.key)))
-                                .map((node) => node.qualifiedName),
-                        };
-                    });
-                }
+            // A whole class only expands to its test cases once the structure is there, so the selection is set up when it arrives, also when a newer one does.
+            if (!this.visible() || !this.structure() || this.structureFailed()) {
                 this.initialized = false;
                 return;
             }
@@ -314,31 +273,11 @@ export class SandboxAddTestCasesDialogComponent {
             }
             const own = this.ownTests();
             untracked(() => {
+                this.toggled.set(new Set());
+                this.search.set('');
                 const initial = this.expand(own);
-                const selection = new Set(initial);
-                const kept = this.keptChanges;
-                if (kept) {
-                    const available = new Set(this.packages().flatMap((group) => group.available));
-                    const classes = new Map(this.packages().flatMap((group) => group.classes.map((node) => [node.qualifiedName, node] as const)));
-                    kept.added.filter((key) => available.has(key)).forEach((key) => selection.add(key));
-                    kept.removed.forEach((key) => selection.delete(key));
-                    const wholeKeys = kept.wholeClasses.flatMap((name) => classes.get(name)?.available ?? []);
-                    const releasedKeys = kept.releasedClasses.flatMap((name) => classes.get(name)?.cases.map((testCase) => testCase.key) ?? []);
-                    wholeKeys.forEach((key) => selection.add(key));
-                    releasedKeys.forEach((key) => selection.delete(key));
-                    // The class-bound test cases the new structure adds to a class join the selected ones, since the server only takes them together.
-                    this.classBoundGroups().forEach((group) => {
-                        if (group.some((key) => selection.has(key))) {
-                            group.forEach((key) => selection.add(key));
-                        }
-                    });
-                } else {
-                    this.toggled.set(new Set());
-                    this.search.set('');
-                }
-                this.keptChanges = undefined;
                 this.initial.set(initial);
-                this.selection.set(selection);
+                this.selection.set(new Set(initial));
                 this.initialized = true;
             });
         });

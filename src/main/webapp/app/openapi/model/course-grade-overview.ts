@@ -8,10 +8,12 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { CourseGradeInformationStudent } from './course-grade-information-student';
 import type { CourseGradeOverviewRow } from './course-grade-overview-row';
-import type { Student } from './student';
+import type { StudentCoursePoints } from './student-course-points';
 
 export interface CourseGradeOverview {
     gradeScores?: Array<CourseGradeOverviewRow>;
-    students?: Array<Student>;
+    students?: Array<CourseGradeInformationStudent>;
+    studentPoints?: { [key: string]: StudentCoursePoints; };
 }

@@ -220,22 +220,13 @@ export class SandboxConfigurationCardComponent {
      * loaded or settled yet.
      */
     readonly isBusy = computed(() => this.loading() || TRANSIENT_SANDBOX_STATUSES.has(this.status()) || this.policySaving());
-    /**
-     * The last configured configuration while the sandbox is no longer configured, e.g. after someone deactivated it, but the policy editor still has unsaved
-     * changes: the editor stays, locked, with the policies it was editing, until the instructor discards them.
-     */
-    private readonly keptDraftConfiguration = signal<SandboxConfiguration | undefined>(undefined);
-    /** Whether the policy editor stays only to keep its unsaved changes, see {@link keptDraftConfiguration}. */
-    readonly keepsPolicyDraft = computed(() => this.keptDraftConfiguration() !== undefined);
-    /** The configuration the policy editor follows: the one the card settled on, or the last configured one while it keeps a draft. */
-    readonly editorConfiguration = computed(() => this.keptDraftConfiguration() ?? this.configuration());
-    /**
-     * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
-     * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}. It also stays while it keeps a draft.
-     */
     /** Whether the user may save policies, which editors and instructors of the course may, like they may change the rest of the card. */
     readonly mayEditPolicies = computed(() => this.accountService.isAtLeastEditorForExercise(this.programmingExercise()));
-    readonly showPolicyEditor = computed(() => this.mayEditPolicies() && (this.configuration()?.status === SandboxStatus.Configured || this.keepsPolicyDraft()));
+    /**
+     * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
+     * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}.
+     */
+    readonly showPolicyEditor = computed(() => this.mayEditPolicies() && this.configuration()?.status === SandboxStatus.Configured);
     private readonly policyEditor = viewChild(SandboxPolicyEditorComponent);
     /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the exercise page asks before it is left. */
     readonly hasUnsavedPolicyChanges = computed(() => (this.policyEditor()?.totalChanges() ?? 0) > 0);
@@ -274,7 +265,7 @@ export class SandboxConfigurationCardComponent {
         return this.defaultVersion();
     });
     /** The switch is locked while busy, and while it is off and no version can be activated, so it never shows an activation that did not start. */
-    readonly isToggleDisabled = computed(() => this.isBusy() || (!this.isToggleOn() && !this.activationVersion()));
+    readonly isToggleDisabled = computed(() => this.isBusy() || this.hasUnsavedPolicyChanges() || (!this.isToggleOn() && !this.activationVersion()));
     /** The toggle is on whenever the sandbox is on or being turned on, and on ERROR it shows the last settled state. */
     readonly isToggleOn = computed(() => {
         if (this.activationPending()) {
@@ -336,12 +327,6 @@ export class SandboxConfigurationCardComponent {
      * the change but does not start the builds, so a load keeps the failure and its Retry.
      */
     private failedAfterCommit = false;
-    /** Whether the policy editor asked to read the configuration again while a change of the card ran; the change or its reconciliation read does so. */
-    private policyRefreshPending = false;
-    /** The number of the change of the card whose failure the card shows, so a processed policy save retires only a failure from before it started. */
-    private failedOperation?: number;
-    /** The number of changes of the card when the running policy save started. */
-    private operationsAtPolicySave = 0;
     /**
      * Whether the failed change left open what the server did, e.g. because its answer was lost: it may be committed, and another editor may have changed
      * the sandbox since. Retry then only reads the repository again, so the instructor decides anew, with its confirmation, whether to change it.
@@ -415,7 +400,6 @@ export class SandboxConfigurationCardComponent {
         this.lastSettledActive.set(true);
         // The policies of the previous exercise, with their unsaved changes, are not shown for this one.
         this.configuration.set(undefined);
-        this.keptDraftConfiguration.set(undefined);
         this.loadVersions(exerciseId);
         this.loadConfiguration(exerciseId);
     }
@@ -668,18 +652,7 @@ export class SandboxConfigurationCardComponent {
             this.runOperation(pending.transientPatch, () => this.sandboxApi.resumeProcessing(exerciseId), pending.activation, true);
             return;
         }
-        if (this.retryLockedByPolicyDraft()) {
-            return;
-        }
         this.runOperation(pending.transientPatch, pending.run, pending.activation);
-    }
-
-    /**
-     * Whether Retry waits until the unsaved policy changes are saved or discarded: running the failed change again, e.g. a version change, commits to the
-     * policies the draft is based on, after which the server would refuse to save it. Retry that only starts the builds of a saved change commits nothing.
-     */
-    protected retryLockedByPolicyDraft(): boolean {
-        return this.hasUnsavedPolicyChanges() && !this.failedAfterCommit;
     }
 
     /** Whether an activation can pin the version: it is selectable and does not refuse the policy files. */
@@ -799,7 +772,6 @@ export class SandboxConfigurationCardComponent {
                 }
                 this.operationCount++;
                 this.pendingOperation = undefined;
-                this.policyRefreshPending = false;
                 this.buildsPending = false;
                 this.settle(configuration);
             },
@@ -809,7 +781,6 @@ export class SandboxConfigurationCardComponent {
                     return;
                 }
                 const operation = ++this.operationCount;
-                this.failedOperation = operation;
                 // A resume only starts the builds of a committed change, so repeating it changes nothing that another editor may have changed since. The same
                 // holds while an earlier committed change still waits for its builds: Retry resumes them, which builds whatever the head holds now, and
                 // never sends the failed change again.
@@ -857,18 +828,11 @@ export class SandboxConfigurationCardComponent {
                     this.hasFailedOperation() &&
                     !TRANSIENT_SANDBOX_STATUSES.has(this.status())
                 ) {
-                    // A refresh the policy editor asked for meanwhile reads no newer state than this read; an obsolete read leaves it pending.
-                    this.policyRefreshPending = false;
                     this.reconcileAfterFailure(configuration);
                 }
             },
-            // The state from before the change stays shown, unless the policy editor asked for a newer one, which a load reads instead.
-            error: () => {
-                if (visit === this.visit && this.policyRefreshPending && !this.isOperationRunning()) {
-                    this.policyRefreshPending = false;
-                    this.loadConfiguration(exerciseId);
-                }
-            },
+            // The state from before the change stays shown.
+            error: () => undefined,
         });
     }
 
@@ -879,7 +843,7 @@ export class SandboxConfigurationCardComponent {
      */
     private reconcileAfterFailure(configuration: SandboxConfiguration): void {
         // The policy editor follows what the repository holds, e.g. disappears after a committed deactivation, while the card keeps the failure.
-        this.followConfiguration(configuration);
+        this.configuration.set(configuration);
         const repository = toCardState(configuration);
         const errorDetail = this.state().errorDetail;
         this.lastSettledActive.set(repository.status === SandboxCardStatus.CONFIGURED);
@@ -940,7 +904,6 @@ export class SandboxConfigurationCardComponent {
         // failed before is replaced by the configuration the save brought, so its error no longer applies.
         this.operationCount++;
         this.loadFailed.set(false);
-        this.policyRefreshPending = false;
         // The save committed on top of a change of the card that failed, and its processing started the builds of the repository as it is now, so the
         // failure and its Retry, which would repeat the change on top of the save, no longer apply.
         this.pendingOperation = undefined;
@@ -951,67 +914,19 @@ export class SandboxConfigurationCardComponent {
         this.settle(configuration);
     }
 
-    /** The policy editor started or ended a save, which locks the card while it runs. */
-    protected onPolicySavingChange(saving: boolean): void {
-        if (saving) {
-            this.operationsAtPolicySave = this.operationCount;
+    /** The policies in the tests repository changed, so the card reads its configuration again, which the policy editor follows. */
+    protected onPolicyReloadRequested(): void {
+        if (this.loadedExerciseId !== undefined) {
+            this.loadConfiguration(this.loadedExerciseId);
         }
-        this.policySaving.set(saving);
-    }
-
-    /** The policy editor recovered a save whose answer did not bring the configuration, so the card reads it again. */
-    protected onPolicyConfigurationStale(processed: boolean): void {
-        const exerciseId = this.loadedExerciseId;
-        if (exerciseId === undefined || exerciseId !== this.programmingExercise().id) {
-            return;
-        }
-        if (this.isOperationRunning()) {
-            // The change of the card that runs reads the configuration when it ends; until then the request is kept.
-            this.policyRefreshPending = true;
-            return;
-        }
-        if (processed && (this.failedOperation === undefined || this.failedOperation <= this.operationsAtPolicySave)) {
-            // Like after a save whose answer brought the configuration: its processing built the repository as it is now, so a failed change of the card
-            // from before the save and its Retry, which would repeat the change on top of the save, no longer apply. A change that failed after the save
-            // started keeps its failure.
-            this.pendingOperation = undefined;
-            this.hasFailedOperation.set(false);
-            this.failedActivation.set(false);
-            this.failedAfterCommit = false;
-            this.buildsPending = false;
-        }
-        this.loadConfiguration(exerciseId);
-    }
-
-    /** Drops the unsaved changes the policy editor kept after the sandbox stopped being configured. */
-    protected discardPolicyDraft(): void {
-        this.keptDraftConfiguration.set(undefined);
     }
 
     private settle(configuration: SandboxConfiguration): void {
-        this.followConfiguration(configuration);
+        // The server has committed this state to the tests repository; the returned configuration is the source of truth.
+        this.configuration.set(configuration);
         const state = toCardState(configuration);
         this.state.set(state);
         this.lastSettledActive.set(state.status === SandboxCardStatus.CONFIGURED);
-    }
-
-    /**
-     * Takes a configuration the repository has as the one the policy editor follows: the editor shows while it is configured and otherwise disappears, or
-     * stays locked with its unsaved changes until they are discarded.
-     */
-    private followConfiguration(configuration: SandboxConfiguration): void {
-        const configured = configuration.status === SandboxStatus.Configured;
-        if (configured) {
-            this.keptDraftConfiguration.set(undefined);
-        } else if (this.hasUnsavedPolicyChanges() && this.keptDraftConfiguration() === undefined) {
-            // The editor would disappear with its unsaved changes, and the page would no longer ask before it is left; it stays, locked, until they are discarded.
-            const previous = this.configuration();
-            if (previous?.status === SandboxStatus.Configured) {
-                this.keptDraftConfiguration.set(previous);
-            }
-        }
-        // The server has committed this state to the tests repository; the returned configuration is the source of truth.
-        this.configuration.set(configuration);
     }
 }
 

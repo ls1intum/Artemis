@@ -7,7 +7,7 @@ import { Component } from '@angular/core';
 import { NgForm } from '@angular/forms';
 import { ActivatedRoute, Router, UrlSegment, provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { MockDirective, MockProvider } from 'ng-mocks';
 
 import { ExamUpdateComponent, prepareExamForImport } from 'app/exam/manage/exams/update/exam-update.component';
@@ -16,8 +16,6 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { GradingService } from 'app/assessment/manage/grading/grading-service';
-import { GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -36,7 +34,6 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { MODULE_FEATURE_TEXT } from 'app/app.constants';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { By } from '@angular/platform-browser';
-import { toGradingScaleDTO } from 'app/assessment/shared/entities/grading-scale-dto.model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { ExamTimelineComponent } from 'app/exam/manage/exams/update/exam-timeline.component';
@@ -99,32 +96,12 @@ describe('ExamUpdateComponent', () => {
                         },
                     },
                     MockProvider(AlertService),
-                    MockProvider(GradingService, {
-                        findGradingScaleForExam: () => {
-                            return of(
-                                new HttpResponse({
-                                    body: toGradingScaleDTO(new GradingScale()),
-                                    status: 200,
-                                }),
-                            );
-                        },
-                    }),
                     MockProvider(ExamManagementService, {
                         create: () => {
-                            return of(
-                                new HttpResponse({
-                                    body: {},
-                                    status: 200,
-                                }),
-                            );
+                            return of({});
                         },
                         update: () => {
-                            return of(
-                                new HttpResponse({
-                                    body: {},
-                                    status: 200,
-                                }),
-                            );
+                            return of({});
                         },
                     }),
                     { provide: TranslateService, useClass: MockTranslateService },
@@ -634,14 +611,10 @@ describe('ExamUpdateComponent', () => {
             fixture.detectChanges();
 
             const updateSpy = vi.spyOn(examManagementService, 'update').mockReturnValue(
-                of(
-                    new HttpResponse<Exam>({
-                        body: {
-                            ...examWithoutExercises,
-                            id: 1,
-                        },
-                    }),
-                ),
+                of({
+                    ...examWithoutExercises,
+                    id: 1,
+                }),
             );
 
             // trigger save
@@ -783,14 +756,10 @@ describe('ExamUpdateComponent', () => {
             fixture.changeDetectorRef.detectChanges();
 
             const createSpy = vi.spyOn(examManagementService, 'create').mockReturnValue(
-                of(
-                    new HttpResponse<Exam>({
-                        body: {
-                            ...examWithoutExercises,
-                            id: 1,
-                        },
-                    }),
-                ),
+                of({
+                    ...examWithoutExercises,
+                    id: 1,
+                }),
             );
 
             // trigger save
@@ -1132,14 +1101,10 @@ describe('ExamUpdateComponent', () => {
         it('should not open the confirmation dialog when dates have not changed', async () => {
             const navigateSpy = vi.spyOn(router, 'navigate');
             const saveSpy = vi.spyOn(examManagementService, 'update').mockReturnValue(
-                of(
-                    new HttpResponse<Exam>({
-                        body: {
-                            ...examWithoutExercises,
-                            id: 1,
-                        },
-                    }),
-                ),
+                of({
+                    ...examWithoutExercises,
+                    id: 1,
+                }),
             );
 
             // Set up an ongoing exam
@@ -1185,14 +1150,10 @@ describe('ExamUpdateComponent', () => {
 
         it('should save and close the dialog when confirming the date change', async () => {
             const saveSpy = vi.spyOn(examManagementService, 'update').mockReturnValue(
-                of(
-                    new HttpResponse<Exam>({
-                        body: {
-                            ...examWithoutExercises,
-                            id: 1,
-                        },
-                    }),
-                ),
+                of({
+                    ...examWithoutExercises,
+                    id: 1,
+                }),
             );
 
             fixture.detectChanges();
@@ -1314,16 +1275,6 @@ describe('ExamUpdateComponent', () => {
                         },
                     },
                     MockProvider(AlertService),
-                    MockProvider(GradingService, {
-                        findGradingScaleForExam: () => {
-                            return of(
-                                new HttpResponse({
-                                    body: toGradingScaleDTO(new GradingScale()),
-                                    status: 200,
-                                }),
-                            );
-                        },
-                    }),
                     MockDirective(NgForm),
                     { provide: TranslateService, useClass: MockTranslateService },
                     { provide: ProfileService, useClass: MockProfileService },
@@ -1383,12 +1334,12 @@ describe('ExamUpdateComponent', () => {
             expectedExam.course = course;
             const alertSpy = vi.spyOn(alertService, 'error');
             const navigateSpy = vi.spyOn(router, 'navigate');
-            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of(new HttpResponse({ status: 200, body: { exam: examForImport } })));
+            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of({ exam: examForImport }));
 
             fixture.detectChanges();
             vi.spyOn(examManagementService, 'generateImportId').mockReturnValue('test-import-id');
             // The import runs behind the progress dialog; navigation happens once the user dismisses the success summary
-            vi.spyOn(component.examImportProgressDialog(), 'runImport').mockResolvedValue(new HttpResponse({ status: 200, body: { exam: examForImport } }));
+            vi.spyOn(component.examImportProgressDialog(), 'runImport').mockResolvedValue({ exam: examForImport });
             component.save();
             await Promise.resolve();
             await Promise.resolve();
@@ -1413,11 +1364,11 @@ describe('ExamUpdateComponent', () => {
             expectedExam.exerciseGroups = [exerciseGroup1];
             const alertSpy = vi.spyOn(alertService, 'error');
             const navigateSpy = vi.spyOn(router, 'navigate');
-            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of(new HttpResponse({ status: 200, body: { exam: examForImport } })));
+            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of({ exam: examForImport }));
 
             fixture.changeDetectorRef.detectChanges();
             vi.spyOn(examManagementService, 'generateImportId').mockReturnValue('test-import-id');
-            vi.spyOn(component.examImportProgressDialog(), 'runImport').mockResolvedValue(new HttpResponse({ status: 200, body: { exam: examForImport } }));
+            vi.spyOn(component.examImportProgressDialog(), 'runImport').mockResolvedValue({ exam: examForImport });
             component.save();
             await Promise.resolve();
             await Promise.resolve();
@@ -1432,14 +1383,7 @@ describe('ExamUpdateComponent', () => {
         });
 
         it('should trigger an alarm for a wrong user input in the examWithoutExercises exercises', () => {
-            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(
-                of(
-                    new HttpResponse({
-                        status: 200,
-                        body: { exam: examForImport },
-                    }),
-                ),
-            );
+            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of({ exam: examForImport }));
             const alertSpy = vi.spyOn(alertService, 'error');
 
             fixture.detectChanges();

@@ -19,153 +19,8 @@ export type FileAction = (typeof FILE_ACTIONS)[number];
 export const NETWORK_ACTIONS = ['open', 'send', 'receive'] as const;
 export type NetworkAction = (typeof NETWORK_ACTIONS)[number];
 
-/** One part of a fully qualified Java name, with the characters Java allows in identifiers, e.g. {@code ArbeiterÄ}; the server checks reserved words. */
-const IDENTIFIER = /^[\p{L}\p{Nl}\p{Sc}\p{Pc}][\p{L}\p{Nl}\p{Sc}\p{Pc}\p{Nd}\p{Mn}\p{Mc}]*$/u;
-
-/** The words no part of a name may be, like the server and Ares check them. */
-const JAVA_RESERVED_WORDS = new Set([
-    'abstract',
-    'assert',
-    'boolean',
-    'break',
-    'byte',
-    'case',
-    'catch',
-    'char',
-    'class',
-    'const',
-    'continue',
-    'default',
-    'do',
-    'double',
-    'else',
-    'enum',
-    'extends',
-    'false',
-    'final',
-    'finally',
-    'float',
-    'for',
-    'goto',
-    'if',
-    'implements',
-    'import',
-    'instanceof',
-    'int',
-    'interface',
-    'long',
-    'native',
-    'new',
-    'null',
-    'package',
-    'private',
-    'protected',
-    'public',
-    'return',
-    'short',
-    'static',
-    'strictfp',
-    'super',
-    'switch',
-    'synchronized',
-    'this',
-    'throw',
-    'throws',
-    'transient',
-    'true',
-    'try',
-    'void',
-    'volatile',
-    'while',
-    '_',
-]);
-
-/** The words a type may not be named, although a package may, e.g. {@code org.record}. */
-const JAVA_RESTRICTED_TYPE_NAMES = new Set(['var', 'yield', 'record', 'sealed', 'permits']);
-
-/**
- * Whether the text is a fully qualified Java name: identifiers separated by dots, none of which is a reserved word.
- *
- * @param typeName whether the last part names a type, which must not be a restricted type name either
- */
-function isQualifiedName(text: string, typeName = false): boolean {
-    const parts = text.split('.');
-    const last = parts.at(-1) ?? '';
-    return parts.every((part) => IDENTIFIER.test(part) && !JAVA_RESERVED_WORDS.has(part)) && !(typeName && JAVA_RESTRICTED_TYPE_NAMES.has(last));
-}
-
-/** The longest path, thread class or package name Ares reads. */
-const MAX_VALUE_LENGTH = 1024;
-
-/** The placeholders Ares replaces in a path; another {@code ${...}} in a path is refused. */
-const KNOWN_PLACEHOLDERS = ['${PROJECT_ROOT}', '${java.home}', '${user.home}', '${java.io.tmpdir}'];
-
-/** Whether every {@code ${} of a path starts a placeholder Ares knows and the path has no {@code *}, which Ares only accepts as the whole path. */
-function usesOnlyKnownPlaceholders(path: string): boolean {
-    let index = 0;
-    while (index < path.length) {
-        if (path.startsWith('${', index)) {
-            const placeholder = KNOWN_PLACEHOLDERS.find((candidate) => path.startsWith(candidate, index));
-            if (!placeholder) {
-                return false;
-            }
-            index += placeholder.length;
-        } else if (path[index] === '*') {
-            return false;
-        } else {
-            index++;
-        }
-    }
-    return true;
-}
-
-/** A {@code ..} part of a path, which the server refuses: at its start or after a separator, and followed by a separator or the end. */
-const PARENT_DIRECTORY = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
-
-const IPV4_COMPONENT = String.raw`(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)`;
-const IPV4_ADDRESS = String.raw`(?:${IPV4_COMPONENT}\.){3}${IPV4_COMPONENT}`;
-const IPV6_COMPONENT = '[0-9A-Fa-f]{1,4}';
-const IPV6_ADDRESS = [
-    `(?:${IPV6_COMPONENT}:){7}${IPV6_COMPONENT}`,
-    `(?:${IPV6_COMPONENT}:){1,7}:`,
-    `(?:${IPV6_COMPONENT}:){1,6}:${IPV6_COMPONENT}`,
-    `(?:${IPV6_COMPONENT}:){1,5}(?::${IPV6_COMPONENT}){1,2}`,
-    `(?:${IPV6_COMPONENT}:){1,4}(?::${IPV6_COMPONENT}){1,3}`,
-    `(?:${IPV6_COMPONENT}:){1,3}(?::${IPV6_COMPONENT}){1,4}`,
-    `(?:${IPV6_COMPONENT}:){1,2}(?::${IPV6_COMPONENT}){1,5}`,
-    `${IPV6_COMPONENT}:(?::${IPV6_COMPONENT}){1,6}`,
-    `:(?:(?::${IPV6_COMPONENT}){1,7}|:)`,
-    `(?:${IPV6_COMPONENT}:){6}${IPV4_ADDRESS}`,
-    `::(?:ffff(?::0{1,4})?:)?${IPV4_ADDRESS}`,
-    `(?:${IPV6_COMPONENT}:){1,4}:${IPV4_ADDRESS}`,
-].join('|');
-const DNS_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
-const DNS_NAME = String.raw`(?!\d+\.\d+\.\d+\.\d+\.?$)(?=.{1,253}\.?$)${DNS_LABEL}(?:\.${DNS_LABEL})*\.?`;
-/** The hosts the server accepts, like its schema: any host, localhost, an IPv4 or IPv6 address or a DNS name. */
-const HOST = new RegExp(String.raw`^(?:\*|localhost|${IPV4_ADDRESS}|${IPV6_ADDRESS}|${DNS_NAME})$`);
-
-/** The characters other than the Unicode space separators that Java's {@code Character.isWhitespace} counts: tab, line and form feeds, carriage return and U+001C to U+001F. */
-const JAVA_CONTROL_WHITESPACE = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f]);
-
-/** The Unicode space separators that are no whitespace for Java, because they do not break a line. */
-const NON_BREAKING_SPACES = new Set([0x00a0, 0x2007, 0x202f]);
-
-/** @returns whether Java's {@code String.isBlank} holds for a text, as the server checks it */
-function isJavaBlank(text: string): boolean {
-    return [...text].every((character) => {
-        const codePoint = character.codePointAt(0)!;
-        return JAVA_CONTROL_WHITESPACE.has(codePoint) || (/\p{Zs}|\u2028|\u2029/u.test(character) && !NON_BREAKING_SPACES.has(codePoint));
-    });
-}
-
-/** The characters the server refuses in a path, a command or an argument. */
-const UNSUPPORTED_CHARACTERS = /[\r\n\0]/;
-
 /** The largest thread count the server stores, the largest Java {@code int}. */
 const MAX_JAVA_INT = 2_147_483_647;
-
-/** The special thread tokens Ares accepts besides class names. */
-const THREAD_TOKENS = /^(\*|Lambda-Expression|<implicit-thread-op:(parallelStream|parallel|Thread\.sleep|SubmissionPublisher\.(submit|offer))>)$/;
 
 const MAX_PORT = 65535;
 
@@ -179,7 +34,7 @@ const ROW_PREFIX = 'artemisApp.sandbox.editor.row.';
 @Component({
     selector: 'jhi-sandbox-permission-dialog',
     templateUrl: './sandbox-permission-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.css',
+    host: { class: 'block' },
     imports: [FormsModule, TumAetUiDialogComponent, TumAetUiButtonDirective, TumAetUiCheckboxComponent, TumAetUiInputDirective, TranslateDirective, ArtemisTranslatePipe],
 })
 export class SandboxPermissionDialogComponent {
@@ -225,7 +80,7 @@ export class SandboxPermissionDialogComponent {
         switch (this.kind()) {
             case 'files': {
                 // An edited row keeps its exact path, even with surrounding spaces, so saving it does not grant another target.
-                const paths = this.isEditing() ? [this.path()] : (splitList(this.path()) ?? []);
+                const paths = this.isEditing() ? [this.path()] : splitList(this.path());
                 const actions = this.fileActions();
                 return paths.map(
                     (path) =>
@@ -245,7 +100,7 @@ export class SandboxPermissionDialogComponent {
             }
             case 'commands': {
                 const argumentList = splitArguments(this.argumentsText()) ?? [];
-                const commands = this.isEditing() ? [this.command()] : (splitList(this.command()) ?? []);
+                const commands = this.isEditing() ? [this.command()] : splitList(this.command());
                 return commands.map((command) => ({ command, arguments: argumentList }) satisfies CommandPermission);
             }
             case 'threads':
@@ -274,7 +129,7 @@ export class SandboxPermissionDialogComponent {
         return problem === undefined ? undefined : `${ROW_PREFIX}problem.${problem}`;
     });
 
-    /** @returns the first problem of the fields of the category; undefined if they are valid */
+    /** @returns the first missing value or number out of range; undefined if there is none. The server checks the format of the values. */
     private fieldProblem(): string | undefined {
         switch (this.kind()) {
             case 'files':
@@ -286,73 +141,34 @@ export class SandboxPermissionDialogComponent {
             case 'threads':
                 return this.threadsProblem();
             case 'packages':
-                if (this.packageName().trim().length > MAX_VALUE_LENGTH) {
-                    return 'tooLong';
-                }
-                // Like the server, * permits importing every package.
-                return this.packageName().trim() === '*' || isQualifiedName(this.packageName().trim()) ? undefined : 'packageName';
+                return this.packageName().trim() ? undefined : 'packageName';
             default:
                 return undefined;
         }
     }
 
     private filesProblem(): string | undefined {
-        if (!this.isEditing() && splitList(this.path()) === undefined) {
-            return 'listQuote';
-        }
         const paths = this.rows().map((row) => (row as FilePermission).path);
-        if (!paths.length || paths.some(isJavaBlank)) {
-            return 'pathRequired';
-        }
-        if (paths.some((path) => UNSUPPORTED_CHARACTERS.test(path))) {
-            return 'pathCharacters';
-        }
-        // Like the server, which checks each path as it is saved: it may not lead out of the directory with a .. part, ...
-        if (paths.some((path) => PARENT_DIRECTORY.test(path))) {
-            return 'pathParent';
-        }
-        // ... it may only be * as a whole and name the placeholders Ares knows, e.g. ${PROJECT_ROOT}, ...
-        if (paths.some((path) => path !== '*' && !usesOnlyKnownPlaceholders(path))) {
-            return 'pathPattern';
-        }
-        // ... and it is at most as long as Ares reads.
-        return paths.some((path) => path.length > MAX_VALUE_LENGTH) ? 'tooLong' : undefined;
+        return !paths.length || paths.some((path) => !path.trim()) ? 'pathRequired' : undefined;
     }
 
     private networkProblem(): string | undefined {
-        if (!this.host() || /\s/.test(this.host())) {
+        if (!this.host().trim()) {
             return 'hostRequired';
-        }
-        if (!HOST.test(this.host())) {
-            return 'hostFormat';
         }
         return isWholeNumberWithin(this.port(), 0, MAX_PORT) ? undefined : 'portRange';
     }
 
     private commandsProblem(): string | undefined {
-        if (!this.isEditing() && splitList(this.command()) === undefined) {
-            return 'listQuote';
-        }
-        const commands = this.rows().map((row) => row as CommandPermission);
-        if (!commands.length || commands.some((command) => isJavaBlank(command.command))) {
+        const commands = this.rows().map((row) => (row as CommandPermission).command);
+        if (!commands.length || commands.some((command) => !command.trim())) {
             return 'commandRequired';
         }
-        if (!splitArguments(this.argumentsText())) {
-            return 'argumentsQuote';
-        }
-        // Like the server, which refuses a blank argument such as "" or " " by Java's isBlank; no arguments at all are fine.
-        if (commands.some((command) => (command.arguments ?? []).some(isJavaBlank))) {
-            return 'argumentBlank';
-        }
-        return commands.some((command) => [command.command, ...(command.arguments ?? [])].some((part) => UNSUPPORTED_CHARACTERS.test(part))) ? 'commandCharacters' : undefined;
+        return splitArguments(this.argumentsText()) ? undefined : 'argumentsQuote';
     }
 
     private threadsProblem(): string | undefined {
-        const threadClass = this.threadClass().trim();
-        if (threadClass.length > MAX_VALUE_LENGTH) {
-            return 'tooLong';
-        }
-        if (!isQualifiedName(threadClass, true) && !THREAD_TOKENS.test(threadClass)) {
+        if (!this.threadClass().trim()) {
             return 'className';
         }
         // Like the server, a limit of zero is accepted.
@@ -397,7 +213,7 @@ export class SandboxPermissionDialogComponent {
         if (problem.endsWith('threadCount')) {
             return 'maxThreads';
         }
-        if (problem.endsWith('argumentsQuote') || problem.endsWith('argumentBlank') || (problem.endsWith('commandCharacters') && !UNSUPPORTED_CHARACTERS.test(this.command()))) {
+        if (problem.endsWith('argumentsQuote')) {
             return 'arguments';
         }
         return 'first';
@@ -484,76 +300,12 @@ export class SandboxPermissionDialogComponent {
     }
 }
 
-/**
- * Splits a field that lists several paths or commands, separated by commas. An entry in double quotes keeps its commas and spaces, and two double quotes
- * inside it stand for one, so every file name can be listed.
- * @returns the entries without the spaces around them, or undefined if a double quote is not closed
- */
-export function splitList(text: string): string[] | undefined {
-    // An entry is the quoted text, kept as it is, between the unquoted text before and after it, whose surrounding spaces are dropped.
-    const state: ListState = { entries: [], entry: '', pendingSpace: '', quoted: false };
-    let index = 0;
-    while (index < text.length) {
-        index = state.quoted ? readQuoted(state, text, index) : readUnquoted(state, text, index);
-    }
-    if (state.quoted) {
-        return undefined;
-    }
-    finishEntry(state);
-    return state.entries;
-}
-
-/** What {@link splitList} has read so far. */
-interface ListState {
-    entries: string[];
-    entry: string;
-    /** The spaces after the entry, which belong to it only if more of it follows. */
-    pendingSpace: string;
-    quoted: boolean;
-}
-
-function finishEntry(state: ListState): void {
-    if (state.entry.length > 0) {
-        state.entries.push(state.entry);
-    }
-    state.entry = '';
-    state.pendingSpace = '';
-}
-
-/**
- * Reads a character inside double quotes, where two double quotes stand for one.
- * @returns the index of the next character to read
- */
-function readQuoted(state: ListState, text: string, index: number): number {
-    const character = text[index];
-    if (character !== '"') {
-        state.entry += character;
-        return index + 1;
-    }
-    if (text[index + 1] === '"') {
-        state.entry += '"';
-        return index + 2;
-    }
-    state.quoted = false;
-    return index + 1;
-}
-
-/**
- * Reads a character outside double quotes.
- * @returns the index of the next character to read
- */
-function readUnquoted(state: ListState, text: string, index: number): number {
-    const character = text[index];
-    if (character === ',') {
-        finishEntry(state);
-    } else if (/\s/.test(character)) {
-        state.pendingSpace += character;
-    } else {
-        state.entry += (state.entry.length > 0 ? state.pendingSpace : '') + (character === '"' ? '' : character);
-        state.pendingSpace = '';
-        state.quoted = character === '"';
-    }
-    return index + 1;
+/** @returns the entries of a field that lists several paths or commands, separated by commas */
+function splitList(text: string): string[] {
+    return text
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0);
 }
 
 /** @returns the number of a field that holds digits only; undefined for any other text, which the field's problem then names */

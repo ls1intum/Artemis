@@ -84,22 +84,6 @@ public interface UserCourseNotificationStatusRepository extends ArtemisJpaReposi
     void updateUserCourseNotificationStatusForUserIdCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId,
             @Param("status") UserCourseNotificationStatusType status);
 
-    /**
-     * Counts the number of unseen course notifications for a specific user in a specific course.
-     *
-     * @param userId   the ID of the user
-     * @param courseId the ID of the course
-     * @return the count of unseen notifications
-     */
-    @Query("""
-            SELECT COUNT(ucns)
-            FROM UserCourseNotificationStatus ucns
-            WHERE ucns.user.id = :userId
-                AND ucns.courseNotification.course.id = :courseId
-                AND ucns.status = 0
-            """)
-    Long countUnseenCourseNotificationsForUserInCourse(@Param("userId") Long userId, @Param("courseId") Long courseId);
-
     record UnseenCount(long courseId, long count) {
     }
 

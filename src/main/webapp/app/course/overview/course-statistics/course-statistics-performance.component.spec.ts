@@ -1,106 +1,149 @@
-import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
+import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { CourseStatisticsPerformanceComponent } from './course-statistics-performance.component';
 
 describe('CourseStatisticsPerformanceComponent', () => {
-    beforeEach(() =>
+    const url = 'api/exercise/courses/589/charts/peer-comparison';
+    const deadline = '2026-10-10T12:00:00Z';
+    let fixture: ComponentFixture<CourseStatisticsPerformanceComponent>;
+    let component: CourseStatisticsPerformanceComponent;
+    let http: HttpTestingController;
+
+    beforeEach(() => {
         TestBed.configureTestingModule({
             imports: [CourseStatisticsPerformanceComponent],
             providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: TranslateService, useClass: MockTranslateService }],
-        }),
-    );
-    afterEach(() => TestBed.inject(HttpTestingController).verify());
-
-    it('enables similar-student comparison by default and preserves missing scores as gaps', () => {
-        const fixture = TestBed.createComponent(CourseStatisticsPerformanceComponent);
+        });
+        http = TestBed.inject(HttpTestingController);
+        fixture = TestBed.createComponent(CourseStatisticsPerformanceComponent);
+        component = fixture.componentInstance;
         fixture.componentRef.setInput('courseId', 589);
         fixture.detectChanges();
-        TestBed.inject(HttpTestingController)
-            .expectOne('api/exercise/courses/589/charts/peer-comparison')
-            .flush({
-                groupCount: 4,
-                peerCount: 20,
-                exercises: [
-                    { exerciseId: 1, exerciseTitle: 'Assessed zero', ownScore: 0, peerAverage: 30, peerCount: 20 },
-                    { exerciseId: 2, exerciseTitle: 'Pending', peerAverage: 40, peerCount: 20 },
-                ],
-            });
-        fixture.detectChanges();
-        expect(fixture.componentInstance.showComparison()).toBe(true);
-        expect(fixture.componentInstance.chartSeries()).toHaveLength(2);
-        expect(fixture.componentInstance.chartSeries()[0].data).toEqual([0, undefined]);
-        expect(fixture.componentInstance.chartSeries()[1].data).toEqual([30, 40]);
     });
 
-    it('does not substitute a global comparison when the cohort has insufficient evidence', () => {
-        const fixture = TestBed.createComponent(CourseStatisticsPerformanceComponent);
-        fixture.componentRef.setInput('courseId', 589);
+    afterEach(() => {
+        vi.useRealTimers();
+        http.verify();
+    });
+
+    function find(id: string): HTMLElement | null {
+        return fixture.nativeElement.querySelector(`[data-testid="${id}"]`);
+    }
+
+    it('shows grouped scores with clickable exercise titles and preserves zero, extra credit and missing scores', () => {
+        http.expectOne(url).flush({
+            hasMore: false,
+            exercises: [
+                { exerciseId: 1, exerciseTitle: 'Assessed zero', ownScore: 0, peerAverage: 30, deadline },
+                { exerciseId: 2, exerciseTitle: 'Pending', peerAverage: 40, deadline },
+                { exerciseId: 3, exerciseTitle: 'Extra', ownScore: 120, deadline },
+            ],
+        });
         fixture.detectChanges();
-        TestBed.inject(HttpTestingController)
-            .expectOne('api/exercise/courses/589/charts/peer-comparison')
-            .flush({ groupCount: 0, peerCount: 0, exercises: [{ exerciseId: 1, exerciseTitle: 'Own result', ownScore: 70 }] });
+        expect(fixture.nativeElement.querySelector('tumaet-ui-checkbox')).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('artemisApp.courseOverview.statistics.redesign.comparisonExplanation');
+        expect(component.maximum()).toBe(120);
+        const scores = (id: string) => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(`[data-testid="${id}"]`)).map((el) => el.textContent);
+        expect(scores('performance-own')).toEqual([expect.stringContaining('0%'), expect.stringContaining('—'), expect.stringContaining('120%')]);
+        expect(scores('performance-peer')).toEqual([expect.stringContaining('30%'), expect.stringContaining('40%'), expect.stringContaining('—')]);
+        expect(find('performance-exercise')?.getAttribute('href')).toBe('/courses/589/exercises/1');
+    });
+
+    it('renders a single personal zero without peer bars', () => {
+        http.expectOne(url).flush({ hasMore: false, groupCount: 0, peerCount: 0, exercises: [{ exerciseId: 1, ownScore: 0, deadline }] });
         fixture.detectChanges();
-        expect(fixture.componentInstance.chartSeries()).toHaveLength(1);
+        expect(find('performance-peer')).toBeNull();
+        expect(find('performance-own')?.textContent).toContain('0%');
         expect(fixture.nativeElement.textContent).toContain('artemisApp.courseOverview.statistics.redesign.comparisonUnavailable');
     });
 
-    it('cancels old course requests and refreshes on reselection', () => {
-        const fixture = TestBed.createComponent(CourseStatisticsPerformanceComponent);
-        fixture.componentRef.setInput('courseId', 589);
+    it('navigates both ways across a short first week using the last deadline and ID, even from a page without scores', () => {
+        const first = {
+            exercises: [
+                { exerciseId: 9, deadline, ownScore: 80 },
+                { exerciseId: 8, deadline },
+            ],
+            hasMore: true,
+        };
+        http.expectOne(url).flush(first);
         fixture.detectChanges();
-        const old = TestBed.inject(HttpTestingController).expectOne('api/exercise/courses/589/charts/peer-comparison');
-        fixture.componentRef.setInput('courseId', 590);
+        find('performance-older')?.click();
         fixture.detectChanges();
-        expect(old.cancelled).toBe(true);
-        TestBed.inject(HttpTestingController).expectOne('api/exercise/courses/590/charts/peer-comparison').flush({ exercises: [], groupCount: 0, peerCount: 0 });
-        fixture.componentRef.setInput('refresh', 1);
+        const older = http.expectOne((req) => req.url === url && req.params.get('before') === deadline && req.params.get('beforeId') === '8');
+        older.flush({ exercises: [{ exerciseId: 7, exerciseTitle: 'Unattempted', deadline }], hasMore: false });
         fixture.detectChanges();
-        TestBed.inject(HttpTestingController).expectOne('api/exercise/courses/590/charts/peer-comparison').flush({ exercises: [], groupCount: 0, peerCount: 0 });
-    });
-    it('shows a failed request independently and retries without inventing empty statistics', () => {
-        const fixture = TestBed.createComponent(CourseStatisticsPerformanceComponent);
-        fixture.componentRef.setInput('courseId', 589);
+        expect(find('performance-exercise')?.textContent).toContain('Unattempted');
+        expect(find('performance-exercise')?.getAttribute('href')).toBe('/courses/589/exercises/7');
+        expect(find('performance-own')?.textContent).toContain('—');
+        expect(find('performance-peer')).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('noPageScores');
+        expect(find('performance-older')?.hasAttribute('disabled')).toBe(true);
+        find('performance-newer')?.click();
         fixture.detectChanges();
-        const http = TestBed.inject(HttpTestingController);
-        http.expectOne('api/exercise/courses/589/charts/peer-comparison').flush({}, { status: 503, statusText: 'Unavailable' });
+        http.expectOne(url).flush(first);
         fixture.detectChanges();
-        expect(fixture.componentInstance.failed()).toBe(true);
-        expect(fixture.nativeElement.textContent).toContain('artemisApp.courseOverview.statistics.redesign.comparisonError');
-        fixture.nativeElement.querySelector('button').click();
-        fixture.detectChanges();
-        http.expectOne('api/exercise/courses/589/charts/peer-comparison').flush({ exercises: [] });
-        fixture.detectChanges();
-        expect(fixture.componentInstance.failed()).toBe(false);
-        expect(fixture.nativeElement.textContent).toContain('artemisApp.courseOverview.statistics.redesign.noGradedResults');
+        expect(component.history()).toEqual([]);
+        expect(find('performance-newer')?.hasAttribute('disabled')).toBe(true);
     });
 
-    it('links chart selections to the filtered exercise and retains scores above 100 percent', () => {
-        const fixture = TestBed.createComponent(CourseStatisticsPerformanceComponent);
-        fixture.componentRef.setInput('courseId', 589);
-        fixture.componentRef.setInput('excludedExerciseIds', [1]);
+    it('resets the cursor on filter changes, debounces search and applies category exclusions before pagination', () => {
+        vi.useFakeTimers();
+        http.expectOne(url).flush({ exercises: [{ exerciseId: 8, deadline }], hasMore: true });
         fixture.detectChanges();
-        TestBed.inject(HttpTestingController)
-            .expectOne('api/exercise/courses/589/charts/peer-comparison')
-            .flush({
-                exercises: [
-                    { exerciseId: 1, ownScore: 120, releaseDate: '2026-10-10' },
-                    { exerciseId: 2, ownScore: 50, peerAverage: 40, releaseDate: '2026-10-03' },
-                ],
-            });
+        component.older();
         fixture.detectChanges();
-        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-        fixture.componentInstance.onSelect({ index: 0, seriesIndex: 0 });
-        expect(navigate).toHaveBeenCalledWith(['/courses', 589, 'exercises', 2]);
-        fixture.componentInstance.onSelect({ index: 9, seriesIndex: 0 });
-        expect(navigate).toHaveBeenCalledTimes(1);
-        fixture.componentRef.setInput('excludedExerciseIds', []);
+        const older = http.expectOne((req) => req.params.get('beforeId') === '8');
+        fixture.componentRef.setInput('excludedExerciseIds', [8, 9]);
+        component.type.set(ExerciseType.FILE_UPLOAD);
+        component.search.set('L');
         fixture.detectChanges();
-        expect(fixture.componentInstance.chartConfig().yAxis?.max).toBe(120);
-        fixture.componentInstance.showComparison.set(false);
-        expect(fixture.componentInstance.chartSeries()).toHaveLength(1);
+        expect(older.cancelled).toBe(true);
+        vi.advanceTimersByTime(180);
+        component.search.set(' Loop & quiz ');
+        fixture.detectChanges();
+        vi.advanceTimersByTime(249);
+        http.expectNone((req) => req.url === url);
+        vi.advanceTimersByTime(1);
+        const filtered = http.expectOne((req) => req.url === url);
+        expect(filtered.request.params.get('search')).toBe('Loop & quiz');
+        expect(filtered.request.params.get('type')).toBe('file-upload');
+        expect(filtered.request.params.get('excludedIds')).toBe('8,9');
+        expect(filtered.request.params.has('beforeId')).toBe(false);
+        filtered.flush({ hasMore: false, exercises: [] });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('noGradedResults');
+    });
+
+    it('cancels old course requests, clears active filters on course change and refreshes on reselection', () => {
+        const old = http.expectOne(url);
+        component.type.set(ExerciseType.QUIZ);
+        fixture.detectChanges();
+        expect(old.cancelled).toBe(true);
+        const filtered = http.expectOne((req) => req.params.get('type') === 'quiz');
+        fixture.componentRef.setInput('courseId', 590);
+        fixture.detectChanges();
+        expect(filtered.cancelled).toBe(true);
+        const newUrl = 'api/exercise/courses/590/charts/peer-comparison';
+        http.expectOne(newUrl).flush({ hasMore: false, exercises: [], groupCount: 0, peerCount: 0 });
+        fixture.componentRef.setInput('refresh', 1);
+        fixture.detectChanges();
+        http.expectOne(newUrl).flush({ hasMore: false, exercises: [], groupCount: 0, peerCount: 0 });
+    });
+
+    it('shows a failed request independently and retries without inventing empty statistics', () => {
+        http.expectOne(url).flush({}, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('comparisonError');
+        find('performance-retry')?.click();
+        fixture.detectChanges();
+        http.expectOne(url).flush({ hasMore: false, exercises: [] });
+        fixture.detectChanges();
+        expect(component.failed()).toBe(false);
+        expect(fixture.nativeElement.textContent).toContain('noGradedResults');
     });
 });

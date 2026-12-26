@@ -12,7 +12,7 @@
  * RatingApi - API service
  * @generated from OpenAPI specification
  */
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { RatingListItem } from '../model/rating-list-item';
@@ -44,14 +44,14 @@ export class RatingApi {
      * @param sort Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getRatingForInstructorDashboard(courseId: number, page?: number, size?: number, sort?: Array<string>, options?: import('./request-options').RequestOptions): Observable<Array<RatingListItem>> {
+    getRatingForInstructorDashboard(courseId: number, page?: number, size?: number, sort?: Array<string>, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Array<RatingListItem>>> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'size', size);
         appendQueryParam(queryParams, 'sort', sort);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/assessment/courses/${courseId}/rating${queryString ? `?${queryString}` : ''}`;
-        return this.http.get<Array<RatingListItem>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<Array<RatingListItem>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
     /**

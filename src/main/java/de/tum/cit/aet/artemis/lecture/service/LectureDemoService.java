@@ -223,7 +223,7 @@ public class LectureDemoService {
      */
     public void completeDemoUnits(DemoLectures lectures, User student) {
         Stream.concat(lectures.architecture().stream().filter(unit -> !(unit instanceof ExerciseUnit)), lectures.algorithms().stream().filter(TextUnit.class::isInstance))
-                .forEach(unit -> lectureUnitService.setLectureUnitCompletion(unit, student, true));
+                .forEach(unit -> lectureUnitService.setLectureUnitCompletion(unit.getId(), student.getId(), true));
     }
 
     private List<LectureUnit> seedArchitectureLecture(Course course, ZonedDateTime startDate, List<Exercise> exercises) {

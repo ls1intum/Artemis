@@ -19,7 +19,7 @@ import { SandboxHelpComponent } from 'app/sandbox/manage/policy-editor/sandbox-h
 import { PolicyDocument } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import { SandboxResourceAccessComponent } from 'app/sandbox/manage/policy-editor/sandbox-resource-access.component';
 import { SandboxTestCasesComponent } from 'app/sandbox/manage/policy-editor/sandbox-test-cases.component';
-import { EditorPolicy, PolicyChangeSummary, countKey, fileNameOf, withAssignment, withWholeClassKept } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+import { EditorPolicy, PolicyChangeSummary, countKey, fileNameOf, withAssignment } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
 /** The boxes of a policy, which open and close on their own. */
 type PolicyBox = 'resources' | 'tests';
@@ -36,7 +36,7 @@ const PREFIX = 'artemisApp.sandbox.editor.policy';
 @Component({
     selector: 'jhi-sandbox-policy-panel',
     templateUrl: './sandbox-policy-panel.component.html',
-    styleUrl: './sandbox-policy-editor.css',
+    host: { class: 'block' },
     imports: [
         FormsModule,
         TumAetUiPanelComponent,
@@ -107,9 +107,5 @@ export class SandboxPolicyPanelComponent {
 
     protected onAssignmentChange(change: { tests: string[]; extraClasses: string[] }): void {
         this.policyChange.emit(withAssignment(this.policy(), change.tests, change.extraClasses));
-    }
-
-    protected onWholeClassKept(testClass: string): void {
-        this.policyChange.emit(withWholeClassKept(this.policy(), testClass));
     }
 }

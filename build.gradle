@@ -57,7 +57,7 @@ buildscript {
             // Build-from-source fallback — checked first so a locally-built generator is picked up
             // without network access (and works before a release is on Maven Central).
             mavenLocal()
-            // Released generator artifact, published to Maven Central and resolved without authentication.
+            maven { url = "https://reposilite.aet.cit.tum.de/releases" }
             mavenCentral()
         }
         dependencies {
@@ -821,6 +821,8 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
     testImplementation "com.icegreen:greenmail-junit5:2.1.18"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
+    // Validates payloads against the committed OpenAPI specification with JSON Schema semantics; the version spring-ai already resolves.
+    testImplementation "com.networknt:json-schema-validator:3.0.1"
 
     // Lightweight JSON library needed for the internals of the MockRestServiceServer
     testImplementation "org.json:json:20261213"

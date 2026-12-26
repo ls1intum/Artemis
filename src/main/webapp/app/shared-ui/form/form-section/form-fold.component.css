@@ -13,9 +13,9 @@
 
     border: 0;
     border-radius: var(--tumaet-ui-radius-md);
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
     color: var(--body-color);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .form-fold-header {

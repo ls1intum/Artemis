@@ -84,7 +84,7 @@ class ProgrammingExerciseFeedbackCreationConcurrencyTest {
         var service = new ProgrammingExerciseFeedbackCreationService(testCaseRepository, mock(WebsocketMessagingService.class), mock(ProgrammingExerciseTaskService.class),
                 mock(ProgrammingExerciseRepository.class), mock(StaticCodeAnalysisCategoryRepository.class), mock(FeedbackMessageService.class), java.util.Optional.empty(),
                 mock(de.tum.cit.aet.artemis.localvc.service.GitService.class), mock(de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository.class),
-                new de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService(), "main");
+                "main");
         return new Fixture(service, testCaseRepository);
     }
 

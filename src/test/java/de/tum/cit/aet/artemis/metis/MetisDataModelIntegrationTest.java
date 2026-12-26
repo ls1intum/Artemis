@@ -264,7 +264,7 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
         // The service removes the token, the submissions and the results itself and then deletes the participation row. It knows nothing about Metis, so the check
         // and the questions can only have gone through the cascade; the configuration and the group window belong to the exercise and are not its concern.
-        participationDeletionService.delete(participation.getId(), true);
+        participationDeletionService.delete(participation.getId());
 
         assertThat(programmingExerciseStudentParticipationRepository.findById(participation.getId())).isEmpty();
         assertThat(metisCheckRepository.findById(check.getId())).isEmpty();

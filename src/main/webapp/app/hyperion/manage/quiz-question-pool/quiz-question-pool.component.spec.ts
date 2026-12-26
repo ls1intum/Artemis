@@ -675,11 +675,11 @@ describe('QuizQuestionPoolComponent', () => {
         // The switch rows sit in the middle of the card, which is as high as the status card.
         expect(access.classList).toContain('[&_.tumaet-ui-card-body]:justify-center');
         expect([...row.children]).toEqual([status, access]);
-        // Each switch keeps its fixed-width wrapper, which moves below the title when the card is too narrow for both.
-        for (const toggle of ['pool-student-practice-toggle', 'pool-overnight-toggle']) {
-            const wrapper = access.querySelector(`[data-testid="${toggle}-enable"]`)!.closest('jhi-enabled-toggle')!.parentElement!;
-            expect(wrapper.classList).toContain('w-60');
-            expect(wrapper.parentElement?.classList).toContain('flex-wrap');
+        // Each switch keeps its width and moves below the title when the card is too narrow for both.
+        for (const testId of ['pool-student-practice-toggle', 'pool-overnight-toggle']) {
+            const toggle = access.querySelector(`[data-testid="${testId}-enable"]`)!.closest('jhi-enabled-toggle')!;
+            expect(toggle.classList).toContain('shrink-0');
+            expect(toggle.parentElement?.classList).toContain('flex-wrap');
         }
     });
 

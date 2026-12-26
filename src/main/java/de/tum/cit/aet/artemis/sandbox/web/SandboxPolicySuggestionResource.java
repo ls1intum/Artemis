@@ -119,9 +119,7 @@ public class SandboxPolicySuggestionResource {
 
     /**
      * PUT programming-exercises/:exerciseId/policy-suggestion/policies : saves the change of a suggestion in one commit to the exercise-tests repository and
-     * pushes it, like a save of the policy editor, but only while the repository still has the commit the suggestion was made for. Sending a saved change
-     * again starts its builds if processing the saved commit failed, and saves nothing twice. A build that was skipped because its repository had no commit
-     * yet is not started again: the first push to that repository builds it.
+     * pushes it, like a save of the policy editor, but only while the repository still has the commit the suggestion was made for.
      *
      * @param exerciseId of the programming exercise
      * @param reviewedBy the login of the user who reviewed the change; the save is refused if another user sends it, because the commit would name that
@@ -142,7 +140,6 @@ public class SandboxPolicySuggestionResource {
             throw new AccessForbiddenAlertException("The change was reviewed by another user, so it is not saved under this one.", SandboxConfigurationService.ENTITY_NAME,
                     "sandboxReviewedByAnotherUser");
         }
-        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
         return ResponseEntity.ok(new SandboxSuggestionSaveResultDTO(policyService.saveAtUnchangedHead(exercise, change, user)));
     }
 }
