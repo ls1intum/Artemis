@@ -6,6 +6,7 @@ import static de.tum.cit.aet.artemis.globalsearch.util.WeaviateTestUtil.assertFi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -562,7 +563,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         assertThat(receivedFileUploadExercise.course().id()).as("courseId was not updated").isEqualTo(course.getId());
         verify(examLiveEventsService, never()).createAndSendProblemStatementUpdateEvent(any(), any(), any());
         verify(groupNotificationScheduleService, times(1)).checkAndCreateAppropriateNotificationsWhenUpdatingExercise(any(), any(), any(), any());
-        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(eq(Set.of()), any());
+        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedExerciseAsync(argThat(original -> original.weights().isEmpty()), any());
         assertFileUploadExerciseExistsInWeaviate(weaviateService, fileUploadExerciseRepository.findByIdElseThrow(receivedFileUploadExercise.id()));
     }
 
@@ -815,9 +816,8 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 // Includes the four fixed queries used to reload and enrich the response DTO, the one insert that queues the
                 // global search update in the Weaviate outbox, the lookup of the exercise's channel for the same update and the four reads
                 // of the team assignment and the plagiarism detection configuration that the response and the version snapshot report (an
-                // exercise does not carry them by itself). The ceiling is the number this flow actually performs; it guards against new
-                // N+1 queries rather than describing an optimum.
-                .hasBeenCalledAtMostTimes(57);
+                // exercise does not carry them by itself). The response header can independently refresh the LTI origin cache.
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(57);
         FileUploadExercise updatedFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(updatedFileUploadExerciseDTO.id());
         List<Result> updatedResults = participationUtilService.getResultsForExercise(updatedFileUploadExercise);
         assertThat(GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getId().equals(usedInstruction.getId())).orElseThrow().getCredits())

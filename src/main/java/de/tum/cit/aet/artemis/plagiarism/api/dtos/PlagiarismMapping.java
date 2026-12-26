@@ -1,43 +1,25 @@
 package de.tum.cit.aet.artemis.plagiarism.api.dtos;
 
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 
-import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 
-public record PlagiarismMapping(Map<Long, Map<Long, PlagiarismCase>> studentIdToExerciseIdToPlagiarismCaseMap) {
+public record PlagiarismMapping(Map<Long, Map<Long, PlagiarismCaseScoreDTO>> studentIdToExerciseIdToPlagiarismCaseMap) {
 
     /**
-     * Orders cases by how strongly they affect the score: by the severity of their verdict, and between two point deductions by the deducted percentage.
-     */
-    private static final Comparator<PlagiarismCase> BY_SEVERITY = Comparator.comparing(PlagiarismCase::getVerdict, PlagiarismVerdict.BY_SEVERITY)
-            .thenComparingInt(PlagiarismCase::pointDeductionOfVerdict);
-
-    /**
-     * Factory method to create a PlagiarismMapping from a PlagiarismCase collection.
-     * Useful for creating PlagiarismMapping from a database repository response.
+     * Resolve duplicate verdicts per student and exercise, using the same precedence as course grading.
      *
-     * @param plagiarismCases a collection of relavant plagiarism cases with student/team ids and exercise ids present
-     * @return a populated PlagiarismMapping instance
+     * @param cases the score-relevant fields, one row per affected student
+     * @return the strongest verdict per student and exercise
      */
-    public static PlagiarismMapping createFromPlagiarismCases(Collection<PlagiarismCase> plagiarismCases) {
-        Map<Long, Map<Long, PlagiarismCase>> outerMap = new HashMap<>();
-        for (PlagiarismCase plagiarismCase : plagiarismCases) {
-            for (User student : plagiarismCase.getStudents()) {
-                var innerMap = outerMap.computeIfAbsent(student.getId(), studentId -> new HashMap<>());
-                // Should a student have more than one case for the same exercise, the more severe case counts, independent of the order of the cases
-                innerMap.merge(plagiarismCase.getExercise().getId(), plagiarismCase, PlagiarismMapping::moreSevere);
-            }
+    public static PlagiarismMapping fromScores(Collection<PlagiarismCaseScoreDTO> cases) {
+        Map<Long, Map<Long, PlagiarismCaseScoreDTO>> byStudent = new HashMap<>();
+        for (var row : cases) {
+            byStudent.computeIfAbsent(row.studentId(), _ -> new HashMap<>()).merge(row.exerciseId(), row, PlagiarismCaseScoreDTO::moreSevere);
         }
-        return new PlagiarismMapping(outerMap);
-    }
-
-    private static PlagiarismCase moreSevere(PlagiarismCase first, PlagiarismCase second) {
-        return BY_SEVERITY.compare(first, second) >= 0 ? first : second;
+        return new PlagiarismMapping(byStudent);
     }
 
     /**
@@ -47,17 +29,17 @@ public record PlagiarismMapping(Map<Long, Map<Long, PlagiarismCase>> studentIdTo
         return new PlagiarismMapping(Map.of());
     }
 
-    public PlagiarismCase getPlagiarismCase(Long studentId, Long exerciseId) {
+    public PlagiarismCaseScoreDTO getPlagiarismCase(Long studentId, Long exerciseId) {
         var innerMap = studentIdToExerciseIdToPlagiarismCaseMap.get(studentId);
         return innerMap != null ? innerMap.get(exerciseId) : null;
     }
 
-    public Map<Long, PlagiarismCase> getPlagiarismCasesForStudent(Long studentId) {
+    public Map<Long, PlagiarismCaseScoreDTO> getPlagiarismCasesForStudent(Long studentId) {
         return studentIdToExerciseIdToPlagiarismCaseMap.getOrDefault(studentId, Map.of());
     }
 
     public boolean studentHasVerdict(Long studentId, PlagiarismVerdict plagiarismVerdict) {
         var innerMap = getPlagiarismCasesForStudent(studentId);
-        return innerMap.values().stream().anyMatch(plagiarismCase -> plagiarismVerdict.equals(plagiarismCase.getVerdict()));
+        return innerMap.values().stream().anyMatch(plagiarismCase -> plagiarismVerdict.equals(plagiarismCase.verdict()));
     }
 }

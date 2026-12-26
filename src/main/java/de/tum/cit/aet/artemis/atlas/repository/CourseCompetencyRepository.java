@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
@@ -13,14 +12,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyContributionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
-import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryLectureUnitDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
@@ -117,18 +114,16 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     List<MasteryExerciseDTO> findMasteryExercises(@Param("competencyIds") Set<Long> competencyIds);
 
     /**
-     * Rank released results in scheduler order, including unrated work. Only the audit date of a matching
-     * materialized score is used for recency. A missing or stale score cannot hide a new result.
+     * Rank released results, including unrated work. Recency follows the selected result itself.
      *
-     * @param exerciseIds      exercises linked to the competency
-     * @param userIds          learners in this batch
-     * @param excludedResultId result pending deletion, or null for a regular refresh
+     * @param exerciseIds exercises linked to the competency
+     * @param userIds     learners in this batch
      * @return latest eligible result per learner, exercise and team
      */
     @Query("""
-            SELECT ranked.userId, ranked.exerciseId, ranked.score, audit.lastModifiedDate, ranked.modified, ranked.completed
+            SELECT ranked.userId, ranked.exerciseId, ranked.score, ranked.modified, ranked.completed
             FROM (
-                SELECT owned.userId AS userId, e.id AS exerciseId, r.id AS resultId, r.score AS score, r.lastModifiedDate AS modified, r.completionDate AS completed,
+                SELECT owned.userId AS userId, e.id AS exerciseId, r.score AS score, r.lastModifiedDate AS modified, r.completionDate AS completed,
                     CAST(ROW_NUMBER() OVER (PARTITION BY owned.userId, e.id, owned.teamId ORDER BY owned.participationId DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
                 FROM (
                     SELECT p.student.id AS userId, p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
@@ -138,54 +133,18 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
                     SELECT student.id AS userId, p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
                     FROM StudentParticipation p
                         JOIN p.team.students student
-                    WHERE student.id IN :userIds AND p.exercise.id IN :exerciseIds
+                    WHERE student.id IN :userIds AND p.exercise.id IN :exerciseIds AND p.exercise.mode = TEAM
                 ) owned
                     JOIN Exercise e ON e.id = owned.exerciseId
                     JOIN Submission s ON s.participation.id = owned.participationId
                     JOIN s.results r
                 WHERE r.score IS NOT NULL AND r.completionDate IS NOT NULL
                     AND (r.assessmentType IN (AUTOMATIC, AUTOMATIC_ATHENA) OR e.assessmentDueDate IS NULL OR e.assessmentDueDate < CURRENT_TIMESTAMP)
-                    AND (:excludedResultId IS NULL OR r.id <> :excludedResultId)
                     AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
             ) ranked
-                LEFT JOIN ParticipantScore audit ON audit.lastResult.id = ranked.resultId
             WHERE ranked.positionInHistory = 1
             """)
-    List<MasteryResultDTO> findMasteryResults(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userIds") Set<Long> userIds,
-            @Param("excludedResultId") @Nullable Long excludedResultId);
-
-    /**
-     * Compatibility check for floating-point ties. Keep the original grouping and encounter order.
-     * The caller uses this ordering only if the entire projection agrees with the direct result data.
-     *
-     * @param competencyId competency being refreshed
-     * @param user         learner whose calculation is sensitive to summation order
-     * @return the original exercise projection for comparison with the current results
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO(
-                e.id,
-                e.maxPoints,
-                e.difficulty,
-                CASE WHEN TYPE(e) = ProgrammingExercise THEN TRUE ELSE FALSE END,
-                el.weight,
-                COALESCE(sS.lastScore, tS.lastScore),
-                COALESCE(sS.lastPoints, tS.lastPoints),
-                COALESCE(sS.lastModifiedDate, tS.lastModifiedDate),
-                COUNT(s)
-            )
-            FROM CourseCompetency c
-                LEFT JOIN c.exerciseLinks el
-                LEFT JOIN el.exercise e
-                LEFT JOIN e.studentParticipations sp ON sp.student = :user OR :user MEMBER OF sp.team.students
-                LEFT JOIN sp.submissions s
-                LEFT JOIN StudentScore sS ON sS.exercise = e AND sS.user = :user
-                LEFT JOIN TeamScore tS ON tS.exercise = e AND :user MEMBER OF tS.team.students
-            WHERE c.id = :competencyId
-                AND e IS NOT NULL
-            GROUP BY e.id, e.maxPoints, e.difficulty, TYPE(e), el.weight, sS.lastScore, tS.lastScore, sS.lastPoints, tS.lastPoints, sS.lastModifiedDate, tS.lastModifiedDate
-            """)
-    Set<CompetencyExerciseMasteryCalculationDTO> findExerciseOrderAtRoundingBoundary(@Param("competencyId") long competencyId, @Param("user") User user);
+    List<MasteryResultDTO> findMasteryResults(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userIds") Set<Long> userIds);
 
     /**
      * Quick-solve counts submissions, including attempts with no result and those with several correction rounds.
@@ -199,12 +158,12 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             FROM (
                 SELECT p.student.id AS userId, p.exercise.id AS exerciseId, p.id AS participationId
                 FROM StudentParticipation p
-                WHERE p.student.id IN :userIds AND p.exercise.id IN :exerciseIds
+                WHERE p.student.id IN :userIds AND p.exercise.id IN :exerciseIds AND p.exercise.mode <> TEAM
                 UNION ALL
                 SELECT student.id AS userId, p.exercise.id AS exerciseId, p.id AS participationId
                 FROM StudentParticipation p
                     JOIN p.team.students student
-                WHERE student.id IN :userIds AND p.exercise.id IN :exerciseIds
+                WHERE student.id IN :userIds AND p.exercise.id IN :exerciseIds AND p.exercise.mode = TEAM
             ) owned
                 JOIN Submission s ON s.participation.id = owned.participationId
             GROUP BY owned.userId, owned.exerciseId
@@ -212,16 +171,14 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     List<MasterySubmissionCountDTO> findMasterySubmissionCounts(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userIds") Set<Long> userIds);
 
     /**
-     * Preserve the distinct {@link CompetencyLectureUnitMasteryCalculationDTO} values from the original left join.
-     * The old grouping included both a match and an unmatched group when multiple learners completed the unit.
+     * Count each linked lecture unit once per learner, independently of other learners' completions.
      *
      * @param competencyIds competencies being refreshed
      * @param userIds       learners in this batch
      * @return the completion state and link weight for each learner and lecture unit
      */
     @Query("""
-            SELECT link.competency.id, student.id, link.lectureUnit.id, link.weight, CASE WHEN own.user.id IS NOT NULL THEN TRUE ELSE FALSE END,
-                CASE WHEN EXISTS (SELECT 1 FROM LectureUnitCompletion other WHERE other.lectureUnit = link.lectureUnit AND other.user <> student) THEN TRUE ELSE FALSE END
+            SELECT link.competency.id, student.id, link.lectureUnit.id, link.weight, CASE WHEN own.user.id IS NOT NULL THEN TRUE ELSE FALSE END
             FROM User student
                 JOIN CompetencyLectureUnitLink link ON link.competency.id IN :competencyIds
                 LEFT JOIN LectureUnitCompletion own ON own.lectureUnit = link.lectureUnit AND own.user = student
@@ -267,11 +224,10 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     @Query("""
             SELECT c.id
             FROM CourseCompetency c
-                LEFT JOIN c.lectureUnitLinks lul
-                LEFT JOIN lul.lectureUnit lu
-            WHERE :lectureUnit = lu
+                JOIN c.lectureUnitLinks link
+            WHERE link.lectureUnit.id = :lectureUnitId
             """)
-    Set<Long> findAllIdsByLectureUnit(@Param("lectureUnit") LectureUnit lectureUnit);
+    Set<Long> findAllIdsByLectureUnitId(long lectureUnitId);
 
     /**
      * Returns the title of the course competency with the given id.
@@ -357,24 +313,16 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             """)
     List<ProgressCounts> findProgressCounts(@Param("courseId") long courseId);
 
-    record ExerciseAverage(long competencyId, double score) {
+    record ExerciseLink(long competencyId, long exerciseId) {
     }
 
-    /**
-     * One row per scored exercise and competency, independent of how many students attempted it.
-     *
-     * @param courseId the course to summarize
-     * @return the exercise averages grouped by competency and exercise
-     */
     @Query("""
-            SELECT c.id, AVG(s.lastScore)
+            SELECT c.id, link.exercise.id
             FROM CourseCompetency c
                 JOIN c.exerciseLinks link
-                JOIN ParticipantScore s ON s.exercise.id = link.exercise.id
-            WHERE c.course.id = :courseId AND s.lastScore IS NOT NULL
-            GROUP BY c.id, link.exercise.id
+            WHERE c.course.id = :courseId
             """)
-    List<ExerciseAverage> findExerciseAverages(@Param("courseId") long courseId);
+    List<ExerciseLink> findExerciseLinksForCourse(@Param("courseId") long courseId);
 
     default CourseCompetency findByIdWithExercisesAndLectureUnitsElseThrow(long competencyId) {
         return getValueElseThrow(findByIdWithExercisesAndLectureUnits(competencyId), competencyId);
@@ -392,7 +340,7 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
      */
     default Set<Long> findAllIdsByLearningObject(LearningObject learningObject) {
         return switch (learningObject) {
-            case LectureUnit lectureUnit -> findAllIdsByLectureUnit(lectureUnit);
+            case LectureUnit lectureUnit -> findAllIdsByLectureUnitId(lectureUnit.getId());
             case Exercise exercise -> findAllIdsByExercise(exercise);
             default -> throw new IllegalArgumentException("Unknown LearningObject type: " + learningObject.getClass());
         };

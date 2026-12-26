@@ -18,6 +18,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.DoubleStream;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -26,33 +27,32 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLearningObjectLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
-import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
+import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.RoundingUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -69,11 +69,9 @@ public class CompetencyProgressService {
 
     private final CompetencyProgressRepository competencyProgressRepository;
 
-    private final LearningPathService learningPathService;
+    private final LearningPathRepository learningPathRepository;
 
     private final ResultRepository resultRepository;
-
-    private final ParticipantScoreService participantScoreService;
 
     private final Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi;
 
@@ -93,27 +91,37 @@ public class CompetencyProgressService {
 
     private static final double CONFIDENCE_REASON_DEADZONE = 0.05;
 
-    public CompetencyProgressService(CompetencyProgressRepository competencyProgressRepository, LearningPathService learningPathService,
-            ParticipantScoreService participantScoreService, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, CourseCompetencyRepository courseCompetencyRepository,
-            ResultRepository resultRepository) {
+    public CompetencyProgressService(CompetencyProgressRepository competencyProgressRepository, LearningPathRepository learningPathRepository,
+            Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, CourseCompetencyRepository courseCompetencyRepository, ResultRepository resultRepository) {
         this.resultRepository = resultRepository;
         this.competencyProgressRepository = competencyProgressRepository;
-        this.learningPathService = learningPathService;
-        this.participantScoreService = participantScoreService;
+        this.learningPathRepository = learningPathRepository;
         this.lectureUnitRepositoryApi = lectureUnitRepositoryApi;
         this.courseCompetencyRepository = courseCompetencyRepository;
     }
 
     /**
-     * Asynchronously update the progress for competencies linked to the given learning object (for the specified participant)
+     * Refresh the learner's progress for competencies linked to the lecture unit after a completion change.
      *
-     * @param learningObject The learning object for which to fetch the competencies
-     * @param participant    The participant (user or team) for which to update the progress
+     * @param lectureUnitId the changed lecture unit
+     * @param userId        the affected learner
      */
     @Async
-    public void updateProgressByLearningObjectForParticipantAsync(LearningObject learningObject, @NonNull Participant participant) {
+    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId) {
+        SecurityUtils.setAuthorizationObject();
+        refreshForUserIds(courseCompetencyRepository.findAllIdsByLectureUnitId(lectureUnitId), Set.of(userId));
+    }
+
+    /**
+     * Asynchronously update the progress for competencies linked to the given learning object (for the specified learners)
+     *
+     * @param learningObject The learning object for which to fetch the competencies
+     * @param users          The learners affected by the change
+     */
+    @Async
+    public void updateProgressByLearningObjectForUsersAsync(LearningObject learningObject, Set<User> users) {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
-        updateProgressByLearningObjectSync(learningObject, participant.getParticipants(), null);
+        updateProgressByLearningObjectSync(learningObject, users);
     }
 
     /**
@@ -165,7 +173,18 @@ public class CompetencyProgressService {
     public void updateProgressForUpdatedLearningObjectAsync(LearningObject originalLearningObject, Optional<LearningObject> updatedLearningObject) {
         Set<Long> originalCompetencyIds = originalLearningObject.getCompetencyLinks().stream().map(CompetencyLearningObjectLink::getCompetency).map(CourseCompetency::getId)
                 .collect(Collectors.toSet());
-        updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, updatedLearningObject.orElse(null));
+        refreshChangedLinks(originalCompetencyIds, updatedLearningObject.orElse(null), Set.of());
+    }
+
+    /**
+     * Refresh retained links only if their contribution to progress changed.
+     *
+     * @param original mastery inputs before the edit
+     * @param updated  saved exercise
+     */
+    @Async
+    public void updateProgressForUpdatedExerciseAsync(ExerciseProgressSnapshotDTO original, Exercise updated) {
+        refreshChangedLinks(original.weights().keySet(), updated, original.changedLinks(updated));
     }
 
     /**
@@ -177,6 +196,10 @@ public class CompetencyProgressService {
      */
     @Async
     public void updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set<Long> originalCompetencyIds, @Nullable LearningObject updatedLearningObject) {
+        refreshChangedLinks(originalCompetencyIds, updatedLearningObject, Set.of());
+    }
+
+    private void refreshChangedLinks(Set<Long> originalCompetencyIds, @Nullable LearningObject updatedLearningObject, Set<Long> changedLinks) {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
 
         Set<CourseCompetency> updatedCompetencies = updatedLearningObject != null
@@ -189,6 +212,7 @@ public class CompetencyProgressService {
 
         Set<Long> participantIds = updatedLearningObject != null && !addedCompetencyIds.isEmpty() ? findParticipantIds(updatedLearningObject) : Set.of();
         Map<Long, Set<Long>> targets = new HashMap<>();
+        changedLinks.forEach(id -> targets.put(id, Set.of()));
         removedCompetencyIds.forEach(id -> targets.put(id, Set.of()));
         addedCompetencyIds.forEach(id -> targets.put(id, participantIds));
         refreshExistingProgress(targets);
@@ -205,30 +229,32 @@ public class CompetencyProgressService {
     }
 
     private void refreshExistingProgress(Map<Long, Set<Long>> targets) {
-        refreshCompetencies(targets, null, true);
+        refreshCompetencies(targets, true);
     }
 
     /**
      * Update all competencies linked to the learning object synchronously, including every member of a team.
      *
-     * @param learningObject   exercise or lecture unit whose progress changed
-     * @param users            affected learners, including current members of a team
-     * @param excludedResultId result pending deletion, or null for a regular refresh
+     * @param learningObject exercise or lecture unit whose progress changed
+     * @param users          affected learners, including current members of a team
      */
-    public void updateProgressByLearningObjectSync(LearningObject learningObject, Set<User> users, @Nullable Long excludedResultId) {
-        refreshForUsers(courseCompetencyRepository.findAllIdsByLearningObject(learningObject), users, excludedResultId);
+    public void updateProgressByLearningObjectSync(LearningObject learningObject, Set<User> users) {
+        refreshForUsers(courseCompetencyRepository.findAllIdsByLearningObject(learningObject), users);
     }
 
     /** Refresh exactly the specified learners, including those with no previous progress. */
-    void refreshForUsers(Set<Long> competencyIds, Collection<User> users, @Nullable Long excludedResultId) {
-        if (competencyIds.isEmpty() || users.isEmpty()) {
-            return;
-        }
-        var ids = users.stream().map(User::getId).collect(Collectors.toSet());
-        refreshCompetencies(competencyIds.stream().collect(Collectors.toMap(Function.identity(), ignored -> ids)), excludedResultId, false);
+    void refreshForUsers(Set<Long> competencyIds, Collection<User> users) {
+        refreshForUserIds(competencyIds, users.stream().map(User::getId).collect(Collectors.toSet()));
     }
 
-    private void refreshCompetencies(Map<Long, Set<Long>> targets, @Nullable Long excludedResultId, boolean includeExisting) {
+    private void refreshForUserIds(Set<Long> competencyIds, Set<Long> userIds) {
+        if (competencyIds.isEmpty() || userIds.isEmpty()) {
+            return;
+        }
+        refreshCompetencies(competencyIds.stream().collect(Collectors.toMap(Function.identity(), ignored -> userIds)), false);
+    }
+
+    void refreshCompetencies(Map<Long, Set<Long>> targets, boolean includeExisting) {
         int conflicts = withPathUpdates(paths -> targets.forEach((competencyId, userIds) -> {
             // Link changes also affect students who have lost their last eligible result.
             Set<Long> existing = includeExisting ? competencyProgressRepository.findUserIdsWithProgressByCompetencyId(competencyId) : Set.of();
@@ -243,7 +269,7 @@ public class CompetencyProgressService {
                 var affected = paths.computeIfAbsent(courseId, ignored -> new PathUpdates());
                 for (int i = 0; i < users.size(); i += REFRESH_BATCH_SIZE) {
                     var batch = new HashSet<>(users.subList(i, Math.min(i + REFRESH_BATCH_SIZE, users.size())));
-                    refreshBatch(competencyId, batch, existing, affected, excludedResultId);
+                    refreshBatch(competencyId, batch, existing, affected);
                 }
             });
         }));
@@ -279,7 +305,7 @@ public class CompetencyProgressService {
                 continue;
             }
             try {
-                learningPathService.updateLearningPathProgress(entry.getKey(), updates.committed);
+                learningPathRepository.refreshProgress(entry.getKey(), updates.committed);
             }
             catch (RuntimeException ex) {
                 if (failure == null) {
@@ -338,8 +364,8 @@ public class CompetencyProgressService {
             if (stale.isEmpty()) {
                 return pending;
             }
-            var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, stale, learners, null);
-            stale.forEach(id -> results.put(id, calculateMastery(id, user.getId(), inputs.get(id).get(user.getId()))));
+            var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, stale, learners);
+            stale.forEach(id -> results.put(id, calculateMastery(inputs.get(id).get(user.getId()))));
             var confirmed = confirmUnchangedProgress(stale, user.getId(), previous, results);
             for (var id : stale.stream().sorted().toList()) {
                 var value = new HashMap<>(Map.of(user.getId(), results.get(id)));
@@ -392,8 +418,8 @@ public class CompetencyProgressService {
                         verifyInsertedExerciseLinks(changed, exerciseOnlyInserts, batches, user.getId());
                     }
                     else {
-                        var current = CompetencyMasteryInputs.load(courseCompetencyRepository, changed, learners, null);
-                        changed.forEach(id -> batches.get(id).checkPublishedValue(user.getId(), calculateMastery(id, user.getId(), current.get(id).get(user.getId()))));
+                        var current = CompetencyMasteryInputs.load(courseCompetencyRepository, changed, learners);
+                        changed.forEach(id -> batches.get(id).checkPublishedValue(user.getId(), calculateMastery(current.get(id).get(user.getId()))));
                     }
                 }
                 catch (RuntimeException ex) {
@@ -407,7 +433,7 @@ public class CompetencyProgressService {
                 if (batch != null && !batch.conflicts().isEmpty()) {
                     var updates = paths.get(competency.getCourse().getId());
                     try {
-                        finishBatch(id, batch, updates, null);
+                        finishBatch(id, batch, updates);
                         results.put(id, batch.values().get(user.getId()));
                     }
                     catch (RuntimeException ex) {
@@ -471,7 +497,7 @@ public class CompetencyProgressService {
         }
     }
 
-    private void refreshBatch(long competencyId, Set<Long> userIds, Set<Long> existing, PathUpdates affected, @Nullable Long excludedResultId) {
+    private void refreshBatch(long competencyId, Set<Long> userIds, Set<Long> existing, PathUpdates affected) {
         var batch = competencyProgressRepository.withProgressSnapshot(Set.of(competencyId), userIds, rows -> {
             var previous = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
             var learners = new HashSet<>(userIds);
@@ -480,13 +506,13 @@ public class CompetencyProgressService {
             if (learners.isEmpty()) {
                 return ProgressBatch.readOnly(Map.of());
             }
-            return saveExisting(competencyId, previous, calculateBatch(competencyId, learners, excludedResultId));
+            return saveExisting(competencyId, previous, calculateBatch(competencyId, learners));
         });
         affected.committed.addAll(batch.committed());
         if (!batch.changed().isEmpty()) {
-            calculateBatch(competencyId, batch.changed(), excludedResultId).forEach(batch::checkPublishedValue);
+            calculateBatch(competencyId, batch.changed()).forEach(batch::checkPublishedValue);
         }
-        finishBatch(competencyId, batch, affected, excludedResultId);
+        finishBatch(competencyId, batch, affected);
     }
 
     private ProgressBatch saveExisting(long competencyId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> calculated) {
@@ -504,7 +530,7 @@ public class CompetencyProgressService {
         return new ProgressBatch(calculated, inserts, new HashSet<>(conflicts), committed, changed);
     }
 
-    private void finishBatch(long competencyId, ProgressBatch batch, PathUpdates affected, @Nullable Long excludedResultId) {
+    private void finishBatch(long competencyId, ProgressBatch batch, PathUpdates affected) {
         var conflicts = new HashSet<>(batch.conflicts());
         if (!batch.inserts().isEmpty()) {
             // Keep duplicate insert recovery outside the existing rows' transaction.
@@ -513,7 +539,7 @@ public class CompetencyProgressService {
         // A retry can itself race with an undo that did not have to change the stored row.
         // Allow one correction of a successful but stale retry. Never loop on a lost conditional write.
         for (int pass = 0; pass < 2 && !conflicts.isEmpty(); pass++) {
-            var retry = retryExisting(competencyId, conflicts, excludedResultId);
+            var retry = retryExisting(competencyId, conflicts);
             affected.committed.addAll(retry.committed());
             batch.values().putAll(retry.values());
             if (!retry.conflicts().isEmpty()) {
@@ -523,7 +549,7 @@ public class CompetencyProgressService {
             if (retry.changed().isEmpty()) {
                 return;
             }
-            var current = calculateBatch(competencyId, retry.changed(), excludedResultId);
+            var current = calculateBatch(competencyId, retry.changed());
             current.forEach(retry::checkPublishedValue);
             conflicts = new HashSet<>(retry.conflicts());
             conflicts.retainAll(retry.changed());
@@ -535,14 +561,14 @@ public class CompetencyProgressService {
         }
     }
 
-    private ProgressBatch retryExisting(long competencyId, Set<Long> conflicts, @Nullable Long excludedResultId) {
+    private ProgressBatch retryExisting(long competencyId, Set<Long> conflicts) {
         return competencyProgressRepository.withProgressSnapshot(Set.of(competencyId), conflicts, rows -> {
             var latest = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
             // Never insert again after a conflict because cleanup may have removed the row.
             if (latest.isEmpty()) {
                 return ProgressBatch.readOnly(Map.of());
             }
-            return saveExisting(competencyId, latest, calculateBatch(competencyId, latest.keySet(), excludedResultId));
+            return saveExisting(competencyId, latest, calculateBatch(competencyId, latest.keySet()));
         });
     }
 
@@ -561,6 +587,9 @@ public class CompetencyProgressService {
             conflicts.addAll(skipped);
         }
         catch (DataIntegrityViolationException ex) {
+            if (!isDuplicateInsert(ex)) {
+                throw ex;
+            }
             // A simultaneous insert can race NOT EXISTS. Split a rolled-back batch to isolate the conflicting keys.
             if (inserts.size() == 1) {
                 conflicts.addAll(inserts.keySet());
@@ -570,26 +599,27 @@ public class CompetencyProgressService {
         }
     }
 
-    private Map<Long, CompetencyProgress> calculateBatch(long competencyId, Set<Long> userIds, @Nullable Long excludedResultId) {
+    private static boolean isDuplicateInsert(DataIntegrityViolationException exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof DuplicateKeyException
+                    || cause instanceof ConstraintViolationException violation && violation.getKind() == ConstraintViolationException.ConstraintKind.UNIQUE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Map<Long, CompetencyProgress> calculateBatch(long competencyId, Set<Long> userIds) {
         Map<Long, CompetencyProgress> calculated = new TreeMap<>();
-        var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, Set.of(competencyId), userIds, excludedResultId);
-        inputs.get(competencyId).forEach((userId, input) -> calculated.put(userId, calculateMastery(competencyId, userId, input)));
+        var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, Set.of(competencyId), userIds);
+        inputs.get(competencyId).forEach((userId, input) -> calculated.put(userId, calculateMastery(input)));
         return calculated;
     }
 
-    private CompetencyProgress calculateMastery(long competencyId, long userId, CompetencyMasteryInputs input) {
+    private CompetencyProgress calculateMastery(CompetencyMasteryInputs input) {
         var value = new CompetencyProgress();
-        boolean roundingBoundary = calculateProgress(input.exercises(), input.lectureUnits(), value);
-        boolean sensitiveConfidence = calculateConfidence(input.exercises(), input.lectureUnits(), value);
-        // A different summation order can change 49.5 to 49.49999999999999 and reverse a mastery decision.
-        // Never replace live results with stale scores, even at a rounding boundary.
-        if (roundingBoundary || sensitiveConfidence) {
-            var ordered = courseCompetencyRepository.findExerciseOrderAtRoundingBoundary(competencyId, new User(userId));
-            if (ordered.equals(input.exercises())) {
-                calculateProgress(ordered, input.lectureUnits(), value);
-                calculateConfidence(ordered, input.lectureUnits(), value);
-            }
-        }
+        calculateProgress(input.exercises(), input.lectureUnits(), value);
+        calculateConfidence(input.exercises(), input.lectureUnits(), value);
         return value;
     }
 
@@ -602,15 +632,14 @@ public class CompetencyProgressService {
      * @param exerciseInfos      The information about the exercises linked to the competency
      * @param lectureUnitInfos   The information about the lecture units linked to the competency
      * @param competencyProgress The progress entity to update
-     * @return whether the unrounded percentage is near a half-point boundary
      */
-    private boolean calculateProgress(Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos, Set<CompetencyLectureUnitMasteryCalculationDTO> lectureUnitInfos,
+    private void calculateProgress(Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos, Set<CompetencyLectureUnitMasteryCalculationDTO> lectureUnitInfos,
             CompetencyProgress competencyProgress) {
         double numberOfLearningObjects = (double) lectureUnitInfos.size() + exerciseInfos.size();
         if (numberOfLearningObjects == 0) {
             // If nothing is linked to the competency, the competency is considered completed
             competencyProgress.setProgress(100.0);
-            return false;
+            return;
         }
 
         double achievedPoints = exerciseInfos.stream().mapToDouble(info -> info.lastPoints() != null ? info.lastPoints() : 0).sum();
@@ -625,12 +654,13 @@ public class CompetencyProgressService {
 
         double progress = weightedExerciseProgress + weightedLectureProgress;
         // Bonus points can lead to a progress > 100%
-        competencyProgress.setProgress((double) Math.clamp(Math.round(progress), 0, 100));
-        return exerciseInfos.size() > 2 && isRoundingBoundary(progress);
+        competencyProgress.setProgress((double) Math.clamp(roundPercentage(progress), 0, 100));
     }
 
-    private static boolean isRoundingBoundary(double percentage) {
-        return Math.abs(percentage - Math.floor(percentage) - 0.5) < 1e-10;
+    // Neutralize summation-order noise on exact half points, e.g. 49.49999999999999.
+    private static long roundPercentage(double value) {
+        double half = Math.floor(value) + 0.5;
+        return Math.round(Math.abs(value - half) < 1e-10 ? half : value);
     }
 
     /**
@@ -639,18 +669,17 @@ public class CompetencyProgressService {
      * @param exerciseInfos      The information about the exercises linked to the competency
      * @param lectureUnitInfos   The information about the lecture units linked to the competency
      * @param competencyProgress The progress entity to update
-     * @return whether recency or link-weighted progress is sensitive to summation order
      */
-    private boolean calculateConfidence(Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos, Set<CompetencyLectureUnitMasteryCalculationDTO> lectureUnitInfos,
+    private void calculateConfidence(Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos, Set<CompetencyLectureUnitMasteryCalculationDTO> lectureUnitInfos,
             CompetencyProgress competencyProgress) {
-        Set<CompetencyExerciseMasteryCalculationDTO> participantScoreInfos = exerciseInfos.stream()
+        Set<CompetencyExerciseMasteryCalculationDTO> scoredExercises = exerciseInfos.stream()
                 .filter(info -> info.lastScore() != null && info.lastPoints() != null && info.lastModifiedDate() != null).collect(Collectors.toSet());
 
-        double recencyConfidenceHeuristic = calculateRecencyConfidenceHeuristic(participantScoreInfos);
-        double difficultyConfidenceHeuristic = calculateDifficultyConfidenceHeuristic(participantScoreInfos, exerciseInfos);
-        double quickSolveConfidenceHeuristic = calculateQuickSolveConfidenceHeuristic(participantScoreInfos);
+        double recencyConfidenceHeuristic = calculateRecencyConfidenceHeuristic(scoredExercises);
+        double difficultyConfidenceHeuristic = calculateDifficultyConfidenceHeuristic(scoredExercises, exerciseInfos);
+        double quickSolveConfidenceHeuristic = calculateQuickSolveConfidenceHeuristic(scoredExercises);
         double linkWeightedProgress = calculateLinkWeightedProgress(exerciseInfos, lectureUnitInfos);
-        double rounded = Math.clamp(Math.round(linkWeightedProgress), 0, 100);
+        double rounded = Math.clamp(roundPercentage(linkWeightedProgress), 0, 100);
         double competencyLinkWeightConfidenceHeuristic = Math.clamp(rounded - competencyProgress.getProgress(), -MAX_CONFIDENCE_HEURISTIC, MAX_CONFIDENCE_HEURISTIC);
 
         // Standard factor of 1 (no change to mastery compared to progress) plus the confidence heuristics
@@ -661,31 +690,29 @@ public class CompetencyProgressService {
 
         competencyProgress.setConfidence(confidence);
         setConfidenceReason(competencyProgress, recencyConfidenceHeuristic, difficultyConfidenceHeuristic, quickSolveConfidenceHeuristic, competencyLinkWeightConfidenceHeuristic);
-        return (recencyConfidenceHeuristic != 0 && Math.abs(recencyConfidenceHeuristic) < MAX_CONFIDENCE_HEURISTIC)
-                || (exerciseInfos.size() > 2 && isRoundingBoundary(linkWeightedProgress));
     }
 
     /**
      * Calculate the recency confidence heuristic for the given user in a competency based on the exercises linked to the competency.
      * If the recent scores are higher than the average scores, the confidence should also be higher and vice versa.
      *
-     * @param participantScores the participant scores for the exercises linked to the competency
+     * @param scoredExercises the scores for the exercises linked to the competency
      * @return The recency confidence heuristic
      */
-    private double calculateRecencyConfidenceHeuristic(@NonNull Set<CompetencyExerciseMasteryCalculationDTO> participantScores) {
-        if (participantScores.size() < MIN_EXERCISES_RECENCY_CONFIDENCE) {
+    private double calculateRecencyConfidenceHeuristic(@NonNull Set<CompetencyExerciseMasteryCalculationDTO> scoredExercises) {
+        if (scoredExercises.size() < MIN_EXERCISES_RECENCY_CONFIDENCE) {
             return 0;
         }
 
-        Instant earliestScoreDate = participantScores.stream().map(CompetencyExerciseMasteryCalculationDTO::lastModifiedDate).min(Instant::compareTo).get();
-        Instant latestScoreDate = participantScores.stream().map(CompetencyExerciseMasteryCalculationDTO::lastModifiedDate).max(Instant::compareTo).get();
+        Instant earliestScoreDate = scoredExercises.stream().map(CompetencyExerciseMasteryCalculationDTO::lastModifiedDate).min(Instant::compareTo).get();
+        Instant latestScoreDate = scoredExercises.stream().map(CompetencyExerciseMasteryCalculationDTO::lastModifiedDate).max(Instant::compareTo).get();
 
-        double doubleWeightedScoreSum = participantScores.stream()
-                .mapToDouble(info -> info.lastScore() * toRelativeTime(earliestScoreDate, latestScoreDate, info.lastModifiedDate())).sum();
-        double weightSum = participantScores.stream().mapToDouble(info -> toRelativeTime(earliestScoreDate, latestScoreDate, info.lastModifiedDate())).sum();
+        double doubleWeightedScoreSum = scoredExercises.stream().mapToDouble(info -> info.lastScore() * toRelativeTime(earliestScoreDate, latestScoreDate, info.lastModifiedDate()))
+                .sum();
+        double weightSum = scoredExercises.stream().mapToDouble(info -> toRelativeTime(earliestScoreDate, latestScoreDate, info.lastModifiedDate())).sum();
         double weightedAverageScore = doubleWeightedScoreSum / weightSum;
 
-        double averageScore = participantScores.stream().mapToDouble(CompetencyExerciseMasteryCalculationDTO::lastScore).average().orElse(0.0);
+        double averageScore = scoredExercises.stream().mapToDouble(CompetencyExerciseMasteryCalculationDTO::lastScore).average().orElse(0.0);
 
         double recencyConfidence = weightedAverageScore - averageScore;
 
@@ -697,25 +724,25 @@ public class CompetencyProgressService {
      * If the proportion of achieved points in hard exercises is higher than the proportion of hard points in the competency, the confidence should be higher and vice versa.
      * If the proportion of achieved points in easy exercises is higher than the proportion of easy points in the competency, the confidence should be lower and vice versa.
      *
-     * @param participantScores the participant scores for the exercises linked to the competency
-     * @param exerciseInfos     The information about the exercises linked to the competency
+     * @param scoredExercises the scores for the exercises linked to the competency
+     * @param exerciseInfos   The information about the exercises linked to the competency
      * @return The difficulty confidence heuristic
      */
-    private double calculateDifficultyConfidenceHeuristic(@NonNull Set<CompetencyExerciseMasteryCalculationDTO> participantScores,
+    private double calculateDifficultyConfidenceHeuristic(@NonNull Set<CompetencyExerciseMasteryCalculationDTO> scoredExercises,
             @NonNull Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos) {
-        if (participantScores.isEmpty()) {
+        if (scoredExercises.isEmpty()) {
             return 0;
         }
 
-        double achievedPoints = participantScores.stream().mapToDouble(CompetencyExerciseMasteryCalculationDTO::lastPoints).sum();
+        double achievedPoints = scoredExercises.stream().mapToDouble(CompetencyExerciseMasteryCalculationDTO::lastPoints).sum();
         double pointsInCompetency = exerciseInfos.stream().mapToDouble(CompetencyExerciseMasteryCalculationDTO::maxPoints).sum();
 
         if (achievedPoints == 0 || pointsInCompetency == 0) {
             return 0;
         }
 
-        double easyConfidence = calculateDifficultyConfidenceHeuristicForDifficulty(participantScores, exerciseInfos, achievedPoints, pointsInCompetency, DifficultyLevel.EASY);
-        double hardConfidence = calculateDifficultyConfidenceHeuristicForDifficulty(participantScores, exerciseInfos, achievedPoints, pointsInCompetency, DifficultyLevel.HARD);
+        double easyConfidence = calculateDifficultyConfidenceHeuristicForDifficulty(scoredExercises, exerciseInfos, achievedPoints, pointsInCompetency, DifficultyLevel.EASY);
+        double hardConfidence = calculateDifficultyConfidenceHeuristicForDifficulty(scoredExercises, exerciseInfos, achievedPoints, pointsInCompetency, DifficultyLevel.HARD);
 
         double difficultyConfidence = hardConfidence - easyConfidence;
 
@@ -726,17 +753,17 @@ public class CompetencyProgressService {
      * Calculate the difficulty confidence heuristic for the given user and difficulty in a competency based on the exercises linked to the competency.
      * If the proportion of achieved points in the given difficulty is higher than the proportion of points in the competency, the confidence should be higher.
      *
-     * @param participantScores  the participant scores for the exercises linked to the competency
+     * @param scoredExercises    the scores for the exercises linked to the competency
      * @param exerciseInfos      the information about the exercises linked to the competency
      * @param achievedPoints     the total points achieved by the user in the competency
      * @param pointsInCompetency the total points in the competency
      * @param difficultyLevel    the difficulty level to calculate the confidence for
      * @return the difficulty confidence heuristic for the given difficulty
      */
-    private double calculateDifficultyConfidenceHeuristicForDifficulty(@NonNull Set<CompetencyExerciseMasteryCalculationDTO> participantScores,
+    private double calculateDifficultyConfidenceHeuristicForDifficulty(@NonNull Set<CompetencyExerciseMasteryCalculationDTO> scoredExercises,
             @NonNull Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos, double achievedPoints, double pointsInCompetency, DifficultyLevel difficultyLevel) {
 
-        double achievedPointsInDifficulty = participantScores.stream().filter(info -> info.difficulty() == difficultyLevel)
+        double achievedPointsInDifficulty = scoredExercises.stream().filter(info -> info.difficulty() == difficultyLevel)
                 .mapToDouble(CompetencyExerciseMasteryCalculationDTO::lastPoints).sum();
         double pointsInCompetencyInDifficulty = exerciseInfos.stream().filter(info -> info.difficulty() == difficultyLevel)
                 .mapToDouble(CompetencyExerciseMasteryCalculationDTO::maxPoints).sum();
@@ -751,11 +778,11 @@ public class CompetencyProgressService {
      * Calculate the quick solve confidence heuristic for the given user in a competency based on the exercises linked to the competency.
      * If the user has solved a high proportion of programming exercises with a high score in a short amount of time, the confidence should be higher.
      *
-     * @param participantScores the participant scores for the exercises linked to the competency
+     * @param scoredExercises the scores for the exercises linked to the competency
      * @return The quick solve confidence heuristic
      */
-    private double calculateQuickSolveConfidenceHeuristic(@NonNull Set<CompetencyExerciseMasteryCalculationDTO> participantScores) {
-        Set<CompetencyExerciseMasteryCalculationDTO> programmingParticipationScores = participantScores.stream()
+    private double calculateQuickSolveConfidenceHeuristic(@NonNull Set<CompetencyExerciseMasteryCalculationDTO> scoredExercises) {
+        Set<CompetencyExerciseMasteryCalculationDTO> programmingParticipationScores = scoredExercises.stream()
                 .filter(CompetencyExerciseMasteryCalculationDTO::isProgrammingExercise).collect(Collectors.toSet());
 
         if (programmingParticipationScores.isEmpty()) {
@@ -947,8 +974,17 @@ public class CompetencyProgressService {
     public CourseCompetencyProgressDTO getCompetencyCourseProgress(@NonNull CourseCompetency competency, @NonNull Course course) {
         var numberOfStudents = competencyProgressRepository.countByCompetency(competency.getId());
         var numberOfMasteredStudents = competencyProgressRepository.countByCompetencyAndMastered(competency.getId(), competency.getMasteryThreshold());
-        Set<Exercise> exercises = competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise).collect(Collectors.toSet());
-        var averageStudentScore = RoundingUtil.roundScoreSpecifiedByCourseSettings(participantScoreService.getAverageOfAverageScores(exercises), course);
+        var exercises = competency.getExerciseLinks().stream().map(link -> link.getExercise().getId()).collect(Collectors.toSet());
+        var averageStudentScore = RoundingUtil
+                .roundScoreSpecifiedByCourseSettings(exerciseAverages(exercises).values().stream().mapToDouble(Double::doubleValue).average().orElse(0.0), course);
         return new CourseCompetencyProgressDTO(competency.getId(), numberOfStudents, numberOfMasteredStudents, averageStudentScore);
+    }
+
+    /** Each exercise contributes equally, regardless of the number of attempts. */
+    Map<Long, Double> exerciseAverages(Set<Long> exerciseIds) {
+        if (exerciseIds.isEmpty()) {
+            return Map.of();
+        }
+        return resultRepository.findExerciseScoreSummaries(exerciseIds, false).stream().collect(Collectors.toMap(row -> row.exerciseId(), row -> row.averageScoreAchieved()));
     }
 }

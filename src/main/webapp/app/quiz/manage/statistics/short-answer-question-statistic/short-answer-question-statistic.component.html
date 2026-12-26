@@ -37,7 +37,7 @@
                                                         [attr.aria-label]="'accessibility.shortAnswerSolution' | artemisTranslate"
                                                         class="short-answer-question-container__input"
                                                         disabled
-                                                        [style.background]="'lightgreen'"
+                                                        [style.background]="'var(--success-bg)'"
                                                         value="{{ getSampleSolutionForSpot(element) !== undefined ? getSampleSolutionForSpot(element).text : '' }}"
                                                         size="{{ getSampleSolutionForSpot(element) !== undefined ? getSampleSolutionForSpot(element).text!.length + 4 : 5 }}"
                                                     />

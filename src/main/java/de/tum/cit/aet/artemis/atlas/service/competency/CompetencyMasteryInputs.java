@@ -7,8 +7,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.jspecify.annotations.Nullable;
-
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
@@ -23,7 +21,7 @@ record CompetencyMasteryInputs(Set<CompetencyExerciseMasteryCalculationDTO> exer
     }
 
     /** Load either one competency for a batch of learners or one learner's path. Index by competency, then learner. */
-    static Map<Long, Map<Long, CompetencyMasteryInputs>> load(CourseCompetencyRepository repository, Set<Long> competencyIds, Set<Long> userIds, @Nullable Long excludedResultId) {
+    static Map<Long, Map<Long, CompetencyMasteryInputs>> load(CourseCompetencyRepository repository, Set<Long> competencyIds, Set<Long> userIds) {
         Map<Long, Map<Long, CompetencyMasteryInputs>> inputs = new HashMap<>();
         for (long competencyId : competencyIds) {
             Map<Long, CompetencyMasteryInputs> learners = new HashMap<>();
@@ -32,25 +30,20 @@ record CompetencyMasteryInputs(Set<CompetencyExerciseMasteryCalculationDTO> exer
         }
         var links = repository.findMasteryExercises(competencyIds);
         if (!links.isEmpty()) {
-            addExercises(repository, links, userIds, inputs, excludedResultId);
+            addExercises(repository, links, userIds, inputs);
         }
 
         for (var unit : repository.findMasteryLectureUnits(competencyIds, userIds)) {
             var units = inputs.get(unit.competencyId()).get(unit.userId()).lectureUnits();
             units.add(new CompetencyLectureUnitMasteryCalculationDTO(unit.lectureUnitId(), unit.completed(), unit.weight()));
-            // The original grouping included a second (unmatched) group for a unit also completed by other users.
-            if (unit.completed() && unit.otherCompletions()) {
-                units.add(new CompetencyLectureUnitMasteryCalculationDTO(unit.lectureUnitId(), false, unit.weight()));
-            }
         }
         return inputs;
     }
 
-    private static void addExercises(CourseCompetencyRepository repository, List<MasteryExerciseDTO> links, Set<Long> userIds, Map<Long, Map<Long, CompetencyMasteryInputs>> inputs,
-            @Nullable Long excludedResultId) {
+    private static void addExercises(CourseCompetencyRepository repository, List<MasteryExerciseDTO> links, Set<Long> userIds,
+            Map<Long, Map<Long, CompetencyMasteryInputs>> inputs) {
         var exerciseIds = links.stream().map(MasteryExerciseDTO::exerciseId).collect(Collectors.toSet());
-        var results = repository.findMasteryResults(exerciseIds, userIds, excludedResultId).stream()
-                .collect(Collectors.groupingBy(row -> new Attempt(row.userId(), row.exerciseId())));
+        var results = repository.findMasteryResults(exerciseIds, userIds).stream().collect(Collectors.groupingBy(row -> new Attempt(row.userId(), row.exerciseId())));
         Map<Attempt, Long> counts = new HashMap<>();
         for (var count : repository.findMasterySubmissionCounts(exerciseIds, userIds)) {
             counts.put(new Attempt(count.userId(), count.exerciseId()), count.submissions());
@@ -70,7 +63,7 @@ record CompetencyMasteryInputs(Set<CompetencyExerciseMasteryCalculationDTO> exer
         }
         for (var score : scores) {
             var points = RoundingUtil.roundToNDecimalPlaces(score.score() * 0.01 * link.maxPoints(), link.accuracy());
-            var modified = score.scoreModified() != null ? score.scoreModified() : score.resultModified();
+            var modified = score.resultModified();
             exercises.add(new CompetencyExerciseMasteryCalculationDTO(link.exerciseId(), link.maxPoints(), link.difficulty(), link.programming(), link.weight(), score.score(),
                     points, modified != null ? modified : score.completed().toInstant(), submissions));
         }

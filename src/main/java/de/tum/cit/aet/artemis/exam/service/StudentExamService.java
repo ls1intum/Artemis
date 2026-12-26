@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +61,8 @@ import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StartedExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
@@ -363,17 +366,7 @@ public class StudentExamService {
         QuizSubmission quizSubmissionFromClient = (QuizSubmission) submissionFromClient;
 
         if (!ExamSubmissionService.isContentEqualTo(existingSubmissionInDatabase, quizSubmissionFromClient)) {
-            // The answers of the hand-in come without ids, and the database allows one answer per question: they are written to the rows of the stored answers,
-            // which were loaded above for the comparison. Only the answers of the submission that is saved count, so that an answer can never be moved to another one.
-            Map<Long, Long> storedAnswerIdByQuestionId = new HashMap<>();
-            if (existingSubmissionInDatabase != null && Objects.equals(existingSubmissionInDatabase.getId(), quizSubmissionFromClient.getId())) {
-                for (SubmittedAnswer storedAnswer : existingSubmissionInDatabase.getSubmittedAnswers()) {
-                    if (storedAnswer.getQuizQuestion() != null) {
-                        storedAnswerIdByQuestionId.merge(storedAnswer.getQuizQuestion().getId(), storedAnswer.getId(), Math::max);
-                    }
-                }
-            }
-            quizSubmissionRepository.saveUpdatingStoredAnswers(quizSubmissionFromClient, storedAnswerIdByQuestionId);
+            quizSubmissionRepository.saveUpdatingStoredAnswers(quizSubmissionFromClient);
             saveSubmissionVersion(currentUser, submissionFromClient);
         }
     }
@@ -399,20 +392,7 @@ public class StudentExamService {
      */
     public Set<StudentExam> assessUnsubmittedStudentExams(final Exam exam, final User assessor) {
         var unsubmittedStudentExams = studentExamRepository.findAllUnsubmittedWithExercisesByExamId(exam.getId());
-        var studentsWithRetakes = studentsWithRetakes(exam);
-        for (var studentExam : unsubmittedStudentExams) {
-            for (var studentParticipation : findParticipationsForAssessment(studentExam, studentsWithRetakes)) {
-                var latestSubmission = studentParticipation.findLatestSubmission();
-                latestSubmission = prepareProgrammingSubmission(latestSubmission, studentParticipation);
-                if (latestSubmission.isPresent()) {
-                    for (int correctionRound = 0; correctionRound < exam.getNumberOfCorrectionRoundsInExam(); correctionRound++) {
-                        // required so that the submission is counted in the assessment dashboard
-                        latestSubmission.get().submitted(true);
-                        submissionService.addResultWithFeedbackByCorrectionRound(studentParticipation, assessor, 0D, "You did not submit your exam", correctionRound);
-                    }
-                }
-            }
-        }
+        assessMissingWork(exam, unsubmittedStudentExams, assessor, true);
         return unsubmittedStudentExams;
     }
 
@@ -424,13 +404,15 @@ public class StudentExamService {
      * @return the StudentExamWithGradeDTO for the given studentExam
      */
     public StudentExamWithGradeDTO getStudentExamWithGradeDTO(long examId, long studentExamId) {
-        StudentExam studentExam = studentExamRepository.findByIdWithExercisesAndSessionsAndStudentParticipationsElseThrow(studentExamId);
+        StudentExam studentExam = studentExamRepository.findForInstructorDetailByIdElseThrow(studentExamId);
         examService.loadQuizExercisesForStudentExam(studentExam);
         // fetch participations, latest submissions and results for these exercises, note: exams only contain individual exercises for now
         // fetching all participations at once is more effective
         List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, true);
         // fetch all submitted answers for quizzes
         submittedAnswerRepository.loadQuizSubmissionsSubmittedAnswers(participations);
+        // Filtering mutates answers and results. Capture the grade inputs first, from this same attempt.
+        var submissions = examService.submissionSnapshot(studentExam, participations);
 
         // connect the exercises and student participations correctly and make sure all relevant associations are available
         for (Exercise exercise : studentExam.getExercises()) {
@@ -451,7 +433,7 @@ public class StudentExamService {
         else {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentId(examId, studentExam.getUser().getId());
         }
-        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades);
+        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, true, submissions);
     }
 
     /**
@@ -467,32 +449,38 @@ public class StudentExamService {
      */
     public Set<StudentExam> assessEmptySubmissionsOfStudentExams(final Exam exam, final User assessor, final Set<StudentExam> excludeStudentExams) {
         Set<StudentExam> studentExams = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(exam.getId());
-        var studentsWithRetakes = studentsWithRetakes(exam);
         studentExams = studentExams.stream().filter(studentExam -> !excludeStudentExams.contains(studentExam)).collect(Collectors.toSet());
-        for (var studentExam : studentExams) {
-            for (var studentParticipation : findParticipationsForAssessment(studentExam, studentsWithRetakes)) {
-                // even if the student did not submit anything for a specific exercise (the InitializationState is therefore only INITIALIZED)
-                // we want to set it to FINISHED as the exam was handed in.
-                if (studentParticipation.getInitializationState().equals(InitializationState.INITIALIZED)) {
-                    studentParticipation.setInitializationState(InitializationState.FINISHED);
-                    studentParticipationRepository.save(studentParticipation);
-                }
-                Optional<Submission> latestSubmission = studentParticipation.getSubmissions().stream().findFirst();
-                boolean wasEmptyProgrammingParticipation = false;
-                if (latestSubmission.isEmpty() && studentParticipation.getExercise() instanceof ProgrammingExercise) {
-                    wasEmptyProgrammingParticipation = true;
-                    latestSubmission = prepareProgrammingSubmission(latestSubmission, studentParticipation);
-                }
-                if (latestSubmission.isPresent() && (latestSubmission.get().isEmpty() || wasEmptyProgrammingParticipation)) {
-                    for (int correctionRound = 0; correctionRound < exam.getNumberOfCorrectionRoundsInExam(); correctionRound++) {
-                        // required so that the submission is counted in the assessment dashboard
-                        latestSubmission.get().submitted(true);
-                        submissionService.addResultWithFeedbackByCorrectionRound(studentParticipation, assessor, 0D, "Empty submission", correctionRound);
-                    }
+        assessMissingWork(exam, studentExams, assessor, false);
+        return studentExams;
+    }
+
+    private void assessMissingWork(Exam exam, Set<StudentExam> attempts, User assessor, boolean unsubmitted) {
+        if (attempts.isEmpty()) {
+            return;
+        }
+        var retakes = studentsWithRetakes(exam);
+        var ordered = List.copyOf(attempts);
+        final int batchSize = 50;
+        for (int offset = 0; offset < ordered.size(); offset += batchSize) {
+            var batch = ordered.subList(offset, Math.min(offset + batchSize, ordered.size()));
+            var participations = findParticipationsForAssessment(batch, retakes);
+            if (!unsubmitted) {
+                // A handed-in exam finishes every initialized participation, even for an empty answer.
+                var initialized = participations.stream().filter(p -> p.getInitializationState() == InitializationState.INITIALIZED).map(StudentParticipation::getId).toList();
+                if (!initialized.isEmpty()) {
+                    studentParticipationRepository.finishInitializedExamParticipations(initialized);
                 }
             }
+            var missing = new ArrayList<StudentParticipation>();
+            for (var participation : participations) {
+                var latest = participation.findLatestSubmission();
+                var prepared = prepareProgrammingSubmission(latest, participation);
+                if (prepared.isPresent() && (unsubmitted || latest.isEmpty() || prepared.get().isEmpty())) {
+                    missing.add(participation);
+                }
+            }
+            submissionService.assessMissingExamWork(missing, assessor, unsubmitted ? "You did not submit your exam" : "Empty submission", exam.getNumberOfCorrectionRoundsInExam());
         }
-        return studentExams;
     }
 
     private Set<Long> studentsWithRetakes(Exam exam) {
@@ -500,16 +488,25 @@ public class StudentExamService {
         return exam.getExamMode().isReal() ? Set.of() : studentExamRepository.findUserIdsWithRetakes(exam.getId(), null);
     }
 
-    private List<StudentParticipation> findParticipationsForAssessment(StudentExam studentExam, Set<Long> studentsWithRetakes) {
-        // Quizzes are assessed separately. A student can repeat the same exercise in different practice attempts.
-        var exercises = studentExam.getExercises().stream().filter(Objects::nonNull).filter(exercise -> !(exercise instanceof QuizExercise)).toList();
-        if (!studentsWithRetakes.contains(studentExam.getUser().getId())) {
-            // With a single attempt this also finds work saved before preparation could persist the participation link.
-            return studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getUser().getId(), exercises);
+    private List<StudentParticipation> findParticipationsForAssessment(List<StudentExam> attempts, Set<Long> studentsWithRetakes) {
+        var participations = new ArrayList<StudentParticipation>();
+        var singleAttempts = new ArrayList<Long>();
+        for (var attempt : attempts) {
+            if (studentsWithRetakes.contains(attempt.getUser().getId())) {
+                // A student can repeat the same exercise in different practice attempts.
+                var exerciseIds = attempt.getExercises().stream().filter(Objects::nonNull).filter(exercise -> !(exercise instanceof QuizExercise)).map(Exercise::getId)
+                        .collect(Collectors.toSet());
+                studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false).stream()
+                        .filter(participation -> exerciseIds.contains(participation.getExercise().getId())).forEach(participations::add);
+            }
+            else {
+                singleAttempts.add(attempt.getId());
+            }
         }
-        var exerciseIds = exercises.stream().map(Exercise::getId).collect(Collectors.toSet());
-        return studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false).stream()
-                .filter(participation -> exerciseIds.contains(participation.getExercise().getId())).toList();
+        if (!singleAttempts.isEmpty()) {
+            participations.addAll(studentParticipationRepository.findSingleAttemptParticipationsForAssessment(singleAttempts));
+        }
+        return participations;
     }
 
     /**
@@ -611,16 +608,13 @@ public class StudentExamService {
      */
     public void setUpPracticeExamExerciseParticipationsAndSubmissions(StudentExam studentExam) {
         List<StudentParticipation> generatedParticipations = Collections.synchronizedList(new ArrayList<>());
-        setUpExerciseParticipationsAndSubmissions(studentExam, generatedParticipations, false);
+        // Do not mark the exam started if an exercise failed. Conduction must retry the missing setup.
+        setUpExerciseParticipationsAndSubmissions(studentExam, generatedParticipations, true);
         // TODO: Michael Allgaier: schedule a lock operation for all involved student repositories of this student exam (practice exam) at the end of the individual working time
         // Since students can participate in the practice exam multiple times, we need to associate their exercise participations with a specific student exam
         if (!generatedParticipations.isEmpty()) {
-            var freshStudentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
-            freshStudentExam.getStudentParticipations().addAll(generatedParticipations);
-            this.studentExamRepository.save(freshStudentExam);
-            studentExam.setStudentParticipations(freshStudentExam.getStudentParticipations());
+            studentExam.setStudentParticipations(studentExamRepository.appendPracticeParticipations(studentExam.getId(), generatedParticipations));
         }
-        studentParticipationRepository.saveAll(generatedParticipations);
     }
 
     /**
@@ -637,8 +631,17 @@ public class StudentExamService {
         if (!createNewParticipations) {
             startedExerciseIds = initializedExerciseIds(studentExam);
         }
-        setUpExerciseParticipationsAndSubmissions(studentExam.getId(), student, exercises, createNewParticipations, studentExam.isTestRun(), startedExerciseIds,
-                generatedParticipations, failFast);
+        try {
+            setUpExerciseParticipationsAndSubmissions(studentExam.getId(), student, exercises, createNewParticipations, studentExam.isTestRun(), startedExerciseIds,
+                    generatedParticipations, failFast);
+        }
+        catch (RuntimeException failure) {
+            // Keep initialized work linked to this attempt, including programming repositories and build plans.
+            if (!studentExam.isTestRun() && !generatedParticipations.isEmpty()) {
+                studentExam.setStudentParticipations(studentExamRepository.appendPracticeParticipations(studentExam.getId(), generatedParticipations));
+            }
+            throw failure;
+        }
     }
 
     private Set<Long> initializedExerciseIds(StudentExam studentExam) {
@@ -650,9 +653,8 @@ public class StudentExamService {
         }
         // Keep instructor test runs separate from the user's graded participations.
         var states = InitializationState.statesThatCompleted(InitializationState.INITIALIZED);
-        return studentExam.getExercises().stream().map(Exercise::getId)
-                .filter(id -> studentParticipationRepository.existsByExerciseIdAndStudentIdAndTestRunAndInitializationStateIn(id, userId, studentExam.isTestRun(), states))
-                .collect(Collectors.toSet());
+        var ids = studentExam.getExercises().stream().map(Exercise::getId).toList();
+        return ids.isEmpty() ? Set.of() : studentParticipationRepository.findInitializedExerciseIds(ids, userId, studentExam.isTestRun(), states);
     }
 
     /**
@@ -672,11 +674,18 @@ public class StudentExamService {
      */
     private void setUpExerciseParticipationsAndSubmissions(long studentExamId, User student, List<Exercise> exercises, boolean practiceExam, boolean testRun,
             Set<Long> startedExerciseIds, List<StudentParticipation> generatedParticipations, boolean failFast) {
+        var practiceIds = exercises.stream().filter(Exercise::isPracticeExamExercise).map(Exercise::getId).filter(id -> practiceExam || !startedExerciseIds.contains(id)).toList();
+        Map<Long, List<Long>> attempts = practiceIds.isEmpty() ? Map.of()
+                : studentParticipationRepository.findPracticeExamAttemptIds(practiceIds, student.getId()).stream().collect(Collectors.groupingBy(ExerciseAttemptIdDTO::exerciseId,
+                        Collectors.mapping(ExerciseAttemptIdDTO::participationId, Collectors.toCollection(ArrayList::new))));
+        // A retry may reuse a link only while autosave still targets it. Another attempt can have started in between.
+        var linked = practiceExam && !testRun && !attempts.isEmpty() ? studentParticipationRepository.findInitializedExerciseIdsForAttempt(studentExamId,
+                InitializationState.statesThatCompleted(InitializationState.INITIALIZED), attempts.values().stream().map(List::getFirst).toList()) : Set.<Long>of();
         for (Exercise exercise : exercises) {
             // Stands in only if no caller context reached this thread; a real user's identity is kept.
             SecurityUtils.setAuthorizationObject();
             // we start the exercise if no participation was found that was already fully initialized
-            if (practiceExam || !startedExerciseIds.contains(exercise.getId())) {
+            if (practiceExam ? !linked.contains(exercise.getId()) : !startedExerciseIds.contains(exercise.getId())) {
                 try {
                     // Load lazy property
                     if (exercise instanceof ProgrammingExercise programmingExercise && !Hibernate.isInitialized(programmingExercise.getTemplateParticipation())) {
@@ -684,15 +693,14 @@ public class StudentExamService {
                         programmingExercise.setTemplateParticipation(programmingExerciseReloaded.getTemplateParticipation());
                     }
                     // this will also create initial (empty) submissions for quiz, text, modeling and file upload
-                    StudentParticipation participation = participationService.startExercise(exercise, student, true, testRun);
-
-                    generatedParticipations.add(participation);
+                    StudentParticipation participation = participationService.startExercise(exercise, student, true, testRun, attempts.getOrDefault(exercise.getId(), List.of()));
 
                     if (!participation.isAtLeastInitialized()) {
                         throw new IllegalStateException("Participation " + participation.getId() + " was not initialized after starting exercise " + exercise.getId()
                                 + " for student exam " + studentExamId + " and student " + student.getParticipantIdentifier());
                     }
 
+                    generatedParticipations.add(participation);
                     log.info("SUCCESS: Start exercise for student exam {} and exercise {} and student {}", studentExamId, exercise.getId(), student.getParticipantIdentifier());
                 }
                 catch (Exception ex) {
@@ -762,9 +770,7 @@ public class StudentExamService {
                         // Also link the participations that were set up before a later exercise failed. A retry skips those already initialized
                         // exercises, so they would otherwise never be linked to the student exam and be missing during the conduction.
                         if (practiceExam && !localParticipations.isEmpty()) {
-                            var freshStudentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
-                            freshStudentExam.getStudentParticipations().addAll(localParticipations);
-                            studentExamRepository.save(freshStudentExam);
+                            studentExamRepository.appendPracticeParticipations(studentExamId, localParticipations);
                         }
                         generatedParticipations.addAll(localParticipations);
                     }
@@ -797,10 +803,20 @@ public class StudentExamService {
     private Map<Long, Exercise> loadExercisesForPreparation(List<StudentExamExerciseStartDTO> exerciseStartData) {
         var exerciseIds = exerciseStartData.stream().map(StudentExamExerciseStartDTO::exerciseId).collect(Collectors.toSet());
         Map<Long, Exercise> exercisesById = new HashMap<>();
-        for (Exercise exercise : exerciseRepository.findAllById(exerciseIds)) {
-            var loadedExercise = exercise instanceof ProgrammingExercise ? programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exercise.getId())
-                    : exercise;
-            exercisesById.put(loadedExercise.getId(), loadedExercise);
+        if (exerciseIds.isEmpty()) {
+            return exercisesById;
+        }
+        var programmingIds = new HashSet<Long>();
+        for (Exercise exercise : exerciseRepository.findForExamPreparationByIdIn(exerciseIds)) {
+            if (exercise instanceof ProgrammingExercise) {
+                programmingIds.add(exercise.getId());
+            }
+            else {
+                exercisesById.put(exercise.getId(), exercise);
+            }
+        }
+        if (!programmingIds.isEmpty()) {
+            programmingExerciseRepository.findForExamPreparationByIdIn(programmingIds).forEach(exercise -> exercisesById.put(exercise.getId(), exercise));
         }
         if (exercisesById.size() < exerciseIds.size()) {
             // Cannot happen while the foreign key holds, but the student exams that reference a missing exercise would
@@ -812,20 +828,16 @@ public class StudentExamService {
     }
 
     /**
-     * Reads which students already have a fully initialized participation, one query per exercise instead of one per
-     * student and exercise, and ids instead of whole participation rows.
-     *
-     * @param exerciseIds the ids of the exercises of the exam
-     * @return the ids of the students already set up, by exercise id
+     * @param exerciseIds the exercise ids of the exam
+     * @return students already prepared for each exercise, excluding instructor test runs
      */
     private Map<Long, Set<Long>> loadStartedStudentIds(Set<Long> exerciseIds) {
-        var startedStates = InitializationState.statesThatCompleted(InitializationState.INITIALIZED);
-        Map<Long, Set<Long>> startedStudentIdsByExerciseId = new HashMap<>();
-        for (Long exerciseId : exerciseIds) {
-            startedStudentIdsByExerciseId.put(exerciseId,
-                    studentParticipationRepository.findStudentIdsWithParticipationInStateByExerciseIdAndTestRun(exerciseId, false, startedStates));
+        if (exerciseIds.isEmpty()) {
+            return Map.of();
         }
-        return startedStudentIdsByExerciseId;
+        var startedStates = InitializationState.statesThatCompleted(InitializationState.INITIALIZED);
+        return studentParticipationRepository.findStartedStudents(exerciseIds, startedStates).stream()
+                .collect(Collectors.groupingBy(StartedExerciseDTO::exerciseId, Collectors.mapping(StartedExerciseDTO::studentId, Collectors.toSet())));
     }
 
     private void sendAndCacheExercisePreparationStatus(Long examId, int finished, int failed, int overall, int participations, ZonedDateTime startTime, ReentrantLock lock) {

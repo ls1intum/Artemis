@@ -2,16 +2,15 @@
     <div>
         @if (course()?.complaintsEnabled ?? false) {
             <p>
-                @if (!isExamMode() && remainingNumberOfComplaints() >= 0) {
+                @if (isExamMode()) {
+                    <span jhiTranslate="artemisApp.complaint.descriptionExam"></span>
+                } @else if (complaintLimit() === 0) {
+                    <span [jhiTranslate]="exercise().teamMode ? 'artemisApp.complaint.teamDisabled' : 'artemisApp.complaint.individualDisabled'"></span>
+                } @else if (remainingNumberOfComplaints() >= 0) {
                     <span
                         [jhiTranslate]="'artemisApp.complaint.' + (exercise().teamMode ? 'descriptionTeamExtended' : 'descriptionExtended')"
-                        [translateValues]="{ maxComplaintNumber: course()?.maxComplaints ?? 0, allowedComplaints: remainingNumberOfComplaints() }"
+                        [translateValues]="{ maxComplaintNumber: complaintLimit(), allowedComplaints: remainingNumberOfComplaints() }"
                     ></span>
-                }
-                @if (isExamMode()) {
-                    <span [jhiTranslate]="'artemisApp.complaint.descriptionExam'"></span>
-                }
-                @if (!isExamMode()) {
                     <fa-icon [icon]="faInfoCircle" title="{{ 'artemisApp.complaint.info' | artemisTranslate }}" class="info-icon" />
                 }
             </p>
@@ -19,7 +18,7 @@
 
         @if (isCorrectUserToFileAction() && !complaint()) {
             <div class="complaints-student-view__actions mt-6! flex flex-wrap gap-2">
-                @if (isExamMode() || (course()?.maxComplaints && course()!.maxComplaints! > 0)) {
+                @if (isExamMode() || complaintLimit() > 0) {
                     <button
                         type="button"
                         id="complain"

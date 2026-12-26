@@ -4,6 +4,8 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -13,8 +15,12 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.notification.domain.NotificationChannelOption;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingSpecification;
+import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingSpecification.UserCourseNotificationSettingSpecificationId;
 import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationSettingSpecificationDTO;
 import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationSettingSpecificationEntryDTO;
 
@@ -24,7 +30,36 @@ import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationSettingSpec
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface UserCourseNotificationSettingSpecificationRepository extends ArtemisJpaRepository<UserCourseNotificationSettingSpecification, Long> {
+public interface UserCourseNotificationSettingSpecificationRepository
+        extends ArtemisJpaRepository<UserCourseNotificationSettingSpecification, UserCourseNotificationSettingSpecificationId> {
+
+    /**
+     * Read the affected rows once and update them while managed. Only new notification types need inserts.
+     *
+     * @param userId   owner of the settings
+     * @param courseId course for the settings
+     * @param changes  explicitly provided channel values per notification type
+     */
+    @Transactional // ok because the read and updates must share one persistence context
+    default void applyChannelChanges(long userId, long courseId, Map<Short, Map<NotificationChannelOption, Boolean>> changes) {
+        var existing = findAllByUserIdAndCourseIdAndCourseNotificationTypeIn(userId, courseId, List.copyOf(changes.keySet())).stream()
+                .collect(Collectors.toMap(UserCourseNotificationSettingSpecification::getCourseNotificationType, spec -> spec));
+        var user = new User(userId);
+        var course = new Course();
+        course.setId(courseId);
+        changes.forEach((type, channels) -> {
+            var setting = existing.get(type);
+            if (setting == null) {
+                save(new UserCourseNotificationSettingSpecification(user, course, type, channels.getOrDefault(NotificationChannelOption.EMAIL, false),
+                        channels.getOrDefault(NotificationChannelOption.PUSH, false), channels.getOrDefault(NotificationChannelOption.WEBAPP, false), false));
+            }
+            else {
+                setting.setEmail(channels.getOrDefault(NotificationChannelOption.EMAIL, setting.isEmail()));
+                setting.setPush(channels.getOrDefault(NotificationChannelOption.PUSH, setting.isPush()));
+                setting.setWebapp(channels.getOrDefault(NotificationChannelOption.WEBAPP, setting.isWebapp()));
+            }
+        });
+    }
 
     /***
      * Get the user setting specification for a given notification type id, user id and course id. Not cached.
@@ -74,19 +109,13 @@ public interface UserCourseNotificationSettingSpecificationRepository extends Ar
             """)
     List<UserCourseNotificationSettingSpecificationEntryDTO> findAllByUserIdsAndCourseId(@Param("userIds") Collection<Long> userIds, @Param("courseId") Long courseId);
 
-    /***
-     * Get the setting specification entities for a given user id and course id, for a caller that has to write them.
-     * <p>
-     * Deliberately not cached: the cached read above answers with the channel flags alone, so that the store never
-     * holds an entity. A caller that intends to delete these rows needs their identity, and reads them from the
-     * database.
-     *
-     * @param userId   to query for
-     * @param courseId to query for
-     *
-     * @return The list of user setting specification entities.
-     */
-    List<UserCourseNotificationSettingSpecification> findAllEntitiesByUserIdAndCourseId(Long userId, Long courseId);
+    @Modifying
+    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM UserCourseNotificationSettingSpecification s
+            WHERE s.user.id = :userId AND s.course.id = :courseId
+            """)
+    void deleteSpecifications(long userId, long courseId);
 
     /***
      * Saving will clear the user's cached settings.

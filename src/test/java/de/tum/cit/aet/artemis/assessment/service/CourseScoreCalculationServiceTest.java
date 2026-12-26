@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.assessment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import java.time.Clock;
 import java.time.ZoneId;
@@ -11,7 +10,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -32,9 +30,7 @@ import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.MaxAndReachablePointsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoresDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleFactory;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
@@ -74,9 +70,6 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
     private ResultTestRepository resultRepository;
 
     @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
-
-    @Autowired
     private GradingScaleRepository gradingScaleRepository;
 
     @Autowired
@@ -88,17 +81,10 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
     @Autowired
     private ParticipationUtilService participationUtilService;
 
-    @Autowired
-    private ParticipantScoreScheduleService participantScoreScheduleService;
-
     private Course course;
-
-    @Autowired
-    private StudentScoreTestRepository studentScoreRepository;
 
     @BeforeEach
     void init() {
-        studentScoreRepository.deleteAll();
         userUtilService.addUsers(TEST_PREFIX, 2, 2, 0, 1);
         course = courseUtilService.createCourseWithAllExerciseTypesAndParticipationsAndSubmissionsAndResults(TEST_PREFIX, false);
     }
@@ -121,7 +107,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
 
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
-        Map<Long, BonusSourceResultDTO> bonusSourceResultDTOMap = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()));
+        Map<Long, BonusSourceResultDTO> bonusSourceResultDTOMap = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()),
+                exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
         assertThat(bonusSourceResultDTOMap).hasSize(1);
         BonusSourceResultDTO bonusSourceResultDTO = bonusSourceResultDTOMap.get(student.getId());
         assertThat(bonusSourceResultDTO.achievedPoints()).isZero();
@@ -129,7 +116,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
 
         // Batch exam grading must apply the same deadline and inclusion rules as the individual bonus preview.
         User otherStudent = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
-        var batchResults = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId(), otherStudent.getId()));
+        var batchResults = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId(), otherStudent.getId()),
+                exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
         assertThat(batchResults).isEqualTo(bonusSourceResultDTOMap);
     }
 
@@ -140,7 +128,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
 
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
-        var courseResult = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()));
+        var courseResult = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()),
+                exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
         assertThat(courseResult).isNull();
     }
 
@@ -166,23 +155,10 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         participationUtilService.createSubmissionAndResult(studentParticipation, 40, true);
         participationUtilService.createSubmissionAndResult(studentParticipation, 60, true);
 
-        participantScoreScheduleService.executeScheduledTasks();
-
-        // Wait for service to schedule tasks
-        await().atMost(1, TimeUnit.MINUTES).until(participantScoreScheduleService::isIdle);
-
-        // Wait for tasks to complete, default SCHEDULED_TASKS_WAITING_TIME (500ms) is too long for this test.
-        await().pollDelay(100, TimeUnit.MILLISECONDS).until(() -> true);
-
         studentParticipations = studentParticipationRepository.findByCourseIdAndStudentIdWithEagerRatedResults(course.getId(), student.getId());
 
         // Test with null result set.
         Set<Result> results = participationUtilService.getResultsForParticipation(studentParticipations.get(1));
-
-        // Clear participant scores before deleting results
-        for (Long id : studentParticipations.stream().map(StudentParticipation::getExercise).map(Exercise::getId).collect(Collectors.toSet())) {
-            participantScoreRepository.deleteAllByExerciseId(id);
-        }
 
         resultRepository.deleteAll(results);
 
@@ -218,7 +194,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
             assertThat(studentScoresDTO.currentRelativeScore()).isEqualTo(120.0);
         }
 
-        Map<Long, BonusSourceResultDTO> bonusSourceResultDTOMap = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()));
+        Map<Long, BonusSourceResultDTO> bonusSourceResultDTOMap = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()),
+                exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
 
         assertThat(bonusSourceResultDTOMap).hasSize(1);
         BonusSourceResultDTO bonusSourceResultDTO = bonusSourceResultDTOMap.get(student.getId());
@@ -336,6 +313,14 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
             studentParticipationRepository.save(participation);
         }));
 
+        var exercises = exerciseRepository.findCourseExerciseScoreInformationByCourseId(pastCourse.getId());
+        var other = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        var expected = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(pastCourse, gradingScale, List.of(student.getId()), exercises);
+        queryInterceptor.startQueryCount();
+        var bonuses = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(pastCourse, gradingScale, List.of(student.getId(), other.getId()), exercises);
+        assertThat(bonuses).containsEntry(student.getId(), expected.get(student.getId()));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("sum(") && sql.contains("presentation_score")).singleElement().asString().contains("group by");
+
         CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(pastCourse, gradingScale, student.getId(), 0L);
         assertThat(courseForDashboard.course()).isEqualTo(CourseDashboardDTO.of(pastCourse));
         CourseScoresDTO totalCourseScores = courseForDashboard.totalScores();
@@ -369,8 +354,6 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         assertThat(studentScore.currentRelativeScore()).isZero();
         assertThat(studentScore.presentationScore()).isZero();
 
-        PlagiarismVerdict mostSeverePlagiarismVerdict = courseScoreCalculationService.findMostServerePlagiarismVerdict(List.of());
-        assertThat(mostSeverePlagiarismVerdict).isNull();
         boolean presentationScorePassed = courseScoreCalculationService.isPresentationScoreSufficientForBonus(studentScore.presentationScore(), course.getPresentationScore());
         assertThat(presentationScorePassed).isFalse();
     }

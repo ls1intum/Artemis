@@ -6,11 +6,11 @@
 }
 
 .negative {
-    color: var(--negative-color);
-    background-color: var(--negative-background);
+    color: var(--danger);
+    background-color: var(--danger-bg);
 }
 
 .positive {
-    color: var(--positive-color);
-    background-color: var(--positive-background);
+    color: var(--success);
+    background-color: var(--success-bg);
 }

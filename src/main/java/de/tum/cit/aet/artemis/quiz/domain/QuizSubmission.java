@@ -90,6 +90,36 @@ public class QuizSubmission extends Submission {
     }
 
     /**
+     * Apply the validated selections to the existing rows by question. Keep the participation, quiz batch and
+     * results owned by the stored submission. Removing unanswered questions uses the managed collection's orphan removal.
+     *
+     * @param incoming the exam autosave after ownership and question validation
+     */
+    public void updateExamAnswers(QuizSubmission incoming) {
+        setSubmissionDate(incoming.getSubmissionDate());
+        setSubmitted(incoming.isSubmitted());
+        setType(incoming.getType());
+        Map<Long, SubmittedAnswer> changes = new LinkedHashMap<>();
+        for (var answer : incoming.getSubmittedAnswers()) {
+            changes.put(answer.getQuizQuestion().getId(), answer);
+        }
+        submittedAnswers.removeIf(stored -> {
+            var answer = changes.remove(stored.getQuizQuestion().getId());
+            if (answer == null) {
+                return true;
+            }
+            stored.setSelection(answer.getSelection());
+            stored.setScoreInPoints(answer.getScoreInPoints());
+            return false;
+        });
+        for (var answer : changes.values()) {
+            // A rolled back attempt can have assigned an id that is no longer valid.
+            answer.setId(null);
+            addSubmittedAnswers(answer);
+        }
+    }
+
+    /**
      * Makes saving this submission update the stored answers instead of replacing them: every answer takes over the id of the stored answer to the same
      * question, so that the save writes to that row and neither deletes nor inserts it. Only an answer to a question the stored submission has no answer for
      * gets inserted, and a stored answer to a question that is no longer answered is removed.

@@ -97,8 +97,16 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   not add them again. If TUM AET UI lacks a reusable feature, extend it in its repository
   ([ls1intum/tum-aet-ui-angular](https://github.com/ls1intum/tum-aet-ui-angular)) on native HTML,
   Angular Aria or stable Angular CDK primitives, then update `@tumaet/ui-angular`. [TUM AET UI](documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx)
-- Use semantic colour tokens, not primitive colours or the class names of the removed libraries.
-  [client theming](documentation/docs/developer/guidelines/client-theming.mdx)
+- Colours, text sizes and button sizes are the same on every page, and CI rejects any other.
+  [colors and sizes](documentation/docs/developer/guidelines/client-colors-and-sizes.mdx)
+  - **Colours:** only the central ones, as a class (`text-state-danger`, `bg-surface-raised`, `bg-(--primary-bg)`) or a variable
+    (`var(--border-color)`). Never a value, a colour name or a Tailwind colour (`#fff`, `white`, `text-red-500`, `bg-white`), and no
+    class or variable that you did not find in the guideline (`bg-muted`, `text-foreground`, `var(--brand)`).
+  - **Text:** only `text-lg`, `text-sm` and `text-xs`, or `var(--text-lg)`, `var(--text-sm)` and `var(--text-xs)`. Text and headings
+    have their size already.
+  - **Buttons:** `tumAetUiButton` with a `severity`, also for a link that looks like a button. Never a height, a vertical padding or a
+    text size on it, and no own `<button>` with a border or a background.
+  - Do not add an exception to make a check pass. Use the existing colour or size, or ask.
 
 ### Everywhere
 

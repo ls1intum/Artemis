@@ -6,23 +6,23 @@
 
 .text-with-feedback.positive-feedback {
     text-decoration-style: double;
-    text-decoration-color: var(--textblock-assessment-text-feedback-positive-active-decoration);
-    color: var(--textblock-assessment-text-feedback-positive-color);
-    background-color: var(--textblock-assessment-text-feedback-positive-background);
+    text-decoration-color: var(--success);
+    color: var(--success);
+    background-color: var(--success-bg);
 }
 
 .text-with-feedback.negative-feedback {
     text-decoration-style: wavy;
-    text-decoration-color: var(--textblock-assessment-text-feedback-negative-active-decoration);
-    color: var(--textblock-assessment-text-feedback-negative-color);
-    background-color: var(--textblock-assessment-text-feedback-negative-background);
+    text-decoration-color: var(--danger);
+    color: var(--danger);
+    background-color: var(--danger-bg);
 }
 
 .text-with-feedback.neutral-feedback {
     text-decoration-style: dashed;
-    text-decoration-color: var(--textblock-assessment-text-feedback-neutral-active-decoration);
-    color: var(--textblock-assessment-text-feedback-neutral-color);
-    background-color: var(--textblock-assessment-text-feedback-neutral-background);
+    text-decoration-color: var(--body-color);
+    color: var(--body-color);
+    background-color: var(--raised-bg);
 }
 
 .text-with-feedback b {

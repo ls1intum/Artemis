@@ -66,7 +66,7 @@ class UserAiPreferenceServiceTest extends AbstractSpringIntegrationIndependentTe
         @Test
         void hasNoRecordedDecision() {
             assertThat(userAiPreferenceService.findDecision(user.getId())).isNull();
-            assertThat(userAiPreferenceService.findDecisionDate(user.getId())).isNull();
+            assertThat(userAiPreferenceService.findRecordedDecision(user.getId()).recordedAt()).isNull();
         }
 
         @Test
@@ -98,7 +98,7 @@ class UserAiPreferenceServiceTest extends AbstractSpringIntegrationIndependentTe
             userAiPreferenceService.recordDecision(user.getId(), AiSelectionDecision.CLOUD_AI, when);
 
             assertThat(userAiPreferenceService.findDecision(user.getId())).isEqualTo(AiSelectionDecision.CLOUD_AI);
-            assertThat(userAiPreferenceService.findDecisionDate(user.getId())).isNotNull();
+            assertThat(userAiPreferenceService.findRecordedDecision(user.getId()).recordedAt()).isNotNull();
         }
 
         @Test

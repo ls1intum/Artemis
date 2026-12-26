@@ -10,7 +10,7 @@
 }
 
 :host .course-iris {
-    background-color: var(--iris-primary-background);
+    background-color: var(--module-bg);
     border-radius: 4px;
     flex: 1;
     min-height: 0;

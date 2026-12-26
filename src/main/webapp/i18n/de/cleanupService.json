@@ -10,8 +10,8 @@
         "operation": {
             "deleteOrphans": "Orphans löschen",
             "deletePlagiarismComparisons": "Plagiatsvergleiche löschen",
-            "deleteNonRatedResults": "Nicht bewertete Ergebnisse löschen",
-            "deleteOldRatedResults": "Alte bewertete Ergebnisse löschen",
+            "deleteNonRatedResults": "Feedback zu älteren nicht bewerteten Ergebnissen löschen",
+            "deleteOldRatedResults": "Feedback zu älteren bewerteten Ergebnissen löschen",
             "deleteOldSubmissionVersions": "Alte Teilnahmeversionen löschen",
             "deleteOldFeedback": "Feedback nicht-aktueller Ergebnisse löschen (alte Kurse)",
             "warnOldCoursesReset": "Dozierende alter Kurse warnen (Archiv + E-Mail)",
@@ -47,10 +47,10 @@
             "years": "{{count}} Jahre"
         },
         "tooltip": {
-            "deleteOrphans": "Löscht verwaiste Entitäten, die nicht mehr mit gültigen Ergebnissen oder Teilnahmen verbunden sind. Dazu gehören Feedback, Textblöcke und Bewertungen, die sich auf ungültige Ergebnisse, Teilnahmen oder Einreichungen beziehen.",
+            "deleteOrphans": "Löscht verwaiste Daten, darunter Feedback, Textblöcke und Bewertungen, deren Ergebnisse nicht mehr existieren.",
             "deletePlagiarismComparisons": "Löscht Plagiatsvergleiche mit dem Status \"None\", die zu Kursen innerhalb des angegebenen Datumsbereichs gehören. Ein Status von \"None\" bedeutet, dass der Plagiatsfall noch nicht überprüft wurde.",
-            "deleteNonRatedResults": "Löscht nicht bewertete Ergebnisse, mit Ausnahme des neuesten nicht bewerteten Ergebnisses für jede Teilnahme (um Kompetenzergebnisse berechnen zu können), innerhalb des angegebenen Datumsbereichs, zusammen mit zugehörigen langen Feedback-Texten, Textblöcken, Feedback-Elementen und Teilnehmerbewertungen.",
-            "deleteOldRatedResults": "Löscht bewertete Ergebnisse, mit Ausnahme des neuesten bewerteten Ergebnisses für jede Teilnahme, für Kurse, die innerhalb des angegebenen Datumsbereichs durchgeführt wurden. Löscht auch zugehörige lange Feedback-Texte, Textblöcke, Feedback-Elemente und Teilnehmerbewertungen.",
+            "deleteNonRatedResults": "Löscht Feedback und Textblöcke zu älteren nicht bewerteten Ergebnissen in den ausgewählten Kursen. Das Feedback zum letzten nicht bewerteten Ergebnis jeder Teilnahme bleibt erhalten.",
+            "deleteOldRatedResults": "Löscht Feedback und Textblöcke zu älteren bewerteten Ergebnissen in den ausgewählten Kursen. Das Feedback zum letzten bewerteten Ergebnis jeder Teilnahme bleibt erhalten.",
             "deleteOldSubmissionVersions": "Löscht alte Teilnahmeversionen. Die letzte Teilnahmeversion wird nicht gelöscht, da sie immer in der entsprechenden Unterklasse von Submission gespeichert wird",
             "deleteOldFeedback": "Löscht das Feedback (Feedback, lange Feedback-Texte, Textblöcke) nicht-aktueller Ergebnisse für Kurse, die vor dem unten angezeigten Stichtag endeten. Die Ergebnisse selbst sowie das Feedback des neuesten bewerteten und des neuesten nicht bewerteten Ergebnisses pro Teilnahme bleiben erhalten.",
             "warnOldCoursesReset": "Archiviert jeden alten Kurs, dessen Aufbewahrungsfrist abgelaufen ist, und sendet den Dozierenden einen Download-Link sowie einen Hinweis, dass die Studierendendaten nach der Übergangsfrist gelöscht werden. Die Kursmaterialien bleiben erhalten. Die Aufbewahrungsfristen werden je Einrichtung konfiguriert; die aktuell geltenden Stichtage stehen unten.",
@@ -82,8 +82,6 @@
             "datesInvalid": "'Löschen bis' muss nach 'Löschen von' liegen"
         },
         "entities": {
-            "orphanStudentScore": "Verwaiste Studentenbewertung",
-            "orphanTeamScore": "Verwaiste Teambewertung",
             "orphanFeedbackForOrphanResults": "Verwaistes Feedback für verwaiste Ergebnisse",
             "orphanLongFeedbackTextForOrphanResults": "Verwaister langer Feedback-Text für verwaiste Ergebnisse",
             "orphanTextBlockForOrphanResults": "Verwaister Textblock für verwaiste Ergebnisse",
