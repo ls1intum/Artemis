@@ -7,8 +7,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
@@ -28,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
@@ -197,8 +196,8 @@ public class QuizExerciseCreationUpdateResource {
         log.info("REST request to update quiz exercise : {}", exerciseId);
         QuizExercise quizBase = quizExerciseRepository.findByIdWithQuestionsAndCompetenciesAndBatchesAndGradingCriteriaElseThrow(exerciseId);
 
-        // Capture original competency IDs before mergeDTOIntoDomainObject() mutates the entity (L1 cache)
-        Set<Long> originalCompetencyIds = quizBase.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());
+        // Capture mastery inputs before mergeDTOIntoDomainObject() mutates the entity (L1 cache)
+        var originalProgress = ExerciseProgressSnapshotDTO.of(quizBase);
 
         QuizExercise originalQuiz = quizExerciseService.copyFieldsForUpdate(quizBase);
 
@@ -209,7 +208,7 @@ public class QuizExerciseCreationUpdateResource {
         // cycle (examService -> exerciseDeletionService -> quizExerciseService -> ... -> examService).
         exerciseVariantGroupService.applyOwningGroupTimeline(quizBase);
 
-        QuizExercise result = quizExerciseService.performUpdate(originalQuiz, quizBase, files != null ? files : List.of(), notificationText, originalCompetencyIds);
+        QuizExercise result = quizExerciseService.performUpdate(originalQuiz, quizBase, files != null ? files : List.of(), notificationText, originalProgress);
 
         exerciseVersionService.createExerciseVersion(result);
 

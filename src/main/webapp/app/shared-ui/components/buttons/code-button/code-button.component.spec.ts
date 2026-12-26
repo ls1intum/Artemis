@@ -16,7 +16,8 @@ import { IdeSettingsService } from 'app/account/user/settings/exercises/ide-pref
 import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import { User } from 'app/account/user/user.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { CodeButtonComponent, type GitTokenSourceInfo, RepositoryAuthenticationMethod } from './code-button.component';
+import { CodeButtonComponent, type GitTokenSourceInfo } from './code-button.component';
+import { RepositoryAuthenticationMethod } from './repository-authentication-method.model';
 import { GetUserSshPublicKeyDTO } from 'app/account/user/settings/credentials/ssh-settings/dto/get-user-ssh-public-key.dto';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -444,7 +445,7 @@ describe('CodeButtonComponent', () => {
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
-        it('should expose an error when the user has no login', async () => {
+        it('should expose an error when the user has no login, because the token URL cannot be built', async () => {
             accountService.identity.mockResolvedValue(Object.assign(new User(), user, { login: undefined }));
             createComponent(false);
             await fixture.whenStable();
@@ -459,7 +460,8 @@ describe('CodeButtonComponent', () => {
                     RepositoryAuthenticationMethod.SSH,
                     'unsupported',
                     RepositoryAuthenticationMethod.Token,
-                    RepositoryAuthenticationMethod.Password,
+                    // Account passwords are not accepted for Git any more, so an old configuration that still lists one is ignored
+                    'password',
                 ],
                 sshCloneURLTemplate,
             };
@@ -478,10 +480,6 @@ describe('CodeButtonComponent', () => {
                     {
                         authenticationMethod: RepositoryAuthenticationMethod.Token,
                         url: `https://student:${vcsToken}@vcs.example.com/course/exercise.git`,
-                    },
-                    {
-                        authenticationMethod: RepositoryAuthenticationMethod.Password,
-                        url: 'https://student@vcs.example.com/course/exercise.git',
                     },
                 ],
             });

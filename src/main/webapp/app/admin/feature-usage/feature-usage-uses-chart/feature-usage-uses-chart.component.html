@@ -1,0 +1,65 @@
+<figure class="m-0 flex gap-2" data-testid="uses-chart">
+    <div class="flex h-48 flex-col justify-between pb-5 text-xs text-muted-color" aria-hidden="true">
+        @for (tick of yTicks(); track $index) {
+            <span class="text-right">{{ tick | number }}</span>
+        }
+    </div>
+    <div class="min-w-0 flex-1">
+        <svg
+            [attr.viewBox]="'0 0 ' + width + ' ' + height"
+            preserveAspectRatio="none"
+            class="block h-44 w-full overflow-visible"
+            role="img"
+            [attr.aria-label]="
+                (previousPoints() ? 'artemisApp.featureUsage.overview.chartSummary' : 'artemisApp.featureUsage.overview.chartSummaryWithoutComparison')
+                    | artemisTranslate: { current: summary().current, previous: summary().previous }
+            "
+        >
+            @for (tick of yTicks(); track $index) {
+                <line
+                    x1="0"
+                    [attr.x2]="width"
+                    [attr.y1]="6 + $index * 74"
+                    [attr.y2]="6 + $index * 74"
+                    style="stroke: var(--border-color)"
+                    stroke-width="1"
+                    vector-effect="non-scaling-stroke"
+                />
+            }
+            @if (previousPoints()) {
+                <polyline
+                    [attr.points]="previousPoints()"
+                    fill="none"
+                    class="text-muted-color"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-dasharray="5 4"
+                    stroke-linejoin="round"
+                    vector-effect="non-scaling-stroke"
+                    data-testid="uses-chart-previous"
+                />
+            }
+            <polyline
+                [attr.points]="currentPoints()"
+                fill="none"
+                class="text-primary"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round"
+                vector-effect="non-scaling-stroke"
+                data-testid="uses-chart-current"
+            />
+        </svg>
+        <!-- Each label sits under its own point, so the date can be read off the line instead of guessed between two labels. -->
+        <div class="relative mt-1 h-4 text-xs text-muted-color" aria-hidden="true" data-testid="uses-chart-x-labels">
+            @for (label of xLabels(); track $index) {
+                <span
+                    class="absolute whitespace-nowrap"
+                    [style.left.%]="label.percent"
+                    [style.transform]="label.percent === 0 ? 'none' : label.percent === 100 ? 'translateX(-100%)' : 'translateX(-50%)'"
+                    >{{ label.text }}</span
+                >
+            }
+        </div>
+    </div>
+</figure>

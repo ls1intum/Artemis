@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.exam.api;
 
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -30,25 +31,25 @@ public class StudentExamApi extends AbstractExamApi {
         this.studentExamRepository = studentExamRepository;
     }
 
-    public Optional<StudentExam> findByExerciseIdAndUserId(Long exerciseId, Long userId) {
-        return studentExamRepository.findByExerciseIdAndUserId(exerciseId, userId);
-    }
-
     public Optional<StudentExam> findStudentExam(Exercise exercise, StudentParticipation participation) {
         return studentExamRepository.findStudentExam(exercise, participation);
     }
 
     /**
-     * Whether the student may already see the result of the given exam participation, i.e. the exam is running for a programming exercise or the results have been published. This
-     * delegates to the static {@link ExamService#shouldStudentSeeResult} and therefore adds no bean dependency, so callers that already depend on this API do not pull the exam
-     * service into their startup dependency chain.
+     * Checks result visibility for a real exam, reusing the exam already loaded with the exercise.
+     * An absent attempt or unknown end time cannot grant access during the exam.
      *
-     * @param studentExam   the student exam the participation belongs to
-     * @param participation the student's participation
-     * @return true if the student may see the result
+     * @param participation the individual real-exam participation
+     * @param studentId     the owner's user ID
+     * @return whether the owner may see the result
      */
-    public boolean shouldStudentSeeResult(StudentExam studentExam, StudentParticipation participation) {
-        return ExamService.shouldStudentSeeResult(studentExam, participation);
+    public boolean shouldStudentSeeRealExamResult(StudentParticipation participation, long studentId) {
+        var exercise = participation.getExercise();
+        var exam = exercise.getExam();
+        return studentExamRepository.findWorkingPeriodByExerciseIdAndUserId(exercise.getId(), studentId).map(period -> {
+            var ended = StudentExam.isEnded(exam, period.testRun(), period.started(), period.startedDate(), period.workingTime());
+            return ExamService.shouldStudentSeeResult(exam, ended, exam.resultsPublished(), participation);
+        }).orElse(false);
     }
 
     public Set<StudentExam> findAllWithExercisesByExamId(long examId) {
@@ -113,6 +114,6 @@ public class StudentExamApi extends AbstractExamApi {
     }
 
     public Set<Long> findAssignedExamExerciseIdsByUserIdAndCourseIds(long userId, Collection<Long> courseIds) {
-        return studentExamRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds);
+        return studentExamRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds, ZonedDateTime.now());
     }
 }

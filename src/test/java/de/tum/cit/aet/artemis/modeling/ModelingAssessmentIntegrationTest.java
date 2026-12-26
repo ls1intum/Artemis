@@ -309,8 +309,10 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         ExampleSubmission storedExampleSubmission = participationUtilService
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
+        queryInterceptor.startQueryCount();
         ResultDTO storedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
                 toFeedbackDTOs(feedbackList), ResultDTO.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text "));
         assertThat(storedResult.exampleResult()).as("stored result is flagged as example result").isTrue();
         assertThat(exampleSubmissionRepository.findById(storedExampleSubmission.getId())).isPresent();
         // the tutor reads the example assessment
@@ -454,6 +456,29 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         participationUtilService.checkFeedbackCorrectlyStored(feedbacks, storedResult.getFeedbacks(), FeedbackType.MANUAL);
         checkAssessmentNotFinished(storedResult, assessor);
         assertThat(storedResult.getSubmission().getParticipation()).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testManualAssessmentSave_keepsEmptyDetailTextInResponses() throws Exception {
+        ModelingSubmission submission = modelingExerciseUtilService.addModelingSubmissionFromResources(classExercise, "test-data/model-submission/model.54727.json",
+                TEST_PREFIX + "student1");
+        List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
+        // A title without a description: the empty detail text tells the client that text is a title, not a legacy comment.
+        Feedback titledFeedback = feedbacks.getFirst().text("Missing abstraction").detailText("");
+
+        ResultDTO savedResult = request.putWithResponseBody(API_MODELING_SUBMISSIONS + submission.getId() + "/results/0/assessment?submit=true",
+                new ModelingAssessmentDTO(toFeedbackDTOs(feedbacks), null), ResultDTO.class, HttpStatus.OK);
+        // Only the student can load the result through this route, once the assessment is released.
+        exerciseUtilService.updateAssessmentDueDate(classExercise.getId(), ZonedDateTime.now().minusHours(1));
+        userUtilService.changeUser(TEST_PREFIX + "student1");
+        ResultDTO loadedResult = request.get(API_MODELING_SUBMISSIONS + submission.getId() + "/result", HttpStatus.OK, ResultDTO.class);
+
+        for (ResultDTO result : List.of(savedResult, loadedResult)) {
+            FeedbackDTO feedback = result.feedbacks().stream().filter(candidate -> titledFeedback.getReference().equals(candidate.reference())).findFirst().orElseThrow();
+            assertThat(feedback.text()).isEqualTo("Missing abstraction");
+            assertThat(feedback.detailText()).isNotNull().isEmpty();
+        }
     }
 
     @Test
@@ -659,7 +684,10 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
 
     private void addAssessmentFeedbackAndCheckScore(ModelingSubmission submission, List<Feedback> feedbacks, Double pointsAwarded, Double expectedScore) throws Exception {
         feedbacks.add(new Feedback().credits(pointsAwarded).type(FeedbackType.MANUAL_UNREFERENCED).detailText("gj"));
+        queryInterceptor.startQueryCount();
         createAssessment(submission, feedbacks, "/assessment?submit=true", HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from feedback ") && sql.contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from assessment_note ")).hasSizeLessThanOrEqualTo(2);
         ModelingSubmission storedSubmission = modelingSubmissionRepo.findWithEagerResultById(submission.getId()).orElseThrow();
         Result storedResult = resultRepository.findByIdWithEagerFeedbacksAndAssessor(storedSubmission.getLatestResult().getId()).orElseThrow();
         assertThat(storedResult.getScore()).isEqualTo(expectedScore, Offset.offset(offsetByTenThousandth));
@@ -955,8 +983,11 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("lock", "true");
         params.add("correction-round", "0");
+        queryInterceptor.startQueryCount();
         ModelingSubmission submissionWithoutFirstAssessment = request.get("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment", HttpStatus.OK,
                 ModelingSubmission.class, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("correction_round") && sql.contains("count("))
+                .hasSize(1).allSatisfy(sql -> assertThat(sql).doesNotContain("initialization_state", " join jhi_user "));
         // verify that no new submission was created
         assertThat(submissionWithoutFirstAssessment).isEqualTo(submission);
         // verify that the lock has been set
@@ -1082,7 +1113,8 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         assertThat(assessedSubmissionList).isEmpty();
 
         // Student should not have received a result over WebSocket as manual correction is ongoing
-        verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/newResults"), isA(de.tum.cit.aet.artemis.programming.dto.ResultDTO.class));
+        verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/newResults"),
+                isA(de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO.class));
     }
 
     private void assessmentDueDatePassed() {
@@ -1239,7 +1271,10 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         ModelingAssessmentUpdateDTO body = new ModelingAssessmentUpdateDTO(toFeedbackDTOs(feedbacks),
                 new ComplaintResponseRequestDTO(complaintResponse.getId(), "rejected", new ComplaintResponseRequestDTO.ComplaintRequestDTO(complaint.getId(), false)), null);
 
+        queryInterceptor.startQueryCount();
         ResultDTO updatedResult = request.putWithResponseBody(API_MODELING_SUBMISSIONS + submission.getId() + "/assessment-after-complaint", body, ResultDTO.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text ") || sql.contains(" from feedback ") && sql.contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into result ")).hasSize(1);
 
         assertThat(updatedResult).as("updated result found").isNotNull();
         assertThat(updatedResult.id()).isNotNull();
@@ -1312,7 +1347,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         List<FeedbackDTO> longFeedbackDtos = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             String detailText = ("long feedback " + i + " ").repeat(Constants.FEEDBACK_DETAIL_TEXT_SOFT_MAX_LENGTH);
-            longFeedbackDtos.add(new FeedbackDTO(null, null, detailText, false, null, 1.0, null, FeedbackType.MANUAL_UNREFERENCED, null, null, null));
+            longFeedbackDtos.add(new FeedbackDTO(null, null, detailText, false, null, 1.0, null, FeedbackType.MANUAL_UNREFERENCED, null, null, null, null));
         }
         ResultDTO stored = request.putWithResponseBody(API_MODELING_SUBMISSIONS + submission.getId() + "/results/0/assessment", new ModelingAssessmentDTO(longFeedbackDtos, "text"),
                 ResultDTO.class, HttpStatus.OK);
@@ -1349,7 +1384,8 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         for (int i = 0; i < 12; i++) {
             GradingInstruction instruction = instructions.get(i % instructions.size());
             GradingInstructionDTO gradingInstructionDto = GradingInstructionDTO.of(instruction);
-            structuredFeedbackDtos.add(new FeedbackDTO(null, null, "detail " + i, false, null, 1.0, null, FeedbackType.MANUAL_UNREFERENCED, null, gradingInstructionDto, null));
+            structuredFeedbackDtos
+                    .add(new FeedbackDTO(null, null, "detail " + i, false, null, 1.0, null, FeedbackType.MANUAL_UNREFERENCED, null, gradingInstructionDto, null, null));
         }
 
         // One batch query for grading instructions; the count must not grow with the number of feedbacks.

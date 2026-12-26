@@ -93,16 +93,23 @@
     </div>
 </div>
 @if (toComplete()) {
-    <h5 class="mt-4" jhiTranslate="artemisApp.exampleSubmission.home.assessmentTraining"></h5>
+    <h5 class="mt-4 text-lg" jhiTranslate="artemisApp.exampleSubmission.home.assessmentTraining"></h5>
 }
 <jhi-resizeable-container class="mt-4! block w-full">
     <!--region Left Panel-->
-    <ng-container left-header>
+    <ng-container ngProjectAs="span[left-header]">
         @if (state.ui === UIStates.SUBMISSION) {
             <span jhiTranslate="artemisApp.exampleSubmission.exampleSubmission"></span>
         }
-        @if (state.ui === UIStates.ASSESSMENT) {
-            <jhi-score-display [maxPoints]="exercise?.maxPoints || 0" [score]="totalScore()" [maxBonusPoints]="exercise?.bonusPoints || 0" />
+    </ng-container>
+    <ng-container ngProjectAs="jhi-score-display[left-header]">
+        @if (state.ui === UIStates.ASSESSMENT && exercise) {
+            <jhi-score-display
+                [maxPoints]="exercise.maxPoints ?? 0"
+                [score]="totalScore()"
+                [maxBonusPoints]="exercise.bonusPoints ?? 0"
+                [course]="getCourseFromExercise(exercise)"
+            />
         }
     </ng-container>
     <ng-container left-body>

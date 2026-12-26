@@ -5,6 +5,7 @@ import { TitleChannelNameComponent } from 'app/shared-ui/form/title-channel-name
 import { CustomNotIncludedInValidatorDirective } from 'app/foundation/validators/custom-not-included-in-validator.directive';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
+import { EXERCISE_TITLE_NAME_REGEX } from 'app/foundation/constants/input.constants';
 
 const CHANNEL_NAME_PREFIX = '-- -!?-p --()';
 
@@ -37,6 +38,19 @@ describe('TitleChannelNameComponent', () => {
         const channelNameInput = fixture.debugElement.query(By.css('#field_channel_name'));
         expect(channelNameInput).not.toBeNull();
         expect(channelNameInput.nativeElement.value).toBe(component.channelName());
+    });
+
+    it('has a grid of its own unless the form places its fields', () => {
+        const fields = () => fixture.nativeElement.querySelector('#field_title').closest('div').parentElement as HTMLElement;
+        expect(fields().classList).toContain('lg:grid-cols-2');
+        expect(fixture.nativeElement.classList).not.toContain('contents');
+
+        fixture.componentRef.setInput('fieldsInParentGrid', true);
+        fixture.detectChanges();
+        expect(fields().className).toBe('contents');
+        expect(fixture.nativeElement.classList).toContain('contents');
+        expect(fixture.nativeElement.querySelector('#field_title').closest('.col-span-full')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('#field_channel_name').closest('.channel-name-field')).not.toBeNull();
     });
 
     it('keeps a custom channel when an instructor edits the title in simple mode', async () => {
@@ -329,5 +343,25 @@ describe('TitleChannelNameComponent', () => {
             component.updateTitle('Taken');
             expect(component.isTitleDisallowed()).toBe(true);
         });
+    });
+
+    it.each([
+        ['Task 1', true],
+        ['Übung 1', true],
+        ['Task 1?', false],
+        ['Task: 1', false],
+    ])('validates the whole title %s against the programming exercise title pattern', async (title, valid) => {
+        fixture.componentRef.setInput('titlePattern', EXERCISE_TITLE_NAME_REGEX);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const input = fixture.nativeElement.querySelector('#field_title') as HTMLInputElement;
+        const control = fixture.debugElement.query(By.css('#field_title')).injector.get(NgModel);
+
+        input.value = title;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(control.hasError('pattern')).toBe(!valid);
     });
 });

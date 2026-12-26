@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -468,6 +469,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         // 1. Verify redirect URL
         assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
         assertThat(response.getContentAsString()).contains("vscode://aet-tum.iris-thaumantias/auth-callback?code=" + expectedCode);
+        assertCallbackPageScriptIsAllowedByItsOwnPolicy(response);
 
         // 2. Verify exact JWT token and challenge passed to exchange-code service
         ArgumentCaptor<String> jwtCaptor = ArgumentCaptor.forClass(String.class);
@@ -511,7 +513,8 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
 
         OidcUserRequest brokenRequest = createMockUserRequest(brokenClaims);
 
-        assertThatExceptionOfType(OAuth2AuthenticationException.class).isThrownBy(() -> oidcService.loadUser(brokenRequest));
+        assertThatExceptionOfType(OAuth2AuthenticationException.class).isThrownBy(() -> oidcService.loadUser(brokenRequest))
+                .satisfies(exception -> assertThat(exception.getError().getErrorCode()).isEqualTo("missing_username_claim"));
 
         assertStudentNotExists();
     }
@@ -571,6 +574,30 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
 
         assertThatExceptionOfType(OAuth2AuthenticationException.class).isThrownBy(() -> racingOidcService.loadUser(mockUserRequest))
                 .matches(ex -> "internal_account".equals(ex.getError().getErrorCode()));
+    }
+
+    @Test
+    void testOidcFailureHandler_withVsCodeTarget_rendersCallbackPageWithItsOwnScriptPolicy() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        withAuthorizationRequest(request, Map.of(OIDCConstants.OIDC_REDIRECT_TARGET_ATTRIBUTE, "vscode"));
+
+        failureHandler.onAuthenticationFailure(request, response, new OAuth2AuthenticationException(new OAuth2Error("user_deactivated"), "Deactivated"));
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.getContentAsString()).contains("vscode://aet-tum.iris-thaumantias/auth-callback?error=deactivated");
+        assertCallbackPageScriptIsAllowedByItsOwnPolicy(response);
+    }
+
+    /**
+     * The callback page must allow its own script with a fresh nonce for every response.
+     */
+    private static void assertCallbackPageScriptIsAllowedByItsOwnPolicy(MockHttpServletResponse response) throws Exception {
+        String policy = response.getHeader("Content-Security-Policy");
+        assertThat(policy).isNotNull().doesNotContain("unsafe-inline").contains("object-src 'none'");
+        var nonceMatcher = Pattern.compile("script-src 'nonce-([A-Za-z0-9+/=]{22,})'").matcher(policy);
+        assertThat(nonceMatcher.find()).as("the policy names a nonce for scripts: %s", policy).isTrue();
+        assertThat(response.getContentAsString()).contains("<script nonce=\"" + nonceMatcher.group(1) + "\">");
     }
 
     @Test
@@ -641,6 +668,27 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
     }
 
     @Test
+    void testOidcFailureHandler_withMissingUsernameClaim_logsWarningWithoutStackTrace() throws Exception {
+        // the identity provider decides which claims it releases for an account
+        ILoggingEvent event = logFailureOf(new OAuth2AuthenticationException(new OAuth2Error("missing_username_claim"), "Required username claim is missing"));
+
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+        assertThat(event.getThrowableProxy()).isNull();
+    }
+
+    @Test
+    void testOidcFailureHandler_withAnErrorOfTheIdentityProvider_logsWarningWithoutStackTrace() throws Exception {
+        // the identity provider refused the login and says so in the callback, as with error=invalid_request&error_description=InvalidSubject
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("error", "invalid_request");
+        request.setParameter("error_description", "InvalidSubject");
+        ILoggingEvent event = logFailureOf(request, new OAuth2AuthenticationException(new OAuth2Error("invalid_request"), "[invalid_request] InvalidSubject"));
+
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+        assertThat(event.getThrowableProxy()).isNull();
+    }
+
+    @Test
     void testOidcFailureHandler_withOtherFailure_logsError() throws Exception {
         ILoggingEvent event = logFailureOf(new OAuth2AuthenticationException(new OAuth2Error("invalid_issuer"), "Wrong Issuer"));
 
@@ -649,7 +697,10 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
     }
 
     private ILoggingEvent logFailureOf(OAuth2AuthenticationException exception) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        return logFailureOf(new MockHttpServletRequest(), exception);
+    }
+
+    private ILoggingEvent logFailureOf(MockHttpServletRequest request, OAuth2AuthenticationException exception) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         withAuthorizationRequest(request, Map.of());
         Logger handlerLogger = (Logger) LoggerFactory.getLogger(OIDCAuthenticationFailureHandler.class);
@@ -827,27 +878,10 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         assertThat(response.getContentAsString()).contains("vscode://aet-tum.iris-thaumantias/auth-callback?error=server_error");
     }
 
-    /**
-     * Creates an OIDCAuthenticationSuccessHandler fixture with a mocked UserRepository
-     * to avoid persisting users to the database for focused handler unit tests.
-     */
-    private OIDCAuthenticationSuccessHandler createHandlerWithMockedUser() {
-        UserRepository mockUserRepository = mock(UserRepository.class);
-        User mockUser = new User();
-        mockUser.setLogin(STUDENT_NAME);
-        mockUser.setPassword(STUDENT_PASSWORD);
-        mockUser.setAuthorities(Set.of());
-        when(mockUserRepository.findOneWithAuthoritiesByLogin(STUDENT_NAME)).thenReturn(Optional.of(mockUser));
-
-        OIDCAuthenticationSuccessHandler handler = new OIDCAuthenticationSuccessHandler(jwtCookieService, mockUserRepository, artemisSuccessfulLoginService,
-                oidcExchangeCodeService, templateEngine);
-        ReflectionTestUtils.setField(handler, "usernameClaimKey", "preferred_username");
-        return handler;
-    }
-
     @Test
     void testOidcLogin_withRedirectIOS_generatesExchangeCodeAndRedirectsToIOS() throws Exception {
-        OIDCAuthenticationSuccessHandler handler = createHandlerWithMockedUser();
+        assertStudentNotExists();
+        createUser(STUDENT_NAME + "@artemis.local");
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -864,7 +898,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         OidcUser oidcUser = new DefaultOidcUser(Set.of(new SimpleGrantedAuthority("ROLE_USER")), idToken, "preferred_username");
         var auth = new OAuth2AuthenticationToken(oidcUser, oidcUser.getAuthorities(), "oidc");
 
-        handler.onAuthenticationSuccess(request, response, auth);
+        successHandler.onAuthenticationSuccess(request, response, auth);
 
         // 1. Verify redirect URL
         assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND.value());
@@ -882,7 +916,8 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
 
     @Test
     void testOidcLogin_withRedirectIOS_missingCodeChallenge_redirectsWithInvalidRequestError() throws Exception {
-        OIDCAuthenticationSuccessHandler handler = createHandlerWithMockedUser();
+        assertStudentNotExists();
+        createUser(STUDENT_NAME + "@artemis.local");
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -895,7 +930,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         OidcUser oidcUser = new DefaultOidcUser(Set.of(new SimpleGrantedAuthority("ROLE_USER")), idToken, "preferred_username");
         var auth = new OAuth2AuthenticationToken(oidcUser, oidcUser.getAuthorities(), "oidc");
 
-        handler.onAuthenticationSuccess(request, response, auth);
+        successHandler.onAuthenticationSuccess(request, response, auth);
 
         assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND.value());
         assertThat(response.getRedirectedUrl()).isEqualTo(OIDCConstants.IOS_DEEP_LINK_BASE + "?error=invalid_request");
@@ -903,7 +938,8 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
 
     @Test
     void testOidcLogin_withRedirectIOS_storeJwtFails_redirectsWithServerError() throws Exception {
-        OIDCAuthenticationSuccessHandler handler = createHandlerWithMockedUser();
+        assertStudentNotExists();
+        createUser(STUDENT_NAME + "@artemis.local");
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -919,7 +955,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         OidcUser oidcUser = new DefaultOidcUser(Set.of(new SimpleGrantedAuthority("ROLE_USER")), idToken, "preferred_username");
         var auth = new OAuth2AuthenticationToken(oidcUser, oidcUser.getAuthorities(), "oidc");
 
-        handler.onAuthenticationSuccess(request, response, auth);
+        successHandler.onAuthenticationSuccess(request, response, auth);
 
         assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND.value());
         assertThat(response.getRedirectedUrl()).isEqualTo(OIDCConstants.IOS_DEEP_LINK_BASE + "?error=server_error");

@@ -59,6 +59,14 @@ describe('OnboardingExploreComponent', () => {
         expect(cards.length).toBe(6);
     });
 
+    it('should leave out the introduction in the compact version', () => {
+        expect(fixture.debugElement.query(By.css('.step-hero'))).toBeTruthy();
+        fixture.componentRef.setInput('compact', true);
+        fixture.detectChanges();
+        expect(fixture.debugElement.query(By.css('.step-hero'))).toBeNull();
+        expect(fixture.debugElement.queryAll(By.css('.explore-card'))).toHaveLength(6);
+    });
+
     it('should have links with correct router paths', () => {
         const links = fixture.debugElement.queryAll(By.css('a'));
         expect(links.length).toBe(6);

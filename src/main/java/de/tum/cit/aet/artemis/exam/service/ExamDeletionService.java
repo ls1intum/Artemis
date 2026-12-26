@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -234,13 +235,8 @@ public class ExamDeletionService {
                     deleteExercises(exerciseGroup.getExercises(), deleteBaseReposBuildPlans, reporter, participationCounts);
 
                     reporter.stepStarted(EntityDeletionWeights.STEP_EXERCISE_GROUP);
-                    // Remove the exercise group by removing it from the list of exercise groups of the corresponding exam.
-                    // This is necessary as @OrderColumn (exercise_group_order) needs continuous values. Otherwise the client will
-                    // receive null values for the gaps in exam.getExerciseGroups().
                     Exam exam = examRepository.findByIdWithExerciseGroupsElseThrow(examId);
-                    List<ExerciseGroup> filteredExerciseGroups = exam.getExerciseGroups();
-                    filteredExerciseGroups.removeIf(exGroup -> exGroup.getId().equals(exerciseGroupId));
-                    exam.setExerciseGroups(filteredExerciseGroups);
+                    exam.getExerciseGroups().stream().filter(group -> group.getId().equals(exerciseGroupId)).findFirst().ifPresent(exam::removeExerciseGroup);
                     examRepository.save(exam);
                     reporter.finishCurrentStep();
                 });
@@ -446,12 +442,10 @@ public class ExamDeletionService {
         User user = userRepository.getUser();
         Exam exam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(examId);
         log.info("User {} has requested to delete existing student exams and participations for exam {}", user.getLogin(), exam.getTitle());
-        for (ExerciseGroup exerciseGroup : exam.getExerciseGroups()) {
-            if (exerciseGroup != null) {
-                for (Exercise exercise : exerciseGroup.getExercises()) {
-                    exerciseDeletionService.deletePlagiarismResultsAndParticipations(exercise);
-                }
-            }
+        var exercises = exam.getExerciseGroups().stream().filter(Objects::nonNull).flatMap(group -> group.getExercises().stream()).toList();
+        exerciseDeletionService.deletePlagiarismResultsAndParticipations(exercises);
+        if (!exam.getStudentExams().isEmpty()) {
+            participationDeletionService.deleteLateExamParticipations(exercises);
         }
         studentExamRepository.deleteAll(exam.getStudentExams());
         studentExamService.invalidateExerciseStartStatus(examId);
@@ -491,7 +485,7 @@ public class ExamDeletionService {
         for (final Exercise exercise : exercisesWithParticipationsToBeDeleted) {
             // Only delete participations that exist (and were not deleted in some other way)
             if (!exercise.getStudentParticipations().isEmpty()) {
-                participationDeletionService.delete(exercise.getStudentParticipations().iterator().next().getId(), true);
+                participationDeletionService.delete(exercise.getStudentParticipations().iterator().next().getId());
             }
         }
 

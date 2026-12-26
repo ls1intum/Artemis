@@ -22,6 +22,7 @@ import { CourseResolve, ExamResolve, StudentExamResolve } from 'app/exam/manage/
 import { ProgrammingExerciseResolve } from 'app/programming/manage/services/programming-exercise-resolve.service';
 import { TextExerciseResolver } from 'app/text/manage/text-exercise/service/text-exercise-resolver.service';
 import { repositorySubRoutes } from 'app/programming/shared/routes/programming-exercise-repository.route';
+import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.guard';
 
 export const examManagementRoutes: Routes = [
     // ==========================================
@@ -131,6 +132,7 @@ export const examManagementRoutes: Routes = [
             pageTitle: 'artemisApp.programmingExercise.home.title',
         },
         canActivate: [UserRouteAccessService],
+        canDeactivate: [canLeaveCodeEditorTutorAssessmentContainer],
     },
     {
         path: ':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/submissions/:submissionId/assessments/:resultId',
@@ -143,6 +145,7 @@ export const examManagementRoutes: Routes = [
             pageTitle: 'artemisApp.programmingExercise.home.title',
         },
         canActivate: [UserRouteAccessService],
+        canDeactivate: [canLeaveCodeEditorTutorAssessmentContainer],
     },
 
     // 11. File Upload Assessment Editors
@@ -198,6 +201,7 @@ export const examManagementRoutes: Routes = [
                 data: {
                     authorities: IS_AT_LEAST_INSTRUCTOR,
                     pageTitle: 'artemisApp.examManagement.title',
+                    hasFormSections: true,
                 },
                 canActivate: [UserRouteAccessService],
             },
@@ -211,6 +215,7 @@ export const examManagementRoutes: Routes = [
                 data: {
                     authorities: IS_AT_LEAST_INSTRUCTOR,
                     pageTitle: 'artemisApp.examManagement.title',
+                    hasFormSections: true,
                 },
                 canActivate: [UserRouteAccessService],
             },
@@ -258,6 +263,7 @@ export const examManagementRoutes: Routes = [
                 data: {
                     authorities: IS_AT_LEAST_INSTRUCTOR,
                     pageTitle: 'artemisApp.examManagement.title',
+                    hasFormSections: true,
                     requestOptions: {
                         forImport: true,
                     },

@@ -18,7 +18,6 @@
     }
 }
 
-/* stylelint-disable-next-line selector-pseudo-element-no-unknown */
 :host ::ng-deep .tumaet-ui-panel-header,
 :host ::ng-deep .tumaet-ui-panel-header-toggleable {
     cursor: pointer;

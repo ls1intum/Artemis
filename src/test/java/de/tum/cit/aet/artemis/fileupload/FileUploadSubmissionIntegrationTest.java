@@ -315,7 +315,7 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         FileUploadSubmissionDTO storedSubmission = assertThatDb(
                 () -> request.get("/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submission-without-assessment", HttpStatus.OK,
                         FileUploadSubmissionDTO.class))
-                .hasBeenCalledAtMostTimes(7);
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
 
         assertThat(storedSubmission).as("no submission eligible for new assessment").isNull();
     }
@@ -443,6 +443,18 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         assertThat(submission.participation().exercise().isAtLeastEditor()).isFalse();
         assertThat(submission.participation().exercise().isAtLeastInstructor()).isFalse();
         assertThat(submission.participation().exercise().exampleSolution()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1")
+    void getDataForFileUpload_ofExamExerciseOnlyOnceTheExamContentIsAvailable() throws Exception {
+        FileUploadExercise notStarted = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, false);
+        Participation early = participationUtilService.createAndSaveParticipationForExercise(notStarted, TEST_PREFIX + "student1");
+        request.get("/api/fileupload/participations/" + early.getId() + "/file-upload-editor", HttpStatus.FORBIDDEN, FileUploadSubmissionDTO.class);
+
+        FileUploadExercise started = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, true);
+        Participation running = participationUtilService.createAndSaveParticipationForExercise(started, TEST_PREFIX + "student1");
+        request.get("/api/fileupload/participations/" + running.getId() + "/file-upload-editor", HttpStatus.OK, FileUploadSubmissionDTO.class);
     }
 
     @Test

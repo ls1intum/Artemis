@@ -1,23 +1,27 @@
-<div class="mb-3 overflow-hidden rounded-md border border-(--border-color)">
-    <div class="flex items-center justify-between border-b border-border bg-surface-sunken px-3 py-2">
-        <h5 class="m-0" jhiTranslate="artemisApp.programmingExercise.instructorChecklist.title">Instructor Checklist</h5>
-        <button
-            type="button"
-            tumAetUiButton
-            severity="primary"
-            size="small"
-            data-testid="analyze-button"
-            (click)="analyze()"
-            [disabled]="isLoading() || isApplyingAction() || sectionLoading().size > 0"
-        >
-            <fa-icon [icon]="isLoading() ? faSpinner : faMagic" [animation]="isLoading() ? 'spin' : undefined" />
-            <span>{{
-                (isLoading() ? 'artemisApp.programmingExercise.instructorChecklist.analyzing' : 'artemisApp.programmingExercise.instructorChecklist.analyze') | artemisTranslate
-            }}</span>
-        </button>
-    </div>
-
-    @if (analysisResult(); as result) {
+<div class="flex flex-wrap items-center gap-2">
+    @if (!analysisResult()) {
+        <p class="m-0 text-muted-color" jhiTranslate="artemisApp.programmingExercise.instructorChecklist.defaultMessage">
+            Click "Analyze Problem Statement" to check for competencies, difficulty, and quality issues.
+        </p>
+    }
+    <button
+        type="button"
+        tumAetUiButton
+        class="ms-auto"
+        severity="primary"
+        size="small"
+        data-testid="analyze-button"
+        (click)="analyze()"
+        [disabled]="isLoading() || isApplyingAction() || sectionLoading().size > 0"
+    >
+        <fa-icon [icon]="isLoading() ? faSpinner : faMagic" [animation]="isLoading() ? 'spin' : undefined" />
+        <span>{{
+            (isLoading() ? 'artemisApp.programmingExercise.instructorChecklist.analyzing' : 'artemisApp.programmingExercise.instructorChecklist.analyze') | artemisTranslate
+        }}</span>
+    </button>
+</div>
+@if (analysisResult(); as result) {
+    <div class="mt-3 overflow-hidden rounded-md border border-t-0 border-(--border-color)">
         <!-- Quality Section -->
         <tumaet-ui-panel
             class="rounded-none border-x-0 border-b-0 data-[stale=true]:border-t-state-warning!"
@@ -28,7 +32,7 @@
             (collapsedChange)="toggleSection('quality')"
             [toggleAriaLabel]="'artemisApp.programmingExercise.instructorChecklist.quality.title' | artemisTranslate"
         >
-            <div tumAetUiPanelHeader class="flex w-full min-w-0 items-center justify-between gap-2">
+            <div tumAetUiPanelHeader class="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
                 <span class="font-semibold">{{ 'artemisApp.programmingExercise.instructorChecklist.quality.title' | artemisTranslate }}</span>
                 <div class="flex items-center gap-2">
                     @if (result.qualityIssues?.length) {
@@ -60,12 +64,12 @@
             </div>
 
             <!-- Quality Radar Chart -->
-            <div class="mb-3 flex items-start gap-6">
+            <div class="mb-3 flex flex-wrap items-start gap-6">
                 <div>
                     <svg
                         viewBox="-120 -120 240 240"
-                        width="220"
-                        height="220"
+                        width="240"
+                        height="240"
                         style="overflow: visible"
                         role="img"
                         class="block"
@@ -94,8 +98,8 @@
                                 [attr.y]="point.labelY"
                                 text-anchor="middle"
                                 dominant-baseline="middle"
-                                [style.fill]="point.color"
-                                font-size="11"
+                                [style.fill]="'color-mix(in srgb, ' + point.color + ' 60%, var(--body-color))'"
+                                style="font-size: var(--text-xs)"
                                 font-weight="600"
                             >
                                 {{ point.label }}
@@ -105,8 +109,8 @@
                                 [attr.y]="point.labelY + 14"
                                 text-anchor="middle"
                                 dominant-baseline="middle"
-                                [style.fill]="point.color"
-                                font-size="10"
+                                [style.fill]="'color-mix(in srgb, ' + point.color + ' 60%, var(--body-color))'"
+                                style="font-size: var(--text-xs)"
                                 opacity="0.7"
                             >
                                 {{ point.value * 100 | number: '1.0-0' }}%
@@ -127,7 +131,7 @@
             </div>
 
             @if (result.qualityIssues && result.qualityIssues.length > 0) {
-                <div class="mb-2 flex items-center justify-between gap-2">
+                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <tumaet-ui-checkbox
                             [ngModel]="allIssuesSelected()"
@@ -145,7 +149,7 @@
                             }}
                         </label>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         @if (selectedIssueIndices().size > 0) {
                             <button
                                 type="button"
@@ -197,7 +201,7 @@
                 <div class="border-t border-border">
                     @for (issue of result.qualityIssues; track $index; let i = $index) {
                         <div class="border-b border-border p-3 last:border-b-0" [class]="isIssueSelected(i) ? 'bg-primary/10' : ''">
-                            <div class="mb-2 flex items-start justify-between gap-2">
+                            <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <tumaet-ui-checkbox
                                         [ngModel]="isIssueSelected(i)"
@@ -282,7 +286,7 @@
             (collapsedChange)="toggleSection('competencies')"
             [toggleAriaLabel]="'artemisApp.programmingExercise.instructorChecklist.competencies.title' | artemisTranslate"
         >
-            <div tumAetUiPanelHeader class="flex w-full min-w-0 items-center justify-between gap-2">
+            <div tumAetUiPanelHeader class="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
                 <span class="font-semibold">{{ 'artemisApp.programmingExercise.instructorChecklist.competencies.title' | artemisTranslate }}</span>
                 <div class="flex items-center gap-2">
                     @if (result.inferredCompetencies?.length) {
@@ -312,7 +316,7 @@
             @if (!result.inferredCompetencies || result.inferredCompetencies.length === 0) {
                 <p class="m-0 p-3 text-muted-color" jhiTranslate="artemisApp.programmingExercise.instructorChecklist.competencies.empty">No competencies inferred.</p>
             } @else {
-                <div class="mb-2 flex items-center justify-between gap-2">
+                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <tumaet-ui-checkbox
                             [ngModel]="allCompetenciesSelected()"
@@ -330,7 +334,7 @@
                             }}
                         </label>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         @if (selectedCompetencyIndices().size > 0) {
                             <button
                                 type="button"
@@ -379,7 +383,7 @@
                 <div class="border-t border-border">
                     @for (comp of result.inferredCompetencies; track $index; let i = $index) {
                         <div class="border-b border-border p-3 last:border-b-0" [class]="isCompetencySelected(i) ? 'bg-primary/10' : ''">
-                            <div class="flex items-start justify-between gap-2">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
                                 <div class="flex-1">
                                     <div class="mb-1 flex flex-wrap items-center gap-2">
                                         <tumaet-ui-checkbox
@@ -482,7 +486,7 @@
             (collapsedChange)="toggleSection('difficulty')"
             [toggleAriaLabel]="'artemisApp.programmingExercise.instructorChecklist.difficulty.title' | artemisTranslate"
         >
-            <div tumAetUiPanelHeader class="flex w-full min-w-0 items-center justify-between gap-2">
+            <div tumAetUiPanelHeader class="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
                 <span class="font-semibold">{{ 'artemisApp.programmingExercise.instructorChecklist.difficulty.title' | artemisTranslate }}</span>
                 <div class="flex items-center gap-2">
                     @if (isSectionStale('difficulty')) {
@@ -559,9 +563,5 @@
                 </div>
             }
         </tumaet-ui-panel>
-    } @else {
-        <p class="m-0 p-3 text-center text-muted-color" jhiTranslate="artemisApp.programmingExercise.instructorChecklist.defaultMessage">
-            Click "Analyze Problem Statement" to check for competencies, difficulty, and quality issues.
-        </p>
-    }
-</div>
+    </div>
+}

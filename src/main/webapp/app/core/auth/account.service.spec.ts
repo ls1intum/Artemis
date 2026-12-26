@@ -518,6 +518,43 @@ describe('AccountService', () => {
         });
     });
 
+    describe('test the access to the exercise-wide websocket topics', () => {
+        const courseExercise = { id: 5, course } as Exercise;
+        const examExerciseWithId = { id: 6, exerciseGroup: { exam: { course } } } as Exercise;
+        const inCourse = (role: string) => ({ id: 10, courseRoles: [{ courseId: 1, roles: [role] }], authorities: [Authority.STUDENT] }) as User;
+
+        it.each([
+            ['STUDENT', false, false, false, false],
+            ['TEACHING_ASSISTANT', true, false, true, false],
+            ['EDITOR', true, false, true, true],
+            ['INSTRUCTOR', true, true, true, true],
+        ])('should follow the server rules for a %s', (role: string, courseResults: boolean, examResults: boolean, courseSubmissions: boolean, examSubmissions: boolean) => {
+            accountService.userIdentity.set(inCourse(role));
+
+            expect(accountService.mayReceiveAllResultsOfExercise(courseExercise)).toBe(courseResults);
+            expect(accountService.mayReceiveAllResultsOfExercise(examExerciseWithId)).toBe(examResults);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise(courseExercise)).toBe(courseSubmissions);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise(examExerciseWithId)).toBe(examSubmissions);
+        });
+
+        it('should use the access flags of an exercise that does not reference its course', () => {
+            accountService.userIdentity.set(user2);
+
+            expect(accountService.mayReceiveAllResultsOfExercise({ id: 5, isAtLeastTutor: true } as Exercise)).toBe(true);
+            expect(accountService.mayReceiveAllResultsOfExercise({ id: 6, exerciseGroup: {}, isAtLeastTutor: true, isAtLeastEditor: true } as Exercise)).toBe(false);
+            expect(accountService.mayReceiveAllResultsOfExercise({ id: 6, exerciseGroup: {}, isAtLeastInstructor: true } as Exercise)).toBe(true);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise({ id: 6, exerciseGroup: {}, isAtLeastTutor: true } as Exercise)).toBe(false);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise({ id: 6, exerciseGroup: {}, isAtLeastEditor: true } as Exercise)).toBe(true);
+        });
+
+        it('should refuse an exercise without id', () => {
+            accountService.userIdentity.set(inCourse('INSTRUCTOR'));
+
+            expect(accountService.mayReceiveAllResultsOfExercise({ course } as Exercise)).toBe(false);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise(undefined)).toBe(false);
+        });
+    });
+
     describe('test isAdmin', () => {
         it('should return false if user is not admin', () => {
             accountService.userIdentity.set(user2);
@@ -1142,6 +1179,20 @@ describe('AccountService', () => {
     });
 
     describe('test getAuthenticationState', () => {
+        it('stops the websocket client on sign-out even if the server has closed the connection already', () => {
+            const websocketService = TestBed.inject(WebsocketService);
+            vi.spyOn(websocketService, 'isConnected').mockReturnValue(false);
+            const disconnect = vi.spyOn(websocketService, 'disconnect');
+            accountService.userIdentity.set(user);
+            TestBed.tick();
+            disconnect.mockClear();
+
+            accountService.userIdentity.set(undefined);
+            TestBed.tick();
+
+            expect(disconnect).toHaveBeenCalledOnce();
+        });
+
         it('connects the websocket before notifying synchronous sign-in subscribers', () => {
             const connect = vi.spyOn(TestBed.inject(WebsocketService), 'connect');
             const connectedAtSignIn: boolean[] = [];

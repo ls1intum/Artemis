@@ -1,0 +1,75 @@
+---
+id: problem-statements
+title: Write an Interactive Problem Statement
+sidebar_label: Problem Statements
+description: Connect a Markdown task and a PlantUML diagram to a Java test, add a formula and check the web preview and exam PDF.
+last_reviewed: 2026-12-24
+---
+
+Start with the [Java Gradle sorting exercise](/instructor/exercises/programming-exercise/first-programming-exercise).
+Wait for the **Solution** build to report its tests. Open **Edit in editor** to work
+on the statement beside the code.
+
+## Link a task and a diagram to the same test
+
+Use a copy of the exercise. For this preview, temporarily replace the statement
+with the Markdown below. Paste only the contents of the block. The example covers
+one task, so expect warnings about the other tests until you restore their tasks.
+
+```markdown
+### Sorting dates
+
+1. [task][Implement Bubble Sort](testBubbleSort())
+
+Implement `performSort(List<Date>)` in `BubbleSort`. Compare neighboring dates
+and swap them if they are out of order.
+
+For $n$ dates, suppose the passes compare $n-1, n-2, \ldots, 1$ pairs.
+The total number of comparisons is
+
+$$
+C = \frac{n(n-1)}{2}
+$$
+
+@startuml
+class BubbleSort {
+  <color:testsColor(testBubbleSort())>+performSort(List<Date>)</color>
+}
+@enduml
+```
+
+The task label tells students what to do. The same test drives the status beside
+the task and the color of the method in the diagram. Keep the instruction in words
+so students can understand it without color.
+
+- **Match the test name exactly.** The Java Gradle template uses `testBubbleSort()`.
+  The Java Maven template uses `testBubbleSort`. Change both occurrences together.
+- **Group tests in the task.** A task can list several comma-separated tests.
+  Each `testsColor(...)` in a diagram takes one test. A diagram alone does not
+  add a task to the list.
+- **Keep formulas outside code.** Use `$...$` in a sentence and `$$` on separate
+  lines around a display equation. Write `\$` for a literal dollar sign. See
+  [more formula examples](/student/tools-reference/markdown-support#formulas-in-problem-statements).
+
+## Check before release
+
+1. **Preview the Markdown.** Look for a named task, a typeset fraction and a class
+   diagram. If you see the source instead, check code fences, the dollar signs and
+   the `@startuml` and `@enduml` lines.
+2. **Check the test names.** Read the [warnings below the editor](/instructor/exercises/programming-exercise/write-code-and-tests#check-the-bindings).
+   If a test changed, rebuild the solution and compare the reported name with
+   both references. Check the diagram separately. Restore the other tasks and
+   the complete class diagram before using the statement in your exercise.
+3. **Check the result in a test course.** Try a submission that fails the test
+   and one that passes. Once each result is visible, check that the task and
+   method color agree. Without a visible result the method can be gray.
+4. **For an exam, check the export too.** Use a rehearsal exam in the test course.
+   When its summary is available, [export the PDF](/student/exams/after-the-exam#export-the-summary-as-a-pdf).
+   Check the fraction, labels and diagram at normal reading size. The PDF captures
+   the visible task status at export time. It cannot update with later results.
+
+The web preview and the exam PDF use different renderers. The server can use
+[RaTeX](/admin/extensions-setup#math-renderer) for PDF formulas. An unsupported
+formula can appear as LaTeX source. If that happens, simplify the expression
+and export again. If even basic formulas appear as source, ask the administrator
+whether PDF math rendering is enabled.

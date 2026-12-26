@@ -9,13 +9,12 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.api.CourseCompetencyApi;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.ModuleFeatureService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseContentAvailabilityDTO;
@@ -75,31 +74,31 @@ public class CourseAvailableTabsService {
      * indexed {@code exists}/{@code count} query or a course column; no exercises, lectures, exams, scores or
      * participations are loaded.
      *
-     * @param course the course (already loaded; its columns provide the learning-path and communication flags)
-     * @param user   the user requesting access (needed for the user-scoped exam visibility check)
+     * @param courseId the authorized course identifier
+     * @param login    the viewer's login
      * @return the available tabs
      */
-    public CourseAvailableTabsDTO getAvailableTabs(Course course, User user) {
-        return getAvailableTabs(course.getId(), user, course.getCourseInformationSharingConfiguration(), course.getLearningPathsEnabled());
+    public CourseAvailableTabsDTO getAvailableTabs(long courseId, String login) {
+        boolean iris = irisSettingsApi.map(api -> api.isIrisEnabledForCourse(courseId)).orElse(false);
+        return getAvailableTabs(courseId, login, iris);
     }
 
     /**
-     * Computes the same capability policy without hydrating a course graph.
+     * Reuses the course-level Iris decision made while loading the home page.
      *
-     * @param courseId             the authorized course identifier
-     * @param user                 the authenticated user
-     * @param config               the course communication configuration
-     * @param learningPathsEnabled whether learning paths are enabled for the course
-     * @return the course tabs currently available to this user
+     * @param courseId the authorized course identifier
+     * @param login    the viewer's login
+     * @param iris     whether Iris is enabled for this course
+     * @return the available tabs
      */
-    public CourseAvailableTabsDTO getAvailableTabs(long courseId, User user, CourseInformationSharingConfiguration config, boolean learningPathsEnabled) {
-
+    public CourseAvailableTabsDTO getAvailableTabs(long courseId, String login, boolean iris) {
         // One query answers whether the course has lectures, competencies, tutorial groups, accepted FAQs and
         // practice quizzes. Each of these used to be a separate round trip, one per feature module, on every course
         // entry. The database is shared regardless of which modules are enabled, so the course side can answer them all
         // at once — but enablement still has to be applied here, otherwise a disabled module would show its tab as soon
         // as any rows happen to exist.
-        CourseContentAvailabilityDTO content = courseRepository.findContentAvailability(courseId, user.getId(), FaqState.ACCEPTED, ZonedDateTime.now());
+        CourseContentAvailabilityDTO content = courseRepository.findContentAvailability(courseId, login, FaqState.ACCEPTED, ZonedDateTime.now())
+                .orElseThrow(() -> new EntityNotFoundException("Course", courseId));
         boolean lectures = lectureApi.isPresent() && content.lectures();
         // The competency check covers both competencies and prerequisites (single-table inheritance)
         boolean competencies = courseCompetencyApi.isPresent() && content.competencies();
@@ -111,13 +110,8 @@ public class CourseAvailableTabsService {
 
         boolean exams = examRepositoryApi.isPresent() && content.visibleExams();
 
-        // Iris stays a separate query: its `enabled` flag lives inside a JSON column, and when a course has no settings
-        // row at all the answer comes from IrisCourseSettings.defaultSettings() in Java. Expressing that in SQL would
-        // need database-specific JSON extraction and would duplicate the Java default. It is also a primary-key lookup,
-        // so it is the cheapest query in this method.
-        boolean iris = irisSettingsApi.map(api -> api.isIrisEnabledForCourse(courseId)).orElse(false);
-
+        var config = content.sharingConfiguration();
         boolean communication = config == CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING || config == CourseInformationSharingConfiguration.COMMUNICATION_ONLY;
-        return new CourseAvailableTabsDTO(lectures, exams, competencies, tutorialGroups, iris, faq, learningPathsEnabled, communication, training, smartQuizzes);
+        return new CourseAvailableTabsDTO(lectures, exams, competencies, tutorialGroups, iris, faq, content.learningPathsEnabled(), communication, training, smartQuizzes);
     }
 }

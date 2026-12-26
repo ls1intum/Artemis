@@ -12,9 +12,9 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
         </div>
     `,
     styles: [
-        '.chart-body { border-radius: 4px; background-color: #999; height: 10px; max-width: 100px; overflow: hidden; position: relative; }',
-        '.passed-bar { position: absolute; top: 0; left: 0; height: 10px; background-color: #28a745 }',
-        '.failed-bar { position: absolute; top: 0; height: 10px; background-color: #dc3545 }',
+        '.chart-body { border-radius: 4px; background-color: var(--border-color); height: 10px; max-width: 100px; overflow: hidden; position: relative; }',
+        '.passed-bar { position: absolute; top: 0; left: 0; height: 10px; background-color: var(--success) }',
+        '.failed-bar { position: absolute; top: 0; height: 10px; background-color: var(--danger) }',
     ],
     imports: [TumAetUiTooltipDirective],
 })

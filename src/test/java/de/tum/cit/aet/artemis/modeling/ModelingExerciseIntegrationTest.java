@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.globalsearch.util.WeaviateTestUtil.assertEx
 import static de.tum.cit.aet.artemis.globalsearch.util.WeaviateTestUtil.assertModelingExerciseExistsInWeaviate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ArgumentsSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +70,7 @@ import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseIntegrationTestService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
@@ -272,7 +275,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(returnedModelingExercise.gradingCriteria()).hasSameSizeAs(gradingCriteria);
         verify(groupNotificationService).notifyStudentAndEditorAndInstructorGroupAboutExerciseUpdate(any(), eq(notificationText));
         verify(examLiveEventsService, never()).createAndSendProblemStatementUpdateEvent(any(), eq(notificationText));
-        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(eq(Set.of()), any());
+        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedExerciseAsync(argThat(original -> original.weights().isEmpty()), any());
 
         assertModelingExerciseExistsInWeaviate(weaviateService, modelingExerciseTestRepository.findById(returnedModelingExercise.id()).orElseThrow());
     }
@@ -698,9 +701,10 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(reloaded.getCompetencyLinks().iterator().next().getCompetency().getId()).isEqualTo(targetCompetency.getId());
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({ "5, 20", "8, 12.5" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void importModelingExerciseWithExampleSubmissionFromCourseToCourse() throws Exception {
+    void importModelingExerciseWithExampleSubmissionFromCourseToCourse(double targetMaxPoints, double expectedScore) throws Exception {
         var now = ZonedDateTime.now();
         Course course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Course course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
@@ -708,27 +712,38 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         ModelingExercise modelingExercise = ModelingExerciseFactory.generateModelingExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), DiagramType.ClassDiagram,
                 course1);
         modelingExercise = modelingExerciseTestRepository.save(modelingExercise);
-        exerciseUtilService.addGradingInstructionsToExercise(modelingExercise);
 
-        // Create example submission
-        var exampleSubmission = participationUtilService.generateExampleSubmission("model", modelingExercise, true);
-        exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
-        participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, modelingExercise.getId());
-        var submission = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(exampleSubmission.getSubmission().getId()).orElseThrow();
+        var exampleSubmission = participationUtilService.addAssessedExampleSubmission(modelingExercise, "model", 1D);
+        var submission = exampleSubmission.getSubmission();
         var latestResult = submission.getLatestResult();
         assertThat(latestResult).isNotNull();
-        participationUtilService.addFeedbackToResult(ParticipationFactory.generateFeedback().stream().findFirst().orElseThrow(), latestResult);
+        assertThat(latestResult.getScore()).isEqualTo(20D);
         modelingExercise.setChannelName("testchannel-" + UUID.randomUUID().toString().substring(0, 8));
 
         modelingExercise.setCourse(course2);
+        modelingExercise.setMaxPoints(targetMaxPoints);
         var importedModelingExerciseDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
                 ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
-        assertThat(modelingExerciseTestRepository.findById(importedModelingExerciseDto.id())).isPresent();
-        var importedModelingExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(modelingExercise.getId()).orElseThrow();
-        var importedExampleSubmission = importedModelingExercise.getExampleSubmissions().stream().findFirst().orElseThrow();
-        assertThat(importedExampleSubmission.getId()).isEqualTo(exampleSubmission.getId());
-        assertThat(importedExampleSubmission.getSubmission().getLatestResult()).isEqualTo(submission.getLatestResult());
+        var importedExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedModelingExerciseDto.id()).orElseThrow();
+        var importedExample = importedExercise.getExampleSubmissions().iterator().next();
+        var importedResult = importedExample.getSubmission().getLatestResult();
+        assertThat(importedExample.getId()).isNotEqualTo(exampleSubmission.getId());
+        assertThat(importedResult.getId()).isNotEqualTo(latestResult.getId());
+        assertThat(importedResult.getExerciseId()).isEqualTo(importedExercise.getId());
+        assertThat(importedResult.getScore()).isEqualTo(expectedScore);
+
+        // One point out of five becomes one out of ten only in the source course.
+        var source = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(modelingExercise.getId()).orElseThrow();
+        source.setMaxPoints(10D);
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + source.getId() + "/re-evaluate?deleteFeedback=false", UpdateModelingExerciseDTO.of(source),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        var sourceResult = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(submission.getId()).orElseThrow().getLatestResult();
+        var copiedResult = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(importedExample.getSubmission().getId()).orElseThrow().getLatestResult();
+        assertThat(sourceResult.getScore()).isEqualTo(10D);
+        assertThat(copiedResult.getScore()).isEqualTo(expectedScore);
+        assertThat(copiedResult.getExerciseId()).isEqualTo(importedExercise.getId());
     }
 
     @Test
@@ -743,16 +758,24 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setDueDate(null);
         modelingExercise.setAssessmentDueDate(null);
         modelingExerciseTestRepository.save(modelingExercise);
+        participationUtilService.addAssessedExampleSubmission(modelingExercise, "model", 1D);
+        modelingExercise.setMaxPoints(8D);
         modelingExercise.setCourse(null);
         modelingExercise.setExerciseGroup(exerciseGroup1);
-        // Link a competency of the exam's course so the import runs its second, merge-based save: that merge resolves
-        // the non-cascaded exerciseGroup to an uninitialized proxy, which is exactly the state the response mapping
-        // must survive for the exerciseGroup/exam/course assertions below to mean anything.
+        // A link in the target course triggers a second save before scoring the example.
         Competency examCourseCompetency = competencyUtilService.createCompetency(exerciseGroup1.getExam().getCourse());
         modelingExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(examCourseCompetency, modelingExercise, 1)));
 
         var importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
                 ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+
+        assertThat(importedExercise.competencyLinks()).hasSize(1);
+        var savedExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedExercise.id()).orElseThrow();
+        assertThat(savedExercise.getExampleSubmissions()).singleElement().satisfies(example -> {
+            var copiedResult = example.getSubmission().getLatestResult();
+            assertThat(copiedResult.getExerciseId()).isEqualTo(importedExercise.id());
+            assertThat(copiedResult.getScore()).isEqualTo(12.5D);
+        });
 
         Channel channelFromDB = channelRepository.findChannelByExerciseId(importedExercise.id());
         assertThat(channelFromDB).isNull();
@@ -1170,6 +1193,85 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(updatedModelingExercise.gradingCriteria()).hasSize(2);
         assertThat(updatedResults.getFirst().getScore()).isZero();
         assertThat(updatedResults.getFirst().getFeedbacks()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_removeInstructionOfKeptCriterion() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(2);
+        criterion.getStructuredGradingInstructions().remove(criterion.getStructuredGradingInstructions().iterator().next());
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=true", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).containsExactlyInAnyOrderElementsOf(criterion.getStructuredGradingInstructions().stream().map(GradingInstruction::getId).toList());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_removeAssessedInstructionOfKeptCriterion() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(2);
+        participationUtilService.addAssessmentWithFeedbackWithGradingInstructionsForExercise(classExercise, TEST_PREFIX + "student1");
+        long assessedInstructionId = participationUtilService.getResultsForExercise(classExercise).getFirst().getFeedbacks().iterator().next().getGradingInstruction().getId();
+        criterion.getStructuredGradingInstructions().removeIf(instruction -> instruction.getId() == assessedInstructionId);
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=true", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).doesNotContain(assessedInstructionId).hasSize(1);
+        assertThat(participationUtilService.getResultsForExercise(classExercise).getFirst().getFeedbacks()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_removeInstructionUsedByExampleSubmission() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(2);
+        GradingInstruction usedInstruction = criterion.getStructuredGradingInstructions().iterator().next();
+        String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
+        ExampleSubmission exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
+        participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, classExercise.getId());
+        Result exampleResult = participationUtilService.getResultsForExercise(classExercise).getFirst();
+        exampleResult.setExampleResult(true);
+        Feedback feedbackOfInstruction = new Feedback().credits(1D);
+        feedbackOfInstruction.setGradingInstruction(usedInstruction);
+        participationUtilService.addFeedbackToResult(feedbackOfInstruction, exampleResult);
+        criterion.getStructuredGradingInstructions().remove(usedInstruction);
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=true", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).doesNotContain(usedInstruction.getId()).hasSize(1);
+        assertThat(participationUtilService.getResultsForExercise(classExercise)).singleElement().satisfies(result -> assertThat(result.getFeedbacks()).isEmpty());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_addInstructionStoresItOnce() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(1);
+        criterion.getStructuredGradingInstructions().addAll(ExerciseFactory.generateGradingInstructions(criterion, 1, 0));
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).hasSize(2);
+    }
+
+    /**
+     * Stores one criterion with the given number of instructions for the class exercise, and puts the stored rubric, with its ids, on the exercise.
+     */
+    private GradingCriterion addCriterionWithInstructions(int numberOfInstructions) {
+        GradingCriterion criterion = ExerciseFactory.generateGradingCriterion("criterion");
+        criterion.setStructuredGradingInstructions(ExerciseFactory.generateGradingInstructions(criterion, numberOfInstructions, 0));
+        criterion.setExercise(classExercise);
+        gradingCriterionRepository.save(criterion);
+        Set<GradingCriterion> storedCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(classExercise.getId());
+        classExercise.setGradingCriteria(storedCriteria);
+        return storedCriteria.iterator().next();
+    }
+
+    private List<Long> storedInstructionIds() {
+        return gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(classExercise.getId()).stream()
+                .flatMap(criterion -> criterion.getStructuredGradingInstructions().stream()).map(GradingInstruction::getId).toList();
     }
 
     @Test
@@ -1678,6 +1780,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetModelingExercisesForCourse_listDtoCarriesTableScalars() throws Exception {
+        classExercise.setCategories(Set.of("design", "review"));
         classExercise.setBonusPoints(5.0);
         classExercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_COMPLETELY);
         classExercise.setPresentationScoreEnabled(true);
@@ -1688,6 +1791,9 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
                 ModelingExerciseListItemDTO.class);
         ModelingExerciseListItemDTO listItem = exercises.stream().filter(exercise -> exercise.id().equals(classExercise.getId())).findFirst().orElseThrow();
 
+        assertThat(listItem.categories()).containsExactlyInAnyOrder("design", "review");
+        assertThat(listItem.diagramType()).isEqualTo(classExercise.getDiagramType());
+        assertThat(exercises).extracting(ModelingExerciseListItemDTO::id).containsOnlyOnce(classExercise.getId());
         assertThat(listItem.bonusPoints()).isEqualTo(5.0);
         assertThat(listItem.includedInOverallScore()).isEqualTo(IncludedInOverallScore.INCLUDED_COMPLETELY);
         assertThat(listItem.presentationScoreEnabled()).isTrue();

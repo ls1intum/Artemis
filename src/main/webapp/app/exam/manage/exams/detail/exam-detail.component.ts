@@ -1,7 +1,7 @@
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SafeHtml } from '@angular/platform-browser';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject } from 'rxjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ActionType, EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
@@ -11,6 +11,7 @@ import { examDeletionTarget, isDeletionCompleted, isDeletionOutcomeUnknown, trac
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
+import { ExamApi } from 'app/openapi/api/exam-api';
 import dayjs from 'dayjs/esm';
 import { faAward } from '@fortawesome/free-solid-svg-icons/faAward';
 import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
@@ -23,8 +24,8 @@ import { faUndo } from '@fortawesome/free-solid-svg-icons/faUndo';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { GradingService } from 'app/assessment/manage/grading/grading-service';
-import { GradeType } from 'app/assessment/shared/entities/grading-scale.model';
+import { GradingScaleApi } from 'app/openapi/api/grading-scale-api';
+import { GradeType } from 'app/openapi/model/grade-type';
 import { DetailOverviewListComponent, DetailOverviewSection, DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
 import { ArtemisDurationFromSecondsPipe } from 'app/foundation/pipes/artemis-duration-from-seconds.pipe';
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
@@ -63,9 +64,10 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
     private artemisMarkdown = inject(ArtemisMarkdownService);
     private accountService = inject(AccountService);
     private examManagementService = inject(ExamManagementService);
+    private examApi = inject(ExamApi);
     private router = inject(Router);
     private alertService = inject(AlertService);
-    private gradingService = inject(GradingService);
+    private gradingScaleApi = inject(GradingScaleApi);
     private artemisDurationFromSecondsPipe = inject(ArtemisDurationFromSecondsPipe);
     private eventManager = inject(EventManager);
     private entityDeletionService = inject(EntityDeletionService);
@@ -122,9 +124,9 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
                 this.resumeRunningDeletion(this.exam());
             }
 
-            this.gradingService.findGradingScaleForExam(this.exam().course!.id!, this.exam().id!).subscribe((gradingSystemResponse) => {
-                if (gradingSystemResponse.body) {
-                    this.canHaveBonus.set(gradingSystemResponse.body.gradeSteps.gradeType === GradeType.GRADE);
+            this.gradingScaleApi.getGradingScaleForExam(this.exam().course!.id!, this.exam().id!).subscribe((gradingScale) => {
+                if (gradingScale) {
+                    this.canHaveBonus.set(gradingScale.gradeSteps.gradeType === GradeType.Grade);
                 }
             });
         });
@@ -183,9 +185,9 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
      */
     resetExam(): void {
         this.examManagementService.reset(this.exam().course!.id!, this.exam().id!).subscribe({
-            next: (res: HttpResponse<Exam>) => {
+            next: (exam: Exam) => {
                 this.dialogErrorSource.next('');
-                this.exam.set(res.body!);
+                this.exam.set(exam);
                 this.alertService.success('artemisApp.examManagement.reset.success');
             },
             error: (error: HttpErrorResponse) => this.dialogErrorSource.next(error.message),
@@ -199,7 +201,7 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
     deleteExam(examId: number): void {
         const exam = this.exam();
         const courseId = exam.course!.id!;
-        this.entityDeletionService.delete(examDeletionTarget(courseId, examId, exam.title), this.examManagementService.delete(courseId, examId)).subscribe({
+        this.entityDeletionService.delete(examDeletionTarget(courseId, examId, exam.title), this.examApi.deleteExam(courseId, examId)).subscribe({
             next: (progress) => {
                 this.onDeletionEnded(progress, courseId, examId);
                 // A failed deletion is reported by the progress dialog; this only ends the confirmation dialog.

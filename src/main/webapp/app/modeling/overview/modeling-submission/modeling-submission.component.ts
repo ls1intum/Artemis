@@ -1,23 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
-import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faDownLeftAndUpRightToCenter } from '@fortawesome/free-solid-svg-icons/faDownLeftAndUpRightToCenter';
-import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
-import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons/faUpRightAndDownLeftFromCenter';
-import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { TranslateService } from '@ngx-translate/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
-import { type CollaborationUser, UMLDiagramType, collabColorFromName } from '@tumaet/apollon';
-import { UMLModel, importDiagram } from '@tumaet/apollon/model';
-import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
+import { type CollaborationUser, collabColorFromName } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { Feedback, buildFeedbackTextForReview, checkSubsequentFeedbackInAssessment } from 'app/assessment/shared/entities/feedback.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
@@ -29,7 +21,7 @@ import { getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exe
 import { StudentParticipation, isPracticeMode } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { SubmissionPatch } from 'app/exercise/shared/entities/submission/submission-patch.model';
-import { getFirstResultWithComplaint, getLatestSubmissionResult, getNewestResult } from 'app/exercise/shared/entities/submission/submission.model';
+import { getLatestSubmissionResult, getNewestResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { TeamSubmissionSyncComponent } from 'app/exercise/team-submission-sync/team-submission-sync.component';
 import { getExerciseDueDate, hasExerciseDueDatePassed } from 'app/exercise/util/exercise.utils';
 import { ModelingAssessmentService } from 'app/modeling/manage/assess/modeling-assessment.service';
@@ -37,6 +29,8 @@ import { ModelingSubmissionService } from 'app/modeling/overview/modeling-submis
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
+import { getApollonNodeTypeLabel } from 'app/modeling/shared/modeling-editor/apollon-labels';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AUTOSAVE_CHECK_INTERVAL, AUTOSAVE_EXERCISE_INTERVAL, AUTOSAVE_TEAM_EXERCISE_INTERVAL } from 'app/foundation/constants/exercise-exam-constants';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { EditorViewingPurpose, ExerciseSubmission } from 'app/exercise/shared/exercise-submission.interface';
@@ -44,9 +38,12 @@ import { ModelingAssessmentPanelDirective } from 'app/modeling/manage/assess/mod
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
+import { GeneralFeedbackComponent } from 'app/exercise/general-feedback/general-feedback.component';
+import { FeedbackBottomPanelComponent } from 'app/exercise/feedback-bottom-panel/feedback-bottom-panel.component';
+import { FeedbackSplitComponent } from 'app/exercise/feedback-bottom-panel/feedback-split.component';
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { parseJson } from 'app/foundation/util/json.util';
 import { stringifyIgnoringFields } from 'app/foundation/util/utils';
@@ -56,7 +53,7 @@ import { Subject, Subscription, TeardownLogic, of } from 'rxjs';
 import { catchError, filter, skip, switchMap, tap } from 'rxjs/operators';
 import { ModelingAssessmentComponent } from '../../manage/assess/modeling-assessment.component';
 import { AssessmentNamesForModelId, getNamesForAssessments } from '../../manage/assess/modeling-assessment.util';
-import { ApollonModelData, countModelElements, hasModelElements, isModelEmpty as isApollonModelEmpty } from '../../shared/apollon-model.util';
+import { ApollonModelData, countModelElements, getModelElementDisplayOrder, hasModelElements, isModelEmpty as isApollonModelEmpty } from '../../shared/apollon-model.util';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
@@ -66,6 +63,7 @@ const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
     templateUrl: './modeling-submission.component.html',
     styleUrls: ['./modeling-submission.component.css'],
     imports: [
+        ExerciseStatementStylesDirective,
         ResizeableContainerComponent,
         ModelingEditorComponent,
         FaIconComponent,
@@ -73,11 +71,13 @@ const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
         ModelingAssessmentComponent,
         TranslateDirective,
         RatingComponent,
-        ComplaintsStudentViewComponent,
         MarkdownDirective,
         ArtemisTranslatePipe,
         ModelingAssessmentPanelDirective,
-        NgTemplateOutlet,
+        UnifiedFeedbackComponent,
+        GeneralFeedbackComponent,
+        FeedbackBottomPanelComponent,
+        FeedbackSplitComponent,
     ],
     // aria-busy is true until the submission is loaded: a page that waits for the content (the PDF export of the exam summary) reads it.
     host: { '(window:beforeunload)': 'unloadNotification($event)', '[attr.aria-busy]': 'isLoading()' },
@@ -90,7 +90,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     private participationWebsocketService = inject(ParticipationWebsocketService);
     private accountService = inject(AccountService);
     private translateService = inject(TranslateService);
-    private localeConversionService = inject(LocaleConversionService);
 
     readonly buildFeedbackTextForReview = buildFeedbackTextForReview;
 
@@ -99,51 +98,13 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     protected readonly faEnterFullscreen = faUpRightAndDownLeftFromCenter;
     protected readonly faExitFullscreen = faDownLeftAndUpRightToCenter;
 
-    protected feedbackTone(feedback: Feedback): 'positive' | 'negative' | 'zero' {
-        const credits = feedback.credits ?? 0;
-        if (credits > 0) {
-            return 'positive';
-        }
-        return credits < 0 ? 'negative' : 'zero';
-    }
-
-    protected feedbackToneIcon(feedback: Feedback): IconDefinition {
-        const tone = this.feedbackTone(feedback);
-        if (tone === 'positive') {
-            return faCheck;
-        }
-        return tone === 'negative' ? faXmark : faTriangleExclamation;
-    }
-
-    protected feedbackPoints(feedback: Feedback): string {
-        const credits = feedback.credits ?? 0;
-        const formatted = this.localeConversionService.toLocaleString(credits, this.course()?.accuracyOfScores);
-        const label = this.translateService.instant(`artemisApp.assessment.detail.points.${Math.abs(credits) === 1 ? 'one' : 'many'}`, {
-            points: formatted,
-        });
-        return credits > 0 ? `+${label}` : label;
-    }
-
-    /**
-     * The title of a feedback's assessment box, shown above its comment. A feedback with a comment in `detailText` holds the
-     * title in `text`; the list then leaves `text` out of the comment it builds with {@link buildFeedbackTextForReview}.
-     */
-    protected feedbackTitle(feedback: Feedback): string | undefined {
-        if (!Feedback.hasDetailText(feedback)) {
-            return undefined;
-        }
-        return Feedback.stripSuggestionPrefix(feedback.text ?? '') || undefined;
-    }
-
     protected feedbackElementName(feedback: Feedback): string | undefined {
-        const names = this.assessmentsNames();
-        const referenceId = feedback.referenceId;
-        const assessment = names && referenceId ? names[referenceId] : undefined;
+        const assessment = feedback.referenceId ? this.assessmentsNames()[feedback.referenceId] : undefined;
         if (!assessment?.name) {
             return undefined;
         }
         const name = assessment.name.replace('::', ' › ');
-        return assessment.type ? `${assessment.type} ${name}` : name;
+        return assessment.type ? `${getApollonNodeTypeLabel(this.translateService, assessment.type)} ${name}` : name;
     }
 
     viewingPurpose = input<EditorViewingPurpose>('owner');
@@ -154,11 +115,10 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
 
     isExamSummary = input(false);
     displayHeader = input(true);
-    isPrinting = input(false);
-    expandProblemStatement = input(false);
     showProblemStatement = input(true);
 
     private subscription?: Subscription;
+    private assessmentRequest?: Subscription;
     private manualResultUpdateListener?: Subscription;
     private athenaResultUpdateListener?: Subscription;
 
@@ -170,7 +130,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     readonly teamCollaborationEnabled = computed(() => !!this.modelingExercise()?.teamMode && !isPracticeMode(this.participation()));
     readonly course = signal<Course | undefined>(undefined);
     readonly result = signal<Result | undefined>(undefined);
-    readonly resultWithComplaint = signal<Result | undefined>(undefined);
 
     readonly selectedElementIds = signal<string[]>([]);
     protected readonly previewedFeedbackReferenceId = signal<string | undefined>(undefined);
@@ -188,12 +147,15 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     readonly sortedResultHistory = signal<Result[]>([]);
 
     readonly assessmentResult = signal<Result | undefined>(undefined);
+    /** {@link assessmentResult} once its feedback has loaded, and until then, or if that fails, the result it belongs to. */
+    readonly displayedResult = computed(() => this.assessmentResult() ?? this.result());
     readonly assessmentsNames = signal<AssessmentNamesForModelId>({});
-    totalScore = 0;
 
     readonly umlModel = signal<UMLModel>(undefined!);
     readonly hasElements = signal(false);
     readonly isSaving = signal(false);
+    /** Whether the general feedback panel under the diagram shows its content. */
+    readonly generalFeedbackExpanded = signal(true);
     readonly isChanged = signal(false);
     readonly retryStarted = signal(false);
     autoSaveInterval?: number;
@@ -205,7 +167,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     isAfterAssessmentDueDate = false;
     readonly isLoading = signal(true);
     readonly isLate = signal<boolean>(undefined!);
-    ComplaintType = ComplaintType;
     readonly examMode = signal(false);
 
     private submissionChange = new Subject<ModelingSubmission>();
@@ -213,7 +174,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     protected submissionPatchObservable = new Subject<SubmissionPatch>();
 
     farListAlt = faListAlt;
-    faExclamationTriangle = faExclamationTriangle;
 
     readonly isFeedbackView = signal(false);
 
@@ -221,14 +181,16 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
         return !!this.assessmentResult()?.feedbacks?.length || !!this.result();
     }
 
-    protected showComplaintSection(): boolean {
-        return (
-            !!this.result() &&
-            !this.examMode() &&
-            !this.isFeedbackView() &&
-            !isPracticeMode(this.participation()) &&
-            this.result()!.assessmentType !== AssessmentType.AUTOMATIC_ATHENA
-        );
+    /** Exam summaries keep all feedback beside the diagram in the scrolling page. */
+    readonly showsGeneralFeedbackPanel = computed(() => !this.isExamSummary() && !!this.unreferencedFeedback()?.length);
+
+    toggleGeneralFeedback(): void {
+        this.generalFeedbackExpanded.update((expanded) => !expanded);
+    }
+
+    /** Whether the side panel next to the diagram has anything to show: general feedback alone has its own panel below it, but the rating of AI feedback stays here. */
+    protected sidePanelHasContent(): boolean {
+        return this.hasAssessmentToShow() && (!this.showsGeneralFeedbackPanel() || !!this.referencedFeedback()?.length || this.isAutomaticResult);
     }
 
     readonly canSubmitExercise = computed(() => this.shouldShowLiveEditor());
@@ -258,6 +220,7 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
             this.route.params
                 .pipe(
                     switchMap((params) => {
+                        this.assessmentRequest?.unsubscribe();
                         // The component is reused when the route parameters change: it is busy again until the next load is done
                         this.isLoading.set(true);
                         this.submissionId = Number(params['submissionId']) || undefined;
@@ -400,9 +363,7 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     private resetSubmissionScopedState(): void {
         this.result.set(undefined);
         this.assessmentResult.set(undefined);
-        this.resultWithComplaint.set(undefined);
         this.assessmentsNames.set({});
-        this.totalScore = 0;
         this.selectedElementIds.set([]);
         this.previewedFeedbackReferenceId.set(undefined);
         this.retryStarted.set(false);
@@ -467,14 +428,13 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
                 }
             }
         }
-        this.resultWithComplaint.set(getFirstResultWithComplaint(this.submission()));
         const result = this.result();
         if (this.submission().submitted && result && result.completionDate && this.canDisplayResult(result)) {
             if (result.feedbacks && result.feedbacks.length > 0) {
                 this.assessmentResult.set(this.modelingAssessmentService.convertResult(result));
                 this.prepareAssessmentData();
             } else if (!this.isAutomaticResult && this.isFeedbackView() && this.resultId && this.submissionId) {
-                this.modelingAssessmentService.getAssessment(this.submissionId, this.resultId, this.viewingPurpose()).subscribe({
+                this.assessmentRequest = this.modelingAssessmentService.getAssessment(this.submissionId, this.resultId, this.viewingPurpose()).subscribe({
                     next: (assessmentResult: Result) => {
                         this.assessmentResult.set(assessmentResult);
                         this.prepareAssessmentData();
@@ -530,7 +490,10 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
             return;
         }
 
-        const resultStream$ = this.participationWebsocketService.subscribeForLatestResultOfParticipation(this.participation().id!, true);
+        // A newer assessment for the participation must not replace the result selected in history.
+        const resultStream$ = this.participationWebsocketService
+            .subscribeForLatestResultOfParticipation(this.participation().id!, true)
+            .pipe(filter((result) => !this.isFeedbackView() || result?.id === this.result()?.id));
 
         this.manualResultUpdateListener = resultStream$
             .pipe(
@@ -721,32 +684,28 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
 
     ngOnDestroy(): void {
         this.subscription?.unsubscribe();
+        this.assessmentRequest?.unsubscribe();
         clearInterval(this.autoSaveInterval);
 
         this.manualResultUpdateListener?.unsubscribe();
         this.athenaResultUpdateListener?.unsubscribe();
     }
 
-    get unreferencedFeedback(): Feedback[] | undefined {
-        const feedbacks = this.assessmentResult()?.feedbacks;
-        if (feedbacks) {
-            checkSubsequentFeedbackInAssessment(feedbacks);
-            return getUnreferencedFeedback(feedbacks);
-        }
-        return undefined;
-    }
+    readonly unreferencedFeedback = computed(() => getUnreferencedFeedback(this.assessmentResult()?.feedbacks));
 
-    get referencedFeedback(): Feedback[] | undefined {
-        const feedbacks = this.assessmentResult()?.feedbacks;
-        if (feedbacks) {
-            checkSubsequentFeedbackInAssessment(feedbacks);
-            return feedbacks.filter((feedbackElement) => feedbackElement.reference != undefined);
+    /** Sort a separate list so the order used to count grading instruction applications stays intact. */
+    readonly referencedFeedback = computed(() => {
+        const feedbacks = this.assessmentResult()?.feedbacks?.filter((feedback) => !!feedback.reference);
+        if (!feedbacks || feedbacks.length < 2) {
+            return feedbacks;
         }
-        return undefined;
-    }
+        const order = new Map(getModelElementDisplayOrder(this.umlModel()).map((id, index) => [id, index]));
+        const position = (feedback: Feedback) => order.get(feedback.referenceId!) ?? order.size;
+        return feedbacks.sort((a, b) => position(a) - position(b));
+    });
 
     get isAutomaticResult(): boolean {
-        return this.result()?.assessmentType === AssessmentType.AUTOMATIC_ATHENA;
+        return this.displayedResult()?.assessmentType === AssessmentType.AUTOMATIC_ATHENA;
     }
 
     get hasAthenaResultForLatestSubmission(): boolean {
@@ -772,18 +731,13 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     }
 
     private prepareAssessmentData(): void {
-        this.initializeAssessmentInfo();
-    }
-
-    private initializeAssessmentInfo(): void {
         const assessmentResult = this.assessmentResult();
-        if (assessmentResult?.feedbacks && this.umlModel()) {
+        if (!assessmentResult?.feedbacks) {
+            return;
+        }
+        checkSubsequentFeedbackInAssessment(assessmentResult.feedbacks);
+        if (this.umlModel()) {
             this.assessmentsNames.set(getNamesForAssessments(assessmentResult, this.umlModel()));
-            let totalScore = 0;
-            for (const feedback of assessmentResult.feedbacks) {
-                totalScore += feedback.credits!;
-            }
-            this.totalScore = totalScore;
         }
     }
 

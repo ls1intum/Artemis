@@ -69,6 +69,10 @@
                     "name": "Prüfungsmodus",
                     "description": "Aktiviert den Prüfungsmodus für die Durchführung sicherer Online-Prüfungen mit Beaufsichtigungsfunktionen."
                 },
+                "examPdf": {
+                    "name": "PDF-Export für Prüfungen",
+                    "description": "Studierende können ihre Prüfungszusammenfassung als PDF herunterladen."
+                },
                 "plagiarism": {
                     "name": "Plagiatserkennung",
                     "description": "Aktiviert die Plagiatserkennung mit JPlag für Text-, Modellierungs- und Programmieraufgaben."
@@ -114,8 +118,8 @@
                     "description": "Aktiviert den Apollon-UML-Modellierungseditor zum Erstellen und Bearbeiten von Diagrammen in Modellierungsaufgaben."
                 },
                 "ldap": {
-                    "name": "LDAP-Authentifizierung & Synchronisation",
-                    "description": "Aktiviert die LDAP-basierte Authentifizierung und Benutzersynchronisation zur Überprüfung von Anmeldedaten und zum Laden von Benutzerdetails aus institutionellen Verzeichnisdiensten."
+                    "name": "LDAP-Synchronisation",
+                    "description": "Aktiviert die Synchronisation von Benutzerdetails, etwa der Matrikelnummer, aus institutionellen Verzeichnisdiensten. Passwörter werden nie gegen das Verzeichnis geprüft."
                 },
                 "saml2": {
                     "name": "SAML2-Authentifizierung",
@@ -128,6 +132,10 @@
                 "passkey-admin": {
                     "name": "Passkey für Administrator-Funktionen erforderlich",
                     "description": "Wenn aktiviert, müssen sich Administratoren mit einem Passkey authentifizieren, um auf Administrator-Funktionen zuzugreifen. Setzt voraus, dass die Passkey-Authentifizierung aktiv ist."
+                },
+                "metis": {
+                    "name": "Metis-Verständnisprüfungen",
+                    "description": "Stellt Studierenden nach der Abgabefrist einer Programmieraufgabe Verständnisfragen zu ihrer eigenen Lösung"
                 }
             },
             "toggles": {

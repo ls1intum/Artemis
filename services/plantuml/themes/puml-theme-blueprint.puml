@@ -1,0 +1,56 @@
+' Replacement for the PlantUML theme "blueprint", written for Artemis. The renderer does not bundle the original, whose
+' license could not be verified, and loads this file for "!theme blueprint". Light lines and text on dark blue, like a
+' blueprint. Elements take the color of the background.
+<style>
+root {
+  BackgroundColor #0B3558
+  FontColor #E8EEF4
+  LineColor #E8EEF4
+  HyperLinkColor #9FD3FF
+  Shadowing 0
+}
+document {
+  BackgroundColor #0B3558
+  title {
+    FontSize 18
+    LineColor transparent
+    BackgroundColor transparent
+  }
+  header {
+    FontColor #E8EEF4
+    LineColor transparent
+    BackgroundColor transparent
+  }
+  footer {
+    FontColor #E8EEF4
+    LineColor transparent
+    BackgroundColor transparent
+  }
+  caption {
+    LineColor transparent
+    BackgroundColor transparent
+  }
+  legend {
+    BackgroundColor #0B3558
+    LineColor #E8EEF4
+  }
+}
+element {
+  BackgroundColor #0B3558
+  LineColor #E8EEF4
+  LineThickness 1
+}
+arrow {
+  LineColor #E8EEF4
+  FontColor #E8EEF4
+}
+note {
+  BackgroundColor #0B3558
+  LineColor #E8EEF4
+}
+activityDiagram {
+  activityBar {
+    BackgroundColor #E8EEF4
+  }
+}
+</style>

@@ -2,13 +2,13 @@
 id: aiworker
 title: AI Worker Operations
 sidebar_label: AI Worker Setup
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-16
 ---
 
 AI Worker runs bounded, explicitly installed workloads outside the Artemis server.
 The worker has no database connection, repository credentials or incoming HTTP server. It connects to Redis or Valkey
 through Artemis' distributed-data provider. Artemis core uses the same provider. Workload-specific authorization and persistence remain in
-the owning feature; [Hyperion](/admin/hyperion#whole-exercise-generation-workers) owns
+the owning feature; [Hyperion](/admin/hyperion-workers) owns
 exercise generation and its teaching-quality review.
 
 ## Deployment topology
@@ -89,7 +89,7 @@ schema/profile and immutable image. Stale events cannot release a replacement cl
 Workload resource identifiers are opaque to AI Worker.
 
 For Hyperion, all exercise writers must additionally satisfy its
-[coordination and recovery requirements](/admin/hyperion#whole-exercise-generation-workers).
+[coordination and recovery requirements](/admin/hyperion-workers).
 Redis/Valkey is not a disposable cache: use synchronous AOF (`appendonly yes`,
 `appendfsync always`, `no-appendfsync-on-rewrite no`) and `maxmemory-policy noeviction`.
 Automatic asynchronous failover is not qualified for ownership-sensitive persistence.
@@ -113,9 +113,12 @@ Disable the universal image's HTTP health check for this profile. Verify worker 
 from core using the advertised capability and available slots. The packaged worker rejects
 a combined core, LocalVC, LocalCI or build-agent profile. Keep the core container away from the worker's Docker socket.
 Like the build agents' default build images, the sandbox has its own toolchain version.
-The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-2`.
+The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
 The worker reuses the local image if present and pulls it only when missing. Before accepting jobs,
 it resolves the reference to an immutable local image ID. Registry access is not needed to reuse a cached image.
+Gradle and Maven run offline with the dependencies included in the sandbox image.
+If Artemis uses `artemis.programming.maven-central-mirror-url`, the standard exercise templates work without
+configuring the mirror on the worker. Custom build harnesses may need an image with additional cached dependencies.
 An Artemis upgrade can keep using the same sandbox version; no image is selected from the Artemis commit.
 Configuration files containing secrets must be readable only by the deployment account
 and worker UID, and mounted read-only.

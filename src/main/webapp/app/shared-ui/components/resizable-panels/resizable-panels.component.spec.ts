@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CdkScrollable, ScrollDispatcher } from '@angular/cdk/scrolling';
 import { DOCUMENT } from '@angular/common';
@@ -9,7 +9,7 @@ import { faAlignLeft } from '@fortawesome/free-solid-svg-icons/faAlignLeft';
 import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { PanelDirective, ResizablePanelsComponent } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
+import { PanelDirective, PanelNotice, ResizablePanelsComponent } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
 
 class ResizeObserverMock {
     static instances: ResizeObserverMock[] = [];
@@ -29,10 +29,26 @@ class ResizeObserverMock {
 
 @Component({
     template: `
-        <jhi-resizable-panels [useViewportWidthForCollapse]="useViewportWidthForCollapse" [storageKey]="storageKey" [flushLeftPanel]="flushLeftPanel">
+        <jhi-resizable-panels
+            [useViewportWidthForCollapse]="useViewportWidthForCollapse"
+            [storageKey]="storageKey"
+            [flushLeftPanel]="flushLeftPanel"
+            [leftMinSizePercent]="leftMinSizePercent"
+            [leftMinWidthPx]="leftMinWidthPx"
+            [collapseSnapPercent]="collapseSnapPercent"
+        >
             <ng-template jhiPanel [label]="'left'" [icon]="faAlignLeft"><div id="left-marker">Left Content</div></ng-template>
             <ng-template jhiPanel [label]="'right'">Right Content<input aria-label="Draft" value="Right Content" /></ng-template>
-            <ng-template jhiPanel [label]="'iris'" [icon]="faComment" [startsCollapsed]="irisStartsCollapsed()">Iris Content</ng-template>
+            <ng-template
+                jhiPanel
+                [label]="'iris'"
+                [icon]="faComment"
+                [startsCollapsed]="irisStartsCollapsed()"
+                [badge]="irisBadge()"
+                [notice]="irisNotice()"
+                (noticeDismiss)="noticeDismissCount = noticeDismissCount + 1"
+                >Iris Content</ng-template
+            >
         </jhi-resizable-panels>
     `,
     imports: [ResizablePanelsComponent, PanelDirective],
@@ -41,8 +57,14 @@ class ResizablePanelsTestComponent {
     protected readonly faAlignLeft = faAlignLeft;
     protected readonly faComment = faComment;
     readonly irisStartsCollapsed = signal(false);
+    readonly irisBadge = signal(0);
+    readonly irisNotice = signal<PanelNotice | undefined>(undefined);
+    noticeDismissCount = 0;
     useViewportWidthForCollapse = false;
     flushLeftPanel = false;
+    leftMinSizePercent = 0;
+    leftMinWidthPx = 0;
+    collapseSnapPercent = 12;
     storageKey: string | undefined = undefined;
 }
 
@@ -349,6 +371,116 @@ describe('ResizablePanelsComponent', () => {
         expect(splitter.querySelector('[role="separator"]').getAttribute('aria-valuenow')).toBe('72');
     });
 
+    it('keeps the left panel at its minimum size while dragging', () => {
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.componentInstance.leftMinSizePercent = 36;
+        fixture.detectChanges();
+
+        // The splitter refuses a drag that would leave the left panel below the minimum; the right panel stays unbounded.
+        expect(fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.minSizes()).toEqual([36, 0]);
+    });
+
+    it('turns a minimum width in px into a share of the split width, following the split as it resizes', () => {
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.componentInstance.leftMinWidthPx = 320;
+        fixture.componentInstance.leftMinSizePercent = 30;
+        fixture.detectChanges();
+        const host = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).nativeElement;
+        const widthObserver = ResizeObserverMock.instances.filter((instance) => instance.observe.mock.calls.some(([target]) => target === host)).at(-1)!;
+        const minSizes = () => fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.minSizes();
+
+        // 800px for the panels plus the 6px gutter, which the percentages of the splitter leave out
+        widthObserver.resize(806);
+        fixture.detectChanges();
+        expect(minSizes()).toEqual([40, 0]);
+
+        // A wide split, where 320px is less than the percent minimum, keeps the percent minimum
+        widthObserver.resize(1600);
+        fixture.detectChanges();
+        expect(minSizes()).toEqual([30, 0]);
+    });
+
+    it('does not measure the split without a minimum width in px', () => {
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.detectChanges();
+        const host = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).nativeElement;
+
+        // Only the observer of the responsive breakpoint watches the host
+        expect(ResizeObserverMock.instances.filter((instance) => instance.observe.mock.calls.some(([target]) => target === host))).toHaveLength(1);
+    });
+
+    it('caps the left minimum so the right panel can be dragged wider than the collapse threshold', () => {
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.componentInstance.leftMinSizePercent = 90;
+        fixture.detectChanges();
+
+        // With the default threshold of 12%, a minimum of 90% would leave every drag at a right panel of 10% or less, which snaps it shut
+        expect(fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.minSizes()).toEqual([76, 0]);
+    });
+
+    it('leaves the left minimum uncapped when dragging the right panel narrow does not collapse it', () => {
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.componentInstance.collapseSnapPercent = 0;
+        fixture.componentInstance.leftMinSizePercent = 90;
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.minSizes()).toEqual([90, 0]);
+    });
+
+    it('widens the current split only once a raised minimum exceeds its left panel', () => {
+        const component = createFixture();
+        component.onResizeEnd([50, 50]);
+        fixture.detectChanges();
+        const shownSizes = () => fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.panelSizes();
+
+        fixture.componentInstance.leftMinSizePercent = 36;
+        fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+        fixture.detectChanges();
+        expect(shownSizes()).toEqual([50, 50]);
+
+        fixture.componentInstance.leftMinSizePercent = 60;
+        fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+        fixture.detectChanges();
+        expect(shownSizes()).toEqual([60, 40]);
+
+        // The split the user chose comes back once the minimum allows it again
+        fixture.componentInstance.leftMinSizePercent = 36;
+        fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+        fixture.detectChanges();
+        expect(shownSizes()).toEqual([50, 50]);
+    });
+
+    it('widens a remembered split whose left panel is below the minimum, so the slider is not frozen', () => {
+        localStorage.setItem('test-split', JSON.stringify([20, 80]));
+
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.componentInstance.storageKey = 'test-split';
+        fixture.componentInstance.leftMinSizePercent = 36;
+        fixture.detectChanges();
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.panelSizes()).toEqual([36, 64]);
+    });
+
+    it('widens the default split to a minimum above it, on init and when reopening', () => {
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.componentInstance.leftMinSizePercent = 75;
+        fixture.detectChanges();
+        const component = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).componentInstance as ResizablePanelsComponent;
+        const splitter = fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance;
+
+        expect(component.savedSizes()).toBeUndefined();
+        expect(splitter.panelSizes()).toEqual([75, 25]);
+
+        component.onResizeEnd([100, 0]);
+        fixture.detectChanges();
+        component.expandRightPanel(0);
+        fixture.detectChanges();
+
+        expect(component.savedSizes()).toEqual([75, 25]);
+        expect(splitter.panelSizes()).toEqual([75, 25]);
+    });
+
     it('stores an independent copy of emitted sizes', () => {
         const component = createFixture();
         const splitter = fixture.debugElement.query(By.css('tumaet-ui-splitter'));
@@ -465,6 +597,121 @@ describe('ResizablePanelsComponent', () => {
             const registeredContainers = Array.from(scrollDispatcher.scrollContainers.keys()).map((scrollable) => scrollable.getElementRef().nativeElement as HTMLElement);
             const ancestorScrollContainer = registeredContainers.find((element) => element.contains(projectedContent));
             expect(ancestorScrollContainer).toBeTruthy();
+        });
+    });
+
+    describe('badge, notice and visibility', () => {
+        const visibilityOf = (component: ResizablePanelsComponent) => component.panels().map((panel) => panel.visible());
+        const overlayNotice = (): HTMLElement | null => document.querySelector('.cdk-overlay-container [data-testid="panel-notice"]');
+
+        it('tells each panel whether its content is shown in every layout', () => {
+            const component = createFixture();
+            // Split, expanded: the left panel and the active right tab.
+            expect(visibilityOf(component)).toEqual([true, true, false]);
+
+            component.setActiveRight(1);
+            fixture.detectChanges();
+            expect(visibilityOf(component)).toEqual([true, false, true]);
+
+            component.collapseRightPanel();
+            fixture.detectChanges();
+            expect(visibilityOf(component)).toEqual([true, false, false]);
+
+            component['_isNarrow'].set(true);
+            component.setActiveSingle(2);
+            fixture.detectChanges();
+            expect(visibilityOf(component)).toEqual([false, false, true]);
+        });
+
+        it('shows the badge on the rail with the count in the accessible name', () => {
+            createFixture(true);
+            fixture.componentInstance.irisBadge.set(2);
+            fixture.detectChanges();
+
+            const irisRailTab: HTMLElement = fixture.nativeElement.querySelectorAll('[data-testid="collapsed-panel-tab"]')[1];
+            expect(irisRailTab.querySelector('[data-testid="panel-badge"]')?.textContent?.trim()).toBe('2');
+            expect(irisRailTab.getAttribute('aria-label')).toContain('artemisApp.courseOverview.exerciseDetails.unreadCount');
+
+            fixture.componentInstance.irisBadge.set(0);
+            fixture.detectChanges();
+            expect(irisRailTab.querySelector('[data-testid="panel-badge"]')).toBeNull();
+        });
+
+        it('shows the notice of a hidden panel in a bubble that opens the panel or reports its dismissal', () => {
+            const component = createFixture(true);
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint:' }, { text: 'Code block', bold: true }]);
+            fixture.detectChanges();
+
+            expect(overlayNotice()?.textContent).toContain('Here is a hint');
+            expect(overlayNotice()?.querySelector('strong')?.textContent).toBe('Code block');
+            expect(fixture.nativeElement.querySelector('[aria-live="polite"]').textContent).toContain('Here is a hint');
+
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.click();
+            expect(fixture.componentInstance.noticeDismissCount).toBe(1);
+
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-text"]')!.click();
+            fixture.detectChanges();
+            expect(component.isRightPanelCollapsed()).toBe(false);
+            expect(component.activeRightIndex()).toBe(1);
+            // The panel is visible now, so its notice no longer shows even though the owner has not cleared it yet.
+            expect(overlayNotice()).toBeNull();
+        });
+
+        it('opens the bubble below the tab when the right side is expanded on another tab', () => {
+            createFixture();
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint:' }, { text: 'Code block', bold: true }]);
+            fixture.detectChanges();
+
+            expect(overlayNotice()).not.toBeNull();
+        });
+
+        it.each([
+            ['the rail icon when the bubble there closes', true, () => {}, 1],
+            ['the rail icon when the right side collapses under the bubble of a tab', false, (component: ResizablePanelsComponent) => component.collapseRightPanel(), 1],
+        ])('gives the focus back to %s while the bubble has it', async (_, startsCollapsed, act, railIndex) => {
+            const component = createFixture(startsCollapsed);
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint' }]);
+            fixture.detectChanges();
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.focus();
+
+            act(component);
+            fixture.componentInstance.irisNotice.set(undefined);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(document.activeElement).toBe(fixture.nativeElement.querySelectorAll('[data-testid="collapsed-panel-tab"]')[railIndex]);
+        });
+
+        it('leaves the focus alone when it moved out of the bubble before the bubble closed', async () => {
+            createFixture(true);
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint' }]);
+            fixture.detectChanges();
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.focus();
+            const outside = document.createElement('button');
+            document.body.appendChild(outside);
+            outside.focus();
+
+            fixture.componentInstance.irisNotice.set(undefined);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(document.activeElement).toBe(outside);
+            outside.remove();
+        });
+
+        it('gives the focus to the panel tab of the combined layout when the layout narrows while the bubble has it', async () => {
+            createFixture(true);
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint' }]);
+            fixture.detectChanges();
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.focus();
+
+            const host = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).nativeElement;
+            ResizeObserverMock.instances.find((instance) => instance.observe.mock.calls.some(([target]) => target === host))!.resize(600);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(overlayNotice()).toBeNull();
+            expect(document.activeElement).toBe(fixture.nativeElement.querySelectorAll('[role="tab"]')[2]);
         });
     });
 });

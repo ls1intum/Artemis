@@ -12,9 +12,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Lazy;
@@ -26,22 +29,26 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseSpecificationService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
+import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.LatestSubmission;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ListParticipations;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 
@@ -62,6 +69,8 @@ public class ProgrammingExerciseService {
 
     private final ResultRepository resultRepository;
 
+    private final FinishedResultRepository finishedResultRepository;
+
     private final AuxiliaryRepositoryRepository auxiliaryRepositoryRepository;
 
     private final ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
@@ -69,12 +78,14 @@ public class ProgrammingExerciseService {
     public ProgrammingExerciseService(ProgrammingExerciseRepository programmingExerciseRepository,
             TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, ResultRepository resultRepository,
-            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            ExerciseSpecificationService exerciseSpecificationService, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            FinishedResultRepository finishedResultRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
+            ProgrammingExerciseTaskService programmingExerciseTaskService, ExerciseSpecificationService exerciseSpecificationService,
+            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.templateProgrammingExerciseParticipationRepository = templateProgrammingExerciseParticipationRepository;
         this.solutionProgrammingExerciseParticipationRepository = solutionProgrammingExerciseParticipationRepository;
         this.resultRepository = resultRepository;
+        this.finishedResultRepository = finishedResultRepository;
         this.auxiliaryRepositoryRepository = auxiliaryRepositoryRepository;
         this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.exerciseSpecificationService = exerciseSpecificationService;
@@ -119,7 +130,7 @@ public class ProgrammingExerciseService {
         }
         String searchTerm = search.getSearchTerm();
         PageRequest pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
-        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user, pageable);
+        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user.getId());
         return getAllOnPageForSpecification(pageable, specification);
     }
 
@@ -140,7 +151,7 @@ public class ProgrammingExerciseService {
         }
         String searchTerm = search.getSearchTerm();
         PageRequest pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
-        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user, pageable);
+        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user.getId());
         specification = specification.and(exerciseSpecificationService.createSCAFilter(programmingLanguage));
         return getAllOnPageForSpecification(pageable, specification);
     }
@@ -212,7 +223,7 @@ public class ProgrammingExerciseService {
         ProgrammingExercise programmingExerciseWithTemplate = programmingExerciseRepository.findWithTemplateParticipationAndLatestSubmissionByIdElseThrow(programmingExerciseId);
         // if there are no submissions we can neither access a submission nor does it make sense to load a result
         if (!programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().isEmpty()) {
-            Optional<Result> latestResultForLatestSubmissionOfTemplate = resultRepository
+            Optional<Result> latestResultForLatestSubmissionOfTemplate = finishedResultRepository
                     .findLatestResultWithFeedbacksForSubmission(programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().iterator().next().getId());
             // the automatic test-case and SCA feedback lives in typed tables - attach the synthesized legacy
             // views so the method keeps its feedback promise (explicit exercise context, the result graph is detached)
@@ -226,7 +237,7 @@ public class ProgrammingExerciseService {
                 .findWithLatestSubmissionByExerciseIdElseThrow(programmingExerciseId);
 
         if (!solutionParticipationWithLatestSubmission.getSubmissions().isEmpty()) {
-            Optional<Result> latestResultForLatestSubmissionOfSolution = resultRepository
+            Optional<Result> latestResultForLatestSubmissionOfSolution = finishedResultRepository
                     .findLatestResultWithFeedbacksForSubmission(solutionParticipationWithLatestSubmission.getSubmissions().iterator().next().getId());
             latestResultForLatestSubmissionOfSolution
                     .ifPresent(result -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, programmingExerciseWithTemplate, true));
@@ -243,64 +254,47 @@ public class ProgrammingExerciseService {
     }
 
     /**
-     * Retrieves all programming exercises for a given course, including their categories, template and solution participations with their latest submissions and results.
-     * This method avoids one big and expensive query by splitting the retrieval into multiple smaller queries.
+     * Fetch one row per latest submission separately so the exercise categories cannot multiply the result rows.
      *
-     * @param courseId the course the returned programming exercises belong to.
-     * @return all exercises for the given course with only the latest result and latest submission for solution and template each (if present).
+     * @param courseId the course to list
+     * @return the programming exercises with their latest template and solution results
      */
-    public List<ProgrammingExercise> findByCourseIdWithCategoriesLatestSubmissionResultForTemplateAndSolutionParticipation(long courseId) {
-        List<ProgrammingExercise> programmingExercisesWithCategories = programmingExerciseRepository.findAllWithCategoriesByCourseId(courseId);
-        if (programmingExercisesWithCategories.isEmpty()) {
+    public List<ProgrammingExerciseListItemDTO> getCourseExerciseList(long courseId) {
+        var exercises = programmingExerciseRepository.findAllWithCategoriesByCourseId(courseId);
+        if (exercises.isEmpty()) {
             return List.of();
         }
-
-        Set<Long> exerciseIds = programmingExercisesWithCategories.stream().map(ProgrammingExercise::getId).collect(Collectors.toSet());
-
-        Set<SolutionProgrammingExerciseParticipation> solutionParticipationsWithLatestSubmission = solutionProgrammingExerciseParticipationRepository
-                .findAllWithLatestSubmissionByExerciseIds(exerciseIds);
-        Set<TemplateProgrammingExerciseParticipation> templateParticipationsWithLatestSubmission = templateProgrammingExerciseParticipationRepository
-                .findAllWithLatestSubmissionByExerciseIds(exerciseIds);
-
-        Set<Long> solutionSubmissionIds = solutionParticipationsWithLatestSubmission.stream().flatMap(p -> p.getSubmissions().stream().map(DomainObject::getId))
-                .collect(Collectors.toSet());
-        Set<Long> templateSubmissionIds = templateParticipationsWithLatestSubmission.stream().flatMap(p -> p.getSubmissions().stream().map(DomainObject::getId))
-                .collect(Collectors.toSet());
-
-        Map<Long, Result> latestResultsForSolutionSubmissions = resultRepository.findLatestResultsBySubmissionIds(solutionSubmissionIds).stream()
-                .collect(Collectors.toMap(result -> result.getSubmission().getId(), result -> result, (r1, r2) -> r1)); // In case of multiple, take first
-
-        Map<Long, Result> latestResultsForTemplateSubmissions = resultRepository.findLatestResultsBySubmissionIds(templateSubmissionIds).stream()
-                .collect(Collectors.toMap(result -> result.getSubmission().getId(), result -> result, (r1, r2) -> r1));
-
-        Map<Long, SolutionProgrammingExerciseParticipation> solutionParticipationMap = solutionParticipationsWithLatestSubmission.stream()
-                .collect(Collectors.toMap(p -> p.getProgrammingExercise().getId(), p -> p));
-
-        Map<Long, TemplateProgrammingExerciseParticipation> templateParticipationMap = templateParticipationsWithLatestSubmission.stream()
-                .collect(Collectors.toMap(p -> p.getProgrammingExercise().getId(), p -> p));
-
-        for (ProgrammingExercise programmingExercise : programmingExercisesWithCategories) {
-            TemplateProgrammingExerciseParticipation templateParticipation = templateParticipationMap.get(programmingExercise.getId());
-            if (templateParticipation != null) {
-                programmingExercise.setTemplateParticipation(templateParticipation);
-                connectSubmissionAndResult(latestResultsForTemplateSubmissions, templateParticipation.getSubmissions());
-            }
-            SolutionProgrammingExerciseParticipation solutionParticipation = solutionParticipationMap.get(programmingExercise.getId());
-            if (solutionParticipation != null) {
-                programmingExercise.setSolutionParticipation(solutionParticipation);
-                connectSubmissionAndResult(latestResultsForSolutionSubmissions, solutionParticipation.getSubmissions());
-            }
-        }
-        return programmingExercisesWithCategories;
+        var participations = programmingExerciseRepository.findListParticipations(courseId).stream().collect(Collectors.toMap(ListParticipations::exerciseId, Function.identity()));
+        var ids = participations.values().stream().flatMap(row -> Stream.of(row.templateId(), row.solutionId())).filter(Objects::nonNull).collect(Collectors.toSet());
+        var latest = ids.isEmpty() ? List.<LatestSubmission>of() : programmingExerciseRepository.findLatestSubmissions(ids);
+        var submissions = latest.stream().collect(Collectors.toMap(LatestSubmission::participationId, LatestSubmission::toDto));
+        return exercises.stream().map(exercise -> courseListItem(exercise, participations.get(exercise.getId()), submissions)).toList();
     }
 
-    private void connectSubmissionAndResult(Map<Long, Result> latestResultsForSolutionSubmissions, Set<Submission> submissions) {
-        if (submissions != null && !submissions.isEmpty()) {
-            Submission submission = submissions.iterator().next();
-            Result res = latestResultsForSolutionSubmissions.get(submission.getId());
-            if (res != null) {
-                submission.setResults(Set.of(res));
-            }
+    /**
+     * The course list omits the already known course and includes only the latest submission per participation.
+     *
+     * @param exercise an exercise in the course
+     * @param row      the projected participation fields
+     * @param latest   the latest submission per participation
+     * @return the list entry for the exercise
+     */
+    private static ProgrammingExerciseListItemDTO courseListItem(ProgrammingExercise exercise, ListParticipations row, Map<Long, ProgrammingSubmissionWithResultsDTO> latest) {
+        if (row == null) {
+            return ProgrammingExerciseListItemDTO.of(exercise, null, null, null);
         }
+        var template = participation(row.templateId(), TemplateSolutionParticipationDTO.TYPE_TEMPLATE, row.templateUri(), row.templatePlan(), row.templateState(), latest);
+        var solution = participation(row.solutionId(), TemplateSolutionParticipationDTO.TYPE_SOLUTION, row.solutionUri(), row.solutionPlan(), row.solutionState(), latest);
+        return ProgrammingExerciseListItemDTO.of(exercise, null, template, solution);
     }
+
+    private static TemplateSolutionParticipationDTO participation(Long id, String type, String uri, String plan, InitializationState state,
+            Map<Long, ProgrammingSubmissionWithResultsDTO> latest) {
+        if (id == null) {
+            return null;
+        }
+        var submission = latest.get(id);
+        return new TemplateSolutionParticipationDTO(id, type, uri, plan, state, submission == null ? null : List.of(submission));
+    }
+
 }

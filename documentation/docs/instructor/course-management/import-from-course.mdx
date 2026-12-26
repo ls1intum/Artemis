@@ -2,7 +2,7 @@
 id: import-from-course
 title: Import from Course
 sidebar_label: Import from Course
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -15,11 +15,14 @@ import importOptions from "./assets/import-from-course/import-options.png";
 
 Instructors can import material from an existing course into their current course. This allows you to quickly set up a new course by reusing exercises, lectures, exams, competencies, tutorial groups, and FAQs from a previous semester or another course.
 
+For a single programming exercise, [import it from the exercise list](/instructor/exercises/programming-exercise/reuse-an-exercise)
+to review its build settings and test the copy before release.
+
 ## Opening the Import Dialog
 
-Navigate to the **Course Detail** page (Course Management &rarr; select your course). In the **Quick Actions** section, click the **Import from Course** button.
+Open the **Overview** page of your course (Course Management &rarr; select your course). Click the **Import from Course** button in the title bar of the page.
 
-<Image src={importButton} alt={"Import from Course button in quick actions"} size={ImageSize.medium} />
+<Image src={importButton} alt={"Import from Course button in the title bar of the course overview"} size={ImageSize.medium} />
 
 <Callout variant={CalloutVariant.info}>
 The **Import from Course** button is only visible to **Instructors** of the course.
@@ -34,7 +37,7 @@ After clicking the button, a dialog opens where you can search for and select th
 - The current course is automatically excluded from the list.
 - Click **Select** next to the course you want to import from.
 
-<Image src={courseSelection} alt={"Course selection dialog"} size={ImageSize.medium} />
+<Image src={courseSelection} alt={"Select Source Course dialog with a search for Engineering and four matching courses"} size={ImageSize.medium} />
 
 ## Select Import Options
 
@@ -53,7 +56,7 @@ You can choose to import any combination of:
 
 Options with no content in the source course are automatically disabled.
 
-<Image src={importOptions} alt={"Import options selection"} size={ImageSize.medium} />
+<Image src={importOptions} alt={"Select Import Options dialog with exercises and FAQs selected"} size={ImageSize.medium} />
 
 Click **Import** to start the import process, or **Back** to return to the course selection. A progress overlay will show the current status of the operation. After the import completes, the imported content is available in your course and can be edited as needed.
 

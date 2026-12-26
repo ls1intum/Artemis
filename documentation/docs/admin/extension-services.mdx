@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-23
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -18,10 +18,10 @@ This section describes the required setup for various extension services that ca
 Extension services are optional. When one of them is not available, the core of Artemis (courses, exercises, exams, repositories, builds) keeps working, and only the feature that uses the service stops.
 Artemis therefore distinguishes two kinds of components on `/management/health` and in **Administration → Monitoring → Health**:
 
-| Component                                                                                                                                                                       | Status when it fails | HTTP status of `/management/health` |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------- |
+| Component                                                                                                                                                          | Status when it fails | HTTP status of `/management/health` |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- | ----------------------------------- |
 | Critical components: database, distributed data store (when Redis is configured), websocket broker, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
-| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, Weaviate, the sharing platform, Hyperion workers                                                              | `DEGRADED`           | 200                                 |
+| Optional external systems: Athena, Iris (Pyris), Logos, Hermes, Apollon, PlantUML, exam PDF renderer, Weaviate, sharing platform, Hyperion workers, JPlag workers  | `DEGRADED`           | 200                                 |
 
 The status of the whole instance is the most severe status of its components: `DOWN` before `OUT_OF_SERVICE` before `DEGRADED` before `UP`.
 An instance with a failing optional system reports `DEGRADED` and keeps answering with HTTP 200, so a container health check, a load balancer or a deployment check that only looks at the HTTP status does not restart or remove an instance because a service it does not need is in maintenance.
@@ -32,17 +32,48 @@ Use the following endpoints for automation:
 - `/management/health/readiness` and `/management/health/liveness` answer whether this Artemis instance runs and can take traffic. Base restart and routing decisions on them.
 - `/management/health` is the complete picture for monitoring. A check that compares the status with `UP`, whether by the HTTP status or by matching `"status":"UP"` in the body, must also accept `DEGRADED`, if an unavailable optional system should not fail it.
 
-## EduTelligence Suite
+### The health page
 
-EduTelligence is a comprehensive suite of AI-powered microservices designed to enhance Artemis with intelligent features. Some of the AI-powered services that integrate with Artemis are now part of this unified suite.
+**Administration → Monitoring → Health** opens with the status of the whole instance (`UP`, `DEGRADED` or `DOWN`) and, if it is not `UP`, how many components are affected and which ones.
+The components are grouped (core infrastructure, build system, AI and learning services, integrations and communication), and every row shows what is running behind it: the product, its version, the address Artemis uses to reach it, and a few figures that matter at a glance.
+The continuous integration server, for example, shows the build agents that are online, the jobs that run against their capacity and the jobs that wait in the queue.
+When Redis is configured, it is shown as **Middleware**. The local provider of a single node has no such row.
 
-**Compatibility**: EduTelligence maintains compatibility with different versions of Artemis. Please refer to the <a href="https://github.com/ls1intum/edutelligence#-artemis-compatibility">compatibility matrix</a> to ensure you're using compatible versions for optimal integration and functionality.
+The bars next to every component show its status for each of the last 30 minutes, one bar per minute, the newest on the right. A grey bar means that no sample exists for that minute.
+One node with the `scheduling` profile checks every component once a minute and records the result in the distributed data, so every core node shows the same recorded history. In a live check, the newest bar shows the worse of the latest recorded result and the current check. It never shows a better status than the one next to it, but it can still show a failure of the same minute after the component has recovered. A page that shows a stored result merges that result into the newest bar only if it was checked in the current minute. Every node adds its own check to the newest bar, so the newest bars of two nodes can differ for a minute if the component fails on only one of them.
+The services that describe only the node that answers (disk space, the websocket broker, SSL, ping, liveness and readiness) show no history, because another node recorded it.
+Results expire after 35 minutes. With Redis, the history survives a restart of a node and of the whole cluster. With the local provider of a single node, it starts empty after a restart. Set `artemis.health.sampling-enabled: false` to stop recording.
 
-**Repository**: <a href="https://github.com/ls1intum/edutelligence">github.com/ls1intum/edutelligence</a>
+The page loads its data from `/api/core/admin/health`, which only administrators can call, and loads it again every minute while the tab is visible. The checks run side by side. A component that does not answer within 10 seconds is shown as `DOWN`, an optional external system as `DEGRADED`, so one unreachable system does not stall the page.
 
-## EduTelligence / Iris
+An unreachable system can still make a check take as long as that limit, so the page does not wait for one. Every minute the node that records the history also stores the complete result of the check for the cluster, with the status, version, figures and details of every component, and every live check stores its result as well. The page shows the stored result at once, with the time of the check and its age. If the result is 15 seconds old or older, the page checks live in the background and replaces what it shows when the check is finished, and the page says that it is updating. If the live check fails, the stored result stays visible. The refresh button always checks live. `GET /api/core/admin/health?live=true` does the same for other clients, and the request without `live` checks live only if no result is stored. A stored result expires after 5 minutes. Storing the result is best effort: the live result is shown even if it cannot be stored, and a check that finished late never replaces the result of a check that was made after it. A result that cannot be read, is incomplete, has an implausible time (more than a few seconds ahead of the clock of this node, or older than the expiry) or groups a service differently is not shown, and neither is one that lacks a service of this node or contains a service that this node does not have. The services are checked live instead. All core nodes that share the distributed data should have the same health components enabled, because nodes with different sets would replace each other's stored result and check live more often. The age on the page keeps counting while a result stays visible. The distributed data are waited for no longer than one check may take, so an unreachable Redis cannot hold the page back for longer than that. With `artemis.health.sampling-enabled: false`, only live checks store a result, so a page opened 15 seconds or more after the last live check checks live again.
+The services that describe only the node that answers are always checked on every request, because their result would otherwise come from another node.
+Secrets are kept out of the page: the user name and password and the parameters of an address are removed, and so are the user name and password of an address and the values of parameters whose name contains `password`, `secret`, `token`, `key`, `auth`, `signature` or `credential` in the text of an error message. Other text of an error message is shown as it is, so a secret that does not follow this pattern can still appear there.
 
-Iris is the AI-powered virtual tutor integrated into Artemis. It is backed by **Pyris**, a FastAPI service from the <a href="https://github.com/ls1intum/edutelligence">EduTelligence</a> suite. The Artemis-side configuration below is all that is required in this file; full Pyris deployment instructions live in the Iris admin documentation.
+The page shows a version only when the component reports one. Artemis reads the version from the health response of the component:
+
+| Component         | Where the version comes from                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| Database          | the JDBC driver, for example `PostgreSQL 18.7`                                                  |
+| Redis             | `INFO server`                                                                                   |
+| Jenkins           | the `X-Jenkins` response header                                                                 |
+| Hermes            | `versionNumber` in the health response                                                          |
+| Athena, Pyris     | a top-level `version` (or `versionNumber`) in the health response                               |
+| Logos             | `version` in the orchestrator's `/health` response                                              |
+| Apollon converter | `version` in the status response of the converter, reported by Apollon servers newer than 5.6.0 |
+| Exam PDF renderer | `version` in the health response (the version of the Typst compiler)                           |
+| Weaviate          | the `version` of the instance metadata (`/v1/meta`)                                             |
+
+Artemis shows Logos when you configure an LLM endpoint named `logos` under `artemis.llm.endpoints`.
+It requests `/health` on the same host and port as the configured base URL, without sending model credentials or making an inference request.
+For example, a base URL of `https://logos.example.org/v1` leads to a health check at `https://logos.example.org/health`.
+
+An extension service that should appear with its version only needs to add a top-level `version` string to the JSON of its health endpoint, for example `{"status": "ok", "version": "2.1.0"}`.
+Artemis ignores empty values and values longer than 64 characters. A component that reports nothing is shown without a version.
+
+## Iris and Pyris {/* #edutelligence--iris */}
+
+Iris is the AI-powered virtual tutor in Artemis. The [Pyris service](https://github.com/ls1intum/Pyris) powers it. Check the [Pyris compatibility matrix](https://github.com/ls1intum/Pyris#artemis-compatibility) before selecting a release.
 
 ### Configure Artemis
 
@@ -71,21 +102,15 @@ artemis:
 
 ### Deploying Pyris and managing Iris
 
-For Pyris deployment and configuration, refer to the <a href="https://ls1intum.github.io/edutelligence/iris/">Iris admin documentation</a>. For the Artemis request, callback, WebSocket, ingestion, search, and memory boundaries, see the [AI Pipelines catalog](../developer/ai-pipelines#iris-and-pyris); service-owned execution and retrieval details are documented in the [Iris pipeline system](https://ls1intum.github.io/edutelligence/iris/docs/developer/pipeline-system) and [Iris RAG pipeline](https://ls1intum.github.io/edutelligence/iris/docs/developer/rag-pipeline).
+The [Pyris deployment guide](https://ls1intum.github.io/Pyris/docs/admin/deployment) explains how to set up Pyris using its `compose/` profiles. The [AI Pipelines catalog](/developer/ai-pipelines#iris-and-pyris) describes Artemis requests, callbacks, WebSocket updates, ingestion, search, and memory. For the service internals, see the [Iris pipeline system](https://ls1intum.github.io/Pyris/docs/developer/pipeline-system) and the [Iris RAG pipeline](https://ls1intum.github.io/Pyris/docs/developer/rag-pipeline).
 
 ### Global search (Weaviate)
 
-Artemis's keyword and semantic search feature (global search) uses Weaviate independently of Iris. For full setup instructions — deploying Weaviate, choosing an embedding strategy, configuring Artemis, and operating the instance — see the [Global Search & Weaviate Setup](./global-search-weaviate) admin page.
+Artemis's keyword and semantic search feature (global search) uses Weaviate independently of Iris. For full setup instructions — deploying Weaviate, choosing an embedding strategy, configuring Artemis, and operating the instance — see the [Global Search & Weaviate Setup](/admin/global-search-weaviate) admin page.
 
 ## Athena Service
 
-Athena is an EduTelligence assessment service that Artemis uses for configured feedback-suggestion modules and related assessment workflows. To enable Athena, special configuration is required. The [AI Pipelines catalog](../developer/ai-pipelines#athena) describes the Artemis-side selection, forwarding, scheduling, and repository-export boundaries; the [Athena module structure](https://ls1intum.github.io/edutelligence/athena/docs/dev/module/structure/) documents the service-owned module contract.
-
-<Callout variant={CalloutVariant.info}>
-
-Athena is now part of the EduTelligence suite. Please check the <a href="https://github.com/ls1intum/edutelligence#-artemis-compatibility">compatibility matrix</a> to ensure you're using compatible versions of Artemis and EduTelligence.
-
-</Callout>
+[Athena](https://github.com/ls1intum/Athena) provides feedback suggestions for assessment in Artemis. Check the [Athena compatibility matrix](https://github.com/ls1intum/Athena#artemis-compatibility) before following the [Athena Docker setup guide](https://ls1intum.github.io/Athena/docs/dev/run/docker). The [AI Pipelines catalog](/developer/ai-pipelines#athena) describes how Artemis selects modules, forwards requests, schedules work, and exports repository data.
 
 ### Enable Athena
 
@@ -112,7 +137,7 @@ Use a deployment-managed shared secret that is unique to your installation, for 
 Without a secret, Artemis neither sends requests to Athena nor answers its repository requests.
 Under the `prod` profile, Artemis refuses to start with the Athena module enabled when the secret is empty, is one of the example values shipped with Artemis, or starts with `CHANGE_ME`.
 The example environment files under `deployment/docker/artemis/config` carry such a placeholder on purpose.
-For the service-side module layout and decorator contracts, refer to the [Athena module structure](https://ls1intum.github.io/edutelligence/athena/docs/dev/module/structure/).
+For the service-side module layout and decorator contracts, see the [Athena module structure](https://ls1intum.github.io/Athena/docs/dev/module/structure/).
 
 ### Local AI for Athena
 
@@ -147,26 +172,115 @@ info:
 
 ### Apollon Service
 
-<a href="https://github.com/ls1intum/Apollon_converter">Apollon Converter</a> is needed to convert models from their JSON representation to PDF. Special configuration is required:
+Artemis can export modeling exercise example solutions and modeling submissions in a personal data export as PDFs.
+The converter does not authenticate requests. Restrict access to the Artemis cores and keep the service off public ingress.
+The private Go service converts Apollon v2, v3 and v4 models to SVG and searchable PDF. It reads older
+diagrams in memory without modifying saved submissions. It runs without a public Apollon site, database
+or broker and keeps no result cache.
+If conversion fails, personal data exports include the raw model instead.
 
-#### Enable Apollon
+#### Docker Compose
 
-Set the Apollon module-feature flag in your deployment-specific override (e.g. `application-prod.yml`, or the equivalent file mounted into your container — **not** the source-tree `src/main/resources/config/application-artemis.yml`, which would be ignored by a packaged or containerized deployment):
+For a single `artemis-app` core, add the converter overlay to the same Compose command used to deploy the server.
+For example, from `deployment/docker` with the usual database and nginx settings in your environment, run
+
+```bash
+docker compose -f artemis-prod-postgres.yml -f apollon.yml up -d
+```
+
+The overlay enables the integration, connects only the core and the converter to the internal network and
+publishes no port. The base URL is `http://apollon:8000`. Set `ARTEMIS_DOCKER_TAG` to select the matching
+converter image, or build `artemis-app-apollon` locally.
+
+#### Multiple cores and Kubernetes
+
+Run one or more replicas of `ghcr.io/ls1intum/artemis-apollon` on a private services host. Restrict its HTTP
+listener to the Artemis cores and use encrypted transport between machines, for example WireGuard.
+Set the converter base URL in the deployment override for each core. Omit the API suffix.
 
 ```yaml
 artemis:
     apollon:
         enabled: true
+        conversion-service-url: http://apollon:8000
 ```
 
-#### Configure API Endpoints
+Before setting `apollon.enabled=true` in the Artemis Helm chart, verify that your cluster encrypts traffic
+between nodes hosting core and converter pods. The chart uses HTTP for models and PDFs. Its NetworkPolicy
+controls access only. Helm cannot verify or enable transport encryption for your cluster.
+If you cannot verify encryption, leave the bundled converter disabled.
 
-The Apollon conversion service is running on a dedicated machine and is addressed via HTTP. Add its endpoint to the same active deployment-specific override used above:
+Select the converter image with `apollon.tag`.
+The chart creates a ClusterIP service and a NetworkPolicy that allows connections from this release's core pods
+and denies converter egress. Use a network plugin that enforces these policies.
+
+#### Verification
+
+Check the Apollon entry under **Administration → Health**. In the management view of a modeling exercise
+with a solution diagram, choose **Export** in the solution section and open the downloaded PDF.
+The converter also supports internal SVG output. Keep all converter routes off the public reverse proxy.
+The [converter guide](https://github.com/ls1intum/Artemis/tree/develop/services/apollon) describes local tests and limits.
+
+### Math Renderer
+
+The optional [RaTeX service](https://github.com/ls1intum/Artemis/tree/develop/services/math-renderer) turns LaTeX into scalable images for problem statements and exam PDFs. The server sends only formula bodies, local identifiers, display mode and theme. No JavaScript runs on the server.
+
+Production and test-server Compose stacks run `ghcr.io/ls1intum/artemis-math-renderer` with the Artemis tag. Only the core server shares its internal `math` network. Keep the renderer off the public reverse proxy. For local development, start `deployment/docker/math-renderer-local.yml` with Docker Compose and use `http://localhost:8077`.
+
+Deploy the renderer and the PDF service that reads versions 2 and 3 before enabling these settings on the core nodes. Both switches default to `false`.
 
 ```yaml
 artemis:
-    apollon:
-        conversion-service-url: http://localhost:8080
+    math-renderer:
+        url: http://math-renderer:8080
+        pdf-enabled: true
+        html-enabled: true
+```
+
+- `pdf-enabled` typesets formulas in individual PDFs and exam archives. When the math service is unavailable, the export reports a temporary error. An unsupported formula remains readable as source.
+- `html-enabled` enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). Existing POST clients keep legacy math unless they request `SERVER_SVG`. If a batch fails, affected formulas show their source and the response carries `Cache-Control: no-store`.
+
+HTML and PDF requests share the same RaTeX worker queue. No slots are reserved for exports. Before enabling both, test the [combined rendering load](/developer/system-design#rendering-services) with the expected number of readers and a concurrent archive. If exports need all available capacity, leave HTML math disabled.
+
+Check `GET /health` inside the private network for the renderer version. Each instance processes two batches concurrently and queues up to 16 more for at most 250 ms. Monitor HTTP 503 and 504 responses, the public statement endpoint's 30 requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
+
+### Exam PDF Renderer
+
+Students download the summary of their exam as a PDF that the exam PDF renderer prints on the server. The renderer is a small service in the Artemis repository (`services/exam-pdf`) that compiles a fixed [Typst](https://typst.app) template with bundled fonts and returns a tagged PDF (PDF/UA-1). It has no network access, and it never evaluates text of students or instructors. Without the renderer Artemis does not offer the PDF export, and the exam summary on the screen is not affected.
+
+#### Start the renderer
+
+The Compose stacks for production and test servers in `deployment/docker` start the renderer and enable the export. `ARTEMIS_DOCKER_TAG` selects the version of Artemis and of the renderer, by default `latest`. To run without the renderer, set `ARTEMIS_EXAMPDF_ENABLED="false"` in `artemis/config/prod.env`. In your own setup, run the image `ghcr.io/ls1intum/artemis-exam-pdf` with the same tag as Artemis, or include `deployment/docker/exam-pdf.yml` and add the network `documents` to the Artemis service. In the Helm chart, set `examPdf.enabled` to `true`. The image listens on port 8080, needs a writable `/tmp` (an in-memory volume is enough), and runs without capabilities on a read-only file system. It uses up to two CPUs and one gigabyte for two documents at a time.
+
+The renderer must only be reachable for Artemis. Put it in a network without internet access (the Compose file does) and do not publish its port.
+
+#### Enable the PDF export
+
+Set the module flag and the address in your deployment-specific override (see Apollon above for where):
+
+```yaml
+artemis:
+    exam-pdf:
+        enabled: true
+        url: http://exam-pdf:8080
+```
+
+An Artemis node renders at most four documents at the same time and the renderer two, and a student whose request does not fit is asked to try again. A user can export ten documents per minute, see [Rate Limiting](/admin/production-setup/security#rate-limiting). The health page shows the renderer with its Typst version; an unreachable renderer reports `DEGRADED` and does not affect the rest of Artemis.
+
+#### Diagrams
+
+The diagram of a modeling exercise is printed as a drawing if the [Apollon converter](#apollon-service) is enabled and can export SVG. Without it the document lists the classes, attributes and relations as text. Artemis waits at most 45 seconds for a drawing. If the converter does not answer, the documents of the next minute are printed without drawings, so an exam archive does not wait for it once per student.
+
+#### Exam archives
+
+With the renderer enabled, the [archive of an exam or course](/instructor/course-management/exports#archives) contains the summary of every student exam. The documents are rendered one after the other. Rendering takes a fraction of a second for an exam of average size, and Artemis needs additional time to load each student exam. The archive runs in the background, reports its progress and waits when the renderer is busy. It skips the remaining documents of an exam and reports this if the renderer is not available for three student exams in a row.
+
+A document in an archive has no reader whose time zone is known. Set the zone of your institution:
+
+```yaml
+artemis:
+    exam-pdf:
+        archive-time-zone: Europe/Berlin # default: UTC
 ```
 
 ### Hermes Service
@@ -274,11 +388,11 @@ For instructors to exchange programming exercises, they need an account on the s
 
 To assist in troubleshooting, the **sharing profile** includes an additional health indicator, accessible via the **`Administration -> Monitoring -> Health`** menu.
 
-<Image src={sharingHealth1} alt={'Sharing health indicator 1'} size={ImageSize.medium} />
+<Image src={sharingHealth1} alt="Health Checks page with the Sharing Connector, its status UP and the button that opens the details" size={ImageSize.medium} />
 
 Under **Details**, you will typically find the following entries:
 
-<Image src={sharingHealth2} alt={'Sharing health indicator 2'} size={ImageSize.medium} />
+<Image src={sharingHealth2} alt="Details of the Sharing Connector with the reinitialization request and the delivery of the configuration" size={ImageSize.medium} />
 
 - The **first entry** is an initialization request sent after startup.
 - The **second entry** reflects the subsequent receipt of the connector configuration from the sharing platform.

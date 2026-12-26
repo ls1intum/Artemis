@@ -61,9 +61,7 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
         course2 = courseUtilService.addEmptyCourse();
         student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         exam1 = examUtilService.addActiveExamWithRegisteredUser(course1, student1);
-        studentExam1 = examUtilService.addStudentExam(exam1);
-        studentExam1.setUser(student1);
-        studentExamRepository.save(studentExam1);
+        studentExam1 = studentExamRepository.findByExamIdAndUserId(exam1.getId(), student1.getId()).orElseThrow();
         exam2 = examUtilService.addExam(course2);
     }
 

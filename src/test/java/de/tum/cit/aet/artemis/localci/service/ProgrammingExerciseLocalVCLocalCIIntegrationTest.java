@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.timeout;
@@ -57,6 +58,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
@@ -380,7 +382,7 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         // Compare as instants because PostgreSQL stores timestamps as UTC and the
         // original timezone offset is not preserved through the database round-trip.
         assertThat(updatedExercise.releaseDate().toInstant()).isEqualTo(newReleaseDate.toInstant());
-        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(eq(Set.of()), any());
+        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedExerciseAsync(argThat(original -> original.weights().isEmpty()), any());
 
         if (!WeaviateTestUtil.shouldSkipWeaviateAssertions(weaviateService)) {
             awaitIndexing(() -> {
@@ -412,13 +414,13 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         AtomicReference<Set<Long>> updatedCompetencyIds = new AtomicReference<>();
         doAnswer(invocation -> {
             @SuppressWarnings("unchecked")
-            Set<Long> originalIds = invocation.getArgument(0);
+            Set<Long> originalIds = invocation.getArgument(0, ExerciseProgressSnapshotDTO.class).weights().keySet();
             LearningObject updatedLearningObject = invocation.getArgument(1);
 
             originalCompetencyIds.set(Set.copyOf(originalIds));
             updatedCompetencyIds.set(updatedLearningObject.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet()));
             return null;
-        }).when(competencyProgressApi).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(any(), any());
+        }).when(competencyProgressApi).updateProgressForUpdatedExerciseAsync(any(), any());
 
         programmingExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(replacementCompetency, programmingExercise, 1)));
 
@@ -428,7 +430,7 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
 
         assertThat(originalCompetencyIds.get()).containsExactly(competency.getId());
         assertThat(updatedCompetencyIds.get()).containsExactly(replacementCompetency.getId());
-        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(any(), any());
+        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedExerciseAsync(any(), any());
     }
 
     @Test
@@ -1353,9 +1355,9 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         // Create the exercise and verify status code 201. The query cap guards against the response mapping pulling
         // additional sub-graphs into the creation flow. An SCA-enabled exercise also inserts its default
         // category entities (Python has 60); auxiliary repositories add one insert each. These caps cover
-        // PostgreSQL (74/134 statements) and MySQL (75/135 statements). Each includes one SELECT that reads the setting of the course for the author of the first commit
-        // (CourseConfigurationRepository, during the setup of the repositories), which raised the caps by one.
-        int queryLimit = (Boolean.TRUE.equals(newExercise.isStaticCodeAnalysisEnabled()) ? 135 : 75) + newExercise.getAuxiliaryRepositories().size();
+        // PostgreSQL (76/136 statements) and MySQL (77/137 statements). These include a SELECT for the course's first-commit author setting
+        // and two statements to read and insert the exercise's Metis configuration row.
+        int queryLimit = (Boolean.TRUE.equals(newExercise.isStaticCodeAnalysisEnabled()) ? 137 : 77) + newExercise.getAuxiliaryRepositories().size();
         var response = assertThatDb(() -> request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(newExercise, buildConfig),
                 ProgrammingExerciseResponseDTO.class, params, HttpStatus.CREATED)).hasBeenCalledAtMostTimes(queryLimit);
         assertCreationResponseReadContract(response, newExercise);

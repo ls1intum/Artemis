@@ -20,7 +20,7 @@ import { Theme, ThemeService } from 'app/core/theme/shared/theme.service';
             align-items: center;
             justify-content: center;
             padding: 80px 160px;
-            background: var(--iris-secondary-background);
+            background: var(--raised-bg);
         }
 
         .features-header {
@@ -44,7 +44,7 @@ import { Theme, ThemeService } from 'app/core/theme/shared/theme.service';
         }
 
         .feature-card {
-            background: var(--iris-primary-background);
+            background: var(--module-bg);
             border-radius: 16px;
             padding: 40px;
             display: flex;

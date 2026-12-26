@@ -15,7 +15,23 @@ import { faThumbsDown } from '@fortawesome/free-solid-svg-icons/faThumbsDown';
 import { faThumbsUp } from '@fortawesome/free-solid-svg-icons/faThumbsUp';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import {
+    AfterViewInit,
+    ChangeDetectionStrategy,
+    Component,
+    DestroyRef,
+    ElementRef,
+    Injector,
+    afterNextRender,
+    computed,
+    effect,
+    inject,
+    input,
+    output,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { IrisAssistantMessage, IrisMessage, IrisSender } from 'app/iris/shared/entities/iris-message.model';
@@ -99,6 +115,10 @@ const COPY_FEEDBACK_DURATION_MS = 1500;
 const PLACEHOLDER_CYCLE_INTERVAL_MS = 5000;
 const PLACEHOLDER_FADE_DURATION_MS = 300;
 
+// Focus outside the chat that the opening chat leaves alone: a tab list, and an editor (Monaco's input is a textbox, the
+// message editor is contenteditable)
+const KEEPS_FOCUS_ON_OPEN = '[role="tablist"], [role="textbox"], input, textarea, [contenteditable]:not([contenteditable="false"])';
+
 // Interval (in ms) for client-side streamed draft reveal.
 const LIVE_DRAFT_ANIMATION_TICK_MS = 50;
 const LIVE_DRAFT_CATCH_UP_MS = 400;
@@ -155,9 +175,11 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     protected route = inject(ActivatedRoute);
     protected llmModalService = inject(LLMSelectionModalService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly injector = inject(Injector);
     private readonly clipboard = inject(Clipboard);
     private readonly onboardingService = inject(IrisOnboardingService);
     private readonly irisChatHttpService = inject(IrisChatHttpService);
+    private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
     private readonly reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     protected readonly reducedMotion = signal(this.reducedMotionQuery?.matches ?? false);
@@ -365,6 +387,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     readonly closeClicked = output<void>();
 
     // ViewChilds
+    private readonly historySearch = viewChild(SearchFilterComponent, { read: ElementRef<HTMLElement> });
     readonly messagesElement = viewChild<ElementRef>('messagesElement');
     readonly messageTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('messageTextarea');
     // read: the TUM AET UI button is a component, so the reference alone would resolve to its instance, not the element.
@@ -433,6 +456,10 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     readonly isFocused = signal(false);
     private cycleIntervalId: ReturnType<typeof setInterval> | undefined;
     private cycleFadeTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    private focusAfterAcceptanceTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    // Set when a dialog covered the chat as it opened, so the input still gets the focus once the welcome dialog closes
+    private openingFocusKeptByDialog = false;
+    private focusAfterOnboardingTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
     readonly currentPlaceholder = computed(() => {
         const labels = this.interpolatedLabels();
@@ -621,7 +648,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
                 } else if (this.isScrolledToBottom() && !this.isSuggestionAnimating()) {
                     this.scrollToBottom('smooth');
                 }
-                const timeoutId = setTimeout(() => this.focusChatInput(), 10);
+                const timeoutId = setTimeout(() => this.focusChatInput('update'), 10);
                 onCleanup(() => clearTimeout(timeoutId));
             }
             // Track new messages for animation (compare against previous IDs, not current).
@@ -692,8 +719,10 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         });
 
         // Focus on message textarea after initialization
-        const focusTimeoutId = setTimeout(() => this.focusChatInput(), 150);
+        const focusTimeoutId = setTimeout(() => this.focusChatInput('open'), 150);
         this.destroyRef.onDestroy(() => clearTimeout(focusTimeoutId));
+        this.destroyRef.onDestroy(() => clearTimeout(this.focusAfterAcceptanceTimeoutId));
+        this.destroyRef.onDestroy(() => clearTimeout(this.focusAfterOnboardingTimeoutId));
         this.destroyRef.onDestroy(() => this.resetLiveAssistantDraftState());
         this.destroyRef.onDestroy(() => {
             if (this.draftSwapScrollRafId !== undefined) {
@@ -787,7 +816,10 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             untracked(() => {
                 const shouldShowOnboarding = () =>
                     this.initialLoadComplete() && this.layout() === 'client' && this.isEmptyState() && !this.error() && this.active() && this.isAIEnabled();
-                void this.onboardingService.showOnboardingIfNeeded(shouldShowOnboarding).catch(() => undefined);
+                void this.onboardingService
+                    .showOnboardingIfNeeded(shouldShowOnboarding)
+                    .catch(() => undefined)
+                    .then(() => this.focusAfterOnboarding());
             });
         });
     }
@@ -844,16 +876,48 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     }
 
     private focusInputAfterAcceptance() {
-        setTimeout(() => this.focusChatInput(), 150);
+        // Only scheduled as the chat opens, for a user who already accepted
+        this.focusAfterAcceptanceTimeoutId = setTimeout(() => this.focusChatInput('open'), 150);
     }
 
-    private focusChatInput(): void {
+    /**
+     * Focuses the chat input unless the user is working outside the chat: taking the focus there would break their
+     * keyboard navigation.
+     *
+     * As the chat opens, only a tab list or an editor outside it keeps the focus. The panel tabs select a tab on focus, so
+     * walking them with the arrow keys creates this chat. A link or button that only led here, such as the course sidebar
+     * link, or a dialog trigger the focus returned to, does not. On a later update, such as a new message, nothing outside
+     * the chat loses the focus.
+     */
+    private focusChatInput(reason: 'open' | 'update'): void {
         const input = this.messageTextarea()?.nativeElement ?? this.acceptButton()?.nativeElement;
+        const focused = document.activeElement;
+        const focusIsElsewhere = !!focused && focused !== document.body && !this.elementRef.nativeElement.contains(focused);
+        const keepsFocus = focusIsElsewhere && (reason === 'update' || !!focused.closest(KEEPS_FOCUS_ON_OPEN));
+        if (!input || keepsFocus || this.historySearch()?.nativeElement.contains(focused)) {
+            return;
+        }
         // CDK dialogs hide the page from assistive technology. A delayed chat update must not take
         // focus back from the welcome dialog (or another modal) into that hidden page.
-        if (input && !input.closest('[aria-hidden="true"]')) {
-            input.focus();
+        if (input.closest('[aria-hidden="true"]')) {
+            this.openingFocusKeptByDialog ||= reason === 'open';
+            return;
         }
+        this.openingFocusKeptByDialog = false;
+        input.focus();
+    }
+
+    /**
+     * Gives the input the focus that the welcome dialog kept from it as the chat opened. Runs once the dialog has returned
+     * the focus to the element that had it before, so a tab list or an editor there still keeps it.
+     */
+    private focusAfterOnboarding(): void {
+        if (!this.openingFocusKeptByDialog) {
+            return;
+        }
+        this.openingFocusKeptByDialog = false;
+        clearTimeout(this.focusAfterOnboardingTimeoutId);
+        this.focusAfterOnboardingTimeoutId = setTimeout(() => this.focusChatInput('open'));
     }
 
     /**
@@ -861,27 +925,34 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
      */
     onSend(): void {
         this.chatService.messagesRead();
-        const content = this.newMessageTextContent().trim();
+        const draft = this.newMessageTextContent();
+        const content = draft.trim();
         // Enter and the suggestion chips reach here without passing the disabled send button, so keep the text for a retry
         if (content && this.currentSessionId() !== undefined) {
             this.isLoading.set(true);
             const provider = this.contextProvider();
             const context = provider ? provider() : undefined;
 
+            this.newMessageTextContent.set('');
+            // Anchor the echoed message once it has rendered.
+            this.pendingAnchorScroll = true;
             this.chatService
                 .sendMessage(content, {}, context && context.length > 0 ? context : undefined)
                 .pipe(takeUntilDestroyed(this.destroyRef))
                 .subscribe({
-                    next: () => {
+                    next: (result) => {
+                        if (result === 'contextChanged') {
+                            this.pendingAnchorScroll = false;
+                            if (!this.newMessageTextContent()) {
+                                this.newMessageTextContent.set(draft);
+                            }
+                        }
                         this.isLoading.set(false);
                     },
                     error: () => {
                         this.isLoading.set(false);
                     },
                 });
-            this.newMessageTextContent.set('');
-            // The echoed user message renders asynchronously; anchor it after the DOM exists.
-            this.pendingAnchorScroll = true;
         }
         this.resetChatBodyHeight();
     }
@@ -1432,6 +1503,12 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
                     });
             },
         });
+    }
+
+    /** The search field is only rendered once history is open. Expanding with the arrow leaves focus alone. */
+    protected openChatHistorySearch(): void {
+        this.setChatHistoryVisibility(true);
+        afterNextRender(() => this.historySearch()?.nativeElement.querySelector('input')?.focus(), { injector: this.injector });
     }
 
     setChatHistoryVisibility(isOpen: boolean) {

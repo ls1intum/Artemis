@@ -2,7 +2,7 @@
 id: deimos
 title: Deimos Malicious Participation Analysis
 sidebar_label: Deimos Setup
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-20
 ---
 
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
@@ -12,8 +12,8 @@ Deimos is an instructor-facing tool that screens programming exercise participat
 against the CI infrastructure, such as code execution exploits, resource abuse, data exfiltration, sandbox escape, and
 shell injection. An instructor triggers a batch manually from the assessment dashboard (course scope) or a programming
 exercise detail page (exercise scope). Artemis reconstructs each selected participation's observed submission snapshot
-history, asks a dedicated LLM to classify it, and emails the initiator a summary with deep links to every flagged
-participation.
+history, asks a dedicated LLM to classify it, and emails the initiator a summary with IDs of flagged participations
+and links to the individual submissions and exercise scores.
 
 <Callout variant={CalloutVariant.warning}>
     Deimos sends student source code to the LLM endpoint you configure. There is deliberately no default endpoint.
@@ -90,6 +90,7 @@ artemis:
     batch:
       max-participations-per-run: 5000
       max-window-days: 31
+      page-size: 200
   llm:
     endpoints:
       selfhosted:
@@ -107,16 +108,17 @@ artemis:
 | Property | Required | Description |
 | --- | --- | --- |
 | `artemis.deimos.enabled` | yes | Loads the Deimos beans. When `false`, no Deimos endpoint or bean exists. |
-| `artemis.deimos.llm-preset` | yes | The LLM preset that classifies participations. Endpoint, model, temperature and timeout are set on the preset, see [LLM configuration](./llm-configuration). |
+| `artemis.deimos.llm-preset` | yes | The LLM preset that classifies participations. Endpoint, model, temperature and timeout are set on the preset, see [LLM configuration](/admin/llm-configuration). |
 | `artemis.deimos.executor.*` | no | Sizing of the dedicated batch executor. |
 | `artemis.deimos.payload.max-file-input-bytes` | no | Files larger than this are not diffed at all. Defaults to `262144` (256 KiB). |
 | `artemis.deimos.payload.max-file-diff-bytes` | no | Larger per-file diffs are truncated. Must not exceed `max-payload-bytes`. Defaults to `32768` (32 KiB). |
 | `artemis.deimos.payload.max-payload-bytes` | no | Hard bound on the submission history sent to the model for one participation, diff headers and omission notices included. The fixed instructions around it come on top. Defaults to `131072` (128 KiB). |
 | `artemis.deimos.payload.final-state-reserved-bytes` | no | Part of the payload held back for the final state. Must be smaller than `max-payload-bytes`. Defaults to `32768` (32 KiB). |
 | `artemis.deimos.batch.max-participations-per-run` | no | Largest number of participations one run may contain. Defaults to `5000`. |
+| `artemis.deimos.batch.page-size` | no | Number of participation IDs fetched per query. Defaults to `200`. Choose a positive integer below 2,147,483,647. |
 | `artemis.deimos.batch.max-window-days` | no | Longest analysis window an instructor may select, in days. Defaults to `31`. |
 
-Every byte limit must be at least `1024`, and both batch limits must be greater than `0`. If the module is enabled
+Every byte limit must be at least `1024`, and all three batch limits must be greater than `0`. If the module is enabled
 without a valid preset, or with any of these limits outside its bounds, Artemis refuses to start and reports which key
 is wrong. This is deliberate: a misconfigured endpoint would mean student code being sent somewhere you did not intend,
 and a misconfigured limit would let a payload or a run grow unbounded.

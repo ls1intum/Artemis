@@ -156,7 +156,8 @@ GROUP BY tc.TABLE_NAME, tc.CONSTRAINT_NAME, tc.CONSTRAINT_TYPE;
 """
 
 _MYSQL_INDEXES = """
-SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX)
+SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE,
+       GROUP_CONCAT(COALESCE(COLUMN_NAME, CONCAT('(', EXPRESSION, ')')) ORDER BY SEQ_IN_INDEX)
 FROM information_schema.STATISTICS
 WHERE TABLE_SCHEMA = DATABASE()
 GROUP BY TABLE_NAME, INDEX_NAME, NON_UNIQUE;
@@ -212,6 +213,10 @@ def read_mysql(container: str, database: str, user: str) -> SchemaModel:
         if table.lower() in LIQUIBASE_TABLES or table not in tables:
             continue
         if name in tables[table]["constraints"]:
+            # KEY_COLUMN_USAGE omits functional key parts. Only STATISTICS describes the full unique index.
+            constraint = tables[table]["constraints"][name]
+            if constraint["type"] == "UNIQUE":
+                constraint["definition"] = f"UNIQUE ({columns})"
             continue
         unique = "UNIQUE " if non_unique == "0" else ""
         tables[table]["indexes"][name] = f"{unique}({columns})"

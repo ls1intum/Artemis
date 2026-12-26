@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,8 +20,13 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.admin.dto.BuildUsageDTO;
+import de.tum.cit.aet.artemis.admin.dto.CommunicationUsageDTO;
+import de.tum.cit.aet.artemis.admin.dto.LectureUsageDTO;
 import de.tum.cit.aet.artemis.admin.dto.PublicUsageStatisticsDTO;
+import de.tum.cit.aet.artemis.admin.dto.StaffUsageDTO;
 import de.tum.cit.aet.artemis.admin.dto.StudentSubmissionCountDTO;
+import de.tum.cit.aet.artemis.admin.dto.UsageCourseDTO;
+import de.tum.cit.aet.artemis.admin.dto.UsageExerciseDTO;
 import de.tum.cit.aet.artemis.admin.repository.PublicUsageStatisticsRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyUsageStatisticsApi;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
@@ -40,6 +46,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.api.ExamUsageStatisticsApi;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -144,7 +151,11 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
     private final UsageSemester currentSemester = UsageSemester.containing(ZonedDateTime.now(ZONE).toLocalDate());
 
     private Set<Long> realCourseIds() {
-        return publicUsageStatisticsRepository.findRealCourseIds(currentSemester.start(ZONE), currentSemester.end(ZONE), MIN_STUDENTS);
+        return realCourses().stream().map(UsageCourseDTO::courseId).collect(Collectors.toSet());
+    }
+
+    private List<UsageCourseDTO> realCourses() {
+        return publicUsageStatisticsRepository.findRealCourses(currentSemester.start(ZONE), currentSemester.end(ZONE), MIN_STUDENTS);
     }
 
     private Course createCourseStartingNow(String userPrefix, int students) {
@@ -177,7 +188,8 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
 
     private long submissionsOf(Set<Long> courseIds, String login) {
         Long userId = userTestRepository.findOneByLogin(login).orElseThrow().getId();
-        return publicUsageStatisticsRepository.countSubmissionsByStudent(publicUsageStatisticsRepository.findExerciseIdsOfCourses(courseIds)).stream()
+        var exercises = publicUsageStatisticsRepository.findExercisesOfCourses(courseIds);
+        return publicUsageStatisticsRepository.countSubmissionsByStudent(exercises.stream().map(UsageExerciseDTO::exerciseId).toList()).stream()
                 .filter(count -> userId.equals(count.studentId())).mapToLong(StudentSubmissionCountDTO::submissions).sum();
     }
 
@@ -191,10 +203,8 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         assertThat(realCourseIds()).contains(course.getId());
         assertThat(publicUsageStatisticsRepository.findStudentIds(ids)).hasSize(MIN_STUDENTS);
         assertThat(submissionsOf(ids, TEST_PREFIX + "astudent1")).isEqualTo(2);
-        assertThat(publicUsageStatisticsRepository.countExercisesByType(ids)).singleElement().satisfies(entry -> {
-            assertThat(entry.exerciseType()).isEqualTo(ExerciseType.TEXT);
-            assertThat(entry.value()).isEqualTo(2);
-        });
+        var exercises = assertThatDb(() -> publicUsageStatisticsRepository.findExercisesOfCourses(ids)).hasBeenCalledTimes(1);
+        assertThat(exercises).hasSize(2).extracting(UsageExerciseDTO::exerciseType).containsOnly(ExerciseType.TEXT);
     }
 
     @Test
@@ -218,8 +228,7 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         participationUtilService.addSubmission(examExercise, submission(SubmissionType.MANUAL), TEST_PREFIX + "hstudent1");
         Set<Long> ids = Set.of(course.getId());
 
-        assertThat(publicUsageStatisticsRepository.findExerciseIdsOfCourses(ids)).containsExactly(examExercise.getId());
-        assertThat(publicUsageStatisticsRepository.countExercisesByType(ids)).singleElement().satisfies(entry -> assertThat(entry.value()).isEqualTo(1));
+        assertThat(publicUsageStatisticsRepository.findExercisesOfCourses(ids)).containsExactly(new UsageExerciseDTO(examExercise.getId(), ExerciseType.TEXT));
         assertThat(submissionsOf(ids, TEST_PREFIX + "hstudent1")).isEqualTo(1);
     }
 
@@ -247,7 +256,8 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         userTestRepository.save(testUser);
 
         assertThat(publicUsageStatisticsRepository.findStudentIds(Set.of(course.getId()))).hasSize(MIN_STUDENTS - 1).doesNotContain(testUser.getId());
-        assertThat(publicUsageStatisticsRepository.countStudentEnrollments(Set.of(course.getId()))).isEqualTo(MIN_STUDENTS - 1);
+        assertThat(publicUsageStatisticsRepository.findRealCourses(currentSemester.start(ZONE), currentSemester.end(ZONE), MIN_STUDENTS - 1))
+                .filteredOn(c -> c.courseId() == course.getId()).extracting(UsageCourseDTO::enrollments).containsExactly(MIN_STUDENTS - 1L);
         assertThat(realCourseIds()).doesNotContain(course.getId());
     }
 
@@ -262,9 +272,8 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         assertThat(realCourseIds()).contains(first.getId(), second.getId());
         assertThat(publicUsageStatisticsRepository.findStudentIds(Set.of(first.getId(), second.getId()))).hasSize(MIN_STUDENTS);
         // the enrolments are not unique: every student is enrolled once per course
-        assertThat(publicUsageStatisticsRepository.countStudentEnrollments(Set.of(first.getId()))).isEqualTo(MIN_STUDENTS);
-        assertThat(publicUsageStatisticsRepository.countStudentEnrollments(Set.of(first.getId(), second.getId()))).isEqualTo(2L * MIN_STUDENTS);
-        assertThat(publicUsageStatisticsRepository.countStudentEnrollments(Set.of(first.getId() + 100_000))).isZero();
+        assertThat(realCourses()).filteredOn(c -> c.courseId() == first.getId() || c.courseId() == second.getId()).extracting(UsageCourseDTO::enrollments)
+                .containsExactly((long) MIN_STUDENTS, (long) MIN_STUDENTS);
     }
 
     @Test
@@ -274,8 +283,8 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         courseUtilService.saveCourse(course);
 
         assertThat(realCourseIds()).doesNotContain(course.getId());
-        assertThat(publicUsageStatisticsRepository.findRealCourseIds(currentSemester.previous().start(ZONE), currentSemester.previous().end(ZONE), MIN_STUDENTS))
-                .contains(course.getId());
+        assertThat(publicUsageStatisticsRepository.findRealCourses(currentSemester.previous().start(ZONE), currentSemester.previous().end(ZONE), MIN_STUDENTS))
+                .extracting(UsageCourseDTO::courseId).contains(course.getId());
     }
 
     private void saveBuildJob(Course course, BuildStatus status, long durationSeconds) {
@@ -352,15 +361,9 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         saveReaction(otherAuthor, otherPost, null);
         Set<Long> ids = Set.of(course.getId());
 
-        assertThat(publicUsageStatisticsRepository.countPosts(ids)).isEqualTo(2);
-        assertThat(publicUsageStatisticsRepository.countAnswerPosts(ids)).isEqualTo(1);
-        assertThat(publicUsageStatisticsRepository.countReactionsOnPosts(ids)).isEqualTo(1);
-        assertThat(publicUsageStatisticsRepository.countReactionsOnAnswerPosts(ids)).isEqualTo(2);
-        Set<Long> otherIds = Set.of(otherCourse.getId());
-        assertThat(publicUsageStatisticsRepository.countPosts(otherIds)).isEqualTo(1);
-        assertThat(publicUsageStatisticsRepository.countAnswerPosts(otherIds)).isZero();
-        assertThat(publicUsageStatisticsRepository.countReactionsOnPosts(otherIds)).isEqualTo(1);
-        assertThat(publicUsageStatisticsRepository.countReactionsOnAnswerPosts(otherIds)).isZero();
+        var usage = assertThatDb(() -> publicUsageStatisticsRepository.summarizeCommunication(ids)).hasBeenCalledTimes(1);
+        assertThat(usage).isEqualTo(new CommunicationUsageDTO(2, 1, 3, 0));
+        assertThat(publicUsageStatisticsRepository.summarizeCommunication(Set.of(otherCourse.getId()))).isEqualTo(new CommunicationUsageDTO(1, 0, 1, 0));
     }
 
     private void saveReaction(User user, Post post, AnswerPost answerPost) {
@@ -380,7 +383,7 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         saveFaq(course, FaqState.PROPOSED);
         saveFaq(course, FaqState.REJECTED);
 
-        assertThat(publicUsageStatisticsRepository.countAcceptedFaqs(Set.of(course.getId()))).isEqualTo(2);
+        assertThat(publicUsageStatisticsRepository.summarizeCommunication(Set.of(course.getId())).faqs()).isEqualTo(2);
     }
 
     private void saveFaq(Course course, FaqState state) {
@@ -412,6 +415,37 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
     }
 
     @Test
+    void examSummary_countsRegistrationsAndAttemptsIndependentlyInOneQuery() {
+        Course course = createCourseStartingNow(TEST_PREFIX + "combined", MIN_STUDENTS);
+        Exam exam = saveExam(course, "Final", false);
+        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX + "combined", MIN_STUDENTS);
+        startedStudentExam(exam, TEST_PREFIX + "combinedstudent1", true, false);
+        startedStudentExam(exam, TEST_PREFIX + "combinedstudent2", true, false);
+        startedStudentExam(exam, TEST_PREFIX + "combinedstudent3", true, true);
+        saveExam(course, "Empty", false);
+
+        var api = examUsageStatisticsApi.orElseThrow();
+        var summary = assertThatDb(() -> api.summarizeRealExams(Set.of(course.getId()))).hasBeenCalledTimes(1);
+        assertThat(summary).isEqualTo(new ExamStatisticsDTO(2, MIN_STUDENTS, 2));
+    }
+
+    @Test
+    void realCourses_useHalfOpenWindowAndReuseTheEnrollmentCount() {
+        Course course = createCourseStartingNow(TEST_PREFIX + "boundary", MIN_STUDENTS);
+        var start = currentSemester.start(ZONE);
+        course.setStartDate(start);
+        courseUtilService.saveCourse(course);
+
+        var courses = assertThatDb(() -> publicUsageStatisticsRepository.findRealCourses(start, currentSemester.end(ZONE), MIN_STUDENTS)).hasBeenCalledTimes(1);
+        assertThat(courses).filteredOn(c -> c.courseId() == course.getId()).singleElement().satisfies(c -> {
+            assertThat(c.startDate()).isEqualTo(start);
+            assertThat(c.enrollments()).isEqualTo(MIN_STUDENTS);
+        });
+        assertThat(publicUsageStatisticsRepository.findRealCourses(currentSemester.previous().start(ZONE), start, MIN_STUDENTS)).extracting(UsageCourseDTO::courseId)
+                .doesNotContain(course.getId());
+    }
+
+    @Test
     void examRegistrations_areNotUniqueAndFollowTheDefinitionOfRealExams() {
         Course course = createCourseStartingNow(TEST_PREFIX + "x", MIN_STUDENTS);
         Course otherCourse = courseUtilService.createCourse();
@@ -426,15 +460,15 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         examUtilService.registerUsersForExamAndSaveExam(saveExam(course, "Practice for students", true), TEST_PREFIX + "x", MIN_STUDENTS);
 
         var api = examUsageStatisticsApi.orElseThrow();
-        assertThat(api.countRealExamRegistrations(Set.of(course.getId()))).isEqualTo(MIN_STUDENTS + 2);
-        assertThat(api.countRealExamRegistrations(Set.of(course.getId(), otherCourse.getId()))).isEqualTo(MIN_STUDENTS + 3);
-        assertThat(api.countRealExamRegistrations(Set.of(course.getId() + 100_000))).isZero();
+        assertThat(api.summarizeRealExams(Set.of(course.getId())).registrations()).isEqualTo(MIN_STUDENTS + 2);
+        assertThat(api.summarizeRealExams(Set.of(course.getId(), otherCourse.getId())).registrations()).isEqualTo(MIN_STUDENTS + 3);
+        assertThat(api.summarizeRealExams(Set.of(course.getId() + 100_000)).registrations()).isZero();
 
         User testUser = userTestRepository.findOneByLogin(TEST_PREFIX + "xstudent1").orElseThrow();
         testUser.setTestUser(true);
         userTestRepository.save(testUser);
         // student 1 is registered for the final exam of the course, the retake and the final exam of the other course
-        assertThat(api.countRealExamRegistrations(Set.of(course.getId(), otherCourse.getId()))).isEqualTo(MIN_STUDENTS + 3 - 3);
+        assertThat(api.summarizeRealExams(Set.of(course.getId(), otherCourse.getId())).registrations()).isEqualTo(MIN_STUDENTS + 3 - 3);
     }
 
     @Test
@@ -448,12 +482,9 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         Set<Long> both = Set.of(first.getId(), second.getId());
 
         // students are no staff, and an editor counts as a tutor
-        assertThat(publicUsageStatisticsRepository.countInstructors(Set.of(first.getId()))).isEqualTo(1);
-        assertThat(publicUsageStatisticsRepository.countTutors(Set.of(first.getId()))).isEqualTo(3);
-        assertThat(publicUsageStatisticsRepository.countInstructors(both)).isEqualTo(1);
-        assertThat(publicUsageStatisticsRepository.countTutors(both)).isEqualTo(3);
-        assertThat(publicUsageStatisticsRepository.countInstructors(Set.of(first.getId() + 100_000))).isZero();
-        assertThat(publicUsageStatisticsRepository.countTutors(Set.of(first.getId() + 100_000))).isZero();
+        assertThat(publicUsageStatisticsRepository.summarizeStaff(Set.of(first.getId()))).isEqualTo(new StaffUsageDTO(1, 3));
+        assertThat(assertThatDb(() -> publicUsageStatisticsRepository.summarizeStaff(both)).hasBeenCalledTimes(1)).isEqualTo(new StaffUsageDTO(1, 3));
+        assertThat(publicUsageStatisticsRepository.summarizeStaff(Set.of(first.getId() + 100_000))).isEqualTo(new StaffUsageDTO(0, 0));
 
         User testUser = userTestRepository.findOneByLogin(TEST_PREFIX + "sinstructor1").orElseThrow();
         testUser.setTestUser(true);
@@ -462,8 +493,7 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         deleted.setDeleted(true);
         userTestRepository.save(deleted);
 
-        assertThat(publicUsageStatisticsRepository.countInstructors(both)).isZero();
-        assertThat(publicUsageStatisticsRepository.countTutors(both)).isEqualTo(2);
+        assertThat(publicUsageStatisticsRepository.summarizeStaff(both)).isEqualTo(new StaffUsageDTO(0, 2));
     }
 
     @Test
@@ -481,9 +511,11 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         lectureUtilService.createTextUnit(tutorialLecture);
         lectureUtilService.createTextUnit(lectureUtilService.createLecture(otherCourse));
 
-        assertThat(publicUsageStatisticsRepository.countLectureUnits(Set.of(course.getId()))).isEqualTo(4);
-        assertThat(publicUsageStatisticsRepository.countLectureUnits(Set.of(course.getId(), otherCourse.getId()))).isEqualTo(5);
-        assertThat(publicUsageStatisticsRepository.countLectureUnits(Set.of(course.getId() + 100_000))).isZero();
+        lectureUtilService.createLecture(course);
+        var usage = assertThatDb(() -> publicUsageStatisticsRepository.summarizeLectures(Set.of(course.getId()))).hasBeenCalledTimes(1);
+        assertThat(usage).isEqualTo(new LectureUsageDTO(2, 4));
+        assertThat(publicUsageStatisticsRepository.summarizeLectures(Set.of(course.getId(), otherCourse.getId()))).isEqualTo(new LectureUsageDTO(3, 5));
+        assertThat(publicUsageStatisticsRepository.summarizeLectures(Set.of(course.getId() + 100_000))).isEqualTo(new LectureUsageDTO(0, 0));
     }
 
     private StudentExam startedStudentExam(Exam exam, String login, boolean started, boolean testRun) {
@@ -513,14 +545,14 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         startedStudentExam(saveExam(course, "Test run exam", false), student + 1, true, true);
 
         var api = examUsageStatisticsApi.orElseThrow();
-        assertThat(api.countRealExamParticipations(Set.of(course.getId()))).isEqualTo(4);
-        assertThat(api.countRealExamParticipations(Set.of(course.getId() + 100_000))).isZero();
+        assertThat(api.summarizeRealExams(Set.of(course.getId())).participations()).isEqualTo(4);
+        assertThat(api.summarizeRealExams(Set.of(course.getId() + 100_000)).participations()).isZero();
 
         User testUser = userTestRepository.findOneByLogin(student + 1).orElseThrow();
         testUser.setTestUser(true);
         userTestRepository.save(testUser);
         // student 1 started the final exam and the retake
-        assertThat(api.countRealExamParticipations(Set.of(course.getId()))).isEqualTo(2);
+        assertThat(api.summarizeRealExams(Set.of(course.getId())).participations()).isEqualTo(2);
     }
 
     @Test
@@ -540,9 +572,9 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         saveExam(course, "Practice for students", true);
         saveExam(otherCourse, "Final exam", false);
 
-        assertThat(examUsageStatisticsApi.orElseThrow().countRealExams(Set.of(course.getId()))).isEqualTo(4);
-        assertThat(examUsageStatisticsApi.orElseThrow().countRealExams(Set.of(course.getId(), otherCourse.getId()))).isEqualTo(5);
-        assertThat(examUsageStatisticsApi.orElseThrow().countRealExams(Set.of(course.getId() + 100_000))).isZero();
+        assertThat(examUsageStatisticsApi.orElseThrow().summarizeRealExams(Set.of(course.getId())).exams()).isEqualTo(4);
+        assertThat(examUsageStatisticsApi.orElseThrow().summarizeRealExams(Set.of(course.getId(), otherCourse.getId())).exams()).isEqualTo(5);
+        assertThat(examUsageStatisticsApi.orElseThrow().summarizeRealExams(Set.of(course.getId() + 100_000)).exams()).isZero();
     }
 
     @Test
@@ -596,13 +628,15 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
             var semester = statistics.semesters().stream().filter(candidate -> candidate.label().equals(currentSemester.label())).findFirst().orElseThrow();
             Set<Long> realCourses = realCourseIds();
             // other tests of this class add real courses to the same semester, so the totals are compared with the module counts of all of them
-            assertThat(semester.exams()).isEqualTo(examUsageStatisticsApi.orElseThrow().countRealExams(realCourses)).isGreaterThanOrEqualTo(6);
-            assertThat(semester.examRegistrations()).isEqualTo(examUsageStatisticsApi.orElseThrow().countRealExamRegistrations(realCourses));
-            assertThat(semester.examParticipations()).isEqualTo(examUsageStatisticsApi.orElseThrow().countRealExamParticipations(realCourses));
-            assertThat(semester.instructors()).isEqualTo(publicUsageStatisticsRepository.countInstructors(realCourses));
-            assertThat(semester.tutors()).isEqualTo(publicUsageStatisticsRepository.countTutors(realCourses));
-            assertThat(semester.lectureUnits()).isEqualTo(publicUsageStatisticsRepository.countLectureUnits(realCourses));
-            assertThat(semester.enrollments()).isEqualTo(publicUsageStatisticsRepository.countStudentEnrollments(realCourses)).isGreaterThanOrEqualTo(3L * MIN_STUDENTS);
+            var examUsage = examUsageStatisticsApi.orElseThrow().summarizeRealExams(realCourses);
+            assertThat(semester.exams()).isEqualTo(examUsage.exams()).isGreaterThanOrEqualTo(6);
+            assertThat(semester.examRegistrations()).isEqualTo(examUsage.registrations());
+            assertThat(semester.examParticipations()).isEqualTo(examUsage.participations());
+            var staff = publicUsageStatisticsRepository.summarizeStaff(realCourses);
+            assertThat(semester.instructors()).isEqualTo(staff.instructors());
+            assertThat(semester.tutors()).isEqualTo(staff.tutors());
+            assertThat(semester.lectureUnits()).isEqualTo(publicUsageStatisticsRepository.summarizeLectures(realCourses).lectureUnits());
+            assertThat(semester.enrollments()).isEqualTo(realCourses().stream().mapToLong(UsageCourseDTO::enrollments).sum()).isGreaterThanOrEqualTo(3L * MIN_STUDENTS);
             assertThat(semester.competencies()).isEqualTo(competencyUsageStatisticsApi.orElseThrow().countCompetencies(realCourses)).isGreaterThanOrEqualTo(9);
             assertThat(semester.tutorialGroups()).isNotNull();
             assertThat(semester.courses()).isEqualTo(realCourses.size());

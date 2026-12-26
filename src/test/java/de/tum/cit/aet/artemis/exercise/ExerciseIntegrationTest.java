@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -51,7 +52,9 @@ import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -94,6 +97,9 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
     @Autowired
     private ExamTestRepository examRepository;
+
+    @Autowired
+    private StudentExamTestRepository studentExamRepository;
 
     @Autowired
     private JsonMapper objectMapper;
@@ -254,8 +260,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFilterOutExercisesThatUserShouldNotSee() throws Exception {
-        assertThatExceptionOfType(EntityNotFoundException.class)
-                .isThrownBy(() -> exerciseService.findOneWithDetailsForStudents(Long.MAX_VALUE, userUtilService.getUserByLogin(TEST_PREFIX + "student1")));
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> exerciseService.findOneWithDetailsForStudents(Long.MAX_VALUE));
         var course = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, false, NUMBER_OF_TUTORS).getFirst(); // the course with exercises
         var exercises = exerciseRepository.findByCourseIdWithCategories(course.getId());
         var student = userTestRepository.getUserWithAuthorities(TEST_PREFIX + "student1");
@@ -796,6 +801,20 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         assertThat(added.course().id()).isEqualTo(course.getId());
         assertThat(added.course().title()).isEqualTo(course.getTitle());
         assertThat(exercises).extracting(UpcomingExerciseDTO::dueDate).isSortedAccordingTo(Comparator.naturalOrder());
+
+        var otherCourse = courseUtilService.createCourse();
+        var dueToday = textExerciseUtilService.createIndividualTextExercise(otherCourse, now.minusDays(1), now, null);
+        var past = textExerciseUtilService.createIndividualTextExercise(otherCourse, now.minusDays(1), now.minusSeconds(1), null);
+        var testCourse = courseUtilService.createCourse();
+        testCourse.setTestCourse(true);
+        courseRepository.save(testCourse);
+        var testExercise = textExerciseUtilService.createIndividualTextExercise(testCourse, now, now.plusDays(2), null);
+        var upcoming = assertThatDb(() -> exerciseRepository.findAllExercisesWithCurrentOrUpcomingDueDate(now)).hasBeenCalledTimes(1);
+        assertThat(upcoming).extracting(UpcomingExerciseDTO::id).containsSubsequence(dueToday.getId(), exercise.getId()).doesNotContain(past.getId(), testExercise.getId());
+        assertThat(upcoming).filteredOn(dto -> dto.id() == dueToday.getId()).singleElement().satisfies(dto -> {
+            assertThat(dto.type()).isEqualTo(dueToday.getType());
+            assertThat(dto.course().id()).isEqualTo(otherCourse.getId());
+        });
     }
 
     @Test
@@ -902,9 +921,25 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
 
         ZonedDateTime now = ZonedDateTime.now();
+        exam.setVisibleDate(now.minusHours(3));
+        exam.setStartDate(now.minusHours(2));
         exam.setExampleSolutionPublicationDate(now.minusHours(1));
-        examUtilService.addStudentExamWithUser(exam, user);
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, user);
         examRepository.save(exam);
+
+        // a student whose own working time is still running, as with an individual extension, does not get the example solution
+        studentExam.setWorkingTime((int) Duration.between(exam.getStartDate(), now.plusHours(1)).getSeconds());
+        studentExamRepository.save(studentExam);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
+        // answers can still be handed in during the grace period, so it counts as working time
+        exam.setGracePeriod(600);
+        examRepository.save(exam);
+        studentExam.setWorkingTime((int) Duration.between(exam.getStartDate(), now.minusMinutes(1)).getSeconds());
+        studentExamRepository.save(studentExam);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
+        // the exam started two hours ago, so with this working time the attempt is over
+        studentExam.setWorkingTime(30);
+        studentExamRepository.save(studentExam);
 
         ExerciseResponseDTO exerciseForExampleSolution = request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.OK, ExerciseResponseDTO.class);
 

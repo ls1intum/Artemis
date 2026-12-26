@@ -87,6 +87,33 @@ describe('Formatted message composer', () => {
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
     });
 
+    it('does not reveal the formatting controls for a selected reference, but still does for text next to it', () => {
+        fixture.componentRef.setInput('content', 'Hello ![grafik.png](/api/core/files/conversation/1/grafik.png) there');
+        fixture.detectChanges();
+        const toggle = fixture.nativeElement.querySelector('[data-testid="message-toolbar-toggle"]');
+        editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        document.dispatchEvent(new Event('selectionchange'));
+        fixture.detectChanges();
+        expect(editable.querySelector('[data-message-selected]')).not.toBeNull();
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+        // text and the reference together is an ordinary selection
+        const range = document.createRange();
+        range.setStart(editable.querySelector('p')!.firstChild!, 0);
+        range.setEndAfter(editable.querySelector('[data-message-reference]')!);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+        fixture.detectChanges();
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+        // selecting the reference afterwards closes the controls that the text selection opened
+        editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        document.dispatchEvent(new Event('selectionchange'));
+        fixture.detectChanges();
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+
     it.each(['caret', 'empty', 'outside'])('collapses automatically opened controls after clearing the selection via %s', (target) => {
         const range = document.createRange();
         range.selectNodeContents(editable.querySelector('p')!);
@@ -207,6 +234,260 @@ describe('Formatted message composer', () => {
         expect(backspace().defaultPrevented).toBe(true);
         expect(editable.querySelector(':scope > p')?.textContent).toBe('first');
         expect(Array.from(editable.querySelectorAll('li'), (item) => item.textContent)).toEqual(['second']);
+    });
+
+    it('selects a clicked attached image so that a single Backspace removes it', () => {
+        const emitted = vi.fn();
+        component.contentChange.subscribe(emitted);
+        fixture.componentRef.setInput('content', 'Hello ![grafik.png](/api/core/files/conversation/1/grafik.png)');
+        fixture.detectChanges();
+        editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(editable.querySelector('[data-message-selected]')?.getAttribute('data-reference-type')).toBe('image');
+        const backspace = new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+        editable.dispatchEvent(backspace);
+        expect(backspace.defaultPrevented).toBe(true);
+        expect(editable.querySelector('[data-message-reference]')).toBeNull();
+        expect(emitted).toHaveBeenLastCalledWith('Hello');
+    });
+
+    describe('button that removes a selected reference', () => {
+        const image = '![grafik.png](/api/core/files/conversation/1/grafik.png)';
+        const removeButton = () => fixture.nativeElement.querySelector('[data-testid="message-remove-reference"]') as HTMLButtonElement | null;
+
+        function clickImage() {
+            editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            fixture.detectChanges();
+        }
+
+        beforeEach(() => {
+            fixture.componentRef.setInput('content', `Hello ${image}`);
+            fixture.detectChanges();
+        });
+
+        it('is absent until a reference is selected', () => {
+            expect(removeButton()).toBeNull();
+        });
+
+        it('appears next to a clicked image without becoming part of the message', () => {
+            const emitted = vi.fn();
+            component.contentChange.subscribe(emitted);
+            clickImage();
+            const button = removeButton();
+            expect(button).not.toBeNull();
+            expect(button!.getAttribute('aria-label')).toBeTruthy();
+            expect(editable.contains(button)).toBe(false);
+            expect(editable.querySelector('button')).toBeNull();
+            expect(emitted).not.toHaveBeenCalled();
+        });
+
+        it('disappears when the editor loses the focus', () => {
+            clickImage();
+            expect(removeButton()).not.toBeNull();
+            editable.dispatchEvent(new FocusEvent('blur'));
+            fixture.detectChanges();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('disappears when the pointer moves the caret elsewhere', () => {
+            clickImage();
+            editable.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+            fixture.detectChanges();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('disappears on Escape together with the highlight of the reference', () => {
+            clickImage();
+            editable.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-selected]')).toBeNull();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('stays out of the tab order, so that Tab does not move the focus to a button that the blur removes', () => {
+            clickImage();
+            expect(removeButton()!.getAttribute('tabindex')).toBe('-1');
+        });
+
+        it.each([
+            ['shift click', { shiftKey: true }],
+            ['triple click', { detail: 3 }],
+        ])('leaves the native selection of a %s on a reference alone', (_name, init) => {
+            editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-selected]')).toBeNull();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('selects the whole reference on a double click, which selects only one word of a mention natively in Firefox', () => {
+            editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-selected]')?.getAttribute('data-reference-type')).toBe('image');
+            expect(removeButton()).not.toBeNull();
+        });
+
+        it('keeps the reference selected when it is clicked again', () => {
+            clickImage();
+            clickImage();
+            expect(editable.querySelector('[data-message-selected]')).not.toBeNull();
+            expect(removeButton()).not.toBeNull();
+        });
+
+        it.each([
+            ['a press on the selected reference', {}, true],
+            ['a shift press', { shiftKey: true }, false],
+            ['a triple press', { detail: 3 }, false],
+        ])('handles %s so that WebKit does not clear the selection', (_name, init, prevented) => {
+            clickImage();
+            const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true, ...init });
+            editable.querySelector('img')!.dispatchEvent(mousedown);
+            fixture.detectChanges();
+            expect(mousedown.defaultPrevented).toBe(prevented);
+            expect(removeButton() !== null).toBe(prevented);
+        });
+
+        it('places the button above a reference on the last line, where no room is left below it', () => {
+            clickImage();
+            const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+            const area = editable.parentElement!;
+            vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 100));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 100));
+            const image = editable.querySelector('[data-message-selected]')!;
+            const bounds = vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(rect(70, 95));
+            editable.dispatchEvent(new Event('scroll'));
+            fixture.detectChanges();
+            expect(removeButton()!.style.top).toBe('32px');
+
+            bounds.mockReturnValue(rect(10, 30));
+            editable.dispatchEvent(new Event('scroll'));
+            fixture.detectChanges();
+            expect(removeButton()!.style.top).toBe('34px');
+
+            // Neither side has room in a one line editor, so the button stays below a small reference.
+            vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 30));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 30));
+            bounds.mockReturnValue(rect(2, 28));
+            editable.dispatchEvent(new Event('scroll'));
+            fixture.detectChanges();
+            expect(removeButton()!.style.top).toBe('32px');
+
+            // A tall image that fills the editor gets the button on its lower edge, which is inside the editor.
+            vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 162));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 162));
+            bounds.mockReturnValue(rect(12, 142));
+            editable.dispatchEvent(new Event('scroll'));
+            fixture.detectChanges();
+            expect(removeButton()!.style.top).toBe('104px');
+        });
+
+        it('keeps a press on a reference inside a selected line from letting WebKit clear the selection', () => {
+            const range = document.createRange();
+            range.selectNodeContents(editable.querySelector('p')!);
+            window.getSelection()!.removeAllRanges();
+            window.getSelection()!.addRange(range);
+            const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+            editable.querySelector('img')!.dispatchEvent(mousedown);
+            expect(mousedown.defaultPrevented).toBe(true);
+        });
+
+        it('follows the layout when the image finishes loading', () => {
+            clickImage();
+            const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+            const area = editable.parentElement!;
+            vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
+            const image = editable.querySelector('[data-message-selected]')!;
+            const bounds = vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(rect(10, 30));
+            editable.querySelector('img')!.dispatchEvent(new Event('load'));
+            fixture.detectChanges();
+            expect(removeButton()!.style.top).toBe('34px');
+
+            bounds.mockReturnValue(rect(10, 180));
+            editable.querySelector('img')!.dispatchEvent(new Event('load'));
+            fixture.detectChanges();
+            expect(removeButton()!.style.top).toBe('184px');
+        });
+
+        it('hides when an ancestor that scrolls the editor clips the reference away', () => {
+            clickImage();
+            const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+            const area = editable.parentElement!;
+            const scroller = document.createElement('div');
+            scroller.style.overflowY = 'auto';
+            area.parentElement!.insertBefore(scroller, area);
+            scroller.append(area);
+            editable.focus();
+            vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(rect(100, 300));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
+            vi.spyOn(editable.querySelector('[data-message-selected]')!, 'getBoundingClientRect').mockReturnValue(rect(10, 30));
+            editable.dispatchEvent(new Event('scroll'));
+            fixture.detectChanges();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('places the button by the visible part of the editor when an ancestor clips it', () => {
+            clickImage();
+            const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+            const area = editable.parentElement!;
+            const scroller = document.createElement('div');
+            scroller.style.overflowY = 'auto';
+            area.parentElement!.insertBefore(scroller, area);
+            scroller.append(area);
+            // moving the editor drops its focus, and the button only shows while the editor has it
+            editable.focus();
+            vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 300));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 300));
+            vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(rect(100, 200));
+            vi.spyOn(editable.querySelector('[data-message-selected]')!, 'getBoundingClientRect').mockReturnValue(rect(170, 195));
+            editable.dispatchEvent(new Event('scroll'));
+            fixture.detectChanges();
+            // Below the reference the button would reach 199 + 34 and be cut off at the clipping edge 200, so it goes above the reference.
+            expect(removeButton()!.style.top).toBe('132px');
+        });
+
+        it('drops the highlight and the button when the selection grows beyond the reference', () => {
+            clickImage();
+            expect(removeButton()).not.toBeNull();
+            const range = document.createRange();
+            range.setStart(editable.querySelector('p')!.firstChild!, 0);
+            range.setEndAfter(editable.querySelector('[data-message-reference]')!);
+            window.getSelection()!.removeAllRanges();
+            window.getSelection()!.addRange(range);
+            document.dispatchEvent(new Event('selectionchange'));
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-selected]')).toBeNull();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('keeps the focus in the editor when pressed, so that the selection survives', () => {
+            clickImage();
+            const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+            removeButton()!.dispatchEvent(mousedown);
+            expect(mousedown.defaultPrevented).toBe(true);
+        });
+
+        it('removes the reference from the message, hides itself and refocuses the editor', () => {
+            const emitted = vi.fn();
+            component.contentChange.subscribe(emitted);
+            clickImage();
+            removeButton()!.click();
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-reference]')).toBeNull();
+            expect(emitted).toHaveBeenLastCalledWith('Hello');
+            expect(removeButton()).toBeNull();
+            expect(document.activeElement).toBe(editable);
+        });
+
+        it('lets undo bring the removed reference back', () => {
+            const emitted = vi.fn();
+            component.contentChange.subscribe(emitted);
+            clickImage();
+            removeButton()!.click();
+            const undo = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true });
+            editable.dispatchEvent(undo);
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-reference]')).not.toBeNull();
+            expect(emitted).toHaveBeenLastCalledWith(`Hello ${image}`);
+        });
     });
 
     it.each(['-', '*', '+', '1.', '1)'])('turns a typed leading %s and space into a list before sending', (marker) => {
@@ -722,6 +1003,45 @@ describe('Formatted message composer', () => {
         fixture.detectChanges();
         expect(component.linkOpen()).toBe(false);
         expect(document.activeElement).toBe(editable);
+    });
+
+    it('keeps a link highlighted that Backspace selected as a whole, when the selection change arrives', () => {
+        fixture.componentRef.setInput('content', 'Read [guide](https://example.org) next');
+        fixture.detectChanges();
+        editable.focus();
+        const paragraph = editable.querySelector('p')!;
+        const caret = document.createRange();
+        caret.setStart(paragraph.lastChild!, 1);
+        caret.collapse(true);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(caret);
+        editable.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+        expect(editable.querySelector('a[data-message-selected]')).not.toBeNull();
+
+        document.dispatchEvent(new Event('selectionchange'));
+        fixture.detectChanges();
+
+        expect(editable.querySelector('a[data-message-selected]')).not.toBeNull();
+    });
+
+    it('drops the highlight when the selection jumps to another item, so that the remove button never targets a different item', () => {
+        fixture.componentRef.setInput('content', 'A ![grafik.png](/api/core/files/conversation/1/grafik.png) and [guide](https://example.org) end');
+        fixture.detectChanges();
+        editable.focus();
+        editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        document.dispatchEvent(new Event('selectionchange'));
+        expect(editable.querySelector('[data-message-reference][data-message-selected]')).not.toBeNull();
+
+        const link = editable.querySelector('a')!;
+        const range = document.createRange();
+        range.selectNode(link);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+        fixture.detectChanges();
+
+        expect(editable.querySelector('[data-message-reference][data-message-selected]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="message-remove-reference"]')).toBeNull();
     });
 
     it('dismisses an existing link form before a formatting rebuild can detach its target', () => {

@@ -442,6 +442,9 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
                 sidebarItems.push(this.sidebarItemService.getLtiConfigurationItem(courseId));
             }
             sidebarItems.push(this.sidebarItemService.getCourseSettingsItem(courseId));
+        } else if (currentCourse.isAtLeastTutor) {
+            // Only instructors can edit the course. Tutors and editors can still manage their own notifications.
+            sidebarItems.push(this.sidebarItemService.getNotificationSettingsItem(courseId));
         }
 
         return sidebarItems;

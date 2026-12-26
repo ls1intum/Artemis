@@ -3,27 +3,34 @@ package de.tum.cit.aet.artemis.programming.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.commons.io.FileUtils;
+import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.CanceledException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
-import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -32,9 +39,11 @@ import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository.EditorParticipation;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
@@ -77,13 +86,10 @@ class ProgrammingExerciseParticipationServiceTest {
     private VersionControlService versionControlService;
 
     @Mock
-    private ResultTestRepository resultRepository;
-
-    @Mock
-    private SubmissionTestRepository submissionRepository;
-
-    @Mock
     private UserTestRepository userRepository;
+
+    @TempDir
+    private Path tempPath;
 
     private ProgrammingExerciseParticipationService participationService;
 
@@ -92,7 +98,7 @@ class ProgrammingExerciseParticipationServiceTest {
     @BeforeEach
     void setUp() {
         participationService = new ProgrammingExerciseParticipationService(solutionParticipationRepository, templateParticipationRepository, studentParticipationRepository,
-                participationRepository, gitService, bareGitRepositoryService, Optional.of(versionControlService), resultRepository, submissionRepository, userRepository);
+                participationRepository, gitService, bareGitRepositoryService, Optional.of(versionControlService), userRepository, new TempFileUtilService(tempPath));
         exercise = new ProgrammingExercise();
         exercise.setId(EXERCISE_ID);
     }
@@ -205,8 +211,7 @@ class ProgrammingExerciseParticipationServiceTest {
     @Test
     void findStudentParticipationWithLatestSubmission_forAParticipationWithoutASubmission_returnsItWithNoSubmissions() {
         var participation = participationInitializedAt(1L, ZonedDateTime.now());
-        when(studentParticipationRepository.findByIdElseThrow(1L)).thenReturn(participation);
-        when(submissionRepository.findLatestSubmissionByParticipationId(1L)).thenReturn(Optional.empty());
+        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any())).thenReturn(new EditorParticipation(participation, Optional.empty(), List.of()));
 
         var result = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
 
@@ -220,9 +225,8 @@ class ProgrammingExerciseParticipationServiceTest {
         submission.setId(50L);
         Result result = new Result();
         result.setId(90L);
-        when(studentParticipationRepository.findByIdElseThrow(1L)).thenReturn(participation);
-        when(submissionRepository.findLatestSubmissionByParticipationId(1L)).thenReturn(Optional.of(submission));
-        when(resultRepository.findLatestResultWithFeedbacksBySubmissionId(eqId(50L), any())).thenReturn(Optional.of(result));
+        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any()))
+                .thenReturn(new EditorParticipation(participation, Optional.of(submission), List.of(result)));
 
         var loaded = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
 
@@ -236,9 +240,8 @@ class ProgrammingExerciseParticipationServiceTest {
         var participation = participationInitializedAt(1L, ZonedDateTime.now());
         Submission submission = new ProgrammingSubmission();
         submission.setId(50L);
-        when(studentParticipationRepository.findByIdElseThrow(1L)).thenReturn(participation);
-        when(submissionRepository.findLatestSubmissionByParticipationId(1L)).thenReturn(Optional.of(submission));
-        when(resultRepository.findLatestResultWithFeedbacksBySubmissionId(eqId(50L), any())).thenReturn(Optional.empty());
+        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any()))
+                .thenReturn(new EditorParticipation(participation, Optional.of(submission), List.of()));
 
         var loaded = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
 
@@ -256,7 +259,7 @@ class ProgrammingExerciseParticipationServiceTest {
     }
 
     /**
-     * The submission id is a primitive on this query, so it needs a matcher of the same primitive type.
+     * The participation id is a primitive on this query, so it needs a matcher of the same primitive type.
      */
     private static long eqId(long id) {
         return org.mockito.ArgumentMatchers.eq(id);
@@ -393,35 +396,41 @@ class ProgrammingExerciseParticipationServiceTest {
     /**
      * A checked out repository on disk with one file in it, plus the git metadata a reset has to leave alone.
      */
-    private de.tum.cit.aet.artemis.programming.domain.Repository checkoutWith(java.nio.file.Path path, String fileName, String content) throws Exception {
-        java.nio.file.Files.createDirectories(path);
-        org.eclipse.jgit.api.Git.init().setDirectory(path.toFile()).setInitialBranch("main").call().close();
-        org.apache.commons.io.FileUtils.write(path.resolve(fileName).toFile(), content, java.nio.charset.StandardCharsets.UTF_8);
-        org.apache.commons.io.FileUtils.write(path.resolve(".gitignore").toFile(), "build/", java.nio.charset.StandardCharsets.UTF_8);
-        var repository = new de.tum.cit.aet.artemis.programming.domain.Repository(path.resolve(".git").toString(),
+    private Repository checkoutWith(Path path, String fileName, String content) throws Exception {
+        Files.createDirectories(path);
+        Git.init().setDirectory(path.toFile()).setInitialBranch("main").call().close();
+        FileUtils.write(path.resolve(fileName).toFile(), content, StandardCharsets.UTF_8);
+        FileUtils.write(path.resolve(".gitignore").toFile(), "build/", StandardCharsets.UTF_8);
+        var repository = new Repository(path.resolve(".git").toString(),
                 new LocalVCRepositoryUri(java.net.URI.create("https://artemis.example.com"), "ABC", "abc-" + path.getFileName()));
         org.springframework.test.util.ReflectionTestUtils.setField(repository, "localPath", path);
         return repository;
     }
 
-    private void withCheckouts(de.tum.cit.aet.artemis.programming.domain.Repository target, de.tum.cit.aet.artemis.programming.domain.Repository source) throws Exception {
+    private void withCheckouts(Repository target, Repository source) throws Exception {
         // the replacement runs on the target working copy, like GitService does it while it holds the lock
         org.mockito.Mockito.doAnswer(invocation -> {
             invocation.<WorkingCopyReplacement>getArgument(1).replace(target);
             return null;
         }).when(gitService).replaceWorkingCopyContent(org.mockito.ArgumentMatchers.eq(target.getRemoteRepositoryUri()), any());
-        when(gitService.getOrCheckoutRepository(source.getRemoteRepositoryUri(), true, true)).thenReturn(source);
+        // the source is read from what was committed to it, which a fresh handle on its repository stands in for
+        try (var git = Git.open(source.getLocalPath().toFile())) {
+            git.add().addFilepattern(".").call();
+            GitService.commit(git).setMessage("Initial commit").setAuthor("Artemis", "artemis@example.com").setCommitter("Artemis", "artemis@example.com").call();
+        }
+        when(bareGitRepositoryService.getBareRepository(source.getRemoteRepositoryUri(), false))
+                .thenAnswer(invocation -> new Repository(source.getLocalPath().resolve(".git").toString(), source.getRemoteRepositoryUri()));
     }
 
     @Test
-    void resetRepository_replacesTheStudentsWorkWithTheTemplateButLeavesTheGitFolderIntact(@org.junit.jupiter.api.io.TempDir java.nio.file.Path baseDir) throws Exception {
+    void resetRepository_replacesTheStudentsWorkWithTheTemplateButLeavesTheGitFolderIntact(@TempDir Path baseDir) throws Exception {
         var target = checkoutWith(baseDir.resolve("student"), "Main.java", "the student's attempt");
         var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");
         withCheckouts(target, source);
 
         participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri());
 
-        assertThat(baseDir.resolve("student/Template.java")).content(java.nio.charset.StandardCharsets.UTF_8).isEqualTo("the template");
+        assertThat(baseDir.resolve("student/Template.java")).content(StandardCharsets.UTF_8).isEqualTo("the template");
         assertThat(baseDir.resolve("student/Main.java")).as("the student's own files are gone").doesNotExist();
         // Deleting the git folder would destroy the repository rather than reset it, taking the whole history with it.
         assertThat(baseDir.resolve("student/.git")).as("the repository itself survives the reset").isDirectory();
@@ -430,7 +439,25 @@ class ProgrammingExerciseParticipationServiceTest {
     }
 
     @Test
-    void resetRepository_creditsTheUserWhoResetItSoTheCommitIsNotAnonymous(@org.junit.jupiter.api.io.TempDir java.nio.file.Path baseDir) throws Exception {
+    void resetRepository_takesTheCommittedSourceAndNotChangesLeftInItsWorkingCopy(@TempDir Path baseDir) throws Exception {
+        // The working copy of a template on the server is the one of the online editor, so it can hold changes that were never committed. Pulling into it
+        // failed with a checkout conflict once such a change met a push from elsewhere, and the reset of a student repository answered with an error.
+        var target = checkoutWith(baseDir.resolve("student"), "Main.java", "the student's attempt");
+        var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");
+        withCheckouts(target, source);
+        FileUtils.write(baseDir.resolve("template/Template.java").toFile(), "an edit nobody committed", StandardCharsets.UTF_8);
+        FileUtils.write(baseDir.resolve("template/Draft.java").toFile(), "a file nobody committed", StandardCharsets.UTF_8);
+
+        participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri());
+
+        assertThat(baseDir.resolve("student/Template.java")).content(StandardCharsets.UTF_8).isEqualTo("the template");
+        assertThat(baseDir.resolve("student/Draft.java")).doesNotExist();
+        verify(gitService, never()).getOrCheckoutRepository(any(LocalVCRepositoryUri.class), anyBoolean(), anyBoolean());
+        assertThat(tempPath).as("the export of the source is removed").isEmptyDirectory();
+    }
+
+    @Test
+    void resetRepository_creditsTheUserWhoResetItSoTheCommitIsNotAnonymous(@TempDir Path baseDir) throws Exception {
         var target = checkoutWith(baseDir.resolve("student"), "Main.java", "the student's attempt");
         var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");
         withCheckouts(target, source);
@@ -454,7 +481,7 @@ class ProgrammingExerciseParticipationServiceTest {
     }
 
     @Test
-    void resetRepository_withoutALoggedInUser_commitsWithoutACoAuthor(@org.junit.jupiter.api.io.TempDir java.nio.file.Path baseDir) throws Exception {
+    void resetRepository_withoutALoggedInUser_commitsWithoutACoAuthor(@TempDir Path baseDir) throws Exception {
         // Scheduled resets run without a user; the trailer has to be left off rather than filled with a placeholder.
         var target = checkoutWith(baseDir.resolve("student"), "Main.java", "the student's attempt");
         var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");

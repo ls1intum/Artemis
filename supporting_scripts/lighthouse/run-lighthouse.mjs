@@ -26,7 +26,7 @@ const repoRoot = resolve(__dirname, '..', '..');
 const staticRoot = join(repoRoot, 'build', 'resources', 'main', 'static');
 const reportsDir = join(repoRoot, 'build', 'reports', 'lighthouse');
 // renovate: datasource=npm depName=lighthouse
-const LIGHTHOUSE_VERSION = '13.6.0';
+const LIGHTHOUSE_VERSION = '13.8.0';
 
 const args = new Set(process.argv.slice(2));
 const desktop = args.has('--desktop');
@@ -105,7 +105,7 @@ const MOCK_PROFILE_INFO = {
     operatorAdminName: 'Local Admin',
     programmingLanguageFeatures: [],
     registrationEnabled: false,
-    repositoryAuthenticationMechanisms: ['password'],
+    repositoryAuthenticationMechanisms: ['token', 'ssh'],
     sshCloneURLTemplate: '',
     studentExamStoreSessionData: false,
     theiaPortalURL: '',

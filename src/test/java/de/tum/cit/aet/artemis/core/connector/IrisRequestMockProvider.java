@@ -324,6 +324,12 @@ public class IrisRequestMockProvider {
                 .andRespond(withSuccess(mapper.writeValueAsString(dto), MediaType.APPLICATION_JSON));
     }
 
+    public void mockVersionedHealth() {
+        shortTimeoutMockServer.expect(ExpectedCount.once(), requestTo(healthApiURL.toString())).andExpect(method(HttpMethod.GET)).andRespond(withSuccess("""
+                {"isHealthy":true,"modules":{},"version":"v3.9"}
+                """, MediaType.APPLICATION_JSON));
+    }
+
     /** Server error / connection failure – let the indicator fall back to DOWN. */
     public void mockHealthStatusFailure() {
         shortTimeoutMockServer.expect(ExpectedCount.once(), requestTo(healthApiURL.toString())).andExpect(method(HttpMethod.GET))

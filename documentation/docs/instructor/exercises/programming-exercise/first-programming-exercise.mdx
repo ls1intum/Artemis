@@ -1,0 +1,67 @@
+---
+id: first-programming-exercise
+title: Your First Programming Exercise
+sidebar_label: First Programming Exercise
+description: Create a Java exercise, check both builds and the grading, then release it to students.
+last_reviewed: 2026-12-24
+---
+
+Use the supplied Java sorting example to check the whole workflow before writing your
+own exercise. You need a course where you can create exercises and a working build setup.
+For a rehearsal, use a test course and keep the exercise out of the course score.
+
+## Create a Java exercise
+
+1. In course management, open **Exercises** and select **Create**. In **Manage Exercises**,
+   choose **Programming**. Switch to **Advanced** to see all the fields below.
+2. Enter the settings for this example. Choose a different short name if it is already taken.
+
+   | Setting | Example |
+   |---------|---------|
+   | Title and short name | Sorting Algorithms and `Sorting` |
+   | Language, project type and package name | Java, Gradle and `edu.example.sorting` |
+   | Work mode and editor | Individual work with the online code editor |
+   | Release and due dates | Next Monday at 09:00 and the following Friday at 17:00 |
+   | Grading | 10 points, no bonus, automatic assessment, **Optional** for the rehearsal |
+
+3. Leave the start date empty so work can begin at release. Leave the example solution
+   publication date empty to keep the solution private. Review the
+   [fixed settings](/instructor/exercises/programming-exercise/create-an-exercise#language) and the short name before saving.
+4. Select **Create exercise**. If it is disabled, correct the first field named in the footer.
+   Return to **Exercises** and open the title.
+
+## Check what students receive
+
+Under **Repositories and builds**, use **View Code** to inspect the repositories.
+The **Template** contains the starter code. For example, look at the unfinished
+`performSort` method in `BubbleSort`. Compare it with the **Solution**. Read the corresponding
+checks in the **Test** repository.
+
+Use **Edit in editor** to review the problem statement beside the code.
+Compare the Bubble Sort task and diagram with the [worked example](/instructor/exercises/programming-exercise/problem-statements).
+Make sure the instructions describe what the tests expect and that the template
+leaves that work to the student. If you edit code, check which repository is open,
+then use **Submit** to commit the change. See [editing code and linking tasks to tests](/instructor/exercises/programming-exercise/write-code-and-tests).
+
+## Verify both builds
+
+Wait for the latest builds to finish. For this example, verify the following.
+
+- **Solution** passes every intended test and scores 100%. A failed build or a missing test needs investigation.
+- **Template** builds and scores 0% because the intended tests fail. A compilation error alone does not demonstrate this.
+- **Grading** lists the expected test cases after the solution build. Check the weights and which
+  feedback students will see. Rebuild after corrections and [check both results again](/instructor/exercises/programming-exercise/grade-and-verify#check-the-template-and-solution-builds).
+
+If no result appears, check the build status and ask the administrator to
+[check the build queue](/admin/troubleshooting#a-push-succeeds-but-no-build-result-arrives). Do not release an unverified exercise.
+
+## Release and check
+
+Use **Template/Solution Comparison** to check for work accidentally left in the starter code.
+Under **Edit**, confirm the dates and whether the exercise should count. For graded coursework,
+choose **Included** and check the 10 points again. Save any changes before the release date.
+
+At release the exercise becomes visible. A separate start date can delay participation.
+If you set a [build time window](/instructor/exercises/programming-exercise/create-an-exercise#build-time-window), check when
+students can expect feedback. After release, check the first student results for
+unexpected build errors.

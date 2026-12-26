@@ -2,9 +2,7 @@ package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.withPrecision;
-import static org.awaitility.Awaitility.await;
 
-import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -35,10 +34,9 @@ import de.tum.cit.aet.artemis.assessment.domain.BonusStrategy;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.assessment.util.BonusFactory;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleUtilService;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -51,6 +49,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
 import de.tum.cit.aet.artemis.exam.dto.LockedExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
@@ -66,6 +65,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -77,6 +77,8 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
+import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
+import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
@@ -149,9 +151,6 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
     private PlagiarismCaseRepository plagiarismCaseRepository;
 
     @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
-
-    @Autowired
     private ProgrammingExerciseTestService programmingExerciseTestService;
 
     @Autowired
@@ -187,7 +186,6 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
     }
 
     @AfterEach
@@ -201,8 +199,6 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             repo.deleteWorkingCopy();
         }
 
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 500;
-        participantScoreScheduleService.shutdown();
     }
 
     @Test
@@ -278,7 +274,10 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // remove all students
         var paramsParticipations = new LinkedMultiValueMap<String, String>();
         paramsParticipations.add("withParticipationsAndSubmission", "true");
+        queryInterceptor.startQueryCount();
         request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/students", HttpStatus.OK, paramsParticipations);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("delete from submission ")).hasSizeLessThanOrEqualTo(3);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from submission_version ") && sql.contains(".submission_id=?"));
 
         // Verify all exam users were removed
         assertThat(examUserRepository.findAllByExamId(exam.getId())).isEmpty();
@@ -364,8 +363,14 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         studentParticipations = participationTestRepository.findByExercise_ExerciseGroup_Exam_Id(exam.getId());
         assertThat(studentParticipations).hasSize(12);
 
+        // Each student draws four exercises from fifteen. Reset one exercise at a time so a failure
+        // does not disturb plagiarism comparisons for exercises that have not been reached yet.
+        int assignedExercises = (int) studentParticipations.stream().map(participation -> participation.getExercise().getId()).distinct().count();
+        queryInterceptor.startQueryCount();
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExamDTO.class,
                 HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("delete from submission ")).hasSize(assignedExercises);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from submission_version ") && sql.contains(".submission_id=?"));
 
         studentParticipations = participationTestRepository.findByExercise_ExerciseGroup_Exam_Id(exam.getId());
         assertThat(studentParticipations).isEmpty();
@@ -430,6 +435,21 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
                 .findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(student1.getId(), studentExam1.getExercises());
         assertThat(participationsStudent1).hasSize(studentExam1.getExercises().size());
 
+        // Mix an assessed answer with the untouched submissions. The former must go through result cleanup.
+        var assessed = participationsStudent1.getFirst();
+        var answer = assessed.findLatestSubmission().orElseThrow();
+        var assessment = new Result().score(75.0);
+        assessment.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
+        assessment.setSubmission(answer);
+        assessment.setExerciseId(assessed.getExercise().getId());
+        var ids = participationsStudent1.stream().map(StudentParticipation::getId).toList();
+        assertThat(studentParticipationRepository.findSimpleExamParticipationIds(ids)).contains(assessed.getId());
+        var resultId = resultRepository.save(assessment).getId();
+        // Simulate an assessment arriving after the bulk selection. The parent must survive for full cleanup.
+        assertThat(studentParticipationRepository.deleteSimpleExamParticipations(Set.of(assessed.getId()))).isZero();
+        assertThat(resultRepository.existsById(resultId)).isTrue();
+        assertThat(studentParticipationRepository.findSimpleExamParticipationIds(ids)).doesNotContain(assessed.getId()).hasSize(ids.size() - 1);
+
         // explicitly set the user again to prevent issues in the following server call due to the use of SecurityUtils.setAuthorizationObject();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
@@ -437,6 +457,9 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         var params = new LinkedMultiValueMap<String, String>();
         params.add("withParticipationsAndSubmission", "true");
         request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK, params);
+
+        assertThat(resultRepository.existsById(resultId)).isFalse();
+        assertThat(submissionRepository.existsById(answer.getId())).isFalse();
 
         // Ensure that student1 was removed from the exam
         var examUser1 = examUserRepository.findByExamIdAndUserId(exam.getId(), student1.getId());
@@ -834,7 +857,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
         // instructor exam checklist checks
-        ExamChecklistDTO examChecklistDTO = examService.getStatsForChecklist(exam, true);
+        ExamChecklistDTO examChecklistDTO = examService.getStatsForChecklist(exam.getId(), true);
         assertThat(examChecklistDTO).isNotNull();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isEqualTo(exam.getExamUsers().size());
         assertThat(examChecklistDTO.allExamExercisesAllStudentsPrepared()).isTrue();
@@ -843,7 +866,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // check that an adapted version is computed for tutors
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
 
-        examChecklistDTO = examService.getStatsForChecklist(exam, false);
+        examChecklistDTO = examService.getStatsForChecklist(exam.getId(), false);
         assertThat(examChecklistDTO).isNotNull();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isNull();
         assertThat(examChecklistDTO.allExamExercisesAllStudentsPrepared()).isFalse();
@@ -876,6 +899,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         }
 
         // Scores used for all exercise results
+        long studentWithoutQuizAnswers = registeredStudents.iterator().next().getId();
         double correctionResultScore = 60D;
         double resultScore = 75D;
 
@@ -896,8 +920,18 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
                     submission = participation.getSubmissions().iterator().next();
                 }
 
-                // make sure to create submitted answers
-                if (exercise instanceof QuizExercise quizExercise) {
+                // One student answers the other exercise types instead of the quiz.
+                boolean skipQuiz = participation.getStudent().orElseThrow().getId() == studentWithoutQuizAnswers;
+                if (submission instanceof TextSubmission text) {
+                    text.setText(skipQuiz ? "An answer" : "   ");
+                }
+                else if (skipQuiz && submission instanceof ModelingSubmission model) {
+                    model.setExplanationText("Explanation without a model");
+                }
+                else if (skipQuiz && submission instanceof ProgrammingSubmission programming) {
+                    programming.setType(SubmissionType.MANUAL);
+                }
+                if (!skipQuiz && exercise instanceof QuizExercise quizExercise) {
                     var quizQuestions = quizExerciseRepository.findByIdWithQuestionsElseThrow(exercise.getId()).getQuizQuestions();
                     for (var quizQuestion : quizQuestions) {
                         var submittedAnswer = QuizExerciseFactory.generateSubmittedAnswerFor(quizQuestion, true);
@@ -939,23 +973,16 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         gradingScale.setExam(exam);
         gradingScale = gradingScaleRepository.save(gradingScale);
 
-        waitForParticipantScores();
-
         if (withCourseBonus) {
             configureCourseAsBonusWithIndividualAndTeamResults(course, gradingScale);
         }
 
-        await().timeout(Duration.ofMinutes(1)).until(() -> {
-            for (Exercise exercise : exercisesInExam) {
-                if (participantScoreRepository.findAllByExercise(exercise).size() != exercise.getStudentParticipations().size()) {
-                    return false;
-                }
-            }
-            return true;
-        });
-
+        queryInterceptor.startQueryCount();
         var examScores = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/scores", HttpStatus.OK, ExamScoresDTO.class);
 
+        // The metadata for the grades must not load a separate user for each student.
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.matches(".* from jhi_user \\w+ where \\w+\\.id=\\?"));
+        verifyExamScorePages("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/scores/page", examScores);
         // Compare generated results to data in ExamScoresDTO
         // Compare top-level DTO properties
         assertThat(examScores.maxPoints()).isEqualTo(exam.getExamMaxPoints());
@@ -1092,14 +1119,12 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
                 assertThat(exerciseResult.title()).isEqualTo(originalExercise.getTitle());
                 assertThat(exerciseResult.maxScore()).isEqualTo(originalExercise.getMaxPoints());
-                assertThat(exerciseResult.achievedScore()).isEqualTo(resultScore);
-                if (originalExercise instanceof QuizExercise) {
-                    assertThat(exerciseResult.hasNonEmptySubmission()).isTrue();
-                }
-                else {
-                    assertThat(exerciseResult.hasNonEmptySubmission()).isFalse();
-                }
-                // TODO: create a test where hasNonEmptySubmission() is false for a quiz
+                assertThat(exerciseResult.achievedScore()).as("display score for %s", originalExercise.getClass().getSimpleName()).isEqualTo(resultScore);
+                boolean answeredOtherExercises = studentResult.userId() == studentWithoutQuizAnswers;
+                boolean expectedAnswer = originalExercise instanceof QuizExercise ? !answeredOtherExercises
+                        : answeredOtherExercises
+                                && (originalExercise instanceof TextExercise || originalExercise instanceof ProgrammingExercise || originalExercise instanceof ModelingExercise);
+                assertThat(exerciseResult.hasNonEmptySubmission()).as("answer for %s", originalExercise.getClass().getSimpleName()).isEqualTo(expectedAnswer);
                 assertThat(exerciseResult.achievedPoints()).isEqualTo(originalExercise.getMaxPoints() * resultScore / 100, withPrecision(epsilon));
             }
         }
@@ -1114,7 +1139,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         }
 
         // check if stats are set correctly for the instructor
-        examChecklistDTO = examService.getStatsForChecklist(exam, true);
+        examChecklistDTO = examService.getStatsForChecklist(exam.getId(), true);
         assertThat(examChecklistDTO).isNotNull();
         var size = examScores.studentResults().size();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isEqualTo(size);
@@ -1130,7 +1155,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
         // check that a modified version is returned
         // check if stats are set correctly for the tutor
-        examChecklistDTO = examService.getStatsForChecklist(exam, false);
+        examChecklistDTO = examService.getStatsForChecklist(exam.getId(), false);
         assertThat(examChecklistDTO).isNotNull();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isNull();
         assertThat(examChecklistDTO.numberOfExamsSubmitted()).isNull();
@@ -1147,12 +1172,9 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         var usersOfExam = exam.getRegisteredUsers();
         mockDeleteProgrammingExercise(programmingExercise, usersOfExam);
 
-        await().atMost(Duration.ofMinutes(2)).until(() -> participantScoreScheduleService.isIdle());
-
         // change back to instructor user
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         // Make sure delete also works if so many objects have been created before
-        waitForParticipantScores();
         request.delete("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.ACCEPTED);
         asyncDeletionTestUtilService.awaitExamDeletion(exam.getId());
         assertThat(examRepository.findById(exam.getId())).isEmpty();
@@ -1223,11 +1245,6 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
     }
 
-    private void waitForParticipantScores() {
-        participantScoreScheduleService.executeScheduledTasks();
-        await().atMost(Duration.ofMinutes(2)).until(() -> participantScoreScheduleService.isIdle());
-    }
-
     private double calculateOverallPoints(Double correctionResultScore, StudentExam studentExamOfUser) {
         return studentExamOfUser.getExercises().stream().filter(exercise -> !exercise.getIncludedInOverallScore().equals(IncludedInOverallScore.NOT_INCLUDED))
                 .map(Exercise::getMaxPoints).reduce(0.0, (total, maxScore) -> (Math.round((total + maxScore * correctionResultScore / 100) * 10) / 10.0));
@@ -1244,4 +1261,28 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
         return registeredStudents;
     }
+
+    private record ExamPage(List<ExamScoresDTO.StudentResultDTO> rows, int total, UUID snapshot, ExamScoreSummaryDTO summary) {
+    }
+
+    private void verifyExamScorePages(String url, ExamScoresDTO scores) throws Exception {
+        var page = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 1, "login", true, null, null, null, null, null), ExamPage.class, HttpStatus.OK, null);
+        assertThat(page.rows()).hasSize(1);
+        assertThat(page.total()).isEqualTo(scores.studentResults().size());
+        assertThat(page.summary().buckets().stream().mapToInt(ExamScoreSummaryDTO.ExamScoreBucketDTO::count).sum()).isEqualTo(page.total());
+        assertThat(page.summary().exerciseTotals().stream().mapToInt(ExamScoreSummaryDTO.ExamExerciseTotalsDTO::count).sum()).isEqualTo(
+                scores.studentResults().stream().mapToInt(row -> row.exerciseGroupIdToExerciseResult() == null ? 0 : row.exerciseGroupIdToExerciseResult().size()).sum());
+        var row = page.rows().getFirst();
+        assertThat(scores.studentResults()).contains(row);
+        String sort = "exerciseGroupIdToExerciseResult." + scores.exerciseGroups().getFirst().id() + ".achievedPoints";
+        var filtered = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, sort, false, row.login(), null, null, row.submitted(), page.snapshot()), ExamPage.class,
+                HttpStatus.OK, null);
+        assertThat(filtered.rows()).contains(row);
+        assertThat(filtered.summary()).isNull();
+        assertThat(filtered.snapshot()).isEqualTo(page.snapshot());
+        var opposite = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, "name", true, row.login(), null, null, !row.submitted(), page.snapshot()), ExamPage.class,
+                HttpStatus.OK, null);
+        assertThat(opposite.rows()).isNullOrEmpty();
+    }
+
 }

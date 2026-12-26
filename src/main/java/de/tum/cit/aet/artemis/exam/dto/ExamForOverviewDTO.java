@@ -5,6 +5,7 @@ import java.time.ZonedDateTime;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * An exam as the course overview sidebar needs it: enough to title, date, sort, group and link to it.
@@ -20,9 +21,10 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
  * @param endDate       when the exam ends
  * @param workingTime   the working time in seconds, shown on the card
  * @param examMaxPoints the attainable points, shown on the card
- * @param examMode      the mode of the exam (REAL, TEST, or PRACTICE_WITH_SUPERVISED_SESSION)
+ * @param examMode      the mode of the exam (REAL, PRACTICE, or PRACTICE_WITH_SUPERVISED_SESSION)
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExamForOverviewDTO(long id, String title, String moduleNumber, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, int workingTime,
-        Integer examMaxPoints, ExamMode examMode) {
+public record ExamForOverviewDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String title, String moduleNumber, ZonedDateTime visibleDate,
+        ZonedDateTime startDate, ZonedDateTime endDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int workingTime, Integer examMaxPoints,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExamMode examMode) {
 }

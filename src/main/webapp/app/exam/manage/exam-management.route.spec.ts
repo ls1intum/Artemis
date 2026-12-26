@@ -5,6 +5,7 @@ import { courseManagementRoutes } from 'app/course/manage/course-management.rout
 import appRoutes from 'app/app.routes';
 import { IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
+import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.guard';
 
 describe('examManagementRoutes', () => {
     const TEXT_EXERCISE_PATH = ':examId/exercise-groups/:exerciseGroupId/text-exercises/:exerciseId';
@@ -50,6 +51,14 @@ describe('examManagementRoutes', () => {
         expect(standaloneRoutes.some((route) => route.path === ':examId/test-runs/:testRunId/conduction')).toBe(true);
     });
 
+    it('asks before leaving a programming assessment with unsaved changes, as in a course', () => {
+        const assessmentRoutes = standaloneRoutes.filter((route) => /programming-exercises\/:exerciseId\/submissions\/:submissionId\/assessments?(\/|$)/.test(route.path ?? ''));
+        expect(assessmentRoutes).toHaveLength(2);
+        for (const route of assessmentRoutes) {
+            expect(route.canDeactivate).toEqual([canLeaveCodeEditorTutorAssessmentContainer]);
+        }
+    });
+
     it('leaves the text exercise detail page to the shell and takes only its assessment editors', () => {
         const standaloneTextRoute = standaloneRoutes.find((route) => route.path === TEXT_EXERCISE_PATH);
         expect(standaloneTextRoute).toBeDefined();
@@ -66,6 +75,15 @@ describe('examManagementRoutes', () => {
         expect(canMatch({} as Route, segmentsOf(detailUrl), snapshot)).toBe(false);
         expect(canMatch({} as Route, segmentsOf(`${detailUrl}/submissions/7/assessment`), snapshot)).toBe(true);
         expect(canMatch({} as Route, segmentsOf(`${detailUrl}/submissions/new/assessment`), snapshot)).toBe(true);
+    });
+
+    it('marks exactly the forms with sections, so that the list of exams is closed beside them', () => {
+        const marked = shellRoute!.children!.filter((route) => route.data?.hasFormSections).map((route) => route.path!);
+
+        expect(marked).toEqual(expect.arrayContaining(['new', ':examId/edit', 'import/:examId']));
+        expect(marked.filter((path) => path.includes('-exercises/'))).toHaveLength(16);
+        expect(marked).toHaveLength(19);
+        expect(marked.every((path) => /(^|\/)(new|edit|import\/:\w+|import-from-file)$/.test(path))).toBe(true);
     });
 
     it('keeps the exercise detail pages of the other exercise types inside the shell', () => {

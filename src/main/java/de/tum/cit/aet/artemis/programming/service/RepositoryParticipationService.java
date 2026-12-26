@@ -19,10 +19,16 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.security.RateLimitType;
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -55,6 +61,12 @@ public class RepositoryParticipationService {
 
     private final ProgrammingSubmissionRepository programmingSubmissionRepository;
 
+    private final RateLimitService rateLimitService;
+
+    private final StudentParticipationRepository studentParticipationRepository;
+
+    private final ExerciseDateService exerciseDateService;
+
     /**
      * Constructor for the RepositoryParticipationService.
      *
@@ -65,10 +77,15 @@ public class RepositoryParticipationService {
      * @param programmingExerciseRepository   the programming exercise repository
      * @param repositoryService               the repository service used to read file contents
      * @param programmingSubmissionRepository the programming submission repository
+     * @param rateLimitService                the service that counts the commits of a user
+     * @param studentParticipationRepository  the student participation repository
+     * @param exerciseDateService             the service that checks the due dates of participations
      */
     public RepositoryParticipationService(ParticipationRepository participationRepository, GitService gitService, UserRepository userRepository,
             RepositoryAccessService repositoryAccessService, ProgrammingExerciseRepository programmingExerciseRepository, RepositoryService repositoryService,
-            ProgrammingSubmissionRepository programmingSubmissionRepository) {
+            ProgrammingSubmissionRepository programmingSubmissionRepository, RateLimitService rateLimitService, StudentParticipationRepository studentParticipationRepository,
+            ExerciseDateService exerciseDateService) {
+        this.rateLimitService = rateLimitService;
         this.participationRepository = participationRepository;
         this.gitService = gitService;
         this.userRepository = userRepository;
@@ -76,6 +93,8 @@ public class RepositoryParticipationService {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.repositoryService = repositoryService;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
+        this.studentParticipationRepository = studentParticipationRepository;
+        this.exerciseDateService = exerciseDateService;
     }
 
     /**
@@ -114,11 +133,13 @@ public class RepositoryParticipationService {
     /**
      * Checks the access to the plagiarism view of the given participation and determines which state of the repository is shown.
      *
-     * @param participationId the id of the participation to retrieve the repository for
+     * @param participationId        the id of the participation to retrieve the repository for
+     * @param plagiarismSubmissionId the id of the compared submission the student looks at, so that the state of that comparison is shown; null considers all
+     *                                   comparisons of the case of the student
      * @return the participation and the compared commit, the commit is null if the live repository is shown
      * @throws AccessForbiddenException if the user does not have access to the repository
      */
-    public PlagiarismViewTarget resolvePlagiarismViewTarget(Long participationId) throws AccessForbiddenException {
+    public PlagiarismViewTarget resolvePlagiarismViewTarget(Long participationId, @Nullable Long plagiarismSubmissionId) throws AccessForbiddenException {
         Participation participation = participationRepository.findByIdElseThrow(participationId);
 
         if (!(participation instanceof ProgrammingExerciseParticipation programmingParticipation)) {
@@ -130,21 +151,37 @@ public class RepositoryParticipationService {
         if (liveAccess) {
             return new PlagiarismViewTarget(programmingParticipation, null);
         }
-        String comparedCommitHash = findComparedCommitHash(programmingParticipation)
+        if (isRepositoryOfOtherStudent(participation, user) && isOwnSubmissionPeriodOpen(participation.getExercise(), user)) {
+            throw new AccessForbiddenException("The submission period of the student for this exercise is not over yet.");
+        }
+        String comparedCommitHash = findComparedCommitHash(programmingParticipation, user.getLogin(), plagiarismSubmissionId)
                 .orElseThrow(() -> new AccessForbiddenException("The compared state of this repository is not available."));
         return new PlagiarismViewTarget(programmingParticipation, comparedCommitHash);
     }
 
+    private static boolean isRepositoryOfOtherStudent(Participation participation, User user) {
+        return !(participation instanceof StudentParticipation studentParticipation) || !studentParticipation.isOwnedBy(user);
+    }
+
+    /**
+     * Whether the student may still submit to the exercise. The access check only looks at the due date of the compared participation, but a student with an
+     * individual due date must not see the code of another student before the own submission period is over.
+     */
+    private boolean isOwnSubmissionPeriodOpen(Exercise exercise, User student) {
+        return studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId()).stream()
+                .anyMatch(ownParticipation -> !ownParticipation.isTestRun() && !exerciseDateService.isAfterDueDate(ownParticipation, exercise));
+    }
+
     /**
      * Finds the commit that was compared for the participation. Results created before the commit was stored fall back to the latest commit that was submitted
-     * not later than the creation of the result, both dates are recorded by the server.
+     * not later than the creation of the result, both dates are recorded by the server. Only the comparisons of the plagiarism case of the student are considered.
      */
-    private Optional<String> findComparedCommitHash(ProgrammingExerciseParticipation programmingParticipation) {
-        Optional<String> stored = repositoryAccessService.findStoredComparedCommitHash(programmingParticipation);
+    private Optional<String> findComparedCommitHash(ProgrammingExerciseParticipation programmingParticipation, String studentLogin, @Nullable Long plagiarismSubmissionId) {
+        Optional<String> stored = repositoryAccessService.findStoredComparedCommitHash(programmingParticipation, studentLogin, plagiarismSubmissionId);
         if (stored.isPresent()) {
             return stored;
         }
-        return repositoryAccessService.findComparisonCreatedDate(programmingParticipation)
+        return repositoryAccessService.findComparisonCreatedDate(programmingParticipation, studentLogin, plagiarismSubmissionId)
                 .flatMap(createdDate -> programmingSubmissionRepository
                         .findCommitHashesSubmittedUntil(programmingParticipation.getId(), ZonedDateTime.ofInstant(createdDate, ZoneId.systemDefault()), Pageable.ofSize(1)).stream()
                         .findFirst());
@@ -163,5 +200,18 @@ public class RepositoryParticipationService {
         String branch = programmingParticipation instanceof ProgrammingExerciseStudentParticipation studentParticipation ? studentParticipation.getBranch()
                 : programmingExerciseRepository.findBranchByExerciseId(programmingParticipation.getExercise().getId());
         return gitService.getOrCheckoutRepository(repositoryUri, pullOnGet, branch, false);
+    }
+
+    /**
+     * Every commit of the online editor starts a build, so commits into a student repository share the budget of the manual build per signed-in user.
+     * Commits into the template and solution repositories are not counted.
+     *
+     * @param participationId the id of the participation whose repository receives the commit
+     */
+    public void checkCommitBudgetElseThrow(long participationId) {
+        if (participationRepository.findById(participationId).filter(participation -> !(participation instanceof ProgrammingExerciseStudentParticipation)).isPresent()) {
+            return;
+        }
+        rateLimitService.enforceBudgetOfUser(userRepository.getCurrentUserLogin(), RateLimitType.PROGRAMMING_BUILD_TRIGGER);
     }
 }

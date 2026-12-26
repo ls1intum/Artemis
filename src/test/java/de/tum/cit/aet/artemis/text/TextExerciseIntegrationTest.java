@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
@@ -66,6 +67,7 @@ import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
@@ -75,8 +77,11 @@ import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exam.util.InvalidExamExerciseDatesArgumentProvider;
 import de.tum.cit.aet.artemis.exam.util.InvalidExamExerciseDatesArgumentProvider.InvalidExamExerciseDateConfiguration;
@@ -118,6 +123,7 @@ import de.tum.cit.aet.artemis.text.dto.TextSubmissionRequestDTO;
 import de.tum.cit.aet.artemis.text.dto.TextSubmissionResponseDTO;
 import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
+import de.tum.cit.aet.artemis.text.service.TextExerciseService;
 import de.tum.cit.aet.artemis.text.test_repository.TextSubmissionTestRepository;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
@@ -140,6 +146,9 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
+
+    @Autowired
+    private TextExerciseService textExerciseService;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -167,6 +176,9 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private StudentExamTestRepository studentExamRepository;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -919,7 +931,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(updatedTextExercise.courseId()).as("courseId was not updated").isEqualTo(course.getId());
         verify(examLiveEventsService, never()).createAndSendProblemStatementUpdateEvent(any(), any(), any());
         verify(groupNotificationScheduleService, timeout(2000).times(1)).checkAndCreateAppropriateNotificationsWhenUpdatingExercise(any(), any(), any(), any());
-        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(eq(Set.of()), any());
+        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedExerciseAsync(argThat(original -> original.weights().isEmpty()), any());
         assertExerciseExistsInWeaviate(weaviateService, textExerciseRepository.findById(updatedTextExercise.id()).orElseThrow());
     }
 
@@ -1042,13 +1054,13 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         AtomicReference<Set<Long>> updatedCompetencyIds = new AtomicReference<>();
         doAnswer(invocation -> {
             @SuppressWarnings("unchecked")
-            Set<Long> originalIds = invocation.getArgument(0);
+            Set<Long> originalIds = invocation.getArgument(0, ExerciseProgressSnapshotDTO.class).weights().keySet();
             LearningObject updatedLearningObject = invocation.getArgument(1);
 
             originalCompetencyIds.set(Set.copyOf(originalIds));
             updatedCompetencyIds.set(updatedLearningObject.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet()));
             return null;
-        }).when(competencyProgressApi).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(any(), any());
+        }).when(competencyProgressApi).updateProgressForUpdatedExerciseAsync(any(), any());
 
         textExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(replacementCompetency, textExercise, 1)));
 
@@ -1056,7 +1068,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         assertThat(originalCompetencyIds.get()).containsExactly(competency.getId());
         assertThat(updatedCompetencyIds.get()).containsExactly(replacementCompetency.getId());
-        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(any(), any());
+        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedExerciseAsync(any(), any());
     }
 
     @Test
@@ -1355,14 +1367,26 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         ExerciseGroup exerciseGroup1 = examUtilService.addEnrolledExerciseGroupWithExamAndCourse(true, TEST_PREFIX);
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), course1);
         textExerciseRepository.save(textExercise);
+        participationUtilService.addAssessedExampleSubmission(textExercise, "Example text", 1D);
+        textExercise.setMaxPoints(8D);
         textExercise.setCourse(null);
         textExercise.setDueDate(null);
         textExercise.setAssessmentDueDate(null);
         textExercise.setReleaseDate(null);
         textExercise.setExerciseGroup(exerciseGroup1);
+        Competency examCourseCompetency = competencyUtilService.createCompetency(exerciseGroup1.getExam().getCourse());
+        textExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(examCourseCompetency, textExercise, 1)));
 
         var newTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
+
+        assertThat(newTextExercise.competencyLinks()).hasSize(1);
+        var savedExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExercise.id());
+        assertThat(savedExercise.getExampleSubmissions()).singleElement().satisfies(example -> {
+            var copiedResult = example.getSubmission().getLatestResult();
+            assertThat(copiedResult.getExerciseId()).isEqualTo(newTextExercise.id());
+            assertThat(copiedResult.getScore()).isEqualTo(12.5D);
+        });
 
         // There should not be created a channel for the imported exam exercise
         Channel channel = channelRepository.findChannelByExerciseId(newTextExercise.id());
@@ -1465,6 +1489,37 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         List<TextExerciseListItemDTO> textExercises = request.getList("/api/text/courses/" + course.getId() + "/text-exercises", HttpStatus.OK, TextExerciseListItemDTO.class);
 
         assertThat(textExercises).as("text exercises for course were retrieved").hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void getAllTextExercisesForCourseLoadsOrderedRubricsOnce() {
+        textExercise.setCategories(Set.of("writing", "review"));
+        textExerciseRepository.save(textExercise);
+        var criteria = exerciseUtilService.addGradingInstructionsToExercise(textExercise);
+        criteria.forEach(criterion -> criterion.setSortOrder("test title2".equals(criterion.getTitle()) ? 0 : 1));
+        var emptyCriterion = new GradingCriterion();
+        emptyCriterion.setExercise(textExercise);
+        emptyCriterion.setTitle("No instructions");
+        emptyCriterion.setSortOrder(2);
+        criteria.add(emptyCriterion);
+        var stored = gradingCriterionRepository.saveAll(criteria);
+
+        var second = new TextExercise();
+        second.setCourse(course);
+        second.setTitle("Second exercise");
+        textExerciseRepository.save(second);
+        var items = assertThatDb(() -> textExerciseService.getCourseExerciseList(course.getId())).hasBeenCalledTimes(2);
+        assertThat(items).extracting(TextExerciseListItemDTO::id).containsExactlyInAnyOrder(textExercise.getId(), second.getId());
+        var item = items.stream().filter(entry -> entry.id().equals(textExercise.getId())).findFirst().orElseThrow();
+        assertThat(item.categories()).containsExactlyInAnyOrder("writing", "review");
+        assertThat(item.gradingCriteria()).containsExactlyElementsOf(GradingCriterionDTO.ofAll(stored));
+        assertThat(item.gradingCriteria().getFirst().title()).isEqualTo("test title2");
+        assertThat(item.gradingCriteria().getLast().structuredGradingInstructions()).isEmpty();
+        assertThat(item.course().id()).isEqualTo(course.getId());
+        var other = items.stream().filter(entry -> entry.id().equals(second.getId())).findFirst().orElseThrow();
+        assertThat(other.gradingCriteria()).isEmpty();
+        assertThat(other.categories()).isEmpty();
     }
 
     @Test
@@ -2355,32 +2410,35 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         var submission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(exampleSubmission.getSubmission().getId());
 
-        Feedback feedback = ParticipationFactory.generateFeedback().getFirst();
+        Feedback feedback = new Feedback().credits(1D);
         feedback.setGradingInstruction(gradingInstruction);
         var latestResult = submission.getLatestResult();
         assertThat(latestResult).isNotNull();
+        latestResult.setExampleResult(true);
+        latestResult.setScore(20D);
         participationUtilService.addFeedbackToResult(feedback, latestResult);
 
+        // The instructor edits the instruction in the import form. Only the copy should receive three points.
+        gradingInstruction.setCredits(3D);
         textExercise.setCourse(course2);
         textExercise.setChannelName("test" + UUID.randomUUID().toString().substring(0, 8));
         var importedTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
-        assertThat(textExerciseRepository.findById(importedTextExercise.id())).isPresent();
-
-        // The response DTO no longer carries example submissions/results/feedback, so assert the copied grading instruction
-        // on the reloaded entity instead of on the response payload.
-        // FIXME-DTO: the previous response-based assertion that the copied GradingInstruction.gradingCriterion is null
-        // (added "to avoid infinite recursion when serializing to JSON") no longer applies, since TextExerciseResponseDTO
-        // does not serialize example submissions/feedback/grading instructions at all.
-        var importedExampleSubmission = textExerciseRepository.findWithExampleSubmissionsAndResultsById(importedTextExercise.id()).orElseThrow().getExampleSubmissions().stream()
-                .findFirst().orElseThrow();
-        var importedFeedbacks = importedExampleSubmission.getSubmission().getLatestResult().getFeedbacks();
+        var imported = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(importedTextExercise.id());
+        var importedExampleSubmission = imported.getExampleSubmissions().iterator().next();
+        var importedResult = importedExampleSubmission.getSubmission().getLatestResult();
+        assertThat(importedResult.getExerciseId()).isEqualTo(importedTextExercise.id());
+        assertThat(importedResult.getId()).isNotEqualTo(latestResult.getId());
+        var importedFeedbacks = importedResult.getFeedbacks();
         assertThat(importedFeedbacks).hasSize(1);
-        GradingInstruction importedFeedbackGradingInstruction = importedFeedbacks.iterator().next().getGradingInstruction();
+        var importedFeedback = importedFeedbacks.iterator().next();
+        assertThat(importedFeedback.getCredits()).isEqualTo(3D);
+        assertThat(importedResult.getScore()).isEqualTo(60D);
+        GradingInstruction importedFeedbackGradingInstruction = importedFeedback.getGradingInstruction();
         assertThat(importedFeedbackGradingInstruction).isNotNull();
 
-        // Copy and original should have the same data but not the same ids.
+        // The copied instruction reflects the import form and has its own ID.
         assertThat(importedFeedbackGradingInstruction.getId()).isNotEqualTo(gradingInstruction.getId());
         assertThat(importedFeedbackGradingInstruction.getFeedback()).isEqualTo(gradingInstruction.getFeedback());
         assertThat(importedFeedbackGradingInstruction.getGradingScale()).isEqualTo(gradingInstruction.getGradingScale());
@@ -2388,13 +2446,48 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedFeedbackGradingInstruction.getCredits()).isEqualTo(gradingInstruction.getCredits());
         assertThat(importedFeedbackGradingInstruction.getUsageCount()).isEqualTo(gradingInstruction.getUsageCount());
 
-        var importedTextExerciseFromDB = textExerciseRepository.findWithExampleSubmissionsAndResultsById(importedTextExercise.id()).orElseThrow();
-        var importedFeedbacksFromDb = importedTextExerciseFromDB.getExampleSubmissions().stream().findFirst().orElseThrow().getSubmission().getLatestResult().getFeedbacks();
-        assertThat(importedFeedbacksFromDb).hasSize(1);
-        var importedFeedbackGradingInstructionFromDb = importedFeedbacksFromDb.iterator().next().getGradingInstruction();
+        Long copiedCriterionId = importedFeedbackGradingInstruction.getGradingCriterion().getId();
+        assertThat(copiedCriterionId).isNotEqualTo(gradingInstruction.getGradingCriterion().getId());
 
-        assertThat(importedFeedbackGradingInstructionFromDb.getGradingCriterion().getId()).isNotEqualTo(gradingInstruction.getGradingCriterion().getId());
+        // Re-evaluate the copy. A second save of the same example result would still reference the deleted feedback.
+        imported.getGradingCriteria().removeIf(criterion -> copiedCriterionId.equals(criterion.getId()));
+        request.putWithResponseBody("/api/text/text-exercises/" + imported.getId() + "/re-evaluate?deleteFeedback=true", UpdateTextExerciseDTO.of(imported),
+                TextExerciseResponseDTO.class, HttpStatus.OK);
 
+        var copiedSubmission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(importedExampleSubmission.getSubmission().getId());
+        assertThat(copiedSubmission.getLatestResult().getFeedbacks()).isEmpty();
+        var sourceSubmission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(submission.getId());
+        assertThat(sourceSubmission.getLatestResult().getScore()).isEqualTo(20D);
+        assertThat(sourceSubmission.getLatestResult().getFeedbacks()).containsExactly(feedback);
+        assertThat(sourceSubmission.getLatestResult().getFeedbacks().iterator().next().getCredits()).isEqualTo(1D);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getTextEditorDataOfExamExerciseOnlyOnceTheExamContentIsAvailable() throws Exception {
+        TextExercise examTextExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        Exam exam = examTextExercise.getExerciseGroup().getExam();
+        exam.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        exam.setStartDate(ZonedDateTime.now().plusHours(2));
+        exam.setEndDate(ZonedDateTime.now().plusHours(3));
+        examRepository.save(exam);
+        Participation participation = participationUtilService.createAndSaveParticipationForExercise(examTextExercise, TEST_PREFIX + "student1");
+
+        request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.FORBIDDEN, TextParticipationDTO.class);
+        request.get("/api/text/text-editor/" + participation.getId(), HttpStatus.FORBIDDEN, TextParticipationDTO.class);
+
+        exam.setStartDate(ZonedDateTime.now().minusMinutes(1));
+        examRepository.save(exam);
+        request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.OK, TextParticipationDTO.class);
+
+        // once the attempt is handed in, the exercise is withheld until the submission overview is published, like in the conduction
+        exam.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
+        examRepository.save(exam);
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
+        studentExam.setWorkingTime(2 * 3600);
+        studentExam.setSubmitted(true);
+        studentExamRepository.save(studentExam);
+        request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.FORBIDDEN, TextParticipationDTO.class);
     }
 
     @Test

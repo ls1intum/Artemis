@@ -62,7 +62,7 @@ import de.tum.cit.aet.artemis.fileupload.dto.FileUploadResultDTO;
 import de.tum.cit.aet.artemis.fileupload.dto.FileUploadSubmissionDTO;
 import de.tum.cit.aet.artemis.fileupload.dto.UpdateFileUploadExerciseDTO;
 import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseFactory;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 
 class FileUploadAssessmentIntegrationTest extends AbstractFileUploadIntegrationTest {
 
@@ -297,6 +297,28 @@ class FileUploadAssessmentIntegrationTest extends AbstractFileUploadIntegrationT
         assertThat(result.rated()).isFalse();
         assertThat(result.submission().participation().participantName()).as("student name is hidden").isNull();
         assertThat(result.submission().participation().participantIdentifier()).as("student identifier is hidden").isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testSaveFileUploadAssessment_keepsEmptyDetailTextInResponses() throws Exception {
+        FileUploadSubmission submission = fileUploadExerciseUtilService.addFileUploadSubmission(afterReleaseFileUploadExercise,
+                ParticipationFactory.generateFileUploadSubmission(true), TEST_PREFIX + "student1");
+        // A title without a description: the empty detail text tells the client that text is a title, not a legacy comment. The request DTO would leave it out.
+        String body = """
+                {"feedbacks": [{"text": "Encapsulation", "detailText": "", "credits": 1.0, "type": "MANUAL_UNREFERENCED"}]}
+                """;
+
+        FileUploadResultDTO savedResult = request.putWithResponseBody(API_FILE_UPLOAD_SUBMISSIONS + submission.getId() + "/feedback", body, FileUploadResultDTO.class,
+                HttpStatus.OK, true);
+        FileUploadResultDTO loadedResult = request.get(API_FILE_UPLOAD_SUBMISSIONS + submission.getId(), HttpStatus.OK, FileUploadSubmissionDTO.class).results().getFirst();
+
+        for (FileUploadResultDTO result : List.of(savedResult, loadedResult)) {
+            assertThat(result.feedbacks()).singleElement().satisfies(feedback -> {
+                assertThat(feedback.text()).isEqualTo("Encapsulation");
+                assertThat(feedback.detailText()).isNotNull().isEmpty();
+            });
+        }
     }
 
     @Test
@@ -831,7 +853,7 @@ class FileUploadAssessmentIntegrationTest extends AbstractFileUploadIntegrationT
         assertThat(assessedSubmissionList).isEmpty();
 
         // Student should not have received a result over WebSocket as manual correction is ongoing
-        verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/newResults"), isA(ResultDTO.class));
+        verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/newResults"), isA(ResultResponseDTO.class));
     }
 
     @Test

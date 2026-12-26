@@ -2,7 +2,7 @@
 id: exports
 title: Exports and archives
 sidebar_label: Exports
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -70,7 +70,7 @@ An archive is the complete record of a course or an exam, produced once and down
 button appears only once the course end date has passed — while the course is still running there is nothing to
 archive, so Artemis does not offer it.
 
-<Image src={courseArchiveSection} alt="Course settings page with Archive Course in its title bar" size={ImageSize.large} caption="The archive section of the course settings page" />
+<Image src={courseArchiveSection} alt="Course settings page with Archive Course in its title bar" size={ImageSize.large} caption="Archive Course in the title bar of the course settings page" />
 
 For each exercise the archive contains the problem statement and a JSON file with the exercise details such as points.
 For programming exercises, the template, solution, test and auxiliary repositories are included as well, and every
@@ -99,6 +99,16 @@ The same as a course archive, limited to a single exam, and likewise only possib
 **Archive Exam** on the exam checklist page starts it, and **Download Archive** on that page hands it over.
 
 <Image src={examArchiveChecklist} alt="Archive Exam on the exam checklist page" size={ImageSize.large} caption="Archiving from the exam checklist" />
+
+If your Artemis instance offers the PDF export of exam summaries, the archive also contains the folder `student-exams`
+with one PDF per student who started or submitted the exam: the exam, the answers, the results, the feedback, and the
+complaints with their responses. The file `manifest.csv` in the folder lists every document with the login, the
+registration number and a content hash. The documents are written in the language of the course and include results that are not
+published to students yet, so do not pass them on to students. For a single student, open the student exam from the
+**Student Exams** page of the exam, show its summary and select **Export PDF**.
+
+A document that cannot be created does not stop the archive. Artemis reports it with the other export errors. For
+a large exam, plan several additional minutes: the documents are created one after the other, to leave capacity for students.
 
 ## Exercises
 
@@ -235,12 +245,22 @@ name, and the students in it — rather than a bare list of names.
 
 ### Export course scores
 
-The **Scores** page of the course management shows every student's points exercise by exercise, and **Export** turns
-that table into a file. The table, its statistics (average, median and standard deviation) and the export list students
-only: users who currently hold the tutor, editor or instructor role in the course are left out, even if they took part
-in exercises.
+Open **Scores** in course management to compare each student's participation, points by exercise type and overall
+score. The table, statistics and export exclude current tutors, editors and instructors even if they took part in
+exercises.
 
-<Image src={courseScoresExport} alt="Course scores page with the score distribution and the table of points that Export turns into a file" size={ImageSize.large} caption="The course scores page" />
+If a student has several participations in one exercise, only the highest grade-relevant score counts toward the
+course total. A tutor can give feedback on a late submission without awarding points. An unrated late
+submission leaves the grade for the last on-time submission unchanged.
+
+Under **Student results**, search by name, login, email or registration number. Use **Min. %** and **Max. %**
+to find students within an overall score range. Both bounds are inclusive. Select a column heading to sort all
+matching students across pages. **Clear** removes the search and score limits.
+
+The filters affect only the student rows. The chart and the **Average** row still cover the whole course.
+**Export** retrieves the full results, including the points for each exercise, even when the table shows just one student.
+
+<Image src={courseScoresExport} alt="Course scores table with participation, points and the Export button above the results" size={ImageSize.large} caption="Course scores and export" />
 
 **Export** opens the **Export Options** dialog with a tab per format. **Excel** writes an `.xlsx` workbook and has
 nothing to configure. **CSV** takes the three settings that decide whether another program reads the result correctly:
@@ -251,7 +271,8 @@ locales that write `1,42`, a period for those that write `1.42`.
 
 ### Export exam scores
 
-The same dialog, from the **Export** button on an exam's scores page.
+Open the exam's [Scores](/instructor/exams/grade-and-publish#exam-scores) page and select **Export**.
+The Excel or CSV file includes every attempt, regardless of the current page or filters.
 
 ### Export the exam student list
 

@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.exam.api.ExamCourseHomeApi;
 import de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.api.IrisCourseHomeApi;
+import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeSessionsDTO;
 import de.tum.cit.aet.artemis.lecture.api.LectureCourseHomeApi;
 import de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO;
@@ -48,18 +49,20 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded lectures metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
+     * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */
-    public LectureCourseHomeDTO lectures(long courseId, User user, Instant now, Instant since) {
+    public LectureCourseHomeDTO lectures(long courseId, User user, Instant now, Instant since, boolean includePageData) {
         if (lectureApi.isEmpty()) {
             return new LectureCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of());
         }
         try {
-            return lectureApi.get().load(courseId, user, now, since);
+            var api = lectureApi.get();
+            return includePageData ? api.load(courseId, user, now, since) : api.loadForWelcome(courseId, user, now, since);
         }
         catch (DataAccessException ex) {
             return new LectureCourseHomeDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of());
@@ -69,18 +72,20 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded exams metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
+     * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */
-    public ExamCourseHomeDTO exams(long courseId, User user, Instant now, Instant since) {
+    public ExamCourseHomeDTO exams(long courseId, User user, Instant now, Instant since, boolean includePageData) {
         if (examApi.isEmpty()) {
             return new ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of());
         }
         try {
-            return examApi.get().load(courseId, user, now, since);
+            var api = examApi.get();
+            return includePageData ? api.load(courseId, user, now, since) : api.loadForWelcome(courseId, user, now, since);
         }
         catch (DataAccessException ex) {
             return new ExamCourseHomeDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of());
@@ -108,22 +113,23 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded chats metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
-     * @param enabled  whether the course exposes Iris
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
+     * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */
-    public IrisCourseHomeSessionsDTO chats(long courseId, User user, Instant now, Instant since, boolean enabled) {
-        if (irisApi.isEmpty() || !enabled) {
-            return new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of());
+    public IrisCourseHomeDTO chats(long courseId, User user, Instant now, Instant since, boolean includePageData) {
+        if (irisApi.isEmpty()) {
+            return new IrisCourseHomeDTO(false, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of()));
         }
         try {
-            return irisApi.get().load(courseId, user, now, since);
+            var api = irisApi.get();
+            return includePageData ? api.load(courseId, user, now, since) : api.loadForWelcome(courseId, user, now, since);
         }
         catch (DataAccessException ex) {
-            return new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of());
+            return new IrisCourseHomeDTO(false, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of()));
         }
     }
 
