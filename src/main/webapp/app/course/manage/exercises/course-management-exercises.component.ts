@@ -43,7 +43,7 @@ import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.servi
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseExerciseGroup } from 'app/exercise/shared/entities/exercise/course-exercise-group.model';
 import {
@@ -126,7 +126,7 @@ export class CourseManagementExercisesComponent implements OnInit {
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly textExerciseService = inject(TextExerciseService);
     private readonly fileUploadExerciseService = inject(FileUploadExerciseService);
-    private readonly modelingExerciseService = inject(ModelingExerciseService);
+    private readonly modelingExerciseApi = inject(ModelingExerciseApi);
     private readonly translateService = inject(TranslateService);
     private readonly exerciseVariantGroupService = inject(ExerciseVariantGroupService);
     private readonly groupSync = inject(ExerciseGroupSyncService);
@@ -527,7 +527,7 @@ export class CourseManagementExercisesComponent implements OnInit {
             case ExerciseType.FILE_UPLOAD:
                 return this.fileUploadExerciseService.delete(exercise.id!);
             case ExerciseType.MODELING:
-                return this.modelingExerciseService.delete(exercise.id!);
+                return this.modelingExerciseApi.deleteModelingExercise(exercise.id!);
             default:
                 return new Observable<HttpResponse<void>>((subscriber) => subscriber.complete());
         }

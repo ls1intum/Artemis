@@ -922,6 +922,20 @@ describe('Example Modeling Submission Component', () => {
         expect(result.feedbacks).toEqual(comp.assessments());
     });
 
+    it('reopens an example that has no assessment yet', () => {
+        vi.spyOn(service, 'getExampleSubmission').mockReturnValue(of(detailOf(exampleSubmission)));
+        const httpMock = TestBed.inject(HttpTestingController);
+
+        comp.ngOnInit();
+        httpMock.expectOne((request) => request.url.startsWith('api/exercise/exercises/')).flush(exercise);
+        // The server answers an empty body until the instructor saves the first assessment of the example.
+        httpMock.expectOne(`/api/modeling/exercises/${EXERCISE_ID}/modeling-submissions/${submission.id}/example-assessment`).flush(null);
+
+        expect(comp.result()).toBeUndefined();
+        expect(comp.referencedFeedback()).toEqual([]);
+        httpMock.verify();
+    });
+
     it('should call get exampleAssessment in toComplete mode', () => {
         routeQueryParam.toComplete = 1;
 

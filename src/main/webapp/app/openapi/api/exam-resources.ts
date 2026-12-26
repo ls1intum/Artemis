@@ -94,9 +94,9 @@ export function getAllActiveExamsResource(params?: Signal<GetAllActiveExamsParam
 export interface GetAllExamsOnPageParams {
     withExercises?: boolean;
     searchTerm: string;
-    page?: number;
-    pageSize?: number;
-    sortingOrder?: SortingOrder;
+    page: number;
+    pageSize: number;
+    sortingOrder: SortingOrder;
     sortedColumn?: string;
 }
 

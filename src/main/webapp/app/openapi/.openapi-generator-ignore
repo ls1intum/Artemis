@@ -36,6 +36,7 @@ api/quiz-submission-resources.ts
 api/tutorial-group-session-resources.ts
 api/quiz-exercise-evaluation-resources.ts
 api/tutor-participation-resources.ts
+api/apollon-conversion-resources.ts
 api/hyperion-programming-variant-resources.ts
 api/user-course-notification-status-resources.ts
 api/hyperion-problem-statement-resources.ts

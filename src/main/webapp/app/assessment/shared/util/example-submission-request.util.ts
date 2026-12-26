@@ -39,6 +39,7 @@ export function toFeedbackRequest(feedback: Feedback): FeedbackRequest {
                   type: feedback.testCase.type,
               }
             : undefined,
+        severity: feedback.severity,
     };
 }
 
