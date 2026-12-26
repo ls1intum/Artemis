@@ -30,13 +30,12 @@ export class PasswordStrengthBarComponent {
     passwordToCheck = input<string>();
 
     /**
-     * Color progression from weakest to strongest:
-     * Red (#F00) -> Orange (#F90) -> Yellow (#FF0) -> Light Green (#9F0) -> Green (#0F0)
+     * One color per number of filled segments, from weakest to strongest. The number of segments tells the levels of one color apart.
      */
-    readonly strengthColors = ['#F00', '#F90', '#FF0', '#9F0', '#0F0'];
+    readonly strengthColors = ['var(--danger)', 'var(--danger)', 'var(--warning)', 'var(--success)', 'var(--success)'];
 
     /** Color used for unfilled bar segments */
-    private readonly INACTIVE_SEGMENT_COLOR = '#DDD';
+    private readonly INACTIVE_SEGMENT_COLOR = 'var(--border-color)';
 
     constructor() {
         // Reactively update the strength bar whenever the password input changes

@@ -7,19 +7,19 @@
 }
 
 :host([data-state='running']) {
-    --hyperion-status-fill: var(--artemis-alert-info-color);
+    --hyperion-status-fill: var(--primary);
 }
 
 :host([data-state='success']) {
-    --hyperion-status-fill: var(--artemis-alert-success-color);
+    --hyperion-status-fill: var(--success);
 }
 
 :host([data-state='warning']) {
-    --hyperion-status-fill: var(--artemis-alert-warning-color);
+    --hyperion-status-fill: var(--warning-text);
 }
 
 :host([data-state='danger']) {
-    --hyperion-status-fill: var(--artemis-alert-danger-color);
+    --hyperion-status-fill: var(--danger);
 }
 
 /* Queued and unknown states use distinct outlines. */

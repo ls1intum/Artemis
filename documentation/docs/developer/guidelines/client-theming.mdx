@@ -44,29 +44,18 @@ Use the first suitable option:
 1. **TUM AET UI component input or variant.** Use `severity`, `variant`, `size`, and other supported
    contracts instead of overriding component internals.
 2. **Semantic Tailwind utility.** Use one when Artemis owns the mapping, such as
-   `text-state-danger`, `text-muted-color` or `border-surface`. The neutral `surface` scale
-   (`bg-surface-100`) is a primitive: prefer a role such as `bg-surface-raised`.
+   `text-state-danger`, `text-muted-color`, `bg-surface-raised` or `border-border`.
 3. **Artemis semantic CSS property.** Use an existing role in a component stylesheet or an irreducible
    dynamic style when a utility cannot express the requirement.
-4. **New semantic role.** Add one only when the concept recurs and no existing role has the correct
-   meaning. Define both light and dark values and expose it to TUM AET UI only when it is a supported
-   package customization axis.
+4. **New color.** Add one only for a reason that no central color can fulfil. See
+   [Adding or changing a theme role](#adding-or-changing-a-theme-role).
 
 <Callout variant={CalloutVariant.warning}>
     A raw palette value describes appearance, not intent. Do not use hexadecimal values, numbered Tailwind colors, `--p-*`, or `--bs-*` in new component code. Reusing an unsuitable
     token because its current color looks right is also incorrect.
 </Callout>
 
-Common Artemis roles include:
-
-| Intent                       | Artemis role                                                              |
-| ---------------------------- | ------------------------------------------------------------------------- |
-| primary action and link      | `--primary`, `--primary-dark`                                             |
-| default and muted text       | `--body-color`, `--text-body-secondary`                                   |
-| content and overlay surfaces | `--module-bg`, `--popover-bg`, `--hover-slightly-darker-body-bg`          |
-| border                       | `--border-color`                                                          |
-| state                        | `--danger`, `--success`, `--warning`, `--info`                            |
-| state message                | `--artemis-alert-{danger,success,warning,info}-{color,background,border}` |
+The roles are the [central colors](#colors).
 
 Use the `state-*` Tailwind utilities for state-colored plain markup:
 
@@ -84,6 +73,60 @@ Color must never be the only signal. Pair a state color with text, an icon, or a
 cue as required by
 [WCAG 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
 
+## Colors
+
+Artemis has 17 central colors and one set of eight category colors. They are the same on every page, for students and for instructors.
+`content/css/themes/light.css` and `dark.css` are the only places that define a color; no page defines its own.
+
+| Use                                                                    | Color                   | Tailwind                                 |
+| ---------------------------------------------------------------------- | ----------------------- | ---------------------------------------- |
+| Text                                                                   | `--body-color`          | the default, `text-color`                |
+| Secondary text: dates, hints, placeholders, disabled controls          | `--text-body-secondary` | `text-muted-color`                       |
+| Text on the primary color, a category color or the navigation bar      | `--text-on-dark`        | `text-white`                             |
+| The page behind the panels                                             | `--body-bg`             |                                          |
+| Panels, dialogs, menus and inputs                                      | `--module-bg`           | `bg-surface-raised`                      |
+| An area inside a panel: table header, card, hovered row                | `--raised-bg`           | `bg-surface-hover`, `bg-surface-sunken`  |
+| Borders and lines                                                      | `--border-color`        | `border-border`                          |
+| Main actions, icons and neutral information                            | `--primary`             | `text-primary`, `bg-primary`             |
+| Links, and other blue text on an area: a selected entry, a badge       | mixed with the text     | the default of links, `text-accent`      |
+| The selected entry, neutral messages                                   | `--primary-bg`          |                                          |
+| Navigation bar, tooltips, text on a warning fill                       | `--navbar-bg`           |                                          |
+| Success                                                                | `--success`             | `text-state-success`, `bg-state-success` |
+| Area of a success message                                              | `--success-bg`          |                                          |
+| Warning fill or icon                                                   | `--warning`             | `bg-state-warning`                       |
+| Area of a warning message                                              | `--warning-bg`          |                                          |
+| Warning text                                                           | `--warning-text`        | `text-state-warning`                     |
+| Danger, errors and destructive actions                                 | `--danger`              | `text-state-danger`, `bg-state-danger`   |
+| Area of an error message                                               | `--danger-bg`           |                                          |
+
+- **Text on a filled area:** `--module-bg` on success and danger, `--navbar-bg` on warning, `--text-on-dark` on primary and the category
+  colors. In a template, use `text-(--module-bg)`, `text-(--navbar-bg)` and `text-white`. White on the primary color or a category color is
+  only enough for icons and for bold or large text. Darken the fill below a smaller label, for example
+  `color-mix(in srgb, var(--primary) 85%, var(--shadow-color))`.
+- **Selected and hovered entries:** a selected entry has `--primary-bg`, a hovered one `--raised-bg`.
+- **Category colors** (`--category-indigo`, `-sky`, `-green`, `-amber`, `-violet`, `-pink`, `-teal`, `-slate`) only say "different from the
+  others", for example in the calendar, in charts and for the icons of the sidebar. Never use them for a state. They are made for fills and
+  icons: mix a small label with the text color, for example `color-mix(in srgb, var(--category-teal) 60%, var(--body-color))`.
+- **Lighter variants and shadows** are mixed: `color-mix(in srgb, var(--success) 20%, transparent)`. Shadows and dark overlays use
+  `--shadow-color`.
+
+Some colors have a specific reason to exist beside these. `light.css` explains each group: the white paper of documents, the black canvas of
+videos, the text colors that authors choose in Markdown, the leagues of the quiz training and the rating scale. The variables of the code editor
+and the modeling editor are derived from the central colors.
+
+### Automated color checks
+
+`config/eslint/rules/central-colors.spec.mjs` (`pnpm run test:rules`) runs in CI and fails if
+
+- a theme file defines a color that is not on the agreed list,
+- a stylesheet, template or TypeScript file contains a color value instead of a variable. The few files that need one, such as the logos of
+  other companies, are listed there with their reason,
+- a page uses a variable that does not exist,
+- an agreed pair of text and background color has too little contrast, in the light or the dark theme.
+
+The check cannot recognize the name of a color that TypeScript returns or keeps in a list, or an unknown variable that is used with a
+fallback. ESLint additionally reports the numbered colors of Tailwind, such as `text-red-500`, while you write a template.
+
 ## Button intent and hierarchy
 
 Use TUM AET UI `severity` for an action's established functional category, and `variant`, placement,
@@ -94,13 +137,13 @@ recognizable across course lists, exam exercise groups, details, dialogs, and ot
 | ----------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Main workflow, work-area navigation, and creation                 | `primary` (blue)           | Create Exercise, Participations, Teams, quiz Batches, Add Batch; ordinary Save actions                                                     |
 | Authoring, configuration, and changes requiring attention         | `warn` (yellow)            | Edit, Edit in Editor, Grading, Edit Build Plan, Iris Settings, Create Variant, Edit Selected, Evaluate and Re-evaluate Quiz, Show Quiz Now |
-| Analytics and assessment                                          | `info` (cyan/teal)         | Statistics, Assessment Dashboard                                                                                                           |
+| Analytics and assessment                                          | `info` (blue)              | Statistics, Assessment Dashboard                                                                                                           |
 | Data transfer                                                     | `secondary` (neutral gray) | Import, Export, Export Results, Download Repository, Download Example Solution                                                             |
 | Preview, reference material, and positive execution or activation | `success` (green)          | Quiz Preview, Quiz Solution, Example Submissions, Start Quiz, Start Batch, Activate Submission Policy                                      |
 | Destructive, interrupting, or consequential bulk operation        | `danger` (red)             | Delete, reset participations, discard work, End Quiz Now, Re-evaluate All, Trigger All student builds                                      |
 | Supporting utilities and overflow controls                        | `secondary` (neutral gray) | More actions, deselect, ordinary Cancel/Close/Refresh; repository history, access log, Code                                                |
 
-Yellow authoring controls, cyan analysis controls, and green preview/reference controls are
+Yellow authoring controls, blue analysis controls, and green preview/reference controls are
 established action families. The color identifies the category of the action: green Preview opens a
 preview, and yellow Edit opens an editing workflow. Status messages, result icons, tags, and validation
 feedback retain their usual success, warning, error, and information meanings. Color is accompanied
@@ -118,10 +161,10 @@ the whole exercise. This differs from opening a yellow configuration or quiz re-
 Multiple blue navigation actions can appear together in an exercise-management toolbar. For forms
 and dialogs, prefer one main primary action and neutral alternatives. Equivalent utility actions share
 the same severity and variant: the repository toolbar uses neutral **Open Commit History**, **Open
-Access Log**, **Code**, and **Download Repository**, all at the same small size. Transfer is a distinct
+Access Log**, **Code**, and **Download Repository**. Transfer is a distinct
 functional category that shares gray with other supporting utilities. Labels and import/export/download
 icons identify the operation. On exercise details, **Participations** remains blue,
-**Statistics** cyan, and **Edit** yellow according to their action families.
+**Statistics** blue, and **Edit** yellow according to their action families.
 
 Here, neutral means the `secondary` button's gray-toned background and theme-appropriate foreground:
 dark text in the light theme, light text in the dark theme. It is an enabled supporting action.
@@ -152,7 +195,7 @@ controls, ordinary links, menu entries, and status indicators require their own 
 Some labels need their context to determine the category:
 
 - **Import, export, and download:** standalone buttons use gray (`secondary`) for data transfer,
-  including dialog launchers, result/report exports, and repository archive downloads. Reserve cyan
+  including dialog launchers, result/report exports, and repository archive downloads. Reserve `info`
   for opening analytics and assessment views. Use the same transfer styling in the course list and
   details. Quiz Export inside
   More actions retains the menu component's presentation. Save or Confirm buttons keep the role of
@@ -180,8 +223,7 @@ When changing a complete action group, preserve these shared meanings and resolv
 the same action together. Avoid a broad recoloring of established workflows as a side effect of a
 single toolbar change.
 
-Use `size="small"` consistently within compact toolbars, including nested Code and download controls.
-Match the sizes within an existing form action group; the default size suits new standalone actions.
+All buttons have [the same size](#text-and-button-sizes), so the `size` input makes no difference and new code leaves it out.
 Keep sufficient space between controls, allow the
 group to wrap on narrow screens, and retain accessible names when a visible label collapses to an icon.
 The existing `jhi-button` adapter maps `ButtonType.SECONDARY` and `ButtonSize.SMALL` to the same TUM AET UI
@@ -189,10 +231,10 @@ secondary/small styling; new standalone controls should use the package directly
 
 ```html
 <div class="flex flex-wrap items-center gap-2">
-    <a tumAetUiButton severity="secondary" size="small" [routerLink]="historyRoute">
+    <a tumAetUiButton severity="secondary" [routerLink]="historyRoute">
         <span jhiTranslate="artemisApp.repository.commitHistory.openCommitHistory"></span>
     </a>
-    <button tumAetUiButton severity="secondary" size="small" type="button" (click)="download()">
+    <button tumAetUiButton severity="secondary" type="button" (click)="download()">
         <span jhiTranslate="artemisApp.programmingExercise.export.downloadRepo"></span>
     </button>
 </div>
@@ -202,7 +244,7 @@ Let the component select the paired foreground token for its background. Do not 
 text, color the icon separately, or combine framework button classes with TUM AET UI. Verify normal,
 hover, focus, loading, and disabled states in both themes. Normal-size button text needs at least 4.5:1
 contrast. Labels, icons, confirmation dialogs, and disabled semantics carry the meaning alongside color.
-White text is not automatically more readable: yellow, green, or cyan surfaces can require a dark
+White text is not automatically more readable: a yellow surface requires a dark
 foreground. Use the theme's paired contrast token instead of selecting a text color by appearance.
 
 ### Change the global button palette
@@ -222,11 +264,8 @@ the kit, which reaches Artemis with a [version update](/developer/guidelines/tum
 emphasis use `--tumaet-ui-button-focus-color`, `--tumaet-ui-button-hover-overlay`, and
 `--tumaet-ui-button-active-overlay` in the same blocks.
 
-Most defaults alias existing semantic colors; primary has a contrast-checked fill/text pair that
-is independent of legacy host branding. In the light theme the Artemis application sets the solid success
-button (`--tumaet-ui-button-success-background` and `-contrast`) to a darker green with a white label,
-which stays above WCAG AA contrast, while the success status colour keeps its value. Override the button properties to adjust buttons
-without recoloring success/error messages, charts, status tags, or the rest of the brand palette.
+Most defaults alias existing semantic colors. Artemis maps those roles to its [central colors](#colors) in `tailwind.css`, so its buttons follow
+them in both themes. `info` and `primary` have the same blue; keep the severity that matches the action family.
 Always review the fill and its paired contrast color together; review text/outlined foregrounds
 against the actual surrounding surface. To customize a consuming application, declare unlayered
 light and dark overrides on the document element after loading the package stylesheet:
@@ -255,8 +294,7 @@ the package's `tumAetUiButtonClasses()` helper on their existing native host ins
 
 The story **Actions / Button / Palette** of the [component reference](/developer/tum-aet-ui-reference) compares all
 families and variants; the kit repository tests its text contrast in both themes. For the Artemis overrides,
-`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks the readability of the filled, alert and tinted state
-colors of both themes. Check the real affected pages, including hover/focus, disabled/loading, colored selected rows,
+`config/eslint/rules/central-colors.spec.mjs` checks the readability of the state colors in both themes, also on the tints of tags and messages. Check the real affected pages, including hover/focus, disabled/loading, colored selected rows,
 and narrow layouts, before merging.
 
 ### Automated button checks
@@ -295,21 +333,71 @@ the meaning of every dynamic label. Keep focused behavioral tests and review for
 complements the rendered light/dark palette/contrast tests rather than replacing browser testing.
 Run `pnpm run lint` and `pnpm run test:rules`; failures identify the button and required severity.
 
+## Text and button sizes
+
+The application has three text sizes and one size of buttons. They are the same on every page, for students and for
+instructors.
+
+| Use                                                                     | Size           | Template                   | Stylesheet       |
+| ----------------------------------------------------------------------- | -------------- | -------------------------- | ---------------- |
+| Title of a page, a section or a dialog; a key figure                    | 18px, semibold | `h1` to `h3`, `text-lg`    | `var(--text-lg)` |
+| Text, labels, buttons, inputs and tables                                | 14px           | the default, `text-sm`     | `var(--text-sm)` |
+| Title of something inside a section, such as a card                     | 14px, semibold | `h4` to `h6`               | `var(--text-sm)` |
+| Secondary details: dates below a title, counters, hints                 | 12px           | `small`, `text-xs`         | `var(--text-xs)` |
+| Every button, input and select, also in title bars, dialogs and tables  | 32px high      | nothing to set             | nothing to set   |
+
+- **Do not set a font size to give something more weight.** Use `font-medium`, `font-semibold` or a muted color. The element defaults
+  of `content/css/base.css` already give headings and text their size.
+- **The other sizes of Tailwind do not exist.** `tailwind.css` removes them, so `text-base` or `text-xl` has no effect.
+- **Do not set the height, the vertical padding or the text size of a button.** `content/css/controls.css` sets them for all TUM AET UI
+  buttons, inputs and selects, whatever their `size` is. A button with only an icon can be a square with `size-8 p-0!`. A button that
+  is lower on purpose, such as a link inside a sentence or an icon in the row of a tree, needs `min-height: 0`: a smaller `height` alone
+  has no effect.
+- **Give an icon its size with the `size` input of `fa-icon`**, for example `size="2x"`, and not with a font size.
+
+These have their own sizes: the landing page, rendered Markdown and code, the editors for Markdown, code and diagrams, profile
+pictures, icons, numbers inside a chart, the pager below a table, and labels in a badge or a key hint. The entries of the course
+sidebar are a dense list and have 12px for their names too. Give an element with a rendered document, such as a problem statement, the
+class `markdown-preview`, which sets the sizes of its headings.
+
+The sizes are defined once: the text sizes as `--text-*` and the height of the controls as `--control-height`, both in
+`tailwind.css`. Change them there and nowhere else.
+
+### Automated size checks
+
+Both checks run in CI for every pull request that changes the client:
+
+- `localRules/enforce-text-and-button-sizes` (`pnpm run lint`) reports other text sizes in the classes and styles of templates and in the
+  `styles` of a component, and buttons with their own height, vertical padding or text size, also when a class in the stylesheet beside the
+  template sets it. A control that is not a usual button, such as a drop zone for files, explains itself with
+  `data-button-size-reason="…"`. A rule with `min-height: 0` in the stylesheet needs no reason, because it makes a button lower on purpose.
+- stylelint (`pnpm run stylelint`) reports every `font-size` in the stylesheet of a component that is not one of the three sizes. An
+  exception from the list above needs a comment with its reason, here and in `styles`:
+
+```css
+.upload-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
+    font-size: 2rem;
+}
+```
+
 ## Adding or changing a theme role
 
 Before adding a property, search the existing semantic roles and the
 [TUM AET UI theme contract](/developer/guidelines/tum-aet-ui-kit#theme-contract). If a new role is necessary:
 
-1. Name it after purpose rather than hue or a single screen.
-2. Add the value to `src/main/webapp/content/css/themes/light.css`. Add a value to `themes/dark.css` only
+1. For a color, explain in the pull request why none of the central colors fits, and add its name and reason to
+   `config/eslint/rules/central-colors.spec.mjs`.
+2. Name it after purpose rather than hue or a single screen.
+3. Add the value to `src/main/webapp/content/css/themes/light.css`. Add a value to `themes/dark.css` only
    if it differs in the dark theme. A role that follows another one refers to it
-   (`--link-item-color: var(--primary)`), so it follows that role in both themes and needs no value of its own in
+   (`--apollon-primary: var(--primary)`), so it follows that role in both themes and needs no value of its own in
    `dark.css`.
-3. Check text and non-text contrast on every surface where the role is used.
-4. Add a semantic Tailwind mapping only when application markup needs a utility.
-5. Add a `--tumaet-ui-*` mapping only when package components need that supported customization
+4. Check text and non-text contrast on every surface where the role is used.
+5. Add a semantic Tailwind mapping only when application markup needs a utility.
+6. Add a `--tumaet-ui-*` mapping only when package components need that supported customization
    axis; update the package reference theme and validation with it.
-6. Verify the real component in both themes, compact layouts, forced-colors mode, and its relevant
+7. Verify the real component in both themes, compact layouts, forced-colors mode, and its relevant
    interaction states.
 
 Avoid selectors that depend on the theme. `themes/dark-rules.css` holds the few global rules that only apply in

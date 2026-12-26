@@ -18,7 +18,7 @@
             }
         </div>
     }
-    <ul class="filter-menu" [class.filter-menu--recovery]="!!message()" role="listbox" [id]="listboxId">
+    <ul class="filter-menu" role="listbox" [id]="listboxId">
         @for (option of options(); track option.id; let i = $index) {
             <li
                 class="filter-menu-item"

@@ -138,7 +138,7 @@
     border: 1px solid;
     padding: 15px 20px;
     border-radius: 0.3rem;
-    box-shadow: var(--artemis-alerts-shadow) 0 5px 15px;
+    box-shadow: color-mix(in srgb, var(--shadow-color) 55%, transparent) 0 5px 15px;
     flex: 0 auto;
     display: flex;
     justify-content: space-between;
@@ -180,59 +180,59 @@
 }
 
 :host .alert-wrap .info {
-    color: var(--artemis-alert-info-color);
-    background-color: var(--artemis-alert-info-background);
-    border-color: var(--artemis-alert-info-border);
+    color: var(--body-color);
+    background-color: var(--primary-bg);
+    border-color: var(--primary);
 }
 
 :host .alert-wrap .info .left > .ng-fa-icon {
-    color: var(--artemis-alert-info-border);
+    color: var(--primary);
 }
 
 :host .alert-wrap .info .time-bar {
-    background-color: var(--artemis-alert-info-border);
+    background-color: var(--primary);
 }
 
 :host .alert-wrap .danger {
-    color: var(--artemis-alert-danger-color);
-    background-color: var(--artemis-alert-danger-background);
-    border-color: var(--artemis-alert-danger-border);
+    color: var(--danger);
+    background-color: var(--danger-bg);
+    border-color: var(--danger);
 }
 
 :host .alert-wrap .danger .left > .ng-fa-icon {
-    color: var(--artemis-alert-danger-border);
+    color: var(--danger);
 }
 
 :host .alert-wrap .danger .time-bar {
-    background-color: var(--artemis-alert-danger-border);
+    background-color: var(--danger);
 }
 
 :host .alert-wrap .warning {
-    color: var(--artemis-alert-warning-color);
-    background-color: var(--artemis-alert-warning-background);
-    border-color: var(--artemis-alert-warning-border);
+    color: var(--warning-text);
+    background-color: var(--warning-bg);
+    border-color: var(--warning);
 }
 
 :host .alert-wrap .warning .left > .ng-fa-icon {
-    color: var(--artemis-alert-warning-border);
+    color: var(--warning-text);
 }
 
 :host .alert-wrap .warning .time-bar {
-    background-color: var(--artemis-alert-warning-border);
+    background-color: var(--warning);
 }
 
 :host .alert-wrap .success {
-    color: var(--artemis-alert-success-color);
-    background-color: var(--artemis-alert-success-background);
-    border-color: var(--artemis-alert-success-border);
+    color: var(--success);
+    background-color: var(--success-bg);
+    border-color: var(--success);
 }
 
 :host .alert-wrap .success .left > .ng-fa-icon {
-    color: var(--artemis-alert-success-border);
+    color: var(--success);
 }
 
 :host .alert-wrap .success .time-bar {
-    background-color: var(--artemis-alert-success-border);
+    background-color: var(--success);
 }
 
 :host .dismiss-all {
@@ -242,7 +242,7 @@
 :host .dismiss-all button {
     pointer-events: all;
     border-radius: 0.3rem;
-    box-shadow: var(--artemis-alerts-shadow) 0 5px 15px;
+    box-shadow: color-mix(in srgb, var(--shadow-color) 55%, transparent) 0 5px 15px;
     width: 100%;
 }
 

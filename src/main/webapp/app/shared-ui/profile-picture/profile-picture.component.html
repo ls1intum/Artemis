@@ -1,5 +1,6 @@
 <div [ngClass]="isBoxShadow() ? 'is-box-shadow' : ''" class="profile-picture-wrap rounded-lg" [style.width]="imageSize()" [style.height]="imageSize()">
     @if (imageUrl() === undefined) {
+        <!-- eslint-disable localRules/enforce-text-and-button-sizes -- The letters fill the picture. -->
         <strong
             [id]="defaultPictureId()"
             class="profile-picture rounded-lg"
@@ -8,6 +9,7 @@
             [ngClass]="defaultPictureClass() + (isGray() ? ' is-grayscale' : '')"
             >{{ userProfilePictureInitials() }}</strong
         >
+        <!-- eslint-enable localRules/enforce-text-and-button-sizes -->
     } @else {
         <img
             [id]="imageId()"

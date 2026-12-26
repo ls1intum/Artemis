@@ -12,37 +12,37 @@
 }
 
 .event-wrapper.examAttendanceCheck {
-    background-color: var(--artemis-alert-info-background);
-    border-color: var(--artemis-alert-info-border);
+    background-color: var(--primary-bg);
+    border-color: var(--primary);
 }
 
 .event-wrapper.examAttendanceCheck .wt-title {
     font-weight: bold;
-    font-size: 1.3em;
+    font-size: var(--text-lg);
     text-align: center;
     margin-bottom: 15px;
 }
 
 .event-wrapper.examWideAnnouncement {
-    background-color: var(--artemis-alert-info-background);
-    border-color: var(--artemis-alert-info-border);
+    background-color: var(--primary-bg);
+    border-color: var(--primary);
 }
 
 .event-wrapper.workingTimeUpdate {
-    background-color: var(--artemis-alert-warning-background);
-    border-color: var(--artemis-alert-warning-border);
+    background-color: var(--warning-bg);
+    border-color: var(--warning);
 }
 
 .event-wrapper.workingTimeUpdate .wt-title {
     font-weight: bold;
-    font-size: 1.5em;
+    font-size: var(--text-lg);
     text-align: center;
     margin-bottom: 15px;
 }
 
 .event-wrapper.problemStatementUpdate {
-    background-color: var(--artemis-alert-info-background);
-    border-color: var(--artemis-alert-info-border);
+    background-color: var(--primary-bg);
+    border-color: var(--primary);
 }
 
 .event-wrapper .headline {
@@ -53,11 +53,11 @@
 
 .event-wrapper .headline .type {
     font-weight: bold;
-    font-size: 1.5em;
+    font-size: var(--text-lg);
 }
 
 .event-wrapper .headline .author span:first-child {
-    font-size: 0.8em;
+    font-size: var(--text-xs);
 }
 
 .event-wrapper .headline .author span:last-child {

@@ -1,9 +1,9 @@
 .connection-status {
-    font-size: 0.75rem;
-    color: var(--connection-status);
+    font-size: var(--text-xs);
+    color: var(--success);
 }
 
 .connection-status.disconnected {
-    font-size: 1.25rem;
-    color: var(--connection-status-disconnected);
+    font-size: var(--text-lg);
+    color: var(--danger);
 }

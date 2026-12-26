@@ -11,7 +11,7 @@ jhi-quiz-question-list-edit {
     padding: 0 0.7rem;
     border-radius: var(--tumaet-ui-radius-md);
     border: 1px solid;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     white-space: nowrap;
 }
@@ -51,7 +51,7 @@ jhi-quiz-question-list-edit {
 
 button.global-refinement-fab {
     border-radius: 50%;
-    box-shadow: 0 4px 16px color-mix(in srgb, black 20%, transparent);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow-color) 20%, transparent);
     height: 3rem;
     width: 3rem;
 }
@@ -62,8 +62,8 @@ button.global-refinement-fab {
     border: 1px solid var(--border-color);
     border-radius: 2rem;
     box-shadow:
-        0 4px 24px color-mix(in srgb, black 35%, transparent),
-        0 1px 6px color-mix(in srgb, black 20%, transparent);
+        0 4px 24px color-mix(in srgb, var(--shadow-color) 35%, transparent),
+        0 1px 6px color-mix(in srgb, var(--shadow-color) 20%, transparent);
     display: flex;
     gap: 0.4rem;
     padding: 0.4rem;
@@ -78,7 +78,7 @@ button.global-refinement-fab-action-button {
 
 .global-refinement-fab-textarea {
     flex: 1;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     height: 2.75rem;
     min-width: 32rem;
     padding-bottom: calc((2.75rem - 1.5em) / 2);

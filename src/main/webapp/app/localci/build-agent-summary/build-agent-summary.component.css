@@ -36,7 +36,7 @@
 }
 
 .clickable-row td {
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     vertical-align: middle;
 }
 
@@ -85,7 +85,7 @@
 .running-job-item .job-link {
     color: var(--primary);
     cursor: pointer;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
 }
 
 .running-job-item .job-link:hover {

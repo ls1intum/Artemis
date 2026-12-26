@@ -101,6 +101,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   Angular Aria or stable Angular CDK primitives, then update `@tumaet/ui-angular`. [TUM AET UI](documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx)
 - Use semantic colour tokens, not primitive colours or the class names of the removed libraries.
   [client theming](documentation/docs/developer/guidelines/client-theming.mdx)
+- Use only the text sizes `text-lg`, `text-sm` and `text-xs`, and never give a button its own height, vertical padding or
+  text size. `localRules/enforce-text-and-button-sizes` and stylelint check this.
+  [text and button sizes](documentation/docs/developer/guidelines/client-theming.mdx#text-and-button-sizes)
 
 ### Everywhere
 
