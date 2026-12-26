@@ -55,6 +55,8 @@ api/global-notification-setting-api.ts
 api/global-notification-setting-resources.ts
 api/global-search-api.ts
 api/global-search-resources.ts
+api/gocast-integration-api.ts
+api/gocast-integration-resources.ts
 api/grade-step-api.ts
 api/grade-step-resources.ts
 api/grading-scale-api.ts
@@ -475,6 +477,9 @@ model/get-lectures.ts
 model/global-notification-setting.ts
 model/global-notification-type.ts
 model/global-search-result.ts
+model/gocast-approval-start.ts
+model/gocast-binding-connection-status.ts
+model/gocast-binding.ts
 model/grade-step.ts
 model/grade-steps.ts
 model/grade-type.ts
