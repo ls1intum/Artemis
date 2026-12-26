@@ -119,9 +119,11 @@
                         tumAetUiInput
                         [attr.aria-label]="'accessibility.editComment' | artemisTranslate"
                         class="monaco-review-comment-textarea"
+                        [attr.maxlength]="commentMaxLength"
                         [ngModel]="editText()"
                         (ngModelChange)="editText.set($event)"
                     ></textarea>
+                    <jhi-review-comment-length-counter [text]="editText()" />
                     <div class="monaco-review-comment-actions">
                         <button tumAetUiButton type="button" severity="secondary" size="small" (click)="cancelEditing()">
                             {{ 'artemisApp.review.editCancel' | artemisTranslate }}
@@ -207,10 +209,12 @@
                 [attr.aria-label]="'artemisApp.review.replyPlaceholder' | artemisTranslate"
                 class="monaco-review-comment-textarea monaco-review-comment-textarea--compact"
                 [placeholder]="'artemisApp.review.replyPlaceholder' | artemisTranslate"
+                [attr.maxlength]="commentMaxLength"
                 [ngModel]="replyText()"
                 (ngModelChange)="replyText.set($event)"
                 rows="1"
             ></textarea>
+            <jhi-review-comment-length-counter [text]="replyText()" />
             <div class="monaco-review-comment-actions">
                 @if (showFeedbackAction() && !thread().outdated && (!thread().resolved || isSelectedAsFeedback())) {
                     <button

@@ -4,7 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
 import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentContentType, REVIEW_COMMENT_TEXT_MAX_LENGTH } from 'app/exercise/shared/entities/review/comment-content.model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('ReviewCommentDraftWidgetComponent', () => {
@@ -41,7 +41,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         fixture.componentRef.setInput('lineNumber', 5);
         fixture.componentRef.setInput('filePath', 'src/main.ts');
 
-        comp.text = '  hello  ';
+        comp.text.set('  hello  ');
         comp.submit();
 
         expect(reviewCommentService.createThreadInContext).toHaveBeenCalledWith(
@@ -63,7 +63,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         fixture.componentRef.setInput('lineNumber', 5);
         fixture.componentRef.setInput('filePath', 'src/main.ts');
 
-        comp.text = '   ';
+        comp.text.set('   ');
         comp.submit();
 
         expect(reviewCommentService.createThreadInContext).not.toHaveBeenCalled();
@@ -79,7 +79,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         fixture.componentRef.setInput('filePath', 'src/main.ts');
         fixture.detectChanges();
 
-        comp.text = 'text';
+        comp.text.set('text');
         comp.submit();
 
         expect(reviewCommentService.createThreadInContext).not.toHaveBeenCalled();
@@ -91,7 +91,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
     });
 
     it('should not create a thread when required draft context is missing', () => {
-        comp.text = 'text';
+        comp.text.set('text');
         comp.submit();
 
         expect(reviewCommentService.createThreadInContext).not.toHaveBeenCalled();
@@ -102,7 +102,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         fixture.componentRef.setInput('lineNumber', 9);
         fixture.componentRef.setInput('filePath', 'problem_statement.md');
 
-        comp.text = 'comment';
+        comp.text.set('comment');
         comp.submit();
 
         expect(reviewCommentService.createThreadInContext).toHaveBeenCalledWith(
@@ -121,7 +121,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         fixture.componentRef.setInput('filePath', 'src/aux.ts');
         fixture.componentRef.setInput('auxiliaryRepositoryId', 123);
 
-        comp.text = 'aux';
+        comp.text.set('aux');
         comp.submit();
 
         expect(reviewCommentService.createThreadInContext).toHaveBeenCalledWith(
@@ -143,7 +143,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         fixture.componentRef.setInput('lineNumber', 5);
         fixture.componentRef.setInput('filePath', 'src/main.ts');
 
-        comp.text = 'hello';
+        comp.text.set('hello');
         comp.submit();
 
         expect(reviewCommentService.createThreadInContext).toHaveBeenCalled();
@@ -157,5 +157,17 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         comp.cancel();
 
         expect(cancelSpy).toHaveBeenCalled();
+    });
+
+    it('should stop the comment input at the length the server accepts and show the counter near it', () => {
+        fixture.detectChanges();
+        const textarea: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea');
+        expect(textarea.getAttribute('maxlength')).toBe(String(REVIEW_COMMENT_TEXT_MAX_LENGTH));
+        expect(fixture.nativeElement.querySelector('[data-testid="review-comment-length-counter"]')).toBeNull();
+
+        comp.text.set('a'.repeat(REVIEW_COMMENT_TEXT_MAX_LENGTH));
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="review-comment-length-counter"]')).not.toBeNull();
     });
 });
