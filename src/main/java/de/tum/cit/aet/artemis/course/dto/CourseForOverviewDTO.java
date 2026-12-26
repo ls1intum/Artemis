@@ -62,15 +62,13 @@ public record CourseForOverviewDTO(long id, String title, @Nullable ZonedDateTim
         long courseNotificationCount) {
 
     /**
-     * The icon comes out of the column as a filename, so it is turned into the path the client requests it under. The conversion is idempotent, which is what lets
-     * {@link #withNotificationCount(long)} rebuild the record from an already converted value.
+     * The icon comes out of the column as a filename, so it is turned into the path the client requests it under.
      */
     public CourseForOverviewDTO {
         courseIcon = ServedFileUrl.courseIcon(id, courseIcon);
     }
 
     /**
-     * JPQL constructor, leaving the notification count at zero for {@link #withNotificationCount(long)} to fill in.
      * Complaints and more-feedback requests are enabled by their respective day limits being
      * positive, which the entity derives in {@code getComplaintsEnabled()} and {@code getRequestMoreFeedbackEnabled()}.
      * Deriving them here keeps that rule in one place rather than repeating it in the query.
@@ -80,26 +78,10 @@ public record CourseForOverviewDTO(long id, String title, @Nullable ZonedDateTim
             @Nullable ZonedDateTime unenrollmentEndDate, @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration,
             @Nullable String courseInformationSharingMessagingCodeOfConduct, @Nullable Integer accuracyOfScores, @Nullable Integer presentationScore,
             @Nullable Integer maxComplaints, @Nullable Integer maxTeamComplaints, int maxComplaintTimeDays, int maxComplaintTextLimit, int maxComplaintResponseTextLimit,
-            int maxRequestMoreFeedbackTimeDays, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled) {
+            int maxRequestMoreFeedbackTimeDays, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, long courseNotificationCount) {
         this(id, title, startDate, endDate, color, courseIcon, testCourse, onlineCourse, enrollmentEnabled, enrollmentEndDate, unenrollmentEnabled, unenrollmentEndDate,
                 courseInformationSharingConfiguration, courseInformationSharingMessagingCodeOfConduct, accuracyOfScores, presentationScore, maxComplaintTimeDays > 0, maxComplaints,
                 maxTeamComplaints, maxComplaintTimeDays, maxComplaintTextLimit, maxComplaintResponseTextLimit, maxRequestMoreFeedbackTimeDays > 0, maxRequestMoreFeedbackTimeDays,
-                athenaGradingFeedbackEnabled, athenaFormativeFeedbackEnabled, 0);
-    }
-
-    /**
-     * Returns a copy carrying the given unread notification count.
-     *
-     * The count comes from a different table than the projection, so the query leaves it at zero and the caller fills
-     * it in.
-     *
-     * @param courseNotificationCount the number of unread notifications for the course
-     * @return the projected course with its notification count
-     */
-    public CourseForOverviewDTO withNotificationCount(long courseNotificationCount) {
-        return new CourseForOverviewDTO(id, title, startDate, endDate, color, courseIcon, testCourse, onlineCourse, enrollmentEnabled, enrollmentEndDate, unenrollmentEnabled,
-                unenrollmentEndDate, courseInformationSharingConfiguration, courseInformationSharingMessagingCodeOfConduct, accuracyOfScores, presentationScore, complaintsEnabled,
-                maxComplaints, maxTeamComplaints, maxComplaintTimeDays, maxComplaintTextLimit, maxComplaintResponseTextLimit, requestMoreFeedbackEnabled,
-                maxRequestMoreFeedbackTimeDays, athenaGradingFeedbackEnabled, athenaFormativeFeedbackEnabled, courseNotificationCount);
+                athenaGradingFeedbackEnabled, athenaFormativeFeedbackEnabled, courseNotificationCount);
     }
 }

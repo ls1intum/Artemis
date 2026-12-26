@@ -13,7 +13,7 @@ import { switchMap } from 'rxjs';
 @Component({
     selector: 'jhi-privacy',
     template: `
-        <div [jhiMarkdown]="privacyStatement()" (markdownRendered)="onMarkdownRendered()"></div>
+        <div class="markdown-preview" [jhiMarkdown]="privacyStatement()" (markdownRendered)="onMarkdownRendered()"></div>
         @if (isAuthenticated()) {
             <a jhiTranslate="artemisApp.dataExport.title" [routerLink]="['/privacy/data-exports']"> </a>
         }

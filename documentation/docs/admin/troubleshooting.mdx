@@ -2,24 +2,83 @@
 id: troubleshooting
 title: Troubleshooting
 sidebar_label: Troubleshooting
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
+
+Start by checking whether one user, one course or the whole installation is affected.
+Note the time and time zone. Open **Administration → Monitoring → Health** and
+[Error Analysis](./error-analysis.mdx). A healthy HTTP response alone can hide a
+[degraded optional service](/admin/extensions-setup#health-of-the-extension-services).
+
+## A Git push fails
+
+Read the rejection message. Compare the repository URL and authentication
+method with the exercise settings. Check [write access for this date](/instructor/exercises/programming-exercise/repository-access#time-periods).
+If several users are affected, compare HTTPS and [SSH access](/admin/production-setup/security#ssh-access)
+and check [proxy limits](/admin/production-setup/security#rate-limiting).
+
+## A push succeeds but no build result arrives
+
+- **No job appeared.** Check the [build time window](/instructor/exercises/programming-exercise/create-an-exercise#build-time-window).
+  A push outside that window can succeed without starting a build.
+- **The job is queued.** Check queue length and paused or unavailable agents.
+  Compare the backlog with [build agent capacity](/admin/production-setup/multiple-artemis-instances#build-agents).
+- **The job started and failed.** Check the build log. If unrelated exercises fail
+  at the same step, check the [runner setup](/admin/production-setup/build-runners).
+
+## A diagram is missing
+
+Check the **PlantUML diagram renderer** status on the affected core.
+If it reports **DEGRADED**, [check connectivity from that core](/admin/production-setup/diagram-renderer#monitor-the-renderer-from-a-core-node).
+If only one diagram fails, compare it with a working example and
+[review supported syntax](/admin/production-setup/diagram-renderer#switch-an-existing-installation).
+
+## AI feedback, chat or exercise generation is unavailable
+
+- For preliminary feedback, check Athena. For chat, check Iris (Pyris).
+  Inspect the relevant [extension status](/admin/extensions-setup#health-of-the-extension-services).
+- For whole-exercise generation, open [AI Generation](/admin/aiworker#capacity-and-administration).
+  Check worker status, last contact and free slots. If status is unavailable,
+  check whether coordination is enabled before assuming the pool is full.
+
+## People cannot sign in
+
+For one account, check activation and the login method. See [account problems](/admin/user-registration#troubleshooting).
+For multiple users, group failures by identity provider and check whether requests
+are being rate limited. See [OIDC behind a proxy](/admin/oidc-login-registration#rate-limiting-behind-a-reverse-proxy).
+
+## An exam slows down
+
+Compare page and submission latency with build wait times. If only build results lag,
+check the queue. If pages are slow too, check core memory, CPU and the database.
+[Match the symptom to the resource](/admin/scaling#what-to-scale-when) and check
+that submissions recover and the queue drains.
 
 ## Repository download of large courses fails
 
-The most likely issue is that the configured timeouts on the reverse proxy are too low.
+If small downloads work, compare the failed request with the Artemis and reverse proxy
+logs for the same time. Check for an application error or a storage problem before
+increasing a timeout. If nginx timed out waiting for the response, check
+[proxy_read_timeout](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout).
+For a timeout sending the request upstream, check
+[proxy_send_timeout](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_send_timeout).
 
-If you set up your Artemis instance with the
-<a href="https://github.com/ls1intum/artemis-ansible-collection">Ansible Role (>=v0.1.1)</a>,
-you can set the timeout values with the following variables:
+For installations using the [Artemis Ansible collection](https://github.com/ls1intum/artemis-ansible-collection),
+check which settings the installed role applies to the affected route. These are example
+values for an HTTP proxy.
 
 ```yaml
 proxy_send_timeout: "900s"
 proxy_read_timeout: "900s"
-fastcgi_send_timeout: "900s"
-fastcgi_read_timeout: "900s"
 ```
 
-If you configured the nginx reverse proxy by hand, you have to adapt the following variables in your nginx configurations:
-- https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout
-- https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_send_timeout
+Use FastCGI timeout settings only for a route that actually uses FastCGI. Verify the
+effective configuration, then retry the same export and check that the archive opens.
+
+## Confirm recovery or escalate
+
+Repeat the affected action with a test account or a safe example. For a live exam,
+check existing submissions and monitoring data without changing student work.
+If the issue persists, include the Artemis version, affected feature, time range,
+scope, component status and a redacted error message in the incident report.
+Remove credentials, personal details, submissions and exam content.

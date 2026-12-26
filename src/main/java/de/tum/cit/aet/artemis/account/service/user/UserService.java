@@ -170,9 +170,8 @@ public class UserService {
     public void applicationReady() {
         try {
             if (artemisInternalAdminUsername.isPresent() && artemisInternalAdminPassword.isPresent()) {
-                // Startup work with nobody logged in, so db queries need the system principal.
-                SecurityUtils.setSystemAuthorizationObject();
-                ensureInternalAdminExists(artemisInternalAdminUsername.get(), artemisInternalAdminPassword.get());
+                // Lazy initialization can run on a signed-in user's request thread. Restore that user after the admin setup.
+                SecurityUtils.runAsSystem(() -> ensureInternalAdminExists(artemisInternalAdminUsername.get(), artemisInternalAdminPassword.get()));
             }
         }
         catch (Exception exception) {
@@ -215,9 +214,9 @@ public class UserService {
             }
             internalAdmin.setActivated(true);
             applyConfiguredInternalAdminEmail(internalAdmin);
-            // The configured password is applied on every startup, so it is compared rather than written blindly: stamping
-            // credentialsChangedDate unconditionally would end every admin session on every restart, while never stamping it
-            // leaves sessions from before a rotated configured password renewable past the renewal checkpoint.
+            // The configured password is applied on every startup, so it is compared rather than written blindly: recording
+            // a change unconditionally would end every admin session on every restart, while never recording it would leave the
+            // sessions from before a rotated configured password active.
             boolean internalAdminPasswordChanged = internalAdmin.getPassword() == null || !passwordService.checkPasswordMatch(internalAdminPassword, internalAdmin.getPassword());
             if (internalAdminPasswordChanged) {
                 internalAdmin.setPassword(passwordService.hashPassword(internalAdminPassword));
@@ -346,7 +345,7 @@ public class UserService {
                     // whoever the reset takes the account back from.
                     userRecoveryKeyService.clearPendingEmailChange(user.getId());
                     saveUser(user);
-                    // Stops sessions established before the reset from being extended any further.
+                    // Ends all sessions of the account: a reset is also how an owner takes the account back.
                     userActivityService.recordCredentialsChanged(user.getId(), Instant.now());
                     // A reset is the recovery flow, but forgetting a password is not the same as losing it to someone else, and
                     // re-enrolling every authenticator and key is a real cost to impose on the common case. So the user decides,
@@ -579,6 +578,7 @@ public class UserService {
             accountCredentialRevocationService.revokeAllCredentials(user, "user soft deleted");
             // A reset or activation mail sent before the deletion must not remain a way into the anonymised account.
             userRecoveryKeyService.clearAll(user.getId());
+            userActivityService.recordCredentialsChanged(user.getId(), Instant.now());
             learnerProfileApi.ifPresent(api -> api.deleteProfile(user));
             globalNotificationSettingService.deleteAllByUserId(user.getId());
             userCourseRoleRepository.deleteByUser_Id(user.getId());
@@ -658,7 +658,7 @@ public class UserService {
             String newPasswordHash = passwordService.hashPassword(newPassword);
             user.setPassword(newPasswordHash);
             saveUser(user);
-            userActivityService.recordCredentialsChanged(user.getId(), Instant.now());
+            userActivityService.recordCredentialsChanged(user.getId(), Instant.now(), SecurityUtils.getCurrentSessionId());
             // Changing the password is how an owner reacts to a suspected intrusion, and a pending change of the address would let that
             // intruder carry on from there.
             userRecoveryKeyService.clearPendingEmailChange(user.getId());

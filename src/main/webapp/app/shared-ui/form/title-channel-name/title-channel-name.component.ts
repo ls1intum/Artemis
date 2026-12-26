@@ -1,6 +1,5 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, computed, effect, input, model, signal, viewChild } from '@angular/core';
-import { ControlContainer, FormsModule, NgForm, NgModel } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Component, OnInit, computed, effect, input, model, signal } from '@angular/core';
+import { ControlContainer, FormsModule, NgForm } from '@angular/forms';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { CustomNotIncludedInValidatorDirective } from 'app/foundation/validators/custom-not-included-in-validator.directive';
@@ -16,9 +15,10 @@ import { generateUuid } from 'app/foundation/util/crypto.utils';
     selector: 'jhi-title-channel-name',
     templateUrl: './title-channel-name.component.html',
     viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],
+    host: { '[class.contents]': 'fieldsInParentGrid()' },
     imports: [TranslateDirective, FormsModule, CustomNotIncludedInValidatorDirective, FaIconComponent, ArtemisTranslatePipe, TumAetUiInputDirective, TumAetUiTooltipDirective],
 })
-export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnInit {
+export class TitleChannelNameComponent implements OnInit {
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly titleErrorId = `title-error-${generateUuid()}`;
     protected readonly channelNameErrorId = `channel-name-error-${generateUuid()}`;
@@ -32,7 +32,6 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     hideChannelNameLabel = input<boolean>(false);
     titleHelpIconText = input<string>();
     channelNameHelpIconText = input<string>('artemisApp.programmingExercise.channelNameTooltip');
-    emphasizeLabels = input<boolean>(false);
     minTitleLength = input<number>();
     maxTitleLength = input<number>();
     /** Localized validation messages supplied by the containing form, rendered with their corresponding input. */
@@ -41,6 +40,8 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     initChannelName = input<boolean>(true);
     hideChannelName = input<boolean>();
     simpleMode = input(false);
+    /** The fields are items of the grid (`form-fields`) around this component, where content of the component comes between them. */
+    fieldsInParentGrid = input(false);
     readonly showChannelDetails = showAdvancedField(this.simpleMode, () => !!this.title() && !this.channelName());
     isEditFieldDisplayedRecord = input<Record<ProgrammingExerciseInputField, boolean>>();
     alreadyUsedTitles = input<Set<string>>(new Set());
@@ -48,22 +49,6 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     showRequiredMarker = input<boolean>(false);
 
     titleOnPageLoad = signal<string | undefined>(undefined);
-
-    private readonly fieldTitle = viewChild<NgModel>('field_title');
-    private readonly fieldChannelName = viewChild<NgModel>('field_channel_name');
-
-    get field_title(): NgModel {
-        return this.fieldTitle()!;
-    }
-
-    get field_channel_name(): NgModel {
-        return this.fieldChannelName()!;
-    }
-
-    isValid = signal<boolean>(false);
-
-    fieldTitleSubscription?: Subscription;
-    fieldChannelNameSubscription?: Subscription;
 
     /**
      * Whether the title is one of the {@link alreadyUsedTitles}, as the title field's validator decides it, but as a signal so
@@ -82,20 +67,11 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
 
     constructor() {
         effect(() => {
-            this.isEditFieldDisplayedRecord(); // triggers effect on change
-            this.registerChangeListeners();
-        });
-
-        effect(() => {
             const titleOnPageLoad = this.titleOnPageLoad();
             if (titleOnPageLoad) {
                 this.alreadyUsedTitles().delete(titleOnPageLoad);
             }
         });
-    }
-
-    ngAfterViewInit() {
-        this.registerChangeListeners();
     }
 
     ngOnInit(): void {
@@ -111,23 +87,6 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
         }
 
         this.titleOnPageLoad.set(this.title());
-    }
-
-    private registerChangeListeners() {
-        this.fieldTitleSubscription?.unsubscribe();
-        this.fieldChannelNameSubscription?.unsubscribe();
-        this.fieldTitleSubscription = this.fieldTitle()?.valueChanges?.subscribe(() => this.calculateFormValid());
-        this.fieldChannelNameSubscription = this.fieldChannelName()?.valueChanges?.subscribe(() => this.calculateFormValid());
-    }
-
-    ngOnDestroy() {
-        this.fieldTitleSubscription?.unsubscribe();
-        this.fieldChannelNameSubscription?.unsubscribe();
-    }
-
-    calculateFormValid(): void {
-        const updatedFormValidValue = Boolean(this.fieldTitle()?.valid && (!this.isChannelFieldDisplayed() || this.fieldChannelName()?.valid));
-        this.isValid.set(updatedFormValidValue);
     }
 
     updateTitle(newTitle: string) {

@@ -189,6 +189,13 @@ public class RateLimitingProperties {
     @Positive
     private Integer reEvaluationRequestsPerMinute;
 
+    /**
+     * Exports of an exam summary as a PDF per minute and user.
+     * If not specified, uses the default from {@link de.tum.cit.aet.artemis.core.security.RateLimitType#EXAM_SUMMARY_PDF}.
+     */
+    @Positive
+    private Integer examSummaryPdfRequestsPerMinute;
+
     public List<String> getExemptAddresses() {
         return exemptAddresses;
     }
@@ -368,5 +375,13 @@ public class RateLimitingProperties {
 
     public void setReEvaluationRequestsPerMinute(Integer reEvaluationRequestsPerMinute) {
         this.reEvaluationRequestsPerMinute = reEvaluationRequestsPerMinute;
+    }
+
+    public Integer getExamSummaryPdfRequestsPerMinute() {
+        return examSummaryPdfRequestsPerMinute;
+    }
+
+    public void setExamSummaryPdfRequestsPerMinute(Integer examSummaryPdfRequestsPerMinute) {
+        this.examSummaryPdfRequestsPerMinute = examSummaryPdfRequestsPerMinute;
     }
 }

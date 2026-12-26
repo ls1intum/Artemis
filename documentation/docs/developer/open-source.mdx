@@ -27,26 +27,27 @@ we embrace all of those aspects:
 ## How a change is developed
 
 Artemis is a professionally maintained engineering project, not a code drop. Every change goes through
-the same steps, which are described in full in the [development process](development-process).
+the same steps, which are described in full in the [development process](/developer/development-process).
 
 | Step | What happens | Where it is documented |
 | --- | --- | --- |
-| Feature request | Anyone opens a GitHub issue describing the desired functionality, its rationale, and its risks | [Development process, step 1](development-process) |
-| Evaluation | Maintainers and the development team assess feasibility and impact | [Development process, step 2](development-process) |
+| Feature request | Anyone opens a GitHub issue describing the desired functionality, its rationale, and its risks | [Development process, step 1](/developer/development-process) |
+| Evaluation | Maintainers and the development team assess feasibility and impact | [Development process, step 2](/developer/development-process) |
 | Feature proposal | Larger changes get a written proposal appended to the issue from a template | [Feature proposal template](https://github.com/ls1intum/Artemis/blob/develop/.github/ISSUE_TEMPLATE/feature-proposal--developer-.md) |
-| Requirements engineering | Functional and non-functional requirements are stated explicitly | [Development process, step 3.2](development-process) |
-| Analysis | Analysis object model plus activity, state chart, and communication diagrams where they help | [Development process, step 3.3](development-process) |
-| System architecture | Subsystem decomposition, interfaces, persistent data management, and access control | [Development process, step 3.4](development-process), [System design](system-design) |
-| UI/UX design | Mockups against the Artemis design system and a described user flow | [Development process, step 3.5](development-process), [AET UI/UX guidelines](https://ls1intum.github.io/ui-ux-guidelines/) |
+| Requirements engineering | Functional and non-functional requirements are stated explicitly | [Development process, step 3.2](/developer/development-process) |
+| Analysis | Analysis object model plus activity, state chart, and communication diagrams where they help | [Development process, step 3.3](/developer/development-process) |
+| System architecture | Subsystem decomposition, interfaces, persistent data management, and access control | [Development process, step 3.4](/developer/development-process), [System design](/developer/system-design) |
+| UI/UX design | Mockups against the Artemis design system and a described user flow | [Development process, step 3.5](/developer/development-process), [AET UI/UX guidelines](https://ls1intum.github.io/ui-ux-guidelines/) |
+| Scope contract | The issue states the problem, what is out of scope, and the expected size before the implementation starts | [Development process](/developer/development-process#scope-contract) |
 | Implementation | Code on a conventionally named branch, following the coding and design guidelines | [Guidelines](/developer/guidelines/) |
-| Automated tests | Server tests (JUnit), client tests (Vitest), and end-to-end tests (Playwright), with per-module coverage thresholds | [Server tests](guidelines/server-tests), [Client tests](guidelines/client-tests), [E2E tests](e2e-testing-playwright) |
-| Manual verification | The change is deployed to a test server and tested with every affected user role, including exam mode where relevant | [Test servers](test-servers) |
-| Peer review | Reviewers test the change, check code quality, correctness, performance, and security, and record what they reviewed | [Reviewer guidelines](reviewer-guidelines) |
-| Feature-maintainer review | The maintainer responsible for the area approves it within their scope | [Project governance](/about/governance) |
-| Artemis-maintainer approval | Final review and merge into `develop` | [Project governance](/about/governance) |
+| Automated tests | Server tests (JUnit), client tests (Vitest), and end-to-end tests (Playwright), with per-module coverage thresholds | [Server tests](/developer/guidelines/server-tests), [Client tests](/developer/guidelines/client-tests), [E2E tests](/developer/e2e-testing-playwright) |
+| Manual verification | The author tests the change with every affected user role and provides evidence; Artemis maintainers can use an agent for this, and for all other authors a second person tests high-risk changes on a test server | [Test servers](/developer/test-servers) |
+| AI review | Claudia and CodeRabbit check every pull request for defects | [Review rules](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md) |
+| Human review | A code owner approves changes by authors who are not Artemis maintainers; their high-risk changes need a second approval | [Required reviews](/developer/development-process#required-reviews) |
+| Merge | An Artemis maintainer verifies the requirements and merges into `develop` | [Project governance](/about/governance) |
 
-A pull request is only ready to merge once it has approvals from at least four reviewers, every
-checklist item in the pull request description is checked, and every review thread is resolved.
+A pull request is only ready to merge once the
+[required reviews](/developer/development-process#required-reviews) are complete, every checklist item in the pull request description is checked, and every review thread is resolved.
 
 ## Quality gates
 
@@ -62,7 +63,7 @@ static analysis runs alongside as an advisory check.
 
 Contributions from outside the organization are welcome and follow the same process. Start with
 [.github/CONTRIBUTING.md](https://github.com/ls1intum/Artemis/blob/develop/.github/CONTRIBUTING.md) and the
-[setup guide](setup), and read the [Code of Conduct](https://github.com/ls1intum/Artemis/blob/develop/.github/CODE_OF_CONDUCT.md).
+[setup guide](/developer/setup), and read the [Code of Conduct](https://github.com/ls1intum/Artemis/blob/develop/.github/CODE_OF_CONDUCT.md).
 
 Contributors use their real name and an authentic profile picture. In a project used to run
 examinations, knowing who wrote and who approved a change is part of what makes the review process
@@ -73,5 +74,5 @@ meaningful.
 - [Project governance](/about/governance)
 - [Release and support policy](/about/releases)
 - [Trust and transparency](/about/trust)
-- [Development process](development-process)
-- [Reviewer guidelines](reviewer-guidelines)
+- [Development process](/developer/development-process)
+- [Reviewer guidelines](/developer/reviewer-guidelines)

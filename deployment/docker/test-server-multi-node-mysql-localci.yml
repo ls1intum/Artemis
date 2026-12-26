@@ -5,13 +5,26 @@
 # It is designed to take in a lot of environment variables to take in all the configuration of the test server.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+    - exam-pdf.yml
+    - math-renderer.yml
+
 services:
+    artemis-app-jplag:
+        extends:
+            file: ./test-server-services.yml
+            service: artemis-app-jplag
+
     artemis-app-node-1:
         container_name: artemis-app-node-1
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
+        networks: [artemis, documents, math]
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             mysql:
                 condition: service_healthy
             redis:
@@ -19,10 +32,12 @@ services:
             activemq-broker:
                 condition: service_healthy
         environment:
-            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
+            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: '172.16.0.0/12,10.0.0.0/8,192.168.0.0/16'
             SPRING_JPA_DATABASE: MYSQL
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
+            - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
             - ${ARTEMIS_NODE_1_ENV_FILE:-./artemis/config/node1.env}
@@ -37,7 +52,10 @@ services:
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
+        networks: [artemis, documents, math]
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             mysql:
                 condition: service_healthy
             redis:
@@ -47,10 +65,12 @@ services:
             artemis-app-node-1:
                 condition: service_healthy
         environment:
-            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
+            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: '172.16.0.0/12,10.0.0.0/8,192.168.0.0/16'
             SPRING_JPA_DATABASE: MYSQL
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
         env_file:
+            - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
             - ${ARTEMIS_NODE_2_ENV_FILE:-./artemis/config/node2.env}
@@ -78,7 +98,7 @@ services:
             file: ./mysql.yml
             service: mysql
         restart: always
-        user: "1337:1337"
+        user: '1337:1337'
         env_file:
             - ${DATABASE_ENV_FILE:-./mysql/default.env}
         volumes:
@@ -113,14 +133,14 @@ services:
             - ./nginx/artemis-ssh-upstream-two-nodes.conf:/etc/nginx/includes/artemis-ssh-upstream.conf:ro
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_PATH:-../../src/test/playwright/certs/artemis-nginx+4.pem}
-              target: "/certs/fullchain.pem"
+              target: '/certs/fullchain.pem'
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_KEY_PATH:-../../src/test/playwright/certs/artemis-nginx+4-key.pem}
-              target: "/certs/priv_key.pem"
+              target: '/certs/priv_key.pem'
 
 networks:
     artemis:
-        driver: "bridge"
+        driver: 'bridge'
         name: artemis
 
 volumes:

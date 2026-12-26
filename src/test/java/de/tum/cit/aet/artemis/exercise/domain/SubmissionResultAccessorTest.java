@@ -83,6 +83,18 @@ class SubmissionResultAccessorTest {
     }
 
     @Test
+    void latestGradingResultSkipsARunningMultiContainerBuild() {
+        Result assessed = result(1L, AssessmentType.SEMI_AUTOMATIC);
+        assessed.setCompletionDate(ZonedDateTime.now().minusHours(1));
+        Result runningBuild = result(2L, AssessmentType.AUTOMATIC);
+        Submission submission = submissionWith(assessed, runningBuild);
+
+        assertThat(submission.getLatestGradingResult()).as("the running build has no completion date yet").isSameAs(assessed);
+        runningBuild.setCompletionDate(ZonedDateTime.now());
+        assertThat(submission.getLatestGradingResult()).as("the finished build replaces the assessment").isSameAs(runningBuild);
+    }
+
+    @Test
     void latestGradingResultReturnsNullWhenOnlyAthenaRequestsExist() {
         Result pending = result(1L, AssessmentType.AUTOMATIC_ATHENA);
         Submission submission = submissionWith(pending);

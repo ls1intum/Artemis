@@ -12,12 +12,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyContributionDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
-import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryLectureUnitDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasterySubmissionCountDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -94,62 +98,93 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     Set<CourseCompetency> findAllByIdWithExercisesAndLectureUnitsAndLecturesAndAttachments(@Param("ids") Set<Long> ids);
 
     /**
-     * Fetches all information related to the calculation of the mastery for exercises in a competency.
-     * The complex grouping by is necessary for postgres
+     * Load the shared fields of {@link CompetencyExerciseMasteryCalculationDTO} once for the batch.
+     * Even exercises without attempts contribute to the maximum achievable points.
      *
-     * @param competencyId the id of the competency for which to fetch the exercise information
-     * @param user         the user for which to fetch the exercise information
-     * @return the exercise information for the calculation of the mastery in the competency
+     * @param competencyIds competencies being refreshed
+     * @return linked exercises with the course precision and link weights
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO(
-                e.id,
-                e.maxPoints,
-                e.difficulty,
-                CASE WHEN TYPE(e) = ProgrammingExercise THEN TRUE ELSE FALSE END,
-                el.weight,
-                COALESCE(sS.lastScore, tS.lastScore),
-                COALESCE(sS.lastPoints, tS.lastPoints),
-                COALESCE(sS.lastModifiedDate, tS.lastModifiedDate),
-                COUNT(s)
-            )
+            SELECT c.id, e.id, e.maxPoints, e.difficulty, CASE WHEN TYPE(e) = ProgrammingExercise THEN TRUE ELSE FALSE END, link.weight, c.course.accuracyOfScores
             FROM CourseCompetency c
-                LEFT JOIN c.exerciseLinks el
-                LEFT JOIN el.exercise e
-                LEFT JOIN e.studentParticipations sp ON sp.student = :user OR :user MEMBER OF sp.team.students
-                LEFT JOIN sp.submissions s
-                LEFT JOIN StudentScore sS ON sS.exercise = e AND sS.user = :user
-                LEFT JOIN TeamScore tS ON tS.exercise = e AND :user MEMBER OF tS.team.students
-            WHERE c.id = :competencyId
-                AND e IS NOT NULL
-            GROUP BY e.id, e.maxPoints, e.difficulty, TYPE(e), el.weight, sS.lastScore, tS.lastScore, sS.lastPoints, tS.lastPoints, sS.lastModifiedDate, tS.lastModifiedDate
+                JOIN c.exerciseLinks link
+                JOIN link.exercise e
+            WHERE c.id IN :competencyIds
             """)
-    Set<CompetencyExerciseMasteryCalculationDTO> findAllExerciseInfoByCompetencyIdAndUser(@Param("competencyId") long competencyId, @Param("user") User user);
+    List<MasteryExerciseDTO> findMasteryExercises(@Param("competencyIds") Set<Long> competencyIds);
 
     /**
-     * Fetches all information related to the calculation of the mastery for lecture units in a competency.
-     * The complex grouping by is necessary for postgres
+     * Rank released results, including unrated work. Recency follows the selected result itself.
      *
-     * @param competencyId the id of the competency for which to fetch the lecture unit information
-     * @param user         the user for which to fetch the lecture unit information
-     * @return the lecture unit information for the calculation of the mastery in the competency
+     * @param exerciseIds exercises linked to the competency
+     * @param userIds     learners in this batch
+     * @return latest eligible result per learner, exercise and team
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO(
-                lu.id,
-                CASE WHEN u IS NOT NULL THEN TRUE ELSE FALSE END,
-                lul.weight
-            )
-            FROM CourseCompetency c
-                LEFT JOIN c.lectureUnitLinks lul
-                LEFT JOIN lul.lectureUnit lu
-                LEFT JOIN lu.completedUsers cu
-                LEFT JOIN cu.user u ON u = :user
-            WHERE c.id = :competencyId
-                AND lu IS NOT NULL
-            GROUP BY lu.id, u, lul.weight, u
+            SELECT ranked.userId, ranked.exerciseId, ranked.score, ranked.modified, ranked.completed
+            FROM (
+                SELECT owned.userId AS userId, e.id AS exerciseId, r.score AS score, r.lastModifiedDate AS modified, r.completionDate AS completed,
+                    CAST(ROW_NUMBER() OVER (PARTITION BY owned.userId, e.id, owned.teamId ORDER BY owned.participationId DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
+                FROM (
+                    SELECT p.student.id AS userId, p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
+                    FROM StudentParticipation p
+                    WHERE p.student.id IN :userIds AND p.exercise.id IN :exerciseIds AND p.exercise.mode <> TEAM
+                    UNION ALL
+                    SELECT student.id AS userId, p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
+                    FROM StudentParticipation p
+                        JOIN p.team.students student
+                    WHERE student.id IN :userIds AND p.exercise.id IN :exerciseIds AND p.exercise.mode = TEAM
+                ) owned
+                    JOIN Exercise e ON e.id = owned.exerciseId
+                    JOIN Submission s ON s.participation.id = owned.participationId
+                    JOIN s.results r
+                WHERE r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IN (AUTOMATIC, AUTOMATIC_ATHENA) OR e.assessmentDueDate IS NULL OR e.assessmentDueDate < CURRENT_TIMESTAMP)
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+            WHERE ranked.positionInHistory = 1
             """)
-    Set<CompetencyLectureUnitMasteryCalculationDTO> findAllLectureUnitInfoByCompetencyIdAndUser(@Param("competencyId") long competencyId, @Param("user") User user);
+    List<MasteryResultDTO> findMasteryResults(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userIds") Set<Long> userIds);
+
+    /**
+     * Quick-solve counts submissions, including attempts with no result and those with several correction rounds.
+     *
+     * @param exerciseIds exercises linked to the competency
+     * @param userIds     learners in this batch
+     * @return submission counts per learner and exercise for learners with attempts
+     */
+    @Query("""
+            SELECT owned.userId, owned.exerciseId, COUNT(s)
+            FROM (
+                SELECT p.student.id AS userId, p.exercise.id AS exerciseId, p.id AS participationId
+                FROM StudentParticipation p
+                WHERE p.student.id IN :userIds AND p.exercise.id IN :exerciseIds AND p.exercise.mode <> TEAM
+                UNION ALL
+                SELECT student.id AS userId, p.exercise.id AS exerciseId, p.id AS participationId
+                FROM StudentParticipation p
+                    JOIN p.team.students student
+                WHERE student.id IN :userIds AND p.exercise.id IN :exerciseIds AND p.exercise.mode = TEAM
+            ) owned
+                JOIN Submission s ON s.participation.id = owned.participationId
+            GROUP BY owned.userId, owned.exerciseId
+            """)
+    List<MasterySubmissionCountDTO> findMasterySubmissionCounts(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userIds") Set<Long> userIds);
+
+    /**
+     * Count each linked lecture unit once per learner, independently of other learners' completions.
+     *
+     * @param competencyIds competencies being refreshed
+     * @param userIds       learners in this batch
+     * @return the completion state and link weight for each learner and lecture unit
+     */
+    @Query("""
+            SELECT link.competency.id, student.id, link.lectureUnit.id, link.weight, CASE WHEN own.user.id IS NOT NULL THEN TRUE ELSE FALSE END
+            FROM User student
+                JOIN CompetencyLectureUnitLink link ON link.competency.id IN :competencyIds
+                LEFT JOIN LectureUnitCompletion own ON own.lectureUnit = link.lectureUnit AND own.user = student
+            WHERE student.id IN :userIds
+            """)
+    List<MasteryLectureUnitDTO> findMasteryLectureUnits(@Param("competencyIds") Set<Long> competencyIds, @Param("userIds") Set<Long> userIds);
 
     @Query("""
             SELECT c
@@ -189,11 +224,10 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     @Query("""
             SELECT c.id
             FROM CourseCompetency c
-                LEFT JOIN c.lectureUnitLinks lul
-                LEFT JOIN lul.lectureUnit lu
-            WHERE :lectureUnit = lu
+                JOIN c.lectureUnitLinks link
+            WHERE link.lectureUnit.id = :lectureUnitId
             """)
-    Set<Long> findAllIdsByLectureUnit(@Param("lectureUnit") LectureUnit lectureUnit);
+    Set<Long> findAllIdsByLectureUnitId(long lectureUnitId);
 
     /**
      * Returns the title of the course competency with the given id.
@@ -279,24 +313,16 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             """)
     List<ProgressCounts> findProgressCounts(@Param("courseId") long courseId);
 
-    record ExerciseAverage(long competencyId, double score) {
+    record ExerciseLink(long competencyId, long exerciseId) {
     }
 
-    /**
-     * One row per scored exercise and competency, independent of how many students attempted it.
-     *
-     * @param courseId the course to summarize
-     * @return the exercise averages grouped by competency and exercise
-     */
     @Query("""
-            SELECT c.id, AVG(s.lastScore)
+            SELECT c.id, link.exercise.id
             FROM CourseCompetency c
                 JOIN c.exerciseLinks link
-                JOIN ParticipantScore s ON s.exercise.id = link.exercise.id
-            WHERE c.course.id = :courseId AND s.lastScore IS NOT NULL
-            GROUP BY c.id, link.exercise.id
+            WHERE c.course.id = :courseId
             """)
-    List<ExerciseAverage> findExerciseAverages(@Param("courseId") long courseId);
+    List<ExerciseLink> findExerciseLinksForCourse(@Param("courseId") long courseId);
 
     default CourseCompetency findByIdWithExercisesAndLectureUnitsElseThrow(long competencyId) {
         return getValueElseThrow(findByIdWithExercisesAndLectureUnits(competencyId), competencyId);
@@ -314,7 +340,7 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
      */
     default Set<Long> findAllIdsByLearningObject(LearningObject learningObject) {
         return switch (learningObject) {
-            case LectureUnit lectureUnit -> findAllIdsByLectureUnit(lectureUnit);
+            case LectureUnit lectureUnit -> findAllIdsByLectureUnitId(lectureUnit.getId());
             case Exercise exercise -> findAllIdsByExercise(exercise);
             default -> throw new IllegalArgumentException("Unknown LearningObject type: " + learningObject.getClass());
         };
@@ -344,12 +370,35 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     boolean existsByCourseId(long courseId);
 
     @Query("""
-            SELECT c
+            SELECT c.id, c.title, c.softDueDate, c.masteryThreshold, cp.progress, cp.confidence
             FROM CourseCompetency c
-                LEFT JOIN FETCH c.exerciseLinks el
-            WHERE el.exercise.id = :exerciseId
+                LEFT JOIN c.userProgress cp ON cp.user.id = :userId
+            WHERE c.course.id = :courseId
             """)
-    List<CourseCompetency> findAllByExerciseIdWithExerciseLinks(@Param("exerciseId") long exerciseId);
+    Set<CompetencyGraphNodeDTO> findStudentGraphNodes(@Param("courseId") long courseId, @Param("userId") long userId);
+
+    // Keep the filters on the join so competencies without qualifying progress remain in the graph.
+    @Query("""
+            SELECT c.id, c.title, c.softDueDate, GREATEST(0.0, LEAST(1.0, COALESCE(AVG(cp.progress * cp.confidence / c.masteryThreshold), 0.0)))
+            FROM CourseCompetency c
+                LEFT JOIN c.userProgress cp ON cp.progress > 0 AND cp.user.id IN (
+                    SELECT r.user.id
+                    FROM UserCourseRole r
+                    WHERE r.course.id = :courseId AND r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                )
+            WHERE c.course.id = :courseId
+            GROUP BY c.id, c.title, c.softDueDate
+            """)
+    Set<CompetencyGraphNodeDTO> findInstructorGraphNodes(@Param("courseId") long courseId);
+
+    @Query("""
+            SELECT c.id, c.title, link.weight, cp.progress, cp.confidence
+            FROM CompetencyExerciseLink link
+                JOIN link.competency c
+                LEFT JOIN c.userProgress cp ON cp.user.id = :userId
+            WHERE link.exercise.id = :exerciseId
+            """)
+    List<CompetencyContributionDTO> findExerciseContributions(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
 
     @Query("""
             SELECT c
@@ -360,10 +409,11 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     List<CourseCompetency> findAllByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
-            SELECT c
-            FROM CourseCompetency c
-                LEFT JOIN FETCH c.lectureUnitLinks lul
-            WHERE lul.lectureUnit.id = :lectureUnitId
+            SELECT c.id, c.title, link.weight, cp.progress, cp.confidence
+            FROM CompetencyLectureUnitLink link
+                JOIN link.competency c
+                LEFT JOIN c.userProgress cp ON cp.user.id = :userId
+            WHERE link.lectureUnit.id = :lectureUnitId
             """)
-    List<CourseCompetency> findAllByLectureUnitIdWithLectureUnitLinks(@Param("lectureUnitId") long lectureUnitId);
+    List<CompetencyContributionDTO> findLectureUnitContributions(@Param("lectureUnitId") long lectureUnitId, @Param("userId") long userId);
 }

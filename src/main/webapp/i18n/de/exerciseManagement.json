@@ -58,7 +58,7 @@
                 "none": "keine",
                 "empty": "Keine Aufgaben",
                 "dragTooltip": "Ziehen, um zwischen Gruppen zu verschieben",
-                "nonIndividualQuizTooltip": "Synchronisierte und Batch-Quizze haben einen einzigen gemeinsamen Durchlauf und können keiner Gruppe hinzugefügt werden."
+                "nonIndividualQuizTooltip": "Quizze, an denen Studierende alle gleichzeitig oder in Gruppen teilnehmen, haben einen einzigen gemeinsamen Durchlauf und können keiner Aufgabengruppe hinzugefügt werden."
             },
             "addModal": {
                 "header": "Aufgaben verwalten",

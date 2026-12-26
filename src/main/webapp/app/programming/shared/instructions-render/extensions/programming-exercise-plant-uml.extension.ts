@@ -44,6 +44,7 @@ const testsColorRegex = /testsColor\((\s*[^()\s]+(?:[ \t]+[^()\s]+)*([ \t]*\([^(
  * the same IDs (plantUml-0, plantUml-1, ...), causing cross-contamination in exams with ~500 students.
  * The fix removed the mutable counter entirely and uses the array index instead.
  * See programming-exercise-plant-uml.extension.spec.ts for regression tests.
+ * @deprecated New statement readers should use the server's sanitized and test-colored diagrams.
  */
 @Service()
 export class ProgrammingExercisePlantUmlExtensionWrapper extends ArtemisTextReplacementPlugin {

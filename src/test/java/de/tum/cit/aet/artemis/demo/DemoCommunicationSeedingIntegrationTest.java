@@ -185,7 +185,7 @@ class DemoCommunicationSeedingIntegrationTest extends AbstractSpringIntegrationI
                     .allMatch(category -> category.matches("\\{\"color\":\"#[0-9a-f]{6}\",\"category\":\"[^\"]+\"}"));
         });
         User demoStudent = userTestRepository.findOneByLogin(DEMO_STUDENT_LOGIN).orElseThrow();
-        assertThat(courseAvailableTabsService.getAvailableTabs(demoCourse(), demoStudent).faq()).as("the FAQs fill the FAQ tab of the course").isTrue();
+        assertThat(courseAvailableTabsService.getAvailableTabs(demoCourse().getId(), demoStudent.getLogin()).faq()).as("the FAQs fill the FAQ tab of the course").isTrue();
     }
 
     @Test

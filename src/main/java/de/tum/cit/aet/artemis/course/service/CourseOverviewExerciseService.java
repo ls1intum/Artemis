@@ -258,8 +258,11 @@ public class CourseOverviewExerciseService {
                 firstRow.testRun(), firstRow.individualDueDate(), firstRow.repositoryUri(), submissions, hasSubmitted);
     }
 
-    private Optional<SubmissionOverviewDTO> visibleSubmission(ParticipationOverviewRowDTO submissionRow, List<ParticipationOverviewRowDTO> submissionRows,
+    private Optional<SubmissionOverviewDTO> visibleSubmission(ParticipationOverviewRowDTO submissionRow, List<ParticipationOverviewRowDTO> allSubmissionRows,
             ExerciseForCourseOverviewDTO exercise, ZonedDateTime calculationTime) {
+        // The result of a build that is still running holds only part of its feedback and no score, so it is left out like on the other student views; the
+        // previous result of the submission then stays visible, and a submission with no other result is shown as one without a result yet.
+        List<ParticipationOverviewRowDTO> submissionRows = allSubmissionRows.stream().filter(row -> !isBuildInProgress(row)).toList();
         if (exercise.type() == ExerciseType.PROGRAMMING) {
             submissionRows = submissionRows.stream().filter(row -> row.resultAssessmentType() != AssessmentType.AUTOMATIC_ATHENA).toList();
         }
@@ -337,6 +340,10 @@ public class CourseOverviewExerciseService {
 
     private static boolean isManual(@Nullable AssessmentType assessmentType) {
         return assessmentType == AssessmentType.MANUAL || assessmentType == AssessmentType.SEMI_AUTOMATIC;
+    }
+
+    private static boolean isBuildInProgress(ParticipationOverviewRowDTO row) {
+        return row.resultId() != null && row.resultAssessmentType() == AssessmentType.AUTOMATIC && row.resultCompletionDate() == null;
     }
 
     private static boolean isAutomatic(ParticipationOverviewRowDTO row) {

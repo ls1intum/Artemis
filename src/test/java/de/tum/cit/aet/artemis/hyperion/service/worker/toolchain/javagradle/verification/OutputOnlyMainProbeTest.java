@@ -603,7 +603,7 @@ class OutputOnlyMainProbeTest {
         when(commands.behavioralSolutionBuildCommand()).thenReturn("sh /opt/aiworker/verify.sh solution behavior-isolated");
         GenerationInput exercise = new GenerationInput(42, "example", "", false, Set.of(), Set.of(), GenerationBuildTool.GRADLE);
 
-        List<SemanticMutantOutcome> outcomes = new DifferentialVerifier(commands).probeOutputOnlyMains(sandbox, "session", exercise, TESTS, Map.of(PATH, TEMPLATE),
+        List<SemanticMutantOutcome> outcomes = new DifferentialVerifier(commands, _ -> true).probeOutputOnlyMains(sandbox, "session", exercise, TESTS, Map.of(PATH, TEMPLATE),
                 Map.of(PATH, SOLUTION), PLAN, SeededStructuralTests.EMPTY, Set.of(), () -> activeSource.set(SOLUTION), _ -> {
                 });
 

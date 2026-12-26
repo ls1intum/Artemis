@@ -5,10 +5,13 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.customizers.OperationCustomizer;
 import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -19,6 +22,7 @@ import org.springframework.context.annotation.Profile;
 
 import de.tum.cit.aet.artemis.core.config.OpenApiSchemaReferences;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
+import de.tum.cit.aet.artemis.notification.config.CourseNotificationOpenApiSchema;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -40,6 +44,7 @@ import io.swagger.v3.oas.models.servers.Server;
  * This class customizes the OpenAPI schema to:
  * - Remove "DTO" suffixes from schema names and from every reference to them.
  * - Adjust response schemas to use a binary format for CSV responses.
+ * - Name each operation after its API class and handler method, so operation ids never clash across controllers.
  * - Set application metadata such as title, version, and contact information.
  */
 @Configuration
@@ -52,6 +57,8 @@ public class OpenAPIConfiguration {
     private static final String OK_STATUS_CODE = "200";
 
     private static final int RESOURCE_NUMBER_OF_CHARACTERS = 9;
+
+    private static final Pattern WORD = Pattern.compile("[A-Za-z0-9]+");
 
     private static final String AGENT_API_GROUP = "agent";
 
@@ -78,10 +85,12 @@ public class OpenAPIConfiguration {
      * </p>
      * <ul>
      * <li>Set the API title, version, and contact information on the OpenAPI {@link Info} object.</li>
-     * <li>Keep the component schemas that are DTOs and strip the “DTO” suffix from their names, see {@link OpenApiSchemaReferences}.
-     * Every {@code $ref} of the document, wherever it is, follows the new name.</li>
+     * <li>Register the course notification payloads and compose the discriminated notification envelopes, see
+     * {@link CourseNotificationOpenApiSchema}. This runs first, so the composed schemas are renamed like every other DTO.</li>
+     * <li>Keep the component schemas that are DTOs and strip the “DTO” suffix from their names, and keep enum schemas under their own name,
+     * see {@link OpenApiSchemaReferences}. Every {@code $ref} of the document, wherever it is, follows the new name.</li>
      * <li>Remove any resource-name suffix from operation tags.</li>
-     * <li>Log the references that point at a schema that is not in the document, because their schema is not a DTO. The generation of the
+     * <li>Log the references that point at a schema that is not in the document, because their schema is neither a DTO nor an enum. The generation of the
      * specification fails on such a reference inside a schema or a parameter, see {@code pruneOpenApiSpec}.</li>
      * </ul>
      *
@@ -94,7 +103,9 @@ public class OpenAPIConfiguration {
             openApi.info(new Info().title("Artemis Application Server API").version(version).contact(new Contact().email("krusche@tum.de").name("Stephan Krusche")));
 
             if (components != null && components.getSchemas() != null) {
-                Map<String, String> specificationNames = OpenApiSchemaReferences.specificationNames(components.getSchemas().keySet());
+                CourseNotificationOpenApiSchema.registerPayloads(components);
+                CourseNotificationOpenApiSchema.composeEnvelopes(components);
+                Map<String, String> specificationNames = OpenApiSchemaReferences.specificationNames(components.getSchemas());
                 OpenApiSchemaReferences.renameReferences(openApi, specificationNames);
                 components.setSchemas(keepRenamedSchemas(components.getSchemas(), specificationNames));
             }
@@ -112,6 +123,44 @@ public class OpenAPIConfiguration {
         };
     }
 
+    /**
+     * Names every operation of the application specification {@code <ApiClass>_<handlerMethod>}, for example {@code TutorialGroupFreePeriod_create}.
+     * <p>
+     * The generated client has one class per tag and drops the prefix again ({@code removeOperationIdPrefix} in {@code gradle/openapi.gradle}), so
+     * the method is {@code create} in {@code TutorialGroupFreePeriodApi}. springdoc needs operation ids that are unique in the whole specification,
+     * and appends _1 to a repeated one; the prefix makes the id unique as soon as the handler name is unique in its API class. Handlers of
+     * different controllers can therefore share a name. The prefix comes from the tag that {@link #schemaCustomizer()} leaves on the operation,
+     * because the tag decides the class. springdoc runs this customizer a second time on an operation that two handlers share (same path and
+     * HTTP method), so an id that already has its prefix stays as it is.
+     *
+     * @return an {@link OperationCustomizer} that prefixes the operation id of every operation with its API class
+     */
+    @Bean
+    public OperationCustomizer apiClassOperationIdCustomizer() {
+        return (operation, handlerMethod) -> {
+            // schemaCustomizer drops a tag too short to have the resource suffix, and the operation goes to the default client class.
+            if (operation.getTags() != null && !operation.getTags().isEmpty() && operation.getTags().getFirst().length() > RESOURCE_NUMBER_OF_CHARACTERS) {
+                String prefix = apiClassName(operation.getTags().getFirst()) + "_";
+                if (!operation.getOperationId().startsWith(prefix)) {
+                    operation.setOperationId(prefix + operation.getOperationId());
+                }
+            }
+            return operation;
+        };
+    }
+
+    /**
+     * The name the client generator gives the class of a tag, without its Api suffix, and so the prefix of the tag's operation ids:
+     * tutorial-group-free-period-resource becomes TutorialGroupFreePeriod. OpenApiOperationIdArchitectureTest compares controllers by it.
+     *
+     * @param tag the tag springdoc gives an operation, still with its resource suffix
+     * @return the API class name
+     */
+    public static String apiClassName(String tag) {
+        return WORD.matcher(withoutResourceSuffix(tag)).results().map(word -> Character.toUpperCase(word.group().charAt(0)) + word.group().substring(1))
+                .collect(Collectors.joining());
+    }
+
     private static Map<String, Schema> keepRenamedSchemas(Map<String, Schema> schemas, Map<String, String> specificationNames) {
         Map<String, Schema> keptSchemas = new LinkedHashMap<>();
         schemas.forEach((springdocName, schema) -> {
@@ -127,8 +176,8 @@ public class OpenAPIConfiguration {
     private static void logUnresolvedReferences(OpenAPI openApi) {
         OpenApiSchemaReferences.unresolvedReferences(openApi)
                 .forEach((schemaName, locations) -> log.warn(
-                        "The OpenAPI schema {} is referenced at {} place(s) but is not part of the specification, because it is not a DTO. First reference: {}", schemaName,
-                        locations.size(), locations.iterator().next()));
+                        "The OpenAPI schema {} is referenced at {} place(s) but is not part of the specification, because it is neither a DTO nor an enum. First reference: {}",
+                        schemaName, locations.size(), locations.iterator().next()));
     }
 
     private static void removeResourceSuffixFromTags(Operation operation) {
@@ -141,8 +190,12 @@ public class OpenAPIConfiguration {
                     log.warn("Tag '{}' is shorter than expected and cannot be trimmed.", tag);
                     return false;
                 }
-            }).map(tag -> tag.substring(0, tag.length() - RESOURCE_NUMBER_OF_CHARACTERS)).toList());
+            }).map(OpenAPIConfiguration::withoutResourceSuffix).toList());
         }
+    }
+
+    private static String withoutResourceSuffix(String tag) {
+        return tag.substring(0, tag.length() - RESOURCE_NUMBER_OF_CHARACTERS);
     }
 
     /**

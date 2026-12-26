@@ -19,16 +19,9 @@ import java.util.regex.Pattern;
  */
 public final class MathFormulaExtractor {
 
-    /**
-     * Inline math: {@code $...$}, with the surrounding characters restricted so the body cannot contain
-     * another {@code $} or a newline. Using {@code [^$\n]+} instead of a lazy {@code .+?} makes the match
-     * deterministic and prevents O(N²) backtracking on crafted input.
-     */
-    private static final Pattern INLINE_MATH_PATTERN = Pattern.compile("(?<!\\$)\\$(?!\\$)([^$\n]+)\\$(?!\\$)");
+    static final String PLACEHOLDER_PREFIX = "\u0000MATH_";
 
-    private static final String PLACEHOLDER_PREFIX = "\u0000MATH_";
-
-    private static final String PLACEHOLDER_SUFFIX = "\u0000";
+    static final String PLACEHOLDER_SUFFIX = "\u0000";
 
     /** Parsed formula held between extraction and restoration. */
     public record Formula(String latex, boolean displayMode) {
@@ -81,54 +74,74 @@ public final class MathFormulaExtractor {
      * @return markdown with formulas replaced by placeholders
      */
     public static String extract(String markdown, List<Formula> formulas) {
-        String result = extractDisplayMath(markdown, formulas);
-        result = INLINE_MATH_PATTERN.matcher(result).replaceAll(match -> {
-            int index = formulas.size();
-            formulas.add(new Formula(match.group(1), false));
-            return Matcher.quoteReplacement(PLACEHOLDER_PREFIX + index + PLACEHOLDER_SUFFIX);
-        });
-        return result;
+        String text = extractDisplayMath(markdown, formulas);
+        StringBuilder result = new StringBuilder(text.length());
+        int copied = 0;
+        int open = -1;
+        for (int i = 0; i < text.length(); i++) {
+            char current = text.charAt(i);
+            if (current == '\n' || current == '\r' || current == '\0') {
+                open = -1;
+            }
+            else if (current == '\\' && i + 1 < text.length() && (text.charAt(i + 1) == '$' || text.charAt(i + 1) == '\\')) {
+                i++;
+            }
+            else if (current == '$') {
+                if (text.startsWith("$$", i)) {
+                    open = -1;
+                    i++;
+                }
+                else if (open >= 0 && !Character.isWhitespace(text.charAt(i - 1)) && (i + 1 == text.length() || !Character.isDigit(text.charAt(i + 1)))) {
+                    result.append(text, copied, open).append(PLACEHOLDER_PREFIX).append(formulas.size()).append(PLACEHOLDER_SUFFIX);
+                    formulas.add(new Formula(text.substring(open + 1, i), false));
+                    copied = i + 1;
+                    open = -1;
+                }
+                else {
+                    open = i + 1 < text.length() && !Character.isWhitespace(text.charAt(i + 1)) ? i : -1;
+                }
+            }
+        }
+        return result.append(text, copied, text.length()).toString();
     }
 
     /**
-     * Replaces every line that consists of a single {@code $$...$$} formula with a placeholder.
-     * <p>
-     * Scanned rather than matched with a regular expression. Any pattern for this shape needs a repetition over the body,
-     * and Java's engine recurses once per repetition: an earlier {@code ^\$\$([^$]*(?:\$(?!\$)[^$]*)*)\$\$$} raised a
-     * {@link StackOverflowError} on a line holding a few thousand single dollar signs - not only on crafted input, but on a
-     * genuine formula that escapes that many dollars. A scan has no such limit and is linear in the length of the line.
-     * <p>
-     * Lines are separated the way CommonMark separates them - LF, CRLF or a bare CR - and each separator is copied back as
-     * it was written, so what counts as "a line of its own" here is what the renderer downstream will also treat as one.
-     *
-     * @param markdown the markdown to scan
-     * @param formulas the list to append extracted formulas to
-     * @return the markdown with display formulas replaced by placeholders
+     * Scan each line once. A display can span consecutive nonblank lines. Its opening delimiter must start
+     * the first line and its closing delimiter must end the last. A new complete display supersedes an
+     * unmatched opening delimiter. Copy untouched spans directly to retain CR, LF and CRLF.
      */
     private static String extractDisplayMath(String markdown, List<Formula> formulas) {
         StringBuilder result = new StringBuilder(markdown.length());
-        int lineStart = 0;
-        while (true) {
-            int terminator = indexOfLineTerminator(markdown, lineStart);
-            String line = markdown.substring(lineStart, terminator < 0 ? markdown.length() : terminator);
-            int[] span = findDoubleDollarSpan(line);
-            // Only a line that is nothing but the formula is display math; anything else stays for the inline pattern.
-            String latex = span != null && span[0] == 0 && span[1] == line.length() ? line.substring(2, line.length() - 2).trim() : "";
-            if (latex.isEmpty()) {
-                // Covers both "not display math" and an empty body such as `$$$$`, which is left exactly as written.
-                result.append(line);
+        int open = -1;
+        int copied = 0;
+        int start = 0;
+        while (start < markdown.length()) {
+            int end = indexOfLineTerminator(markdown, start);
+            if (end < 0) {
+                end = markdown.length();
             }
-            else {
-                formulas.add(new Formula(latex, true));
-                result.append(PLACEHOLDER_PREFIX).append(formulas.size() - 1).append(PLACEHOLDER_SUFFIX);
+            String line = markdown.substring(start, end);
+            if (line.isBlank()) {
+                open = -1;
             }
-            if (terminator < 0) {
-                return result.toString();
+            if (line.startsWith("$$") && (open < 0 || line.length() > 2)) {
+                open = start;
             }
-            boolean isCrLf = markdown.charAt(terminator) == '\r' && terminator + 1 < markdown.length() && markdown.charAt(terminator + 1) == '\n';
-            result.append(markdown, terminator, terminator + (isCrLf ? 2 : 1));
-            lineStart = terminator + (isCrLf ? 2 : 1);
+            int closing = line.indexOf("$$", open == start ? 2 : 0);
+            if (open >= 0 && closing >= 0) {
+                if (closing + 2 == line.length()) {
+                    String latex = markdown.substring(open + 2, end - 2).strip();
+                    if (!latex.isEmpty()) {
+                        result.append(markdown, copied, open).append(PLACEHOLDER_PREFIX).append(formulas.size()).append(PLACEHOLDER_SUFFIX);
+                        formulas.add(new Formula(latex, true));
+                        copied = end;
+                    }
+                }
+                open = -1;
+            }
+            start = end + (markdown.startsWith("\r\n", end) ? 2 : 1);
         }
+        return result.append(markdown, copied, markdown.length()).toString();
     }
 
     /**
@@ -144,23 +157,6 @@ public final class MathFormulaExtractor {
             }
         }
         return -1;
-    }
-
-    /**
-     * Finds the first {@code $$...$$} span in a single line. The body may hold single dollar signs, as escaped currency in
-     * {@code $$\text{Price: \$5}$$} does; the span ends at the first following {@code $$}.
-     *
-     * @param line the line to scan, without its line terminator
-     * @return the index of the opening {@code $$} and the index just past the closing one, or {@code null} when the line
-     *         holds no closed {@code $$...$$} span
-     */
-    private static int[] findDoubleDollarSpan(String line) {
-        int open = line.indexOf("$$");
-        if (open < 0) {
-            return null;
-        }
-        int close = line.indexOf("$$", open + 2);
-        return close < 0 ? null : new int[] { open, close + 2 };
     }
 
     /**
@@ -269,6 +265,45 @@ public final class MathFormulaExtractor {
         }
         matcher.appendTail(result);
         return result.toString();
+    }
+
+    /** A part of a text that holds placeholders: plain text, or a formula that {@link #extract} took out. */
+    public sealed interface Segment {
+
+        /** @param text the text between two formulas */
+        record Text(String text) implements Segment {
+        }
+
+        /** @param formula the formula at this position */
+        record FormulaAt(Formula formula) implements Segment {
+        }
+    }
+
+    /**
+     * Cuts a text, which was part of the markdown given to {@link #extract}, at the placeholders.
+     *
+     * @param text     the text holding placeholders
+     * @param formulas the list {@link #extract} appended to
+     * @return the text and formula parts in the order of the text; a placeholder that was not handed out stays in the text
+     */
+    public static List<Segment> splitAtFormulas(String text, List<Formula> formulas) {
+        return IndexedPlaceholders.split(text, PLACEHOLDER_PREFIX, PLACEHOLDER_SUFFIX, formulas.size(), Segment.Text::new, index -> new Segment.FormulaAt(formulas.get(index)));
+    }
+
+    /**
+     * Puts the formulas back as the source they were written as, for text that is not math, such as a code block.
+     * The delimiters are the ones of the formula's mode; spaces inside {@code $$ $$} are not restored.
+     *
+     * @param text     the text holding placeholders
+     * @param formulas the list {@link #extract} appended to
+     * @return the text with every placeholder replaced by {@code $latex$} or {@code $$latex$$}
+     */
+    public static String restoreAsSource(String text, List<Formula> formulas) {
+        return IndexedPlaceholders.replaceAll(text, PLACEHOLDER_PREFIX, PLACEHOLDER_SUFFIX, formulas.size(), index -> {
+            Formula formula = formulas.get(index);
+            String delimiter = formula.displayMode() ? "$$" : "$";
+            return delimiter + formula.latex() + delimiter;
+        });
     }
 
     /**

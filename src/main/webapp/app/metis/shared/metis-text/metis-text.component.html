@@ -1,0 +1,7 @@
+<div
+    class="[&_p]:whitespace-pre-wrap [&>:last-child]:mb-0"
+    [jhiMarkdown]="text()"
+    [markdownExtensions]="extensions"
+    [markdownAllowedTags]="allowedTags"
+    (markdownRendered)="rendered.emit()"
+></div>

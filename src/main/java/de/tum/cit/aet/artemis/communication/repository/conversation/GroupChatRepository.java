@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -20,28 +21,27 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface GroupChatRepository extends ArtemisJpaRepository<GroupChat, Long> {
 
     /**
-     * Find all group chats of a given user in a given course.
-     * <p>
-     * We join the conversionParticipants twice, once to filter the chats and bind it to the user ID. The second time, we fetch all participants.
+     * Reads every member and their roles in this course, including chats that have no messages yet.
      *
-     * @param courseId the ID of the course to search in
-     * @param userId   the ID of the user to search for
-     * @return a list of group chats
+     * @param courseId the ID of the course
+     * @param userId   the ID of the requesting participant
+     * @return rows for the user's group chats in descending last-message date order
      */
     @Query("""
-            SELECT DISTINCT groupChat
-            FROM GroupChat groupChat
-                LEFT JOIN groupChat.conversationParticipants conversationParticipant
-                LEFT JOIN FETCH groupChat.conversationParticipants conversationParticipants
-                LEFT JOIN FETCH conversationParticipants.user user
-                LEFT JOIN FETCH user.courseRoles
-                LEFT JOIN FETCH groupChat.course
-                LEFT JOIN FETCH groupChat.creator
-            WHERE groupChat.course.id = :courseId
-                AND conversationParticipant.user.id = :userId
-            ORDER BY groupChat.lastMessageDate DESC
+            SELECT chat.id, chat.creationDate, chat.lastMessageDate,
+                creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
+                chatMember.id, chatMember.login, chatMember.firstName, chatMember.lastName, chatMember.imageUrl, memberRole.role,
+                TRUE, chat.name
+            FROM GroupChat chat
+                JOIN chat.conversationParticipants requestingParticipant ON requestingParticipant.user.id = :userId
+                JOIN chat.conversationParticipants participant
+                JOIN participant.user chatMember
+                LEFT JOIN chatMember.courseRoles memberRole ON memberRole.course.id = :courseId
+                LEFT JOIN chat.creator creator
+            WHERE chat.course.id = :courseId
+            ORDER BY chat.lastMessageDate DESC
             """)
-    List<GroupChat> findGroupChatsOfUserWithParticipantsAndUserCourseRoles(@Param("courseId") Long courseId, @Param("userId") Long userId);
+    List<ChatListEntry> findVisibleChatListEntries(@Param("courseId") Long courseId, @Param("userId") Long userId);
 
     /**
      * Find an existing group chat in a given course with the exact set of participants.

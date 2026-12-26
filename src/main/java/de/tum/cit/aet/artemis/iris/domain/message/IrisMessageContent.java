@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.iris.domain.message;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Inheritance;
@@ -34,11 +35,31 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class IrisMessageContent extends DomainObject {
 
+    @JsonIgnore
+    @Column(name = "iris_message_content_order")
+    private Integer sortOrder;
+
     @ManyToOne
     @JsonIgnore
     @JoinColumn(name = "message_id", nullable = false)
     @Parent
     IrisMessage message;
+
+    void setSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
+
+    // The parent adds transient children to a set before their database IDs are assigned.
+    @Override
+    public int hashCode() {
+        return IrisMessageContent.class.hashCode();
+    }
+
+    /** Keep DomainObject's ID-based equality paired with a hash that stays stable during persistence. */
+    @Override
+    public boolean equals(Object obj) {
+        return super.equals(obj);
+    }
 
     public IrisMessage getMessage() {
         return message;
