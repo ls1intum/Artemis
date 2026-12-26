@@ -177,7 +177,7 @@ to be marked; opening the modeling exercise there shows its own queue.
 
 <Image src={submissionsDashboard} alt="Submissions and assessments page listing the submissions to mark" size={ImageSize.large} caption="The exercise's submissions" />
 
-**Assess** on an entry opens that submission. Double-click an element of the diagram to give it points and
+**Start new assessment** or **Open assessment** opens a submission. Double-click an element of the diagram to give it points and
 feedback; the dialog also steps through the other assessable elements, so a diagram can be worked through without
 returning to the canvas each time.
 
@@ -186,11 +186,11 @@ returning to the canvas each time.
 Dragging an assessment instruction from the **Assessment Instructions** panel onto an element applies its points
 and feedback in one go, which is what keeps several assessors marking the same way.
 
-<Image src={assessmentInstruction} alt="Assessment instructions panel beside the diagram" size={ImageSize.large} caption="Applying an assessment instruction" />
+<Image src={assessmentInstruction} alt="Instructions panel with the assessment instructions and the structured assessment criteria" size={ImageSize.large} caption="Applying an assessment instruction" />
 
-**Add new feedback** attaches feedback to the submission as a whole rather than to one element.
+**Add new Feedback** attaches feedback to the submission as a whole rather than to one element.
 
-<Image src={feedbackModal} alt="Feedback dialog for the submission as a whole" size={ImageSize.large} caption="Feedback on the whole submission" />
+<Image src={feedbackModal} alt="Feedback card for the submission as a whole, with title, points and comment" size={ImageSize.large} caption="Feedback on the whole submission, here of a file upload exercise" />
 
 When you are done, **Submit** publishes the assessment, **Save** keeps it to finish later, **Cancel** discards it
 and releases the lock so somebody else can take the submission, and **Exercise Dashboard** returns to the queue.
@@ -205,7 +205,7 @@ Where the course has **Grading feedback suggestions** enabled on the Athena sett
 
 </Callout>
 
-Opening **Assess** on one of the entries loads the suggestions for that submission, which takes a moment:
+Opening the assessment of one of the entries loads the suggestions for that submission, which takes a moment:
 
 <Image src={assessmentSuggestionsLoadingIndicator} alt="Assessment Suggestions Loading Indicator" size={ImageSize.medium} caption="Loading Assessment Suggestions" />
 
@@ -214,9 +214,9 @@ Once assessment suggestions have been retrieved, a notice on top of the page ind
 <Image src={assessmentSuggestionsNotice} alt="Assessment Suggestions Notice" size={ImageSize.large} caption="Assessment Suggestions Notice" />
 
 The suggestions themselves are shown as follows. If a suggestion directly references a diagram element, a dialog showing the suggested grading score for this specific suggestion as well as a suggestion on what could be improved is attached to the corresponding element.
-In this example, a remark is made that an element is present in the evaluated BPMN diagram without being mentioned in the problem statement.
+In this example, the suggestion gives two points because the class diagram separates a book from its copies. The label **AI Feedback Suggestion** marks it.
 
-<Image src={referencedAssessmentSuggestion} alt="Referenced Assessment Suggestion" size={ImageSize.medium} caption="Referenced Assessment Suggestion" />
+<Image src={referencedAssessmentSuggestion} alt="AI feedback suggestion with two points attached to the class Book of a class diagram" size={ImageSize.medium} caption="Referenced Assessment Suggestion" />
 
 If a suggestion addresses a more general aspect of the diagram, multiple diagram elements at once, or elements that are missing from the diagram, the suggestion is shown in a card overview below the diagram.
 These unreferenced suggestions can be accepted or discarded via buttons on the individual suggestion cards.
