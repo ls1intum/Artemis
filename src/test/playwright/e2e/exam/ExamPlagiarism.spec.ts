@@ -80,8 +80,7 @@ test.describe('Exam plagiarism', { tag: '@slow' }, () => {
         for (const student of [studentOne, studentTwo]) {
             await login(student);
             const own = await page.request.get(`api/plagiarism/courses/${course.id}/exercises/${exercise.id}/plagiarism-case`);
-            expect(own.status()).toBe(200);
-            expect((await own.text()).trim(), `${student.username} has not been notified`).toBe('');
+            expect(own.status(), `${student.username} has not been notified`).toBe(204);
         }
 
         // The instructor notifies both students.

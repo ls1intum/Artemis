@@ -743,6 +743,92 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MetisExerciseConfig'}
+  /api/lti/courses/{courseId}/online-course-configuration:
+    put:
+      tags: [lti]
+      operationId: Lti_updateOnlineCourseConfiguration
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OnlineCourseConfiguration'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OnlineCourseConfiguration'}
+  /api/lti/admin/lti-platforms:
+    get:
+      tags: [admin-lti-configuration]
+      operationId: AdminLtiConfiguration_getAllConfiguredLtiPlatforms
+      parameters:
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema: {type: integer, default: 20, minimum: 1}
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default
+          sort order is ascending. Multiple sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Total-Count:
+              style: simple
+              schema: {type: integer, format: int64}
+            Link:
+              style: simple
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LtiPlatformConfiguration'}
+    put:
+      tags: [admin-lti-configuration]
+      operationId: AdminLtiConfiguration_updateLtiPlatformConfiguration
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LtiPlatformConfigurationUpdate'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LtiPlatformConfiguration'}
+    post:
+      tags: [admin-lti-configuration]
+      operationId: AdminLtiConfiguration_addLtiPlatformConfiguration
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LtiPlatformConfigurationUpdate'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LtiPlatformConfiguration'}
   /api/lecture/lectures:
     get:
       tags: [lecture]
@@ -1114,6 +1200,139 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolLectureUnitRelevance'}
+  /api/fileupload/file-upload-submissions/{submissionId}/feedback:
+    put:
+      tags: [file-upload-assessment]
+      operationId: FileUploadAssessment_saveFileUploadAssessment
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: submit
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FileUploadAssessmentInput'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadResult'}
+  /api/fileupload/file-upload-submissions/{submissionId}/cancel-assessment:
+    put:
+      tags: [file-upload-assessment]
+      operationId: FileUploadAssessment_cancelFileUploadAssessment
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: resultId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/fileupload/file-upload-submissions/{submissionId}/assessment-after-complaint:
+    put:
+      tags: [file-upload-assessment]
+      operationId: FileUploadAssessment_updateFileUploadAssessmentAfterComplaint
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FileUploadAssessmentUpdate'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadResult'}
+  /api/fileupload/file-upload-exercises/{exerciseId}:
+    get:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_getFileUploadExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadExercise'}
+    put:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_updateFileUploadExercise
+      parameters:
+      - name: notificationText
+        in: query
+        required: false
+        schema: {type: string}
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateFileUploadExercise'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadExercise'}
+    delete:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_deleteFileUploadExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '202': {description: The deletion was accepted and runs in the background}
+        '409': {description: 'The exercise, or its exam or exercise group, is already
+            being deleted'}
+  /api/fileupload/file-upload-exercises/{exerciseId}/re-evaluate:
+    put:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_reEvaluateAndUpdateFileUploadExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: deleteFeedback
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateFileUploadExercise'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadExercise'}
   /api/exam/courses/{courseId}/exams:
     get:
       tags: [exam]
@@ -2394,6 +2613,55 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MetisStudentCheck'}
+  /api/lti/lti13/courses/{courseId}/deep-linking:
+    post:
+      tags: [lti]
+      operationId: Lti_lti13DeepLinking
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: resourceType
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/DeepLinkingType'}
+      - name: contentIds
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+      - name: ltiIdToken
+        in: query
+        required: true
+        schema: {type: string}
+      - name: clientRegistrationId
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeepLinkingTarget'}
+  /api/lti/admin/lti13/dynamic-registration:
+    post:
+      tags: [admin-lti-configuration]
+      operationId: AdminLtiConfiguration_lti13DynamicRegistration
+      parameters:
+      - name: openid_configuration
+        in: query
+        required: true
+        schema: {type: string}
+      - name: registration_token
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200': {description: OK}
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/retry-processing:
     post:
       tags: [lecture-unit]
@@ -3141,6 +3409,151 @@ paths:
       responses:
         '200': {description: Coverage recomputation completed}
         '503': {description: Coverage could not be recomputed}
+  /api/fileupload/file-upload-exercises:
+    get:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_getAllFileUploadExercisesOnPage
+      parameters:
+      - name: isCourseFilter
+        in: query
+        required: false
+        schema: {type: boolean, default: true}
+      - name: isExamFilter
+        in: query
+        required: false
+        schema: {type: boolean, default: true}
+      - name: page
+        in: query
+        required: true
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: pageSize
+        in: query
+        required: true
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: sortedColumn
+        in: query
+        required: true
+        schema: {type: string}
+      - name: sortingOrder
+        in: query
+        schema: {$ref: '#/components/schemas/SortingOrder'}
+      - name: searchTerm
+        in: query
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchResultPageDTOFileUploadExercise'}
+    post:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_createFileUploadExercise
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FileUploadExerciseInput'}
+        required: true
+      responses:
+        '201':
+          description: The created exercise
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadExercise'}
+  /api/fileupload/file-upload-exercises/{exerciseId}/export-submissions:
+    post:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_exportFileUploadSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmissionExportOptions'}
+        required: true
+      responses:
+        '200':
+          description: The zip file of the submissions; its name is in the filename
+            header
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+  /api/fileupload/file-upload-exercises/import:
+    post:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_importFileUploadExercise
+      parameters:
+      - name: sourceId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FileUploadExerciseInput'}
+        required: true
+      responses:
+        '201':
+          description: The imported exercise
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadExercise'}
+  /api/fileupload/exercises/{exerciseId}/file-upload-submissions:
+    get:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_getAllFileUploadSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: submittedOnly
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: assessedByMe
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/FileUploadSubmission'}
+    post:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_createFileUploadSubmission
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                submission: {$ref: '#/components/schemas/FileUploadSubmissionInput'}
+                file: {type: string, format: binary}
+              required: [file, submission]
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadSubmission'}
   /api/exam/rooms/admin/upload:
     post:
       tags: [admin-exam-room-management]
@@ -4833,10 +5246,12 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The plagiarism case the student was notified about.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PlagiarismCaseInfo'}
+        '204': {description: The student was not notified about a plagiarism case
+            in this exercise.}
   /api/plagiarism/courses/{courseId}/exams/{examId}/plagiarism-cases/for-instructor:
     get:
       tags: [plagiarism-case]
@@ -5111,6 +5526,49 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/MetisTutorialGroup'}
+  /api/lti/courses/for-lti-dashboard:
+    get:
+      tags: [lti]
+      operationId: Lti_findAllOnlineCoursesForLtiDashboard
+      parameters:
+      - name: clientId
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/OnlineCourse'}
+                uniqueItems: true
+  /api/lti/admin/lti-platforms/{platformId}:
+    get:
+      tags: [admin-lti-configuration]
+      operationId: AdminLtiConfiguration_getLtiPlatformConfiguration
+      parameters:
+      - name: platformId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LtiPlatformConfiguration'}
+    delete:
+      tags: [admin-lti-configuration]
+      operationId: AdminLtiConfiguration_deleteLtiPlatformConfiguration
+      parameters:
+      - name: platformId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
   /api/lecture/lectures/{lectureId}:
     get:
       tags: [lecture]
@@ -5491,6 +5949,99 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/LectureLearningStatistics'}
+  /api/iris/admin/dashboard/time-series:
+    get:
+      tags: [iris-admin-dashboard]
+      operationId: IrisAdminDashboard_getTimeSeries
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: to
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: span
+        in: query
+        required: true
+        schema: {type: string}
+      - name: metric
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/IrisDashboardMetric'}
+      - name: aiSelection
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/IrisDashboardAiSelection', default: ALL}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisDashboardTimeSeries'}
+  /api/iris/admin/dashboard/overview:
+    get:
+      tags: [iris-admin-dashboard]
+      operationId: IrisAdminDashboard_getOverview
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: to
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: aiSelection
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/IrisDashboardAiSelection', default: ALL}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisDashboardOverview'}
+  /api/iris/admin/dashboard/config:
+    get:
+      tags: [iris-admin-dashboard]
+      operationId: IrisAdminDashboard_getConfig
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisDashboardConfig'}
+  /api/iris/admin/dashboard/breakdown:
+    get:
+      tags: [iris-admin-dashboard]
+      operationId: IrisAdminDashboard_getBreakdown
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: to
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: dimension
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/IrisDashboardBreakdownDimension'}
+      - name: aiSelection
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/IrisDashboardAiSelection', default: ALL}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IrisDashboardBreakdownEntry'}
   /api/hyperion/variant-jobs:
     get:
       tags: [hyperion-exercise-variant]
@@ -5955,6 +6506,186 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CourseBrowserData'}
+  /api/fileupload/participations/{participationId}/file-upload-editor:
+    get:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_getDataForFileUpload
+      parameters:
+      - name: participationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadSubmission'}
+  /api/fileupload/participations/{participationId}/file-upload-editor/for-staff:
+    get:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_getDataForFileUploadForStaff
+      parameters:
+      - name: participationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadSubmission'}
+  /api/fileupload/file-upload-submissions/{submissionId}:
+    get:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_getFileUploadSubmission
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      - name: resultId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadSubmission'}
+  /api/fileupload/file-upload-submissions/{submissionId}/result:
+    get:
+      tags: [file-upload-assessment]
+      operationId: FileUploadAssessment_getFileUploadAssessmentBySubmissionId
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadResult'}
+  /api/fileupload/file-upload-submissions/{submissionId}/result/for-instructor:
+    get:
+      tags: [file-upload-assessment]
+      operationId: FileUploadAssessment_getFileUploadAssessmentBySubmissionIdForInstructor
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadResult'}
+  /api/fileupload/file-upload-exercises/{exerciseId}/for-exam:
+    get:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_getFileUploadExerciseForExam
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadExercise'}
+  /api/fileupload/file-upload-exercises/{exerciseId}/export:
+    get:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_exportFileUploadExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The zip file of the exercise; its name is in the filename header
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+  /api/fileupload/exercises/{exerciseId}/file-upload-submissions/assessed-by-me:
+    get:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_getMyAssessedFileUploadSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/FileUploadSubmission'}
+  /api/fileupload/exercises/{exerciseId}/file-upload-submission-without-assessment:
+    get:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_getFileUploadSubmissionWithoutAssessment
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: lock
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      responses:
+        '200':
+          description: The submission, or an empty body if none is eligible for assessment
+            and lock is false
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/FileUploadSubmission'}
+                - {type: 'null'}
+        '404': {description: No submission is eligible for assessment and lock is
+            true}
+  /api/fileupload/courses/{courseId}/file-upload-exercises:
+    get:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_getFileUploadExercisesForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/FileUploadExercise'}
   /api/exam/rooms/overview:
     get:
       tags: [exam-room-management]
@@ -6500,10 +7231,12 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The status of the latest preparation of the exercises.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamExerciseStartPreparationStatus'}
+        '204': {description: 'No status is available, e.g. because no preparation
+            of the exercises has been started.'}
   /api/exam/courses/{courseId}/exams/{examId}/student-exams/live-events:
     get:
       tags: [student-exam]
@@ -7232,6 +7965,45 @@ paths:
           content:
             text/calendar:
               schema: {type: string}
+  /api/atlas/standardized-competencies/{competencyId}:
+    get:
+      tags: [standardized-competency]
+      operationId: StandardizedCompetency_getStandardizedCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
+  /api/atlas/standardized-competencies/sources:
+    get:
+      tags: [standardized-competency]
+      operationId: StandardizedCompetency_getSources
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Source'}
+  /api/atlas/standardized-competencies/for-tree-view:
+    get:
+      tags: [standardized-competency]
+      operationId: StandardizedCompetency_getAllForTreeView
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
   /api/athena/text-exercises/{exerciseId}/submissions/{submissionId}/feedback-suggestions:
     get:
       tags: [athena]
@@ -8261,6 +9033,25 @@ paths:
         schema: {type: string}
       responses:
         '200': {description: OK}
+  /api/fileupload/participations/{participationId}/file-upload-submissions/{submissionId}/results/{resultId}:
+    delete:
+      tags: [file-upload-assessment]
+      operationId: FileUploadAssessment_deleteFileUploadAssessment
+      parameters:
+      - name: participationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: resultId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
   /api/exam/rooms/admin/outdated-and-unused:
     delete:
       tags: [admin-exam-room-management]
@@ -8703,6 +9494,7 @@ components:
         competency: {$ref: '#/components/schemas/Competency'}
         weight: {type: number, format: double}
         generatedByAi: {type: boolean, readOnly: true}
+      required: [weight]
     DifficultyLevel:
       type: string
       enum: [EASY, MEDIUM, HARD]
@@ -9609,6 +10401,38 @@ components:
       required: [answerLength, complexity, enabled, exerciseId, followUpThreshold,
         likertScalePoints, mainQuestionCount, maxFollowUpsPerQuestion, maxSecondsPerQuestion,
         minSecondsPerQuestion, reviewRequired]
+    LtiPlatformConfiguration:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        registrationId: {type: string, maxLength: 255, minLength: 0}
+        clientId: {type: string, maxLength: 255, minLength: 0}
+        originalUrl: {type: string, maxLength: 255, minLength: 0}
+        customName: {type: string, maxLength: 50, minLength: 0}
+        authorizationUri: {type: string, maxLength: 255, minLength: 0}
+        jwkSetUri: {type: string, maxLength: 255, minLength: 0}
+        tokenUri: {type: string, maxLength: 255, minLength: 0}
+      required: [authorizationUri, clientId, id, jwkSetUri, registrationId, tokenUri]
+    OnlineCourseConfiguration:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        userPrefix: {type: string, maxLength: 30, minLength: 0}
+        requireExistingUser: {type: boolean}
+        ltiPlatformConfiguration: {$ref: '#/components/schemas/LtiPlatformConfiguration'}
+      required: [requireExistingUser, userPrefix]
+    LtiPlatformConfigurationUpdate:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        registrationId: {type: string, maxLength: 255, minLength: 0}
+        clientId: {type: string, maxLength: 255, minLength: 0}
+        originalUrl: {type: string, maxLength: 255, minLength: 0}
+        customName: {type: string, maxLength: 50, minLength: 0}
+        authorizationUri: {type: string, maxLength: 255, minLength: 0}
+        jwkSetUri: {type: string, maxLength: 255, minLength: 0}
+        tokenUri: {type: string, maxLength: 255, minLength: 0}
+      required: [authorizationUri, clientId, customName, jwkSetUri, tokenUri]
     SimpleLectureCourse:
       type: object
       properties:
@@ -9905,6 +10729,321 @@ components:
       description: Whether a lecture unit is excluded from quiz question generation
       properties:
         excluded: {type: boolean, description: Whether the unit is excluded from generation}
+    FeedbackType:
+      type: string
+      enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
+    FileUploadAssessmentInput:
+      type: object
+      properties:
+        feedbacks:
+          type: array
+          items: {$ref: '#/components/schemas/FileUploadFeedbackInput'}
+        assessmentNote: {type: string}
+    FileUploadFeedbackInput:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        text: {type: string}
+        detailText: {type: string}
+        reference: {type: string}
+        credits: {type: number, format: double}
+        positive: {type: boolean}
+        type: {$ref: '#/components/schemas/FeedbackType'}
+        visibility: {$ref: '#/components/schemas/Visibility'}
+        gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
+    Visibility:
+      type: string
+      enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
+    AssessmentType:
+      type: string
+      enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+    FileUploadAssessmentNote:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        note: {type: string}
+        creator: {$ref: '#/components/schemas/FileUploadUser'}
+      required: [id]
+    FileUploadCourseContext:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        accuracyOfScores: {type: integer, format: int32}
+        maxComplaints: {type: integer, format: int32}
+        maxTeamComplaints: {type: integer, format: int32}
+        maxComplaintTimeDays: {type: integer, format: int32}
+        maxRequestMoreFeedbackTimeDays: {type: integer, format: int32}
+        maxComplaintTextLimit: {type: integer, format: int32}
+        maxComplaintResponseTextLimit: {type: integer, format: int32}
+        complaintsEnabled: {type: boolean}
+        requestMoreFeedbackEnabled: {type: boolean}
+      required: [complaintsEnabled, id, maxComplaintResponseTextLimit, maxComplaintTextLimit,
+        maxComplaintTimeDays, maxRequestMoreFeedbackTimeDays, requestMoreFeedbackEnabled]
+    FileUploadExamContext:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        course: {$ref: '#/components/schemas/FileUploadCourseContext'}
+      required: [id]
+    FileUploadExerciseContext:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        problemStatement: {type: string}
+        gradingInstructions: {type: string}
+        exampleSolution: {type: string}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        allowFeedbackRequests: {type: boolean}
+        type: {$ref: '#/components/schemas/ExerciseType'}
+        filePattern: {type: string}
+        teamMode: {type: boolean}
+        isAtLeastTutor: {type: boolean}
+        isAtLeastEditor: {type: boolean}
+        isAtLeastInstructor: {type: boolean}
+        course: {$ref: '#/components/schemas/FileUploadCourseContext'}
+        exerciseGroup: {$ref: '#/components/schemas/FileUploadExerciseGroupContext'}
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+      required: [id, teamMode, type]
+    FileUploadExerciseGroupContext:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        exam: {$ref: '#/components/schemas/FileUploadExamContext'}
+      required: [id]
+    FileUploadFeedback:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        text: {type: string}
+        detailText: {type: string}
+        hasLongFeedbackText: {type: boolean}
+        reference: {type: string}
+        credits: {type: number, format: double}
+        positive: {type: boolean}
+        type: {$ref: '#/components/schemas/FeedbackType'}
+        visibility: {$ref: '#/components/schemas/Visibility'}
+        gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
+      required: [id]
+    FileUploadParticipation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
+        initializationDate: {type: string, format: date-time}
+        individualDueDate: {type: string, format: date-time}
+        presentationScore: {type: number, format: double}
+        submissionCount: {type: integer, format: int32}
+        type: {type: string}
+        testRun: {type: boolean}
+        participantName: {type: string}
+        participantIdentifier: {type: string}
+        isOwner: {type: boolean}
+        exercise: {$ref: '#/components/schemas/FileUploadExerciseContext'}
+      required: [id, testRun, type]
+    FileUploadResult:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        completionDate: {type: string, format: date-time}
+        successful: {type: boolean}
+        score: {type: number, format: double}
+        rated: {type: boolean}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        correctionRound: {type: integer, format: int32}
+        hasComplaint: {type: boolean}
+        exampleResult: {type: boolean}
+        assessmentNote: {$ref: '#/components/schemas/FileUploadAssessmentNote'}
+        assessor: {$ref: '#/components/schemas/FileUploadUser'}
+        feedbacks:
+          type: array
+          items: {$ref: '#/components/schemas/FileUploadFeedback'}
+        submission: {$ref: '#/components/schemas/FileUploadSubmission'}
+      required: [id, rated]
+    FileUploadSubmission:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submitted: {type: boolean}
+        type: {$ref: '#/components/schemas/SubmissionType'}
+        exampleSubmission: {type: boolean}
+        submissionDate: {type: string, format: date-time}
+        durationInMinutes: {type: integer, format: int64}
+        submissionExerciseType: {type: string}
+        filePath: {type: string}
+        participation: {$ref: '#/components/schemas/FileUploadParticipation'}
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/FileUploadResult'}
+      required: [submissionExerciseType]
+    FileUploadUser:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        login: {type: string}
+        name: {type: string}
+        firstName: {type: string}
+        lastName: {type: string}
+        imageUrl: {type: string}
+      required: [id, login]
+    InitializationState:
+      type: string
+      enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
+        BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+    FileUploadAssessmentUpdate:
+      type: object
+      properties:
+        feedbacks:
+          type: array
+          items: {$ref: '#/components/schemas/FileUploadFeedbackInput'}
+        complaintResponse: {$ref: '#/components/schemas/FileUploadComplaintResponseInput'}
+        assessmentNote: {type: string}
+      required: [complaintResponse, feedbacks]
+    FileUploadComplaintResponseInput:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        responseText: {type: string, maxLength: 65535, minLength: 0}
+        complaintIsAccepted: {type: boolean}
+      required: [complaintIsAccepted, id]
+    UpdateFileUploadExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        channelName: {type: string}
+        shortName: {type: string}
+        problemStatement: {type: string}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        presentationScoreEnabled: {type: boolean}
+        secondCorrectionEnabled: {type: boolean}
+        gradingInstructions: {type: string}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        exampleSolution: {type: string}
+        filePattern: {type: string}
+        courseId: {type: integer, format: int64}
+        exerciseGroupId: {type: integer, format: int64}
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+        competencyLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyLink'}
+          uniqueItems: true
+      required: [filePattern, id, includedInOverallScore, maxPoints, title]
+    FileUploadExerciseCourse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        testCourse: {type: boolean}
+        presentationScore: {type: integer, format: int32}
+        courseInformationSharingConfiguration: {$ref: '#/components/schemas/CourseInformationSharingConfiguration'}
+        accuracyOfScores: {type: integer, format: int32}
+      required: [id]
+    FileUploadExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        title: {type: string}
+        channelName: {type: string}
+        shortName: {type: string}
+        problemStatement: {type: string}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        teamMode: {type: boolean}
+        teamAssignmentConfig: {$ref: '#/components/schemas/FileUploadTeamAssignmentConfig'}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        allowFeedbackRequests: {type: boolean}
+        presentationScoreEnabled: {type: boolean}
+        secondCorrectionEnabled: {type: boolean}
+        gradingInstructions: {type: string}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        exampleSolution: {type: string}
+        filePattern: {type: string}
+        gradingInstructionFeedbackUsed: {type: boolean}
+        course: {$ref: '#/components/schemas/FileUploadExerciseCourse'}
+        exerciseGroup: {$ref: '#/components/schemas/FileUploadExerciseExamGroup'}
+        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+        competencyLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyLink'}
+          uniqueItems: true
+        plagiarismDetectionConfig: {$ref: '#/components/schemas/FileUploadPlagiarismDetectionConfig'}
+      required: [gradingInstructionFeedbackUsed, id, teamMode, type]
+    FileUploadExerciseExam:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        course: {$ref: '#/components/schemas/FileUploadExerciseCourse'}
+        startDate: {type: string, format: date-time}
+        endDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        numberOfCorrectionRoundsInExam: {type: integer, format: int32}
+      required: [id]
+    FileUploadExerciseExamGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        exam: {$ref: '#/components/schemas/FileUploadExerciseExam'}
+      required: [id]
+    FileUploadPlagiarismDetectionConfig:
+      type: object
+      properties:
+        continuousPlagiarismControlEnabled: {type: boolean}
+        continuousPlagiarismControlPostDueDateChecksEnabled: {type: boolean}
+        continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: {type: integer,
+          format: int32}
+        similarityThreshold: {type: integer, format: int32}
+        minimumScore: {type: integer, format: int32}
+        minimumSize: {type: integer, format: int32}
+    FileUploadTeamAssignmentConfig:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        minTeamSize: {type: integer, format: int32}
+        maxTeamSize: {type: integer, format: int32}
     ExamMode:
       type: string
       enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
@@ -10026,9 +11165,6 @@ components:
         title: {type: string}
         isMandatory: {type: boolean}
       required: [id, isMandatory]
-    AssessmentType:
-      type: string
-      enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
     CourseForExerciseGroup:
       type: object
       properties:
@@ -10112,9 +11248,6 @@ components:
     FeedbackSeverity:
       type: string
       enum: [high, medium, low]
-    FeedbackType:
-      type: string
-      enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
     ProgrammingExerciseTestCaseType:
       type: string
       enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
@@ -10145,9 +11278,6 @@ components:
         bonusMultiplier: {type: number, format: double}
         bonusPoints: {type: number, format: double}
         type: {$ref: '#/components/schemas/ProgrammingExerciseTestCaseType'}
-    Visibility:
-      type: string
-      enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
     ExampleSubmissionDetail:
       type: object
       properties:
@@ -10465,10 +11595,6 @@ components:
           type: string
           default: drag-and-drop
           enum: [drag-and-drop]
-    InitializationState:
-      type: string
-      enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-        BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
     MultipleChoiceSubmittedAnswerAfterEvaluation:
       required: [type]
       type: object
@@ -10955,6 +12081,14 @@ components:
       type: object
       properties:
         answerText: {type: string, maxLength: 20000, minLength: 0}
+    DeepLinkingType:
+      type: string
+      enum: [EXERCISE, GROUPED_EXERCISE, LECTURE, GROUPED_LECTURE, COMPETENCY, LEARNING_PATH,
+        IRIS]
+    DeepLinkingTarget:
+      type: object
+      properties:
+        targetLinkUri: {type: string}
     LectureUnitCombinedStatus:
       type: object
       properties:
@@ -11633,6 +12767,60 @@ components:
         usageCount: {type: integer, format: int32, description: Maximum number of
             uses, minimum: 0}
       required: [credits, feedback, gradingScale, instructionDescription, usageCount]
+    FileUploadExerciseInput:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        channelName: {type: string}
+        shortName: {type: string}
+        problemStatement: {type: string}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        teamAssignmentConfig: {$ref: '#/components/schemas/FileUploadTeamAssignmentConfig'}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        presentationScoreEnabled: {type: boolean}
+        secondCorrectionEnabled: {type: boolean}
+        gradingInstructions: {type: string}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        exampleSolution: {type: string}
+        filePattern: {type: string}
+        courseId: {type: integer, format: int64}
+        exerciseGroupId: {type: integer, format: int64}
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+        competencyLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyLink'}
+          uniqueItems: true
+        plagiarismDetectionConfig: {$ref: '#/components/schemas/FileUploadPlagiarismDetectionConfig'}
+    SubmissionExportOptions:
+      type: object
+      properties:
+        exportAllParticipants: {type: boolean}
+        filterLateSubmissions: {type: boolean}
+        filterLateSubmissionsDate: {type: string, format: date-time}
+        participantIdentifierList: {type: string}
+      required: [exportAllParticipants, filterLateSubmissions]
+    FileUploadSubmissionInput:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submitted: {type: boolean}
+        exerciseId: {type: integer, format: int64}
+      required: [submitted]
     ExamRoomUploadInformation:
       type: object
       properties:
@@ -12322,9 +13510,6 @@ components:
         responseText: {type: string}
         complaintIsAccepted: {type: boolean}
         action: {$ref: '#/components/schemas/ComplaintAction'}
-    CategoryState:
-      type: string
-      enum: [INACTIVE, FEEDBACK, GRADED]
     Channel:
       type: object
       properties:
@@ -12358,7 +13543,6 @@ components:
         subTypeReferenceEndDate: {type: string, format: date-time}
         subTypeReferenceDates: {$ref: '#/components/schemas/ChannelSubTypeReferenceDates',
           writeOnly: true}
-        subTypeWithReferenceFromChannel: {$ref: '#/components/schemas/Channel', writeOnly: true}
     ChannelSubType:
       type: string
       enum: [general, exercise, lecture, exam, feedbackDiscussion]
@@ -12383,49 +13567,6 @@ components:
         isStudent: {type: boolean}
         isChannelModerator: {type: boolean}
         isRequestingUser: {type: boolean}
-    DisplayPriority:
-      type: string
-      enum: [PINNED, ARCHIVED, NONE]
-    DueDateStat:
-      type: object
-      properties:
-        inTime: {type: integer, format: int64}
-        late: {type: integer, format: int64}
-    ExamSeat:
-      type: object
-      properties:
-        name: {type: string}
-        condition: {$ref: '#/components/schemas/SeatCondition'}
-        x: {type: number, format: double, minimum: 0}
-        y: {type: number, format: double, minimum: 0}
-      required: [condition, name]
-    IPVersion:
-      type: string
-      enum: [IPv4, IPv6]
-    InitialCommitAuthorMode:
-      type: string
-      enum: [EXERCISE_CREATOR, PLACEHOLDER, CUSTOM]
-    LayoutStrategyType:
-      type: string
-      enum: [FIXED_SELECTION, RELATIVE_DISTANCE]
-    PlagiarismComparisonSide:
-      type: string
-      enum: [FIRST, SECOND]
-    PrefixConfiguration:
-      type: string
-      enum: [ALL_PREFIXED_ADDRESSES_ARE_SUBNETS, PREFIXED_ZERO_HOSTS_ARE_SUBNETS,
-        EXPLICIT_SUBNETS]
-    SeatCondition:
-      type: string
-      enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]
-    SuspiciousSessionReason:
-      type: string
-      enum: [DIFFERENT_STUDENT_EXAMS_SAME_IP_ADDRESS, DIFFERENT_STUDENT_EXAMS_SAME_BROWSER_FINGERPRINT,
-        SAME_STUDENT_EXAM_DIFFERENT_IP_ADDRESSES, SAME_STUDENT_EXAM_DIFFERENT_BROWSER_FINGERPRINTS,
-        IP_ADDRESS_OUTSIDE_OF_RANGE]
-    TutorialGroupRegistrationType:
-      type: string
-      enum: [SELF_REGISTRATION, INSTRUCTOR_REGISTRATION]
     TutorialGroupSessionStatus:
       type: string
       enum: [ACTIVE, CANCELLED]
@@ -12477,9 +13618,6 @@ components:
         location: {type: string}
         tutorialGroupFreePeriod: {$ref: '#/components/schemas/TutorialGroupFreePeriod'}
         attendanceCount: {type: integer, format: int32}
-    UserRole:
-      type: string
-      enum: [INSTRUCTOR, TUTOR, USER]
     TutorialGroupDetailData:
       type: object
       properties:
@@ -12612,6 +13750,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/QuizExerciseForSearch'}
         numberOfPages: {type: integer, format: int32}
+      required: [numberOfPages]
     AnswerCounter:
       type: object
       properties:
@@ -13419,6 +14558,17 @@ components:
         id: {type: integer, format: int64}
         title: {type: string}
       required: [id, title]
+    OnlineCourse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        registrationId: {type: string}
+        startDate: {type: string, format: date-time}
+        endDate: {type: string, format: date-time}
+        description: {type: string}
+        numberOfStudents: {type: integer, format: int64}
     SearchResultPageDTOSimpleLecture:
       type: object
       properties:
@@ -13426,6 +14576,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/SimpleLecture'}
         numberOfPages: {type: integer, format: int32}
+      required: [numberOfPages]
     ExerciseOverview:
       type: object
       properties:
@@ -13754,6 +14905,86 @@ components:
         type: {type: string}
         total: {type: integer, format: int64}
         completed: {type: integer, format: int64}
+    IrisDashboardMetric:
+      type: string
+      enum: [SESSIONS, MESSAGES, NO_RESPONSE_RATE, RESPONSE_TIME, RATINGS, TOKEN_COST,
+        ENGAGEMENT]
+    IrisDashboardAiSelection:
+      type: string
+      enum: [ALL, CLOUD, LOCAL]
+    IrisDashboardTimeSeries:
+      type: object
+      properties:
+        metric: {$ref: '#/components/schemas/IrisDashboardMetric'}
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/IrisDashboardTimeSeriesEntry'}
+      required: [entries, metric]
+    IrisDashboardTimeSeriesEntry:
+      type: object
+      properties:
+        bucketStart: {type: string, format: date-time}
+        series:
+          type: object
+          additionalProperties: {type: number, format: double}
+      required: [bucketStart, series]
+    IrisDashboardOverview:
+      type: object
+      properties:
+        totalSessions: {type: integer, format: int64}
+        activeSessions: {type: integer, format: int64}
+        engagementRate: {type: number, format: double}
+        totalMessages: {type: integer, format: int64}
+        uniqueUsers: {type: integer, format: int64}
+        noResponseRate: {type: number, format: double}
+        noResponseMessageCount: {type: integer, format: int64}
+        noResponseSessionCount: {type: integer, format: int64}
+        thumbsUpRatio: {type: number, format: double}
+        thumbsDownRatio: {type: number, format: double}
+        thumbsUpAbsoluteRate: {type: number, format: double}
+        thumbsDownAbsoluteRate: {type: number, format: double}
+        sessionsWithThumbsUp: {type: integer, format: int64}
+        sessionsWithThumbsDown: {type: integer, format: int64}
+        thumbsUpCount: {type: integer, format: int64}
+        thumbsDownCount: {type: integer, format: int64}
+        avgResponseTimeSeconds: {type: number, format: double}
+        p50ResponseTimeSeconds: {type: number, format: double}
+        p95ResponseTimeSeconds: {type: number, format: double}
+        totalTokenCostUsd: {type: number, format: double}
+        unpricedTokenCostRequests: {type: integer, format: int64}
+      required: [activeSessions, avgResponseTimeSeconds, engagementRate, noResponseMessageCount,
+        noResponseRate, noResponseSessionCount, p50ResponseTimeSeconds, p95ResponseTimeSeconds,
+        sessionsWithThumbsDown, sessionsWithThumbsUp, thumbsDownAbsoluteRate, thumbsDownCount,
+        thumbsDownRatio, thumbsUpAbsoluteRate, thumbsUpCount, thumbsUpRatio, totalMessages,
+        totalSessions, totalTokenCostUsd, uniqueUsers, unpricedTokenCostRequests]
+    IrisDashboardConfig:
+      type: object
+      properties:
+        maxQueryWindowDays: {type: integer, format: int32}
+        staleThresholdMinutes: {type: integer, format: int32}
+        digestEnabled: {type: boolean}
+        digestCron: {type: string}
+        alertEnabled: {type: boolean}
+        alertNoResponseRateThreshold: {type: number, format: double}
+        alertCheckIntervalMinutes: {type: integer, format: int32}
+        alertCooldownMinutes: {type: integer, format: int32}
+        alertLookbackMinutes: {type: integer, format: int32}
+        alertMinimumEligibleSessions: {type: integer, format: int32}
+        alertMinimumUserMessages: {type: integer, format: int32}
+      required: [alertCheckIntervalMinutes, alertCooldownMinutes, alertEnabled, alertLookbackMinutes,
+        alertMinimumEligibleSessions, alertMinimumUserMessages, alertNoResponseRateThreshold,
+        digestEnabled, maxQueryWindowDays, staleThresholdMinutes]
+    IrisDashboardBreakdownDimension:
+      type: string
+      enum: [CHAT_MODE, COURSE, MODEL]
+    IrisDashboardBreakdownEntry:
+      type: object
+      properties:
+        label: {type: string}
+        values:
+          type: object
+          additionalProperties: {type: number, format: double}
+      required: [values]
     VariantJob:
       type: object
       properties:
@@ -14388,6 +15619,14 @@ components:
           type: [integer, 'null']
           format: int64
       required: [entityId, type]
+    SearchResultPageDTOFileUploadExercise:
+      type: object
+      properties:
+        resultsOnPage:
+          type: array
+          items: {$ref: '#/components/schemas/FileUploadExercise'}
+        numberOfPages: {type: integer, format: int32}
+      required: [numberOfPages]
     ExamRoom:
       type: object
       properties:
@@ -14399,7 +15638,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamRoomLayoutStrategy'}
           uniqueItems: true
-      required: [building, layoutStrategies, name, numberOfSeats, roomNumber]
+      required: [building, name, numberOfSeats, roomNumber]
     ExamRoomLayoutStrategy:
       type: object
       properties:
@@ -14414,7 +15653,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamRoom'}
           uniqueItems: true
-      required: [newestUniqueExamRooms]
+    LayoutStrategyType:
+      type: string
+      enum: [FIXED_SELECTION, RELATIVE_DISTANCE]
     ExamForImportList:
       type: object
       properties:
@@ -14430,6 +15671,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamForImportList'}
         numberOfPages: {type: integer, format: int32}
+      required: [numberOfPages]
     ExamExercise:
       type: object
       properties:
@@ -14733,6 +15975,11 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamSession'}
           uniqueItems: true
+    SuspiciousSessionReason:
+      type: string
+      enum: [DIFFERENT_STUDENT_EXAMS_SAME_IP_ADDRESS, DIFFERENT_STUDENT_EXAMS_SAME_BROWSER_FINGERPRINT,
+        SAME_STUDENT_EXAM_DIFFERENT_IP_ADDRESSES, SAME_STUDENT_EXAM_DIFFERENT_BROWSER_FINGERPRINTS,
+        IP_ADDRESS_OUTSIDE_OF_RANGE]
     UserWithIdAndLogin:
       type: object
       properties:
@@ -14883,6 +16130,11 @@ components:
             type: string
             enum: [workingTimeUpdate]
       required: [createdDate, eventType, id]
+    DueDateStat:
+      type: object
+      properties:
+        inTime: {type: integer, format: int64}
+        late: {type: integer, format: int64}
     StatsForDashboard:
       type: object
       properties:
@@ -15251,6 +16503,14 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamSeat'}
       required: [building, name, roomNumber, seats]
+    ExamSeat:
+      type: object
+      properties:
+        name: {type: string}
+        condition: {$ref: '#/components/schemas/SeatCondition'}
+        x: {type: number, format: double, minimum: 0}
+        y: {type: number, format: double, minimum: 0}
+      required: [condition, name]
     ExamUserLocation:
       type: object
       properties:
@@ -15274,6 +16534,9 @@ components:
         plannedLocation: {$ref: '#/components/schemas/ExamUserLocation'}
         actualLocation: {$ref: '#/components/schemas/ExamUserLocation'}
       required: [login, plannedLocation, registrationNumber]
+    SeatCondition:
+      type: string
+      enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]
     ExamForQuestionPool:
       type: object
       properties:
@@ -15324,6 +16587,40 @@ components:
     CalendarSubscriptionFilterOption:
       type: string
       enum: [LECTURES, TUTORIALS, EXAMS, EXERCISES]
+    StandardizedCompetencyResult:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        version: {type: string}
+        knowledgeAreaId: {type: integer, format: int64}
+        sourceId: {type: integer, format: int64}
+      required: [id]
+    Source:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        author: {type: string}
+        uri: {type: string}
+      required: [id]
+    KnowledgeAreaResult:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortTitle: {type: string}
+        description: {type: string}
+        parentId: {type: integer, format: int64}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+        competencies:
+          type: array
+          items: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
+      required: [id]
     TextFeedback:
       type: object
       properties:
@@ -15368,6 +16665,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/GradingScale'}
         numberOfPages: {type: integer, format: int32}
+      required: [numberOfPages]
     ParticipationForExport:
       type: object
       properties:
@@ -15446,6 +16744,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/FeedbackDetail'}
         numberOfPages: {type: integer, format: int32}
+      required: [numberOfPages]
     FeedbackAffectedStudent:
       type: object
       properties:
