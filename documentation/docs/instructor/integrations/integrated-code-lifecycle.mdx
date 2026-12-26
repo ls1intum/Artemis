@@ -23,7 +23,6 @@ import finishedBuildJobsImg from './assets/integrated-code-lifecycle/finished-bu
 
 import openRepositoryInstructorParticipationsImg from './assets/integrated-code-lifecycle/open-repository-instructor-participations.png';
 import courseManagementRepositoriesImg from './assets/integrated-code-lifecycle/course-management-repositories.png';
-import openRepositoryButtonImg from './assets/integrated-code-lifecycle/open-repository-button.png';
 import tutorSupportBeforeDeadlineImg from './assets/integrated-code-lifecycle/tutor-support-before-deadline.png';
 import tutorSupportCodeButtonImg from './assets/integrated-code-lifecycle/tutor-support-code-button.png';
 import tutorSupportAfterDeadlineImg from './assets/integrated-code-lifecycle/tutor-support-after-deadline.png';
@@ -65,7 +64,7 @@ The running builds can be canceled individually by clicking the red cancellation
 Administrators also have the option to pause all build agents, which will prevent all build agents from accepting new build jobs. All build agents can also be resume with a button.
 They can also clear distributed data, this includes the build job queue, the results queue, the processing jobs distributed map, and the build agent information map.
 
-<Image src={buildAgentSummaryImg} alt={'Build Agent Summary View'} size={ImageSize.large} />
+<Image src={buildAgentSummaryImg} alt="List of build agents with the status, the number of builds and the running build jobs of an agent" size={ImageSize.large} />
 
 The Build Agent Details View provides detailed information about a selected build agent.
 
@@ -76,14 +75,14 @@ The Overview section presents a summary of build statistics, including the numbe
 A circular progress indicator visually represents these statistics. This section tracks data since the last boot-up of the build agent.
 If the build agent restarts, all values in this section reset. However, pausing the build agent does not affect these statistics.
 
-The Running Build Jobs section lists all currently active build jobs on the agent, displaying details such as the job ID, repository name, commit hash, submission date, build duration, and priority.
-Administrators can cancel all running jobs using the Cancel All button.
+The Running Build Jobs section lists all currently active build jobs on the agent, displaying the name, build agent, start time, duration, course ID, and priority of each job.
+Administrators can cancel a job with the red button in its row.
 
-The Finished Build Jobs section shows recent build jobs processed by the agent, including the job name, status, participation ID, commit hash, course ID, submission date, build start time, and build duration.
-Clicking on the participation ID navigates to the submission page, while selecting the commit hash leads to the commit details page.
+The Finished Build Jobs section shows recent build jobs processed by the agent, including the job name, status, build agent, course ID, duration, completion date, and a link to the build logs.
+Clicking on a row opens the details of the build job.
 The course ID links to the course management page. A search function and filtering options allow administrators to find specific finished jobs, and the Refresh button updates the displayed information.
 
-<Image src={buildAgentDetailsImg} alt={'Build Agent Details'} size={ImageSize.large} />
+<Image src={buildAgentDetailsImg} alt="Details of a build agent with its status, the build statistics and the running and finished build jobs" size={ImageSize.large} />
 
 <TumLiveVideo src="46914" title="Build Agent View" height={400} />
 
@@ -94,10 +93,10 @@ exclusively available to **Administrators** under **Administration → Build Sys
 
 <Image src={buildQueueSystemAdministrationImg} alt="Build overview in the administration with the build statistics and the running and queued build jobs" size={ImageSize.large} />
 
-**Instructors** can access the build overview for a specific course through the _Build Overview_ button located in _Course Management_.
+**Instructors** can access the build overview for a specific course through **Build Overview** in the sidebar of the course management.
 This view displays only the queued, running, and finished build jobs associated with the selected course.
 
-<Image src={buildQueueCourseManagementImg} alt={'Build Overview Course Management'} size={ImageSize.large} />
+<Image src={buildQueueCourseManagementImg} alt="Build overview of a course with the build statistics and the running and queued build jobs" size={ImageSize.large} />
 
 The build overview view is divided into three sections:
 
@@ -107,7 +106,7 @@ The "Running Build Jobs" section displays all build jobs currently being execute
 Jobs are dynamically added to and removed from the queue in real-time.
 Users have the ability to cancel any job in progress. The table provides the following information:
 
-<Image src={runningBuildJobsImg} alt={'Running Build Jobs'} size={ImageSize.large} />
+<Image src={runningBuildJobsImg} alt="Table of the running build jobs with name, build agent, start, duration, course ID and priority" size={ImageSize.large} />
 
 #### Queued Build Jobs
 
@@ -116,7 +115,7 @@ Jobs are continuously added to and removed from the queue in real-time.
 Users also have the option to cancel any job that is queued.
 The table below displays the following information:
 
-<Image src={queuedBuildJobsImg} alt={'Queued Build Jobs'} size={ImageSize.large} />
+<Image src={queuedBuildJobsImg} alt="Table of the queued build jobs with name, submission time, waiting time, course ID and priority" size={ImageSize.large} />
 
 #### Finished Build Jobs
 
@@ -125,22 +124,22 @@ Information about finished build jobs is progressively loaded as the user naviga
 Instructors can also access build logs with detailed information about the build execution in the **Build Logs** column of the table. This is particularly helpful for failed builds.
 The table provides the following information:
 
-<Image src={finishedBuildJobsImg} alt={'Finished Build Jobs'} size={ImageSize.large} />
+<Image src={finishedBuildJobsImg} alt="Table of the finished build jobs with status, build agent, duration, completion date and build logs" size={ImageSize.large} />
 
 <TumLiveVideo src="46947" title="Build Overview View" height={400} />
 
 ## Local Version Control – Instructor Repositories
 
 As an instructor, you can use the repository to view the submissions of your students. For this purpose, you need to navigate to the exercise participations page.
-Here you can see all the students’ participations for the exercise and navigate to the repository of a student by pressing the '_Code_' button and clicking on <Image src={openRepositoryButtonImg} alt={"Open Repository Button"} size={ImageSize.small} inline />.
+Here you can see all the students’ participations for the exercise and navigate to the repository of a student by pressing the '_Code_' button and clicking on the link icon beside the URL (**Open repository in read-only online code view**).
 This will show the repository of the student just like it is shown to the student.
 
-<Image src={openRepositoryInstructorParticipationsImg} alt={'Open Repository Button in Participations Page'} size={ImageSize.large} />
+<Image src={openRepositoryInstructorParticipationsImg} alt="Participations of an exercise with the opened Code dialog, which shows the clone URL and the link icon" size={ImageSize.large} />
 
 You can also see the repositories for an exercises **solution**, **template** and **test** repositories on the exercise management page.
-You can navigate to these repositories by pressing the '_Code_' button and clicking <Image src={openRepositoryButtonImg} alt={"Open Repository Button"} size={ImageSize.small} inline /> as described above.
+You can navigate to these repositories by pressing the '_Code_' button and clicking the link icon as described above.
 
-<Image src={courseManagementRepositoriesImg} alt={'Solution, Template and Test Repositories in Exercise Management Page'} size={ImageSize.large} />
+<Image src={courseManagementRepositoriesImg} alt="Repositories and builds section with the Code buttons of the template, solution and test repositories" size={ImageSize.large} />
 
 ## Repository Access
 

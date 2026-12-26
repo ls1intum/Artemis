@@ -64,7 +64,7 @@ to the overall score and allows configuration of code quality issue penalties.
 
 ### General Actions
 
-<Image src={configureGradingUpdateInformation} alt="Configure Grading Update Information" size={ImageSize.large} caption="Grading Configuration Update Information" />
+<Image src={configureGradingUpdateInformation} alt="How Save, Reset and Trigger all change the two status labels of the grading page" size={ImageSize.large} caption="Grading Configuration Update Information" />
 
 - **Save**: Save current grading configuration
 - **Reset**: Reset the current grading configuration of the open tab to the default values. For Test Case Tab, all test cases are set to weight 1, bonus multiplier 1, bonus points 0, and their visibility back to the exercise default — which is <strong>Always</strong> for a course exercise but <strong>After Due Date</strong> for an exam exercise, so a reset in exam mode also changes when students see feedback. For the Code Analysis Tab, the default configuration depends on the selected programming language.
@@ -148,7 +148,7 @@ The right side displays statistics:
 
 Configure visibility and grading of code quality issues by category.
 
-<Image src={configureGradingCodeAnalysis} alt="Configure Grading Code Analysis" size={ImageSize.large} caption="Code Analysis Grading Configuration" />
+<Image src={configureGradingCodeAnalysis} alt="Configure Grading page on the Code Analysis tab, with the state and penalty of each category and the charts" size={ImageSize.large} caption="Code Analysis Grading Configuration" />
 
 <Callout variant={CalloutVariant.info}>
 
@@ -163,13 +163,13 @@ Issues are grouped into categories. The following table shows the category mappi
 | **Bad Practice**    | Code that violates recommended and essential coding practices                                                            | Spotbugs BAD_PRACTICE<br/>Spotbugs I18N<br/>PMD Best Practices                                        |                       | GCC BadPractice |
 | **Code Style**      | Code that is confusing and hard to maintain                                                                              | Spotbugs STYLE<br/>Checkstyle blocks<br/>Checkstyle coding<br/>Checkstyle modifier<br/>PMD Code Style | Swiftlint (all rules) |                 |
 | **Potential Bugs**  | Coding mistakes, error-prone code or threading errors                                                                    | Spotbugs CORRECTNESS<br/>Spotbugs MT_CORRECTNESS<br/>PMD Error Prone<br/>PMD Multithreading           |                       | GCC Memory      |
-| **Duplicated Code** | Code clones                                                                                                              | PMD CPD                                                                                               |                       |                 |
+| **Copy/Paste Detection** | Code clones                                                                                                              | PMD CPD                                                                                               |                       |                 |
 | **Security**        | Vulnerable code, unchecked inputs and security flaws                                                                     | Spotbugs MALICIOUS_CODE<br/>Spotbugs SECURITY<br/>PMD Security                                        |                       | GCC Security    |
 | **Performance**     | Inefficient code                                                                                                         | Spotbugs PERFORMANCE<br/>PMD Performance                                                              |                       |                 |
 | **Design**          | Program structure/architecture and object design                                                                         | Checkstyle design<br/>PMD Design                                                                      |                       |                 |
 | **Code Metrics**    | Violations of code complexity metrics or size limitations                                                                | Checkstyle metrics<br/>Checkstyle sizes                                                               |                       |                 |
 | **Documentation**   | Code with missing or flawed documentation                                                                                | Checkstyle javadoc<br/>Checkstyle annotation<br/>PMD Documentation                                    |                       |                 |
-| **Naming & Format** | Rules that ensure the readability of the source code (name conventions, imports, indentation, annotations, white spaces) | Checkstyle imports<br/>Checkstyle indentation<br/>Checkstyle naming<br/>Checkstyle whitespace         |                       |                 |
+| **Naming & Formatting** | Rules that ensure the readability of the source code (name conventions, imports, indentation, annotations, white spaces) | Checkstyle imports<br/>Checkstyle indentation<br/>Checkstyle naming<br/>Checkstyle whitespace         |                       |                 |
 | **Miscellaneous**   | Uncategorized rules                                                                                                      | Checkstyle miscellaneous                                                                              |                       | GCC Misc        |
 
 <Callout variant={CalloutVariant.info}>
@@ -318,11 +318,11 @@ Below the build panels, **Tests** and any auxiliary repositories appear once wit
 The **Template/Solution Comparison** follows them. Review the differences between the template and solution
 repositories to verify the changes expected from students.
 
-<Image src={courseManagementTemplateSolutionDiff} alt="Template Solution Diff" size={ImageSize.large} caption="Template/Solution Comparison in Exercise Management" />
+<Image src={courseManagementTemplateSolutionDiff} alt="Template/Solution Comparison with the number of changed lines and the Review Changes button" size={ImageSize.large} caption="Template/Solution Comparison in Exercise Management" />
 
 **Review Changes** opens the comparison view.
 
-<Image src={courseManagementTemplateSolutionDiffExample} alt="Template Solution Diff Example" size={ImageSize.large} caption="Template/Solution Comparison View" />
+<Image src={courseManagementTemplateSolutionDiffExample} alt="Comparison of BubbleSort.java, with the template on the left and the solution on the right" size={ImageSize.large} caption="Template/Solution Comparison View" />
 
 ### Verify Problem Statement Integration
 
@@ -364,38 +364,38 @@ After verifying the exercise configuration, the **Feedback Analysis** feature he
 3. Go to the grading section
 4. Click the **Feedback Analysis** tab
 
-<Image src={feedbackAnalysisOverview} alt="Feedback Analysis Overview" size={ImageSize.large} caption="Feedback Analysis Overview" />
+<Image src={feedbackAnalysisOverview} alt="Feedback Analysis tab listing each feedback with its occurrence, task, test case and error category" size={ImageSize.large} caption="Feedback Analysis Overview" />
 
 **Key Features:**
 
 1. **Filtering and Sorting**
 
-   Filter by tasks, test cases, error categories, and occurrence frequency. Sort based on count or relevance.
+   Filter by tasks, test cases, error categories, and occurrence frequency. Sort by occurrence, feedback, task or test case.
 
-   <Image src={feedbackAnalysisFilters} alt="Feedback Analysis Filters" size={ImageSize.large} caption="Filtering Options" />
+   <Image src={feedbackAnalysisFilters} alt="Filter Options dialog with tasks, test cases, error categories and an occurrence range" size={ImageSize.large} caption="Filtering Options" />
 
 2. **Affected Students Overview**
 
    View students affected by specific feedback and access their repositories for review.
 
-   <Image src={feedbackAnalysisAffectedStudents} alt="Feedback Analysis Affected Students" size={ImageSize.large} caption="Affected Students View" />
+   <Image src={feedbackAnalysisAffectedStudents} alt="Dialog with four affected students and a Code button for each repository" size={ImageSize.large} caption="Affected Students View" />
 
 3. **Aggregated Feedback**
 
-   - To avoid many single entries in case of testcases using random values and generating similar feedback, **Groups similar feedback** messages together all feedback to highlight frequently occurring errors.
+   - Switch on **Group Feedback** to combine similar feedback of the same test case into one entry. This avoids many single entries when test cases use random values.
    - Displays grouped **occurrence counts** and **relative frequencies** to help instructors prioritize common issues.
 
 4. **Detailed Inspection**
 
-   Click feedback entries to view full details in a modal window.
+   Select the first icon under **Actions** to view the full details of an entry in a dialog.
 
-   <Image src={feedbackAnalysisDetail} alt="Feedback Analysis Detail" size={ImageSize.large} caption="Detailed Feedback View" />
+   <Image src={feedbackAnalysisDetail} alt="Error Details dialog with the task, occurrence, test case, error category and full feedback" size={ImageSize.large} caption="Detailed Feedback View" />
 
 5. **Communication & Collaboration**
 
    Create discussion channels directly from the feedback analysis view for collaborative grading.
 
-   <Image src={feedbackAnalysisChannel} alt="Feedback Analysis Channel" size={ImageSize.large} caption="Creating a Feedback Discussion Channel" />
+   <Image src={feedbackAnalysisChannel} alt="Dialog for a feedback discussion channel, with name, description and visibility" size={ImageSize.large} caption="Creating a Feedback Discussion Channel" />
 
 ## Manual Assessment
 
