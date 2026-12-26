@@ -12,5 +12,5 @@ import type { GradingScale } from './grading-scale';
 
 export interface SearchResultPageDTOGradingScale {
     resultsOnPage?: Array<GradingScale>;
-    numberOfPages?: number;
+    numberOfPages: number;
 }

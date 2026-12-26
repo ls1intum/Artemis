@@ -21,6 +21,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 
 import de.tum.cit.aet.artemis.core.config.OpenApiSchemaReferences;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBodyCustomizer;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -191,6 +193,17 @@ public class OpenAPIConfiguration {
 
     private static String withoutResourceSuffix(String tag) {
         return tag.substring(0, tag.length() - RESOURCE_NUMBER_OF_CHARACTERS);
+    }
+
+    /**
+     * Documents the {@code 200} response of every handler annotated with {@link NullableSuccessBody} as possibly empty, so the generated client types it as
+     * {@code T | null}.
+     *
+     * @return the {@link OperationCustomizer} that applies {@link NullableSuccessBody}
+     */
+    @Bean
+    public OperationCustomizer nullableSuccessBodyCustomizer() {
+        return new NullableSuccessBodyCustomizer();
     }
 
     /**

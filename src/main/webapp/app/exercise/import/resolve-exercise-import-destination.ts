@@ -7,16 +7,19 @@ import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-g
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { isExerciseImportRoute } from 'app/exercise/util/exercise-detail-route-context';
 
-/** Resolve the source and its selected destination together so an import editor can never submit the source's course or exam group. */
+/**
+ * Resolve the source and its selected destination together so an import editor can never submit the source's course or exam group.
+ * Services on the generated client return the exercise, services on handwritten transport its full response.
+ */
 export function resolveExerciseWithImportDestination<T extends Exercise>(
     route: ActivatedRouteSnapshot,
-    sourceRequest: Observable<HttpResponse<T>>,
+    sourceRequest: Observable<HttpResponse<T> | T>,
     courseService: CourseManagementService,
     exerciseGroupService: ExerciseGroupService,
 ): Observable<T> {
     const source = sourceRequest.pipe(
-        map((response) => response.body),
-        filter((exercise) => exercise !== null),
+        map((response) => (response instanceof HttpResponse ? response.body : response)),
+        filter((exercise): exercise is T => !!exercise),
     );
     if (!isExerciseImportRoute(route)) {
         return source;

@@ -117,7 +117,7 @@
                 // picked by an annotation instead, so it has to scan everything: the global setting applies to its group too.
                 "-Dspringdoc.packages-to-scan=" + (openApiGroup
                     ? "de.tum.cit.aet.artemis"
-                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.exam.web,de.tum.cit.aet.artemis.metis.web,de.tum.cit.aet.artemis.plagiarism.web"),
+                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.exam.web,de.tum.cit.aet.artemis.metis.web,de.tum.cit.aet.artemis.plagiarism.web,de.tum.cit.aet.artemis.fileupload.web"),
                 // Legacy URL aliases stay mapped in Java for old clients (canonical path first, legacy second), but are kept out
                 // of the specification: springdoc would give each alias a numbered operation id, which pruneOpenApiSpec rejects.
                 // The plagiarism posts and answer posts share the scanned plagiarism.web package but still use the handwritten

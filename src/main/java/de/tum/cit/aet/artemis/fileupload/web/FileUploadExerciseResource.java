@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
+import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -91,6 +92,11 @@ import de.tum.cit.aet.artemis.fileupload.service.FileUploadSubmissionExportServi
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationScheduleService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfigHelper;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing FileUploadExercise.
@@ -207,6 +213,7 @@ public class FileUploadExerciseResource {
     @PostMapping("file-upload-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "201", description = "The created exercise")
     public ResponseEntity<FileUploadExerciseDTO> createFileUploadExercise(@RequestBody FileUploadExerciseInputDTO inputDTO) throws URISyntaxException {
         log.debug("REST request to save FileUploadExercise : {}", inputDTO);
         if (inputDTO.id() != null) {
@@ -272,7 +279,7 @@ public class FileUploadExerciseResource {
      *
      * @param sourceId The ID of the original exercise which should get imported
      * @param inputDTO The new exercise containing values that should get overwritten in the imported exercise, s.a. the title or difficulty
-     * @return The imported exercise (200), a not found error (404) if the template
+     * @return The imported exercise (201), a not found error (404) if the template
      *         does not exist, or a forbidden error
      *         (403) if the user is not at least an editor in the target course.
      * @throws URISyntaxException When the URI of the response entity is invalid
@@ -280,6 +287,7 @@ public class FileUploadExerciseResource {
     @PostMapping("file-upload-exercises/import")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "201", description = "The imported exercise")
     public ResponseEntity<FileUploadExerciseDTO> importFileUploadExercise(@RequestParam long sourceId, @RequestBody FileUploadExerciseInputDTO inputDTO) throws URISyntaxException {
         if (sourceId <= 0 || (inputDTO.courseId() == null && inputDTO.exerciseGroupId() == null)) {
             throw new BadRequestAlertException("Either the courseId or exerciseGroupId must be set for an import", ENTITY_NAME, "noCourseIdOrExerciseGroupId");
@@ -348,17 +356,24 @@ public class FileUploadExerciseResource {
      * result is pageable since there
      * might be hundreds of exercises in the DB.
      *
-     * @param search         The pageable search containing the page size, page
-     *                           number and query string
-     * @param isCourseFilter Whether to search in the courses for exercises
-     * @param isExamFilter   Whether to search in the groups for exercises
+     * @param search         the page, counted from 1, the page size, the sorted column (such as {@code ID}), the sorting order (descending when left out) and the
+     *                           search term
+     * @param isCourseFilter whether to include course exercises
+     * @param isExamFilter   whether to include exam exercises
      * @return The desired page, sorted and matching the given query
      */
+    // Spring still binds the search object, but springdoc would leave out its generic sort column, call the paging optional and the defaulted search term
+    // required. The parameters are declared as PageUtil checks them instead.
+    @Parameter(name = "page", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "integer", format = "int32", minimum = "1"))
+    @Parameter(name = "pageSize", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "integer", format = "int32", minimum = "1"))
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "string"))
+    @Parameter(name = "sortingOrder", in = ParameterIn.QUERY, schema = @Schema(implementation = SortingOrder.class))
+    @Parameter(name = "searchTerm", in = ParameterIn.QUERY, schema = @Schema(type = "string"))
     @GetMapping("file-upload-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<FileUploadExerciseDTO>> getAllExercisesOnPage(SearchTermPageableSearchDTO<String> search,
-            @RequestParam(defaultValue = "true") Boolean isCourseFilter, @RequestParam(defaultValue = "true") Boolean isExamFilter) {
+    public ResponseEntity<SearchResultPageDTO<FileUploadExerciseDTO>> getAllFileUploadExercisesOnPage(@Parameter(hidden = true) SearchTermPageableSearchDTO<String> search,
+            @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         final var user = userRepository.getUserWithAuthorities();
         var result = fileUploadExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);
         List<FileUploadExerciseDTO> exercises = result.getResultsOnPage().stream().map(FileUploadExerciseDTO::forSearch).toList();
@@ -625,6 +640,8 @@ public class FileUploadExerciseResource {
      */
     @DeleteMapping("file-upload-exercises/{exerciseId}")
     @EnforceAtLeastInstructorInExercise
+    @ApiResponse(responseCode = "202", description = "The deletion was accepted and runs in the background")
+    @ApiResponse(responseCode = "409", description = "The exercise, or its exam or exercise group, is already being deleted")
     public ResponseEntity<Void> deleteFileUploadExercise(@PathVariable Long exerciseId) {
         log.info("REST request to delete FileUploadExercise : {}", exerciseId);
         var exercise = fileUploadExerciseRepository.findByIdElseThrow(exerciseId);
@@ -646,12 +663,13 @@ public class FileUploadExerciseResource {
      *
      * @param exerciseId              the id of the exercise to get the repos from
      * @param submissionExportOptions the options that should be used for the export
-     * @return ResponseEntity with status
+     * @return ResponseEntity with status 200 and the zip file of the submissions
      */
     @PostMapping("file-upload-exercises/{exerciseId}/export-submissions")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
-    public ResponseEntity<Resource> exportSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
+    @ApiResponse(responseCode = "200", description = "The zip file of the submissions; its name is in the filename header", content = @Content(mediaType = "application/octet-stream", schema = @Schema(type = "string", format = "binary")))
+    public ResponseEntity<Resource> exportFileUploadSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
         Path zipFilePath = fileUploadSubmissionExportService.exportStudentSubmissionsElseThrow(exerciseId, submissionExportOptions);
         return ResponseUtil.ok(zipFilePath);
     }
@@ -665,7 +683,8 @@ public class FileUploadExerciseResource {
     @GetMapping("file-upload-exercises/{exerciseId}/export")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
-    public ResponseEntity<Resource> exportExercise(@PathVariable long exerciseId) {
+    @ApiResponse(responseCode = "200", description = "The zip file of the exercise; its name is in the filename header", content = @Content(mediaType = "application/octet-stream", schema = @Schema(type = "string", format = "binary")))
+    public ResponseEntity<Resource> exportFileUploadExercise(@PathVariable long exerciseId) {
         FileUploadExercise fileUploadExercise = fileUploadExerciseRepository.findWithCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
             return ResponseUtil.ok(fileUploadExerciseWithSubmissionsExportService.exportExerciseForDownload(fileUploadExercise));
@@ -695,14 +714,14 @@ public class FileUploadExerciseResource {
      *
      * @param exerciseId                                  the ID of the exercise to re-evaluate
      * @param updateFileUploadExerciseDTO                 the DTO containing updated exercise settings
-     * @param deleteFeedbackAfterGradingInstructionUpdate if true, feedback linked to removed grading instructions is deleted
+     * @param deleteFeedbackAfterGradingInstructionUpdate if true, feedback linked to removed grading instructions is deleted; false when left out
      * @return the updated exercise, or 400/409/500 on error
      */
     @PutMapping("file-upload-exercises/{exerciseId}/re-evaluate")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<FileUploadExerciseDTO> reEvaluateAndUpdateFileUploadExercise(@PathVariable long exerciseId,
             @RequestBody UpdateFileUploadExerciseDTO updateFileUploadExerciseDTO,
-            @RequestParam(value = "deleteFeedback", required = false) Boolean deleteFeedbackAfterGradingInstructionUpdate) {
+            @RequestParam(value = "deleteFeedback", defaultValue = "false") boolean deleteFeedbackAfterGradingInstructionUpdate) {
         log.debug("REST request to re-evaluate FileUploadExercise : {}", updateFileUploadExerciseDTO);
 
         authCheckService.checkGivenExerciseIdSameForExerciseRequestBodyIdElseThrow(exerciseId, updateFileUploadExerciseDTO.id());

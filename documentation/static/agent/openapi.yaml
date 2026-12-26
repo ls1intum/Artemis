@@ -1135,6 +1135,7 @@ components:
         competency: {$ref: '#/components/schemas/CompetencyDTO'}
         weight: {type: number, format: double}
         generatedByAi: {type: boolean, readOnly: true}
+      required: [weight]
     DifficultyLevel:
       type: string
       enum: [EASY, MEDIUM, HARD]
