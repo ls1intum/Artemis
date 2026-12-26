@@ -176,6 +176,11 @@ quiz endpoint or DTO change must regenerate it (`./gradlew generateOpenApiDocs p
 operations under `/api/quiz/`, their parameters and every DTO schema they use with the committed file. See
 [OpenAPI](../../documentation/docs/developer/openapi.mdx).
 
+**Success codes in the OpenAPI specification.** An endpoint in `config/openapi/openapi.yaml` declares every 2xx code it returns with
+`@ApiResponse`, and builds each `ResponseEntity` with a constant status so that the rule can read it. Enforced by
+`specifiedEndpointsShouldDocumentTheirSuccessCodes` in `AbstractModuleResourceArchitectureTest` and by
+`CommittedOpenApiSpecificationTest`. `SUCCESS_CODE_BASELINE` may only shrink.
+
 **Handler names in the generated client.** A generated client method takes the name of its Java handler method; operation ids are
 `<ApiClass>_<handlerMethod>`, so controllers may share handler names. Each controller needs its own class name, and its own `@Tag` name if it has one, handlers set no tag of their own, and
 within one controller a handler name must stand for one operation: no overloads on different paths or HTTP methods, no mapping without an HTTP method, and keep a legacy URL alias out with `springdoc.paths-to-exclude`; otherwise springdoc numbers

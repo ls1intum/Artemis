@@ -60,7 +60,7 @@ The generator returns the full `HttpResponse` for operations that declare a resp
 
 Every generated service method takes an optional last argument with an `HttpContext` and extra headers, for example `{ context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }` to show a failure in place instead of as an alert.
 
-The generated client files are stored in the `src/main/webapp/app/openapi` directory.
+The generated client files are stored in the `src/main/webapp/app/openapi` directory. Commit them together with `config/openapi/openapi.yaml`.
 
 ### Which Schemas Are Part of the Specification
 
@@ -112,7 +112,7 @@ To fix a failure, regenerate the specification and the client as described above
 ./gradlew test --tests QuizOpenApiSpecificationArchitectureTest -x webapp
 ```
 
-The test covers only the quiz operations. The other modules in the specification are not compared. File downloads declared
+The test covers only the quiz operations. For the other modules, only the 2xx codes are compared, by `CommittedOpenApiSpecificationTest`. File downloads declared
 as Spring `Resource` responses use inline binary schemas, not DTO references. Other quiz response objects must use DTOs:
 `pruneOpenApiSpec` removes an operation whose body is an entity, and the test then reports that operation as missing.
 

@@ -397,6 +397,11 @@ update requires. Apply each rule to the relevant operation.
 | Resource missing | `404 Not Found` |
 | Conflict with existing state | `409 Conflict` |
 
+An endpoint in `config/openapi/openapi.yaml` must declare every 2xx code it returns with
+`@ApiResponse(responseCode = "...")`. Without any, the specification lists 200.
+`AbstractModuleResourceArchitectureTest#specifiedEndpointsShouldDocumentTheirSuccessCodes` checks the endpoint and
+`CommittedOpenApiSpecificationTest` checks that the committed file lists the declared codes.
+
 ### Error responses
 
 Use existing exceptions and let `ExceptionTranslator` produce the shared `ProblemDetail` response.
