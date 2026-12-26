@@ -1,5 +1,5 @@
 <div class="rounded-lg bg-(--body-bg) p-4">
-    <div class="flex">
+    <div class="flex max-sm:flex-col max-sm:gap-2">
         @let baseTranslationKey = 'artemisApp.courseCompetency.importSettings';
         <ng-container
             *ngTemplateOutlet="
@@ -35,8 +35,8 @@
             "
         />
     </div>
-    <div class="mt-4 flex">
-        <div class="min-w-0 flex-1 pe-2">
+    <div class="mt-4 flex gap-4 max-sm:flex-col">
+        <div class="min-w-0 flex-1">
             <div class="flex items-center">
                 <label for="reference-date-field" jhiTranslate="artemisApp.courseCompetency.importSettings.referenceDateLabel"></label>
                 <fa-icon
@@ -55,7 +55,7 @@
                 (inputValidityChange)="referenceDateTextValidChange.emit($event)"
             />
         </div>
-        <div class="min-w-0 flex-1 ps-2">
+        <div class="min-w-0 flex-1">
             <div class="flex items-center">
                 <label for="reference-date-type-select" jhiTranslate="artemisApp.courseCompetency.importSettings.referenceDateTypeLabel"></label>
                 <fa-icon
