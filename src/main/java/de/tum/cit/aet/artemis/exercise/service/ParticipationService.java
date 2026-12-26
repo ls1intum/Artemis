@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
@@ -59,6 +60,7 @@ import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository.VisibleResult;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -1137,17 +1139,29 @@ public class ParticipationService {
      * @param studentId the id of student
      * @return the list of exercise participations belonging to exercise and student
      */
-    public List<StudentParticipation> findByExerciseAndStudentIdWithSubmissionsAndResults(Exercise exercise, Long studentId) {
-        if (exercise.isTeamMode()) {
-            // the team's graded participation, plus the practice participation the student owns on their own: it is keyed by the student, not by the team
-            List<StudentParticipation> participations = new ArrayList<>(
-                    studentParticipationRepository.findAllWithTeamStudentsByExerciseIdAndTeamStudentIdWithSubmissionsAndResults(exercise.getId(), studentId));
-            participations.addAll(studentParticipationRepository.findWithSubmissionsAndResultsByExerciseIdAndStudentId(exercise.getId(), studentId).stream().distinct().toList());
-            return participations;
+    public List<DetailedParticipationDTO> findStudentDetails(Exercise exercise, Long studentId) {
+        long exerciseId = exercise.getId();
+        var participations = exercise.isTeamMode()
+                ? studentParticipationRepository.findForDetailsByExerciseIdAndTeamStudentsIdOrExerciseIdAndStudentId(exerciseId, studentId, exerciseId, studentId)
+                : studentParticipationRepository.findForDetailsByExerciseIdAndStudentId(exerciseId, studentId);
+        var submissionIds = participations.stream().flatMap(p -> p.getSubmissions().stream()).map(Submission::getId).collect(Collectors.toSet());
+        var results = visibleResults(exercise, submissionIds).stream()
+                .collect(Collectors.groupingBy(VisibleResult::submissionId, Collectors.mapping(VisibleResult::result, Collectors.toList())));
+        return participations.stream().distinct().map(participation -> DetailedParticipationDTO.withSubmissions(participation, results, studentId)).toList();
+    }
+
+    // Match Exercise.filterResultsForStudents and the quiz and programming overrides. Never select assessors.
+    private List<VisibleResult> visibleResults(Exercise exercise, Set<Long> submissionIds) {
+        if (submissionIds.isEmpty()) {
+            return List.of();
         }
-        // the collection joins repeat a participation once per fetched row; distinct on the identity Hibernate already
-        // shares, rather than a SELECT DISTINCT that sorts the whole row in the database
-        return studentParticipationRepository.findWithSubmissionsAndResultsByExerciseIdAndStudentId(exercise.getId(), studentId).stream().distinct().toList();
+        if (exercise instanceof QuizExercise quiz) {
+            return quiz.shouldFilterForStudents() ? List.of() : studentParticipationRepository.findVisibleResults(submissionIds, true, false, false, false);
+        }
+        boolean completed = ExerciseDateService.isAfterAssessmentDueDate(exercise);
+        boolean automatic = !completed && exercise instanceof ProgrammingExercise;
+        boolean athena = !completed && (exercise instanceof TextExercise || exercise instanceof ModelingExercise);
+        return completed || automatic || athena ? studentParticipationRepository.findVisibleResults(submissionIds, false, completed, automatic, athena) : List.of();
     }
 
     /**

@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
-import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -97,9 +96,6 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
 
     @Autowired
     private ExerciseService exerciseService;
-
-    @Autowired
-    private ParticipationService participationService;
 
     @Autowired
     private CourseAthenaConfigRepository courseAthenaConfigRepository;
@@ -522,7 +518,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId);
         exerciseService.setAssignedTeamIds(List.of(exercise), user.getId());
         courseAthenaConfigRepository.attachToCourseOf(exercise);
-        List<StudentParticipation> participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.getId());
+        List<StudentParticipation> participations = studentParticipationRepository.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.getId());
         exercise.setStudentParticipations(new HashSet<>());
         for (StudentParticipation participation : participations) {
             exercise.filterResultsForStudents(participation);

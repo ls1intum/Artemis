@@ -23,6 +23,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.BuildResultSubmissionDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationCommitHashDTO;
@@ -36,6 +37,25 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionIdAndSubmissi
 @Lazy
 @Repository
 public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<ProgrammingSubmission, Long> {
+
+    record BuildStatus(Long id, Boolean submitted, SubmissionType type, Boolean exampleSubmission, ZonedDateTime submissionDate, String commitHash, boolean buildFailed,
+            boolean pending) {
+    }
+
+    // Decide whether the latest submission is pending, never return an older unfinished build.
+    @Query("""
+            SELECT s.id, COALESCE(s.submitted, FALSE), s.type, s.exampleSubmission, s.submissionDate, s.commitHash, s.buildFailed,
+                (r.id IS NULL OR (r.assessmentType IS NOT NULL AND r.assessmentType = AUTOMATIC AND r.completionDate IS NULL))
+            FROM ProgrammingSubmission s
+                JOIN s.participation p
+                LEFT JOIN p.exercise e
+                LEFT JOIN s.results r ON r.id = (SELECT MAX(last.id) FROM Result last WHERE last.submission = s)
+            WHERE p.id = :participationId AND (:graded = FALSE OR (e.id IS NOT NULL AND
+                (s.type IN (INSTRUCTOR, TEST) OR e.dueDate IS NULL OR s.submissionDate <= e.dueDate)))
+            ORDER BY s.submissionDate DESC
+            LIMIT 1
+            """)
+    Optional<BuildStatus> findLatestBuildStatus(long participationId, boolean graded);
 
     @Query("""
             SELECT s

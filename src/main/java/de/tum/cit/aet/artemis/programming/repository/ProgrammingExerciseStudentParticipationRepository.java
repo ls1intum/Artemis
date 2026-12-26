@@ -37,6 +37,22 @@ import de.tum.cit.aet.artemis.programming.dto.ParticipationSubmissionDateDTO;
 @Repository
 public interface ProgrammingExerciseStudentParticipationRepository extends ArtemisJpaRepository<ProgrammingExerciseStudentParticipation, Long> {
 
+    record BuildAccess(Long courseId, boolean owner) {
+    }
+
+    @Query("""
+            SELECT COALESCE(e.course.id, exam.course.id), ((student.id IS NOT NULL AND student.login = :login) OR (student.id IS NULL AND teammate.id IS NOT NULL))
+            FROM ProgrammingExerciseStudentParticipation p
+                JOIN p.exercise e
+                LEFT JOIN e.exerciseGroup eg
+                LEFT JOIN eg.exam exam
+                LEFT JOIN p.student student
+                LEFT JOIN p.team team
+                LEFT JOIN team.students teammate ON teammate.login = :login
+            WHERE p.id = :participationId
+            """)
+    Optional<BuildAccess> findBuildAccess(long participationId, String login);
+
     /**
      * Loads a {@link ProgrammingExerciseStudentParticipation} by id with all related submissions and results in one query (avoiding N+1 issues via {@code LEFT JOIN FETCH}).
      *
