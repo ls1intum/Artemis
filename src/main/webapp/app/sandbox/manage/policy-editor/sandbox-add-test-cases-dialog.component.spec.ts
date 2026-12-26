@@ -182,12 +182,12 @@ describe('SandboxAddTestCasesDialogComponent', () => {
         fixture.componentRef.setInput('structureFailed', false);
         fixture.componentRef.setInput('structure', STRUCTURE);
         fixture.detectChanges();
-        expect(element.querySelectorAll('.sp-tree .sp-twisty').length).toBeGreaterThan(0);
+        expect(element.querySelectorAll('button[aria-expanded]').length).toBeGreaterThan(0);
 
         comp.search.set('sort');
         fixture.detectChanges();
         expect(element.querySelectorAll('[data-testid="sandbox-add-test-cases-package"]').length).toBeGreaterThan(0);
-        expect(element.querySelectorAll('.sp-tree .sp-twisty')).toHaveLength(0);
+        expect(element.querySelectorAll('button[aria-expanded]')).toHaveLength(0);
     });
 
     it('names no other policy for a package whose test cases are only switched off', () => {
@@ -284,6 +284,8 @@ describe('SandboxAddTestCasesDialogComponent', () => {
     it('sets up the selection again from a newer structure that arrives while it is open', () => {
         fixture.componentRef.setInput('structure', undefined);
         fixture.detectChanges();
+        handlers.apply();
+        expect(applied).toEqual([]);
         fixture.componentRef.setInput('structure', {
             testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['bubble', 'merge', 'added'], testClass: true }, ...STRUCTURE.testClasses!.slice(1)],
         });
@@ -293,118 +295,6 @@ describe('SandboxAddTestCasesDialogComponent', () => {
         handlers.toggleKeys(['de.a.MathTest#add']);
         handlers.apply();
         expect(applied[0]).toContain('de.a.SortingTest');
-    });
-
-    it('keeps what was checked before a newer structure arrived and does not apply while it loads', () => {
-        handlers.toggleKeys(['de.a.MathTest#add']);
-        comp.search.set('Math');
-        fixture.componentRef.setInput('structure', undefined);
-        fixture.detectChanges();
-        handlers.apply();
-        expect(applied).toEqual([]);
-
-        fixture.componentRef.setInput('structure', {
-            testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['bubble', 'merge', 'added'], testClass: true }, ...STRUCTURE.testClasses!.slice(1)],
-        });
-        fixture.detectChanges();
-
-        expect([...comp.selection()]).toEqual(expect.arrayContaining(['de.a.SortingTest#added', 'de.a.MathTest#add']));
-        expect(comp.search()).toBe('Math');
-        handlers.apply();
-        expect(applied[0]).toEqual(['de.gone.OldTest', 'de.a.SortingTest', 'de.a.MathTest#add']);
-    });
-
-    it('keeps what was checked while the newer structure fails to load, until a Retry loads it', () => {
-        handlers.toggleKeys(['de.a.MathTest#add']);
-        fixture.componentRef.setInput('structure', undefined);
-        fixture.detectChanges();
-        // The editor shows a failed request as an empty structure.
-        fixture.componentRef.setInput('structure', { testClasses: [] });
-        fixture.componentRef.setInput('structureFailed', true);
-        fixture.detectChanges();
-        fixture.componentRef.setInput('structure', undefined);
-        fixture.componentRef.setInput('structureFailed', false);
-        fixture.detectChanges();
-
-        fixture.componentRef.setInput('structure', STRUCTURE);
-        fixture.detectChanges();
-
-        expect([...comp.selection()]).toContain('de.a.MathTest#add');
-    });
-
-    it('keeps a class selected as a whole, with the test cases a newer structure adds to it', () => {
-        fixture.componentRef.setInput('ownTests', []);
-        comp.visible.set(false);
-        fixture.detectChanges();
-        comp.visible.set(true);
-        fixture.detectChanges();
-        handlers.toggleKeys(['de.a.SortingTest#bubble', 'de.a.SortingTest#merge']);
-
-        fixture.componentRef.setInput('structure', undefined);
-        fixture.detectChanges();
-        fixture.componentRef.setInput('structure', {
-            testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['bubble', 'merge', 'added'], testClass: true }, ...STRUCTURE.testClasses!.slice(1)],
-        });
-        fixture.detectChanges();
-
-        expect(comp.selection().has('de.a.SortingTest#added')).toBe(true);
-        handlers.apply();
-        expect(applied[0]).toEqual(['de.a.SortingTest']);
-    });
-
-    it('restores a class of overloaded test cases only that was selected as a whole, and leaves unchanged classes to the new assignments', () => {
-        const withOverloads = {
-            testClasses: [
-                ...STRUCTURE.testClasses!,
-                { qualifiedName: 'de.d.OnlyOverloads', testCases: ['check', 'verify'], testClass: true, overloadedCases: ['check', 'verify'] },
-            ],
-        };
-        fixture.componentRef.setInput('structure', withOverloads);
-        fixture.componentRef.setInput('ownTests', ['de.a.SortingTest']);
-        comp.visible.set(false);
-        fixture.detectChanges();
-        comp.visible.set(true);
-        fixture.detectChanges();
-        handlers.toggleKeys(['de.d.OnlyOverloads#check', 'de.d.OnlyOverloads#verify']);
-
-        // Meanwhile the repository released SortingTest, which the instructor did not change here.
-        fixture.componentRef.setInput('structure', undefined);
-        fixture.detectChanges();
-        fixture.componentRef.setInput('ownTests', []);
-        fixture.componentRef.setInput('structure', withOverloads);
-        fixture.detectChanges();
-
-        expect(comp.selection().has('de.d.OnlyOverloads#check')).toBe(true);
-        expect(comp.selection().has('de.a.SortingTest#bubble')).toBe(false);
-        handlers.apply();
-        expect(applied[0]).toEqual(['de.d.OnlyOverloads']);
-    });
-
-    it('selects the class-bound test cases that a newer structure adds together with the selected ones', () => {
-        const withInherited = (inheritedCases: string[]) => ({
-            testClasses: [
-                ...STRUCTURE.testClasses!,
-                { qualifiedName: 'de.c.BaseTest', testCases: ['check', 'run', 'solo'], testClass: true, overloadedCases: ['check'], inheritedCases },
-            ],
-        });
-        fixture.componentRef.setInput('structure', withInherited(['inheritedRun']));
-        fixture.componentRef.setInput('ownTests', []);
-        comp.visible.set(false);
-        fixture.detectChanges();
-        comp.visible.set(true);
-        fixture.detectChanges();
-        handlers.toggleKeys(['de.c.BaseTest#check']);
-        expect(comp.selection().has('de.c.BaseTest#inheritedRun')).toBe(true);
-
-        // The class now inherits another test case, which uses the policy of the class annotation as well.
-        fixture.componentRef.setInput('structure', undefined);
-        fixture.detectChanges();
-        fixture.componentRef.setInput('structure', withInherited(['inheritedRun', 'inheritedExtra']));
-        fixture.detectChanges();
-
-        expect(comp.changeOf('de.c.BaseTest#inheritedExtra')).toBe('added');
-        handlers.apply();
-        expect(applied[0]).toEqual(['de.c.BaseTest#check', 'de.c.BaseTest#inheritedRun', 'de.c.BaseTest#inheritedExtra']);
     });
 
     it('selects a class of overloaded test cases only as a whole, also when the search shows part of it', () => {

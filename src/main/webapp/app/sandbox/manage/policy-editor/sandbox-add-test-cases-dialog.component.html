@@ -1,13 +1,16 @@
 @let prefix = 'artemisApp.sandbox.editor.assign.';
 <tumaet-ui-dialog [header]="prefix + 'title' | artemisTranslate" [(visible)]="visible" size="medium" data-testid="sandbox-add-test-cases-dialog">
-    <div class="sp-stack-3">
-        <p class="sp-mut m-0 text-sm">{{ prefix + 'description' | artemisTranslate: { file: policyFile() } }}</p>
+    <div class="flex flex-col gap-3">
+        <p class="text-muted-color m-0 text-sm">{{ prefix + 'description' | artemisTranslate: { file: policyFile() } }}</p>
         <tumaet-ui-search-field [(value)]="search" [placeholder]="prefix + 'search'" data-testid="sandbox-add-test-cases-search" />
-        <fieldset class="sp-tree" [attr.aria-label]="prefix + 'inRepository' | artemisTranslate">
-            <div class="sp-tree-group" aria-hidden="true" [jhiTranslate]="prefix + 'inRepository'"></div>
+        <fieldset
+            class="m-0 flex max-h-88 flex-col gap-1 overflow-y-auto rounded-md border border-(--tumaet-ui-border-color) p-2"
+            [attr.aria-label]="prefix + 'inRepository' | artemisTranslate"
+        >
+            <div class="p-2 text-xs font-semibold text-muted-color" aria-hidden="true" [jhiTranslate]="prefix + 'inRepository'"></div>
             @if (structureFailed()) {
-                <div class="sp-row p-2" data-testid="sandbox-add-test-cases-structure-failed">
-                    <span class="sp-grow text-sm" jhiTranslate="artemisApp.sandbox.editor.tests.structureFailed"></span>
+                <div class="flex flex-wrap items-center gap-2 p-2" data-testid="sandbox-add-test-cases-structure-failed">
+                    <span class="min-w-0 flex-1 text-sm" jhiTranslate="artemisApp.sandbox.editor.tests.structureFailed"></span>
                     <button
                         type="button"
                         tumAetUiButton
@@ -20,16 +23,19 @@
                     ></button>
                 </div>
             } @else if (structure() === undefined) {
-                <div class="sp-row p-2">
+                <div class="flex flex-wrap items-center gap-2 p-2">
                     <tumaet-ui-progress-spinner />
                     <span jhiTranslate="artemisApp.sandbox.editor.loading"></span>
                 </div>
             } @else if (!view().length) {
-                <p class="sp-mut m-0 p-2 text-sm">{{ prefix + 'empty' | artemisTranslate: { query: search() } }}</p>
+                <p class="text-muted-color m-0 p-2 text-sm">{{ prefix + 'empty' | artemisTranslate: { query: search() } }}</p>
             }
             @for (group of view(); track group.packageName) {
                 @let packageOpen = group.open;
-                <div class="sp-tree-row sp-level-0" data-testid="sandbox-add-test-cases-package">
+                <div
+                    class="flex min-h-8 flex-wrap items-center gap-2 rounded-sm py-1 pe-2 text-sm hover:bg-(--tumaet-ui-hover-background) ps-2"
+                    data-testid="sandbox-add-test-cases-package"
+                >
                     @if (group.available.length) {
                         <tumaet-ui-checkbox
                             [checked]="group.allSelected"
@@ -38,14 +44,14 @@
                             (changed)="toggleKeys(group.available)"
                         />
                     } @else {
-                        <span class="sp-spacer"></span>
+                        <span class="inline-block w-5"></span>
                     }
                     @if (searching()) {
-                        <span class="sp-twisty-spacer"></span>
+                        <span class="inline-block w-6"></span>
                     } @else {
                         <button
                             type="button"
-                            class="sp-twisty"
+                            class="inline-flex size-6 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-color hover:bg-(--tumaet-ui-hover-background) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color) cursor-pointer text-xs"
                             [attr.aria-expanded]="packageOpen"
                             [attr.aria-label]="((packageOpen ? prefix + 'collapse' : prefix + 'expand') | artemisTranslate) + ' ' + group.packageName"
                             (click)="toggleOpen(group.packageName)"
@@ -53,8 +59,8 @@
                             <fa-icon [icon]="packageOpen ? faChevronDown : faChevronRight" />
                         </button>
                     }
-                    <span class="sp-mono sp-strong">{{ group.packageName }}</span>
-                    <span class="sp-push sp-mut text-xs">
+                    <span class="font-mono font-semibold">{{ group.packageName }}</span>
+                    <span class="ms-auto text-muted-color text-xs">
                         @if (group.available.length) {
                             {{ prefix + 'selectedOf' | artemisTranslate: { selected: group.selected, total: group.available.length } }}
                         } @else if (group.capturedByOthers) {
@@ -69,7 +75,11 @@
                         @let classOpen = node.open;
                         @let locked = node.locked;
                         @let lockedBy = node.lockedBy;
-                        <div class="sp-tree-row sp-level-1" [class.sp-selected]="node.allSelected" data-testid="sandbox-add-test-cases-class">
+                        <div
+                            class="flex min-h-8 flex-wrap items-center gap-2 rounded-sm py-1 pe-2 text-sm hover:bg-(--tumaet-ui-hover-background) ps-8"
+                            [class]="{ 'bg-(--tumaet-ui-highlight-background) font-medium text-(--tumaet-ui-highlight-color)': node.allSelected }"
+                            data-testid="sandbox-add-test-cases-class"
+                        >
                             <tumaet-ui-checkbox
                                 [checked]="locked ? !node.switchedOff : node.allSelected"
                                 [indeterminate]="!locked && node.partlySelected"
@@ -87,7 +97,7 @@
                             @if (node.expandable && !searching()) {
                                 <button
                                     type="button"
-                                    class="sp-twisty"
+                                    class="inline-flex size-6 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-color hover:bg-(--tumaet-ui-hover-background) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--tumaet-ui-focus-color) cursor-pointer text-xs"
                                     [attr.aria-expanded]="classOpen"
                                     [attr.aria-label]="((classOpen ? prefix + 'collapse' : prefix + 'expand') | artemisTranslate) + ' ' + node.simpleName"
                                     (click)="toggleOpen(node.qualifiedName)"
@@ -95,10 +105,10 @@
                                     <fa-icon [icon]="classOpen ? faChevronDown : faChevronRight" />
                                 </button>
                             } @else {
-                                <span class="sp-twisty-spacer"></span>
+                                <span class="inline-block w-6"></span>
                             }
-                            <span class="sp-mono" [class.sp-mut]="locked">{{ node.simpleName }}</span>
-                            <span class="sp-push">
+                            <span class="font-mono" [class.text-muted-color]="locked">{{ node.simpleName }}</span>
+                            <span class="ms-auto">
                                 @if (node.switchedOff) {
                                     <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'switchedOffTag' | artemisTranslate" />
                                 } @else if (locked) {
@@ -113,13 +123,19 @@
                                             data-testid="sandbox-add-test-cases-cases-only"
                                         />
                                     }
-                                    <span class="sp-mut text-xs">{{ prefix + 'selectedOf' | artemisTranslate: { selected: node.selected, total: node.available.length } }}</span>
+                                    <span class="text-muted-color text-xs">{{
+                                        prefix + 'selectedOf' | artemisTranslate: { selected: node.selected, total: node.available.length }
+                                    }}</span>
                                 }
                             </span>
                         </div>
                         @if (classOpen && node.expandable) {
                             @for (testCase of node.cases; track testCase.key) {
-                                <div class="sp-tree-row sp-level-2" [class.sp-selected]="testCase.checked && !testCase.coveredBy" data-testid="sandbox-add-test-cases-case">
+                                <div
+                                    class="flex min-h-8 flex-wrap items-center gap-2 rounded-sm py-1 pe-2 text-sm hover:bg-(--tumaet-ui-hover-background) ps-14"
+                                    [class]="{ 'bg-(--tumaet-ui-highlight-background) font-medium text-(--tumaet-ui-highlight-color)': testCase.checked && !testCase.coveredBy }"
+                                    data-testid="sandbox-add-test-cases-case"
+                                >
                                     <tumaet-ui-checkbox
                                         [checked]="testCase.checked"
                                         [disabled]="!!testCase.coveredBy || testCase.switchedOff"
@@ -142,9 +158,9 @@
                                             prefix + 'classBoundCase.' + testCase.classBound | artemisTranslate
                                         }}</span>
                                     }
-                                    <span class="sp-twisty-spacer"></span>
-                                    <span class="sp-mono" [class.sp-mut]="!!testCase.coveredBy || testCase.switchedOff">{{ testCase.name }}</span>
-                                    <span class="sp-push">
+                                    <span class="inline-block w-6"></span>
+                                    <span class="font-mono" [class.text-muted-color]="!!testCase.coveredBy || testCase.switchedOff">{{ testCase.name }}</span>
+                                    <span class="ms-auto">
                                         @if (testCase.classBound === 'inherited') {
                                             <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'inheritedTag' | artemisTranslate" />
                                         }
@@ -165,7 +181,7 @@
                 }
             }
         </fieldset>
-        <p class="sp-mut m-0 text-xs" [jhiTranslate]="prefix + 'hint'"></p>
+        <p class="text-muted-color m-0 text-xs" [jhiTranslate]="prefix + 'hint'"></p>
     </div>
     <ng-template #footer>
         <button
@@ -180,7 +196,7 @@
         >
             {{ prefix + 'selectAll' | artemisTranslate: { count: unselectedUnconnected().length } }}
         </button>
-        <span class="sp-mut self-center text-sm" data-testid="sandbox-add-test-cases-summary">
+        <span class="text-muted-color self-center text-sm" data-testid="sandbox-add-test-cases-summary">
             @if (addedCount() || removedCount()) {
                 {{ addedCount() ? '+' + addedCount() : '' }}{{ addedCount() && removedCount() ? ' · ' : '' }}{{ removedCount() ? '−' + removedCount() : '' }}
             } @else {

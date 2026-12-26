@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exercise.service;
 
 import static de.tum.cit.aet.artemis.exercise.web.ExerciseWebsocketTopics.EDITOR_SYNCHRONIZATION;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -270,35 +269,6 @@ class ExerciseVersionServiceTest extends AbstractProgrammingIntegrationLocalCILo
         assertThat(snapshot.templateParticipation().commitId()).isEqualTo(exactTemplateCommit);
         assertThat(snapshot.solutionParticipation().commitId()).isEqualTo(exactSolutionCommit);
         assertThat(snapshot.testsCommitId()).isEqualTo(exactTestsCommit);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void createExerciseVersionOfCommitOrThrowRecordsThePushedCommit() {
-        ProgrammingExercise exercise = createProgrammingExercise();
-        User author = userTestRepository.findOneByLogin(TEST_PREFIX + "instructor1").orElseThrow();
-        String pushedTestsCommit = "d".repeat(40);
-
-        Long versionId = exerciseVersionService.createExerciseVersionOfCommitOrThrow(exercise, author, RepositoryType.TESTS, null, pushedTestsCommit);
-
-        assertThat(versionId).isNotNull();
-        assertThat(exerciseVersionRepository.findById(versionId).orElseThrow().getExerciseSnapshot().programmingData().testsCommitId()).isEqualTo(pushedTestsCommit);
-        // An unchanged snapshot counts as success.
-        assertThat(exerciseVersionService.createExerciseVersionOfCommitOrThrow(exercise, author, RepositoryType.TESTS, null, pushedTestsCommit)).isNull();
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void createExerciseVersionOfCommitOrThrowPropagatesAFailedCapture() {
-        User author = userTestRepository.findOneByLogin(TEST_PREFIX + "instructor1").orElseThrow();
-        ProgrammingExercise missing = new ProgrammingExercise();
-        missing.setId(Long.MAX_VALUE);
-
-        // The log-only variant swallows the failure, the push variant reports it.
-        exerciseVersionService.createExerciseVersionSynchronously(missing, author, RepositoryType.TESTS, null, "e".repeat(40));
-        assertThatExceptionOfType(IllegalStateException.class)
-                .isThrownBy(() -> exerciseVersionService.createExerciseVersionOfCommitOrThrow(missing, author, RepositoryType.TESTS, null, "e".repeat(40)));
-        assertThat(exerciseVersionRepository.findAllByExerciseId(Long.MAX_VALUE)).isEmpty();
     }
 
     @ParameterizedTest

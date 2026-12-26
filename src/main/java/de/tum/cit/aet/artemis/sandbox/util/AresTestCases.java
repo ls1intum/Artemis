@@ -13,7 +13,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
-import java.util.function.UnaryOperator;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -57,9 +56,6 @@ final class AresTestCases {
     private static final Pattern METHOD_MODIFIERS = Pattern
             .compile("(?:\\s*+(?:public|protected|private|static|final|abstract|synchronized|native|strictfp|default)(?!\\p{javaJavaIdentifierPart}))*+\\s*+");
 
-    /** The erasure of a type variable without a bound. */
-    private static final String OBJECT = "java.lang.Object";
-
     /** The name of any annotation, also a qualified one. Its parts repeat possessively, so long qualified names do not grow the stack. */
     private static final Pattern ANNOTATION_NAME = Pattern
             .compile("@\\s*+\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+(?:\\s*+\\.\\s*+\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)*+");
@@ -82,26 +78,9 @@ final class AresTestCases {
     private static final String THROWS_KEYWORD = "throws";
 
     /** A modifier that lets a subclass in another package override a method. Masked comments and literals cannot contain it. */
-    static final Pattern VISIBLE_IN_OTHER_PACKAGES = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})(?:public|protected)(?!\\p{javaJavaIdentifierPart})");
+    private static final Pattern VISIBLE_IN_OTHER_PACKAGES = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})(?:public|protected)(?!\\p{javaJavaIdentifierPart})");
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
-
-    private static final Set<String> PRIMITIVE_TYPES = Set.of("boolean", "byte", "char", "short", "int", "long", "float", "double");
-
-    /** Marks a simple type name in a {@link TestSignature} that may refer to a type of the package, of {@code java.lang} or of a wildcard import. */
-    static final char UNRESOLVED_TYPE = '?';
-
-    /** Marks an unresolved bound of the header of a top-level type, e.g. {@code ?^Payload}, whose name no member type shadows, see {@link RestorationKeys}. */
-    static final char HEADER_TYPE = '^';
-
-    /** Marks a parameter type that a single-type import resolves in {@link TestSignature#importMarkedText()}. */
-    static final char IMPORT_MARK = '!';
-
-    /** Marks an import in {@link TestSignature#importMarkedText()} as a single-static one, which may import a field or a method instead of a type. */
-    static final String STATIC_MARK = "static ";
-
-    /** Separates the members in {@link TestSignature#importMarkedText()} that several single-static imports of the same simple name import. */
-    static final String STATIC_SEPARATOR = "&";
 
     /** The name of an explicit receiver parameter, e.g. {@code runs(SortingTest this)}, which is no formal parameter and so no part of the signature. */
     private static final Pattern RECEIVER_PARAMETER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})this\\s*+$");
@@ -207,44 +186,14 @@ final class AresTestCases {
     }
 
     /**
-     * What decides whether a method of a subclass overrides a test method: the name and the erased types of its parameters, and its visibility.
+     * What decides whether a method of a subclass overrides a test method: the name and the types of its parameters, and its visibility.
      *
      * @param name                   the name of the method
-     * @param text                   the name with the erased parameter types, e.g. {@code check(int,java.util.List,?String[])}: qualified where the
-     *                                   source writes or imports them qualified, and marked with {@code ?} where the simple name may refer to a type of
-     *                                   the package, of {@code java.lang}, of a wildcard import or of the file itself
+     * @param text                   the name with the parameter types as they are written, without annotations and type arguments, e.g.
+     *                                   {@code check(int,List,String[])}
      * @param visibleInOtherPackages whether it is public or protected, so that a subclass in another package overrides it, too
-     * @param importedNames          the first names of the type names whose meaning a member type in scope of the class would change: the simple names
-     *                                   that only a single-type import resolves, and the packages that start a qualified name, e.g. {@code a} in
-     *                                   {@code a.Inner}
-     * @param wildcardImports        the packages and types whose members the file imports on demand, sorted, e.g. {@code java.util} or
-     *                                   {@code static example.Markers}; a simple name marked with {@code ?} may name a type of one of them
-     * @param importMarkedText       the text with each parameter type that a single-type import resolves written as its simple name and the import, e.g.
-     *                                   {@code sorts(!Date=java.util.Date!)}, so that a member type in scope that shadows the import can take its place, see
-     *                                   {@link RestorationKeys}
      */
-    record TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames, List<String> wildcardImports, String importMarkedText) {
-
-        TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames) {
-            this(name, text, visibleInOtherPackages, importedNames, List.of(), text);
-        }
-
-        /**
-         * @return whether a parameter type is a simple name that the file does not resolve itself, so the same text in another file, also of the same
-         *         package, may name another type, e.g. through another wildcard import
-         */
-        boolean dependsOnPackage() {
-            return text.indexOf(UNRESOLVED_TYPE) >= 0;
-        }
-    }
-
-    /**
-     * How the file names the types of the parameters where a method is declared.
-     *
-     * @param resolve   the qualified name of a simple type name: the type of a single-type import unless a type of the file shadows it; null if it is unknown
-     * @param isPackage whether the first name of a qualified type name names a package, see {@link #isPackageName}
-     */
-    private record TypeNames(UnaryOperator<String> resolve, Predicate<String> isPackage) {
+    record TestSignature(String name, String text, boolean visibleInOtherPackages) {
     }
 
     /**
@@ -263,14 +212,10 @@ final class AresTestCases {
      */
     static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index, AresTestSources.RepositoryTypes repositoryTypes) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
-        ImportedTypes imported = ImportedTypes.of(masked);
-        List<String> wildcardImports = AresPolicyAnnotations.allWildcardImports(masked);
-        TypeVariableScopes typeVariableScopes = TypeVariableScopes.in(masked, index);
-        MethodsAfterAnnotations methods = new MethodsAfterAnnotations(masked);
         for (MatchResult annotation : testAnnotations(masked, index, repositoryTypes)) {
-            MatchResult method = methods.after(annotation);
+            MatchResult method = methodAfter(masked, annotation.end());
             if (method != null && !signatures.containsKey(method.start(1))) {
-                signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start()), method, imported, wildcardImports, typeVariableScopes));
+                signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start()), method));
             }
         }
         return signatures;
@@ -288,14 +233,10 @@ final class AresTestCases {
      */
     static Map<Integer, TestSignature> methodSignatures(String masked, JavaSourceIndex index) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
-        ImportedTypes imported = ImportedTypes.of(masked);
-        List<String> wildcardImports = AresPolicyAnnotations.allWildcardImports(masked);
-        TypeVariableScopes typeVariableScopes = TypeVariableScopes.in(masked, index);
         Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
         while (method.find()) {
             if (isMethodDeclaration(masked, index, method)) {
-                signatures.put(method.start(1),
-                        signature(masked, index, memberStart(masked, method.start(1)), method.toMatchResult(), imported, wildcardImports, typeVariableScopes));
+                signatures.put(method.start(1), signature(masked, index, memberStart(masked, method.start(1)), method.toMatchResult()));
             }
         }
         return signatures;
@@ -336,7 +277,7 @@ final class AresTestCases {
         if (header.indexOf('=') >= 0 || endsWithTypeArgumentsOfACall(header)) {
             return false;
         }
-        return !(header.startsWith("<") ? header.substring(TypeVariableScopes.typeParameterList(header).length()) : header).isBlank();
+        return !(header.startsWith("<") ? header.substring(typeParameterList(header).length()) : header).isBlank();
     }
 
     /** Whether a header ends with type arguments after a dot, e.g. {@code this.<String>} of {@code this.<String>checks()}, also nested ones. */
@@ -437,53 +378,11 @@ final class AresTestCases {
      * @param memberStart the offset where the declaration of the method starts, before its annotations and modifiers, see {@link #memberStart(String, int)}
      * @param method      the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
      */
-    private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method, ImportedTypes imported, List<String> wildcardImports,
-            TypeVariableScopes typeVariableScopes) {
+    private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method) {
         int close = index.closingBracket(method.end() - 1);
         String parameters = masked.substring(method.end(), close < 0 ? masked.length() : close);
         boolean visible = VISIBLE_IN_OTHER_PACKAGES.matcher(masked.substring(memberStart, method.start(1))).find();
-        int declaration = method.start(1);
-        // The type parameters of the method itself precede its return type.
-        String header = masked.substring(memberStart, declaration);
-        // Only the declared type parameters are type variables, not a type their bounds or the return type refer to, e.g. Payload in List<Payload>.
-        Map<String, String> methodBounds = methodTypeParameterBounds(header);
-        Set<String> typeVariables = new HashSet<>(methodBounds.keySet());
-        // The bounds of each scope, outermost first, so a type variable of a member type shadows one of the type around it, and one of the method both. A
-        // bound is resolved in the scope that declares its type variable, so a method type variable does not shadow the one a class bound refers to.
-        List<Map<String, String>> bounds = new ArrayList<>();
-        Set<Integer> headers = new HashSet<>();
-        typeVariableScopes.around(declaration).forEach(scope -> {
-            typeVariables.addAll(scope.names());
-            if (scope.topLevel()) {
-                headers.add(bounds.size());
-            }
-            bounds.add(scope.bounds());
-        });
-        bounds.add(methodBounds);
-        Erasures erasures = new Erasures(index, bounds, headers, declaration, imported, typeVariables);
-        Set<String> importedNames = new HashSet<>();
-        UnaryOperator<String> resolve = simpleName -> {
-            if (typeVariables.contains(simpleName)) {
-                // A type variable erases to its leftmost bound; a name that only may be a type variable stays unresolved.
-                return erasures.of(simpleName, importedNames, false);
-            }
-            String resolved = importedType(index, simpleName, declaration, imported, typeVariables);
-            if (resolved != null) {
-                importedNames.add(simpleName);
-            }
-            return resolved;
-        };
-        TypeNames names = new TypeNames(resolve, name -> isPackageName(index, name, declaration, typeVariables, importedNames));
-        String text = method.group(1) + "(" + parameterTypes(parameters, names) + ")";
-        UnaryOperator<String> markImports = simpleName -> {
-            if (typeVariables.contains(simpleName)) {
-                return erasures.of(simpleName, importedNames, true);
-            }
-            String resolved = resolve.apply(simpleName);
-            return resolved != null ? IMPORT_MARK + simpleName + "=" + imported.marked(simpleName) + IMPORT_MARK : null;
-        };
-        String importMarkedText = method.group(1) + "(" + parameterTypes(parameters, new TypeNames(markImports, names.isPackage())) + ")";
-        return new TestSignature(method.group(1), text, visible, Set.copyOf(importedNames), wildcardImports, importMarkedText);
+        return new TestSignature(method.group(1), method.group(1) + "(" + parameterTypes(parameters) + ")", visible);
     }
 
     /**
@@ -574,155 +473,30 @@ final class AresTestCases {
     }
 
     /**
-     * @param header the masked header of a method up to its name, with its annotations, modifiers, type parameters and return type
-     * @return the bounds of the type variables the method declares, see {@link TypeVariableScopes#typeParameterBounds(String)}
+     * @param header the header of a method without its annotations and modifiers
+     * @return the type parameters the header starts with, e.g. {@code <T extends Comparable<T>>}; empty if it declares none
      */
-    private static Map<String, String> methodTypeParameterBounds(String header) {
-        String withoutModifiers = METHOD_MODIFIERS.matcher(withoutAnnotations(header)).replaceFirst("");
-        return withoutModifiers.startsWith("<") ? TypeVariableScopes.typeParameterBounds(TypeVariableScopes.typeParameterList(withoutModifiers)) : Map.of();
+    private static String typeParameterList(String header) {
+        String parameters = header.stripLeading();
+        if (!parameters.startsWith("<")) {
+            return "";
+        }
+        int nesting = 0;
+        for (int index = 0; index < parameters.length(); index++) {
+            char character = parameters.charAt(index);
+            nesting += character == '<' ? 1 : 0;
+            nesting -= character == '>' ? 1 : 0;
+            if (nesting == 0) {
+                return parameters.substring(0, index + 1);
+            }
+        }
+        return parameters;
     }
 
     /**
-     * The scopes of the type variables where a method is declared.
-     *
-     * @param bounds        the bounds of the type variables of each scope around the method, the outermost first and the method last
-     * @param headers       the scopes that the header of a top-level type declares, see {@link TypeVariableScopes.TypeVariableScope#topLevel()}
-     * @param offset        where the method is declared
-     * @param typeVariables the type variables in scope at the method
+     * @return the types of the parameters, separated by commas, see {@link TestSignature#text()}; a variable arity parameter is an array
      */
-    private record Erasures(JavaSourceIndex index, List<Map<String, String>> bounds, Set<Integer> headers, int offset, ImportedTypes imported, Set<String> typeVariables) {
-
-        /**
-         * The erasure of a type variable where the method is declared: its leftmost bound, qualified like a parameter type, or {@code java.lang.Object}
-         * without a bound. A bound that is another type variable is followed to its own bound in the scope that declares the bound, e.g. {@code Number} for
-         * {@code T} with {@code <U extends Number, T extends U>}, also if a method declares another {@code U}. A bound in the header of a top-level type is read
-         * without member types, which are not in scope there: it names the type of its import unmarked, or else is marked with {@link #HEADER_TYPE} in the marked text.
-         *
-         * @param markImports whether a bound that a single-type import resolves is marked like in {@link TestSignature#importMarkedText()}
-         * @return the qualified erasure; a bound the file does not resolve, e.g. a type of the package, marked with {@link #UNRESOLVED_TYPE}; null for a name
-         *         that only may be a type variable, or for bounds that refer to each other
-         */
-        @Nullable
-        String of(String typeVariable, Set<String> importedNames, boolean markImports) {
-            Set<String> followed = new HashSet<>();
-            String variable = typeVariable;
-            int scope = declaringScope(bounds, variable, bounds.size() - 1);
-            while (scope >= 0 && followed.add(scope + ":" + variable)) {
-                String bound = bounds.get(scope).get(variable);
-                if (bound.isEmpty()) {
-                    return OBJECT;
-                }
-                String firstName = firstNameOf(bound);
-                int boundScope = declaringScope(bounds, firstName, scope);
-                if (boundScope < 0) {
-                    return erasureOf(bound, scope, importedNames, markImports);
-                }
-                variable = firstName;
-                scope = boundScope;
-            }
-            return null;
-        }
-
-        /**
-         * @param bound a bound that is no type variable of the scopes up to the one that declares it
-         * @param scope the scope that declares the bound, where it is read: a type variable of an inner scope, e.g. of the method, does not shadow an import
-         *                  there
-         * @return the erasure of the bound, see {@link #of}
-         */
-        private String erasureOf(String bound, int scope, Set<String> importedNames, boolean markImports) {
-            String firstName = firstNameOf(bound);
-            String rest = bound.substring(firstName.length());
-            Set<String> inScope = scope == bounds.size() - 1 ? typeVariables : variablesUpTo(bounds, scope);
-            if (headers.contains(scope)) {
-                return headerErasureOf(bound, firstName, inScope, markImports);
-            }
-            String resolved = importedType(index, firstName, offset, imported, inScope);
-            if (resolved != null) {
-                importedNames.add(firstName);
-                return markImports ? IMPORT_MARK + firstName + "=" + imported.marked(firstName) + IMPORT_MARK + rest : resolved + rest;
-            }
-            // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
-            boolean qualified = bound.length() > firstName.length();
-            return qualified && isPackageName(index, firstName, offset, inScope, importedNames) ? bound : UNRESOLVED_TYPE + bound;
-        }
-
-        /**
-         * No type the file declares is in scope in the header of a top-level type, so an import holds there and its name is no member type.
-         *
-         * @return the erasure of a bound in the header of a top-level type, see {@link #of}
-         */
-        private String headerErasureOf(String bound, String firstName, Set<String> inScope, boolean markImports) {
-            String resolved = inScope.contains(firstName) ? null : imported.get(firstName);
-            if (resolved != null) {
-                String rest = bound.substring(firstName.length());
-                // A static import may import a field or a method, which only the repository tells, so it is marked, with the mark of the header.
-                return markImports && imported.isStatic(firstName) ? "" + IMPORT_MARK + HEADER_TYPE + firstName + "=" + imported.marked(firstName) + IMPORT_MARK + rest
-                        : resolved + rest;
-            }
-            // A package name stays as it is written; another name, e.g. Number of java.lang or a type of the package, is resolved without member types.
-            boolean qualified = bound.length() > firstName.length();
-            if (qualified && Character.isLowerCase(firstName.charAt(0)) && !inScope.contains(firstName)) {
-                return bound;
-            }
-            return UNRESOLVED_TYPE + (markImports ? String.valueOf(HEADER_TYPE) : "") + bound;
-        }
-
-        /** @return the first name of a type name, e.g. {@code java} of {@code java.util.Date} */
-        private static String firstNameOf(String bound) {
-            int dot = bound.indexOf('.');
-            return dot < 0 ? bound : bound.substring(0, dot);
-        }
-
-        /** @return the type variables that the scopes up to the given one declare */
-        private static Set<String> variablesUpTo(List<Map<String, String>> bounds, int innermost) {
-            Set<String> variables = new HashSet<>();
-            bounds.subList(0, innermost + 1).forEach(scope -> variables.addAll(scope.keySet()));
-            return variables;
-        }
-
-        /** @return the innermost scope up to the given one that declares the type variable; -1 if none does */
-        private static int declaringScope(List<Map<String, String>> bounds, String variable, int innermost) {
-            for (int scope = innermost; scope >= 0; scope--) {
-                if (bounds.get(scope).containsKey(variable)) {
-                    return scope;
-                }
-            }
-            return -1;
-        }
-    }
-
-    /**
-     * Whether the first name of a qualified type name that no import resolves names a package, e.g. {@code a} in {@code a.Inner}: by the Java naming
-     * conventions, a package is in lower case, and no type variable and no type that the file declares in scope has the name, e.g. no member type
-     * {@code a}. A member type that the class inherits from another file would change the meaning as well, so the name is recorded with the names that only
-     * an import resolves, see {@link TestSignature#importedNames()}.
-     *
-     * @param offset where the type name is used
-     */
-    private static boolean isPackageName(JavaSourceIndex index, String firstName, int offset, Set<String> typeVariables, Set<String> importedNames) {
-        if (!Character.isLowerCase(firstName.charAt(0)) || typeVariables.contains(firstName) || index.isShadowedAt(firstName, offset)) {
-            return false;
-        }
-        importedNames.add(firstName);
-        return true;
-    }
-
-    /**
-     * @return the type a single-type import gives the simple name where the method at the offset is declared; null if a type the file declares there, e.g. a
-     *         member type, or a type variable shadows the import, or if there is no import
-     */
-    private static @Nullable String importedType(JavaSourceIndex index, String simpleName, int offset, ImportedTypes imported, Set<String> typeVariables) {
-        if (typeVariables.contains(simpleName) || index.isShadowedAt(simpleName, offset)) {
-            return null;
-        }
-        return imported.get(simpleName);
-    }
-
-    /**
-     * @param names how the file names types where the method is declared
-     * @return the erased types of the parameters, separated by commas, see {@link TestSignature#text()}; a variable arity parameter is an array
-     */
-    private static String parameterTypes(String parameters, TypeNames names) {
+    private static String parameterTypes(String parameters) {
         List<String> types = new ArrayList<>();
         StringBuilder parameter = new StringBuilder();
         int typeArguments = 0;
@@ -744,7 +518,7 @@ final class AresTestCases {
                 }
             }
             else if (character == ',' && typeArguments == 0) {
-                addFormalParameter(types, parameter.toString(), names);
+                addFormalParameter(types, parameter.toString());
                 parameter.setLength(0);
             }
             else if (typeArguments == 0) {
@@ -753,7 +527,7 @@ final class AresTestCases {
             position++;
         }
         if (!parameter.toString().isBlank()) {
-            addFormalParameter(types, parameter.toString(), names);
+            addFormalParameter(types, parameter.toString());
         }
         return String.join(",", types);
     }
@@ -768,20 +542,19 @@ final class AresTestCases {
     }
 
     /**
-     * Adds the erased type of a parameter, unless it is an explicit receiver parameter.
+     * Adds the type of a parameter, unless it is an explicit receiver parameter.
      */
-    private static void addFormalParameter(List<String> types, String parameter, TypeNames names) {
+    private static void addFormalParameter(List<String> types, String parameter) {
         if (!RECEIVER_PARAMETER.matcher(parameter).find()) {
-            types.add(erasedType(parameter, names));
+            types.add(typeAsWritten(parameter));
         }
     }
 
     /**
      * @param parameter the declaration of a parameter without its annotations and type arguments, e.g. {@code final java.util.List values}
-     * @param names     how the file names types where the method is declared, see {@link TypeNames}
-     * @return its type, with the brackets of an array, e.g. {@code java.util.List}, {@code int} or {@code ?String[]}, see {@link TestSignature#text()}
+     * @return its type as it is written, with the brackets of an array, e.g. {@code java.util.List}, {@code int} or {@code String[]}
      */
-    private static String erasedType(String parameter, TypeNames names) {
+    private static String typeAsWritten(String parameter) {
         String declaration = FINAL_MODIFIER.matcher(parameter).replaceAll(" ").strip();
         Matcher name = PARAMETER_NAME.matcher(declaration);
         String dimensions = "";
@@ -789,23 +562,7 @@ final class AresTestCases {
             dimensions = WHITESPACE.matcher(name.group(1)).replaceAll("");
             declaration = declaration.substring(0, name.start());
         }
-        String type = WHITESPACE.matcher(declaration).replaceAll("").replace("...", "[]") + dimensions;
-        int arrayStart = type.indexOf('[');
-        String baseType = arrayStart < 0 ? type : type.substring(0, arrayStart);
-        String arrayDimensions = arrayStart < 0 ? "" : type.substring(arrayStart);
-        int dot = baseType.indexOf('.');
-        String firstName = dot < 0 ? baseType : baseType.substring(0, dot);
-        if (PRIMITIVE_TYPES.contains(baseType)) {
-            return baseType + arrayDimensions;
-        }
-        // A name that starts with a type, e.g. Outer.Inner, depends on what that type resolves to in the file, also a type in lower case that an import names,
-        // e.g. outer.Inner with import models.outer, or that the file declares, e.g. a member type a. Otherwise a name that starts with a package, by the Java
-        // naming conventions in lower case, is fully qualified.
-        String resolvedType = names.resolve().apply(firstName);
-        if (resolvedType == null && dot >= 0 && names.isPackage().test(firstName)) {
-            return baseType + arrayDimensions;
-        }
-        return (resolvedType != null ? resolvedType + baseType.substring(firstName.length()) : UNRESOLVED_TYPE + baseType) + arrayDimensions;
+        return WHITESPACE.matcher(declaration).replaceAll("").replace("...", "[]") + dimensions;
     }
 
     /**
@@ -837,9 +594,8 @@ final class AresTestCases {
         if (type.isEmpty()) {
             return new TestMethods(offsets, overloaded);
         }
-        MethodsAfterAnnotations methods = new MethodsAfterAnnotations(masked);
         for (MatchResult annotation : testAnnotations(masked, index, repositoryTypes)) {
-            MatchResult method = methods.after(annotation);
+            MatchResult method = methodAfter(masked, annotation.end());
             // Only a method the type declares itself is a test case of its own: not one of a nested type such as a jqwik group, where no @Policy may go, and
             // not one of another top-level type of the file, e.g. a helper with jqwik examples.
             if (method != null && AresTestSources.isDeclaredInBody(type.get(), method.start(1), depth)) {
@@ -867,57 +623,16 @@ final class AresTestCases {
      * @return the match of the name of the method that the annotation ending at the offset annotates, its group 1 being the name; null if none follows
      */
     private static @Nullable MatchResult methodAfter(String masked, int offset) {
-        return scanForMethod(masked, offset).method();
-    }
-
-    /**
-     * Where the scan for the method after an annotation ended.
-     *
-     * @param method    the match of the name of the method, see {@link #methodAfter}; null if none follows
-     * @param stoppedAt the offset where the scan stopped: the name of the method, or what ends the member
-     */
-    private record MethodScan(@Nullable MatchResult method, int stoppedAt) {
-    }
-
-    /**
-     * The methods that the test annotations of a source annotate, in the order of the annotations. All annotations of a run before one declaration lead to
-     * the same declaration, so the run is scanned once for its first annotation rather than again for every further one, e.g. thousands of uses of a
-     * repeatable composed annotation before one method.
-     */
-    private static final class MethodsAfterAnnotations {
-
-        private final String masked;
-
-        private int lastAnnotationStart = -1;
-
-        private MethodScan last = new MethodScan(null, -1);
-
-        MethodsAfterAnnotations(String masked) {
-            this.masked = masked;
-        }
-
-        @Nullable
-        MatchResult after(MatchResult annotation) {
-            // The scan for an earlier annotation passed over this one, which therefore annotates what that scan found.
-            if (annotation.start() <= lastAnnotationStart || annotation.start() >= last.stoppedAt()) {
-                last = scanForMethod(masked, annotation.end());
-            }
-            lastAnnotationStart = annotation.start();
-            return last.method();
-        }
-    }
-
-    private static MethodScan scanForMethod(String masked, int offset) {
         int position = skipArguments(masked, skipWhitespace(masked, offset));
         while (position < masked.length()) {
             char character = masked.charAt(position);
             if (endsTheMember(character)) {
-                return new MethodScan(null, position);
+                return null;
             }
             if (character == '@') {
                 Matcher name = ANNOTATION_NAME.matcher(masked).region(position, masked.length());
                 if (!name.lookingAt()) {
-                    return new MethodScan(null, position);
+                    return null;
                 }
                 position = skipArguments(masked, skipWhitespace(masked, name.end()));
                 continue;
@@ -925,15 +640,15 @@ final class AresTestCases {
             // The annotation is on a nested type, not on a method. Transparent bounds let the look-behinds see the character before the region, so no match
             // starts inside an identifier.
             if (TYPE_DECLARATION.matcher(masked).region(position, masked.length()).useTransparentBounds(true).lookingAt()) {
-                return new MethodScan(null, position);
+                return null;
             }
             Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked).region(position, masked.length()).useTransparentBounds(true);
             if (method.lookingAt()) {
-                return new MethodScan(asMethodName(method), position);
+                return asMethodName(method);
             }
             position++;
         }
-        return new MethodScan(null, position);
+        return null;
     }
 
     private static boolean endsTheMember(char character) {

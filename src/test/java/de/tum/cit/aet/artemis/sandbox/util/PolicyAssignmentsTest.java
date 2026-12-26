@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.tuple;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -119,16 +118,6 @@ class PolicyAssignmentsTest {
                     assertThat(testClass.testCases()).containsExactly("sortsQuickly");
                     assertThat(testClass.inheritedCases()).containsExactly("sorts", "sortsManyElements");
                 });
-    }
-
-    @Test
-    void theStructureNamesTheTestCasesASubclassRuns() {
-        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", SORTING_TEST, "test/de/example/MoreSortingTest.java", subclass(""));
-
-        // The editor cannot assign these test cases one by one, because their annotations also apply to the subclass.
-        assertThat(PolicyAssignments.testStructure(sources).testClasses())
-                .extracting(SandboxTestStructureDTO.TestClassDTO::qualifiedName, SandboxTestStructureDTO.TestClassDTO::subclassCases)
-                .containsExactly(tuple("de.example.MoreSortingTest", List.of()), tuple("de.example.SortingTest", List.of("sorts", "sortsManyElements")));
     }
 
     @Test

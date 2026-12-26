@@ -33,14 +33,11 @@ public record SandboxTestStructureDTO(List<TestClassDTO> testClasses) {
      * @param overloadedCases the test cases that more than one test method has; they use a policy only together with their whole class
      * @param inheritedCases  the test methods it inherits from another test class and runs without overriding them, sorted by name; they are none of its
      *                            test cases and use a policy only together with their whole class
-     * @param subclassCases   the test cases that another test class runs with their annotations, because it extends this class without overriding them, in
-     *                            their order in the source; their annotations, and so how the class is assigned, cannot change without changing the policy of
-     *                            that class
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @Schema(name = "SandboxTestClassDTO")
     public record TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases,
-            List<String> inheritedCases, List<String> subclassCases) {
+            List<String> inheritedCases) {
 
         /**
          * Replaces lists that were omitted, because they are empty, by empty lists.
@@ -50,15 +47,6 @@ public record SandboxTestStructureDTO(List<TestClassDTO> testClasses) {
             fixedCases = Objects.requireNonNullElse(fixedCases, List.of());
             overloadedCases = Objects.requireNonNullElse(overloadedCases, List.of());
             inheritedCases = Objects.requireNonNullElse(inheritedCases, List.of());
-            subclassCases = Objects.requireNonNullElse(subclassCases, List.of());
-        }
-
-        /**
-         * A class whose test cases no other test class runs.
-         */
-        public TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases,
-                List<String> inheritedCases) {
-            this(qualifiedName, testCases, testClass, switchedOff, fixedCases, overloadedCases, inheritedCases, List.of());
         }
     }
 }

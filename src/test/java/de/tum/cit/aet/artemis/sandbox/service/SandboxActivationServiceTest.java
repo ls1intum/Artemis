@@ -10,11 +10,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -31,7 +29,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,14 +62,11 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.util.FS;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InOrder;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -91,7 +85,6 @@ import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderSe
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
-import de.tum.cit.aet.artemis.localci.service.ProgrammingExerciseFeedbackCreationService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -104,9 +97,7 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
@@ -322,8 +313,7 @@ class SandboxActivationServiceTest {
         SandboxConfigurationService configuration = new SandboxConfigurationService(bareGitRepositoryService, buildConfigRepository, resourceLoaderService, "main",
                 configuredVersions);
         SandboxTestRepositoryService testRepository = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService, pushProcessing,
-                solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataAccess, distributedDataProvider, configuration,
-                new ProgrammingExerciseMutationGuardService(Optional.empty(), mock(ProgrammingExerciseRepository.class)), mock(ProgrammingExerciseFeedbackCreationService.class));
+                solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataAccess, distributedDataProvider, configuration);
         testRepository.useQueueHandoffGrace(Duration.ofMillis(10));
         return new Services(configuration, new SandboxActivationService(configuration, testRepository, resourceLoaderService));
     }
@@ -645,507 +635,6 @@ class SandboxActivationServiceTest {
     }
 
     @Test
-    void aTestMethodThatReplacedASwitchedOffOneOfTheSameNameIsNotSwitchedOffByItsRestoration() throws Exception {
-        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts()");
-        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, another test method of the same name with other parameters replaces the switched-off one.
-        pushCheckoutChange(checkout -> {
-            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
-            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts()", "void sorts(org.junit.jupiter.api.TestInfo info)"),
-                    StandardCharsets.UTF_8);
-        });
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        // The new method is another test, so its annotation follows the class instead of taking over the state of the removed one.
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
-                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(org.junit.jupiter.api.TestInfo info)"));
-    }
-
-    @Test
-    void aTestMethodWhoseParameterTypeIsOfAnotherPackageDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(java.util.Date date)");
-        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, a method with a parameter of another type of the same simple name replaces the switched-off one.
-        pushCheckoutChange(checkout -> {
-            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
-            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(java.util.Date date)", "void sorts(java.sql.Date date)"),
-                    StandardCharsets.UTF_8);
-        });
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
-                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(java.sql.Date date)"));
-    }
-
-    @Test
-    void aTestMethodWhoseParameterTypeAnotherWildcardImportProvidesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date date)");
-        assertThat(withSwitchedOffMethod).contains("import java.util.*;");
-        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, another wildcard import makes the same text name a type of another package, so another method replaces the
-        // switched-off one.
-        pushCheckoutChange(checkout -> {
-            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
-            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("import java.util.*;", "import java.sql.*;"), StandardCharsets.UTF_8);
-        });
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
-                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Date date)"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = { "String", "Date" })
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsQualifiedUnderAWildcardImport(String simpleName) throws Exception {
-        String qualifiedName = "String".equals(simpleName) ? "java.lang.String" : "java.util.Date";
-        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + simpleName + " value)");
-        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, the parameter type of the same method is written with the package the wildcard import or java.lang provides it from.
-        pushCheckoutChange(checkout -> {
-            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
-            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(" + simpleName + " value)", "void sorts(" + qualifiedName + " value)"),
-                    StandardCharsets.UTF_8);
-        });
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
-                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + qualifiedName + " value)"));
-    }
-
-    @ParameterizedTest
-    @CsvSource({ "Date, package", "Date, member", "Date, privateMember", "String, package", "String, member", "String, privateMember" })
-    void aTestMethodWhoseParameterTypeARepositoryTypeShadowedDoesNotTakeOverTheStateOfTheReplacedOne(String simpleName, String shadowingType) throws Exception {
-        String qualifiedName = "String".equals(simpleName) ? "java.lang.String" : "java.util.Date";
-        // Date comes from a wildcard import, String from java.lang without any.
-        String imports = "Date".equals(simpleName) ? "import java.util.*;\n" : "";
-        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\n" + imports).replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + simpleName + " value)");
-        // A type of the package or a member type of the class, also a private one, shadows the type of the JDK, so sorts takes a type of the repository.
-        String memberType = switch (shadowingType) {
-            case "member" -> "    static class " + simpleName + " {\n    }\n";
-            case "privateMember" -> "    private static class " + simpleName + " {\n    }\n";
-            default -> "";
-        };
-        String shadowed = withSwitchedOffMethod.replace("class SortingTest {\n", "class SortingTest {\n\n" + memberType);
-        pushCheckoutChange(checkout -> {
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), shadowed, StandardCharsets.UTF_8);
-            if ("package".equals(shadowingType)) {
-                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + simpleName + ".java").toFile(), "package de.example;\n\nclass " + simpleName + " {\n}\n",
-                        StandardCharsets.UTF_8);
-            }
-        });
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, a method that takes the type of the JDK replaces the switched-off one.
-        pushCheckoutChange(checkout -> {
-            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
-            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(" + simpleName + " value)", "void sorts(" + qualifiedName + " value)"),
-                    StandardCharsets.UTF_8);
-        });
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
-                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(" + qualifiedName + " value)"));
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeOfThePackageIsQualified() throws Exception {
-        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Payload value)");
-        pushCheckoutChange(checkout -> {
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/Payload.java").toFile(), "package de.example;\n\nclass Payload {\n}\n", StandardCharsets.UTF_8);
-        });
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, the type of the package is written with its package.
-        replaceInSortingTest("void sorts(Payload value)", "void sorts(de.example.Payload value)");
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
-                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(de.example.Payload value)"));
-    }
-
-    @Test
-    void aTestMethodWhoseImportedParameterTypeAnInheritedMemberTypeShadowedDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // The superclass declares a member type Date, which shadows the import of java.util.Date, so sorts(Date) takes a Base.Date.
-        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.Date;\n")
-                .replace("class SortingTest {", "class SortingTest extends Base {").replace("    @Test\n    void sorts()",
-                        "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date value)");
-        pushCheckoutChange(checkout -> {
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/Base.java").toFile(), "package de.example;\n\nclass Base {\n\n    public static class Date {\n    }\n}\n",
-                    StandardCharsets.UTF_8);
-        });
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, a method that takes the actual java.util.Date replaces the switched-off one.
-        replaceInSortingTest("void sorts(Date value)", "void sorts(java.util.Date value)");
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
-                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(java.util.Date value)"));
-    }
-
-    @Test
-    void aTestMethodWhoseParameterTypeAnotherStaticWildcardImportProvidesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport static helpers.First.*;\n").replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Value value)");
-        pushCheckoutChange(checkout -> {
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
-            for (String helper : List.of("First", "Second")) {
-                FileUtils.writeStringToFile(checkout.resolve("test/helpers/" + helper + ".java").toFile(),
-                        "package helpers;\n\npublic class " + helper + " {\n\n    public static class Value {\n    }\n}\n", StandardCharsets.UTF_8);
-            }
-        });
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, another static wildcard import makes Value name another member type, so another method replaces the switched-off one.
-        replaceInSortingTest("import static helpers.First.*;", "import static helpers.Second.*;");
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
-                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Value value)"));
-    }
-
-    @Test
-    void aTestMethodWhoseParameterTypeIsAMemberTypeOfAnotherSuperclassDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        String withSwitchedOffMethod = TEST_CLASS.replace("class SortingTest {", "class SortingTest extends First {").replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Value value)");
-        pushCheckoutChange(checkout -> {
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
-            for (String superclass : List.of("First", "Second")) {
-                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + superclass + ".java").toFile(),
-                        "package de.example;\n\nclass " + superclass + " {\n\n    public static class Value {\n    }\n}\n", StandardCharsets.UTF_8);
-            }
-        });
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, the class extends another superclass, so Value names the member type of Second: another method.
-        replaceInSortingTest("class SortingTest extends First {", "class SortingTest extends Second {");
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
-                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Value value)"));
-    }
-
-    @Test
-    void aTestMethodWhoseParameterTypeIsAMemberTypeOfAnotherSuperclassHidingOneOfTheirSuperclassDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // Root, First and Second each declare a member type Value; the ones of First and Second hide the one of Root.
-        assertRestoration("class SortingTest extends First {", "void sorts(Value value)", "class SortingTest extends First {", "class SortingTest extends Second {", false,
-                Map.of("Root", "class Root {\n\n    public static class Value {\n    }\n}\n", "First", "class First extends Root {\n\n    public static class Value {\n    }\n}\n",
-                        "Second", "class Second extends Root {\n\n    public static class Value {\n    }\n}\n"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = { "class SortingTest<T extends Number> {", "class SortingTest<U extends Number, T extends U> {" })
-    void aTestMethodWhoseTypeVariableGotAnotherBoundDoesNotTakeOverTheStateOfTheReplacedOne(String classHeader) throws Exception {
-        // Also a bound of another type variable, which the type variable of the method takes as its own bound.
-        assertRestoration(classHeader, "void sorts(T value)", "extends Number", "extends CharSequence", false, Map.of());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsMemberTypeParameterIsQualified(boolean shadowsAnImport) throws Exception {
-        // A member type of the superclass, also one that shadows the import of java.util.Date, written with the class that declares it.
-        String imports = shadowsAnImport ? "import java.util.Date;\n" : "";
-        assertRestoration(imports + "class SortingTest extends Base {", "void sorts(Date value)", "sorts(Date value)", "sorts(Base.Date value)", true,
-                Map.of("Base", "class Base {\n\n    public static class Date {\n    }\n}\n"));
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfTheBoundOfItsTypeVariableIsAMemberTypeThatShadowsAnImportAndIsQualified() throws Exception {
-        // The bound Date of T is the member type of the superclass, which shadows the import of java.util.Date, so sorts takes a Base.Date either way.
-        assertRestoration("import java.util.Date;\nclass SortingTest extends Base {", "<T extends Date> void sorts(T value)", "<T extends Date> void sorts(T value)",
-                "void sorts(Base.Date value)", true, Map.of("Base", "class Base {\n\n    public static class Date {\n    }\n}\n"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = { "First.Value", "de.example.First.Value" })
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsInheritedMemberTypeIsQualifiedWithTheSubclass(String qualified) throws Exception {
-        // First inherits the member type Value of Root, so First.Value, also written with its package, and Value all name Root.Value.
-        assertRestoration("class SortingTest extends First {", "void sorts(Value value)", "sorts(Value value)", "sorts(" + qualified + " value)", true,
-                Map.of("Root", "class Root {\n\n    public static class Value {\n    }\n}\n", "First", "class First extends Root {\n}\n"));
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeOfJavaLangIsQualifiedUnderAStaticWildcardImport() throws Exception {
-        // The static import of Math imports no type String, so String is the one of java.lang either way.
-        assertRestoration("import static java.lang.Math.*;\nclass SortingTest {", "void sorts(String value)", "sorts(String value)", "sorts(java.lang.String value)", true,
-                Map.of());
-    }
-
-    @Test
-    void aTestMethodWhoseNestedTypeOfAShadowedImportBecameItsOuterTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // The member type Outer of the superclass shadows the import of a.Outer, so sorts(Outer.Inner) and sorts(Outer) take different types of Base.
-        assertRestoration("import a.Outer;\nclass SortingTest extends Base {", "void sorts(Outer.Inner value)", "sorts(Outer.Inner value)", "sorts(Outer value)", false,
-                Map.of("Base", "class Base {\n\n    public static class Outer {\n\n        public static class Inner {\n        }\n    }\n}\n"));
-    }
-
-    @Test
-    void aTestMethodWhoseImportedBoundOfAClassTypeVariableChangedDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // The method declares a type variable Date, which does not shadow the import that the bound of the class type variable T names.
-        assertRestoration("import java.util.Date;\nclass SortingTest<T extends Date> {", "<Date> void sorts(T value)", "import java.util.Date;", "import java.sql.Date;", false,
-                Map.of());
-    }
-
-    @Test
-    void aTestMethodWhoseStaticallyImportedMemberTypeIsInheritedFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // The static import of Imports provides the member type Value it inherits, first from First, then from Second.
-        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {", "SortingTest {", false,
-                Map.of("Imports", "public class Imports extends First {\n}\n", "First", "public class First {\n\n    public static class Value {\n    }\n}\n", "Second",
-                        "public class Second {\n\n    public static class Value {\n    }\n}\n"),
-                checkout -> {
-                    Path imports = checkout.resolve("test/de/example/Imports.java");
-                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
-                });
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfTheImportedBoundOfAClassTypeVariableIsQualifiedThoughTheClassInheritsAMemberTypeOfItsName() throws Exception {
-        // The header of the class has no member type in scope (JLS 6.3), so T erases to java.util.Date, not to the Date that Base declares.
-        assertRestoration("import java.util.Date;\nclass SortingTest<T extends Date> extends Base {", "void sorts(T value)", "sorts(T value)", "sorts(java.util.Date value)", true,
-                Map.of("Base", "public class Base {\n\n    public static class Date {\n    }\n}\n"));
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfTheBoundOfAClassTypeVariableOfItsPackageIsQualifiedThoughTheClassInheritsAMemberTypeOfItsName() throws Exception {
-        // Payload of the header is the type of the package, also though the body has the member type Payload of Base in scope.
-        assertRestoration("class SortingTest<T extends Payload> extends Base {", "void sorts(T value)", "sorts(T value)", "sorts(de.example.Payload value)", true,
-                Map.of("Base", "public class Base {\n\n    public static class Payload {\n    }\n}\n", "Payload", "public class Payload {\n}\n"));
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsStaticallyImportedMemberTypeOfTheJdkThatHidesAnInheritedOneIsQualified() throws Exception {
-        // DateFormat.Field hides Format.Field, which DateFormat would otherwise inherit (JLS 8.5).
-        assertRestoration("import static java.text.DateFormat.*;\nclass SortingTest {", "void sorts(Field value)", "Field value", "java.text.DateFormat.Field value", true,
-                Map.of());
-    }
-
-    @Test
-    void aTestMethodWhoseQualifiedMemberTypeAHelperOfUnknownMemberTypesInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // Imports also implements a type of a library, so its member types are unknown; Imports.Value is First.Value, then Second.Value.
-        assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", false,
-                Map.of("Imports", "public class Imports extends First implements example.library.Marker {\n}\n", "First",
-                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
-                checkout -> {
-                    Path imports = checkout.resolve("test/de/example/Imports.java");
-                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
-                });
-    }
-
-    @Test
-    @Timeout(60)
-    void restoresTheStateOfATestMethodWhoseQualifiedMemberTypeAHelperReachesThroughManySharedInterfacesInLinearTime() throws Exception {
-        // Each layer has two interfaces that both extend the two below, so Imports reaches the bottom through 2^30 paths; the bottom one extends a type of
-        // a library, so the member types of Imports are unknown and the key describes its supertypes, each once.
-        Map<String, String> layers = new HashMap<>();
-        layers.put("Layer0A", "public interface Layer0A extends example.library.Marker {\n\n    class Value {\n    }\n}\n");
-        layers.put("Layer0B", "public interface Layer0B {\n}\n");
-        for (int layer = 1; layer <= 30; layer++) {
-            for (String side : List.of("A", "B")) {
-                layers.put("Layer" + layer + side, "public interface Layer" + layer + side + " extends Layer" + (layer - 1) + "A, Layer" + (layer - 1) + "B {\n}\n");
-            }
-        }
-        layers.put("Imports", "public class Imports implements Layer30A, Layer30B {\n}\n");
-
-        assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", true, layers);
-    }
-
-    @Test
-    void aTestMethodWhoseSimpleMemberTypeTheClassInheritsFromAnotherSuperclassOfUnknownMemberTypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // SortingTest also implements a type of a library, so its member types are unknown; Value is First.Value, then Second.Value.
-        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(Value value)", "extends First", "extends Second", false, Map.of(
-                "First", "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"));
-    }
-
-    @Test
-    void aTestMethodWhosePackageLikeFirstNameIsAMemberTypeOfAnotherSuperclassOfUnknownMemberTypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // a in a.Inner names a member type in scope rather than a package; SortingTest also implements a type of a library, so which one is unknown: First.a,
-        // then Second.a.
-        String memberTypes = "{\n\n    public static class a {\n\n        public static class Inner {\n        }\n    }\n}\n";
-        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(a.Inner value)", "extends First", "extends Second", false,
-                Map.of("First", "public class First " + memberTypes, "Second", "public class Second " + memberTypes));
-    }
-
-    @Test
-    void aTestMethodWhoseParameterTypeBecomesAMemberTypeOfItsClassOfUnknownSupertypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // Value is First.Value until SortingTest declares its own Value, which hides any other, also though a type of a library makes the others unknown.
-        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(Value value)",
-                "SortingTest extends First implements example.library.Marker {",
-                "SortingTest extends First implements example.library.Marker {\n\n    public static class Value {\n    }\n", false,
-                Map.of("First", "public class First {\n\n    public static class Value {\n    }\n}\n"));
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsTypeOfJavaLangIsQualifiedThoughAStaticImportOfANestedTypeOfTheJdkProvidesOtherTypes() throws Exception {
-        // Map.Entry is a member type of the JDK, whose member types are known, so String still names java.lang.String.
-        assertRestoration("import static java.util.Map.Entry.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true, Map.of());
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsTypeOfJavaLangIsQualifiedThoughAStaticImportProvidesTheTypesOfAHelperWithASupertypeOfTheJdk() throws Exception {
-        // Imports extends a type of the JDK, whose member types are known; none of them is called String.
-        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,
-                Map.of("Imports", "public class Imports extends java.util.ArrayList<String> {\n}\n"));
-    }
-
-    @Test
-    void aTestMethodWhoseStaticallyImportedTypeAHelperOfUnknownMemberTypesInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // Imports also implements a type of a library, so Value is unknown; its supertypes are part of the key, so another superclass gives another key.
-        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {", "SortingTest {", false,
-                Map.of("Imports", "public class Imports extends First implements example.library.Marker {\n}\n", "First",
-                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
-                checkout -> {
-                    Path imports = checkout.resolve("test/de/example/Imports.java");
-                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
-                });
-    }
-
-    @Test
-    void aTestMethodWhoseInheritedMemberTypeBecomesPrivateInASupertypeOfUnknownSiblingsDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // Date is First.Date while it is public, and java.util.Date once it is private; a type of a library keeps the member types of SortingTest unknown.
-        assertRestoration("import java.util.Date;\nclass SortingTest extends First implements example.library.Marker {", "void sorts(Date value)", "SortingTest", "SortingTest",
-                false, Map.of("First", "public class First {\n\n    public static class Date {\n    }\n}\n"), checkout -> {
-                    Path first = checkout.resolve("test/de/example/First.java");
-                    FileUtils.writeStringToFile(first.toFile(), Files.readString(first).replace("public static class Date", "private static class Date"), StandardCharsets.UTF_8);
-                });
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfAMemberTypeOfTheJdkThatItsImportReachesIsQualified() throws Exception {
-        assertRestoration("import java.util.Map;\nclass SortingTest {", "void sorts(Map.Entry<?, ?> value)", "Map.Entry<?, ?> value", "java.util.Map.Entry<?, ?> value", true,
-                Map.of());
-    }
-
-    @Test
-    void aTestMethodWhoseStaticallyImportedTypeAKnownProviderInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOneBesideAnUnknownProvider() throws Exception {
-        // Imports provides First.Value, then Second.Value; the static import of a library leaves Value open, but the key still depends on the supertypes of Imports.
-        assertRestoration("import static de.example.Imports.*;\nimport static example.library.Tools.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {",
-                "SortingTest {", false, Map.of("Imports", "public class Imports extends First {\n}\n", "First",
-                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
-                checkout -> {
-                    Path imports = checkout.resolve("test/de/example/Imports.java");
-                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
-                });
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsOwnMemberTypeIsQualifiedWithTheClassOfUnknownSupertypes() throws Exception {
-        // Value is the member type of SortingTest, also where a type of a library makes the member types of its supertypes unknown.
-        assertRestoration("class SortingTest implements example.library.Marker { public static class Value { }", "void sorts(Value value)", "sorts(Value value)",
-                "sorts(SortingTest.Value value)", true, Map.of());
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeThatAStaticImportDoesNotProvideIsQualified() throws Exception {
-        // A static import provides no inner class (JLS 7.5.4), so String still names java.lang.String, also after Imports declares an inner class String.
-        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,
-                Map.of("Imports", "public class Imports {\n\n    public class String {\n    }\n}\n"));
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsStaticallyImportedInheritedMemberTypeOfTheJdkIsQualified() throws Exception {
-        // HashMap inherits SimpleEntry of AbstractMap, which the static import provides.
-        assertRestoration("import static java.util.HashMap.*;\nclass SortingTest {", "void sorts(SimpleEntry<String, String> value)", "SimpleEntry<String, String> value",
-                "java.util.AbstractMap.SimpleEntry<String, String> value", true, Map.of());
-    }
-
-    /**
-     * Switches off the policy of a test method, deactivates the sandbox, changes the test class and activates it again.
-     *
-     * @param classHeader  what replaces the header of the class SortingTest, after the imports it starts with, if any
-     * @param method       the declaration of the switched-off method after its annotations, e.g. {@code void sorts(Date value)}
-     * @param keepsState   whether the method after the change is the same method, which stays switched off
-     * @param otherClasses further classes of the package by their names, without the package declaration
-     */
-    private void assertRestoration(String classHeader, String method, String text, String replacement, boolean keepsState, Map<String, String> otherClasses) throws Exception {
-        assertRestoration(classHeader, method, text, replacement, keepsState, otherClasses, _ -> {
-        });
-    }
-
-    /**
-     * Like {@link #assertRestoration(String, String, String, String, boolean, Map)}, with a further change of the repository while the sandbox is inactive.
-     */
-    private void assertRestoration(String classHeader, String method, String text, String replacement, boolean keepsState, Map<String, String> otherClasses,
-            CheckoutChange furtherChange) throws Exception {
-        int header = classHeader.lastIndexOf('\n') + 1;
-        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\n" + classHeader.substring(0, header))
-                .replace("class SortingTest {", classHeader.substring(header))
-                .replace("    @Test\n    void sorts()", "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    " + method);
-        pushCheckoutChange(checkout -> {
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
-            for (Map.Entry<String, String> other : otherClasses.entrySet()) {
-                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + other.getKey() + ".java").toFile(), "package de.example;\n\n" + other.getValue(),
-                        StandardCharsets.UTF_8);
-            }
-        });
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        replaceInSortingTest(text, replacement);
-        pushCheckoutChange(furtherChange);
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        String annotation = keepsState ? "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)"
-                : "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")";
-        String changedMethod = method.contains(text) ? method.replace(text, replacement) : method;
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content).contains(annotation + "\n    @Test\n    " + changedMethod));
-    }
-
-    private void replaceInSortingTest(String text, String replacement) throws Exception {
-        pushCheckoutChange(checkout -> {
-            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
-            String content = Files.readString(testFile);
-            assertThat(content).contains(text);
-            FileUtils.writeStringToFile(testFile.toFile(), content.replace(text, replacement), StandardCharsets.UTF_8);
-        });
-    }
-
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsWrittenDifferently() throws Exception {
-        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @org.junit.jupiter.params.ParameterizedTest\n"
-                        + "    @org.junit.jupiter.params.provider.ValueSource(strings = \"a\")\n    void sorts(String value)");
-        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, the parameter type of the same method is written with its package.
-        pushCheckoutChange(checkout -> {
-            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
-            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(String value)", "void sorts(java.lang.String value)"),
-                    StandardCharsets.UTF_8);
-        });
-
-        activationService.activate(exercise, "2.2.1", user);
-
-        // It is the same method, so it keeps the state the instructor gave it.
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
-                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @org.junit.jupiter.params.ParameterizedTest"));
-    }
-
-    @Test
     void deactivatingDeletesThePolicyFileOfATestMethodAndActivatingRestoresIt() throws Exception {
         String stressPolicy = CUSTOM_POLICY.replace(
                 "    regardingThreadCreations:\n      - createTheFollowingNumberOfThreads: 1\n        ofThisClass: \"java.util.concurrent.ThreadLocalRandom\"\n",
@@ -1457,7 +946,7 @@ class SandboxActivationServiceTest {
 
         // The change is saved, so it is neither a conflict nor a failed push, and its processing starts.
         assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
@@ -1477,12 +966,12 @@ class SandboxActivationServiceTest {
         assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
         // The newer push is processed on its own; building the older commit could drop test cases that only the newer one has.
-        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(any(), any(Repository.class), any());
+        verify(localVCPushProcessingService, never()).processNewPush(any(), any(Repository.class), any(), any(), any());
 
         // If the processing of the newer push failed as well, a retry resumes the processing at the head, which contains the change.
         doNothing().when(gitService).pushCommitWithLease(any(Repository.class), anyString(), anyString(), anyString());
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
@@ -1547,13 +1036,14 @@ class SandboxActivationServiceTest {
 
         String pushedHead = pushedHead();
         // The processing derives the exercise and the repository type from the location of the repository, so it gets the bare one on the server.
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead), argThat(repository -> remote.toFile().equals(repository.getDirectory())), eq(user));
+        verify(localVCPushProcessingService).processNewPush(eq(pushedHead), argThat(repository -> remote.toFile().equals(repository.getDirectory())), eq(user),
+                eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
     void aRetryResumesTheProcessingOfAChangeWhoseProcessingFailed() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
 
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
                 .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
@@ -1566,20 +1056,20 @@ class SandboxActivationServiceTest {
 
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
         assertThat(pushedHead()).isEqualTo(pushedHead);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushedHead), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
     void resumingTheProcessingOfASavedChangeChangesNothingThatAnotherEditorSavedSince() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
                 .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
         // Another editor changes the tests repository before the first one resumes the processing of the deactivation.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Edited by another editor", StandardCharsets.UTF_8));
         String headBefore = pushedHead();
         int commitsBefore = pushedCommitCount();
-        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
 
         SandboxConfigurationDTO config = activationService.resumeProcessing(exercise, user);
 
@@ -1588,7 +1078,7 @@ class SandboxActivationServiceTest {
         assertThat(pushedHead()).isEqualTo(headBefore);
         assertThat(readPushed("README.md")).contains("Edited by another editor");
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(headBefore), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService).processNewPush(eq(headBefore), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
@@ -1601,7 +1091,7 @@ class SandboxActivationServiceTest {
         doAnswer(call -> {
             submittedCommits.add(call.getArgument(0, String.class));
             throw new VersionControlException("Build trigger failed");
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
 
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
                 .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
@@ -1611,11 +1101,11 @@ class SandboxActivationServiceTest {
         // Although the submission exists, the processing did not complete, so the retry resumes it.
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushedHead), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
         // Once the processing has completed, a further retry does not process the change again.
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(2)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
@@ -1631,7 +1121,7 @@ class SandboxActivationServiceTest {
                 throw new VersionControlException("Build trigger failed");
             }
             return null;
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
 
         // Instructor B checks out the repository. Before B pushes, instructor A pushes a change whose processing fails after saving the submission.
         afterNextCheckout = () -> assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
@@ -1646,14 +1136,14 @@ class SandboxActivationServiceTest {
         // The rejected change of B has not replaced the pending entry of A, so the retry resumes the processing of A.
         failProcessing.set(false);
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushedHead), any(Repository.class), eq(user));
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+        verify(localVCPushProcessingService, times(2)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
     void aRetryResumesTheProcessingAtTheHeadIfTheCommitsAfterTheChangeWereNotProcessedEither() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
         // Someone pushes on top of the change, and the processing of that commit fails, too.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
@@ -1662,17 +1152,17 @@ class SandboxActivationServiceTest {
         // The processing of the head builds the change as well.
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
         // Once it has completed, a further retry processes nothing.
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(2)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
     void aRetryReturnsTheConfigurationOfTheHeadItProcessedAfterAConcurrentPush() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
         processingSchedulesTheBuilds();
         // Right after the retry checked out the repository, someone pins Ares 2.3.0 instead of 2.2.1, and the processing of that push fails, too.
@@ -1690,7 +1180,7 @@ class SandboxActivationServiceTest {
         String later = pushedHead();
 
         // The retry processed the newer head, so it describes that head, not the checkout it started from.
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
         assertThat(config.frameworkVersion()).isEqualTo("2.3.0").isEqualTo(configurationService.getConfiguration(exercise).frameworkVersion());
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
     }
@@ -1711,7 +1201,7 @@ class SandboxActivationServiceTest {
         SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
 
         // The newer push is processed on its own, and the answer describes the repository as it is now, with the change and the newer pin.
-        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(any(), any(Repository.class), any());
+        verify(localVCPushProcessingService, never()).processNewPush(any(), any(Repository.class), any(), any(), any());
         assertThat(config.frameworkVersion()).isEqualTo("2.3.0").isEqualTo(configurationService.getConfiguration(exercise).frameworkVersion());
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
     }
@@ -1719,7 +1209,7 @@ class SandboxActivationServiceTest {
     @Test
     void aRetryResumesAPendingChangeAlthoughTheProcessingOfALaterCommitSavedItsSubmission() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
         // Someone pushes on top of the change. The processing of that commit saves its submission and then fails to trigger the builds, too.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
@@ -1729,17 +1219,17 @@ class SandboxActivationServiceTest {
         // The submission of the later commit does not prove that its builds were triggered, so the retry resumes the processing at the head.
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
         // Once it has completed, a further retry processes nothing.
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(2)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
     void aRetryResumesAChangeThatOthersPushedOnTopOfAlthoughItsPendingEntryIsGone() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
         // Someone pushes on top of the change, whose processing fails as well, and the pending entry is lost with a restart of all nodes.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
@@ -1749,13 +1239,13 @@ class SandboxActivationServiceTest {
         // Nothing built the change, so the retry processes the head, which contains it.
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
     void aRetryProcessesNothingOnceAPushSinceItsCheckoutWasProcessed() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
         String sandboxCommit = pushedHead();
         processingSchedulesTheBuilds();
@@ -1775,8 +1265,8 @@ class SandboxActivationServiceTest {
         String later = pushedHead();
 
         // The head of the server has a result, so neither the old nor the new head is processed again.
-        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(eq(later), any(Repository.class), any());
-        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(eq(sandboxCommit), any(Repository.class), any());
+        verify(localVCPushProcessingService, never()).processNewPush(eq(later), any(Repository.class), any(), any(), any());
+        verify(localVCPushProcessingService, times(1)).processNewPush(eq(sandboxCommit), any(Repository.class), any(), any(), any());
     }
 
     @Test
@@ -1787,7 +1277,7 @@ class SandboxActivationServiceTest {
 
         activationService.deactivate(exercise, user);
 
-        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     /** Lets the push processing return normally, which queues the builds of the commit it processes. */
@@ -1795,7 +1285,7 @@ class SandboxActivationServiceTest {
         doAnswer(call -> {
             scheduledCommits.add(call.getArgument(0, String.class));
             return null;
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
@@ -1805,14 +1295,14 @@ class SandboxActivationServiceTest {
         doAnswer(call -> {
             scheduledCommits.add(call.getArgument(0, String.class));
             throw new VersionControlException("Recording the docker image failed");
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
 
         SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
 
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
         // A retry does not queue the builds a second time.
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
@@ -1829,7 +1319,7 @@ class SandboxActivationServiceTest {
             }
             scheduledCommits.add(call.getArgument(0, String.class));
             return null;
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             Future<?> change = executor.submit(() -> activationService.deactivate(exercise, user));
@@ -1846,7 +1336,7 @@ class SandboxActivationServiceTest {
             executor.shutdownNow();
         }
 
-        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(eq(pushedHead()), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService, times(1)).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
@@ -1859,7 +1349,7 @@ class SandboxActivationServiceTest {
         doAnswer(call -> {
             submittedCommits.add(call.getArgument(0, String.class));
             throw new VersionControlException("Reading the head of the solution failed");
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
                 .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
         String pushedHead = pushedHead();
@@ -1869,80 +1359,7 @@ class SandboxActivationServiceTest {
         // The submission does not show that the builds were queued, so the retry resumes the processing.
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushedHead), any(Repository.class), eq(user));
-    }
-
-    @Test
-    void aRetryBuildsTheHeadIfAChangeThatOthersPushedOnTopOfWasNeverBuiltAndItsPendingEntryIsGone() throws Exception {
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
-        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
-                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
-        // Someone pushes on top of the change, and the processing of that push fails, too, so nothing built the change. Then the pending entry is lost.
-        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Edited in the online editor", StandardCharsets.UTF_8));
-        distributedDataProvider.getExpiringMap("sandboxPendingProcessing", Duration.ofDays(7)).clear();
-
-        processingSchedulesTheBuilds();
-        activationService.deactivate(exercise, user);
-
-        // The retry builds the head, which holds the change.
-        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(Repository.class), eq(user));
-    }
-
-    @Test
-    void aChangeWhoseVersionCouldNotBeCreatedStartsNoBuildsAndIsResumedByARetry() throws Exception {
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new IllegalStateException("Could not save the exercise version")).when(localVCPushProcessingService).createExerciseVersionOfPush(anyString(), any(Repository.class),
-                any());
-
-        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
-                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
-        String pushedHead = pushedHead();
-        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
-        // The results are marked as outdated all the same, since the tests changed.
-        InOrder marked = inOrder(localVCPushProcessingService);
-        marked.verify(localVCPushProcessingService).markResultsOutdatedByTestsPush(any(Repository.class));
-        marked.verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(pushedHead), any(Repository.class), eq(user));
-
-        // Once the version can be created, the retry creates it and then starts the builds.
-        clearInvocations(localVCPushProcessingService);
-        doNothing().when(localVCPushProcessingService).createExerciseVersionOfPush(anyString(), any(Repository.class), any());
-        processingSchedulesTheBuilds();
-        activationService.deactivate(exercise, user);
-        InOrder inOrder = inOrder(localVCPushProcessingService);
-        inOrder.verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(pushedHead), any(Repository.class), eq(user));
-        inOrder.verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead), any(Repository.class), eq(user));
-    }
-
-    @Test
-    void aRetryDoesNotProcessASuccessorPushedAfterItCreatedTheVersionOfTheHead() throws Exception {
-        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
-        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
-                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
-        String change = pushedHead();
-        // Once the retry created the version of the change, another save pushes a successor and stops before it creates the version of the successor.
-        AtomicBoolean pushSuccessor = new AtomicBoolean(true);
-        doAnswer(call -> {
-            if (pushSuccessor.getAndSet(false)) {
-                pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Saved by another editor", StandardCharsets.UTF_8));
-            }
-            return null;
-        }).when(localVCPushProcessingService).createExerciseVersionOfPush(eq(change), any(Repository.class), any());
-        processingSchedulesTheBuilds();
-
-        // The retry does not process the successor, whose version it did not create, and asks for another retry.
-        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
-                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
-        String successor = pushedHead();
-        assertThat(successor).isNotEqualTo(change);
-        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(eq(successor), any(Repository.class), any());
-
-        // The next retry creates the version of the successor before it processes it.
-        activationService.deactivate(exercise, user);
-        InOrder inOrder = inOrder(localVCPushProcessingService);
-        inOrder.verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(successor), any(Repository.class), eq(user));
-        inOrder.verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(successor), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
@@ -1955,19 +1372,19 @@ class SandboxActivationServiceTest {
 
         activationService.deactivate(exercise, user);
 
-        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
     void aRepeatedActionDoesNotProcessAChangeAgainWhoseBuildsLeftNoLocalTrace() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         // With Jenkins, the processing only asks Jenkins to build: no build job and no result exist until Jenkins reports back.
-        doAnswer(_ -> null).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doAnswer(_ -> null).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         activationService.deactivate(exercise, user);
 
         activationService.deactivate(exercise, user);
 
-        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
@@ -1977,7 +1394,7 @@ class SandboxActivationServiceTest {
         doAnswer(call -> {
             savedButNotQueuedCommits.add(call.getArgument(0, String.class));
             throw new VersionControlException("Adding the build job to the queue failed");
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
 
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
                 .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
@@ -1985,7 +1402,7 @@ class SandboxActivationServiceTest {
         // The retry resumes the processing instead of taking the saved job for a queued one.
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushedHead()), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
@@ -2003,13 +1420,13 @@ class SandboxActivationServiceTest {
             when(queued.buildConfig().commitHashToBuild()).thenReturn(commit);
             when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of(queued));
             throw new VersionControlException("Recording the docker image failed");
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
 
         SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
 
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
@@ -2029,12 +1446,12 @@ class SandboxActivationServiceTest {
             when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
             when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of(), List.of(processing));
             throw new VersionControlException("Recording the docker image failed");
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
 
         activationService.deactivate(exercise, user);
         activationService.deactivate(exercise, user);
 
-        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
@@ -2045,8 +1462,8 @@ class SandboxActivationServiceTest {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         // LocalCI saves the build job, but it never reaches the queue, and the wait for a job in the handoff between the queue and the jobs in processing is
         // interrupted.
-        doAnswer(call -> savedButNotQueuedCommits.add(call.getArgument(0, String.class))).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(),
-                any(Repository.class), any());
+        doAnswer(call -> savedButNotQueuedCommits.add(call.getArgument(0, String.class))).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class),
+                any(), any(), any());
         when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
         when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenAnswer(_ -> {
             Thread.currentThread().interrupt();
@@ -2088,7 +1505,7 @@ class SandboxActivationServiceTest {
         activationService = createService("2.3.0", "2.2.1").activation();
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         // The processing returns, but LocalCI skipped the build, e.g. because the head of the solution repository was not available, so no job was queued.
-        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
         when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
 
@@ -2102,10 +1519,10 @@ class SandboxActivationServiceTest {
             when(queued.buildConfig().commitHashToBuild()).thenReturn(call.getArgument(0, String.class));
             when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of(queued));
             return null;
-        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushedHead()), any(Repository.class), eq(user));
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     private String pushedHead() throws IOException {

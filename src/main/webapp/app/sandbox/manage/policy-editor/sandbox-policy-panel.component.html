@@ -6,9 +6,9 @@
     [toggleAriaLabel]="(collapsed() ? prefix + 'expand' : prefix + 'collapse') | artemisTranslate: { policy: policy().name }"
     data-testid="sandbox-policy-panel"
 >
-    <div tumAetUiPanelHeader class="sp-panel-head">
-        <span class="sp-panel-title">
-            <span class="sp-mono" data-testid="sandbox-policy-file">{{ fileName() || (prefix + 'unnamed' | artemisTranslate) }}</span>
+    <div tumAetUiPanelHeader class="flex w-full flex-wrap items-center justify-between gap-3">
+        <span class="inline-flex flex-wrap items-center gap-2 text-base font-semibold">
+            <span class="font-mono" data-testid="sandbox-policy-file">{{ fileName() || (prefix + 'unnamed' | artemisTranslate) }}</span>
             @if (summary().isNew) {
                 <tumaet-ui-tag severity="warn" size="sm" [tumAetUiTooltip]="prefix + 'newHelp' | artemisTranslate" tabindex="0" data-testid="sandbox-policy-new">
                     <span [jhiTranslate]="prefix + 'new'"></span>
@@ -27,7 +27,7 @@
                 <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'readOnly' | artemisTranslate" data-testid="sandbox-policy-read-only" />
             }
         </span>
-        <span class="sp-panel-actions">
+        <span class="inline-flex flex-wrap items-center gap-2">
             <!-- The YAML is a detail of an opened policy, so a collapsed one does not offer it. -->
             @if (!collapsed()) {
                 <button type="button" tumAetUiButton severity="secondary" variant="outlined" size="small" (click)="viewYaml.emit()" data-testid="sandbox-policy-view-yaml">
@@ -52,11 +52,11 @@
         </span>
     </div>
 
-    <div class="sp-panel-body">
+    <div class="flex flex-col gap-4">
         @if (working(); as document) {
-            <div class="sp-stack sp-name">
-                <span class="sp-label-row">
-                    <label class="sp-label" [for]="id + 'Name'">{{ prefix + 'name' | artemisTranslate }}</label>
+            <div class="flex flex-col gap-2">
+                <span class="inline-flex min-h-6 items-center gap-1">
+                    <label class="text-sm font-semibold" [for]="id + 'Name'">{{ prefix + 'name' | artemisTranslate }}</label>
                     <jhi-sandbox-help [text]="prefix + 'nameHelp' | artemisTranslate" />
                 </span>
                 <input
@@ -72,19 +72,19 @@
                 />
             </div>
 
-            <div class="sp-supervised" data-testid="sandbox-policy-supervised">
-                <span class="sp-label-row">
-                    <span class="sp-label" [jhiTranslate]="prefix + 'supervised'"></span>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-(--tumaet-ui-border-color) px-3 py-2 text-sm" data-testid="sandbox-policy-supervised">
+                <span class="inline-flex min-h-6 items-center gap-1">
+                    <span class="text-sm font-semibold" [jhiTranslate]="prefix + 'supervised'"></span>
                     <jhi-sandbox-help [text]="prefix + 'supervisedHelp' | artemisTranslate" />
                 </span>
-                <span class="sp-supervised-items">
+                <span class="flex flex-wrap gap-x-4 gap-y-1 text-muted-color">
                     <span>
-                        {{ prefix + 'package' | artemisTranslate }} <span class="sp-mono">{{ document.supervisedPackage ?? '–' }}</span>
+                        {{ prefix + 'package' | artemisTranslate }} <span class="font-mono">{{ document.supervisedPackage ?? '–' }}</span>
                     </span>
                     <span>
-                        {{ prefix + 'mainClass' | artemisTranslate }} <span class="sp-mono">{{ document.mainClass ?? (prefix + 'none' | artemisTranslate) }}</span>
+                        {{ prefix + 'mainClass' | artemisTranslate }} <span class="font-mono">{{ document.mainClass ?? (prefix + 'none' | artemisTranslate) }}</span>
                     </span>
-                    <span> {{ prefix + 'policyVersion' | artemisTranslate }} <span class="sp-mono">1</span> </span>
+                    <span> {{ prefix + 'policyVersion' | artemisTranslate }} <span class="font-mono">1</span> </span>
                 </span>
             </div>
 
@@ -95,7 +95,7 @@
                 [toggleAriaLabel]="prefix + 'box.resources' | artemisTranslate"
                 data-testid="sandbox-policy-resources"
             >
-                <span tumAetUiPanelHeader class="sp-panel-title">
+                <span tumAetUiPanelHeader class="inline-flex flex-wrap items-center gap-2 text-base font-semibold">
                     <span [jhiTranslate]="prefix + 'box.resources'"></span>
                     @if (summary().restrictions) {
                         <tumaet-ui-tag
@@ -117,7 +117,7 @@
                 [toggleAriaLabel]="prefix + 'box.tests' | artemisTranslate"
                 data-testid="sandbox-policy-tests"
             >
-                <span tumAetUiPanelHeader class="sp-panel-title">
+                <span tumAetUiPanelHeader class="inline-flex flex-wrap items-center gap-2 text-base font-semibold">
                     <span [jhiTranslate]="prefix + 'box.tests'"></span>
                     @if (summary().testCases + summary().testClasses) {
                         <tumaet-ui-tag
@@ -137,7 +137,6 @@
                     [structureFailed]="structureFailed()"
                     [disabled]="disabled()"
                     (assignmentChange)="onAssignmentChange($event)"
-                    (wholeClassKept)="onWholeClassKept($event)"
                     (structureRequested)="structureRequested.emit()"
                 />
             </tumaet-ui-panel>

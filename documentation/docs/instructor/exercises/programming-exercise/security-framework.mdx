@@ -5,8 +5,8 @@ sidebar_label: Security Framework
 last_reviewed: 2026-12-22
 ---
 
-import Callout from '../../../../src/components/Callout/Callout';
-import { CalloutVariant } from '../../../../src/components/Callout/Callout.types';
+import Callout from "../../../../src/components/Callout/Callout";
+import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
 
 The Java test templates run the student code inside the [Ares 2](https://ls1intum.github.io/Ares2/) sandbox. This
 page explains what the sandbox restricts, how to read its state on the **Security** card of the exercise settings, and
@@ -27,19 +27,19 @@ Two things in the tests repository control the sandbox:
   describes every key.
 - **The `@Policy` annotation** on each test class, which names the policy file the class enforces:
 
-    ```java
-    @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
-    ```
+  ```java
+  @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+  ```
 
-    With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
-    a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
-    which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
-    own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
-    sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
+  With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
+  a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
+  which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
+  own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
+  sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
-policy files and the `@Policy` annotations, never the code of the tests. See [Testing with Ares](/instructor/exercises/programming-exercise/write-code-and-tests#testing-with-ares)
+policy files and the `@Policy` annotations, never the code of the tests. See [Testing with Ares](/instructor/exercises/programming-exercise/testing-frameworks#testing-with-ares)
 for writing tests with Ares.
 
 ## Where to Find the Setting
@@ -115,7 +115,6 @@ lists the reasons, which can be:
   the sandbox off.
 - A test class inherits a test method with its own `@Policy` annotation from another test class without overriding
   it, so the policy of that test does not follow the class.
-- A test class extends more than 32 test classes in a row, so Artemis cannot tell which inherited tests it runs.
 - A Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds.
 - A Java file writes code or a comment with a Unicode escape such as `\u0054`, or its code holds an invisible character that Java ignores in names, so Java reads it differently than it is written.
 - A file declares several top-level types that are test classes or carry a `@Policy` annotation.
@@ -302,16 +301,13 @@ a whole, and checks the policies against the pinned Ares version; a version that
 again. **Discard** drops every unsaved change instead. Saving writes the policy files in a fixed format; a comment stays
 above the setting or entry it describes, unless your change removes or edits that entry.
 
-**View YAML** shows the file of a policy read-only, as saved and with your unsaved changes, whose lines are
-highlighted. The keys are the names the [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference)
+**View YAML** shows the file of a policy read-only, as saved and with your unsaved changes. The keys are the names the [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference)
 uses, so you can relate the editor to it. To change the file, use the editor or edit it in the repository.
 
-If someone changes the policies in the tests repository after you opened the editor, saving is refused, so nobody's
-change is overwritten. **Reload** reads the newer version and keeps your unsaved changes on top of it. Where your
-changes remove a test case whose whole class the newer version assigns to the policy, the policy shows a conflict:
-choose **Keep all test cases** or **Keep removal** before you save. If a policy you changed was deleted, renamed or
-broken meanwhile, your changes to it are kept as a new policy. If that policy assigns test cases that another policy
-now assigns, remove them from one of the two before you save.
+If someone changes the tests repository after you opened the editor, saving is refused, so nobody's change is
+overwritten, and the editor names who saved the newer commit. **Reload** reads the newer version. Your unsaved changes
+stay if the policies you changed are still the same in it. Otherwise the editor asks before it discards your changes, so
+you can note them down and make them again on top of the newer version.
 
 The editor shows a policy read-only, with the reason, if it cannot keep the whole file, for example because the
 YAML is not valid or the file contains settings the editor does not support. **Open Repository** opens the tests
@@ -330,8 +326,8 @@ inside the repository; a path that leaves it, points into `.git` or to a directo
 
 <Callout variant={CalloutVariant.warning}>
 
-Every change you make to the policy affects the next build of every participation. Check the template and
-solution results after editing it, before students start working.
+  Every change you make to the policy affects the next build of every participation. Check the template and
+  solution results after editing it, before students start working.
 
 </Callout>
 
@@ -345,7 +341,7 @@ solution results after editing it, before students start working.
 
 ## Related Pages
 
-- [Testing with Ares](/instructor/exercises/programming-exercise/write-code-and-tests#testing-with-ares): writing
+- [Testing with Ares](/instructor/exercises/programming-exercise/testing-frameworks#testing-with-ares): writing
   tests with Ares 2.
 - [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference): every key of the
   policy file.

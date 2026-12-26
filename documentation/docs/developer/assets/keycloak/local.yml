@@ -1,0 +1,12 @@
+# Use after deployment/docker/saml-test.yml. Relative paths start in deployment/docker/.
+services:
+    keycloak:
+        container_name: !reset null
+        ports: !override
+            - "127.0.0.1:9080:9080"
+        volumes:
+            - ./oidc-test/artemis-oidc-realm.json:/opt/keycloak/data/import/artemis-oidc-realm.json:ro
+
+networks:
+    artemis:
+        name: ${COMPOSE_PROJECT_NAME}_keycloak

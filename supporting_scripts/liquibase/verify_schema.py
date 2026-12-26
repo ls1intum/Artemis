@@ -440,7 +440,8 @@ class Database:
         self.container = f"lbverify-{engine.name}-{label}-{uuid.uuid4().hex[:8]}"
 
     def __enter__(self) -> "Database":
-        argv = ["docker", "run", "-d", "--name", self.container, *self.engine.docker_args(), "-p", f"{self.port}:{self.engine.port}", self.engine.image]
+        # A port conflict can leave a created container behind before __enter__ reaches the readiness check.
+        argv = ["docker", "run", "--rm", "-d", "--name", self.container, *self.engine.docker_args(), "-p", f"{self.port}:{self.engine.port}", self.engine.image]
         argv += self.engine.server_args()
         result = run(argv)
         if result.returncode != 0:
@@ -458,7 +459,8 @@ class Database:
         self.remove()
 
     def remove(self) -> None:
-        run(["docker", "rm", "-f", self.container])
+        # Forcing removal bypasses --rm's cleanup of the anonymous data volume.
+        run(["docker", "rm", "-f", "--volumes", self.container])
 
     def _await_ready(self, timeout_seconds: int = 180) -> None:
         deadline = time.monotonic() + timeout_seconds
@@ -839,6 +841,9 @@ def check_seed(engine: Engine, liquibase: Liquibase, port: int) -> list[str]:
         liquibase.apply(database, MASTER, contexts=SEED_CONTEXTS)
 
         failures = []
+        # The scheduler needs this singleton even after the table definition is folded into a baseline.
+        if database.row_count("competency_refresh_cursor") != 1:
+            failures.append("competency_refresh_cursor: expected exactly one initial checkpoint")
         for table, expected in seed_expectations():
             actual = database.row_count(table)
             if actual < expected:
