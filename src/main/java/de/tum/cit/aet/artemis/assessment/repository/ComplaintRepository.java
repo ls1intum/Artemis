@@ -289,7 +289,8 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
                    COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT AND c.accepted = TRUE),
                    COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK),
                    COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK AND c.accepted IS NULL)
-            FROM Complaint c JOIN c.result r
+            FROM Complaint c
+                JOIN c.result r
             WHERE c.exerciseId = :exerciseId AND r.completionDate IS NOT NULL AND r.assessor.id IS NOT NULL
             GROUP BY r.assessor.id
             """)
@@ -302,7 +303,8 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             SELECT response.reviewer.id,
                    COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT AND c.accepted IS NOT NULL),
                    COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK AND c.accepted = TRUE)
-            FROM Complaint c JOIN c.complaintResponse response
+            FROM Complaint c
+                JOIN c.complaintResponse response
             WHERE c.exerciseId = :exerciseId AND c.result.completionDate IS NOT NULL AND response.reviewer.id IS NOT NULL
             GROUP BY response.reviewer.id
             """)
