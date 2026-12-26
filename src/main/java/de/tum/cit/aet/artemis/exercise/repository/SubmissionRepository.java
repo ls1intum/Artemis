@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionAssessmentContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionOwnerDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
@@ -631,4 +632,17 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE s.participation.id = :participationId
             """)
     Optional<Long> findLatestSubmissionIdByParticipationId(long participationId);
+
+    @Query("""
+            SELECT p.id, p.exercise.id, TYPE(s) = ProgrammingSubmission, EXISTS (SELECT r.id FROM Result r WHERE r.submission.id = s.id),
+                   COALESCE(TREAT(p AS StudentParticipation).testRun, FALSE)
+            FROM Submission s
+                LEFT JOIN s.participation p
+            WHERE s.id = :submissionId
+            """)
+    Optional<SubmissionAssessmentContextDTO> findAssessmentContext(long submissionId);
+
+    @EntityGraph(attributePaths = { "results" })
+    List<Submission> findExamSubmissionsByIdIn(Set<Long> ids);
+
 }

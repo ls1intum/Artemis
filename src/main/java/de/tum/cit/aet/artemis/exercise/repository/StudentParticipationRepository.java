@@ -766,6 +766,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Optional<StudentParticipation> findByIdWithEagerTeamStudents(@Param("participationId") long participationId);
 
+    @EntityGraph(attributePaths = { "student", "team.students", "exercise.course", "exercise.exerciseGroup.exam.course" })
+    Optional<StudentParticipation> findEditorContextById(long id);
+
     @Query("""
             SELECT COUNT(p) > 0
             FROM StudentParticipation p

@@ -968,8 +968,19 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
         submission = modelingExerciseUtilService.addModelingSubmission(classExercise, submission, TEST_PREFIX + "student1");
         final long participationId = submission.getParticipation().getId();
-        assertThatDb(() -> request.get("/api/modeling/participations/" + participationId + "/latest-modeling-submission", HttpStatus.OK, ModelingSubmissionResponseDTO.class))
-                .hasBeenCalledAtMostTimes(40);
+        String url = "/api/modeling/participations/" + participationId + "/latest-modeling-submission";
+        var expected = request.get(url, HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        for (int i = 1; i <= 10; i++) {
+            var older = ParticipationFactory.generateModelingSubmission(validModel, true);
+            older.setParticipation(submission.getParticipation());
+            older.setSubmissionDate(submission.getSubmissionDate().minusDays(i));
+            submissionRepository.save(older);
+        }
+        queryInterceptor.startQueryCount();
+        assertThat(request.get(url, HttpStatus.OK, ModelingSubmissionResponseDTO.class)).isEqualTo(expected);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from submission ") && sql.contains(".model")).singleElement()
+                .satisfies(sql -> assertThat(sql).contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThanOrEqualTo(5);
     }
 
     @Test
