@@ -199,8 +199,7 @@ artemis:
             max-participations-per-run: 5000
             page-size: 200
             max-window-days: 31
-        llm:
-            max-analysis-attempts: 2 # first attempt plus re-asks of an unparseable response; 1 disables the re-ask, at most 5
+        max-analysis-attempts: 2 # first attempt plus re-asks of an unparseable response; 1 disables the re-ask, at most 5
 
     # Metis asks students comprehension questions about their own solution after the due date of a programming exercise.
     # Assign at least one chat preset before enabling Metis. Only university-hosted models belong under local-llm-preset.

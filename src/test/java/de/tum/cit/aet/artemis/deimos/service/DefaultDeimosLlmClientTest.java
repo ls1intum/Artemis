@@ -651,6 +651,10 @@ class DefaultDeimosLlmClientTest {
 
         assertThat(appender.list).isNotEmpty();
         assertThat(appender.list).anySatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+        assertThat(appender.list).anySatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).contains("candidate rejections {NOT_JSON=2}");
+        });
         assertThat(appender.list).allSatisfy(event -> {
             assertThat(event.getFormattedMessage()).doesNotContain(secret);
             assertThat(event.getThrowableProxy()).isNull();

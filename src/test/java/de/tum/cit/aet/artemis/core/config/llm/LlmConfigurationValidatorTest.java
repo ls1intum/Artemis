@@ -22,6 +22,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.artemis.deimos.config.DeimosLimits;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionLlmPresets;
 
 /**
@@ -195,6 +196,14 @@ class LlmConfigurationValidatorTest {
         assertThat(messages(Level.WARN)).anySatisfy(line -> assertThat(line).startsWith("These LLM configuration keys are no longer read and are ignored:")
                 .contains("spring.ai.openai", "artemis.llm.model-costs", "artemis.weaviate.gpu-api-key", "artemis.hyperion.agent.profiles.fast.reasoning-effort")
                 .doesNotContain("max-turns"));
+    }
+
+    @Test
+    void deimosAnalysisAttemptsAreNotReportedAsRemoved() {
+        captureLogs(() -> runner(List.of(), "artemis.hyperion.llm-presets.default=large", DeimosLimits.MAX_ANALYSIS_ATTEMPTS_PROPERTY + "=2")
+                .run(context -> assertThat(context).hasNotFailed()));
+
+        assertThat(messages(Level.WARN)).noneSatisfy(line -> assertThat(line).contains("no longer read"));
     }
 
     private static LlmPresetAssignments single(String key, @Nullable String preset) {

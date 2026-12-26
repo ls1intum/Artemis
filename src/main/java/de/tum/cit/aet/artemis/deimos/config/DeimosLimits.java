@@ -23,7 +23,7 @@ public final class DeimosLimits {
 
     public static final String MAX_WINDOW_DAYS_PROPERTY = "artemis.deimos.batch.max-window-days";
 
-    public static final String MAX_ANALYSIS_ATTEMPTS_PROPERTY = "artemis.deimos.llm.max-analysis-attempts";
+    public static final String MAX_ANALYSIS_ATTEMPTS_PROPERTY = "artemis.deimos.max-analysis-attempts";
 
     /**
      * Files larger than this are not diffed at all.
