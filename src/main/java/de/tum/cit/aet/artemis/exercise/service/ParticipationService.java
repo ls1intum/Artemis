@@ -1146,7 +1146,7 @@ public class ParticipationService {
                 : studentParticipationRepository.findForDetailsByExerciseIdAndStudentId(exerciseId, studentId);
         var submissionIds = participations.stream().flatMap(p -> p.getSubmissions().stream()).map(Submission::getId).collect(Collectors.toSet());
         var results = visibleResults(exercise, submissionIds).stream()
-                .collect(Collectors.groupingBy(VisibleResult::submissionId, Collectors.mapping(VisibleResult::result, Collectors.toList())));
+                .collect(Collectors.groupingBy(VisibleResult::submissionId, Collectors.mapping(VisibleResult::result, Collectors.toUnmodifiableList())));
         return participations.stream().distinct().map(participation -> DetailedParticipationDTO.withSubmissions(participation, results, studentId)).toList();
     }
 

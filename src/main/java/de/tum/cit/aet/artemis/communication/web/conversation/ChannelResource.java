@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAut
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.ErrorConstants;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -210,7 +211,7 @@ public class ChannelResource extends ConversationManagementResource {
     }
 
     private ResponseEntity<ChannelDTO> linkedChannel(long courseId, Long exerciseId, Long lectureId) {
-        checkCommunicationEnabledElseThrow(courseId);
+        checkCommunicationEnabledElseThrow(courseRepository.findInformationSharingConfiguration(courseId).orElseThrow(() -> new EntityNotFoundException("Course", courseId)));
         var viewer = userRepository.getUserWithAuthorities();
         if (!authorizationCheckService.isAtLeastStudentInCourse(courseId, viewer)) {
             throw new AccessForbiddenException();

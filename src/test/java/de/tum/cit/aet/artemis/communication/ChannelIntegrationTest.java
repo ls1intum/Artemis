@@ -1111,6 +1111,17 @@ class ChannelIntegrationTest extends AbstractConversationTest {
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void linkedChannelsDistinguishMissingCourseFromDisabledCommunication() throws Exception {
+        setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.DISABLED);
+        for (String resource : List.of("exercises", "lectures")) {
+            String suffix = "/" + resource + "/1/channel";
+            request.get("/api/communication/courses/" + Long.MAX_VALUE + suffix, HttpStatus.NOT_FOUND, ChannelDTO.class);
+            request.get("/api/communication/courses/" + exampleCourseId + suffix, HttpStatus.FORBIDDEN, ChannelDTO.class);
+        }
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getExerciseChannel_asCourseStudent_shouldGetExerciseChannel() throws Exception {
         Course course = courseRepository.findById(exampleCourseId).orElseThrow();
