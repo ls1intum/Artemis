@@ -24,7 +24,7 @@
         <div class="page-scroll-layout__content" cdkScrollable>
             <tumaet-ui-confirm-dialog class="hidden" key="modeling-diagram-type-change" />
             <jhi-exercise-group-timeline-lock class="hidden" #variantLock [exercise]="modelingExercise" (exerciseChange)="modelingExercise = $event" />
-            <button type="submit" style="display: none" (click)="handleEnterKeyNavigation($event)"></button>
+            <button type="submit" class="hidden" (click)="handleEnterKeyNavigation($event)"></button>
             <jhi-course-exercise-general-settings
                 [exercise]="modelingExercise"
                 (exerciseChange)="exerciseState.set($event)"

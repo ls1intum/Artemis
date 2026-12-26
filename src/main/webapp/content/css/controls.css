@@ -5,15 +5,17 @@
  *
  * The rules are in the layer of the kit, so a utility or the stylesheet of a component overrides them. A button that is
  * lower on purpose, for example a link inside a sentence or an icon in the row of a tree, needs `min-height: 0` for that:
- * a smaller `height` or no padding alone changes nothing.
+ * a smaller `height` or no padding alone changes nothing. Its template explains it with `data-button-size-reason`.
  */
 @layer tumaet-ui {
     /* `:root` makes the rules stronger than the ones of the kit for its sizes. */
     :root .tumaet-ui-btn {
+        /* stylelint-disable rule-selector-property-disallowed-list -- the one place that sets the size of all buttons */
         min-height: var(--control-height);
         padding: 5px 10px;
         font-size: var(--text-sm);
         line-height: 1.25rem;
+        /* stylelint-enable rule-selector-property-disallowed-list */
     }
 
     /* A counter in a button is as high as its label. */
@@ -52,6 +54,7 @@
     /* Safari on phones, also in landscape, zooms into the page when a field with a smaller font gets the focus. */
     @media (max-width: 40rem), (pointer: coarse) {
         :root :is(.tumaet-ui-input, .tumaet-ui-input-number-input, .tumaet-ui-date-picker-input, .tumaet-ui-autocomplete-container) {
+            /* stylelint-disable-next-line declaration-property-value-allowed-list -- see above */
             font-size: 1rem;
         }
     }

@@ -118,8 +118,14 @@
     --tumaet-ui-tooltip-color: var(--text-on-dark);
 }
 
-/* `text-state-warning` uses the readable text colour, every other utility the yellow itself. */
+/*
+ * The colours of Tailwind such as `red-500` do not exist here, so a class with one of them has no effect. The colours of a
+ * class are the ones below and the variables of the theme, `bg-(--raised-bg)`. `text-state-warning` uses the readable text
+ * colour, every other utility the yellow itself.
+ */
 @theme inline {
+    --color-*: initial;
+    --color-white: var(--text-on-dark);
     --color-state-danger: var(--danger);
     --color-state-success: var(--success);
     --color-state-warning: var(--warning);

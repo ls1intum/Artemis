@@ -45,7 +45,7 @@
     z-index: 2;
     top: 0;
     right: 0;
-    min-height: 0; /* It fits into the toolbar of the editor. */
+    min-height: 0;
     padding-top: 0;
     padding-bottom: 0;
 }

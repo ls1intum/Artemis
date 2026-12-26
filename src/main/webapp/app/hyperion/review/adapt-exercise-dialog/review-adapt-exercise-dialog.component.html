@@ -130,7 +130,7 @@
                     <ul class="m-0 flex list-none flex-col gap-1.5 ps-0">
                         @for (row of group.rows; track row.key) {
                             @let finding = row.finding;
-                            <li class="flex min-w-0 items-start gap-4 rounded-md border border-(--border-color) px-4 py-2" [class.bg-highlight-background]="row.selected">
+                            <li class="flex min-w-0 items-start gap-4 rounded-md border border-(--border-color) px-4 py-2" [class.bg-highlight]="row.selected">
                                 @if (finding.threadId !== undefined) {
                                     <tumaet-ui-checkbox
                                         [inputId]="'adapt-feedback-' + finding.threadId"
