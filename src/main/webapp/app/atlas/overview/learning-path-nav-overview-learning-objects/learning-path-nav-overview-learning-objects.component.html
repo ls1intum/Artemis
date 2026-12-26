@@ -1,4 +1,4 @@
-<div class="bg-(--hover-slightly-darker-body-bg)">
+<div class="bg-(--raised-bg)">
     @if (learningObjects()) {
         @for (learningObject of learningObjects(); let last = $last; track learningObject) {
             <div
@@ -6,8 +6,7 @@
                 (click)="selectLearningObject(learningObject)"
                 class="flex flex-wrap items-center p-4"
                 [ngClass]="{
-                    'bg-(--overview-light-background-color) text-(--primary)':
-                        currentLearningObject()?.id === learningObject.id && currentLearningObject()?.type === learningObject.type,
+                    'bg-(--primary-bg) text-accent': currentLearningObject()?.id === learningObject.id && currentLearningObject()?.type === learningObject.type,
                     'cursor-pointer': !learningObject.unreleased,
                 }"
                 #keyboardAction4

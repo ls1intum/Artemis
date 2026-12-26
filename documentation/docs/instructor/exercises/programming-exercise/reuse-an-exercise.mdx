@@ -1,0 +1,80 @@
+---
+id: reuse-an-exercise
+title: Reuse Programming Exercises
+sidebar_label: Reuse Programming Exercises
+description: Copy an existing exercise, verify the imported builds or apply a shared schedule to several programming exercises.
+last_reviewed: 2026-12-24
+---
+
+import Callout from "../../../../src/components/Callout/Callout";
+import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
+import Image, {ImageSize} from "../../../../src/components/Image/Image";
+
+import importModal from '../assets/programming/import-programming-exercise-modal.png';
+import importOptions from '../assets/programming/programming-import-options.png';
+
+To copy one exercise, import it into the destination course. To move lectures and
+other course material as well, use [Import from Course](/instructor/course-management/import-from-course).
+To reschedule exercises you already have, [edit them together](#edit-several-exercises-at-once).
+
+## Import an Existing Exercise
+
+1. Open **Exercises** in the destination course and select **Import**.
+   In **Manage Exercises**, choose **Programming** and find the source exercise.
+   You need at least editor access to the source course.
+
+   <Image src={importModal} alt="Dialog listing the programming exercises available to import" size={ImageSize.medium} caption="Choosing an exercise to import" />
+
+2. Check the title, short name, points and dates in the full form. Set a future release
+   date so you can test the copy first. Check the problem statement for links or
+   instructions that only applied to the old course.
+
+   <Image src={importOptions} alt="Import options with the settings the copy can change" size={ImageSize.large} caption="Import options" />
+
+3. Review the build configuration. **Recreate Build Plans** starts from fresh plans.
+   Artemis selects it when you change whether static code analysis is enabled.
+   Check any custom build steps. Some settings, such as running structural tests
+   before behavior tests, are fixed during import.
+4. Select **Import** at the bottom of the form. Open the copy and
+   [check the template and solution results](/instructor/exercises/programming-exercise/grade-and-verify#check-the-template-and-solution-builds)
+   before making it available.
+
+## Edit Several Exercises at Once
+
+On **Exercises**, select the programming exercises that should share a schedule.
+Select **Edit selected** and check the list before saving. For exercises in a
+[variant group](/instructor/exercises/exercise-variants#the-shared-timeline),
+change the dates on the group instead.
+
+<Callout variant={CalloutVariant.warning}>
+
+  **Blank release, start, due, assessment and solution publication dates clear the
+  corresponding dates on every selected exercise.** Edit exercises separately if those
+  dates need to stay different. Final test dates depend on the build system.
+
+</Callout>
+
+| Setting | What saving does |
+|---------|------------------|
+| Release, start and due dates | Replaces these dates for each selected exercise. |
+| Assessment due date | Set a due date and enable manual assessment to enter this date. |
+| Example solution publication date | Enter a date to make the option to publish the tests available. |
+| Manual assessment, showing test names and publishing tests with the solution | Only changes options you interact with. To turn an option off for everyone, select it and then clear it. |
+
+### Check the final test date
+
+With **Integrated Code Lifecycle (LocalCI)**, Artemis calculates the final test date
+for each exercise when you save. It needs both a due date and a [build phase](/instructor/exercises/programming-exercise/configure-the-build#adapt-build-phases-optional)
+set to **After due date**. If either is missing, Artemis clears the final test date.
+
+When you move the due date, Artemis keeps the previous interval between the deadline
+and the scheduled test run. For example, if the delay was 30 minutes,
+a new deadline of 17:00 schedules them for 17:30. Without a previous interval, the
+default is 15 minutes. Exercises with the same deadline can therefore have different
+final test dates.
+
+With **Jenkins**, enable **Rerun tests after due date** and enter the date to schedule
+a final run. Leaving the option off clears the previous final test date.
+
+Check the saved [schedule](/instructor/exercises/programming-exercise/create-an-exercise#schedule) on the exercises.
+If any updates failed, check which exercises still need a change before retrying.

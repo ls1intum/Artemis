@@ -3,7 +3,7 @@ const { verifyFork } = require('./sonar-pr.js');
 const project = 'ls1intum_Artemis';
 const metrics = ['new_duplicated_lines', 'new_duplicated_blocks', 'new_lines'];
 // Keep these roots aligned with sonar.sources in gradle/sonar.gradle.
-const sourcePath = /^(?:src\/main\/(?:java|resources|webapp)|packages\/tum-aet-ui\/src)(?:\/|$)/;
+const sourcePath = /^src\/main\/(?:java|resources|webapp)(?:\/|$)/;
 
 async function hasNoSonarSourceChanges(github, repo, pull) {
     // GitHub's pull request files endpoint lists at most 3,000 files.

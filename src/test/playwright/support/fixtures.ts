@@ -56,6 +56,7 @@ import { ProgrammingExerciseAssessmentPage } from './pageobjects/assessment/Prog
 import { ProgrammingExerciseFeedbackPage } from './pageobjects/exercises/programming/ProgrammingExerciseFeedbackPage';
 import { CodeAnalysisGradingPage } from './pageobjects/exercises/programming/CodeAnalysisGradingPage';
 import { ScaFeedbackModal } from './pageobjects/exercises/programming/ScaFeedbackModal';
+import { ExerciseFormPage } from './pageobjects/exercises/ExerciseFormPage';
 import { FileUploadExerciseCreationPage } from './pageobjects/exercises/file-upload/FileUploadExerciseCreationPage';
 import { FileUploadEditorPage } from './pageobjects/exercises/file-upload/FileUploadEditorPage';
 import { FileUploadExerciseAssessmentPage } from './pageobjects/assessment/FileUploadExerciseAssessmentPage';
@@ -130,6 +131,7 @@ export type ArtemisPageObjects = {
     examTestRun: ExamTestRunPage;
     modalDialog: ModalDialogBox;
     studentExamManagement: StudentExamManagementPage;
+    exerciseForm: ExerciseFormPage;
     fileUploadExerciseCreation: FileUploadExerciseCreationPage;
     fileUploadExerciseEditor: FileUploadEditorPage;
     fileUploadExerciseFeedback: FileUploadExerciseFeedbackPage;
@@ -395,6 +397,9 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
     },
     studentExamManagement: async ({ page }, use) => {
         await use(new StudentExamManagementPage(page));
+    },
+    exerciseForm: async ({ page }, use) => {
+        await use(new ExerciseFormPage(page));
     },
     fileUploadExerciseCreation: async ({ page }, use) => {
         await use(new FileUploadExerciseCreationPage(page));

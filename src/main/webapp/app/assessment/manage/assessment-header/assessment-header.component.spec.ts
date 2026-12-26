@@ -108,6 +108,27 @@ describe('AssessmentHeaderComponent', () => {
         expect(saveSpy).toHaveBeenCalled();
     });
 
+    it.each([
+        ['Ctrl+S', 'save', (c: AssessmentHeaderComponent, e: Event) => c.saveOnControlAndS(e)],
+        ['Ctrl+Enter', 'onSubmit', (c: AssessmentHeaderComponent, e: Event) => c.submitOnControlAndEnter(e)],
+    ] as const)('should leave a focused input before the %s shortcut emits, so that typed points are rounded first', (_name, output, press) => {
+        const input = document.createElement('input');
+        document.body.appendChild(input);
+        input.focus();
+        const order: string[] = [];
+        input.addEventListener('focusout', () => order.push('focusout'));
+        vi.spyOn(component[output], 'emit').mockImplementation(() => order.push('emit'));
+        fixture.componentRef.setInput('isAssessor', true);
+        fixture.componentRef.setInput('assessmentsAreValid', true);
+        fixture.detectChanges();
+
+        press(component, new KeyboardEvent('keydown', { ctrlKey: true }));
+
+        expect(order).toEqual(['focusout', 'emit']);
+        expect(document.activeElement).toBe(input);
+        input.remove();
+    });
+
     describe('when the assessment lock was lost', () => {
         beforeEach(() => {
             fixture.componentRef.setInput('isAssessor', true);

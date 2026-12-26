@@ -108,7 +108,7 @@ describe('PrerequisiteFormComponent', () => {
             const submitFormSpy = vi.spyOn(prerequisiteFormComponent, 'submitForm');
             const submitFormEventSpy = vi.spyOn(prerequisiteFormComponent.formSubmitted, 'emit');
 
-            const submitButton = prerequisiteFormComponentFixture.debugElement.nativeElement.querySelector('#submitButton');
+            const submitButton = prerequisiteFormComponentFixture.debugElement.nativeElement.querySelector('#save-entity');
             submitButton.click();
             prerequisiteFormComponentFixture.detectChanges();
 
@@ -141,6 +141,111 @@ describe('PrerequisiteFormComponent', () => {
         expect(prerequisiteFormComponent.optionalControl?.value).toEqual(formData.optional);
     });
 
+    describe('saving', () => {
+        const saveButton = () => prerequisiteFormComponentFixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
+        const reasonFields = () => {
+            const form = prerequisiteFormComponentFixture.debugElement.query(By.directive(CommonCourseCompetencyFormComponent))
+                .componentInstance as CommonCourseCompetencyFormComponent;
+            return form.invalidReasons().map((reason) => [reason.translateKey, reason.field?.elementId]);
+        };
+        const submitted = vi.fn();
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            submitted.mockClear();
+            vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseCompetencyTitles').mockReturnValue(of(new HttpResponse({ body: ['used'], status: 200 })));
+            prerequisiteFormComponent.formSubmitted.subscribe(submitted);
+            prerequisiteFormComponentFixture.detectChanges();
+        });
+
+        afterEach(() => vi.useRealTimers());
+
+        function enterTitle(title: string) {
+            prerequisiteFormComponent.titleControl!.setValue(title);
+            prerequisiteFormComponentFixture.detectChanges();
+        }
+
+        function finishTitleCheck() {
+            vi.advanceTimersByTime(250);
+            prerequisiteFormComponentFixture.detectChanges();
+        }
+
+        it('should name the missing title and hold the save back', () => {
+            expect(reasonFields()).toEqual([['artemisApp.prerequisite.create.titleRequiredValidationError', 'title']]);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+
+            saveButton().click();
+
+            expect(submitted).not.toHaveBeenCalled();
+        });
+
+        it('should name every field that has to be corrected and exists in the form', () => {
+            enterTitle('a'.repeat(256));
+            prerequisiteFormComponent.descriptionControl!.setValue('a'.repeat(10001));
+            prerequisiteFormComponent.form.get('masteryThreshold')!.setValue(101);
+            const date = prerequisiteFormComponentFixture.nativeElement.querySelector('#softDueDate-input') as HTMLInputElement;
+            date.value = '15.06.';
+            date.dispatchEvent(new Event('input'));
+            prerequisiteFormComponentFixture.detectChanges();
+
+            expect(reasonFields().map(([, elementId]) => elementId)).toEqual(['title', 'description', 'softDueDate-input', 'masteryThreshold']);
+            for (const [, elementId] of reasonFields()) {
+                expect(prerequisiteFormComponentFixture.nativeElement.querySelector(`#${elementId}`)).not.toBeNull();
+            }
+        });
+
+        it('should save once the title check that is still running has succeeded', () => {
+            enterTitle('unique');
+
+            saveButton().click();
+            prerequisiteFormComponentFixture.detectChanges();
+            saveButton().click();
+            expect(submitted).not.toHaveBeenCalled();
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+
+            finishTitleCheck();
+
+            expect(submitted).toHaveBeenCalledOnce();
+            expect(saveButton().getAttribute('aria-disabled')).toBe('false');
+        });
+
+        it('should not save a title that turns out to be used, but say so', () => {
+            enterTitle('used');
+
+            saveButton().click();
+            finishTitleCheck();
+
+            expect(submitted).not.toHaveBeenCalled();
+            expect(reasonFields()).toEqual([['artemisApp.courseCompetency.create.titleUniqueValidationError', 'title']]);
+
+            enterTitle('unique');
+            finishTitleCheck();
+            saveButton().click();
+
+            expect(submitted).toHaveBeenCalledOnce();
+        });
+
+        it('should take a waiting save back when the user goes on typing', () => {
+            enterTitle('uniq');
+            saveButton().click();
+
+            enterTitle('unique');
+            finishTitleCheck();
+
+            expect(submitted).not.toHaveBeenCalled();
+            expect(saveButton().getAttribute('aria-disabled')).toBe('false');
+        });
+
+        it('should pass a cancel on', () => {
+            const cancelled = vi.fn();
+            prerequisiteFormComponent.onCancel.subscribe(cancelled);
+
+            prerequisiteFormComponentFixture.nativeElement.querySelector('#cancel-save').click();
+
+            expect(cancelled).toHaveBeenCalledOnce();
+        });
+    });
+
     it('should suggest taxonomy when title changes', () => {
         prerequisiteFormComponentFixture.detectChanges();
 
@@ -167,7 +272,7 @@ describe('PrerequisiteFormComponent', () => {
         const suggestTaxonomySpy = vi.spyOn(commonCourseCompetencyFormComponent, 'suggestTaxonomies');
         const translateSpy = createTranslateSpy();
 
-        prerequisiteFormComponent.updateDescriptionControl('Building a tool: create a plan and implement something!');
+        prerequisiteFormComponent.descriptionControl!.setValue('Building a tool: create a plan and implement something!');
 
         expect(suggestTaxonomySpy).toHaveBeenCalledOnce();
         expect(translateSpy).toHaveBeenCalledTimes(12);

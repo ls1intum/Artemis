@@ -1,0 +1,12 @@
+# The exam PDF renderer for an Artemis server that runs on the host. A container of an internal network cannot publish a port,
+# so this stack uses a normal network and binds the port to the loopback address only.
+services:
+    artemis-app-exam-pdf:
+        extends:
+            file: ./exam-pdf.yml
+            service: artemis-app-exam-pdf
+        ports:
+            - "127.0.0.1:8078:8080"
+
+networks:
+    documents:

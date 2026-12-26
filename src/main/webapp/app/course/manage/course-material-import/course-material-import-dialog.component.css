@@ -43,5 +43,5 @@
 
 .option-row .count-badge {
     color: var(--tumaet-ui-muted-color);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }

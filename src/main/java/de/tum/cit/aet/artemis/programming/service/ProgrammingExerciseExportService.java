@@ -799,24 +799,6 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
     }
 
     /**
-     * delete all files in the directory based on the given programming exercise and target path
-     *
-     * @param programmingExercise the programming exercise for which repos have been downloaded
-     * @param targetPath          the path in which the repositories have been downloaded
-     */
-    public void deleteReposDownloadProjectRootDirectory(ProgrammingExercise programmingExercise, Path targetPath) {
-        final String projectDirName = programmingExercise.getProjectKey();
-        Path projectPath = targetPath.resolve(projectDirName);
-        try {
-            log.info("Delete project root directory {}", projectPath.toFile());
-            FileUtils.deleteDirectory(projectPath.toFile());
-        }
-        catch (IOException ex) {
-            log.warn("The project root directory '{}' could not be deleted.", projectPath, ex);
-        }
-    }
-
-    /**
      * Filters out all late commits of submissions from the checked out repository of a participation
      *
      * @param repositoryExportOptions The options that should get applied when exporting the submissions

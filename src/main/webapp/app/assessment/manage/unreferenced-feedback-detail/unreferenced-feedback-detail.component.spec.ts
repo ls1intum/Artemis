@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
+import { By } from '@angular/platform-browser';
+import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unreferenced-feedback-detail/unreferenced-feedback-detail.component';
@@ -42,6 +44,30 @@ describe('Unreferenced Feedback Detail Component', () => {
         fixture.componentRef.setInput('readOnly', false);
 
         expect(() => fixture.detectChanges()).not.toThrow();
+    });
+
+    it('should emit the feedback when the card removes its link to a grading instruction', () => {
+        const feedback = { id: 1, text: 'Missing null check', detailText: '', credits: 2, gradingInstruction: { id: 3, credits: 2 } as GradingInstruction } as Feedback;
+        fixture.componentRef.setInput('feedback', feedback);
+        fixture.componentRef.setInput('resultId', 1);
+        fixture.componentRef.setInput('readOnly', false);
+        fixture.detectChanges();
+        const emitSpy = vi.spyOn(comp.onFeedbackChange, 'emit');
+
+        fixture.debugElement.query((element) => element.name === 'jhi-grading-instruction-link-icon').componentInstance.removeLink();
+
+        expect(feedback.gradingInstruction).toBeUndefined();
+        expect(emitSpy).toHaveBeenCalledExactlyOnceWith(feedback);
+    });
+
+    it('hands the score accuracy of the course to the points rounding of the feedback card', () => {
+        fixture.componentRef.setInput('feedback', { id: 1, detailText: 'some feedback' } as Feedback);
+        fixture.componentRef.setInput('resultId', 1);
+        fixture.componentRef.setInput('course', { accuracyOfScores: 2 });
+        fixture.detectChanges();
+
+        const card = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
+        expect(card.scoreAccuracy()).toBe(2);
     });
 
     it('should call getLongFeedbackText on init if feedback has long text', async () => {
@@ -102,6 +128,29 @@ describe('Unreferenced Feedback Detail Component', () => {
 
         // Verify the component emitted the feedback change
         expect(emitSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should show the linked criterion at once when a grading instruction is dropped onto a card whose link was removed', () => {
+        const instruction: GradingInstruction = { id: 1, credits: 2, feedback: 'test', gradingScale: 'good', instructionDescription: 'description of instruction', usageCount: 0 };
+        fixture.componentRef.setInput('feedback', { id: 1, detailText: 'feedback1', credits: 2, gradingInstruction: instruction } as Feedback);
+        fixture.componentRef.setInput('resultId', 1);
+        fixture.componentRef.setInput('readOnly', false);
+        fixture.detectChanges();
+        const card = fixture.debugElement.query((element) => element.name === 'jhi-unified-feedback');
+        card.query((element) => element.name === 'jhi-grading-instruction-link-icon').componentInstance.removeLink();
+        fixture.detectChanges();
+        expect(card.nativeElement.querySelector('[data-testid="linked-criterion"]')).toBeNull();
+
+        // Same credits as before, so no input of the card changes: only the drop itself can refresh it.
+        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((currentFeedback) => {
+            currentFeedback.gradingInstruction = instruction;
+            currentFeedback.credits = instruction.credits;
+            return true;
+        });
+        card.nativeElement.dispatchEvent(new Event('drop', { bubbles: true }));
+        fixture.detectChanges();
+
+        expect(card.nativeElement.querySelector('[data-testid="linked-criterion"]')).not.toBeNull();
     });
 
     it('stops read-only drops without changing feedback or emitting events', () => {

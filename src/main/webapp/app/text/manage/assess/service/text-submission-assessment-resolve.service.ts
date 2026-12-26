@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { ActivatedRouteSnapshot, Resolve } from '@angular/router';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
@@ -14,13 +14,13 @@ import { parseCorrectionRound } from 'app/assessment/shared/util/correction-roun
 
 /**
  * What the resolvers below hand to the assessment page. Both swallow load errors so that the page can render instead of
- * the navigation failing, so a missing participation alone does not say why: it means either "there is nothing to
- * assess" or "the exam is not over yet". Only the latter comes with a reason, and the page needs to tell them apart —
- * otherwise it would claim that the submission was not found while it exists and is simply still being worked on.
+ * the navigation failing. For a submission that exists, pass along why its assessment could not be opened so the
+ * page can show the corresponding explanation.
  */
 export interface TextAssessmentRouteData {
     participation?: StudentParticipation;
     assessmentNotPossibleYet?: AssessmentNotPossibleYetState;
+    submissionLocked?: boolean;
 
     /**
      * The correction round the participation above was loaded for. The page indexes the results of the submission by the
@@ -32,14 +32,16 @@ export interface TextAssessmentRouteData {
 }
 
 /**
- * Turns a failed load into the data the assessment page renders: the "assessment is not possible yet" 403 becomes the
- * reason it explains, every other error becomes the empty state it already handled before.
+ * Keeps the reason for a submission lock or a premature exam assessment available to the page.
  *
  * @param error           the failed response of the endpoint that opens the assessment
  * @param correctionRound the round the failed load was for
  * @returns the resolved route data for that error
  */
 function routeDataForError(error: HttpErrorResponse, correctionRound: number): Observable<TextAssessmentRouteData> {
+    if (error.status === HttpStatusCode.Locked) {
+        return of({ correctionRound, submissionLocked: true });
+    }
     return of({ assessmentNotPossibleYet: getAssessmentNotPossibleYetState(error), correctionRound });
 }
 

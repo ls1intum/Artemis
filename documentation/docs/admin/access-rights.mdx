@@ -2,7 +2,7 @@
 id: access-rights
 title: Access Rights
 sidebar_label: Access Rights
-last_reviewed: 2026-11-10
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -35,7 +35,7 @@ Course roles describe what a user can do in a particular course:
 
 In the user editor, **Global Roles** offers **Student** (the **USER** authority), **Admin**, and **Super Admin** to a Super Admin. A regular Admin can assign only **Student**. The separate **Course Roles** panel lists memberships by course and saves changes immediately.
 
-<Image src={globalAndCourseRoles} alt="Global Roles offers Super Admin, Admin, and Student above a separate Course Roles panel listing Editor and Tutor memberships in Systems Programming" size={ImageSize.large} caption="Global authorities and course memberships are managed separately." />
+<Image src={globalAndCourseRoles} alt="Global Roles offers Super Admin, Admin, and Student above a separate Course Roles panel listing an Editor membership in Introduction to Software Engineering and a Tutor membership in Systems Programming" size={ImageSize.large} caption="Global authorities and course memberships are managed separately." />
 
 In the following, the respective permissions illustrated. If a subordinated role has all permissions or a role does not have any access rights, it is not explicitly displayed.
 
@@ -374,17 +374,17 @@ In addition to the [General Functionality](#general-functionality) above, Quiz E
     **End Now** requires Instructor role (higher than Start Now which only requires Editor).
 </Callout>
 
-#### Batch Mode
+#### How Students Join
 
-Quiz exercises support three modes: **SYNCHRONIZED**, **BATCHED**, and **INDIVIDUAL**.
+Students join a quiz exercise in one of three ways: **All at once**, **In batches**, or **Individually**.
 
 [//]: # (Refers to QuizExerciseBatchResource.java: https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/quiz/web/QuizExerciseBatchResource.java)
 
-| Operation    | Mode         | Teaching Assistant                     | Student             |
-|--------------|--------------|----------------------------------------|---------------------|
-| Join Batch   | BATCHED/IND. | ✔ (if quiz started)                    | ✔ (if quiz started) |
-| Create Batch | BATCHED/IND. | ✔                                      |                     |
-| Start Batch  | BATCHED/IND. | ✔ (own batches) / INSTRUCTOR (others') |                     |
+| Operation    | How students join          | Teaching Assistant                     | Student             |
+|--------------|----------------------------|----------------------------------------|---------------------|
+| Join Batch   | In batches or individually | ✔ (if quiz started)                    | ✔ (if quiz started) |
+| Create Batch | In batches or individually | ✔                                      |                     |
+| Start Batch  | In batches or individually | ✔ (own batches) / INSTRUCTOR (others') |                     |
 
 <Callout variant={CalloutVariant.info}>
     Batch operations are not allowed for exam quiz exercises - they are only available for course quizzes.
@@ -417,7 +417,6 @@ Apollon diagram templates are course-level reusable diagram structures that inst
 The permissions below apply to managing these templates, not to students creating their own models during exercise submissions.
 
 [//]: # (Refers to ApollonDiagramResource.java: https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/modeling/web/ApollonDiagramResource.java)
-[//]: # (TODO clarify: should TAs really be able to save, create and edit template diagrams?)
 
 | Feature                 | Instructor | Editor | Teaching Assistant | Student |
 |-------------------------|------------|--------|--------------------|---------|
@@ -436,8 +435,6 @@ The permissions below apply to managing these templates, not to students creatin
 
 ### Text Exercises
 
-[//]: # (TODO Text Exercises are not using the annotations and hardcoded access rights checks -> should be refactored to be more consistent with the other exercise types)
-
 In addition to the [General Functionality](#general-functionality) and [Shared Submission and Assessment Features](#shared-submission-and-assessment-features) above, Text Exercises have these specific features:
 
 [//]: # (Refers to TextExerciseResource.java: https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/text/web/TextExerciseResource.java)
@@ -448,7 +445,7 @@ In addition to the [General Functionality](#general-functionality) and [Shared S
 |--------------------------------|------------|--------|--------------------|---------|
 | Submit Assessment              | ✔          | ✔      | ✔                  |         |
 | Save Example Assessment        | ✔          | ✔      |                    |         |
-| Delete Example Assessment      | ✔          | ✔      | ✔                  |         |
+| Delete Example Assessment      | ✔          | ✔      |                    |         |
 | View Plagiarism Result         | ✔          | ✔      |                    |         |
 | Add Assessment Event           | ✔          | ✔      | ✔                  |         |
 | View Tutors Involved Analytics | ✔          |        |                    |         |

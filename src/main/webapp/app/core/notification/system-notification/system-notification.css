@@ -17,21 +17,21 @@
 }
 
 .system-notification.info {
-    color: var(--artemis-alert-info-color);
-    background: var(--artemis-alert-info-background);
+    color: var(--body-color);
+    background: var(--primary-bg);
 }
 
 .system-notification.info .ng-fa-icon {
-    color: var(--artemis-alert-info-border);
+    color: var(--primary);
 }
 
 .system-notification.warning {
-    color: var(--artemis-alert-warning-color);
-    background: var(--artemis-alert-warning-background);
+    color: var(--warning-text);
+    background: var(--warning-bg);
 }
 
 .system-notification.warning .ng-fa-icon {
-    color: var(--artemis-alert-warning-border);
+    color: var(--warning-text);
 }
 
 .system-notification .notification-text {
@@ -57,6 +57,7 @@
 
 .system-notification .notification-icon {
     flex-shrink: 0;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 20px;
     animation-delay: 0.2s;
 }
@@ -83,7 +84,7 @@
 @media (max-width: 767.98px) {
     .system-notification {
         padding-inline: 10px;
-        font-size: 0.875rem;
+        font-size: var(--text-sm);
     }
 
     .system-notification .notification-text {
@@ -91,6 +92,7 @@
     }
 
     .system-notification .notification-icon {
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
         font-size: 1rem;
     }
 }

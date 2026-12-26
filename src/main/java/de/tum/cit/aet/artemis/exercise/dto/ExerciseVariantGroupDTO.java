@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -22,5 +25,27 @@ public record ExerciseVariantGroupDTO(Long id, String title, @Nullable Double ma
     public ExerciseVariantGroupDTO(ExerciseVariantGroup group) {
         this(group.getId(), group.getTitle(), group.getMaxPoints(), group.getReleaseDate(), group.getStartDate(), group.getDueDate(), group.getAssessmentDueDate(),
                 group.getExampleSolutionPublicationDate(), group.getExercises().stream().map(DomainObject::getId).collect(Collectors.toSet()));
+    }
+
+    /** The left join supplies a null exercise ID for an empty group. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record MemberRowDTO(Long id, String title, Double maxPoints, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate,
+            ZonedDateTime exampleSolutionPublicationDate, @Nullable Long exerciseId) {
+    }
+
+    /**
+     * @param rows the group and exercise IDs in query order
+     * @return one entry per group, including groups without members
+     */
+    public static List<ExerciseVariantGroupDTO> fromRows(List<MemberRowDTO> rows) {
+        var groups = new LinkedHashMap<Long, ExerciseVariantGroupDTO>();
+        for (var row : rows) {
+            var group = groups.computeIfAbsent(row.id(), id -> new ExerciseVariantGroupDTO(id, row.title(), row.maxPoints(), row.releaseDate(), row.startDate(), row.dueDate(),
+                    row.assessmentDueDate(), row.exampleSolutionPublicationDate(), new HashSet<>()));
+            if (row.exerciseId() != null) {
+                group.exerciseIds().add(row.exerciseId());
+            }
+        }
+        return List.copyOf(groups.values());
     }
 }

@@ -16,6 +16,10 @@ artemis:
         enabled: false
     deimos:
         enabled: false
+    metis:
+        enabled: false
+    sandbox:
+        enabled: false
     exam:
         enabled: false
     plagiarism:
@@ -33,6 +37,8 @@ artemis:
     athena:
         enabled: false
     apollon:
+        enabled: false
+    exam-pdf:
         enabled: false
     user-management:
         passkey:

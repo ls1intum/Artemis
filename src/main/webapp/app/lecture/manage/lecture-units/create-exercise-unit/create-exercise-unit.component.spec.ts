@@ -20,7 +20,7 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import { HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 

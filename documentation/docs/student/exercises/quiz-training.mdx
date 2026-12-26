@@ -2,7 +2,7 @@
 id: quiz-training
 title: Quiz Training Mode
 sidebar_label: Quiz Training
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-24
 ---
 
 import trainingTab from "../assets/quiz-training-mode/quiz-training-tab.png";
@@ -30,7 +30,7 @@ You can find the Quiz Training Mode in the course sidebar under the **Quiz Train
 
 Quiz Training is based on the principle of spaced-repetition. Questions you answer correctly are repeated at longer intervals, while incorrectly answered questions appear more frequently.
 
-<div style={{display: 'flex', alignItems: 'flex-start'}}>
+<div className="doc-media-row">
     <div style={{flex: 1}}>
         ### League System
 
@@ -52,20 +52,23 @@ Quiz Training is based on the principle of spaced-repetition. Questions you answ
 
     </div>
     <div>
-        <Image src={description} alt={"Quiz Training Description"} style={{ maxWidth: '450px' }}></Image>
+        <Image src={description} alt={"Quiz Training Description"} style={{ maxWidth: 'min(450px, 100%)' }}></Image>
     </div>
 </div>
 
 ### Leaderboard Settings
 
-You can choose whether your name appears in the course leaderboard. You can change this setting at any time:
+The **Show my name in the quiz leaderboard** switch applies to all your courses.
+You can change it in either place.
 
-- **From the Overview Page:** Click **View description** in the scorecard to open the description dialog and settings
-- **From User Settings:** Navigate to your user settings and change the quiz training leaderboard visibility
+- In a course, open **Quiz Training**, select **View description** on the scorecard,
+  change the switch and select **Confirm**.
+- Open **User Settings → Exercises** and scroll to **Quiz Training**. If the switch is missing,
+  visit **Quiz Training** in a course first.
 
-<div style={{display: 'flex', alignItems: 'flex-start', gap: '20px'}}>
-    <Image src={userSettings} alt={"User Settings"} size={ImageSize.small}></Image>
-    <Image src={userLeaderboardSettings} alt={"User Leaderboard Settings"} size={ImageSize.medium}></Image>
+<div className="doc-media-row">
+    <Image src={userSettings} alt="User Settings with Exercises selected" size={ImageSize.small} />
+    <Image src={userLeaderboardSettings} alt="Quiz Training with Show my name in the quiz leaderboard turned on" size={ImageSize.medium} />
 </div>
 
 ## Overview Page
@@ -92,7 +95,7 @@ The right side shows the course leaderboard (if enabled):
 - **Top Participants:** Leaderboard of other course participants
 - **Profile Pictures:** Visual representation of participants
 
-<Image src={leaderboard} alt={"Leaderboard"} size={ImageSize.large}></Image>
+<Image src={leaderboard} alt="Leaderboard with your own rank, name and score at the top and the ranking of seven students below" size={ImageSize.large}></Image>
 
 ## Starting Training
 
@@ -110,10 +113,10 @@ Artemis presents questions in three different formats:
 
 ### Rated vs. Unrated Questions
 
-<Image src={unratedNotification} alt={"Unrated Notification"} size={ImageSize.medium}></Image>
+<Image src={unratedNotification} alt="No questions due dialog that asks whether you want to train in the unrated mode" size={ImageSize.medium}></Image>
 
 <Callout variant={CalloutVariant.info}>
-        When an unrated question appears, you'll be asked if you want to continue.
+        When no questions are due, you'll be asked if you want to train in the unrated mode.
         Unrated questions don't count toward your score but help with practice.
 </Callout>
 
@@ -135,7 +138,7 @@ Artemis presents questions in three different formats:
 The system displays a countdown showing when the next questions are available for review. This is based on your past performance.
 
 **Can I change my leaderboard visibility?**
-Yes, click **View description** on the overview page to adjust your settings. You can also change the settings in your user settings under Quiz Training.
+Yes. Use the [leaderboard settings](#leaderboard-settings) to show or hide your name across all courses.
 
 **What happens if I answer a question incorrectly?**
 The question will be repeated at shorter intervals until you answer it correctly. You will not earn or lose points for wrongly answered questions.
@@ -157,7 +160,7 @@ Correctly answered questions are shown less frequently, while incorrectly answer
 
 ## References
 <FootnoteText id="1">
-    https://supermemo.guru/wiki/SuperMemo_1.0_for_DOS_(1987)#Algorithm_SM-2
+    [SuperMemo SM-2 algorithm](https://supermemo.guru/wiki/SuperMemo_1.0_for_DOS_\(1987\)#Algorithm_SM-2)
 </FootnoteText>
 
 **Further readings on spaced repetition:**

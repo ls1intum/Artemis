@@ -83,7 +83,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
  * </tr>
  * <tr>
  * <td>Learning Analytics</td>
- * <td>Competency progress, learner profiles, participant scores</td>
+ * <td>Competency progress, learner profiles</td>
  * </tr>
  * <tr>
  * <td>Communication</td>
@@ -436,7 +436,7 @@ public class CourseResetService {
      * @param courseId the ID of the course whose competency progress should be deleted
      */
     private void deleteCompetencyProgress(long courseId) {
-        competencyProgressApi.ifPresent(api -> api.deleteAllByCourseId(courseId));
+        competencyProgressApi.ifPresent(api -> api.resetProgressByCourseId(courseId));
     }
 
     /**

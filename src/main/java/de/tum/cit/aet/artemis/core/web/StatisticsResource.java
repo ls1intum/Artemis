@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.admin.domain.StatisticsView;
 import de.tum.cit.aet.artemis.admin.dto.CourseManagementStatisticsDTO;
 import de.tum.cit.aet.artemis.admin.service.StatisticsService;
 import de.tum.cit.aet.artemis.core.domain.SpanType;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.En
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseManagementStatisticsDTO;
@@ -76,11 +76,13 @@ public class StatisticsResource {
         var courseId = 0L;
         switch (view) {
             case COURSE -> courseId = entityId;
-            case EXERCISE -> courseId = exerciseRepository.findByIdElseThrow(entityId).getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
+            case EXERCISE -> courseId = exerciseRepository.findCourseIdByExerciseId(entityId).orElseThrow(() -> new EntityNotFoundException("Exercise", entityId));
             case ARTEMIS -> throw new UnsupportedOperationException("Unsupported view: " + view);
         }
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, course, null);
+        if (view == StatisticsView.COURSE && !courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
+        authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, courseId);
         return ResponseEntity.ok(this.statisticsService.getChartData(span, periodIndex, graphType, view, entityId));
     }
 

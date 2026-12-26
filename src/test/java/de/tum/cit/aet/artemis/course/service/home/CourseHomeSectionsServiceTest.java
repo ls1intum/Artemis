@@ -43,10 +43,10 @@ class CourseHomeSectionsServiceTest {
         when(exams.load(42, user, NOW, NOW)).thenThrow(failure);
         when(discussions.load(42, user, NOW, NOW)).thenThrow(failure);
         when(iris.load(42, user, NOW, NOW)).thenThrow(failure);
-        var lectureResult = service.lectures(42, user, NOW, NOW);
-        var examResult = service.exams(42, user, NOW, NOW);
+        var lectureResult = service.lectures(42, user, NOW, NOW, true);
+        var examResult = service.exams(42, user, NOW, NOW, true);
         var discussionResult = service.discussions(42, user, NOW, NOW);
-        var irisResult = service.chats(42, user, NOW, NOW, true);
+        var irisResult = service.chats(42, user, NOW, NOW, true).sessions();
         assertThat(lectureResult.status()).isEqualTo(CourseHomeSectionStatus.UNAVAILABLE);
         assertThat(lectureResult.items()).isEmpty();
         assertThat(examResult.status()).isEqualTo(CourseHomeSectionStatus.UNAVAILABLE);
@@ -61,13 +61,16 @@ class CourseHomeSectionsServiceTest {
 
     @Test
     void disabledIrisDoesNotLoadChatMetadata() {
-        assertThat(service.chats(42, user, NOW, NOW, false).status()).isEqualTo(CourseHomeSectionStatus.DISABLED);
+        var withoutIris = new CourseHomeSectionsService(discussions, Optional.of(lectures), Optional.of(exams), Optional.empty());
+        var result = withoutIris.chats(42, user, NOW, NOW, true);
+        assertThat(result.enabledForCourse()).isFalse();
+        assertThat(result.sessions().status()).isEqualTo(CourseHomeSectionStatus.DISABLED);
         verifyNoInteractions(iris);
     }
 
     @Test
     void anAuthorizationFailureIsNeverDisguisedAsAnOptionalOutage() {
         when(lectures.load(42, user, NOW, NOW)).thenThrow(new AccessForbiddenException("course", 42L));
-        assertThatThrownBy(() -> service.lectures(42, user, NOW, NOW)).isInstanceOf(AccessForbiddenException.class);
+        assertThatThrownBy(() -> service.lectures(42, user, NOW, NOW, true)).isInstanceOf(AccessForbiddenException.class);
     }
 }

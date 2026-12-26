@@ -37,6 +37,8 @@ import { CodeEditorFileSyncService } from 'app/exercise/synchronization/services
 import { Subscription } from 'rxjs';
 import { ExerciseEditorSyncEventType, FileCreatedEvent, FileDeletedEvent, FileRenamedEvent } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { isAthenaAIResult } from 'app/exercise/result/result.utils';
+import { getNewestResult } from 'app/exercise/shared/entities/submission/submission.model';
 
 export enum CollapsableCodeEditorElement {
     FileBrowser,
@@ -95,6 +97,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     buildable = input<boolean>(true);
     showEditorInstructions = input<boolean>(true);
     isTutorAssessment = input<boolean>(false);
+    readonly containWheelEvents = input(false);
     /**
      * The full hash of the commit to show, read-only and independent of the working copy on the server. Set it where a specific submission is shown, e.g. in the manual
      * assessment; leave it unset to show the repository as it currently is, e.g. in the online editor.
@@ -490,12 +493,17 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     }
 
     /**
-     * Returns the feedbacks for the current submission or an empty array if no feedbacks are available.
+     * Returns inline feedback from the latest official and Athena results of the current submission.
      */
     feedbackForSubmission(): Feedback[] {
-        const submission = this.participation()?.submissions?.[0];
-        const result = submission?.results?.[0];
-        return this.showInlineFeedback() && result?.feedbacks ? result.feedbacks : [];
+        const results = this.participation()?.submissions?.[0]?.results;
+        if (!this.showInlineFeedback() || !results) {
+            return [];
+        }
+
+        const officialResult = results.find((result) => !isAthenaAIResult(result));
+        const athenaResult = getNewestResult(results.filter(isAthenaAIResult));
+        return [...(officialResult?.feedbacks ?? []), ...(athenaResult?.feedbacks ?? [])];
     }
 
     /**

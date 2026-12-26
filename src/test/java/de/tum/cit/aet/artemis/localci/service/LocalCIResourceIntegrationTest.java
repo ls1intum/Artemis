@@ -29,6 +29,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,9 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -139,6 +142,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
         // Reset pause state to ensure clean state for each test (prevents issues if a previous test left isPaused=true)
         sharedQueueProcessingService.setPauseState(false);
+        clearResultQueues();
 
         JobTimingInfo jobTimingInfo1 = new JobTimingInfo(ZonedDateTime.now().plusMinutes(1), ZonedDateTime.now().plusMinutes(2), ZonedDateTime.now().plusMinutes(3), null, 20);
         JobTimingInfo jobTimingInfo2 = new JobTimingInfo(ZonedDateTime.now(), ZonedDateTime.now().plusMinutes(1), ZonedDateTime.now().plusMinutes(2), null, 20);
@@ -150,18 +154,18 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         String memberAddress = distributedDataAccessService.getLocalMemberAddress();
         buildAgent = new BuildAgentDTO(buildAgentShortName, memberAddress, buildAgentDisplayName);
 
-        job1 = new BuildJobQueueItem("1", "job1", buildAgent, 1, course.getId(), 1, 1, 1, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo1, buildConfig, null);
-        job2 = new BuildJobQueueItem("2", "job2", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo2, buildConfig, null);
+        job1 = new BuildJobQueueItem("1", "job1", buildAgent, 1, course.getId(), 1, 1, 1, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo1, buildConfig, null, null, null);
+        job2 = new BuildJobQueueItem("2", "job2", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo2, buildConfig, null, null, null);
         agent1 = new BuildAgentInformation(buildAgent, 2, 1, new ArrayList<>(List.of(job1)), BuildAgentStatus.IDLE, null, null,
                 buildAgentConfiguration.getPauseAfterConsecutiveFailedJobs());
         BuildJobQueueItem finishedJobQueueItem1 = new BuildJobQueueItem("3", "job3", buildAgent, 3, course.getId(), 1, 1, 1, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo1,
-                buildConfig, null);
+                buildConfig, null, null, null);
         BuildJobQueueItem finishedJobQueueItem2 = new BuildJobQueueItem("4", "job4", buildAgent, 4, course.getId() + 1, 1, 1, 1, BuildStatus.FAILED, repositoryInfo, jobTimingInfo2,
-                buildConfig, null);
+                buildConfig, null, null, null);
         BuildJobQueueItem finishedJobQueueItem3 = new BuildJobQueueItem("5", "job5", buildAgent, 5, course.getId() + 2, 1, 1, 1, BuildStatus.FAILED, repositoryInfo, jobTimingInfo3,
-                buildConfig, null);
+                buildConfig, null, null, null);
         BuildJobQueueItem finishedJobQueueItemForLogs = new BuildJobQueueItem("6", "job5", buildAgent, 5, course.getId(), programmingExercise.getId(), 1, 1, BuildStatus.FAILED,
-                repositoryInfo, jobTimingInfo3, buildConfig, null);
+                repositoryInfo, jobTimingInfo3, buildConfig, null, null, null);
 
         var submission1 = ParticipationFactory.generateProgrammingSubmission(true);
         var result1 = this.programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise, submission1, TEST_PREFIX + "student1");
@@ -193,31 +197,39 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         processingJobs = distributedDataAccessService.getDistributedProcessingJobs();
         buildAgentInformation = distributedDataAccessService.getDistributedBuildAgentInformation();
 
+        buildAgentInformation.put(buildAgentShortName, agent1);
         processingJobs.put(job1.id(), job1);
         processingJobs.put(job2.id(), job2);
-
-        buildAgentInformation.put(buildAgentShortName, agent1);
     }
 
     @AfterEach
     void clearDataStructures() {
-        // Shutdown the test executor
+        sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
         if (testExecutor != null) {
-            testExecutor.shutdown();
-            try {
-                testExecutor.awaitTermination(5, TimeUnit.SECONDS);
-            }
-            catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            testExecutor.close();
         }
-        // Reset pause state to ensure clean state for next test (in case this test failed during pause/resume)
         sharedQueueProcessingService.setPauseState(false);
-        sharedQueueProcessingService.init();
         queuedJobs.clear();
+        clearJobsAndAgents();
+        clearResultQueues();
+        buildJobRepository.deleteAll();
+    }
+
+    private void clearJobsAndAgents() {
+        // Removing an agent asynchronously requeues its processing jobs as orphans. Discard the fixture jobs first.
         processingJobs.clear();
         buildAgentInformation.clear();
-        buildJobRepository.deleteAll();
+    }
+
+    private void clearResultQueues() {
+        distributedDataAccessService.getDistributedBuildResultQueue().clear();
+        distributedDataAccessService.getDistributedDeferredBuildResultQueue().clear();
+    }
+
+    @AfterAll
+    void restoreBuildAgentListeners() {
+        sharedQueueProcessingService.resetInitializedState();
+        sharedQueueProcessingService.init();
     }
 
     @Test
@@ -234,6 +246,12 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetQueuedBuildJobs_instructorAccessForbidden() throws Exception {
         request.get("/api/admin/queued-jobs", HttpStatus.FORBIDDEN, List.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void testGetQueuedResults_returnsEmptyQueue() throws Exception {
+        assertThat(request.get("/api/admin/queued-results", HttpStatus.OK, List.class)).isEmpty();
     }
 
     @Test
@@ -422,7 +440,8 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
                 ZonedDateTime.now().plusDays(1).plusMinutes(10), null, 0);
         BuildConfig buildConfig = new BuildConfig("echo 'test'", "test", "test", "test", "test", "test", null, null, false, false, null, 0, null, null, null, null);
         RepositoryInfo repositoryInfo = new RepositoryInfo("test", null, RepositoryType.USER, "test", "test", "test", null, null);
-        var failedJob1 = new BuildJobQueueItem("5", "job5", buildAgent, 1, course.getId(), 1, 1, 1, BuildStatus.FAILED, repositoryInfo, jobTimingInfo, buildConfig, null);
+        var failedJob1 = new BuildJobQueueItem("5", "job5", buildAgent, 1, course.getId(), 1, 1, 1, BuildStatus.FAILED, repositoryInfo, jobTimingInfo, buildConfig, null, null,
+                null);
 
         var submission = ParticipationFactory.generateProgrammingSubmission(true);
         var jobResult = this.programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise, submission, TEST_PREFIX + "student1");
@@ -451,16 +470,78 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         assertThat(result.getFirst().id()).isEqualTo(failedFinishedJob.getBuildJobId());
     }
 
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = AssessmentType.class, names = "SEMI_AUTOMATIC")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void finishedExamJobIncludesTheCourseOfItsExerciseGroup(AssessmentType storedType) throws Exception {
+        var examExercise = programmingExerciseUtilService.addProgrammingExerciseToExam(examUtilService.addExamWithExerciseGroup(course, true), 0);
+        examExercise.setAssessmentType(storedType);
+        programmingExerciseRepository.save(examExercise);
+        finishedJob1.setExerciseId(examExercise.getId());
+        finishedJob1.setResult(
+                programmingExerciseUtilService.addProgrammingSubmissionWithResult(examExercise, ParticipationFactory.generateProgrammingSubmission(true), student2Login));
+        buildJobRepository.save(finishedJob1);
+
+        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureFinishedJobsSearchDTO(), "pageable");
+        var jobs = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class, params))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(jobs).singleElement().satisfies(job -> {
+            var exercise = job.submissionResult().participation().exercise();
+            assertThat(exercise.id()).isEqualTo(examExercise.getId());
+            assertThat(exercise.assessmentType()).isEqualTo(storedType == null ? AssessmentType.AUTOMATIC : storedType);
+            assertThat(exercise.course().id()).isEqualTo(course.getId());
+            assertThat(exercise.course().accuracyOfScores()).isEqualTo(course.getAccuracyOfScores());
+        });
+        assertJobDetailsMatch(jobs);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void finishedCourseJobsIncludeTemplateAndSolutionResultsAndJobsWithoutResults() throws Exception {
+        var template = programmingExercise.getTemplateParticipation();
+        var solution = programmingExercise.getSolutionParticipation();
+        finishedJob1.setResult(participationUtilService.addResultToSubmission(template, programmingExerciseUtilService.createProgrammingSubmission(template, false)));
+        finishedJob3.setCourseId(course.getId());
+        finishedJob3.setResult(participationUtilService.addResultToSubmission(solution, programmingExerciseUtilService.createProgrammingSubmission(solution, false)));
+        finishedJobForLogs.setResult(null);
+        buildJobRepository.saveAll(List.of(finishedJob1, finishedJob3, finishedJobForLogs));
+
+        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureFinishedJobsSearchDTO(), "pageable");
+        var jobs = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class, params))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(jobs).hasSize(3).filteredOn(job -> job.submissionResult() == null).extracting(CourseFinishedBuildJobDTO::id).containsExactly(finishedJobForLogs.getBuildJobId());
+        var results = jobs.stream().map(CourseFinishedBuildJobDTO::submissionResult).filter(java.util.Objects::nonNull).toList();
+        assertThat(results).extracting(result -> result.participation().type()).containsExactlyInAnyOrder("template", "solution");
+        assertJobDetailsMatch(jobs);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFinishedBuildJobsForCourse_returnsJobs() throws Exception {
-        buildJobRepository.save(finishedJob1);
-        buildJobRepository.save(finishedJob2);
+        finishedJob3.setCourseId(course.getId());
+        finishedJob3.setResult(
+                programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise, ParticipationFactory.generateProgrammingSubmission(true), student2Login));
+        finishedJobForLogs.setResult(programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise,
+                ParticipationFactory.generateProgrammingSubmission(true), TEST_PREFIX + "instructor1"));
+        buildJobRepository.saveAll(List.of(finishedJob1, finishedJob2, finishedJob3, finishedJobForLogs));
         PageableSearchDTO<String> pageableSearchDTO = pageableSearchUtilService.configureFinishedJobsSearchDTO();
-        var result = request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class,
-                pageableSearchUtilService.searchMapping(pageableSearchDTO, "pageable"));
-        assertThat(result).hasSize(1);
+        var result = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class,
+                pageableSearchUtilService.searchMapping(pageableSearchDTO, "pageable"))).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(result).extracting(CourseFinishedBuildJobDTO::id).containsExactlyInAnyOrder(finishedJob1.getBuildJobId(), finishedJob3.getBuildJobId(),
+                finishedJobForLogs.getBuildJobId());
         assertThat(result.getFirst().id()).isEqualTo(finishedJob1.getBuildJobId());
+        assertThat(result).extracting(job -> job.submissionResult().id()).containsExactlyInAnyOrder(finishedJob1.getResult().getId(), finishedJob3.getResult().getId(),
+                finishedJobForLogs.getResult().getId());
+        assertJobDetailsMatch(result);
+    }
+
+    private void assertJobDetailsMatch(List<CourseFinishedBuildJobDTO> jobs) throws Exception {
+        // Compare every nested field of the projection with the entity-based single-job endpoint, outside the page's query budget.
+        for (var job : jobs) {
+            var detail = request.get("/api/localci/courses/" + course.getId() + "/build-jobs/" + job.id(), HttpStatus.OK, CourseFinishedBuildJobDTO.class);
+            assertThat(job).isEqualTo(detail);
+        }
     }
 
     @Test
@@ -488,7 +569,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testFinishedBuildJobViewsOfACourseOmitTheAddressOfTheBuildAgent() throws Exception {
         finishedJob1.setBuildAgentAddress("[10.20.30.40]:5701");
-        buildAgentInformation.clear();
+        clearJobsAndAgents();
         buildJobRepository.save(finishedJob1);
         PageableSearchDTO<String> pageableSearchDTO = pageableSearchUtilService.configureFinishedJobsSearchDTO();
 
@@ -516,7 +597,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         var finishedJob = new BuildJob(queueItem, BuildStatus.SUCCESSFUL, null);
         finishedJob.setBuildJobId("long-agent-name-job");
         buildJobRepository.save(finishedJob);
-        buildAgentInformation.clear();
+        clearJobsAndAgents();
 
         var single = request.get("/api/localci/courses/" + course.getId() + "/build-jobs/" + finishedJob.getBuildJobId(), HttpStatus.OK, Map.class);
 
@@ -642,22 +723,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testPauseBuildAgent() throws Exception {
-        // Clear the manually added agent from BeforeEach - we want the service to manage its own agent
-        buildAgentInformation.clear();
-        // We need to clear the processing jobs to avoid the agent being set to ACTIVE again
-        processingJobs.clear();
-        // Reset initialized state so init() will re-register all listeners (including pause/resume topic listeners)
-        sharedQueueProcessingService.resetInitializedState();
-        // Re-initialize to register pause/resume topic listeners (they are removed in @BeforeEach)
-        sharedQueueProcessingService.init();
-        // Force immediate agent registration instead of waiting for the 10-second scheduled delay
-        sharedQueueProcessingService.updateBuildAgentInformation();
-
-        // Verify agent is registered (should be immediate after updateBuildAgentInformation, await is a safety net)
-        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200)).until(() -> {
-            var agent = buildAgentInformation.get(buildAgentShortName);
-            return agent != null && (agent.status() == BuildAgentStatus.IDLE || agent.status() == BuildAgentStatus.ACTIVE);
-        });
+        registerIdleBuildAgent();
 
         request.put("/api/admin/agents/" + URLEncoder.encode(buildAgentShortName, StandardCharsets.UTF_8) + "/pause", null, HttpStatus.NO_CONTENT);
         await().atMost(Duration.ofSeconds(30)).until(() -> {
@@ -678,24 +744,13 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
             log.info("Current status of agent after resume operation {} : {}", agent.buildAgent().displayName(), agent.status());
             return agent.status() == BuildAgentStatus.IDLE;
         });
+        assertThat(testExecutor.getTaskCount()).as("Pausing and resuming an idle agent must not start a build").isZero();
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testPauseAllBuildAgents() throws Exception {
-        // Clear the manually added agent from BeforeEach - we want the service to manage its own agent
-        buildAgentInformation.clear();
-        // We need to clear the processing jobs to avoid the agent being set to ACTIVE again
-        processingJobs.clear();
-        // Reset initialized state so init() will re-register all listeners (including pause/resume topic listeners)
-        sharedQueueProcessingService.resetInitializedState();
-        // Re-initialize to register pause/resume topic listeners (they are removed in @BeforeEach)
-        sharedQueueProcessingService.init();
-        // Force immediate agent registration instead of waiting for the 10-second scheduled delay
-        sharedQueueProcessingService.updateBuildAgentInformation();
-
-        // Verify agent is registered (should be immediate after updateBuildAgentInformation, await is a safety net)
-        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200)).until(() -> !buildAgentInformation.values().isEmpty());
+        registerIdleBuildAgent();
 
         request.put("/api/admin/agents/pause-all", null, HttpStatus.NO_CONTENT);
         await().atMost(Duration.ofSeconds(30)).until(() -> {
@@ -709,6 +764,18 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
             var agents = buildAgentInformation.values();
             printAgentInformation(agents);
             return !agents.isEmpty() && agents.stream().allMatch(agent -> agent.status() == BuildAgentStatus.IDLE);
+        });
+        assertThat(testExecutor.getTaskCount()).as("Pausing and resuming an idle agent must not start a build").isZero();
+    }
+
+    private void registerIdleBuildAgent() {
+        clearJobsAndAgents();
+        sharedQueueProcessingService.resetInitializedState();
+        sharedQueueProcessingService.init();
+        sharedQueueProcessingService.updateBuildAgentInformation();
+        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200)).until(() -> {
+            var agent = buildAgentInformation.get(buildAgentShortName);
+            return agent != null && agent.status() == BuildAgentStatus.IDLE;
         });
     }
 
@@ -729,11 +796,16 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         BuildConfig buildConfig = new BuildConfig("echo 'test'", "test", "test", "test", "test", "test", null, null, false, false, null, 0, null, null, null, null);
         RepositoryInfo repositoryInfo = new RepositoryInfo("test", null, RepositoryType.USER, "test", "test", "test", null, null);
 
-        var job1 = new BuildJobQueueItem("1", "job1", buildAgent, 1, course.getId(), 1, 1, 1, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo1, buildConfig, null);
-        var job2 = new BuildJobQueueItem("2", "job2", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo2, buildConfig, null);
-        var job3 = new BuildJobQueueItem("3", "job3", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo3, buildConfig, null);
-        var job4 = new BuildJobQueueItem("4", "job4", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo4, buildConfig, null);
-        var job5 = new BuildJobQueueItem("5", "job5", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo5, buildConfig, null);
+        var job1 = new BuildJobQueueItem("1", "job1", buildAgent, 1, course.getId(), 1, 1, 1, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo1, buildConfig, null, null,
+                null);
+        var job2 = new BuildJobQueueItem("2", "job2", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo2, buildConfig, null, null,
+                null);
+        var job3 = new BuildJobQueueItem("3", "job3", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo3, buildConfig, null, null,
+                null);
+        var job4 = new BuildJobQueueItem("4", "job4", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo4, buildConfig, null, null,
+                null);
+        var job5 = new BuildJobQueueItem("5", "job5", buildAgent, 2, course.getId(), 1, 1, 2, BuildStatus.SUCCESSFUL, repositoryInfo, jobTimingInfo5, buildConfig, null, null,
+                null);
 
         processingJobs.clear();
         processingJobs.put(job1.id(), job1);

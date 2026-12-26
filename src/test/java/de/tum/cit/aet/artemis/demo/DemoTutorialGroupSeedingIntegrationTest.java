@@ -167,8 +167,8 @@ class DemoTutorialGroupSeedingIntegrationTest extends AbstractSpringIntegrationI
         seed();
 
         Course course = demoCourse();
-        assertThat(courseAvailableTabsService.getAvailableTabs(course, userTestRepository.findOneByLogin(UserDemoService.DEMO_STUDENT_LOGIN).orElseThrow()).tutorialGroups())
-                .as("the course shows its tutorial groups").isTrue();
+        assertThat(courseAvailableTabsService.getAvailableTabs(course.getId(), UserDemoService.DEMO_STUDENT_LOGIN).tutorialGroups()).as("the course shows its tutorial groups")
+                .isTrue();
 
         Map<String, TutorialGroupSummaryDTO> groups = request
                 .getList("/api/tutorialgroup/courses/" + course.getId() + "/tutorial-groups", HttpStatus.OK, TutorialGroupSummaryDTO.class).stream()

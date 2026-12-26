@@ -154,9 +154,9 @@ test.describe('Exam import with a clashing programming exercise', { tag: '@slow'
         await examCreation.setEndDate(dayjs().add(2, 'hour'));
 
         // Run the import and wait for the (programming-repository-copying) server call to finish.
-        await expect(page.locator('#save-exam')).toBeEnabled();
+        await expect(page.locator('#save-entity')).toBeEnabled();
         const importResponsePromise = page.waitForResponse((response) => response.url().includes('/exam-import') && response.request().method() === 'POST', { timeout: 180000 });
-        await page.locator('#save-exam').click();
+        await page.locator('#save-entity').click();
         const importResponse = await importResponsePromise;
         // The import endpoint creates the exam, so it answers 201 Created.
         expect(importResponse.ok()).toBeTruthy();

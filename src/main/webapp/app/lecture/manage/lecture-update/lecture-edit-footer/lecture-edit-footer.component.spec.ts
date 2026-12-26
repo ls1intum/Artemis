@@ -7,7 +7,14 @@ import dayjs from 'dayjs/esm';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { LectureEditFooterComponent } from 'app/lecture/manage/lecture-update/lecture-edit-footer/lecture-edit-footer.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+
+const TITLE_MISSING: ValidationReason = {
+    translateKey: 'artemisApp.exercise.form.title.undefined',
+    translateValues: {},
+    field: { labelKey: 'artemisApp.lecture.title', elementId: 'field_title' },
+};
 
 describe('LectureEditFooterComponent', () => {
     let fixture: ComponentFixture<LectureEditFooterComponent>;
@@ -37,7 +44,7 @@ describe('LectureEditFooterComponent', () => {
         inputs: Partial<Record<'hasChanges' | 'hasUnsavedContent' | 'isSaving' | 'isSavingContent' | 'isEditMode', boolean>> & {
             savedAt?: dayjs.Dayjs;
             changedSections?: string[];
-            invalidReason?: string;
+            invalidReasons?: ValidationReason[];
         },
     ): void {
         for (const [name, value] of Object.entries(inputs)) {
@@ -59,14 +66,14 @@ describe('LectureEditFooterComponent', () => {
     }
 
     it('should offer Close and block saving while nothing changed', () => {
-        setInputs({ hasChanges: false });
+        setInputs({ hasChanges: false, isEditMode: true });
         const saveSpy = vi.fn();
         component.save.subscribe(saveSpy);
 
         expect(text('lecture-edit-leave')).toBe('entity.action.close');
         expect(text('lecture-edit-footer-status')).toBe('artemisApp.lecture.editFooter.noChanges');
         expect(element('lecture-edit-save').getAttribute('aria-disabled')).toBe('true');
-        expect(saveTooltip()).toBe('artemisApp.lecture.editFooter.nothingToSave');
+        expect(saveTooltip()).toEqual(['artemisApp.lecture.editFooter.nothingToSave']);
 
         element('lecture-edit-save').click();
         expect(saveSpy).not.toHaveBeenCalled();
@@ -81,27 +88,38 @@ describe('LectureEditFooterComponent', () => {
     });
 
     it('should offer Cancel, name the changed sections and save once something changed', () => {
-        setInputs({ hasChanges: true, changedSections: ['artemisApp.lecture.sections.title', 'artemisApp.lecture.sections.period'] });
+        setInputs({ hasChanges: true, changedSections: ['artemisApp.exercise.form.sections.general', 'artemisApp.exercise.form.sections.schedule'] });
         const saveSpy = vi.fn();
         component.save.subscribe(saveSpy);
 
         expect(text('lecture-edit-leave')).toBe('entity.action.cancel');
         const status = text('lecture-edit-footer-status');
         expect(status).toContain('artemisApp.lecture.editFooter.unsavedChanges');
-        expect(status).toContain('artemisApp.lecture.sections.title,');
-        expect(status).toContain('artemisApp.lecture.sections.period');
+        expect(status).toContain('artemisApp.exercise.form.sections.general,');
+        expect(status).toContain('artemisApp.exercise.form.sections.schedule');
         expect(element('lecture-edit-save').getAttribute('aria-disabled')).toBe('false');
-        expect(saveTooltip()).toBe('');
+        expect(saveTooltip()).toEqual([]);
 
         element('lecture-edit-save').click();
         expect(saveSpy).toHaveBeenCalledOnce();
     });
 
     it('should explain why invalid changes cannot be saved', () => {
-        setInputs({ hasChanges: true, invalidReason: 'artemisApp.lecture.editFooter.periodInvalid' });
+        setInputs({ hasChanges: true, invalidReasons: [TITLE_MISSING] });
 
         expect(element('lecture-edit-save').getAttribute('aria-disabled')).toBe('true');
-        expect(saveTooltip()).toBe('artemisApp.lecture.editFooter.periodInvalid');
+        expect(saveTooltip()).toEqual(['artemisApp.exercise.form.title.undefined']);
+        expect(text('form-footer-hint')).toContain('artemisApp.lecture.title');
+        expect(element('lecture-edit-footer-hint')).toBeNull();
+        expect(text('lecture-edit-footer-status')).toContain('artemisApp.lecture.editFooter.unsavedChanges');
+    });
+
+    it('should say what a new lecture is missing before anything was entered', () => {
+        setInputs({ hasChanges: false, isEditMode: false, invalidReasons: [TITLE_MISSING] });
+
+        expect(saveTooltip()).toEqual(['artemisApp.exercise.form.title.undefined']);
+        expect(element('lecture-edit-footer-status')).toBeNull();
+        expect(text('form-footer-hint')).toContain('artemisApp.lecture.title');
     });
 
     it('should block both buttons while saving', () => {
@@ -110,7 +128,7 @@ describe('LectureEditFooterComponent', () => {
         expect(text('lecture-edit-footer-status')).toBe('artemisApp.lecture.editFooter.saving');
         expect((element('lecture-edit-leave') as HTMLButtonElement).disabled).toBe(true);
         expect(element('lecture-edit-save').getAttribute('aria-disabled')).toBe('true');
-        expect(saveTooltip()).toBe('');
+        expect(saveTooltip()).toEqual([]);
     });
 
     it('should say that content is being saved instead of claiming there is nothing unsaved, and keep Close', () => {
@@ -120,7 +138,7 @@ describe('LectureEditFooterComponent', () => {
         // Close asks while content is saved; it does not discard anything, so it is no Cancel.
         expect(text('lecture-edit-leave')).toBe('entity.action.close');
         expect((element('lecture-edit-leave') as HTMLButtonElement).disabled).toBe(false);
-        expect(saveTooltip()).toBe('artemisApp.lecture.editFooter.nothingToSave');
+        expect(saveTooltip()).toEqual(['artemisApp.lecture.editFooter.nothingToSave']);
     });
 
     it('should name unsaved changes before content that is being saved', () => {
@@ -134,17 +152,17 @@ describe('LectureEditFooterComponent', () => {
 
         expect(text('lecture-edit-footer-status')).toContain('artemisApp.lecture.editFooter.saved');
 
-        setInputs({ hasChanges: true, changedSections: ['artemisApp.lecture.sections.title'] });
+        setInputs({ hasChanges: true, changedSections: ['artemisApp.exercise.form.sections.general'] });
 
         expect(text('lecture-edit-footer-status')).not.toContain('artemisApp.lecture.editFooter.saved');
     });
 
     it('should say where content is saved, depending on whether the lecture exists', () => {
         setInputs({ isEditMode: false });
-        expect(fixture.nativeElement.querySelector('.lecture-edit-footer-hint').textContent.trim()).toBe('artemisApp.lecture.editFooter.createHint');
+        expect(text('lecture-edit-footer-hint')).toBe('artemisApp.lecture.editFooter.createHint');
 
         setInputs({ isEditMode: true });
-        expect(fixture.nativeElement.querySelector('.lecture-edit-footer-hint').textContent.trim()).toBe('artemisApp.lecture.editFooter.contentHint');
+        expect(text('lecture-edit-footer-hint')).toBe('artemisApp.lecture.editFooter.contentHint');
     });
 
     it('should emit leave for Close and Cancel alike', () => {

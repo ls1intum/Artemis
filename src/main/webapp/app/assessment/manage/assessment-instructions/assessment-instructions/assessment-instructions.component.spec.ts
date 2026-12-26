@@ -11,7 +11,7 @@ import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { SecureLinkDirective } from 'app/assessment/manage/secure-link.directive';
@@ -19,6 +19,7 @@ import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
 import { Component, input, output, signal } from '@angular/core';
 import { GradingInstructionSelectionHost, GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
+import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -192,6 +193,12 @@ describe('AssessmentInstructionsComponent', () => {
 
         beforeEach(() => {
             fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING, gradingCriteria: criteria } as ProgrammingExercise);
+        });
+
+        it('should hand the criteria to the selection service so feedback can name the criterion of its instruction', () => {
+            fixture.detectChanges();
+
+            expect(TestBed.inject(GradingInstructionSelectionService).criterionTitleOf({ id: 2 } as GradingInstruction)).toBe('Documentation');
         });
 
         it('disables arming for modeling while keeping it enabled for programming', () => {

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,9 +30,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
@@ -41,7 +42,6 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsageCollector;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.domain.CourseNotification;
-import de.tum.cit.aet.artemis.notification.domain.CourseNotificationParameter;
 import de.tum.cit.aet.artemis.notification.domain.NotificationChannelOption;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatusType;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNotificationCategory;
@@ -223,38 +223,52 @@ class CourseNotificationServiceTest {
         Pageable pageable = Pageable.unpaged();
 
         CourseNotification entity = createTestCourseNotificationEntity(1L);
-        CourseNotificationParameter param1 = new CourseNotificationParameter(entity, "key1", "value1");
-        CourseNotificationParameter param2 = new CourseNotificationParameter(entity, "key2", "value2");
-
-        PageImpl<CourseNotificationWithStatusDTO> page = new PageImpl<>(List.of(new CourseNotificationWithStatusDTO(entity.getId(), entity.getCourse().getId(), entity.getType(),
-                entity.getCreationDate(), UserCourseNotificationStatusType.SEEN)));
+        PageImpl<CourseNotificationWithStatusDTO> page = new PageImpl<>(
+                List.of(new CourseNotificationWithStatusDTO(3L, courseId, entity.getType(), entity.getCreationDate(), UserCourseNotificationStatusType.SEEN),
+                        new CourseNotificationWithStatusDTO(2L, courseId, entity.getType(), entity.getCreationDate(), UserCourseNotificationStatusType.UNSEEN),
+                        new CourseNotificationWithStatusDTO(1L, courseId, entity.getType(), entity.getCreationDate(), UserCourseNotificationStatusType.SEEN)));
 
         when(courseNotificationRepository.findCourseNotificationsByUserIdAndCourseIdAndStatusNotArchived(userId, courseId, pageable)).thenReturn(page);
-        // The cached read answers with the key and value alone, so that the store never holds the parameter entity.
-        when(courseNotificationParameterRepository.findByCourseNotificationIdEquals(entity.getId()))
-                .thenReturn(Set.of(new CourseNotificationParameterDTO(param1.getKey(), param1.getValue()), new CourseNotificationParameterDTO(param2.getKey(), param2.getValue())));
+        when(courseNotificationParameterRepository.findParametersByNotificationIds(List.of(3L, 2L, 1L)))
+                .thenReturn(List.of(new CourseNotificationParameterDTO(1L, "courseTitle", "First"), new CourseNotificationParameterDTO(3L, "courseTitle", "Third"),
+                        new CourseNotificationParameterDTO(1L, "courseIconUrl", "first.png")));
         when(courseNotificationRegistryService.getNotificationClass(any())).thenReturn((Class) TestNotification.class);
 
         CourseNotificationPageableDTO<CourseNotificationDTO> result = courseNotificationService.getCourseNotifications(pageable, courseId, userId);
 
-        assertThat(result).isNotNull();
-        assertThat(result.content()).hasSize(1);
-
-        var dto = result.content().getFirst();
-        assertThat(dto).isNotNull();
-        assertThat(dto.notificationType()).isEqualTo("testNotification");
-        assertThat(dto.courseId()).isEqualTo(123L);
+        verify(courseNotificationParameterRepository).findParametersByNotificationIds(List.of(3L, 2L, 1L));
+        assertThat(result.content()).extracting(CourseNotificationDTO::notificationId).containsExactly(3L, 2L, 1L);
+        assertThat(result.content()).extracting(CourseNotificationDTO::courseTitle).containsExactly("Third", null, "First");
+        assertThat(result.content()).extracting(CourseNotificationDTO::courseIconUrl).containsExactly(null, null, "first.png");
+        assertThat(result.content()).allMatch(dto -> dto.notificationType().equals("testNotification") && dto.courseId() == courseId);
     }
 
     @Test
-    void shouldConvertParametersToMapWhenProcessingNotification() {
-        Set<CourseNotificationParameterDTO> paramSet = Set.of(new CourseNotificationParameterDTO("key1", "value1"), new CourseNotificationParameterDTO("key2", "value2"));
+    void largeUnpagedInboxSplitsParameterLookupWithoutDroppingTheLastNotification() {
+        var ids = LongStream.rangeClosed(1, 5001).boxed().toList();
+        var entity = createTestCourseNotificationEntity(1L);
+        var headers = ids.stream().map(id -> new CourseNotificationWithStatusDTO(id, 123L, entity.getType(), entity.getCreationDate(), UserCourseNotificationStatusType.SEEN))
+                .toList();
+        when(courseNotificationRepository.findCourseNotificationsByUserIdAndCourseIdAndStatusNotArchived(1L, 123L, Pageable.unpaged())).thenReturn(new PageImpl<>(headers));
+        when(courseNotificationRegistryService.getNotificationClass(any())).thenReturn((Class) TestNotification.class);
+        when(courseNotificationParameterRepository.findParametersByNotificationIds(ids.subList(0, 5000)))
+                .thenReturn(List.of(new CourseNotificationParameterDTO(5000L, "courseTitle", "First batch")));
+        when(courseNotificationParameterRepository.findParametersByNotificationIds(List.of(5001L)))
+                .thenReturn(List.of(new CourseNotificationParameterDTO(5001L, "courseTitle", "Last batch")));
 
-        Map<String, String> result = ReflectionTestUtils.invokeMethod(courseNotificationService, "parametersToMap", paramSet);
+        var content = courseNotificationService.getCourseNotifications(Pageable.unpaged(), 123L, 1L).content();
 
-        assertThat(result).hasSize(2);
-        assertThat(result).containsEntry("key1", "value1");
-        assertThat(result).containsEntry("key2", "value2");
+        assertThat(content).hasSize(5001);
+        assertThat(content.get(4999).courseTitle()).isEqualTo("First batch");
+        assertThat(content.getLast().courseTitle()).isEqualTo("Last batch");
+    }
+
+    @Test
+    void emptyPageSkipsParameterLookup() {
+        when(courseNotificationRepository.findCourseNotificationsByUserIdAndCourseIdAndStatusNotArchived(1L, 123L, Pageable.unpaged())).thenReturn(Page.empty());
+
+        assertThat(courseNotificationService.getCourseNotifications(Pageable.unpaged(), 123L, 1L).content()).isEmpty();
+        verifyNoInteractions(courseNotificationParameterRepository);
     }
 
     private User createTestUser(Long id) {

@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.TutorParticipationService;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.dto.StatsForDashboardDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -469,22 +470,20 @@ public class ExerciseResource {
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<ExerciseDetailsDTO> getExerciseDetails(@PathVariable Long exerciseId) {
-        User user = userRepository.getUserWithAuthorities();
-        Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId, user);
+        Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId);
         if (exercise.isExamExercise()) {
             throw new AccessForbiddenException();
         }
 
         // if exercise is not yet released to the students they should not have any
         // access to it, but course staff still open it from the course overview, which lists unreleased exercises for them
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.STUDENT, exercise, user);
-        if (!exercise.isVisibleToStudents() && !authCheckService.isAtLeastTeachingAssistantForExercise(exercise, user)) {
-            throw new AccessForbiddenException();
-        }
+        CourseRole minimum = exercise.isVisibleToStudents() ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT;
+        var user = authCheckService.getCurrentUserWithCourseAccessElseThrow(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), minimum);
+        exerciseService.setAssignedTeamIds(List.of(exercise), user.id());
         // the page offers the AI feedback request based on these, and the config is lazy
         courseAthenaConfigRepository.attachToCourseOf(exercise);
 
-        List<StudentParticipation> participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.getId());
+        List<StudentParticipation> participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.id());
         // normally we only have one participation here (only in case of practice mode,
         // there could be two)
         exercise.setStudentParticipations(new HashSet<>());
@@ -498,14 +497,14 @@ public class ExerciseResource {
 
         if (exercise instanceof QuizExercise quizExercise) {
             quizExercise.setQuizBatches(null);
-            quizExercise.setQuizBatches(quizBatchService.getQuizBatchForStudentByLogin(quizExercise, user.getLogin()).stream().collect(Collectors.toSet()));
+            quizExercise.setQuizBatches(quizBatchService.getQuizBatchForStudentByLogin(quizExercise, user.login()).stream().collect(Collectors.toSet()));
         }
         // TODO: we should also check that the submissions do not contain sensitive data
 
         // remove sensitive information for students
         exercise.filterSensitiveInformation();
 
-        PlagiarismCaseInfoDTO plagiarismCaseInfo = plagiarismCaseApi.flatMap(api -> api.getPlagiarismCaseInfoForExerciseAndUser(exercise.getId(), user.getId())).orElse(null);
+        PlagiarismCaseInfoDTO plagiarismCaseInfo = plagiarismCaseApi.flatMap(api -> api.getPlagiarismCaseInfoForExerciseAndUser(exercise.getId(), user.id())).orElse(null);
 
         // students are told why a push is not built, which needs the build time window of the exercise
         BuildTimeWindow buildTimeWindow = exercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(exerciseId)

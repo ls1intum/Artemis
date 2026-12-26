@@ -91,7 +91,7 @@ reproduces the degraded configuration described below instead of the real one, a
 ### Two things to know before changing it
 
 **Sonar scans the roots listed in `sonar.sources`.** The exclusions in `gradle/sonar.gradle` omit
-exercise templates, test code and specs, Storybook stories, `supporting_scripts`, and the local
+exercise templates, test code and specs, `supporting_scripts`, and the local
 OIDC test provider. The historical Codacy analysis used similar exclusions and also covered
 supported repository tooling outside the Sonar source roots.
 

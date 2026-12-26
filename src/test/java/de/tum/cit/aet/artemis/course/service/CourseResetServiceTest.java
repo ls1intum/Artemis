@@ -28,6 +28,12 @@ import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentReposi
 import de.tum.cit.aet.artemis.assessment.repository.PresentationRubricCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationRubricLevelRepository;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationRubricRatingRepository;
+import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyProgressUtilService;
+import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
+import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
+import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.LearningPathTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.test_repository.ConversationParticipantTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
@@ -119,6 +125,21 @@ class CourseResetServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Autowired
     private PresentationRubricRatingRepository presentationRubricRatingRepository;
 
+    @Autowired
+    private CompetencyUtilService competencyUtilService;
+
+    @Autowired
+    private CompetencyProgressUtilService competencyProgressUtilService;
+
+    @Autowired
+    private CompetencyRepository competencyRepository;
+
+    @Autowired
+    private CompetencyProgressTestRepository competencyProgressRepository;
+
+    @Autowired
+    private LearningPathTestRepository learningPathRepository;
+
     private Course course;
 
     private User student;
@@ -128,6 +149,24 @@ class CourseResetServiceTest extends AbstractSpringIntegrationIndependentTest {
         userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 1);
         course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
         student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void resetClearsStudentProgressButKeepsCompetencies() {
+        var competency = competencyUtilService.createCompetency(course);
+        competencyProgressUtilService.createCompetencyProgress(competency, student, 80, 1);
+        var path = new LearningPath();
+        path.setCourse(course);
+        path.setUser(student);
+        path.setProgress(100);
+        learningPathRepository.saveAndFlush(path);
+
+        courseResetService.resetStudentData(course.getId());
+
+        assertThat(competencyRepository.existsById(competency.getId())).isTrue();
+        assertThat(competencyProgressRepository.countByCourseId(course.getId())).isZero();
+        assertThat(learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId()).getProgress()).isZero();
     }
 
     @Test

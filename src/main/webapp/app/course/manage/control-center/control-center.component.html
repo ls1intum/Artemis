@@ -1,33 +1,48 @@
 @if (course().isAtLeastInstructor) {
     @if (irisEnabled()) {
-        <div class="ai-panel" data-testid="iris-panel">
-            <div class="ai-header">
-                <div class="ai-title">
-                    <jhi-iris-logo [size]="IrisLogoSize.TEXT" />
-                    <span jhiTranslate="artemisApp.course.onboarding.generalSettings.irisTitle"></span>
-                    <button type="button" class="ai-learn-more" (click)="openAboutIrisModal()" jhiTranslate="artemisApp.iris.aboutIrisModal.learnMore"></button>
-                </div>
+        <div class="ai-feature" data-testid="iris-panel">
+            <div class="ai-title">
+                <span class="ai-logo"><jhi-iris-logo [size]="20" [decorative]="true" /></span>
+                <span jhiTranslate="artemisApp.course.onboarding.generalSettings.irisTitle"></span>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="text"
+                    severity="secondary"
+                    class="ai-learn-more"
+                    data-testid="iris-learn-more"
+                    [attr.aria-label]="'artemisApp.iris.aboutIrisModal.learnMore' | artemisTranslate"
+                    [tumAetUiTooltip]="'artemisApp.iris.aboutIrisModal.learnMore' | artemisTranslate"
+                    (click)="aboutIrisModalVisible.set(true)"
+                >
+                    <fa-icon [icon]="faQuestionCircle" />
+                </button>
             </div>
-            <div class="ai-body">
-                <jhi-iris-enabled [course]="course()" />
-            </div>
-            <!-- Inside the panel, not beside it: an empty element between the panels is still a flex item of the row and would double their gap. -->
-            <jhi-about-iris-modal [(visible)]="aboutIrisModalVisible" [hideTryButton]="true" />
+            <jhi-iris-enabled [course]="course()" />
         </div>
+        <jhi-about-iris-modal class="absolute" [(visible)]="aboutIrisModalVisible" [hideTryButton]="true" />
     }
     @if (athenaEnabled()) {
-        <div class="ai-panel" data-testid="athena-panel">
-            <div class="ai-header">
-                <div class="ai-title">
-                    <jhi-athena-logo />
-                    <span jhiTranslate="artemisApp.course.athenaConfig.title"></span>
-                    <button type="button" class="ai-learn-more" (click)="openAboutAthenaModal()" jhiTranslate="artemisApp.course.athenaConfig.learnMore"></button>
-                </div>
+        <div class="ai-feature" data-testid="athena-panel">
+            <div class="ai-title">
+                <span class="ai-logo"><jhi-athena-logo [size]="24" /></span>
+                <span jhiTranslate="artemisApp.course.athenaConfig.title"></span>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="text"
+                    severity="secondary"
+                    class="ai-learn-more"
+                    data-testid="athena-learn-more"
+                    [attr.aria-label]="'artemisApp.course.athenaConfig.learnMore' | artemisTranslate"
+                    [tumAetUiTooltip]="'artemisApp.course.athenaConfig.learnMore' | artemisTranslate"
+                    (click)="aboutAthenaModalVisible.set(true)"
+                >
+                    <fa-icon [icon]="faQuestionCircle" />
+                </button>
             </div>
-            <div class="ai-body">
-                <jhi-athena-enabled [course]="course()" />
-            </div>
+            <jhi-athena-enabled [course]="course()" />
         </div>
-        <jhi-about-athena-modal [(visible)]="aboutAthenaModalVisible" />
+        <jhi-about-athena-modal class="absolute" [(visible)]="aboutAthenaModalVisible" />
     }
 }

@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.programming.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +40,6 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -153,17 +151,8 @@ public class ProgrammingExerciseRetrievalResource {
     @Operation(summary = "List the programming exercises of a course", description = "Returns a summary of every programming exercise of the course. Get one exercise for all its fields.")
     public ResponseEntity<List<ProgrammingExerciseListItemDTO>> getProgrammingExercisesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all ProgrammingExercises for the course with id : {}", courseId);
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        List<ProgrammingExercise> exercises = programmingExerciseService.findByCourseIdWithCategoriesLatestSubmissionResultForTemplateAndSolutionParticipation(courseId);
-        List<ProgrammingExerciseListItemDTO> exerciseDTOs = new ArrayList<>(exercises.size());
-        for (ProgrammingExercise exercise : exercises) {
-            // The course is deliberately left out of the payload to save bandwidth: the client already has it and
-            // re-attaches it (CourseExerciseService#findAllProgrammingExercisesForCourse). Detaching the course member
-            // before mapping keeps the slot empty, exactly as before this endpoint returned DTOs.
-            exercise.setCourse(null);
-            exerciseDTOs.add(ProgrammingExerciseListItemDTO.of(exercise));
-        }
-        return ResponseEntity.ok().body(exerciseDTOs);
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(programmingExerciseService.getCourseExerciseList(courseId));
     }
 
     /**

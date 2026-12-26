@@ -8,6 +8,8 @@ const otherMigratedFiles = [
     'src/main/webapp/app/exam/overview/exam-navigation-sidebar/exam-navigation-sidebar.component.ts',
 ];
 const bannedImports = [
+    'import { UMLDiagramType } from "@tumaet/apollon";',
+    'import { getAssessmentNameForArtemis } from "@tumaet/apollon";',
     'import * as dependency from "primeng";',
     'import * as dependency from "primeng/button";',
     'import * as dependency from "primeng/select/internal";',
@@ -48,13 +50,10 @@ const allowedIconImports = [
     'import { IconDefinition } from "@fortawesome/fontawesome-svg-core";',
     'import { FaIconComponent } from "@fortawesome/angular-fontawesome";',
 ];
-const kitSpec = 'packages/tum-aet-ui/src/lib/button/tumaet-ui-button.component.spec.ts';
-const kitSpecRestrictedImports = [
-    'import * as dependency from "lodash";',
-    'import { NgZone } from "@angular/core";',
-    'import { TumAetUiButtonComponent } from "@tumaet/ui-angular";',
-];
 const publicImports = [
+    'import { UMLDiagramType, getAssessmentNameForArtemis } from "@tumaet/apollon/model";',
+    'import type { UMLDiagramType } from "@tumaet/apollon";',
+    'import { ApollonEditor } from "@tumaet/apollon";',
     'import { TumAetUiChipComponent } from "@tumaet/ui-angular/chip";',
     'import { Component } from "@angular/core";',
     'import dayjs from "dayjs/esm";',
@@ -74,7 +73,6 @@ const cross = (files, sources) => files.flatMap((filePath) => sources.map((sourc
 const cases = [
     ...cross([picker, ...otherMigratedFiles], [selectFallback, ...bannedImports, ...tumAetUiRootAndUnknownEntryPoints, ...publicImports]),
     ...cross(iconRestrictedFiles, [...iconPackageRoots, ...allowedIconImports]),
-    ...cross([kitSpec], ['import { faTrash } from "@fortawesome/free-solid-svg-icons";', ...kitSpecRestrictedImports]),
     ...Object.entries(layeredFiles).flatMap(([filePath, sources]) => cross([filePath], [...sources, ...layeredLegacyImports])),
     ...cross(layeredSpecs, ['import { x } from "app/editor/probe";', ...layeredLegacyImports]),
 ];
@@ -125,13 +123,6 @@ describe('migrated client import restrictions', () => {
             expect(errors, `${filePath}: ${source}`).toHaveLength(1);
             expect(errors[0]).toMatchObject({ ruleId: 'no-restricted-imports', severity: 2 });
             expect(errors[0].message).toContain('from its own module');
-        }
-    });
-
-    it('lets the specs of TUM AET UI import icons from the package root, as the kit does, and keeps the other restrictions there', () => {
-        expect(importErrors(kitSpec, 'import { faTrash } from "@fortawesome/free-solid-svg-icons";')).toEqual([]);
-        for (const source of kitSpecRestrictedImports) {
-            expect(importErrors(kitSpec, source), source).toHaveLength(1);
         }
     });
 

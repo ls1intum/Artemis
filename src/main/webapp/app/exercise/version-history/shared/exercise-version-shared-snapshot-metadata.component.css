@@ -8,7 +8,7 @@
 
 .metadata-section h4 {
     margin: 0 0 0.6rem;
-    font-size: 1.03rem;
+    font-size: var(--text-sm);
     font-weight: 700;
 }
 
@@ -27,7 +27,7 @@
 
 .metadata-row__label {
     color: var(--tumaet-ui-muted-color);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     min-width: 0;
     overflow-wrap: anywhere;
 }

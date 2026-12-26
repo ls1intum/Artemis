@@ -63,6 +63,7 @@ import de.tum.cit.aet.artemis.lecture.domain.OnlineUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Slide;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 import de.tum.cit.aet.artemis.lecture.dto.LectureDetailsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureListEntryDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
@@ -143,18 +144,18 @@ public class LectureService {
      * It only returns results for which the user (at least editor) has access to the course.
      *
      * @param search The search query defining the search term and the size of the returned page
-     * @param user   The user for whom to fetch all available lectures
+     * @param userId The ID of the user searching for lectures to import
      * @return A wrapper object containing a list of all found lectures and the total number of pages
      */
-    public SearchResultPageDTO<Lecture> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final User user) {
+    public SearchResultPageDTO<LectureListEntryDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, long userId) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.LECTURE);
         final var searchTerm = search.getSearchTerm();
-        final Page<Lecture> lecturePage;
+        final Page<LectureListEntryDTO> lecturePage;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
             lecturePage = lectureRepository.findByTitleIgnoreCaseContainingOrCourse_TitleIgnoreCaseContaining(searchTerm, searchTerm, pageable);
         }
         else {
-            lecturePage = lectureRepository.findByTitleInLectureOrCourseAndUserHasAccessToCourse(searchTerm, searchTerm, user.getId(), pageable);
+            lecturePage = lectureRepository.findForImportByEditorOrInstructor(searchTerm, userId, pageable);
         }
         return new SearchResultPageDTO<>(lecturePage.getContent(), lecturePage.getTotalPages());
     }

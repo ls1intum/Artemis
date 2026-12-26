@@ -13,18 +13,6 @@
                 "src/main/webapp/app/openapi/**"
             ],
             "vitest": false
-        },
-        "packages/tum-aet-ui": {
-            "entry": [
-                "src/public-api.ts"
-            ],
-            "project": [
-                "src/**/*.ts",
-                "!src/**/*.spec.ts",
-                "!src/**/*.stories.ts"
-            ],
-            "vitest": false,
-            "storybook": false
         }
     },
     "exclude": [

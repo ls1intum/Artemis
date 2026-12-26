@@ -10,6 +10,8 @@ import org.hibernate.Hibernate;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import tools.jackson.databind.annotation.JsonSerialize;
+
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentNoteDTO;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
+import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
@@ -143,8 +146,9 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * @param gradingInstruction  the structured grading instruction the assessor applied; {@code null} without one
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record FeedbackRefDTO(Long id, String text, String detailText, boolean hasLongFeedbackText, String reference, Double credits, Boolean positive, FeedbackType type,
-            Visibility visibility, TestCaseRefDTO testCase, GradingInstructionRefDTO gradingInstruction) implements Serializable {
+    public record FeedbackRefDTO(Long id, String text, @JsonSerialize(using = KeepEmptyStringSerializer.class) String detailText, boolean hasLongFeedbackText, String reference,
+            Double credits, Boolean positive, FeedbackType type, Visibility visibility, TestCaseRefDTO testCase, GradingInstructionRefDTO gradingInstruction)
+            implements Serializable {
 
         /**
          * Converts a {@link Feedback} into a {@link FeedbackRefDTO}.

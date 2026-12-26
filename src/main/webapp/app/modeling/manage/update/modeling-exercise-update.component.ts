@@ -1,3 +1,9 @@
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { DOCUMENT } from '@angular/common';
@@ -5,12 +11,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { UMLDiagramType } from '@tumaet/apollon';
-import { UMLModel, importDiagram } from '@tumaet/apollon/model';
+import { UMLDiagramType, UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
+import { TeamConfigFormGroupComponent } from 'app/exercise/team-config-form-group/team-config-form-group.component';
+import { getExerciseFormType } from 'app/exercise/course-exercise-editor/exercise-form-type';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
@@ -21,10 +28,9 @@ import { EditType, SaveExerciseCommand } from 'app/exercise/util/exercise.utils'
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import { ModelingEditorBottomCenterDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-bottom-center.directive';
-import { ModelingEditorTopLeftDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-top-left.directive';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
@@ -41,15 +47,9 @@ import { switchMap, take, tap } from 'rxjs/operators';
 import { ModelingExerciseService } from '../services/modeling-exercise.service';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
-import {
-    getCommonExerciseInvalidReasons,
-    getGeneralSectionInvalidReasons,
-    getGradingSectionInvalidReasons,
-    getModeSectionInvalidReasons,
-} from 'app/exercise/util/exercise-validation.util';
+import { getCommonExerciseInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { countModelElements } from 'app/modeling/shared/apollon-model.util';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -72,15 +72,19 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         FormsModule,
         TranslateDirective,
         DocumentationButtonComponent,
-        FormStatusBarComponent,
+        CourseTitleBarTitleDirective,
+        CourseTitleBarActionsDirective,
+        EditorModeSwitchComponent,
+        FormFoldComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
         CourseExerciseGeneralSettingsComponent,
-        ExerciseAdvancedSettingsSummaryComponent,
+        TeamConfigFormGroupComponent,
         ExerciseTitleChannelNameComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
         ModelingEditorComponent,
         ModelingEditorBottomCenterDirective,
-        ModelingEditorTopLeftDirective,
         IncludedInOverallScorePickerComponent,
         PresentationScoreComponent,
         GradingInstructionsDetailsComponent,
@@ -122,7 +126,8 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
     private readonly markdownEditors = viewChildren<Pick<MarkdownEditorMonacoComponent, 'flushPendingTextChange'>>('assignmentMarkdown');
     readonly gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
 
-    readonly editFormEl = viewChild<ElementRef<HTMLFormElement>>('editForm');
+    // Without `read`, the query would return the NgForm that the reference is exported as.
+    readonly editFormEl = viewChild<string, ElementRef<HTMLFormElement>>('editForm', { read: ElementRef });
     protected readonly IncludedInOverallScore = IncludedInOverallScore;
     protected readonly documentationType: DocumentationType = 'Model';
     protected readonly diagramTypes = [
@@ -147,7 +152,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
         }));
     });
 
-    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSectionStatus} follow it. */
+    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSections} follow it. */
     readonly exerciseState = new ExerciseFormState<ModelingExercise>();
     get modelingExercise(): ModelingExercise {
         return this.exerciseState.exercise();
@@ -187,28 +192,14 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
         return exercise ? getCommonExerciseInvalidReasons(exercise, this.editorMode.validationViewState()) : [];
     });
 
-    readonly formSectionStatus = computed<FormSectionStatus[]>(() => {
-        const exercise = this.exerciseState.exercise();
-        if (!exercise) {
-            return [];
-        }
-        const viewState = this.editorMode.validationViewState();
-        return [
-            { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            ...(this.editorMode.showTeam() ? [{ title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
-            { title: 'artemisApp.exercise.sections.problem', valid: true, empty: !exercise.problemStatement },
-            {
-                title: 'artemisApp.exercise.sections.solution',
-                valid: !this.editorMode.solutionPublicationDateError(),
-                empty: !this.hasExampleSolutionDiagram() || !exercise.exampleSolutionExplanation,
-            },
-            {
-                title: 'artemisApp.exercise.sections.grading',
-                valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0,
-                empty: !viewState.isExamMode && viewState.timelineStatus.empty,
-            },
-        ];
-    });
+    readonly formSections = computed<FormSectionStatus[]>(() =>
+        this.editorMode.getFormSections({
+            isSolutionShown: true,
+            isSolutionEmpty: !this.hasExampleSolutionDiagram() || !this.exerciseState.exercise()?.exampleSolutionExplanation,
+        }),
+    );
+
+    protected readonly formType = computed(() => getExerciseFormType(this.exerciseState.exercise(), this.isImport()));
 
     get editType(): EditType {
         if (this.isImport()) {
@@ -256,7 +247,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
                         if (this.isExamMode()) {
                             const { exerciseGroupId, examId } = params;
 
-                            this.exerciseGroupService.find(courseId, examId, exerciseGroupId).subscribe((res) => this.exerciseState.patch('exerciseGroup', res.body!));
+                            this.exerciseGroupService.find(courseId, examId, exerciseGroupId).subscribe((res) => this.exerciseState.patch('exerciseGroup', res));
                             this.exerciseState.patch('course', undefined);
                         } else {
                             this.courseService.findForManagement(courseId).subscribe((res) => this.exerciseState.patch('course', res.body!));
@@ -334,7 +325,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             return;
         }
 
-        const formRoot = this.editFormEl()?.nativeElement as HTMLElement | undefined;
+        const formRoot = this.editFormEl()?.nativeElement;
         if (!formRoot) {
             return;
         }
@@ -344,13 +335,16 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             return;
         }
 
+        // The markdown editors contain a file input that nobody can see.
         const focusableElements = Array.from(
             formRoot.querySelectorAll<HTMLElement>(
-                'input:not([disabled]):not([readonly]):not([tabindex="-1"]):not([hidden]):not([type="hidden"]), ' + 'select:not([disabled]):not([tabindex="-1"]):not([hidden])',
+                'input:not([disabled]):not([readonly]):not([tabindex="-1"]):not([hidden]):not([type="hidden"]):not([type="file"]), ' +
+                    'select:not([disabled]):not([tabindex="-1"]):not([hidden])',
             ),
         );
 
-        const visibleControls = focusableElements.filter((element) => !element.closest('[hidden]'));
+        // The kit makes the content of a closed fold inert.
+        const visibleControls = focusableElements.filter((element) => !element.closest('[hidden], [inert]'));
         const currentIndex = visibleControls.indexOf(activeElement);
         if (currentIndex >= 0 && currentIndex < visibleControls.length - 1) {
             visibleControls[currentIndex + 1].focus();
