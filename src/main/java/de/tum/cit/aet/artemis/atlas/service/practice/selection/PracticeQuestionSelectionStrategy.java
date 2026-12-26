@@ -11,7 +11,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
  * Implementations are pure: they work only on the given input and must not use Spring, repositories or the database.
  * They live in this package, where {@code AtlasPracticeSelectionArchitectureTest} enforces this.
  * <p>
- * Optional inputs that a strategy did not request in {@link #requiredInputs()} hold neutral values (a signal of 0) and must not be used.
+ * Optional inputs that a strategy did not request in {@link #requiredInputs()} hold neutral values (a signal of 0, no last activity) and must not be used.
  */
 public interface PracticeQuestionSelectionStrategy {
 

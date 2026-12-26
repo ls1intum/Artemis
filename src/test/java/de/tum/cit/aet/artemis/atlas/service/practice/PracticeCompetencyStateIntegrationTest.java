@@ -8,6 +8,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -19,6 +20,8 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionInputType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SignalSource;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
@@ -49,7 +52,11 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     }
 
     private Map<Long, PracticeCompetencyState> loadStates(SignalSource signalSource, boolean withSignals) {
-        return practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, signalSource, withSignals).stream()
+        return loadStates(signalSource, withSignals ? Set.of(SelectionInputType.COMPETENCY_SIGNALS) : Set.of());
+    }
+
+    private Map<Long, PracticeCompetencyState> loadStates(SignalSource signalSource, Set<SelectionInputType> requestedInputs) {
+        return practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, signalSource, requestedInputs).stream()
                 .collect(Collectors.toMap(PracticeCompetencyState::competencyId, Function.identity()));
     }
 
@@ -201,13 +208,32 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     }
 
     @Test
+    void testLastActivityIsTheLatestResultInLinkedExercises() {
+        Competency competency = competencyUtilService.createCompetency(course, "with scores");
+        Competency withoutScores = competencyUtilService.createCompetency(course, "without scores");
+        Exercise older = createLinkedExercise(competency);
+        Exercise newer = createLinkedExercise(competency);
+        Exercise ofOtherStudent = createLinkedExercise(withoutScores);
+        createScoreWithResult(older, student, 40, NOW.minusDays(5));
+        createScoreWithResult(newer, student, 90, NOW.minusDays(1));
+        createScoreWithResult(ofOtherStudent, otherStudent, 70, NOW.minusDays(1));
+
+        Map<Long, PracticeCompetencyState> states = loadStates(SignalSource.MASTERY, Set.of(SelectionInputType.LAST_ACTIVITY));
+
+        assertThat(states.get(competency.getId()).lastActivity()).isEqualTo(NOW.minusDays(1).toInstant());
+        assertThat(states.get(withoutScores.getId()).lastActivity()).isNull();
+        assertThat(loadStates(SignalSource.MASTERY, true).get(competency.getId()).lastActivity()).isNull();
+    }
+
+    @Test
     void testReturnsOnlyCompetenciesOfTheCourse() {
         Competency ownCompetency = competencyUtilService.createCompetency(course, "own");
         Course otherCourse = courseUtilService.createCourse();
         Competency otherCompetency = competencyUtilService.createCompetency(otherCourse, "other");
         competencyProgressUtilService.createCompetencyProgress(otherCompetency, student, 80, 1);
 
-        List<PracticeCompetencyState> states = practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, true);
+        List<PracticeCompetencyState> states = practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, SignalSource.MASTERY,
+                Set.of(SelectionInputType.COMPETENCY_SIGNALS));
 
         assertThat(states).extracting(PracticeCompetencyState::competencyId).containsExactly(ownCompetency.getId());
     }

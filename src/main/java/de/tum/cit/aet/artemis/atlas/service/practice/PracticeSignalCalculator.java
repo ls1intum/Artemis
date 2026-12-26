@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeExerciseScoreDTO;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SignalSource;
 
 /**
  * Calculates the signal of a competency for practice question selection from each {@link SignalSource}.
