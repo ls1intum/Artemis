@@ -9,6 +9,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -64,10 +65,11 @@ class ExceptionTranslatorTest {
 
     /**
      * A registration that lost the race against another request for the same student and tutorial group is an ordinary
-     * conflict, not a server error. The two names are again the PostgreSQL and the MySQL spelling.
+     * conflict, not a server error. Exercise unqualified, qualified and uppercase names.
      */
     @ParameterizedTest
-    @ValueSource(strings = { "uq_tutorial_group_registration_student", "tutorial_group_registration.uq_tutorial_group_registration_student" })
+    @ValueSource(strings = { "uq_tutorial_group_registration_student", "tutorial_group_registration.uq_tutorial_group_registration_student",
+            "artemis.tutorial_group_registration.UQ_TUTORIAL_GROUP_REGISTRATION_STUDENT" })
     void shouldAnswerADuplicateTutorialGroupRegistrationWithAConflict(String constraintName) {
         ResponseEntity<ProblemDetail> response = translator.handleDataIntegrityViolationException(violation(constraintName), request);
 
@@ -84,6 +86,19 @@ class ExceptionTranslatorTest {
     @Test
     void shouldAnswerAnyOtherIntegrityViolationWithAServerError() {
         ResponseEntity<ProblemDetail> response = translator.handleDataIntegrityViolationException(violation("fk_result_submission"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { "tutorial_group_registration.uq_tutorial_group_registration_student_backup" })
+    void shouldKeepTheServerErrorWhenTheRegistrationIndexNameOnlyAppearsInTheMessage(String constraintName) {
+        var cause = new ConstraintViolationException("could not execute statement",
+                new SQLException("Failed to store value 'uq_tutorial_group_registration_student'"), constraintName);
+        var violation = new DataIntegrityViolationException("could not execute statement", cause);
+
+        var response = translator.handleDataIntegrityViolationException(violation, request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     }
