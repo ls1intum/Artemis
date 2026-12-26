@@ -277,20 +277,24 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
             expect(emitted.period![1]).toBeInstanceOf(Date);
         });
 
-        it('should not submit again while the page saves', () => {
+        it('should not submit again while the page saves', async () => {
             const submitSpy = vi.spyOn(component.formSubmitted, 'emit');
             type(field('period-start'), '01.02.2021');
             type(field('period-end'), '01.03.2021');
-            const pressSave = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+            const pressSave = async () => {
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+                // The shortcut clicks the button after the next rendering.
+                await fixture.whenStable();
+            };
 
             fixture.componentRef.setInput('isSaving', true);
             fixture.detectChanges();
-            pressSave();
+            await pressSave();
             expect(submitSpy).not.toHaveBeenCalled();
 
             fixture.componentRef.setInput('isSaving', false);
             fixture.detectChanges();
-            pressSave();
+            await pressSave();
             expect(submitSpy).toHaveBeenCalledOnce();
         });
     });
