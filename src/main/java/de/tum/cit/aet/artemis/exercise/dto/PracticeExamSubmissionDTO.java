@@ -11,7 +11,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
  * An existing result without a score is distinct from an outstanding build.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PracticeExamSubmissionDTO(long attemptId, long participationId, long exerciseId, @Nullable Long submissionId, @Nullable SubmissionType type, @Nullable String text,
-        @Nullable String filePath, @Nullable String model, @Nullable String explanationText, boolean dated, boolean submitted, boolean buildFailed, boolean completed,
-        boolean rated, @Nullable Double score) {
+public record PracticeExamSubmissionDTO(long attemptId, long participationId, long exerciseId, @Nullable Long submissionId, @Nullable SubmissionType type, boolean hasText,
+        boolean hasFile, @Nullable String model, boolean hasExplanation, boolean dated, boolean submitted, boolean buildFailed, boolean completed, boolean rated,
+        @Nullable Double score) {
 }

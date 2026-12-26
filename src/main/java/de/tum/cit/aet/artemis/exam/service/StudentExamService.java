@@ -366,17 +366,7 @@ public class StudentExamService {
         QuizSubmission quizSubmissionFromClient = (QuizSubmission) submissionFromClient;
 
         if (!ExamSubmissionService.isContentEqualTo(existingSubmissionInDatabase, quizSubmissionFromClient)) {
-            // The answers of the hand-in come without ids, and the database allows one answer per question: they are written to the rows of the stored answers,
-            // which were loaded above for the comparison. Only the answers of the submission that is saved count, so that an answer can never be moved to another one.
-            Map<Long, Long> storedAnswerIdByQuestionId = new HashMap<>();
-            if (existingSubmissionInDatabase != null && Objects.equals(existingSubmissionInDatabase.getId(), quizSubmissionFromClient.getId())) {
-                for (SubmittedAnswer storedAnswer : existingSubmissionInDatabase.getSubmittedAnswers()) {
-                    if (storedAnswer.getQuizQuestion() != null) {
-                        storedAnswerIdByQuestionId.merge(storedAnswer.getQuizQuestion().getId(), storedAnswer.getId(), Math::max);
-                    }
-                }
-            }
-            quizSubmissionRepository.saveUpdatingStoredAnswers(quizSubmissionFromClient, storedAnswerIdByQuestionId);
+            quizSubmissionRepository.saveUpdatingStoredAnswers(quizSubmissionFromClient);
             saveSubmissionVersion(currentUser, submissionFromClient);
         }
     }
@@ -414,13 +404,15 @@ public class StudentExamService {
      * @return the StudentExamWithGradeDTO for the given studentExam
      */
     public StudentExamWithGradeDTO getStudentExamWithGradeDTO(long examId, long studentExamId) {
-        StudentExam studentExam = studentExamRepository.findByIdWithExercisesAndSessionsAndStudentParticipationsElseThrow(studentExamId);
+        StudentExam studentExam = studentExamRepository.findForInstructorDetailByIdElseThrow(studentExamId);
         examService.loadQuizExercisesForStudentExam(studentExam);
         // fetch participations, latest submissions and results for these exercises, note: exams only contain individual exercises for now
         // fetching all participations at once is more effective
         List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, true);
         // fetch all submitted answers for quizzes
         submittedAnswerRepository.loadQuizSubmissionsSubmittedAnswers(participations);
+        // Filtering mutates answers and results. Capture the grade inputs first, from this same attempt.
+        var submissions = examService.submissionSnapshot(studentExam, participations);
 
         // connect the exercises and student participations correctly and make sure all relevant associations are available
         for (Exercise exercise : studentExam.getExercises()) {
@@ -441,7 +433,7 @@ public class StudentExamService {
         else {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentId(examId, studentExam.getUser().getId());
         }
-        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades);
+        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, true, submissions);
     }
 
     /**

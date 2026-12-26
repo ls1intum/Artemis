@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
+import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionBeforeEvaluationDTO;
 import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
@@ -376,7 +377,10 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
         for (int i = 0; i < NUMBER_OF_STUDENTS; i++) {
             userUtilService.changeUser(TEST_PREFIX + "student" + (i + 1));
             QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, i + 1, true, ZonedDateTime.now());
-            request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, HttpStatus.OK);
+            var saved = assertThatDb(() -> request.putWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission,
+                    QuizSubmissionBeforeEvaluationDTO.class, HttpStatus.OK)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(15);
+            assertThat(saved.submittedAnswers()).hasSize(3);
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_question ") && sql.endsWith(".id=?"));
         }
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");

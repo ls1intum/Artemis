@@ -166,8 +166,8 @@ public class AssessmentService {
             newResult.copyProgrammingExerciseBuildOutcome(originalResult);
 
             Result savedResult = resultRepository.save(newResult);
-            // eagerly load the assessor and the manual feedback the response serializes
-            Result reloadedResult = resultRepository.findByIdWithEagerFeedbacksAndAssessor(savedResult.getId()).orElseThrow();
+            // Reload the complete editor response once, before attaching the transient automatic feedback.
+            Result reloadedResult = resultRepository.findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(savedResult.getId());
             // the copied automatic test-case and SCA feedback lives in JSON-ignored typed collections - attach
             // the synthesized legacy views (after all persistence) so the complaint response keeps it
             attachSynthesizedAutomaticFeedback(programmingExercise, reloadedResult);

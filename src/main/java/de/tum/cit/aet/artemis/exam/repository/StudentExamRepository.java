@@ -117,11 +117,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
                 LEFT JOIN FETCH e.submissionPolicy
+                LEFT JOIN FETCH e.exerciseGroup eg
+                LEFT JOIN FETCH eg.exam
                 LEFT JOIN FETCH se.examSessions
-                LEFT JOIN FETCH se.studentParticipations
+                JOIN FETCH se.user
+                JOIN FETCH se.exam ex
+                JOIN FETCH ex.course
             WHERE se.id = :studentExamId
             """)
-    Optional<StudentExam> findWithExercisesSubmissionPolicySessionsAndStudentParticipationsById(@Param("studentExamId") long studentExamId);
+    Optional<StudentExam> findForInstructorDetailById(@Param("studentExamId") long studentExamId);
 
     // A real exam can have only one regular attempt. Keep the existing explicit flag for singular practice lookups,
     // where a legacy row can coexist with the current attempt.
@@ -129,6 +133,11 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
+                LEFT JOIN FETCH e.exerciseGroup eg
+                LEFT JOIN FETCH eg.exam
+                JOIN FETCH se.exam ex
+                JOIN FETCH ex.course
+                JOIN FETCH se.user
             WHERE (se.testRun = :isTestRun
                 OR (:isTestRun = FALSE AND se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
                 AND se.exam.id = :examId
@@ -306,8 +315,17 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 LEFT JOIN FETCH e.exerciseGroup
             WHERE se.exam.id = :examId
                 AND se.testRun IS NOT TRUE
+                AND (:allStudents = TRUE OR se.user.id IN :studentIds)
             """)
-    Set<StudentExam> findAllWithoutTestRunsWithExercisesByExamId(@Param("examId") long examId);
+    Set<StudentExam> findAttemptsForScores(long examId, boolean allStudents, Set<Long> studentIds);
+
+    /**
+     * @param examId the exam to score
+     * @return all regular attempts including their users and exercises
+     */
+    default Set<StudentExam> findAllWithoutTestRunsWithExercisesByExamId(long examId) {
+        return findAttemptsForScores(examId, true, Set.of());
+    }
 
     /**
      * Bulk unregistration also removes attempts without a student. Unlike grading, it must not require an owner.
@@ -448,6 +466,9 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
+                JOIN FETCH se.user
+                JOIN FETCH se.exam ex
+                JOIN FETCH ex.course
             WHERE (se.testRun IS NULL OR se.testRun = FALSE)
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
@@ -784,6 +805,9 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
+                JOIN FETCH se.user
+                JOIN FETCH se.exam ex
+                JOIN FETCH ex.course
             WHERE se.user.id = :userId
                 AND se.exam.id = :examId
                 AND se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
@@ -959,14 +983,14 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     }
 
     /**
-     * Get one student exam by id with exercises, sessions and student participations
+     * Get one student exam by id with exercises and sessions
      *
      * @param studentExamId the id of the student exam
-     * @return the student exam with exercises, sessions and student participations
+     * @return the student exam with exercises and sessions
      */
     @NonNull
-    default StudentExam findByIdWithExercisesAndSessionsAndStudentParticipationsElseThrow(Long studentExamId) {
-        return getValueElseThrow(findWithExercisesSubmissionPolicySessionsAndStudentParticipationsById(studentExamId), studentExamId);
+    default StudentExam findForInstructorDetailByIdElseThrow(Long studentExamId) {
+        return getValueElseThrow(findForInstructorDetailById(studentExamId), studentExamId);
     }
 
     /**

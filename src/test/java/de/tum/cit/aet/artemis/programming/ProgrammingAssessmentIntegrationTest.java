@@ -227,9 +227,12 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         feedbacks.add(new Feedback().credits(10.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 1"));
         final var assessmentUpdate = assessmentUpdateDTO(feedbacks, complaintResponse);
 
+        queryInterceptor.startQueryCount();
         Result updatedResult = request.putWithResponseBody("/api/programming/programming-submissions/" + submissionWithComplaint.getId() + "/assessment-after-complaint",
                 assessmentUpdate, Result.class, HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from test_case_feedback ")).hasSizeLessThanOrEqualTo(2);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from sca_feedback ")).hasSizeLessThanOrEqualTo(2);
         // the typed rows are copied onto the new result ...
         assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(updatedResult.getId()))).hasSize(1);
         // ... and the complaint response must expose them as synthesized views next to the manual feedback -
@@ -1529,8 +1532,11 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("lock", "true");
         params.add("correction-round", "0");
+        queryInterceptor.startQueryCount();
         ProgrammingSubmission submissionWithoutFirstAssessment = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment",
                 HttpStatus.OK, ProgrammingSubmission.class, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("correction_round") && sql.contains("count("))
+                .hasSize(1).allSatisfy(sql -> assertThat(sql).doesNotContain("initialization_state", " join jhi_user "));
         // verify that a new submission was created
         // We want to get the third Submission, as it is the latest one, and contains an automatic result;
         assertThat(submissionWithoutFirstAssessment).isNotEqualTo(firstSubmission).isNotEqualTo(secondSubmission).isEqualTo(thirdSubmission);

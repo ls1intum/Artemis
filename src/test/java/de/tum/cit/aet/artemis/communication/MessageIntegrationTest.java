@@ -1058,6 +1058,9 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         Set<PostResponseDTO> returnedPosts = request.getSet("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
         assertThat(queryInterceptor.getStatements())
                 .noneMatch(sql -> sql.matches("select [^(]* from conversation_participant .*") || sql.startsWith("select count(") && sql.contains(" from post "));
+        // One viewer lookup by login. Rendering author roles uses a separate projection by author id.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ") && sql.contains(".login=?")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from user_course_role ") && !sql.contains(" from jhi_user "));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update conversation_participant ")).hasSize(1);
         assertThat(returnedPosts).hasSize(1);
 

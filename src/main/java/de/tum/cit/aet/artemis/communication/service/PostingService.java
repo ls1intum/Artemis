@@ -95,15 +95,15 @@ public abstract class PostingService {
     /**
      * Resolve the user's saved posts and answers once per page. Broadcasts may have no authenticated user.
      *
-     * @param posts          the posts to annotate
-     * @param requestingUser the page viewer, or null to resolve the current user for a broadcast
+     * @param posts    the posts to annotate
+     * @param viewerId the page viewer id, or null to resolve the current user for a broadcast
      */
-    public void setSavedFlags(List<Post> posts, @Nullable User requestingUser) {
+    public void setSavedFlags(List<Post> posts, @Nullable Long viewerId) {
         if (posts.isEmpty()) {
             return;
         }
         try {
-            long userId = requestingUser != null ? requestingUser.getId() : userRepository.getUserIdElseThrow();
+            long userId = viewerId != null ? viewerId : userRepository.getUserIdElseThrow();
             var postIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
             var answerIds = posts.stream().flatMap(post -> post.getAnswers().stream()).map(AnswerPost::getId).collect(Collectors.toSet());
             var saved = savedPostRepository.findSavedOnPage(userId, postIds, answerIds);

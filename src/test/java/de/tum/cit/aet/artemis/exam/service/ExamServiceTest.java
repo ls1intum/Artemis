@@ -275,7 +275,7 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
             studentExam.setSubmitted(false);
             boolean isInstructor = false;
 
-            assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> examService.getStudentExamGradesForBonus(studentExam, isInstructor))
+            assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> examService.checkGradePublication(studentExam, isInstructor))
                     .withMessage("You are not allowed to access the grade summary of a student exam which was NOT submitted!");
         }
 
@@ -286,7 +286,7 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
             studentExam.getExam().setPublishResultsDate(ZonedDateTime.now().plusDays(5));
             boolean isInstructor = false;
 
-            assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> examService.getStudentExamGradesForBonus(studentExam, isInstructor))
+            assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> examService.checkGradePublication(studentExam, isInstructor))
                     .withMessage("You are not allowed to access the grade summary of a student exam before the release date of results");
         }
 
@@ -300,7 +300,7 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
             studentExam.setUser(instructor1);
             boolean isInstructor = true;
 
-            examService.getStudentExamGradesForBonus(studentExam, isInstructor);
+            examService.checkGradePublication(studentExam, isInstructor);
         }
     }
 
