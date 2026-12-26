@@ -76,6 +76,8 @@ api/ingestion-browser-api.ts
 api/ingestion-browser-resources.ts
 api/ingestion-coverage-api.ts
 api/ingestion-coverage-resources.ts
+api/iris-admin-dashboard-api.ts
+api/iris-admin-dashboard-resources.ts
 api/lecture-api.ts
 api/lecture-resources.ts
 api/lecture-transcription-api.ts
@@ -492,6 +494,14 @@ model/ingestion-coverage-status.ts
 model/ingestion-coverage.ts
 model/ingestion-type-count.ts
 model/initialization-state.ts
+model/iris-dashboard-ai-selection.ts
+model/iris-dashboard-breakdown-dimension.ts
+model/iris-dashboard-breakdown-entry.ts
+model/iris-dashboard-config.ts
+model/iris-dashboard-metric.ts
+model/iris-dashboard-overview.ts
+model/iris-dashboard-time-series-entry.ts
+model/iris-dashboard-time-series.ts
 model/iris-response-course-notification.ts
 model/iris-response-needs-review-course-notification.ts
 model/iris-response-needs-review-payload.ts
