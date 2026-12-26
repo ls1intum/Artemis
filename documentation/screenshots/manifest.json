@@ -939,9 +939,9 @@
                 "width": 1440,
                 "height": 2600
             },
-            "selector": "section:has(h2:text-is(\"Exercises & Grading\"))",
+            "selector": "section:has(h3:text-is(\"Exercises\"))",
             "padding": 16,
-            "hide": ["#course-form-footer"],
+            "hide": ["[data-testid=form-footer]"],
             "source": ["src/main/webapp/app/course/manage/update", "src/main/webapp/i18n/en/course.json"]
         },
         {
@@ -954,9 +954,9 @@
                 "width": 1440,
                 "height": 2600
             },
-            "selector": "section:has(h2:text-is(\"Additional Course Features\"))",
+            "selector": "section:has(h3:text-is(\"Features\"))",
             "padding": 16,
-            "hide": ["#course-form-footer"],
+            "hide": ["[data-testid=form-footer]"],
             "source": ["src/main/webapp/app/course/manage/update", "src/main/webapp/i18n/en/course.json"]
         },
         {
@@ -967,15 +967,15 @@
             "route": "/course-management/{courseId}/settings",
             "viewport": {
                 "width": 1440,
-                "height": 2600
+                "height": 3500
             },
-            "selector": "section:has(h2:text-is(\"Student Course Enrollment\"))",
+            "selector": "section:has(h3:text-is(\"Enrollment\"))",
             "padding": 16,
-            "hide": ["#course-form-footer"],
+            "hide": ["[data-testid=form-footer]"],
             "source": ["src/main/webapp/app/course/manage/update", "src/main/webapp/i18n/en/course.json"],
             "steps": [
                 {
-                    "click": "text=Student Course Enrollment Enabled"
+                    "click": "[data-testid=field_enrollmentEnabled-enable]"
                 }
             ]
         },

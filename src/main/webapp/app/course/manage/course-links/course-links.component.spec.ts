@@ -127,11 +127,11 @@ describe('CourseLinksComponent', () => {
     it('should only offer to save a changed choice', () => {
         createComponent();
 
-        expect(component['canSave']()).toBe(false);
+        expect(component['hasUnsavedChoice']()).toBe(false);
         component['selected'].set(8);
-        expect(component['canSave']()).toBe(true);
+        expect(component['hasUnsavedChoice']()).toBe(true);
         component['selected'].set(null);
-        expect(component['canSave']()).toBe(false);
+        expect(component['hasUnsavedChoice']()).toBe(false);
     });
 
     it('should show the main course of a test course instead of the choice', () => {
@@ -261,13 +261,13 @@ describe('CourseLinksComponent', () => {
         createComponent();
         component['selected'].set(8);
 
-        expect(component['canSave']()).toBe(false);
+        expect(component['hasUnsavedChoice']()).toBe(false);
 
         slowLinks.next({ seriesId: 2, previousCourseId: 4 });
         slowLinks.complete();
         component['selected'].set(8);
 
-        expect(component['canSave']()).toBe(true);
+        expect(component['hasUnsavedChoice']()).toBe(true);
     });
 
     it('should ignore the answer of a save for an earlier course when the course changes', () => {
@@ -299,7 +299,7 @@ describe('CourseLinksComponent', () => {
 
         expect(component['selected']()).toBeNull();
         expect(component['links']()).toEqual({});
-        expect(component['canSave']()).toBe(false);
+        expect(component['hasUnsavedChoice']()).toBe(false);
         expect(fixture.nativeElement.querySelector('[data-testid="remove-from-series"]')).toBeNull();
     });
 

@@ -389,7 +389,8 @@
                     "fieldsToCorrect": "{{count}} Felder zu korrigieren, zuerst:",
                     "question": "Frage {{index}}",
                     "readyToCreate": "Bereit zum Erstellen",
-                    "readyToImport": "Bereit zum Importieren"
+                    "readyToImport": "Bereit zum Importieren",
+                    "unsavedChanges": "Du hast ungespeicherte Änderungen"
                 },
                 "mode": {
                     "label": "Formularmodus",

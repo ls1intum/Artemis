@@ -8,6 +8,7 @@ import { EMPTY, Observable, Subject, Subscription, catchError, debounceTime, dis
 import { PreviousCourseOption, toPreviousCourseOptions } from 'app/course/request/course-request.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseLinks } from './course-links.model';
@@ -26,7 +27,7 @@ const COURSE_SEARCH_DEBOUNCE_MS = 300;
 @Component({
     selector: 'jhi-course-links',
     templateUrl: './course-links.component.html',
-    imports: [FormsModule, RouterLink, TumAetUiButtonDirective, TumAetUiSelectComponent, TranslateDirective],
+    imports: [FormsModule, RouterLink, HelpIconComponent, TumAetUiButtonDirective, TumAetUiSelectComponent, TranslateDirective],
 })
 export class CourseLinksComponent {
     private readonly linksService = inject(CourseLinksService);
@@ -78,8 +79,10 @@ export class CourseLinksComponent {
     /** Counts the saves that started or were answered, so a read of the links that started before a save may have been stored is not shown. */
     private saveRevision = 0;
 
-    /** A change can be saved when a course other than the current previous instance is chosen. */
-    protected readonly canSave = computed(() => this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
+    /** Whether a course other than the current previous instance is chosen. The settings around this component save it together with the course. */
+    readonly hasUnsavedChoice = computed(
+        () => !this.testCourse() && !this.isSaving() && this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null),
+    );
 
     constructor() {
         effect(() => {
@@ -175,7 +178,7 @@ export class CourseLinksComponent {
     }
 
     /** Makes this course an instance of the same recurring course as the chosen one. */
-    protected save(): void {
+    save(): void {
         const previousCourseId = this.selected();
         if (previousCourseId === null) {
             return;
