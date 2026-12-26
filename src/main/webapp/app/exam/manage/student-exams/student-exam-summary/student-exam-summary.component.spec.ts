@@ -10,6 +10,8 @@ import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentExamSummaryComponent } from 'app/exam/manage/student-exams/student-exam-summary/student-exam-summary.component';
 import { ExamResultSummaryComponent } from 'app/exam/overview/summary/exam-result-summary.component';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MODULE_FEATURE_EXAM_PDF } from 'app/app.constants';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
@@ -38,6 +40,7 @@ describe('StudentExamSummaryComponent', () => {
             })
             .compileComponents()
             .then(() => {
+                vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_EXAM_PDF);
                 fixture = TestBed.createComponent(StudentExamSummaryComponent);
                 component = fixture.componentInstance;
             });
@@ -101,10 +104,18 @@ describe('StudentExamSummaryComponent', () => {
         expect(component.summaryComponent()?.studentExam()).toEqual(studentExamValue);
         expect(component.summaryComponent()?.managementGradeInfo()).toEqual({ studentExam: studentExamValue });
     });
-    it('prints the displayed management summary', () => {
+    it('exports the displayed management summary through the server', () => {
         fixture.detectChanges();
-        const print = vi.spyOn(component.summaryComponent()!, 'printPDF');
-        component.printPDF();
-        expect(print).toHaveBeenCalledOnce();
+        const exportPdf = vi.spyOn(component.summaryComponent()!, 'exportPdf');
+        component.exportPdf();
+        expect(exportPdf).toHaveBeenCalledOnce();
+    });
+
+    it('offers the export only when the server has an exam PDF renderer', () => {
+        fixture.detectChanges();
+        expect(component.examPdfEnabled).toBe(true);
+
+        vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockReturnValue(false);
+        expect(TestBed.createComponent(StudentExamSummaryComponent).componentInstance.examPdfEnabled).toBe(false);
     });
 });

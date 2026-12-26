@@ -1,6 +1,6 @@
 import { OnDestroy, Service, inject } from '@angular/core';
 import { BehaviorSubject, Observable, Subscription } from 'rxjs';
-import { filter, map, tap } from 'rxjs/operators';
+import { filter, finalize, map, tap } from 'rxjs/operators';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 
 /**
@@ -85,18 +85,37 @@ export class ProgrammingBuildRunService implements OnDestroy {
 
     /**
      * Subscribe for updates on running build runs. Atm we assume that only build run is running for the whole exercise.
+     * The websocket subscription is shared by the observers of the exercise and ends when the last of them unsubscribes.
      *
      * @param programmingExerciseId
      */
     getBuildRunUpdates(programmingExerciseId: number) {
-        const subject = this.buildRunSubjects[programmingExerciseId];
-        if (subject) {
-            return subject.asObservable().pipe(filter((stateObj) => stateObj !== undefined));
+        let subject = this.buildRunSubjects[programmingExerciseId];
+        if (!subject) {
+            subject = new BehaviorSubject<BuildRunState | undefined>(undefined);
+            this.buildRunSubjects[programmingExerciseId] = subject;
+            this.subscribeWebsocket(programmingExerciseId);
         }
-        const newSubject = new BehaviorSubject<BuildRunState | undefined>(undefined);
-        this.buildRunSubjects[programmingExerciseId] = newSubject;
-        this.subscribeWebsocket(programmingExerciseId);
-        return newSubject.pipe(filter((stateObj) => stateObj !== undefined));
+        return subject.pipe(
+            filter((stateObj) => stateObj !== undefined),
+            finalize(() => this.releaseIfUnobserved(programmingExerciseId)),
+        );
+    }
+
+    /**
+     * Ends the websocket subscription of an exercise once nobody observes its build runs anymore. A page that is left must not keep the topic open: the client
+     * repeats every open subscription on each reconnect.
+     *
+     * @param programmingExerciseId
+     */
+    private releaseIfUnobserved(programmingExerciseId: number) {
+        if (this.buildRunSubjects[programmingExerciseId]?.observed) {
+            return;
+        }
+        this.buildRunSubscriptions[programmingExerciseId]?.unsubscribe();
+        delete this.buildRunSubscriptions[programmingExerciseId];
+        delete this.buildRunTopics[programmingExerciseId];
+        delete this.buildRunSubjects[programmingExerciseId];
     }
 
     /**

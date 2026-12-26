@@ -47,10 +47,10 @@
             "years": "{{count}} years"
         },
         "tooltip": {
-            "deleteOrphans": "Deletes orphaned entities that are no longer associated with valid results or participations. This includes feedback, text blocks, and scores that reference null results, participations, or submissions.",
+            "deleteOrphans": "Removes orphaned data, including feedback, text blocks and ratings whose results no longer exist.",
             "deletePlagiarismComparisons": "Deletes plagiarism comparisons with a status of \"None\" that belong to courses within the specified date range. A status of \"None\" indicates that the plagiarism incident has not yet been reviewed.",
-            "deleteNonRatedResults": "Deletes non-rated results, excluding the latest non-rated result for each participation (to be able to compute Competencies Scores), within the specified date range, along with associated long feedback texts, text blocks, feedback items, and participant scores.",
-            "deleteOldRatedResults": "Deletes rated results, excluding the latest rated result for each participation, for courses conducted within the specified date range. Also deletes associated long feedback texts, text blocks, feedback items, and participant scores.",
+            "deleteNonRatedResults": "Deletes feedback and text blocks for older non-rated results in the selected courses. Keeps the feedback for the latest non-rated result of each participation.",
+            "deleteOldRatedResults": "Deletes feedback and text blocks for older rated results in the selected courses. Keeps the feedback for the latest rated result of each participation.",
             "deleteOldSubmissionVersions": "Deletes old submission versions. The last submission will not be deleted, as it is always stored in the corresponding Submission subclass.",
             "deleteOldFeedback": "Deletes the feedback (feedback, long feedback texts, text blocks) of non-latest results for courses that ended before the cutoff shown below. The results themselves and the feedback of the latest rated and latest non-rated result per participation are kept.",
             "warnOldCoursesReset": "Archives every old course whose data-retention period has elapsed and emails its instructors a download link plus a notice that the student data will be deleted after the grace period. Course material is kept. The retention periods are configured per institution; the cutoffs currently in effect are shown below.",
@@ -82,8 +82,6 @@
             "datesInvalid": "'Delete to' must be after 'Delete from'"
         },
         "entities": {
-            "orphanStudentScore": "Orphan student score",
-            "orphanTeamScore": "Orphan team score",
             "orphanFeedbackForOrphanResults": "Orphan feedback for orphan results",
             "orphanLongFeedbackTextForOrphanResults": "Orphan long feedback text for orphan results",
             "orphanTextBlockForOrphanResults": "Orphan text block for orphan results",

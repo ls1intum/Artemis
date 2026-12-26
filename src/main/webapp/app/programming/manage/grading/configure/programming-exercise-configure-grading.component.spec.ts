@@ -38,7 +38,9 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
 import { TableEditableFieldComponent } from 'app/shared-ui/table/editable-field/table-editable-field.component';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { Subject, of } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
+import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { Course } from 'app/course/shared/entities/course.model';
 import { MockActivatedRouteWithSubjects } from 'test/helpers/mocks/activated-route/mock-activated-route-with-subjects';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockFeatureToggleService } from 'test/helpers/mocks/service/mock-feature-toggle.service';
@@ -187,7 +189,11 @@ describe('ProgrammingExerciseConfigureGradingComponent', () => {
         return getElement(debugElement, testCasesNoUpdated);
     };
 
+    const course = { id: 1, accuracyOfScores: 3 } as Course;
+    let courseResponse: Observable<HttpResponse<Course>>;
+
     beforeEach(() => {
+        courseResponse = of(new HttpResponse({ body: course }));
         TestBed.configureTestingModule({
             imports: [
                 FaIconComponent,
@@ -222,6 +228,7 @@ describe('ProgrammingExerciseConfigureGradingComponent', () => {
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: TumAetUiDialogService, useClass: MockDialogService },
                 MockProvider(AlertService),
+                MockProvider(CourseManagementService, { findForManagement: () => courseResponse }),
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
@@ -460,6 +467,37 @@ describe('ProgrammingExerciseConfigureGradingComponent', () => {
         testCasesChangedSubject.next(true);
         // Trigger button is now enabled because the tests were saved.
         expect(comp.hasUpdatedGradingConfig()).toBe(true);
+    });
+
+    it('should show the points of the test cases only once the course that specifies their rounding has loaded', () => {
+        const courseSubject = new Subject<HttpResponse<Course>>();
+        courseResponse = courseSubject;
+
+        initGradingComponent();
+
+        expect(comp.isLoading()).toBe(true);
+        expect(comp.testCasePoints).toEqual({});
+
+        courseSubject.next(new HttpResponse({ body: course }));
+        courseSubject.complete();
+        (gradingService as unknown as MockProgrammingExerciseGradingService).nextTestCases(testCases);
+
+        expect(comp.isLoading()).toBe(false);
+        expect(comp.course()).toBe(course);
+        expect(Object.keys(comp.testCasePoints)).not.toHaveLength(0);
+    });
+
+    it('should not subscribe to the updates of the test cases when the page was left before the course loaded', () => {
+        const courseSubject = new Subject<HttpResponse<Course>>();
+        courseResponse = courseSubject;
+        const subscribeForTestCaseUpdates = vi.spyOn(comp as any, 'subscribeForTestCaseUpdates');
+
+        initGradingComponent();
+        fixture.destroy();
+        courseSubject.next(new HttpResponse({ body: course }));
+        courseSubject.complete();
+
+        expect(subscribeForTestCaseUpdates).not.toHaveBeenCalled();
     });
 
     it('should load the grading statistics correctly', () => {

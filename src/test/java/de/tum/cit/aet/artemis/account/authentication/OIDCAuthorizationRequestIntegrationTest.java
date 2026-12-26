@@ -22,6 +22,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.account.config.OIDCConstants;
 import de.tum.cit.aet.artemis.account.repository.oidc.DistributedOIDCAuthorizationRequestRepository;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTCookieService;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
@@ -50,6 +51,9 @@ class OIDCAuthorizationRequestIntegrationTest extends AbstractSpringIntegrationL
 
     @Autowired
     private TokenProvider tokenProvider;
+
+    @Autowired
+    private UserSessionService userSessionService;
 
     @Test
     void testCallbackWithoutTheSessionOfTheStartingNodeFindsTheAuthorizationRequest() throws Exception {
@@ -123,7 +127,7 @@ class OIDCAuthorizationRequestIntegrationTest extends AbstractSpringIntegrationL
         properties.getSecurity().getAuthentication().getJwt().setCookieSecure(false);
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("prod");
-        JWTCookieService insecureCookieService = new JWTCookieService(tokenProvider, environment, properties, 2592000);
+        JWTCookieService insecureCookieService = new JWTCookieService(tokenProvider, userSessionService, environment, properties, 2592000);
         var repository = new DistributedOIDCAuthorizationRequestRepository(distributedDataProvider, insecureCookieService);
         repository.init();
 
@@ -143,6 +147,19 @@ class OIDCAuthorizationRequestIntegrationTest extends AbstractSpringIntegrationL
 
         mockMvc.perform(get("/login/oauth2/code/oidc").param("code", "some-code").param("state", state)).andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/sign-in?loginError=oidcFailure"));
+    }
+
+    @Test
+    void testVsCodeCallbackKeepsItsNoncePolicyThroughTheOidcFilterChain() throws Exception {
+        MvcResult start = startLogin();
+        Cookie stateCookie = start.getResponse().getCookie(OIDCConstants.OIDC_STATE_COOKIE_NAME);
+        // A refusal from the provider exercises the real callback without contacting a token endpoint.
+        var response = mockMvc.perform(get("/login/oauth2/code/oidc").param("error", "access_denied").param("state", stateOf(start)).cookie(stateCookie)).andExpect(status().isOk())
+                .andReturn().getResponse();
+
+        assertThat(response.getHeaders("Content-Security-Policy")).hasSize(1);
+        assertThat(response.getHeader("Content-Security-Policy")).startsWith("script-src 'nonce-").doesNotContain("script-src 'self'");
+        assertThat(response.getContentAsString()).contains("vscode://aet-tum.iris-thaumantias/auth-callback?error=oidcFailure");
     }
 
     private MvcResult startLogin() throws Exception {

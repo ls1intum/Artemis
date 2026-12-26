@@ -4,7 +4,7 @@
 
 :host > .course-exercise-row {
     padding: 5px 0;
-    background-color: var(--overview-light-background-color);
+    background-color: var(--module-bg);
     border-radius: 0.25rem;
 }
 
@@ -14,7 +14,7 @@
 }
 
 :host > .course-exercise-row:hover {
-    background-color: var(--hover-slightly-darker-body-bg);
+    background-color: var(--raised-bg);
 }
 
 :host .course-exercise-row {

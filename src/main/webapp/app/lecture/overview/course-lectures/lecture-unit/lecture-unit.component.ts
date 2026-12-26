@@ -10,7 +10,7 @@ import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons/faExternalL
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
-import { LectureUnit } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
+import { LectureUnit, getIconTooltip } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -57,6 +57,7 @@ export class LectureUnitComponent implements OnDestroy {
 
     lectureUnit = input.required<LectureUnit>();
     icon = input.required<IconDefinition>();
+    protected readonly iconTooltip = computed(() => getIconTooltip(this.lectureUnit().type!));
 
     showViewIsolatedButton = input<boolean>(false);
     viewIsolatedButtonLabel = input<string>('artemisApp.textUnit.isolated');

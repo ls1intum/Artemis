@@ -139,18 +139,6 @@ jobs:
         if: steps.analysis.outputs.scan == 'true'
         run: pnpm install --frozen-lockfile
 
-      # And this is required for the same reason again. `tsconfig.json` maps `@tumaet/ui-angular` to
-      # `packages/tum-aet-ui/dist`, which is a build output: it is not tracked and `pnpm install` does not
-      # create it. Without it the ~240 application imports of the alias fall back to the package
-      # sources through its `.` export, so the scan would not analyze the declarations the client
-      # is built against. Only the library build is
-      # run, not the full `prebuild`: the rest of that script writes an angular.json file replacement
-      # no source imports and runs a vite version check that would fail this job for a reason
-      # unrelated to the scan.
-      - name: Build the TUM AET UI package the client imports
-        if: steps.analysis.outputs.scan == 'true'
-        run: pnpm run tum-aet-ui:build
-
       # Match the checked-out source revision, which can differ from the workflow ref in recovery
       # mode. Complete tests and artifacts establish coverage; an unrelated CI failure does not
       # invalidate it. Never import a partial server matrix or coverage from another revision.

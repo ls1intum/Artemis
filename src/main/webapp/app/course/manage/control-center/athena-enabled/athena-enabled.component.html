@@ -1,4 +1,4 @@
-<div class="athena-controls">
+<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
     @if (loadFailed()) {
         <!-- Without the stored configuration the toggle would show a state the course may not have, so it is not shown. -->
         <tumaet-ui-message severity="error" data-testid="athena-load-failed">
@@ -13,8 +13,15 @@
             (enabledChange)="setEnabled($event)"
         />
     }
-    <a tumAetUiButton severity="warn" variant="outlined" [routerLink]="settingsRoute()" data-testid="athena-configure-link">
+    <a
+        tumAetUiButton
+        data-button-intent="utility"
+        data-button-intent-reason="Only opens the settings page of the feature"
+        severity="secondary"
+        variant="text"
+        [routerLink]="settingsRoute()"
+        data-testid="athena-configure-link"
+    >
         <span jhiTranslate="artemisApp.course.athenaConfig.configure"></span>
-        <fa-icon [icon]="faArrowRight" />
     </a>
 </div>

@@ -349,7 +349,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
 
         log.debug("REST request to get a modeling submission without assessment");
         final var exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        final var user = userRepository.getUserWithAuthorities();
+        final var user = userRepository.getUserWithCourseRolesAndAuthorities();
 
         if (!(exercise instanceof final ModelingExercise modelingExercise)) {
             throw new BadRequestAlertException("The exerciseId does not belong to a modeling exercise", ENTITY_NAME, "wrongExerciseType");
@@ -362,7 +362,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
         this.modelingSubmissionService.checkCorrectionRoundIsValidElseThrow(exercise, correctionRound);
 
         // Check if the limit of simultaneously locked submissions has been reached
-        modelingSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMember().getId());
+        modelingSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMember().getId(), user.getId());
 
         var submission = modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(lockSubmission, correctionRound, modelingExercise, isExamMode).orElse(null);
 

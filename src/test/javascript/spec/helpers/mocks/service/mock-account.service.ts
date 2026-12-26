@@ -37,6 +37,8 @@ export class MockAccountService implements IAccountService {
     isAtLeastTutorForExercise = (exercise?: Exercise) => true;
     isAtLeastEditorForExercise = (exercise?: Exercise) => true;
     isAtLeastInstructorForExercise = (exercise?: Exercise) => true;
+    mayReceiveAllResultsOfExercise = (exercise?: Exercise) => exercise?.id !== undefined;
+    mayReceiveAllSubmissionsOfExercise = (exercise?: Exercise) => exercise?.id !== undefined;
     setAccessRightsForExercise = (exercise?: Exercise) => ({}) as any;
     setAccessRightsForCourse = (course?: Course) => ({}) as any;
     setAccessRightsForExerciseAndReferencedCourse = (exercise?: Exercise) => {};

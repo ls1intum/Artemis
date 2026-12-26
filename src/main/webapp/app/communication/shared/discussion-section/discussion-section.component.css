@@ -5,7 +5,7 @@
 }
 
 .postings-container .back-instruction {
-    font-size: 12px;
+    font-size: var(--text-xs);
 }
 
 .expanded-discussion {

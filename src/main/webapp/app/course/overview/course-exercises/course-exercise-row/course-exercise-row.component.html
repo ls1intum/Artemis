@@ -16,7 +16,7 @@
             }
             <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div class="flex min-w-0 items-center gap-2">
-                    <h4 class="m-0 truncate text-base font-semibold">{{ exercise().title }}</h4>
+                    <h4 class="m-0 truncate">{{ exercise().title }}</h4>
                     @if (relevanceWeight() !== undefined) {
                         <jhi-competency-relevance-arrows class="relative z-2" [weight]="relevanceWeight()!" />
                     }

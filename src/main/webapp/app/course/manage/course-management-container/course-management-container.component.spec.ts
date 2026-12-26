@@ -29,6 +29,7 @@ import { MockProvider } from 'ng-mocks';
 import { AfterViewInit, Component, EventEmitter, TemplateRef, signal, viewChild } from '@angular/core';
 import { BarControlConfiguration, BarControlConfigurationProvider } from 'app/shared-ui/tab-bar/tab-bar';
 import { CourseManagementContainerComponent } from 'app/course/manage/course-management-container/course-management-container.component';
+import { COURSE_BODY_FILL_CLASS } from 'app/course/shared/course-base-container/course-body-fill.util';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 
 import {
@@ -367,6 +368,17 @@ describe('CourseManagementContainerComponent', () => {
         });
 
         expect(findCourseSpy).toHaveBeenCalledWith(1);
+    });
+
+    it.each([
+        { instructor: true, editor: true, link: '42/settings' },
+        { instructor: false, editor: true, link: '/courses/42/settings' },
+        { instructor: false, editor: false, link: '/courses/42/settings' },
+    ])('provides a single accessible settings destination for instructor=$instructor, editor=$editor', ({ instructor, editor, link }) => {
+        component.courseId.set(42);
+        component.course.set({ ...course1, isAtLeastTutor: true, isAtLeastEditor: editor, isAtLeastInstructor: instructor });
+        const bottomItems = component.getSidebarItems().filter((item) => item.bottom);
+        expect(bottomItems.map((item) => item.routerLink)).toEqual([link]);
     });
 
     it('should create sidebar items based on course properties', () => {
@@ -1019,5 +1031,63 @@ describe('CourseManagementContainerComponent', () => {
         component.resetCourse(1);
         expect(message).toHaveBeenCalledWith(expect.stringContaining('403'));
         expect(broadcast).not.toHaveBeenCalled();
+    });
+
+    describe('course body fill', () => {
+        const flushObserver = () => Promise.resolve();
+
+        /** Appends a routed root with the given number of element children, as the router would. */
+        function appendRoutedRoot(container: HTMLElement, childCount: number): HTMLElement {
+            const root = document.createElement('div');
+            for (let i = 0; i < childCount; i++) {
+                root.appendChild(document.createElement('div'));
+            }
+            container.appendChild(root);
+            return root;
+        }
+
+        async function renderCourseBody(): Promise<HTMLElement> {
+            component.course.set(course1);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            return component.courseBody()!.nativeElement;
+        }
+
+        it('should mark the course body while the routed page renders one root element', async () => {
+            const courseBody = await renderCourseBody();
+            const root = appendRoutedRoot(courseBody, 1);
+            await flushObserver();
+            expect(courseBody.classList).toContain(COURSE_BODY_FILL_CLASS);
+
+            root.appendChild(document.createElement('div'));
+            await flushObserver();
+            expect(courseBody.classList).not.toContain(COURSE_BODY_FILL_CLASS);
+        });
+
+        it('should observe a recreated course body and release the previous one', async () => {
+            const previousCourseBody = await renderCourseBody();
+            component.course.set(undefined);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            appendRoutedRoot(previousCourseBody, 1);
+            await flushObserver();
+            expect(previousCourseBody.classList).not.toContain(COURSE_BODY_FILL_CLASS);
+
+            const courseBody = await renderCourseBody();
+            expect(courseBody).not.toBe(previousCourseBody);
+            appendRoutedRoot(courseBody, 1);
+            await flushObserver();
+            expect(courseBody.classList).toContain(COURSE_BODY_FILL_CLASS);
+        });
+
+        it('should stop observing when the shell is destroyed', async () => {
+            const courseBody = await renderCourseBody();
+            fixture.destroy();
+
+            appendRoutedRoot(courseBody, 1);
+            await flushObserver();
+            expect(courseBody.classList).not.toContain(COURSE_BODY_FILL_CLASS);
+        });
     });
 });

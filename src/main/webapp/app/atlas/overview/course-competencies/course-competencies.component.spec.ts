@@ -160,6 +160,21 @@ describe('CourseCompetencies', () => {
         expect(courseCompetenciesComponentFixture.nativeElement.querySelector('[data-testid="competency-filter-empty"]')).not.toBeNull();
     });
 
+    it('should create all cards anew when the status filter changes, so every progress ring animates', () => {
+        const mastered = { id: 1, type: CourseCompetencyType.COMPETENCY, userProgress: [{ progress: 100, confidence: 1 }] } as Competency;
+        const notStarted = { id: 2, type: CourseCompetencyType.COMPETENCY } as Competency;
+        vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [mastered, notStarted], status: 200 })));
+        courseCompetenciesComponentFixture.detectChanges();
+        const firstCard = () => courseCompetenciesComponentFixture.nativeElement.querySelector('jhi-competency-card');
+        const cardShownForAll = firstCard();
+
+        courseCompetenciesComponent.statusFilter.set(CompetencyStatus.MASTERED);
+        courseCompetenciesComponentFixture.detectChanges();
+
+        expect(courseCompetenciesComponentFixture.nativeElement.querySelectorAll('jhi-competency-card')).toHaveLength(1);
+        expect(firstCard()).not.toBe(cardShownForAll);
+    });
+
     it('should show prerequisites expanded by default and let the student collapse them', () => {
         vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(
             of(new HttpResponse({ body: [{ id: 1, type: CourseCompetencyType.PREREQUISITE } as Prerequisite], status: 200 })),

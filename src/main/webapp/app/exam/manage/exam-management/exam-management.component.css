@@ -75,6 +75,6 @@ a.exam-title-link {
 a.exam-title-link:hover,
 a.exam-title-link:focus,
 a.exam-title-link:active {
-    background-color: var(--link-item-bg);
-    box-shadow: 0 0 0 4px var(--link-item-bg);
+    background-color: var(--raised-bg);
+    box-shadow: 0 0 0 4px var(--raised-bg);
 }

@@ -37,7 +37,7 @@ public class ExamDemoService {
 
     private static final int WORKING_TIME_SECONDS = 60 * 60;
 
-    private static final String EXAMINER = "Demo Instructor";
+    private static final String EXAMINER = "Miriam Keller";
 
     private static final String MODULE_NUMBER = "SE-101";
 

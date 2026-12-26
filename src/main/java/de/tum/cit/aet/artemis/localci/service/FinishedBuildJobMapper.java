@@ -1,14 +1,20 @@
 package de.tum.cit.aet.artemis.localci.service;
 
-import org.springframework.data.domain.Slice;
+import java.util.Objects;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO.ResultDTO;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO.CourseDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO.ParticipationExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.FinishedJobRow;
 
 /** Maps persisted data to the records exchanged with clients and build agents. */
 public final class FinishedBuildJobMapper {
@@ -31,13 +37,29 @@ public final class FinishedBuildJobMapper {
     }
 
     /**
-     * Converts a Slice of BuildJobs into a Slice of FinishedBuildJobDTOs
+     * Map a projected result without touching the job's lazy result association.
      *
-     * @param buildJobs to convert
-     * @return the converted Slice
+     * @param row the row in the finished job list
+     * @return the same job representation used for individual jobs
      */
-    public static Slice<FinishedBuildJobDTO> fromBuildJobsSlice(Slice<BuildJob> buildJobs) {
-        return buildJobs.map(FinishedBuildJobMapper::of);
+    public static FinishedBuildJobDTO fromRow(FinishedJobRow row) {
+        if (row.resultId() == null) {
+            return of(row.job(), null);
+        }
+        var course = row.courseId() == null ? null : new CourseDTO(row.courseId(), row.accuracyOfScores());
+        // The scalar projection bypasses ProgrammingExercise.getAssessmentType().
+        var assessmentType = Objects.requireNonNullElse(row.exerciseAssessmentType(), AssessmentType.AUTOMATIC);
+        var exercise = row.exerciseId() == null ? null
+                : new ParticipationExerciseDTO(row.exerciseId(), ExerciseType.PROGRAMMING, "programming", assessmentType, row.dueDate(), row.assessmentDueDate(), row.maxPoints(),
+                        course);
+        var participation = row.participationId() == null ? null
+                : new ParticipationDTO(row.participationId(), Boolean.TRUE.equals(row.testRun()), row.participationType(), row.state(), null, exercise);
+        var submission = row.submissionId() == null ? null
+                : new SubmissionDTO(row.submissionId(), Boolean.TRUE.equals(row.submitted()), row.submissionType(), row.exampleSubmission(), row.submissionDate(), row.commitHash(),
+                        row.buildFailed(), participation, "programming", false, null, null);
+        var result = new ResultDTO(row.resultId(), row.completionDate(), row.successful(), row.score(), Boolean.TRUE.equals(row.rated()), participation, submission,
+                row.assessmentType(), row.testCaseCount(), row.passedTestCaseCount(), row.codeIssueCount());
+        return of(row.job(), result);
     }
 
     /**
@@ -47,7 +69,10 @@ public final class FinishedBuildJobMapper {
      * @return the converted DTO
      */
     public static FinishedBuildJobDTO of(BuildJob buildJob) {
-        ResultDTO resultDTO = buildJob.getResult() == null ? null : result(buildJob.getResult());
+        return of(buildJob, buildJob.getResult() == null ? null : result(buildJob.getResult()));
+    }
+
+    private static FinishedBuildJobDTO of(BuildJob buildJob, ResultDTO resultDTO) {
 
         return new FinishedBuildJobDTO(buildJob.getBuildJobId(), buildJob.getName(), buildJob.getBuildAgentAddress(), buildJob.getParticipationId(), buildJob.getCourseId(),
                 buildJob.getExerciseId(), buildJob.getBuildStatus(), buildJob.getRepositoryType(), buildJob.getRepositoryName(), buildJob.getTriggeredByPushTo(),

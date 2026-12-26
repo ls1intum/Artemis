@@ -17,9 +17,11 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleMemberDTO;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class CourseAccessResourceIntegrationTest extends AbstractSpringIntegrationIndependentTest {
@@ -37,6 +39,39 @@ class CourseAccessResourceIntegrationTest extends AbstractSpringIntegrationIndep
     void setup() {
         userUtilService.addUsers(TEST_PREFIX, NUMBER_OF_STUDENTS, 1, 0, 1);
         course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getStudentsInCourse_projectsContactDetailsAndExcludesDeletedUsers() throws Exception {
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        student.setRegistrationNumber(REGISTRATION_NUMBER);
+        student.setImageUrl("student.png");
+        student.setFirstName(null);
+        student.setLastName(" ");
+        userTestRepository.save(student);
+        var deleted = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        deleted.setDeleted(true);
+        userTestRepository.save(deleted);
+
+        var rows = assertThatDb(() -> courseRepository.findMembersByCourseIdAndRole(course.getId(), CourseRole.STUDENT)).hasBeenCalledTimes(1);
+        assertThat(rows).hasSize(NUMBER_OF_STUDENTS - 1).extracting(CourseMemberDTO::id).doesNotContain(deleted.getId());
+        var members = request.getList("/api/course/courses/" + course.getId() + "/students", HttpStatus.OK, CourseMemberDTO.class);
+        assertThat(members).containsExactlyInAnyOrderElementsOf(rows);
+        assertThat(members).filteredOn(member -> member.id() == student.getId()).singleElement().satisfies(member -> {
+            assertThat(member.name()).isEqualTo(student.getLogin());
+            assertThat(member.email()).isEqualTo(student.getEmail());
+            assertThat(member.visibleRegistrationNumber()).isEqualTo(REGISTRATION_NUMBER);
+            assertThat(member.imageUrl()).isEqualTo(student.getImageUrl());
+            assertThat(member.activated()).isEqualTo(student.getActivated());
+            assertThat(member.internal()).isEqualTo(student.isInternal());
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getEditorsInCourse_returnsEmptyListForExistingCourseWithoutEditors() throws Exception {
+        assertThat(request.getList("/api/course/courses/" + course.getId() + "/editors", HttpStatus.OK, CourseMemberDTO.class)).isEmpty();
     }
 
     private String pagedUrl() {

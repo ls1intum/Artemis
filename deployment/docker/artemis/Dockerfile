@@ -42,6 +42,9 @@ WORKDIR /opt/artemis
 # copy gradle related files
 COPY gradlew gradlew.bat ./
 COPY build.gradle gradle.properties settings.gradle ./
+COPY services/jplag/settings.gradle services/jplag/build.gradle services/jplag/
+COPY services/jplag/client/build.gradle services/jplag/client/
+COPY services/jplag/worker/build.gradle services/jplag/worker/
 COPY gradle gradle/
 # copy pnpm related files and install node modules
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
@@ -49,10 +52,6 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 # be present at install time (pnpm applies patches during resolution, not via a
 # postinstall hook like patch-package did).
 COPY config/pnpm/patches config/pnpm/patches/
-# pnpm resolves the `workspace:*` dependencies while installing, so every workspace member's
-# manifest has to exist by then. Manifests only: copying sources here would invalidate the cached
-# install layer on every package edit. A new member without its own COPY aborts the install.
-COPY packages/tum-aet-ui/package.json packages/tum-aet-ui/
 
 # One Gradle invocation does both the cache config and the pnpm install. The
 # BuildKit pnpm-store cache mount below is reused on warm builds; pnpm's
@@ -94,7 +93,7 @@ RUN \
 #-----------------------------------------------------------------------------------------------------------------------
 # external build stage
 #-----------------------------------------------------------------------------------------------------------------------
-FROM docker.io/library/alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS external_builder
+FROM docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS external_builder
 
 # Existing local scripts supply the versioned universal WAR in build/libs.
 # CI supplies an exact filename when packaging a role WAR.
@@ -136,6 +135,19 @@ RUN set -eu; \
     ls -l /extract/app; \
     exit 1; \
   fi
+
+#-----------------------------------------------------------------------------------------------------------------------
+# JPlag engine stage (the plagiarism engine distribution, which is not part of the WAR)
+#-----------------------------------------------------------------------------------------------------------------------
+# A core with the Local distributed data provider starts this engine as a child JVM. It is built from source here, so
+# it matches the server for both WAR_FILE_STAGE values. Installations with the Redis provider run it as a JPlag worker.
+FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:b8705e936964c228dfce359e63dbf08f6c69cb380ed1d576b1f6b1064f15567d AS jplag_engine
+WORKDIR /src
+COPY gradlew ./
+COPY gradle/wrapper gradle/wrapper
+COPY services/jplag services/jplag
+RUN --mount=type=cache,target=/root/.gradle/caches \
+    ./gradlew --no-daemon -p services/jplag :worker:installDist
 
 #-----------------------------------------------------------------------------------------------------------------------
 # runtime JDK stage (downloads the JDK that the runtime image runs on)
@@ -181,13 +193,13 @@ ARG UID=1337
 ARG GID=1337
 
 # Docker Compose: wget (healthcheck docker compose)
-# Artemis: graphviz, locales
+# Artemis: locales
 # JDK: ca-certificates, fontconfig, tzdata (the Temurin base image shipped them)
 # Not pinning apt versions (DL3008): these are base-image system packages whose pinned versions age
 # out of the Debian repos and would break the image build over time.
 # hadolint ignore=DL3008
 RUN echo "Installing needed dependencies" \
-  && apt-get update && apt-get install -y --no-install-recommends locales graphviz wget ca-certificates fontconfig tzdata \
+  && apt-get update && apt-get install -y --no-install-recommends locales wget ca-certificates fontconfig tzdata \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 
@@ -218,8 +230,8 @@ COPY --chown=artemis:artemis --from=extractor /extract/app /opt/artemis/app
 # `jarmode=tools extract` flattens the WAR: the former WEB-INF/classes/** content (including static/)
 # is hoisted to the root of the thin app/Artemis.jar, so the client lives at static/** here — every
 # entry name below is relative to that flattened root, not to WEB-INF/classes/.
-# The Tailwind directive list is a denylist: revisit it whenever Tailwind gains one. The same
-# invariant is asserted for the package stylesheet in packages/tum-aet-ui/check-styles.mjs.
+# The Tailwind directive list is a denylist: revisit it whenever Tailwind gains one. The kit
+# repository ls1intum/tum-aet-ui-angular asserts the same invariant for the @tumaet/ui-angular stylesheet.
 # `jar` prefix-matches entry names, so every stylesheet arrives together with its .css.map, and that
 # map embeds the original source, directives and all. Only the .css files are scanned.
 ARG ARTEMIS_ROLE
@@ -297,6 +309,8 @@ VOLUME ["/opt/artemis/data"]
 
 FROM runtime_web AS runtime_universal
 EXPOSE 7921
+COPY --chown=artemis:artemis --from=jplag_engine /src/services/jplag/worker/build/install/artemis-jplag /opt/artemis/artemis-jplag
+ENV JPLAG_ENGINE_PATH=/opt/artemis/artemis-jplag
 VOLUME ["/opt/artemis/config", "/opt/artemis/data", "/opt/artemis/public/content"]
 
 FROM runtime_universal AS runtime_core

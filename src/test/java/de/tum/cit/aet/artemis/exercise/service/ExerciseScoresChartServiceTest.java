@@ -14,10 +14,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
+import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
+import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoresAggregatedInformation;
@@ -27,13 +25,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 class ExerciseScoresChartServiceTest {
 
     @Mock
-    private StudentScoreTestRepository studentScoreRepository;
-
-    @Mock
-    private TeamScoreRepository teamScoreRepository;
-
-    @Mock
-    private ParticipantScoreRepository participantScoreRepository;
+    private ResultTestRepository resultRepository;
 
     @InjectMocks
     private ExerciseScoresChartService exerciseScoresChartService;
@@ -43,7 +35,7 @@ class ExerciseScoresChartServiceTest {
         var exercise = new TextExercise();
         exercise.setId(7L);
 
-        assertThatThrownBy(() -> exerciseScoresChartService.getExerciseScores(Set.of(exercise), new User())).isInstanceOf(IllegalStateException.class).hasMessageContaining("7");
+        assertThatThrownBy(() -> exerciseScoresChartService.getExerciseScores(Set.of(exercise), new User(1L))).isInstanceOf(IllegalStateException.class).hasMessageContaining("7");
     }
 
     private TextExercise individualExerciseInCourse() {
@@ -60,13 +52,10 @@ class ExerciseScoresChartServiceTest {
     @Test
     void getExerciseScores_roundsScoresAccordingToCourseSettings() {
         var exercise = individualExerciseInCourse();
-        var user = new User();
-        var studentScore = new StudentScore();
-        studentScore.setExercise(exercise);
-        studentScore.setLastRatedScore(61.26);
-        when(studentScoreRepository.findAllByExerciseAndUserWithEagerExercise(Set.of(exercise), user)).thenReturn(List.of(studentScore));
-        when(participantScoreRepository.getAggregatedExerciseScoresInformation(Set.of(exercise)))
-                .thenReturn(List.of(new ExerciseScoresAggregatedInformation(exercise.getId(), 40.04, 99.96)));
+        var user = new User(1L);
+        when(resultRepository.findLatestScoresForStudent(Set.of(exercise.getId()), user.getId(), true)).thenReturn(List.of(new OwnExerciseScoreDTO(exercise.getId(), 61.26)));
+        when(resultRepository.findExerciseScoreSummaries(Set.of(exercise.getId()), true))
+                .thenReturn(List.of(new ExerciseScoresAggregatedInformation(exercise.getId(), 40.04, 99.96, 1)));
 
         var result = exerciseScoresChartService.getExerciseScores(Set.of(exercise), user);
 
@@ -77,10 +66,21 @@ class ExerciseScoresChartServiceTest {
     }
 
     @Test
+    void shouldRejectAmbiguousTeamScoresForTheSameExercise() {
+        var exercise = individualExerciseInCourse();
+        exercise.setMode(ExerciseMode.TEAM);
+        var user = new User(1L);
+        when(resultRepository.findLatestScoresForStudent(Set.of(exercise.getId()), user.getId(), true))
+                .thenReturn(List.of(new OwnExerciseScoreDTO(7L, 20.0), new OwnExerciseScoreDTO(7L, 80.0)));
+
+        assertThatThrownBy(() -> exerciseScoresChartService.getExerciseScores(Set.of(exercise), user)).isInstanceOf(IllegalStateException.class).hasMessageContaining("7");
+    }
+
+    @Test
     void getExerciseScores_withoutAggregatedInformationOrScore_returnsZeros() {
         var exercise = individualExerciseInCourse();
 
-        var result = exerciseScoresChartService.getExerciseScores(Set.of(exercise), new User());
+        var result = exerciseScoresChartService.getExerciseScores(Set.of(exercise), new User(1L));
 
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().scoreOfStudent()).isZero();

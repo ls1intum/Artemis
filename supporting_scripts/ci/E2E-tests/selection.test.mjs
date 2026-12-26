@@ -295,12 +295,7 @@ describe('E2E selector against real commit diffs', () => {
         assertPartition(result, directory);
         assert.ok(paths(result).includes('e2e/exercise/ExerciseImport.spec.ts'));
     });
-    const nonRuntimeFiles = [
-        'eslint.config.mjs',
-        'config/stylelint/stylelint.config.json',
-        'config/stylelint/stylelint.config.js',
-        'packages/tum-aet-ui/src/lib/multi-select/tumaet-ui-multi-select.component.stories.ts',
-    ];
+    const nonRuntimeFiles = ['eslint.config.mjs', 'config/stylelint/stylelint.config.json', 'config/stylelint/stylelint.config.js'];
     for (const file of nonRuntimeFiles) {
         it(`retains the exact module and cross-module selection with ${file}`, () => {
             const { directory, commit, select } = repository();
@@ -315,7 +310,7 @@ describe('E2E selector against real commit diffs', () => {
             assert.deepEqual(select(), expected);
         });
     }
-    it('selects only the authentication and health smoke tests for lint config and library story changes', () => {
+    it('selects only the authentication and health smoke tests for lint config changes', () => {
         const { directory, commit, select } = repository();
         for (const file of nonRuntimeFiles) put(directory, file);
         commit();
@@ -335,8 +330,7 @@ describe('E2E selector against real commit diffs', () => {
         'src/main/java/de/tum/cit/aet/artemis/localci/service/BuildQueue.java',
         'src/main/resources/config/application.yml',
         'config/stylelint/unknown.config.js',
-        'packages/tum-aet-ui/.storybook/main.ts',
-        'packages/tum-aet-ui/src/lib/multi-select/tumaet-ui-multi-select.component.ts',
+        'package.json',
         'pnpm-lock.yaml',
         'src/test/playwright/support/fixture.ts',
         'src/test/playwright/fixtures/quiz.json',
@@ -355,6 +349,23 @@ describe('E2E selector against real commit diffs', () => {
             commit();
             assert.equal(select().RUN_ALL_TESTS, 'true');
             assert.equal(select('base', true).RUN_ALL_TESTS, 'true');
+        });
+    }
+    // The TUM AET UI kit is an npm dependency: a new version changes what every page renders, and no path of the repository shows which.
+    for (const files of [['package.json'], ['pnpm-lock.yaml'], ['package.json', 'pnpm-lock.yaml']]) {
+        it(`runs the full suite for a TUM AET UI version update in ${files.join(' and ')}`, () => {
+            const { directory, git, commit, select } = repository();
+            const contents = (version) => ({
+                'package.json': `{ "dependencies": { "@tumaet/ui-angular": "${version}" } }\n`,
+                'pnpm-lock.yaml': `packages:\n  '@tumaet/ui-angular@${version}': {}\n`,
+            });
+            for (const [file, content] of Object.entries(contents('0.4.0'))) put(directory, file, content);
+            commit();
+            git('branch', '--force', 'base');
+            for (const file of files) put(directory, file, contents('0.5.0')[file]);
+            put(directory, 'src/main/webapp/app/quiz/question.ts');
+            commit();
+            assert.equal(select().RUN_ALL_TESTS, 'true');
         });
     }
     it('fails closed for a new spec until its runtime consumers are audited', () => {

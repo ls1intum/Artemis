@@ -69,7 +69,7 @@ class AssessmentServiceNullFeedbackTest {
     private void prepareSave() {
         when(submissionService.saveNewEmptyResult(any(), anyLong())).thenReturn(new Result());
         when(userRepository.getUser()).thenReturn(new User());
-        when(resultRepository.save(any(Result.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(resultRepository.saveAssessmentWithFeedback(any(Result.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test

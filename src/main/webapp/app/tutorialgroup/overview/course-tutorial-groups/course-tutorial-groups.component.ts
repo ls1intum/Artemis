@@ -78,7 +78,13 @@ export class CourseTutorialGroupsComponent implements SidebarView {
         effect(() => {
             const courseId = this.courseId();
             if (courseId) {
-                untracked(() => this.setTutorialGroupsAndTutorialLectures(courseId));
+                untracked(() => {
+                    // The component is reused when the course changes: the groups and lectures of the previous course must not be shown or linked for the new one
+                    this.tutorialGroups.set(undefined);
+                    this.tutorialLectures.set(undefined);
+                    this.sidebarData.set(undefined);
+                    this.setTutorialGroupsAndTutorialLectures(courseId);
+                });
             }
         });
 
@@ -122,7 +128,9 @@ export class CourseTutorialGroupsComponent implements SidebarView {
         });
 
         effect(() => {
-            this.lectureService.currentTutorialLectureId = this.currentTutorialLectureId();
+            const courseId = this.courseId();
+            const lectureId = this.currentTutorialLectureId();
+            this.lectureService.currentTutorialLecture = courseId && lectureId ? { courseId, lectureId } : undefined;
         });
     }
 

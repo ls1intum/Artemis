@@ -88,7 +88,7 @@ test.describe('Tutorial group editing', { tag: '@fast' }, () => {
         await expect(breadcrumb).toHaveText('Group Alpha');
         await page.locator('#title-input').fill('Renamed');
         const saved = page.waitForResponse((response) => response.url().endsWith(`/${firstGroupId}`) && response.request().method() === 'PUT');
-        await page.getByTestId('save-button').click();
+        await page.locator('#save-entity').click();
         expect((await saved).ok()).toBeTruthy();
         await expect(page).toHaveURL(overview);
         await page.locator(`#edit-${firstGroupId}`).click();

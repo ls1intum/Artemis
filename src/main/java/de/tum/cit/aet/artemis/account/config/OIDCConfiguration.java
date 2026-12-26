@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -82,9 +83,6 @@ public class OIDCConfiguration {
     @Value("${spring.security.oauth2.client.provider.oidc.jwk-set-uri:http://mock-jwk}")
     private String jwkSetUri;
 
-    @Value("${artemis.user-management.oidc.mappings.username:preferred_username}")
-    private String usernameClaimKey;
-
     public OIDCConfiguration(OIDCService oidcService, OIDCAuthenticationSuccessHandler oidcAuthenticationSuccessHandler,
             OIDCAuthenticationFailureHandler oidcAuthenticationFailureHandler, DistributedOIDCAuthorizationRequestRepository authorizationRequestRepository,
             RateLimitService rateLimitService, Environment environment) {
@@ -108,8 +106,10 @@ public class OIDCConfiguration {
         log.info("OIDC login requests the scopes {}", configuredScopes);
         ClientRegistration oidcRegistration = ClientRegistration.withRegistrationId("oidc").clientId(clientId).clientSecret(clientSecret)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE).redirectUri("{baseUrl}/login/oauth2/code/{registrationId}").scope(configuredScopes)
-                .issuerUri(issuerUri).authorizationUri(authorizationUri).tokenUri(tokenUri).userInfoUri(userInfoUri).jwkSetUri(jwkSetUri).userNameAttributeName(usernameClaimKey)
-                .clientName("TUM Login").build();
+                .issuerUri(issuerUri).authorizationUri(authorizationUri).tokenUri(tokenUri).userInfoUri(userInfoUri).jwkSetUri(jwkSetUri)
+                // The subject is in every ID token and every answer of the user info endpoint. The login claim may be missing, and Spring rejects a missing name
+                // attribute with an exception that no authentication handler catches. OIDCService checks the login claim itself and rejects the login properly.
+                .userNameAttributeName(IdTokenClaimNames.SUB).clientName("TUM Login").build();
 
         return new InMemoryClientRegistrationRepository(oidcRegistration);
     }

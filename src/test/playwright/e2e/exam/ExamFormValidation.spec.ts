@@ -30,7 +30,7 @@ test.describe('Exam form validation', { tag: '@fast' }, () => {
         const visibleDate = dayjs();
         const startDate = dayjs().add(1, 'hour');
         const endDate = dayjs().add(2, 'hours');
-        const save = page.locator('#save-exam');
+        const save = page.locator('#save-entity');
 
         await login(instructor, `/course-management/${course.id}/exams/new`);
         await examCreation.setTitle(title);
@@ -93,7 +93,7 @@ test.describe('Exam form validation', { tag: '@fast' }, () => {
     });
     test('The form of a test exam only accepts a working time that fits into the time the exam is open', async ({ page, login, examCreation }) => {
         const title = 'exam' + generateUUID();
-        const save = page.locator('#save-exam');
+        const save = page.locator('#save-entity');
 
         await login(instructor, `/course-management/${course.id}/exams/new`);
         await examCreation.setTitle(title);

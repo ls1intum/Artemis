@@ -6,9 +6,7 @@ import static org.mockito.Mockito.doNothing;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 import jakarta.mail.internet.MimeMessage;
 
@@ -27,13 +25,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.service.FileService;
@@ -168,9 +164,6 @@ public abstract class AbstractArtemisIntegrationTest implements MockDelegate {
     protected ScheduleService scheduleService;
 
     @MockitoSpyBean
-    protected ParticipantScoreScheduleService participantScoreScheduleService;
-
-    @MockitoSpyBean
     protected TextBlockService textBlockService;
 
     @Autowired
@@ -223,30 +216,16 @@ public abstract class AbstractArtemisIntegrationTest implements MockDelegate {
         Files.createDirectories(tempPath);
     }
 
-    @BeforeEach
-    void resetParticipantScoreScheduler() {
-        // Prevents the ParticipantScoreScheduleService from scheduling tasks related to prior results
-        // Subtract a small safety margin to ensure new results created immediately after the reset are picked up by the scheduler
-        ReflectionTestUtils.setField(participantScoreScheduleService, "lastScheduledRun", Optional.of(Instant.now().minusSeconds(1)));
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 100;
-        participantScoreScheduleService.activate();
-    }
-
     @AfterEach
     void stopQuizScheduler() {
         scheduleService.clearAllTasks();
     }
 
-    @AfterEach
-    void stopRunningTasks() {
-        participantScoreScheduleService.shutdown();
-    }
-
     protected void resetSpyBeans() {
         Mockito.reset(groupNotificationService, singleUserNotificationService, websocketMessagingService, examAccessService, mailService, instanceMessageSendService,
-                programmingExerciseScheduleService, programmingExerciseParticipationService, uriService, scheduleService, participantScoreScheduleService, javaMailSender,
-                programmingTriggerService, zipFileService, lti13Service, fileService, mailSendingService, firebasePushNotificationService, applePushNotificationService,
-                modelingSubmissionService, textSubmissionService, programmingExerciseGradingService, exerciseDateService, textBlockService);
+                programmingExerciseScheduleService, programmingExerciseParticipationService, uriService, scheduleService, javaMailSender, programmingTriggerService, zipFileService,
+                lti13Service, fileService, mailSendingService, firebasePushNotificationService, applePushNotificationService, modelingSubmissionService, textSubmissionService,
+                programmingExerciseGradingService, exerciseDateService, textBlockService);
     }
 
     /**

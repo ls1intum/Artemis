@@ -6,6 +6,8 @@ import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -110,6 +112,48 @@ class SubmissionFilterServiceTest extends AbstractSpringIntegrationIndependentBa
         var optionalSubmission = submissionFilterService.getLatestSubmissionWithResult(Set.of(submission), true);
 
         assertThat(optionalSubmission).isEmpty();
+    }
+
+    @Test
+    void dashboardUsesOfficialBuildResultWhenManualAssessmentIsPending() {
+        var participation = new StudentParticipation().exercise(exerciseByType.get(ExerciseType.PROGRAMMING));
+        var submission = new ProgrammingSubmission();
+        submission.setParticipation(participation);
+        var build = new Result().assessmentType(AssessmentType.AUTOMATIC).rated(true).score(80D).completionDate(ZonedDateTime.now());
+        build.setId(1L);
+        var athena = new Result().assessmentType(AssessmentType.AUTOMATIC_ATHENA).rated(true).successful(true).score(20D);
+        athena.setId(2L);
+        var draft = new Result().assessmentType(AssessmentType.MANUAL).rated(false);
+        draft.setId(3L);
+        submission.setResults(Set.of(build, athena, draft));
+
+        assertThat(submissionFilterService.getLatestSubmissionWithResult(Set.of(submission), false)).contains(submission);
+        assertThat(submission.getLatestGradingResult()).isSameAs(build);
+    }
+
+    @Test
+    void exportIgnoresUndatedSubmissionWithoutAnEligibleResultBeforeComparingDates() {
+        var participation = new StudentParticipation().exercise(exerciseByType.get(ExerciseType.PROGRAMMING));
+        var latest = new ProgrammingSubmission();
+        latest.setId(10L);
+        latest.setCommitHash("latest-commit");
+        latest.setParticipation(participation);
+        latest.setSubmissionDate(ZonedDateTime.parse("2026-01-01T12:00:00Z"));
+        var latestResult = new Result().assessmentType(AssessmentType.AUTOMATIC).rated(true).score(80D).completionDate(latest.getSubmissionDate());
+        latest.setResults(Set.of(latestResult));
+
+        var undated = new ProgrammingSubmission();
+        undated.setId(11L);
+        undated.setParticipation(participation);
+
+        var earlier = new ProgrammingSubmission();
+        earlier.setId(12L);
+        earlier.setCommitHash("earlier-commit");
+        earlier.setParticipation(participation);
+        earlier.setSubmissionDate(latest.getSubmissionDate().minusHours(1));
+        earlier.setResults(Set.of(new Result().assessmentType(AssessmentType.AUTOMATIC).rated(true).score(70D).completionDate(earlier.getSubmissionDate())));
+
+        assertThat(submissionFilterService.getLatestResultForExport(new LinkedHashSet<>(List.of(latest, undated, earlier)))).containsSame(latestResult);
     }
 
     @ParameterizedTest
@@ -354,6 +398,49 @@ class SubmissionFilterServiceTest extends AbstractSpringIntegrationIndependentBa
         var latestSubmission = submissionFilterService.getLatestSubmissionWithResult(Set.of(submission), false);
         assertThat(latestSubmission).isPresent().get().isEqualTo(submission);
         assertThat(latestSubmission.get().getResults()).containsExactly(automaticResult);
+    }
+
+    /**
+     * A multi-container rebuild's result stays without a completion date until its last container has finished. Before the assessment due date, the student keeps
+     * seeing the finished automatic result instead of the running build's partial feedback.
+     */
+    @Test
+    void shouldFindTheFinishedAutomaticResult_whileARebuildIsRunningBeforeTheAssessmentDueDate() {
+        var programmingExercise = exerciseByType.get(ExerciseType.PROGRAMMING);
+        programmingExercise.setAssessmentDueDate(ZonedDateTime.now().plusHours(3));
+
+        var submission = new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusDays(1));
+        submission.setId(1L);
+        var automaticResult = new Result().rated(true).score(50.0).completionDate(ZonedDateTime.now().minusHours(5)).assessmentType(AssessmentType.AUTOMATIC);
+        automaticResult.setId(1L);
+        var manualResult = new Result().rated(true).score(80.0).completionDate(ZonedDateTime.now().minusHours(1)).assessmentType(AssessmentType.SEMI_AUTOMATIC);
+        manualResult.setId(2L);
+        var runningBuild = new Result().rated(true).assessmentType(AssessmentType.AUTOMATIC);
+        runningBuild.setId(3L);
+
+        submission.setResults(Set.of(automaticResult, manualResult, runningBuild));
+        submission.setParticipation(new StudentParticipation().exercise(programmingExercise));
+        var latestSubmission = submissionFilterService.getLatestSubmissionWithResult(Set.of(submission), false);
+        assertThat(latestSubmission).isPresent().get().isEqualTo(submission);
+        assertThat(latestSubmission.get().getResults()).containsExactly(automaticResult);
+    }
+
+    /** The grade export keeps the finished assessment while a multi-container rebuild of the same submission is running. */
+    @Test
+    void shouldExportTheFinishedAssessment_whileARebuildIsRunning() {
+        var programmingExercise = exerciseByType.get(ExerciseType.PROGRAMMING);
+        programmingExercise.setAssessmentDueDate(ZonedDateTime.now().minusHours(1));
+
+        var submission = new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusDays(1));
+        submission.setId(1L);
+        var manualResult = new Result().rated(true).score(80.0).completionDate(ZonedDateTime.now().minusHours(2)).assessmentType(AssessmentType.SEMI_AUTOMATIC);
+        manualResult.setId(1L);
+        var runningBuild = new Result().rated(true).assessmentType(AssessmentType.AUTOMATIC);
+        runningBuild.setId(2L);
+
+        submission.setResults(Set.of(manualResult, runningBuild));
+        submission.setParticipation(new StudentParticipation().exercise(programmingExercise));
+        assertThat(submissionFilterService.getLatestResultForExport(Set.of(submission))).contains(manualResult);
     }
 
     @Test

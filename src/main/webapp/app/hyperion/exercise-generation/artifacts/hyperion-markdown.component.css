@@ -6,16 +6,13 @@
     max-width: var(--hyperion-markdown-body-measure);
     color: var(--body-color);
     font-family: inherit;
-    font-size: var(--text-base);
-    line-height: var(--text-base--line-height);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
     overflow-wrap: break-word;
 }
 
 .hyperion-markdown-body[data-density='compact'] {
     --hyperion-markdown-body-block-gap: calc(var(--spacing) * 3);
-
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
 }
 
 /* Keep block spacing between siblings. */
@@ -50,8 +47,9 @@
 }
 
 .hyperion-markdown-body h1 {
-    font-size: var(--text-xl);
-    line-height: var(--text-xl--line-height);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content */
+    font-size: 1.25rem;
+    line-height: 1.75rem;
 }
 
 .hyperion-markdown-body h2 {
@@ -60,8 +58,9 @@
 }
 
 .hyperion-markdown-body h3 {
-    font-size: var(--text-base);
-    line-height: var(--text-base--line-height);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content */
+    font-size: 1rem;
+    line-height: 1.5rem;
 }
 
 .hyperion-markdown-body h4,
@@ -105,13 +104,9 @@
 }
 
 .hyperion-markdown-body a {
-    color: var(--primary-dark);
+    color: var(--primary);
     text-decoration: underline;
     text-underline-offset: 2px;
-}
-
-.hyperion-markdown-body a:hover {
-    color: var(--primary);
 }
 
 .hyperion-markdown-body a:focus-visible {
@@ -129,9 +124,10 @@
 .hyperion-markdown-body code {
     padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1.5);
     border-radius: var(--radius-sm, 0.25rem);
-    background: var(--artemis-control-background);
+    background: var(--raised-bg);
     color: var(--body-color);
     font-family: monospace;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.9em;
 }
 
@@ -140,7 +136,7 @@
     overflow-x: auto;
     padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
     border-radius: var(--radius-md);
-    background: var(--artemis-control-background);
+    background: var(--raised-bg);
     color: var(--body-color);
     font-family: monospace;
     font-size: var(--text-sm);
@@ -156,7 +152,7 @@
 
 .hyperion-markdown-body blockquote {
     padding-inline-start: calc(var(--spacing) * 4);
-    border-inline-start: 3px solid var(--artemis-control-border);
+    border-inline-start: 3px solid var(--border-color);
     color: var(--text-body-secondary);
 }
 

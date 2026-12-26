@@ -22,6 +22,7 @@
         },
         "errors": {
             "failedToLogin": "<span class='bold'>Fehler bei der Anmeldung!</span> Bitte überprüfe deinen Login und dein Passwort und versuche es erneut.",
+            "loginUnavailable": "<span class='bold'>Fehler bei der Anmeldung!</span> Artemis konnte dein Passwort gerade nicht prüfen. Bitte versuche es in ein paar Minuten erneut.",
             "loginDeactivated": "Login fehlgeschlagen, da dein Konto deaktiviert wurde.",
             "internalAccount": "Melde dich mit deinem Artemis-Passwort an. Dieses Konto wird nicht vom Identity Provider verwaltet.",
             "usernameIncorrect": "<p class='text-primary small'>Ungültiger Login</p>",

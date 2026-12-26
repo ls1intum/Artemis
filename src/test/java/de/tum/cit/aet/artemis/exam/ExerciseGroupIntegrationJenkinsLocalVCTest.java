@@ -330,8 +330,8 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testDeleteNonLastExerciseGroup_preservesOrderColumn_asInstructor() throws Exception {
-        // C4: deleting a NON-LAST element of the @OrderColumn exercise-group list must not leave a null slot in the
+    void testDeleteNonLastExerciseGroup_preservesOrder_asInstructor() throws Exception {
+        // Deleting a group from the middle of the exam must not leave a null slot in the
         // reloaded list, and the remaining ids must stay stable and in order.
         Exam exam = ExamFactory.generateExam(course1);
         ExamFactory.generateExerciseGroupWithTitle(true, exam, "first");
@@ -598,6 +598,7 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
         verify(examAccessService).checkCourseAndExamAccessForEditorElseThrow(course1.getId(), exam.getId());
 
         List<ExerciseGroup> savedExerciseGroups = examRepository.findWithExerciseGroupsById(exam.getId()).orElseThrow().getExerciseGroups();
+        assertThat(exerciseGroupRepository.findWithExamAndExercisesByExamId(exam.getId())).extracting(ExerciseGroup::getId).containsExactlyElementsOf(orderedExerciseGroupIds);
         assertThat(savedExerciseGroups.getFirst().getTitle()).isEqualTo("second");
         assertThat(savedExerciseGroups.get(1).getTitle()).isEqualTo("third");
         assertThat(savedExerciseGroups.get(2).getTitle()).isEqualTo("first");
@@ -659,10 +660,10 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
         request.put("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/exercise-groups-order", requestBody, HttpStatus.OK);
 
         // Fresh repository read (a new query, not the JPA session used to build the request) confirms the persisted
-        // order, that the @OrderColumn-backed list has no null slot, and that every group AND exercise id survived.
+        // order, that the group list has no null slot, and that every group AND exercise id survived.
         Exam reloaded = examRepository.findWithExerciseGroupsAndExercisesById(exam.getId()).orElseThrow();
         List<ExerciseGroup> persistedGroups = reloaded.getExerciseGroups();
-        assertThat(persistedGroups).as("the @OrderColumn-backed list must not contain a null slot").doesNotContainNull();
+        assertThat(persistedGroups).as("the group list must not contain a null slot").doesNotContainNull();
         assertThat(persistedGroups).extracting(ExerciseGroup::getId).containsExactly(exerciseGroupC.getId(), exerciseGroupA.getId(), exerciseGroupB.getId());
 
         assertThat(persistedGroups.get(0).getExercises()).extracting(Exercise::getId).containsExactly(exerciseC1.getId());

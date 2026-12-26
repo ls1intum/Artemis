@@ -67,8 +67,8 @@
     padding: 0 0.3rem;
     border-radius: 999px;
     background: var(--danger);
-    color: var(--white);
-    font-size: 0.65rem;
+    color: var(--module-bg);
+    font-size: var(--text-xs);
     font-weight: 700;
     line-height: 1;
 }
@@ -88,7 +88,7 @@
     padding: 0.625rem 0.375rem 0.625rem 0.875rem;
     border: 1px solid var(--border-color);
     border-radius: 1.125rem;
-    background: var(--popover-bg);
+    background: var(--module-bg);
     color: var(--body-color);
 }
 
@@ -122,7 +122,7 @@
 .panel-notice-tail-right::after {
     top: 0;
     right: -16px;
-    border-top: 11px solid var(--popover-bg);
+    border-top: 11px solid var(--module-bg);
     border-right-width: 16px;
 }
 
@@ -137,7 +137,7 @@
     border: 1px solid var(--border-color);
     border-right: 0;
     border-bottom: 0;
-    background: var(--popover-bg);
+    background: var(--module-bg);
     transform: rotate(45deg);
 }
 
@@ -163,7 +163,7 @@
     border: 0;
     background: transparent;
     color: inherit;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     text-align: start;
     cursor: pointer;
 }

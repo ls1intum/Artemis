@@ -11,8 +11,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
-import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChatListEntry;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
@@ -28,11 +28,10 @@ public interface OneToOneChatRepository extends ArtemisJpaRepository<OneToOneCha
      * @return rows for each visible chat, in descending last-message date order
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChatListEntry(
-                chat.id, chat.creationDate, chat.lastMessageDate,
+            SELECT chat.id, chat.creationDate, chat.lastMessageDate,
                 creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
-                chatMember.id, chatMember.login, chatMember.firstName, chatMember.lastName, chatMember.imageUrl, memberRole.role
-            )
+                chatMember.id, chatMember.login, chatMember.firstName, chatMember.lastName, chatMember.imageUrl, memberRole.role,
+                FALSE, CAST(NULL AS String)
             FROM OneToOneChat chat
                 JOIN chat.conversationParticipants requestingParticipant ON requestingParticipant.user.id = :userId
                 JOIN chat.conversationParticipants participant
@@ -43,7 +42,7 @@ public interface OneToOneChatRepository extends ArtemisJpaRepository<OneToOneCha
                 AND (chat.lastMessageDate IS NOT NULL OR chat.creator.id = :userId)
             ORDER BY chat.lastMessageDate DESC
             """)
-    List<OneToOneChatListEntry> findVisibleChatListEntries(@Param("courseId") Long courseId, @Param("userId") Long userId);
+    List<ChatListEntry> findVisibleChatListEntries(@Param("courseId") Long courseId, @Param("userId") Long userId);
 
     /**
      * Find a one-to-one chat between two users in a given course.

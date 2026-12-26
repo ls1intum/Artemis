@@ -14,8 +14,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * made from the payload, and binding it here would leak onto every concrete record through Jackson's annotation
  * inheritance. Instead the one site that reads these back ({@code QuizExerciseForConductionDTO#quizQuestions}) names
  * the variant it wants with {@code @JsonDeserialize(contentAs = ...)}, which is where the ambiguity actually lives.
+ * <p>
+ * For the same reason the schema is {@code anyOf}, not {@code oneOf}: a solution-hidden question also matches the shape
+ * with solutions, so a strict validator would reject it under {@code oneOf}. The interface is not sealed on purpose: with
+ * a sealed interface and {@code anyOf}, the generated specification described both projections as extensions of this
+ * schema and lost their own discriminated unions.
  */
-@Schema(oneOf = { QuizQuestionWithSolutionDTO.class,
+@Schema(anyOf = { QuizQuestionWithSolutionDTO.class,
         QuizQuestionWithoutSolutionDTO.class }, description = "Exam quiz question projection: solution-hidden during conduction and before results are published, full solutions afterwards (and on test runs)")
-public sealed interface QuizQuestionForExamDTO permits QuizQuestionWithSolutionDTO, QuizQuestionWithoutSolutionDTO {
+public interface QuizQuestionForExamDTO {
 }

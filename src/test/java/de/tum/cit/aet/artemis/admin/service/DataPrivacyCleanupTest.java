@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.fileupload.util.ZipFileTestUtilService;
+import de.tum.cit.aet.artemis.iris.util.IrisChatSessionUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
@@ -118,6 +119,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ZipFileTestUtilService zipFileTestUtilService;
+
+    @Autowired
+    private IrisChatSessionUtilService irisChatSessionUtilService;
 
     @Autowired
     private ExerciseUtilService exerciseUtilService;
@@ -353,6 +357,8 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         textExerciseUtilService.saveTextSubmission(textExercise, ParticipationFactory.generateTextSubmission("example text", Language.ENGLISH, true), TEST_PREFIX + "student1");
         assertThat(studentParticipationRepository.findByExerciseIdAndTestRunWithEagerSubmissionsResultAssessor(textExerciseId, false)).isNotEmpty();
 
+        irisChatSessionUtilService.createAndSaveCourseChatSessionForUser(course, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+
         // Phase 1: warn + archive (real).
         int warned = courseDataRetentionService.warnAndArchiveDueCourses();
         assertThat(warned).isGreaterThanOrEqualTo(1);
@@ -366,7 +372,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         // The archive really contains the student's submission content (not an empty or broken backup).
         Path extracted = zipFileTestUtilService.extractZipFileRecursively(archiveFile.toString());
         try (var files = Files.walk(extracted)) {
-            assertThat(files.filter(Files::isRegularFile)).anyMatch(file -> fileContains(file, "example text"));
+            var archivedFiles = files.filter(Files::isRegularFile).toList();
+            assertThat(archivedFiles).anyMatch(file -> fileContains(file, "example text"));
+            assertThat(archivedFiles).noneMatch(file -> file.endsWith("iris-sessions.json"));
         }
         FileUtils.deleteDirectory(extracted.toFile());
         // The warning is stamped and the student data is still present (the reset has not happened yet).
@@ -416,10 +424,10 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
 
         // Capture the old-course case + its notification post to prove both are deleted (the post FK is RESTRICT, so a
         // wrong deletion order would throw instead of silently orphaning the post).
-        List<PlagiarismCase> oldCasesBefore = plagiarismCaseRepository.findByCourseId(oldCourseId);
+        List<PlagiarismCase> oldCasesBefore = plagiarismCaseRepository.findByCourseIdAndStudentId(oldCourseId, student.getId());
         assertThat(oldCasesBefore).hasSize(1);
         long oldCaseId = oldCasesBefore.getFirst().getId();
-        long oldPostId = plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPost(student.getId(), oldExercise.getId()).orElseThrow().getPost().getId();
+        long oldPostId = plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPostAndAnswerPost(student.getId(), oldExercise.getId()).orElseThrow().getPost().getId();
         assertThat(postRepository.findById(oldPostId)).isPresent();
 
         // Attach a plagiarism submission whose plagiarism_case_id FK is RESTRICT. The delete must null this FK (via the
@@ -443,14 +451,14 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
 
         // Old course's plagiarism case AND its notification post are gone, but the course itself is untouched.
         assertThat(plagiarismCaseRepository.findById(oldCaseId)).isEmpty();
-        assertThat(plagiarismCaseRepository.findByCourseId(oldCourseId)).isEmpty();
+        assertThat(plagiarismCaseRepository.findByCourseIdAndStudentId(oldCourseId, student.getId())).isEmpty();
         assertThat(postRepository.findById(oldPostId)).isEmpty();
         assertThat(courseRepository.findById(oldCourseId)).isPresent();
         // The submission row survives, but its RESTRICT reference to the deleted case was cleared first.
         assertThat(plagiarismSubmissionRepository.findById(oldSubmissionId)).get().extracting(PlagiarismSubmission::getPlagiarismCase).isNull();
 
         // Recent course's plagiarism case survives untouched.
-        assertThat(plagiarismCaseRepository.findByCourseId(recentCourseId)).hasSize(1);
+        assertThat(plagiarismCaseRepository.findByCourseIdAndStudentId(recentCourseId, student.getId())).hasSize(1);
     }
 
     @Test
@@ -466,7 +474,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         courseRepository.save(examCourse);
         exerciseUtilService.createPlagiarismCaseForUserForExercise(examExercise, student, TEST_PREFIX, PlagiarismVerdict.PLAGIARISM);
 
-        long examCaseId = plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPost(student.getId(), examExercise.getId()).orElseThrow().getId();
+        long examCaseId = plagiarismCaseRepository.findNotifiedCaseInfo(student.getId(), examExercise.getId()).orElseThrow().id();
         assertThat(dataCleanupService.countPlagiarismCasesOfOldCourses().plagiarismCases()).isGreaterThanOrEqualTo(1);
 
         dataCleanupService.deletePlagiarismCasesOfOldCourses();

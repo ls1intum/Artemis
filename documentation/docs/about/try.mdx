@@ -2,54 +2,80 @@
 id: try
 title: Try Artemis
 sidebar_label: Try Artemis
-description: Run a local Artemis instance with programming exercises using one command, or ask for a hosted trial.
-last_reviewed: 2026-11-28
+description: Run a local Artemis instance with programming exercises in a sandbox, or ask for a hosted trial.
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../src/components/Callout/Callout";
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
 
-The fastest way to judge Artemis is to use it. The setup below includes the
-[integrated code lifecycle](/instructor/integrations/integrated-code-lifecycle), so it covers
-**programming exercises**: Artemis hosts the git repositories itself and runs the tests in Docker
-containers on a build agent. That is the part of Artemis worth looking at first.
+Use the local trial to create a course and try automatic grading with the
+[integrated code lifecycle](/instructor/integrations/integrated-code-lifecycle).
+For a smaller setup, [skip programming exercises](#simpler-variant-without-programming-exercises).
 
 ## Run it locally with Docker
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) with the Compose plugin, and about
-6 GB of memory available to it (in Docker Desktop: **Settings → Resources**). Published images cover
-both `amd64` and `arm64`, so Apple Silicon pulls a prebuilt image rather than building one.
+<Callout variant={CalloutVariant.danger}>
+    Use a trusted development machine. The trial uses public administrator credentials and gives the
+    build agent access to the host's Docker socket. Run only trusted exercises. Keep the ports on
+    loopback and use the [administrator guide](/admin/intro) for a deployment.
+</Callout>
+
+You need Git, Bash, [Docker](https://docs.docker.com/get-started/get-docker/) with a
+[Compose plugin that supports overrides](https://docs.docker.com/reference/compose-file/merge/),
+and about 6 GB of memory available to Docker. The published images support AMD64 and ARM64.
+
+Start in a new directory or use the root of an existing Artemis checkout.
 
 ```bash
 git clone https://github.com/ls1intum/Artemis.git
 cd Artemis
-# Select the native exercise build images for the Docker engine.
 export ARTEMIS_TRIAL_ARCH=$(docker version --format '{{.Server.Arch}}')
-# Native Linux only: give the build agent access to the host's Docker socket.
-export ARTEMIS_DOCKER_GROUP_ID=$(stat -c %g /var/run/docker.sock)
-docker compose --env-file .env -f deployment/docker/artemis-dev-local-vc-local-ci-postgres.yml pull
-docker compose --env-file .env -f deployment/docker/artemis-dev-local-vc-local-ci-postgres.yml up
 ```
 
-Then open **http://localhost:8080** and sign in as `artemis_admin` / `artemis_admin`.
-
-The architecture setting selects the build agent’s exercise images and is required for native
-ARM64 builds, including Apple Silicon. On Docker Desktop, skip the `ARTEMIS_DOCKER_GROUP_ID` line.
-In PowerShell, set `$env:ARTEMIS_TRIAL_ARCH = docker version --format '{{.Server.Arch}}'` before
-running Compose.
-
-<Callout variant={CalloutVariant.warning}>
-    Run Compose **from the repository root** and keep `--env-file .env`. The Compose files read image
-    versions from the `.env` file in the repository root, and Compose looks for that file next to the
-    first `-f` file, which is `deployment/docker/`, not the root. Without it the images resolve to blanks and the
-    project either fails to start or fails to pull.
-</Callout>
-
-To stop, press `Ctrl+C`. To remove the containers and the database volume as well:
+On native Linux only, give the build agent the group ID of the Docker socket. Skip this step on Docker Desktop.
 
 ```bash
-docker compose --env-file .env -f deployment/docker/artemis-dev-local-vc-local-ci-postgres.yml down -v
+export ARTEMIS_DOCKER_GROUP_ID=$(stat -c %g /var/run/docker.sock)
 ```
+
+Run the following commands at the repository root in the same shell. The second file limits the
+web and Git ports to this computer and gives the trial its own storage. Keep both files and
+`--env-file .env` in the command so Compose reads the image versions from the repository root.
+
+```bash
+artemis_trial() {
+    docker compose --env-file .env -p artemis-trial \
+        -f deployment/docker/artemis-dev-local-vc-local-ci-postgres.yml \
+        -f documentation/docs/about/assets/try/local.yml "$@"
+}
+artemis_trial config --quiet
+artemis_trial ps -a
+docker volume ls --filter name=artemis-trial
+```
+
+If that project or its volumes already exist, confirm they belong to your trial or choose a new project
+name in the function and repeat the checks. Ports `8080` and `7921` must be free.
+
+```bash
+artemis_trial pull
+artemis_trial up -d --wait
+```
+
+Open **http://localhost:8080** and sign in with `artemis_admin` as both login and password on a fresh instance.
+If startup fails, check `artemis_trial logs --tail=100`.
+
+### Stop or resume the trial
+
+Run `artemis_trial stop` to pause and `artemis_trial up -d --wait` to resume. To remove the
+containers and networks while keeping your database and files, run `artemis_trial down`.
+
+<Callout variant={CalloutVariant.warning}>
+    [Adding `-v`](https://docs.docker.com/reference/cli/docker/compose/down/) deletes **both** the database
+    and Artemis files. Check the names with `artemis_trial config --volumes` and inspect the resolved names
+    in `artemis_trial config` before discarding a trial. The original setup without the override shares
+    `artemis-postgres-data` and `artemis-data` with development setups, even with a different project name.
+</Callout>
 
 ## Verify automatic grading
 
@@ -63,7 +89,7 @@ The check creates a test course, imports the small C exercise bundled with Artem
 student participation. It commits the supplied solution through the online editor API. A successful
 run prints `PASS` with the exercise, participation, Git commit and result IDs, a score of 100%, and
 the count of passing tests. Each build has up to ten minutes to report its result. If the check
-stops at a build stage, open **Server Administration → Build Agents** and the build queue to
+stops at a build stage, open **Administration → Build Agents** and **Build Overview** to
 inspect the job and the image pull.
 
 The course and its Git repositories stay available for inspection. To check a disposable restored
@@ -102,36 +128,24 @@ feedback loop behaves. Production deployments scale this out horizontally.
 <Callout variant={CalloutVariant.info}>
     The build agent pulls a language-specific Docker image the first time an exercise of that language
     is built, so the very first build takes noticeably longer than the ones after it, and it needs
-    working network access to the image registry. If a build does not appear, look at **Server
-    Administration → Build Agents** and the build queue: the agent has to be listed and reachable, and
-    it needs access to the Docker socket that the Compose file mounts for it.
+    working network access to the image registry. If a build does not appear in **Build Overview**,
+    check **Administration → Build Agents**. The agent must be reachable and have access to
+    the Docker socket mounted by Compose.
 </Callout>
 
 ## What it deliberately leaves out
 
 - **AI features.** Iris, Athena, and Hyperion are optional integrations and need a configured model
   provider. See [Artemis Intelligence](/admin/artemis-intelligence).
-- **External authentication.** The trial uses internal accounts. LDAP, SAML2, and OIDC are configured
+- **External authentication.** The trial uses internal accounts. SAML2 and OIDC are configured
   per deployment.
 - **Mail.** Notification emails need an SMTP server; [Mailpit](/developer/mailpit-setup) is the local
   option.
 
-<Callout variant={CalloutVariant.danger}>
-    This is a trial setup, not a deployment. It runs the development profile with the credentials
-    published in this repository, and it gives the container access to your Docker socket so the build
-    agent can start containers. Never expose it to a network you do not control. For a real deployment,
-    follow the [administrator guide](/admin/intro); the production profile refuses to start until you
-    replace those credentials with your own.
-</Callout>
-
 ## Simpler variant, without programming exercises
 
-If you do not need programming exercises, or you would rather not mount the Docker socket, this one is
-smaller and needs no group configuration:
-
-```bash
-docker compose --env-file .env -f deployment/docker/artemis-dev-postgres.yml up
-```
+Follow [Run Artemis in a sandbox](/developer/docker-compose#run-artemis-in-a-sandbox) for an
+isolated setup without a build agent or access to the host's Docker socket.
 
 ## Ask for a hosted trial
 
@@ -150,8 +164,8 @@ When the trial has answered your questions:
   running programming exercises in production, including separate build agents.
 - [Artemis Ansible Collection](https://github.com/ls1intum/artemis-ansible-collection) automates a
   production deployment and is the recommended path.
-- [Docker Compose setups](/developer/docker-compose) documents every Compose file in the repository.
-- [Trust and transparency](./trust) answers the security, privacy, accessibility, and AI questions that
+- [Docker Compose setups](/developer/docker-compose) compares local development setups.
+- [Trust and transparency](/about/trust) answers the security, privacy, accessibility, and AI questions that
   come up in an institutional review.
 
 ## Develop against it
