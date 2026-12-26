@@ -38,11 +38,12 @@ import { AUTOSAVE_DELAY_MS, LectureUpdateUnitsComponent } from 'app/lecture/mana
 import { UnitFormChange } from 'app/lecture/manage/lecture-units/unit-form-change.model';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { CompetencyLectureUnitLink } from 'app/atlas/shared/entities/competency.model';
+import { InteractiveSlidesUploadComponent } from 'app/lecture/manage/lecture-units/interactive-slides-upload/interactive-slides-upload.component';
 import { UnitCreationCardComponent } from 'app/lecture/manage/lecture-units/unit-creation-card/unit-creation-card.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { PdfDropZoneComponent } from 'app/lecture/manage/pdf-drop-zone/pdf-drop-zone.component';
-import { Component, ElementRef, NO_ERRORS_SCHEMA, Signal, computed, input, output, signal } from '@angular/core';
+import { Component, DebugElement, ElementRef, NO_ERRORS_SCHEMA, Signal, TemplateRef, ViewContainerRef, computed, getDebugNode, input, output, signal } from '@angular/core';
 import { ngMocks } from 'ng-mocks';
 
 // Tell ng-mocks to skip auto-mocking PdfDropZoneComponent
@@ -52,6 +53,12 @@ ngMocks.globalKeep(PdfDropZoneComponent);
 class PdfDropZoneStubComponent {
     disabled = input<boolean>(false);
     filesDropped = output<File[]>();
+}
+
+@Component({ selector: 'jhi-interactive-slides-upload', standalone: true, template: '' })
+class InteractiveSlidesUploadStubComponent {
+    lectureId = input.required<number>();
+    unitId = input.required<number>();
 }
 
 @Component({ selector: 'jhi-text-unit-form', standalone: true, template: '' })
@@ -158,7 +165,16 @@ describe('LectureUpdateUnitsComponent', () => {
             ],
         })
             .overrideComponent(LectureUpdateUnitsComponent, {
-                remove: { imports: [LectureUnitManagementComponent, PdfDropZoneComponent, TextUnitFormComponent, OnlineUnitFormComponent, AttachmentVideoUnitFormComponent] },
+                remove: {
+                    imports: [
+                        LectureUnitManagementComponent,
+                        PdfDropZoneComponent,
+                        TextUnitFormComponent,
+                        OnlineUnitFormComponent,
+                        AttachmentVideoUnitFormComponent,
+                        InteractiveSlidesUploadComponent,
+                    ],
+                },
                 add: {
                     imports: [
                         MockComponent(LectureUnitManagementComponent),
@@ -166,6 +182,7 @@ describe('LectureUpdateUnitsComponent', () => {
                         TextUnitFormStubComponent,
                         OnlineUnitFormStubComponent,
                         AttachmentVideoUnitFormStubComponent,
+                        InteractiveSlidesUploadStubComponent,
                     ],
                 },
             })
@@ -791,6 +808,38 @@ describe('LectureUpdateUnitsComponent', () => {
         await wizardUnitComponentFixture.whenStable();
 
         expect(wizardUnitComponent.isAttachmentVideoUnitFormOpen()).toBe(true);
+    });
+
+    it('lets the inline editor manage the interactive slides of the unit it edits', async () => {
+        wizardUnitComponentFixture.detectChanges();
+        await wizardUnitComponentFixture.whenStable();
+        const unit = new AttachmentVideoUnit();
+        unit.id = 42;
+        unit.name = 'Slides';
+
+        wizardUnitComponent.startEditLectureUnit(unit);
+        await wizardUnitComponentFixture.whenStable();
+        // The editor is rendered by the list of units in place of the unit, which is a mock here
+        const management = ngMocks.find(wizardUnitComponentFixture.debugElement, LectureUnitManagementComponent);
+        const template = ngMocks.input(management, 'editorTemplate') as TemplateRef<unknown>;
+        const editor = wizardUnitComponentFixture.debugElement.injector.get(ViewContainerRef).createEmbeddedView(template);
+        editor.detectChanges();
+
+        const editorElement = getDebugNode(editor.rootNodes[0]) as DebugElement;
+        const manager = editorElement.query(By.directive(InteractiveSlidesUploadStubComponent)).componentInstance as InteractiveSlidesUploadStubComponent;
+        expect(manager.lectureId()).toBe(1);
+        expect(manager.unitId()).toBe(42);
+    });
+
+    it('does not offer the interactive slides while an attachment unit is created', async () => {
+        wizardUnitComponentFixture.detectChanges();
+        await wizardUnitComponentFixture.whenStable();
+
+        wizardUnitComponent.onCreateLectureUnit(LectureUnitType.ATTACHMENT_VIDEO);
+        await wizardUnitComponentFixture.whenStable();
+        wizardUnitComponentFixture.detectChanges();
+
+        expect(wizardUnitComponentFixture.debugElement.query(By.directive(InteractiveSlidesUploadStubComponent))).toBeNull();
     });
 
     it('should open edit text form when clicked', async () => {

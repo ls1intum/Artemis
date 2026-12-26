@@ -2264,6 +2264,69 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AttachmentVideoUnit'}
+  /api/lecture/lectures/{lectureId}/attachment-video-units/{attachmentVideoUnitId}/interactive-slides:
+    get:
+      tags: [interactive-slides]
+      operationId: InteractiveSlides_getInteractiveSlides
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: attachmentVideoUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InteractiveSlides'}
+    post:
+      tags: [interactive-slides]
+      operationId: InteractiveSlides_uploadInteractiveSlides
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: attachmentVideoUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: entryPath
+        in: query
+        required: false
+        schema: {type: string}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+              required: [file]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InteractiveSlides'}
+    delete:
+      tags: [interactive-slides]
+      operationId: InteractiveSlides_deleteInteractiveSlides
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: attachmentVideoUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
   /api/lecture/lectures/{lectureId}/attachment-video-units/upload:
     post:
       tags: [attachment-video-unit]
@@ -10441,6 +10504,14 @@ components:
     TranscriptionStatus:
       type: string
       enum: [PENDING, COMPLETED, FAILED]
+    InteractiveSlides:
+      type: object
+      properties:
+        entryPath: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        fileCount: {type: integer, format: int32}
+        uploadedDate: {type: string, format: date-time}
+        url: {type: string}
     LectureUnitSplit:
       type: object
       properties:

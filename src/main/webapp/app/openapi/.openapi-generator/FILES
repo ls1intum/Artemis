@@ -34,6 +34,7 @@ api/hyperion-quiz-question-generation-api.ts
 api/hyperion-quiz-question-pool-api.ts
 api/ingestion-browser-api.ts
 api/ingestion-coverage-api.ts
+api/interactive-slides-api.ts
 api/lecture-api.ts
 api/lecture-transcription-api.ts
 api/lecture-unit-api.ts
@@ -366,6 +367,7 @@ model/ingestion-coverage.ts
 model/ingestion-type-count.ts
 model/initial-commit-author-mode.ts
 model/initialization-state.ts
+model/interactive-slides.ts
 model/ip-version.ts
 model/kind.ts
 model/language.ts

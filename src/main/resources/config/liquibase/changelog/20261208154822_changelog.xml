@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- An attachment video unit can offer its slides as an interactive HTML bundle next to the PDF. The bundle itself lives on the file system,
+         one directory per upload version. This table records which version is current. The row belongs to the unit and goes with it. -->
+    <changeSet id="20261208154822-1-create-interactive-slides" author="krusche">
+        <createTable tableName="interactive_slides">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="attachment_video_unit_id" type="bigint">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_interactive_slides_attachment_video_unit_id"/>
+            </column>
+            <column name="version" type="varchar(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="entry_path" type="varchar(255)"/>
+            <column name="size_bytes" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_count" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="uploaded_date" type="datetime(3)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="interactive_slides" baseColumnNames="attachment_video_unit_id" constraintName="fk_interactive_slides_attachment_video_unit_id"
+                                 referencedTableName="lecture_unit" referencedColumnNames="id" onDelete="CASCADE"/>
+        <rollback>
+            <dropTable tableName="interactive_slides"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
