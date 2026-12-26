@@ -84,7 +84,7 @@ public class SandboxPolicyService {
     private static final String POLICY_ACTION = "policy";
 
     /** The refusals of rewriting a test class that depend on its source, which the editor cannot resolve by assigning the tests otherwise. */
-    private static final Set<String> REFUSALS_OF_THE_REWRITE = Set.of("sandboxPolicyWithinPathNotLiteral", "sandboxPolicyAresPackageShadowed", "sandboxSourceTooLarge");
+    private static final Set<String> REFUSALS_OF_THE_REWRITE = Set.of("sandboxPolicyWithinPathNotLiteral", "sandboxSourceTooLarge");
 
     private static final String DEFAULT_COMMIT_MESSAGE = "Update the Ares security policy";
 
