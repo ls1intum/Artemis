@@ -92,6 +92,8 @@ export class TutorialGroupsConfigurationFormComponent implements OnInit {
         useTutorialGroupChannels: false,
     });
     readonly isEditMode = input(false);
+    /** Whether the page sends the form right now, so the footer does not send it again. */
+    readonly isSaving = input(false);
     readonly formSubmitted = output<TutorialGroupsConfigurationSettings>();
 
     readonly course = input.required<Course>();

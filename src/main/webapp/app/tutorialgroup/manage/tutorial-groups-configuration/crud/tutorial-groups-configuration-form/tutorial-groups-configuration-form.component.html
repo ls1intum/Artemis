@@ -115,6 +115,7 @@
         [submitsWithEnter]="true"
         [isCreation]="!isEditMode()"
         createKey="global.generic.create"
+        [isSaving]="isSaving()"
         [invalidReasons]="invalidReasons"
         (save)="submitForm()"
         (onCancel)="cancel()"

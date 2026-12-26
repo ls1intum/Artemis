@@ -276,6 +276,23 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
             expect(emitted.period![0]).toBeInstanceOf(Date);
             expect(emitted.period![1]).toBeInstanceOf(Date);
         });
+
+        it('should not submit again while the page saves', () => {
+            const submitSpy = vi.spyOn(component.formSubmitted, 'emit');
+            type(field('period-start'), '01.02.2021');
+            type(field('period-end'), '01.03.2021');
+            const pressSave = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+
+            fixture.componentRef.setInput('isSaving', true);
+            fixture.detectChanges();
+            pressSave();
+            expect(submitSpy).not.toHaveBeenCalled();
+
+            fixture.componentRef.setInput('isSaving', false);
+            fixture.detectChanges();
+            pressSave();
+            expect(submitSpy).toHaveBeenCalledOnce();
+        });
     });
 
     // === helper functions ===
