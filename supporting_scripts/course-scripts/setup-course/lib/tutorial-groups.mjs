@@ -71,7 +71,6 @@ async function createTutorialGroupsConfiguration(client, courseId) {
     const periodEnd = new Date(now.getFullYear(), now.getMonth() + 4, 0);
 
     const configuration = {
-        course: { id: courseId },
         tutorialPeriodStartInclusive: periodStart.toISOString().split('T')[0],
         tutorialPeriodEndInclusive: periodEnd.toISOString().split('T')[0],
         usePublicTutorialGroupChannels: true,
@@ -99,12 +98,13 @@ async function createTutorialGroup(client, courseId, config) {
         capacity: config.capacity,
         isOnline: config.isOnline,
         additionalInformation: config.additionalInformation,
-        teachingAssistant: config.tutor ? { login: config.tutor.login } : null,
+        tutorId: config.tutor.id,
     };
 
+    // The server answers with the id of the new group only
     const response = await client.post(`/api/tutorialgroup/courses/${courseId}/tutorial-groups`, tutorialGroup);
     console.log(`    Created tutorial group: ${config.title}`);
-    return response.data;
+    return { id: response.data, title: config.title };
 }
 
 async function createTutorialGroupSessions(client, courseId, tutorialGroupId, config) {
@@ -143,17 +143,15 @@ async function distributeStudentsToGroups(client, courseId, students, groups) {
     if (students.length === 0 || groups.length === 0) return;
 
     // Distribute students evenly among groups
-    for (let i = 0; i < students.length; i++) {
-        const student = students[i];
-        const group = groups[i % groups.length];
+    const loginsByGroup = groups.map(() => []);
+    students.forEach((student, index) => loginsByGroup[index % groups.length].push(student.login));
 
+    for (let i = 0; i < groups.length; i++) {
+        if (loginsByGroup[i].length === 0) continue;
         try {
-            await client.post(`/api/tutorialgroup/courses/${courseId}/tutorial-groups/${group.id}/register/${student.login}`);
+            await client.post(`/api/tutorialgroup/courses/${courseId}/tutorial-groups/${groups[i].id}/batch-register`, loginsByGroup[i]);
         } catch (error) {
-            // Student might already be registered
-            if (error.response?.status !== 400) {
-                console.log(`      Note: Could not register ${student.login} to ${group.title}`);
-            }
+            console.log(`      Note: Could not register students to ${groups[i].title}: ${error.response?.status || error.message}`);
         }
     }
     console.log(`    Distributed ${students.length} students among ${groups.length} groups`);

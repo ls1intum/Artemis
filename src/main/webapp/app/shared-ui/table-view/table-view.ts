@@ -27,7 +27,11 @@ import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { IconDefinition, faCircleQuestion, faSort, faSortDown, faSortUp } from '@fortawesome/free-solid-svg-icons';
+import { faCircleQuestion } from '@fortawesome/free-solid-svg-icons/faCircleQuestion';
+import { faSort } from '@fortawesome/free-solid-svg-icons/faSort';
+import { faSortDown } from '@fortawesome/free-solid-svg-icons/faSortDown';
+import { faSortUp } from '@fortawesome/free-solid-svg-icons/faSortUp';
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { FormsModule } from '@angular/forms';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -104,7 +108,7 @@ export interface TableConfig {
     showSearch: boolean;
     /** Translation key for the search input placeholder. Default: 'artemisApp.course.exercise.search.searchPlaceholder' */
     searchPlaceholder: string;
-    /** Search input size. Default: 'small', the height that fits the 40px toolbar of the table layout (a large field is 42px and is clipped by it). */
+    /** Search input size. Default: 'small'. The height is the same for both, see content/css/controls.css. */
     searchSize?: 'small' | 'large';
     /** Translation key for the message shown when the table has no rows. Default: 'artemisApp.dataTable.search.noResults' */
     emptyMessageTranslation: string;

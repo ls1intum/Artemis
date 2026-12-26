@@ -170,6 +170,30 @@ public final class CourseValidator {
     }
 
     /**
+     * Validates that a course update keeps the links of a course consistent when it turns the test course flag on.
+     * <ul>
+     * <li>A course that has test courses cannot become a test course, because a test course is never the main course of another one.</li>
+     * <li>A course in a series cannot become a test course, because test courses are in no series.</li>
+     * </ul>
+     *
+     * @param course         the updated course
+     * @param wasTestCourse  whether the course was a test course before the update
+     * @param hasTestCourses whether other courses are test courses of this course, only needed if the course becomes a test course
+     * @throws BadRequestAlertException with the key {@code courseLinkHasTestCourses} or {@code courseLinkInSeries}
+     */
+    public static void validateTestCourseChange(Course course, boolean wasTestCourse, boolean hasTestCourses) {
+        if (wasTestCourse || !course.isTestCourse()) {
+            return;
+        }
+        if (hasTestCourses) {
+            throw new BadRequestAlertException("A course that has test courses cannot become a test course itself", Course.ENTITY_NAME, "courseLinkHasTestCourses");
+        }
+        if (course.getSeriesId() != null) {
+            throw new BadRequestAlertException("A course in a series cannot become a test course. Remove it from the series first.", Course.ENTITY_NAME, "courseLinkInSeries");
+        }
+    }
+
+    /**
      * Validates that the semester of the course is set.
      * <p>
      * No format is enforced: installations outside TUM use other conventions, and the client only offers its date

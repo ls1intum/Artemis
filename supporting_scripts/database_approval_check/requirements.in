@@ -1,4 +1,4 @@
-PyGithub==2.10.0
+PyGithub==2.11.0
 urllib3>=2.8.0
 pyjwt==2.15.1
-idna==3.20
+idna==3.22

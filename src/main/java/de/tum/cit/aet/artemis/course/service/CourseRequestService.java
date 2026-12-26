@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.course.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.COURSE_SHORT_NAME_MAX_LENGTH;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.io.IOException;
@@ -11,10 +12,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,9 +32,11 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.dto.CourseRequestsAdminOverviewDTO;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
@@ -60,6 +65,13 @@ public class CourseRequestService {
 
     private static final int MAX_TITLE_LENGTH = 255;
 
+    /** Prepended to the title of the additional test course that accepting a request can create. */
+    private static final String TEST_COURSE_TITLE_PREFIX = "Test: ";
+
+    /** Prepended to the short name of the additional test course, which must be unique like every short name. */
+    /** The color of the additional test course, a red of the course color palette, so it stands out from the real course. */
+    private static final String TEST_COURSE_COLOR = "#ff1a35";
+
     /**
      * The number of course requests of one user that can wait for a decision at the same time. Raise this value to allow more.
      */
@@ -82,8 +94,15 @@ public class CourseRequestService {
 
     private final MailSendingService mailSendingService;
 
+    private final AuthorizationCheckService authCheckService;
+
+    private final CourseLinkService courseLinkService;
+
     public CourseRequestService(CourseRequestRepository courseRequestRepository, CourseRepository courseRepository, UserRepository userRepository,
-            CourseAccessService courseAccessService, ChannelService channelService, MailSendingService mailSendingService, ResourceLoaderService resourceLoaderService) {
+            CourseAccessService courseAccessService, ChannelService channelService, MailSendingService mailSendingService, ResourceLoaderService resourceLoaderService,
+            AuthorizationCheckService authCheckService, CourseLinkService courseLinkService) {
+        this.authCheckService = authCheckService;
+        this.courseLinkService = courseLinkService;
         this.courseRequestRepository = courseRequestRepository;
         this.courseRepository = courseRepository;
         this.userRepository = userRepository;
@@ -101,7 +120,7 @@ public class CourseRequestService {
      */
     public CourseRequestDTO createCourseRequest(CourseRequestCreateDTO createDTO) {
         var requester = userRepository.getUserWithAuthorities();
-        validateShortNameUniqueness(createDTO.shortName(), createDTO.title(), createDTO.semester(), null);
+        validateShortNameUniqueness(createDTO.shortName(), createDTO.title(), createDTO.semester(), createDTO.additionalTestCourse(), null);
         boolean gradeRelevant = resolveGradeRelevant(createDTO);
 
         if (createDTO.title().length() > MAX_TITLE_LENGTH) {
@@ -114,6 +133,8 @@ public class CourseRequestService {
         validationCourse.setStartDate(createDTO.startDate());
         validationCourse.setEndDate(createDTO.endDate());
         CourseValidator.validateStartAndEndDate(validationCourse);
+        validateAdditionalTestCourse(createDTO, null);
+        validatePreviousCourse(createDTO, requester);
 
         CourseRequest courseRequest = new CourseRequest();
         courseRequest.setTitle(createDTO.title());
@@ -123,12 +144,14 @@ public class CourseRequestService {
         courseRequest.setEndDate(createDTO.endDate());
         courseRequest.setTestCourse(createDTO.testCourse());
         courseRequest.setGradeRelevant(gradeRelevant);
+        courseRequest.setAdditionalTestCourse(createDTO.additionalTestCourse());
+        courseRequest.setPreviousCourseId(createDTO.previousCourseId());
         courseRequest.setReason(createDTO.reason());
         courseRequest.setRequester(requester);
         courseRequest.setCreatedDate(ZonedDateTime.now());
         courseRequest.setStatus(CourseRequestStatus.PENDING);
 
-        courseRequest = courseRequestRepository.saveWithPendingLimit(courseRequest, MAX_PENDING_REQUESTS_PER_USER);
+        courseRequest = courseRequestRepository.savePendingWithReservedNames(courseRequest, MAX_PENDING_REQUESTS_PER_USER);
         notifyContact(courseRequest);
         sendReceivedEmail(requester, courseRequest);
 
@@ -149,12 +172,28 @@ public class CourseRequestService {
             throw new BadRequestAlertException("The course request has already been processed", CourseRequest.ENTITY_NAME, "courseRequestProcessed");
         }
 
-        validateShortNameUniqueness(courseRequest.getShortName(), courseRequest.getTitle(), courseRequest.getSemester(), courseRequest.getId());
+        validateShortNameUniqueness(courseRequest.getShortName(), courseRequest.getTitle(), courseRequest.getSemester(), courseRequest.isAdditionalTestCourse(),
+                courseRequest.getId());
+        if (courseRequest.isAdditionalTestCourse()) {
+            // The short name of the test course can have been taken since the request was made, and no course may be created then
+            validateTestCourseShortNameAvailable(testCourseShortName(courseRequest.getShortName()), courseRequest.getId());
+        }
 
         // Save eagerly loaded requester before save() which calls merge() and replaces the association with an uninitialized lazy proxy
         User requester = courseRequest.getRequester();
 
-        Course createdCourse = createCourseFromRequest(courseRequest);
+        Course createdCourse;
+        Course additionalTestCourse = null;
+        if (courseRequest.isAdditionalTestCourse()) {
+            // Both courses are stored together, so a failure of the second one does not leave the first one behind and block the next attempt
+            List<Course> createdCourses = createCourses(courseRequest, buildCourseFromRequest(courseRequest), buildAdditionalTestCourse(courseRequest));
+            createdCourse = createdCourses.get(0);
+            additionalTestCourse = createdCourses.get(1);
+        }
+        else {
+            createdCourse = createCourses(courseRequest, buildCourseFromRequest(courseRequest)).getFirst();
+        }
+        linkCreatedCourses(courseRequest, createdCourse, additionalTestCourse);
         courseRequest.setCreatedCourseId(createdCourse.getId());
         courseRequest.setStatus(CourseRequestStatus.ACCEPTED);
         courseRequest.setDecisionReason(null);
@@ -162,7 +201,7 @@ public class CourseRequestService {
         courseRequest.setProcessedDate(ZonedDateTime.now());
         courseRequest = courseRequestRepository.save(courseRequest);
 
-        sendAcceptedEmail(requester, courseRequest, createdCourse);
+        sendAcceptedEmail(requester, courseRequest, createdCourse, additionalTestCourse);
         // Re-fetch with eager loading to avoid LazyInitializationException when converting to DTO
         courseRequest = getRequestWithRequesterElseThrow(courseRequest.getId());
         return toDto(courseRequest);
@@ -209,7 +248,7 @@ public class CourseRequestService {
             throw new BadRequestAlertException("The course request has already been processed", CourseRequest.ENTITY_NAME, "courseRequestProcessed");
         }
 
-        validateShortNameUniqueness(updateDTO.shortName(), updateDTO.title(), updateDTO.semester(), requestId);
+        validateShortNameUniqueness(updateDTO.shortName(), updateDTO.title(), updateDTO.semester(), updateDTO.additionalTestCourse(), requestId);
         boolean gradeRelevant = resolveGradeRelevant(updateDTO);
 
         if (updateDTO.title().length() > MAX_TITLE_LENGTH) {
@@ -222,6 +261,15 @@ public class CourseRequestService {
         validationCourse.setStartDate(updateDTO.startDate());
         validationCourse.setEndDate(updateDTO.endDate());
         CourseValidator.validateStartAndEndDate(validationCourse);
+        validateAdditionalTestCourse(updateDTO, requestId);
+        // A previous course that was set before is not checked again: it may have been deleted since, and that must not keep an admin from fixing a typo.
+        if (updateDTO.testCourse() || !Objects.equals(updateDTO.previousCourseId(), courseRequest.getPreviousCourseId())) {
+            validatePreviousCourse(updateDTO, userRepository.findByIdWithAuthoritiesElseThrow(courseRequest.getRequester().getId()));
+        }
+        else if (updateDTO.previousCourseId() != null && !updateDTO.startDate().equals(courseRequest.getStartDate())) {
+            // The start date moved: the unchanged previous course must still start earlier, unless it was deleted since
+            courseRepository.findById(updateDTO.previousCourseId()).ifPresent(previousCourse -> validatePreviousCourseStartsEarlier(previousCourse, updateDTO));
+        }
 
         courseRequest.setTitle(updateDTO.title());
         courseRequest.setShortName(updateDTO.shortName());
@@ -230,13 +278,124 @@ public class CourseRequestService {
         courseRequest.setEndDate(updateDTO.endDate());
         courseRequest.setTestCourse(updateDTO.testCourse());
         courseRequest.setGradeRelevant(gradeRelevant);
+        courseRequest.setAdditionalTestCourse(updateDTO.additionalTestCourse());
+        courseRequest.setPreviousCourseId(updateDTO.previousCourseId());
         courseRequest.setReason(updateDTO.reason());
 
-        courseRequest = courseRequestRepository.save(courseRequest);
+        courseRequest = courseRequestRepository.savePendingWithReservedNames(courseRequest, MAX_PENDING_REQUESTS_PER_USER);
         // Re-fetch with eager loading to avoid LazyInitializationException when converting to DTO
         courseRequest = getRequestWithRequesterElseThrow(courseRequest.getId());
         // The admin replaces the row of the pending table with this response, so it keeps the instructor courses the row showed.
         return toDto(courseRequest, findInstructorCoursesOf(courseRequest.getRequester()));
+    }
+
+    /**
+     * Checks that the additional test course of a request can be created as well. It must be possible to accept the request later, so the title and the short name
+     * of the test course are checked against the same limits and for conflicts now, when the request is made or changed.
+     *
+     * @param requestData      the request data to check
+     * @param currentRequestId the id of the request being changed, or {@code null} for a new request
+     * @throws BadRequestAlertException if the request is for a test course itself, or the test course cannot be created next to the requested course
+     */
+    private void validateAdditionalTestCourse(CourseRequestCreateDTO requestData, Long currentRequestId) {
+        if (!requestData.additionalTestCourse()) {
+            return;
+        }
+        if (requestData.testCourse()) {
+            throw new BadRequestAlertException("A test course cannot ask for an additional test course", CourseRequest.ENTITY_NAME, "courseRequestAdditionalTestCourseNotAllowed");
+        }
+        if ((TEST_COURSE_TITLE_PREFIX + requestData.title()).length() > MAX_TITLE_LENGTH) {
+            throw new BadRequestAlertException("The title of the additional test course is too long", CourseRequest.ENTITY_NAME, "courseRequestTestCourseTitleTooLong");
+        }
+        String shortName = testCourseShortName(requestData.shortName());
+        Course validationCourse = new Course();
+        validationCourse.setShortName(shortName);
+        CourseValidator.validateShortName(validationCourse);
+        validateTestCourseShortNameAvailable(shortName, currentRequestId);
+    }
+
+    /**
+     * Checks the previous course of a request. It must exist, be no test course and be a course the requester may edit. A request for a test course cannot have one,
+     * because a test course is not an instance of a recurring course.
+     *
+     * @param requestData the request data to check
+     * @param requester   the user the request is made for, with the authorities loaded
+     * @throws BadRequestAlertException if the request is a test course, or the previous course is one or does not start before the requested course
+     * @throws AccessForbiddenException if the requester is no editor of the previous course
+     */
+    private void validatePreviousCourse(CourseRequestCreateDTO requestData, User requester) {
+        Long previousCourseId = requestData.previousCourseId();
+        if (previousCourseId == null) {
+            return;
+        }
+        if (requestData.testCourse()) {
+            throw new BadRequestAlertException("A test course cannot continue an earlier course", CourseRequest.ENTITY_NAME, "courseRequestTestCourseWithPreviousCourse");
+        }
+        Course previousCourse = courseRepository.findByIdElseThrow(previousCourseId);
+        if (!authCheckService.isAtLeastEditorInCourse(previousCourse, requester)) {
+            throw new AccessForbiddenException("course", previousCourseId);
+        }
+        if (previousCourse.isTestCourse()) {
+            throw new BadRequestAlertException("A test course cannot be the previous course", CourseRequest.ENTITY_NAME, "courseRequestPreviousCourseIsTestCourse");
+        }
+        validatePreviousCourseStartsEarlier(previousCourse, requestData);
+    }
+
+    /**
+     * Checks that the previous course starts before the requested course. The link is derived from the start dates, so accepting the request could not link the
+     * courses otherwise.
+     */
+    private static void validatePreviousCourseStartsEarlier(Course previousCourse, CourseRequestCreateDTO requestData) {
+        if (!previousCourse.getStartDate().isBefore(requestData.startDate())) {
+            throw new BadRequestAlertException("The previous course must start before the requested course", CourseRequest.ENTITY_NAME, "courseRequestPreviousCourseNotEarlier");
+        }
+    }
+
+    /**
+     * Links the courses an accepted request created: the requested course joins the series of its previous course, and the additional test course points at the requested
+     * course. The previous course may have been deleted or changed since the request was made, then the course is created without that link, because the request is
+     * accepted anyway.
+     */
+    private void linkCreatedCourses(CourseRequest courseRequest, Course createdCourse, @Nullable Course additionalTestCourse) {
+        Long previousCourseId = courseRequest.getPreviousCourseId();
+        if (previousCourseId != null) {
+            try {
+                Optional<Course> previousCourse = courseRepository.findById(previousCourseId);
+                if (previousCourse.isPresent()) {
+                    courseLinkService.joinSeriesOf(createdCourse, previousCourse.get());
+                }
+                else {
+                    log.warn("The previous course {} of request {} no longer exists", previousCourseId, courseRequest.getId());
+                }
+            }
+            catch (RuntimeException e) {
+                // Both lookup and linking happen after course creation. A failure must still allow the request to be accepted.
+                log.warn("The course {} created for request {} cannot continue course {}: {}", createdCourse.getId(), courseRequest.getId(), previousCourseId, e.getMessage());
+            }
+        }
+        if (additionalTestCourse != null) {
+            try {
+                courseLinkService.setMainCourse(additionalTestCourse, createdCourse);
+            }
+            catch (RuntimeException e) {
+                log.warn("The test course {} created for request {} cannot be linked to course {}: {}", additionalTestCourse.getId(), courseRequest.getId(), createdCourse.getId(),
+                        e.getMessage());
+            }
+        }
+    }
+
+    private void validateTestCourseShortNameAvailable(String shortName, Long currentRequestId) {
+        boolean existsInCourse = courseRepository.existsByShortNameIgnoreCase(shortName);
+        var existingRequest = courseRequestRepository.findOneByShortNameIgnoreCase(shortName);
+        boolean existsInRequest = existingRequest.isPresent() && (currentRequestId == null || !existingRequest.get().getId().equals(currentRequestId));
+        if (existsInCourse || existsInRequest) {
+            throw new BadRequestAlertException("A course or request with the short name of the additional test course already exists", CourseRequest.ENTITY_NAME,
+                    "courseRequestTestCourseShortNameExists", Map.of("shortName", shortName));
+        }
+    }
+
+    private static String testCourseShortName(String shortName) {
+        return CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX + shortName;
     }
 
     /**
@@ -258,13 +417,14 @@ public class CourseRequestService {
         return courseRequestRepository.findOneWithEagerRelationshipsById(requestId).orElseThrow(() -> new EntityNotFoundException(CourseRequest.ENTITY_NAME, requestId));
     }
 
-    private void validateShortNameUniqueness(String shortName, String title, String semester, Long currentRequestId) {
+    private void validateShortNameUniqueness(String shortName, String title, String semester, boolean additionalTestCourse, Long currentRequestId) {
         boolean existsInCourse = courseRepository.existsByShortNameIgnoreCase(shortName);
         var existingRequest = courseRequestRepository.findOneByShortNameIgnoreCase(shortName);
-        boolean existsInRequest = existingRequest.isPresent() && (currentRequestId == null || !existingRequest.get().getId().equals(currentRequestId));
+        boolean existsInRequest = existingRequest.isPresent() && (currentRequestId == null || !existingRequest.get().getId().equals(currentRequestId))
+                || isReservedForAdditionalTestCourse(shortName, currentRequestId);
 
         if (existsInCourse || existsInRequest) {
-            String suggestedShortName = generateUniqueShortName(title, semester);
+            String suggestedShortName = generateUniqueShortName(title, semester, additionalTestCourse);
             String errorKey = existsInCourse ? "courseShortNameExists" : "courseRequestShortNameExists";
             throw new BadRequestAlertException("A course or request with the same short name already exists", CourseRequest.ENTITY_NAME, errorKey,
                     Map.of("suggestedShortName", suggestedShortName));
@@ -275,11 +435,12 @@ public class CourseRequestService {
      * Generates a unique short name based on the first letters of the title words and the semester number.
      * If the generated short name already exists, appends an incrementing number until a unique one is found.
      *
-     * @param title    the course title
-     * @param semester the semester (e.g., "WS25/26", "SS24")
+     * @param title                the course title
+     * @param semester             the semester (e.g., "WS25/26", "SS24")
+     * @param additionalTestCourse whether the short name of the additional test course must be free as well, so the suggestion can be used for the request as it is
      * @return a unique short name suggestion
      */
-    private String generateUniqueShortName(String title, String semester) {
+    private String generateUniqueShortName(String title, String semester, boolean additionalTestCourse) {
         // Extract first letters from title words (only alphanumeric characters)
         StringBuilder baseShortName = new StringBuilder();
         if (title != null && !title.isBlank()) {
@@ -309,10 +470,12 @@ public class CourseRequestService {
         }
 
         // Find a unique short name by appending a number if necessary
-        String candidate = base;
+        int maxLength = additionalTestCourse ? COURSE_SHORT_NAME_MAX_LENGTH - CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length() : COURSE_SHORT_NAME_MAX_LENGTH;
+        String candidate = base.substring(0, Math.min(base.length(), maxLength));
         int counter = 1;
-        while (isShortNameTaken(candidate)) {
-            candidate = base + counter;
+        while (isShortNameTaken(candidate) || additionalTestCourse && isShortNameTaken(testCourseShortName(candidate))) {
+            String suffix = Integer.toString(counter);
+            candidate = base.substring(0, Math.min(base.length(), maxLength - suffix.length())) + suffix;
             counter++;
         }
 
@@ -320,7 +483,20 @@ public class CourseRequestService {
     }
 
     private boolean isShortNameTaken(String shortName) {
-        return courseRepository.existsByShortNameIgnoreCase(shortName) || courseRequestRepository.findOneByShortNameIgnoreCase(shortName).isPresent();
+        return courseRepository.existsByShortNameIgnoreCase(shortName) || courseRequestRepository.findOneByShortNameIgnoreCase(shortName).isPresent()
+                || isReservedForAdditionalTestCourse(shortName, null);
+    }
+
+    /**
+     * Determines whether the short name is the one of the additional test course of another request, so "test" followed by the short name of that request. A request that asks
+     * for the additional test course keeps this short name, otherwise another request could take it and block the acceptance.
+     */
+    private boolean isReservedForAdditionalTestCourse(String shortName, Long currentRequestId) {
+        if (!shortName.regionMatches(true, 0, CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX, 0, CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length())) {
+            return false;
+        }
+        return courseRequestRepository.findOneByShortNameIgnoreCase(shortName.substring(CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length()))
+                .filter(CourseRequest::isAdditionalTestCourse).filter(other -> !other.getId().equals(currentRequestId)).isPresent();
     }
 
     private String generateRandomLetters(int length) {
@@ -331,19 +507,34 @@ public class CourseRequestService {
         return sb.toString();
     }
 
-    private Course createCourseFromRequest(CourseRequest request) {
+    private Course buildCourseFromRequest(CourseRequest request) {
+        return buildCourse(request, request.getTitle(), request.getShortName(), request.isTestCourse(), null);
+    }
+
+    /**
+     * Builds the test course that comes with the requested course: the same course with the title and short name of a test course, in red. The requester is guided through
+     * the setup of the requested course, so the test course is marked as onboarded and its link in the email opens the management page instead of a second setup wizard.
+     */
+    private Course buildAdditionalTestCourse(CourseRequest request) {
+        Course testCourse = buildCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
+        testCourse.setOnboardingDone(true);
+        return testCourse;
+    }
+
+    private Course buildCourse(CourseRequest request, String title, String shortName, boolean testCourse, String color) {
         Course course = new Course();
 
-        course.setTitle(request.getTitle());
-        course.setShortName(request.getShortName());
+        course.setTitle(title);
+        course.setShortName(shortName);
+        course.setColor(color);
         course.setSemester(request.getSemester());
         course.setStartDate(request.getStartDate());
         course.setEndDate(request.getEndDate());
-        course.setTestCourse(request.isTestCourse());
+        course.setTestCourse(testCourse);
         // A test course is never asked for its grade relevance, so it keeps the safe default of the regular course creation (grade relevant, the longer
         // retention period). Persisting the request's "not grade relevant" would shorten the retention if the course is later turned into a regular one.
         CourseConfiguration configuration = new CourseConfiguration();
-        configuration.setGradeRelevant(request.isTestCourse() || request.isGradeRelevant());
+        configuration.setGradeRelevant(testCourse || request.isGradeRelevant());
         configuration.setCourse(course);
         course.setCourseConfiguration(configuration);
         course.setOnlineCourse(Boolean.FALSE);
@@ -376,14 +567,25 @@ public class CourseRequestService {
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(course);
         CourseValidator.validateAccuracyOfScores(course);
 
-        Course createdCourse = courseRepository.saveWithDefaultConfigurations(course);
-        channelService.createDefaultChannels(createdCourse);
+        return course;
+    }
 
-        if (request.getRequester() != null) {
-            User requester = userRepository.findByIdWithAuthoritiesElseThrow(request.getRequester().getId());
-            courseAccessService.addUserToCourse(requester, createdCourse, CourseRole.INSTRUCTOR);
+    /**
+     * Stores the courses of a request, creates their default channels and makes the requester an instructor of each of them. Several courses are stored together or not at
+     * all, a single course is stored as before.
+     */
+    private List<Course> createCourses(CourseRequest request, Course... courses) {
+        List<Course> createdCourses = courses.length > 1 ? courseRepository.saveAllWithDefaultConfigurations(List.of(courses))
+                : List.of(courseRepository.saveWithDefaultConfigurations(courses[0]));
+
+        User requester = request.getRequester() != null ? userRepository.findByIdWithAuthoritiesElseThrow(request.getRequester().getId()) : null;
+        for (Course createdCourse : createdCourses) {
+            channelService.createDefaultChannels(createdCourse);
+            if (requester != null) {
+                courseAccessService.addUserToCourse(requester, createdCourse, CourseRole.INSTRUCTOR);
+            }
         }
-        return createdCourse;
+        return createdCourses;
     }
 
     private void notifyContact(CourseRequest request) {
@@ -399,7 +601,7 @@ public class CourseRequestService {
         String requesterLangKey = requester != null && requester.getLangKey() != null ? requester.getLangKey() : "en";
 
         var emailData = new ContactEmailData(request.getTitle(), request.getShortName(), request.getSemester(), request.getStartDate(), request.getEndDate(),
-                request.isTestCourse(), request.isGradeRelevant(), request.getReason(), requesterName, requesterEmail);
+                request.isTestCourse(), request.isGradeRelevant(), request.isAdditionalTestCourse(), request.getReason(), requesterName, requesterEmail);
 
         MailRecipientDTO recipient = MailRecipientDTO.forUnnamed(contactEmail, requesterLangKey, "course-request-contact");
         mailSendingService.buildAndSendAsync(recipient, "email.courseRequest.contact.title", List.of(request.getTitle()), "mail/courseRequestContactEmail",
@@ -411,7 +613,7 @@ public class CourseRequestService {
      * Contains only scalar values needed by the email template.
      */
     private record ContactEmailData(String title, String shortName, String semester, ZonedDateTime startDate, ZonedDateTime endDate, boolean testCourse, boolean gradeRelevant,
-            String reason, String requesterName, String requesterEmail) {
+            boolean additionalTestCourse, String reason, String requesterName, String requesterEmail) {
     }
 
     /**
@@ -420,20 +622,22 @@ public class CourseRequestService {
      * extract all scalar values needed by the templates before passing to the async email method.
      */
     private record CourseRequestEmailData(String title, String shortName, String semester, ZonedDateTime startDate, ZonedDateTime endDate, boolean testCourse,
-            boolean gradeRelevant, String reason, String decisionReason) {
+            boolean gradeRelevant, boolean additionalTestCourse, String reason, String decisionReason) {
     }
 
     private static CourseRequestEmailData toEmailData(CourseRequest request) {
         return new CourseRequestEmailData(request.getTitle(), request.getShortName(), request.getSemester(), request.getStartDate(), request.getEndDate(), request.isTestCourse(),
-                request.isGradeRelevant(), request.getReason(), request.getDecisionReason());
+                request.isGradeRelevant(), request.isAdditionalTestCourse(), request.getReason(), request.getDecisionReason());
     }
 
-    private void sendAcceptedEmail(User requester, CourseRequest request, Course course) {
+    private void sendAcceptedEmail(User requester, CourseRequest request, Course course, @Nullable Course additionalTestCourse) {
         if (requester == null) {
             return;
         }
-        mailSendingService.buildAndSendAsync(MailRecipientDTO.from(requester), "email.courseRequest.accepted.title", "mail/courseRequestAcceptedEmail",
-                Map.of("course", course, "courseRequest", toEmailData(request)));
+        // The template shows the test course only when it is part of the model
+        Map<String, Object> model = additionalTestCourse == null ? Map.of("course", course, "courseRequest", toEmailData(request))
+                : Map.of("course", course, "testCourse", additionalTestCourse, "courseRequest", toEmailData(request));
+        mailSendingService.buildAndSendAsync(MailRecipientDTO.from(requester), "email.courseRequest.accepted.title", "mail/courseRequestAcceptedEmail", model);
     }
 
     private void sendRejectedEmail(User requester, CourseRequest request) {
@@ -460,9 +664,9 @@ public class CourseRequestService {
         CourseRequestRequesterDTO requesterDto = courseRequest.getRequester() != null ? new CourseRequestRequesterDTO(courseRequest.getRequester()) : null;
         Long createdCourseId = courseRequest.getCreatedCourseId();
         return new CourseRequestDTO(courseRequest.getId(), courseRequest.getTitle(), courseRequest.getShortName(), courseRequest.getSemester(), courseRequest.getStartDate(),
-                courseRequest.getEndDate(), courseRequest.isTestCourse(), courseRequest.isGradeRelevant(), courseRequest.getReason(), courseRequest.getStatus(),
-                courseRequest.getCreatedDate(), courseRequest.getProcessedDate(), courseRequest.getDecisionReason(), requesterDto, createdCourseId,
-                instructorCourses != null ? instructorCourses.size() : null, instructorCourses);
+                courseRequest.getEndDate(), courseRequest.isTestCourse(), courseRequest.isGradeRelevant(), courseRequest.isAdditionalTestCourse(), courseRequest.getReason(),
+                courseRequest.getStatus(), courseRequest.getCreatedDate(), courseRequest.getProcessedDate(), courseRequest.getDecisionReason(), requesterDto, createdCourseId,
+                courseRequest.getPreviousCourseId(), instructorCourses != null ? instructorCourses.size() : null, instructorCourses);
     }
 
     /**

@@ -113,7 +113,8 @@ describe('CourseCardHeaderComponent', () => {
             expect(titleStyle.overflowWrap).toBe('anywhere');
             // The visible lines are limited, so that no line is cut in half by the fixed header height of 85px.
             expect(titleStyle.overflow).toBe('hidden');
-            expect(titleStyle.getPropertyValue('-webkit-line-clamp')).toBe('3');
+            // jsdom only knows the standard property; the stylesheet declares the -webkit- prefixed one next to it for older browsers.
+            expect(titleStyle.getPropertyValue('line-clamp')).toBe('3');
             expect(titleStyle.maxHeight).not.toBe('76px');
         });
     });

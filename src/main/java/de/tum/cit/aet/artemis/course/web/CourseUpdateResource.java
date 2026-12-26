@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.course.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,24 +29,21 @@ import de.tum.cit.aet.artemis.account.service.ConductAgreementService;
 import de.tum.cit.aet.artemis.atlas.api.CourseAutoOrchestrationApi;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
 import de.tum.cit.aet.artemis.atlas.api.LearningPathApi;
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.DateUtil;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
-import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseValidator;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.CourseSearchableEntityDTO;
@@ -74,8 +70,6 @@ public class CourseUpdateResource {
 
     private final AuthorizationCheckService authCheckService;
 
-    private final FileService fileService;
-
     private final ConductAgreementService conductAgreementService;
 
     private final Optional<LtiApi> ltiApi;
@@ -92,6 +86,8 @@ public class CourseUpdateResource {
 
     private final CourseRepository courseRepository;
 
+    private final CourseLinkRepository courseLinkRepository;
+
     private final CourseConfigurationRepository courseConfigurationRepository;
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
@@ -100,25 +96,28 @@ public class CourseUpdateResource {
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
-    public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, FileService fileService,
-            Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi, Optional<LearningPathApi> learningPathApi,
-            ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi, Optional<CourseAutoOrchestrationApi> autoOrchestrationApi,
-            CourseRepository courseRepository, CourseConfigurationRepository courseConfigurationRepository, CourseAthenaConfigRepository courseAthenaConfigRepository,
-            UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, Optional<TutorialGroupApi> tutorialGroupApi) {
+    private final FileUploadService fileUploadService;
+
+    public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi,
+            Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi,
+            Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseLinkRepository courseLinkRepository,
+            CourseConfigurationRepository courseConfigurationRepository, CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService) {
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.authCheckService = authCheckService;
-        this.fileService = fileService;
         this.tutorialGroupChannelManagementApi = tutorialGroupChannelManagementApi;
         this.learningPathApi = learningPathApi;
         this.autoOrchestrationApi = autoOrchestrationApi;
         this.conductAgreementService = conductAgreementService;
         this.learnerProfileApi = learnerProfileApi;
         this.courseRepository = courseRepository;
+        this.courseLinkRepository = courseLinkRepository;
         this.courseConfigurationRepository = courseConfigurationRepository;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
         this.userRepository = userRepository;
         this.searchableEntityWeaviateService = searchableEntityWeaviateService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -155,7 +154,7 @@ public class CourseUpdateResource {
                 .setCourseConfiguration(courseConfigurationRepository.findByCourseId(courseId).orElseThrow(() -> new EntityNotFoundException("CourseConfiguration", courseId)));
 
         if (existingCourse.getTimeZone() != null && courseUpdateDTO.timeZone() == null) {
-            throw new IllegalArgumentException("You can not remove the time zone of a course");
+            throw new BadRequestAlertException("You can not remove the time zone of a course", Course.ENTITY_NAME, "timeZoneCannotBeRemoved", true);
         }
 
         var timeZoneChanged = (existingCourse.getTimeZone() != null && courseUpdateDTO.timeZone() != null && !existingCourse.getTimeZone().equals(courseUpdateDTO.timeZone()));
@@ -189,11 +188,13 @@ public class CourseUpdateResource {
         boolean oldLearningPathsEnabled = existingCourse.getLearningPathsEnabled();
         boolean oldAutoOrchestratorEnabled = existingCourse.getAutoOrchestratorEnabled();
         String oldCodeOfConduct = existingCourse.getCourseInformationSharingMessagingCodeOfConduct();
+        boolean oldTestCourse = existingCourse.isTestCourse();
 
         // Apply DTO values to the existing course entity - this preserves all relationships
         courseUpdateDTO.applyTo(existingCourse);
         existingCourse.setId(courseId); // Ensure the ID is correct
-
+        CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse,
+                !oldTestCourse && existingCourse.isTestCourse() && courseLinkRepository.existsByMainCourseId(courseId));
         CourseValidator.validateEnrollmentConfirmationMessage(existingCourse);
         CourseValidator.validateComplaintsAndRequestMoreFeedbackConfig(existingCourse);
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(existingCourse);
@@ -204,18 +205,16 @@ public class CourseUpdateResource {
         CourseValidator.validateSemester(existingCourse);
         CourseValidator.validateEnrollmentStartAndEndDate(existingCourse);
         CourseValidator.validateUnenrollmentEndDate(existingCourse);
+        // The old icon is deleted only once the settings are stored, because the save can still be refused, which keeps the old icon
+        String replacedCourseIcon = null;
+        String uploadedCourseIcon = null;
         if (file != null) {
-            Path basePath = FilePathConverter.getCourseIconFilePath();
-            Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.COURSE_ICON);
-            existingCourse.setCourseIcon(savePath.getFileName().toString());
-            if (existingCourseIcon != null) {
-                // delete old course icon
-                fileService.schedulePathForDeletion(new FileSystemLocation.CourseIcon(existingCourseIcon).path(), 0);
-            }
+            uploadedCourseIcon = fileUploadService.saveCourseIcon(file);
+            existingCourse.setCourseIcon(uploadedCourseIcon);
+            replacedCourseIcon = existingCourseIcon;
         }
         else if (courseUpdateDTO.courseIcon() == null && existingCourseIcon != null) {
-            // delete old course icon
-            fileService.schedulePathForDeletion(new FileSystemLocation.CourseIcon(existingCourseIcon).path(), 0);
+            replacedCourseIcon = existingCourseIcon;
         }
         else {
             // without a new file, a request can only keep or remove the icon of the course, never name another stored file
@@ -227,7 +226,20 @@ public class CourseUpdateResource {
         }
 
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
-        Course result = courseRepository.save(existingCourse);
+        Course result;
+        try {
+            result = courseLinkRepository.saveKeepingSeries(existingCourse, oldTestCourse);
+        }
+        catch (RuntimeException e) {
+            if (uploadedCourseIcon != null) {
+                // The course keeps its old icon, so the new one is not referenced by any course
+                fileUploadService.scheduleCourseIconDeletion(uploadedCourseIcon);
+            }
+            throw e;
+        }
+        if (replacedCourseIcon != null) {
+            fileUploadService.scheduleCourseIconDeletion(replacedCourseIcon);
+        }
 
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the

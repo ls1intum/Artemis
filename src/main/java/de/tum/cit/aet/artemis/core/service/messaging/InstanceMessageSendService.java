@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.core.service.messaging;
 
 /**
  * This interface offers a service that will send messages to the node that runs the scheduling.
- * This can either be the same node or a different node within the Hazelcast cluster.
+ * This can either be the same node or a different node within the cluster.
  */
 public interface InstanceMessageSendService {
 
@@ -61,15 +61,6 @@ public interface InstanceMessageSendService {
      * @param exerciseId of the exercise a notification should be created for
      */
     void sendAssessedExerciseSubmissionNotificationSchedule(Long exerciseId);
-
-    /**
-     * Send a message to the main server that schedules to update the participant score for this exercise/participant
-     *
-     * @param exerciseId          the id of the exercise
-     * @param participantId       the id of the participant
-     * @param resultIdToBeDeleted the id of the result about to be deleted
-     */
-    void sendParticipantScoreSchedule(Long exerciseId, Long participantId, Long resultIdToBeDeleted);
 
     /**
      * Send a message to the main server that a quiz exercise was created or updated and a (re-)scheduling has to be performed

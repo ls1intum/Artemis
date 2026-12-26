@@ -27,7 +27,7 @@ export class FileUploadExerciseCreationPage extends AbstractExerciseCreationPage
     }
 
     async setFilePattern(pattern: string) {
-        await setMonacoEditorContent(this.page, '#field_filePattern', pattern);
+        await this.page.locator('#field_filePattern').fill(pattern);
     }
 
     async typeProblemStatement(statement: string) {
@@ -36,10 +36,6 @@ export class FileUploadExerciseCreationPage extends AbstractExerciseCreationPage
 
     async typeExampleSolution(statement: string) {
         await setMonacoEditorContent(this.page, '#field_exampleSolution', statement);
-    }
-
-    async typeAssessmentInstructions(statement: string) {
-        await setMonacoEditorContent(this.page, '#gradingInstructions', statement);
     }
 
     async create() {

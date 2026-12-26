@@ -2,7 +2,7 @@
 id: websocket
 title: WebSocket Topics
 sidebar_label: WebSocket Topics
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-23
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -115,6 +115,22 @@ Subscriptions are checked by the inbound interceptor and independently by the us
 Spring can publish a subscription event before its ordered inbound queue checks the frame, so the registry must also
 apply the topic rule. Checks never run per editor keystroke. Keep each check to one or two indexed queries.
 
+## When the session of a user ends
+
+The handshake checks the token and its stored session. When the user session ends, for example after a logout or
+password reset, `WebsocketConnectionService` closes the associated connections on each node that receives the event.
+A node starts listening before it checks the session. If it receives a session end notification between that check
+and registering the socket, it checks the session again after registration. This closes a connection whose logout
+arrived too early to find it.
+
+Once a minute, each node checks the stored sessions of its open connections in a single query. It closes the
+connections of expired, ended or deleted sessions. This catches missed notifications and honours renewals on other
+nodes. The nightly cleanup only deletes expired rows. The client stops reconnecting when the server closes a
+connection with code `1008` and reason `Session ended`. It tries once more whenever the user returns to the tab,
+because the user may have signed in again in another one.
+
+A connection that was opened with a token from before Artemis stored sessions stays open until the client closes it.
+
 ## Messages from the client
 
 Clients send messages to destinations under `/app`, never to `/topic`. Those messages only reach `@MessageMapping`
@@ -147,7 +163,7 @@ accepted if it has no `Origin` (the mobile apps and the VS Code extension send n
 handshake request itself (scheme, host and port; behind a proxy as forwarded with `Host` and `X-Forwarded-Proto`), the
 origin of `server.url`, or an origin that `jhipster.cors` allows for the REST API.
 
-Every frame a client sends passes two checks on the inbound channel, both configured in `WebsocketConfiguration`:
+Every frame a client sends passes these checks on the inbound channel, all configured in `WebsocketConfiguration`:
 
 1. **Spring Security** (`WebsocketSecurityConfiguration`) authenticates every frame and restricts what a client may send:
    subscriptions to `/topic/**` and `/user/topic/**`, messages to `/app/**`, nothing else. A SEND or SUBSCRIBE frame
@@ -160,6 +176,14 @@ Every frame a client sends passes two checks on the inbound channel, both config
    subscription is dropped silently, so the client keeps its connection and its other subscriptions. Destinations
    with wildcard characters, the internal topics of an external broker and destinations of undeclared topics are
    rejected without any rule for them.
+3. **The check for repeated subscriptions** (`RepeatedSubscriptionInterceptor`) drops a SUBSCRIBE frame that repeats
+   a subscription of its session: the same subscription id for the same destination. An external broker answers such a
+   frame with an ERROR frame, which ends the session with all its subscriptions. The client already receives the
+   messages of the destination, so the repeated frame is ignored and the session stays open. A frame that reuses an id
+   for another destination still reaches the broker.
+
+A client must give every subscription of a session an id of its own, as the Artemis web client does with a counter. The
+third check only protects clients that use the destination as the id and subscribe to it twice.
 
 The server logs every rejected subscription with its reason. A warning that names an undeclared destination usually
 means that a client subscribes to a topic that nobody declares.

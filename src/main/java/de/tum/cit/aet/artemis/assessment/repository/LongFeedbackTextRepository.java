@@ -56,10 +56,6 @@ public interface LongFeedbackTextRepository extends ArtemisJpaRepository<LongFee
 
     @Modifying
     @Transactional // ok because of delete
-    void deleteByFeedbackId(final Long feedbackId);
-
-    @Modifying
-    @Transactional // ok because of delete
     @Query("""
             DELETE FROM LongFeedbackText lft
             WHERE lft.feedback.result.id = :resultId

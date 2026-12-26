@@ -7,7 +7,6 @@ export default [
             '^/management$',
             '/swagger-resources/',
             '/v3/api-docs/',
-            '/h2-console/',
             '/auth/',
             '/health/',
             '/public/',

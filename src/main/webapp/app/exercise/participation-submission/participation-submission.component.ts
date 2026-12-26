@@ -26,7 +26,8 @@ import { QuizAssessmentApi } from 'app/openapi/api/quiz-assessment-api';
 import { HttpErrorResponse } from '@angular/common/http';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { getExerciseDueDate, hasExerciseDueDatePassed } from 'app/exercise/util/exercise.utils';
-import { faHashtag, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ResultComponent } from '../result/result.component';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
@@ -90,7 +91,7 @@ export class ParticipationSubmissionComponent implements OnInit {
 
     private _participationId = 0;
 
-    readonly exerciseStatusBadge = signal('bg-state-success');
+    readonly exerciseStatusBadge = signal('bg-state-success text-(--tumaet-ui-state-success-contrast)');
     readonly isTmpOrSolutionProgrParticipation = signal(false);
     readonly exercise = signal<Exercise | undefined>(undefined);
     readonly programmingExercise = computed<ProgrammingExercise | undefined>(() => {
@@ -240,7 +241,7 @@ export class ParticipationSubmissionComponent implements OnInit {
             // Reloads replace the participation object; subscribe only when its id or the programming exercise changes.
             untracked(() => {
                 const subscription = this.programmingSubmissionService
-                    .getLatestPendingSubmissionByParticipationId(participationId, exerciseId, false)
+                    .getLatestPendingSubmissionByParticipationId(participationId, this.exercise()!, false)
                     .pipe(
                         switchMap((state) => {
                             if (this.showBuildProgressBar && state.submissionState === ProgrammingSubmissionState.IS_QUEUED) {
@@ -304,7 +305,11 @@ export class ParticipationSubmissionComponent implements OnInit {
                         this.programmingExerciseService.findWithTemplateAndSolutionParticipation(params['exerciseId'], true).subscribe((exerciseResponse) => {
                             const exercise = exerciseResponse.body!;
                             this.exercise.set(exercise);
-                            this.exerciseStatusBadge.set(dayjs().isAfter(dayjs(exercise.dueDate)) ? 'bg-state-danger' : 'bg-state-success');
+                            this.exerciseStatusBadge.set(
+                                dayjs().isAfter(dayjs(exercise.dueDate))
+                                    ? 'bg-state-danger text-(--tumaet-ui-state-danger-contrast)'
+                                    : 'bg-state-success text-(--tumaet-ui-state-success-contrast)',
+                            );
                             const templateParticipation = exercise.templateParticipation;
                             const solutionParticipation = exercise.solutionParticipation;
 
@@ -413,7 +418,7 @@ export class ParticipationSubmissionComponent implements OnInit {
             afterDueDate = dayjs().isAfter(dayjs(exercise.dueDate));
         }
 
-        this.exerciseStatusBadge.set(afterDueDate ? 'bg-state-danger' : 'bg-state-success');
+        this.exerciseStatusBadge.set(afterDueDate ? 'bg-state-danger text-(--tumaet-ui-state-danger-contrast)' : 'bg-state-success text-(--tumaet-ui-state-success-contrast)');
     }
 
     /**

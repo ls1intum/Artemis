@@ -12,10 +12,10 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -27,6 +27,7 @@ import jakarta.ws.rs.BadRequestException;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -56,14 +57,18 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup_;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupDetailDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupExportDataDTO;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupExportRowDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupImportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSessionDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentImportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationSummary;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupSessionRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDetailSessionDTO;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance.SessionAttendance;
 import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupImportErrors;
 
 @Conditional(TutorialGroupEnabled.class)
@@ -110,22 +115,7 @@ public class TutorialGroupService {
      * @param user          the user for which the transient fields should be set
      * @param tutorialGroup the tutorial group for which the transient fields should be set
      */
-    public void setTransientPropertiesForUser(User user, TutorialGroup tutorialGroup) {
-
-        if (getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.REGISTRATIONS) && tutorialGroup.getRegistrations() != null) {
-            tutorialGroup.setIsUserRegistered(tutorialGroup.getRegistrations().stream().anyMatch(registration -> registration.getStudent().equals(user)));
-            int numberOfRegisteredUsers = tutorialGroup.getRegistrations().size();
-            tutorialGroup.setNumberOfRegisteredUsers(numberOfRegisteredUsers);
-            Integer capacity = tutorialGroup.getCapacity();
-            // Derived here while the count is available; it survives hidePrivacySensitiveInformation, so students keep it.
-            tutorialGroup.setCapacityReached(capacity != null && numberOfRegisteredUsers >= capacity);
-        }
-        else {
-            tutorialGroup.setIsUserRegistered(null);
-            tutorialGroup.setNumberOfRegisteredUsers(null);
-            tutorialGroup.setCapacityReached(null);
-        }
-
+    private void setTransientPropertiesForUser(User user, TutorialGroup tutorialGroup) {
         if (getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.COURSE) && tutorialGroup.getCourse() != null) {
             tutorialGroup.setCourseTitle(tutorialGroup.getCourse().getTitle());
         }
@@ -156,14 +146,8 @@ public class TutorialGroupService {
     /**
      * Computes and sets the transient {@code averageAttendance} field for the given {@link TutorialGroup}.
      * <p>
-     * The method evaluates the attendance of up to the last three completed and valid sessions:
-     * <ul>
-     * <li>Fetches sessions from the tutorial group if they are already loaded; otherwise queries the repository.</li>
-     * <li>Filters for completed sessions (i.e., with an end date before now), active status, and non-null attendance.</li>
-     * <li>Sorts the sessions by start date in descending order and selects the most recent three.</li>
-     * <li>If no sessions remain after filtering, sets {@code averageAttendance} to {@code null}.</li>
-     * <li>Otherwise, calculates the arithmetic mean of attendance counts (rounded to nearest integer) and sets it.</li>
-     * </ul>
+     * The sessions come from the tutorial group if they are already loaded; otherwise they are queried from the repository.
+     * The definition of the average itself is shared with the detail page, see {@link TutorialGroupAttendance#averageAttendance}.
      *
      * @param tutorialGroup the {@link TutorialGroup} entity for which the attendance average should be computed
      */
@@ -177,20 +161,9 @@ public class TutorialGroupService {
             sessions = tutorialGroupSessionRepository.findAllByTutorialGroupId(tutorialGroup.getId());
         }
 
-        //@formatter:off
-        sessions.stream()
-            .filter(session -> session.getEnd().isBefore(ZonedDateTime.now()))
-            .filter(session -> TutorialGroupSessionStatus.ACTIVE.equals(session.getStatus()))
-            .filter(session -> session.getAttendanceCount() != null)
-            .sorted(Comparator.comparing(TutorialGroupSession::getStart).reversed())
-            .limit(3)
-            .mapToInt(TutorialGroupSession::getAttendanceCount)
-            .average()
-            .ifPresentOrElse(
-                value -> tutorialGroup.setAverageAttendance((int) Math.round(value)),
-                () -> tutorialGroup.setAverageAttendance(null)
-            );
-        //@formatter:on
+        List<SessionAttendance> sessionAttendances = sessions.stream().map(session -> new SessionAttendance(session.getStart(), session.getEnd(),
+                !TutorialGroupSessionStatus.ACTIVE.equals(session.getStatus()), session.getAttendanceCount())).toList();
+        tutorialGroup.setAverageAttendance(TutorialGroupAttendance.averageAttendance(sessionAttendances, ZonedDateTime.now()));
     }
 
     /**
@@ -250,13 +223,7 @@ public class TutorialGroupService {
         tutorialGroupChannelManagementService.removeUsersFromTutorialGroupChannel(tutorialGroup, Set.of(student));
     }
 
-    private void deregisterStudentsFromAllTutorialGroupInCourse(Set<User> students, Course course, TutorialGroupRegistrationType registrationType) {
-        tutorialGroupRegistrationRepository.deleteAllByStudentIsInAndTypeAndTutorialGroupCourse(students, registrationType, course);
-        tutorialGroupChannelManagementService.removeUsersFromAllTutorialGroupChannelsInCourse(course, students);
-    }
-
-    private void registerMultipleStudentsToTutorialGroup(Set<User> students, TutorialGroup tutorialGroup, TutorialGroupRegistrationType registrationType, User responsibleUser,
-            boolean sendNotification) {
+    private void registerMultipleStudentsToTutorialGroup(Set<User> students, TutorialGroup tutorialGroup, TutorialGroupRegistrationType registrationType, User responsibleUser) {
         Set<User> registeredStudents = tutorialGroupRegistrationRepository.findAllByTutorialGroupAndType(tutorialGroup, registrationType).stream()
                 .map(TutorialGroupRegistration::getStudent).collect(Collectors.toSet());
         Set<User> studentsToRegister = students.stream().filter(student -> !registeredStudents.contains(student)).collect(Collectors.toSet());
@@ -264,7 +231,7 @@ public class TutorialGroupService {
                 .collect(Collectors.toSet());
         tutorialGroupRegistrationRepository.saveAll(newRegistrations);
 
-        if (sendNotification && responsibleUser != null) {
+        if (responsibleUser != null) {
             for (User student : studentsToRegister) {
                 notifyStudentAboutRegistration(tutorialGroup, responsibleUser, student);
             }
@@ -303,7 +270,7 @@ public class TutorialGroupService {
         for (var studentDto : studentDTOs) {
             findStudent(studentDto.login(), tutorialGroup.getCourse().getId()).ifPresentOrElse(foundStudents::add, () -> notFoundStudentDTOs.add(studentDto));
         }
-        registerMultipleStudentsToTutorialGroup(foundStudents, tutorialGroup, registrationType, responsibleUser, true);
+        registerMultipleStudentsToTutorialGroup(foundStudents, tutorialGroup, registrationType, responsibleUser);
         return notFoundStudentDTOs;
     }
 
@@ -321,7 +288,7 @@ public class TutorialGroupService {
             var student = findStudent(login, tutorialGroup.getCourse().getId()).orElseThrow(() -> new BadRequestException("Some students do not exist!"));
             students.add(student);
         }
-        registerMultipleStudentsToTutorialGroup(students, tutorialGroup, registrationType, responsibleUser, true);
+        registerMultipleStudentsToTutorialGroup(students, tutorialGroup, registrationType, responsibleUser);
     }
 
     /**
@@ -351,21 +318,18 @@ public class TutorialGroupService {
 
         // === Step 1: Try to find all tutorial groups with the mentioned title. Create them if they do not exist yet ===
         Set<TutorialGroupImportDataDTO> registrationsWithTitle = filterOutWithoutTitle(registrations, failedRegistrations);
-        // Add registrations to failedRegistrations if the tutorial group already exists
-        var titlesMentionedInRegistrations = registrations.stream().map(TutorialGroupImportDataDTO::title).filter(Objects::nonNull).map(String::trim).collect(Collectors.toSet());
-
-        var foundTutorialGroups = tutorialGroupRepository.findAllByCourseId(course.getId()).stream()
-                .filter(tutorialGroup -> titlesMentionedInRegistrations.contains(tutorialGroup.getTitle())).collect(Collectors.toSet());
-
-        registrationsWithTitle.forEach(registration -> {
-            if (foundTutorialGroups.stream().anyMatch(tutorialGroup -> tutorialGroup.getTitle().equals(registration.title().trim()))) {
-                if (registration.student() != null && !StringUtils.hasText(registration.student().registrationNumber()) && !StringUtils.hasText(registration.student().login())) {
-                    failedRegistrations.add(registration);
-                }
-            }
-        });
-        Map<String, TutorialGroup> tutorialGroupTitleToTutorialGroup = findOrCreateTutorialGroups(course, registrationsWithTitle).stream()
+        var titles = registrationsWithTitle.stream().map(registration -> registration.title().trim()).collect(Collectors.toSet());
+        var tutorialGroupTitleToTutorialGroup = tutorialGroupRepository.findForImportByCourseIdAndTitleIn(course.getId(), titles).stream()
                 .collect(Collectors.toMap(TutorialGroup::getTitle, Function.identity()));
+        for (var registration : registrationsWithTitle) {
+            if (tutorialGroupTitleToTutorialGroup.containsKey(registration.title().trim()) && registration.student() != null
+                    && !StringUtils.hasText(registration.student().registrationNumber()) && !StringUtils.hasText(registration.student().login())) {
+                failedRegistrations.add(registration);
+            }
+        }
+        titles.removeAll(tutorialGroupTitleToTutorialGroup.keySet());
+        createMissingTutorialGroups(course, registrationsWithTitle, titles).forEach(group -> tutorialGroupTitleToTutorialGroup.put(group.getTitle(), group));
+        tutorialGroupChannelManagementService.createChannelsForImportedGroups(course, tutorialGroupTitleToTutorialGroup.values());
 
         // === Step 2: If the registration contains a student, try to find a user in the database with the mentioned registration number ===
         Set<TutorialGroupImportDataDTO> registrationWithUserIdentifier = registrationsWithTitle.stream().filter(registration -> {
@@ -389,12 +353,17 @@ public class TutorialGroupService {
             tutorialGroupToRegisteredUsers.computeIfAbsent(tutorialGroup, key -> new HashSet<>()).add(user);
         }
 
-        // deregister all students that should be registered to a new tutorial group from their old tutorial groups
-        deregisterStudentsFromAllTutorialGroupInCourse(new HashSet<>(uniqueRegistrationsWithMatchingUsers.values()), course, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION);
-
-        for (var tutorialGroupAndRegisteredUsers : tutorialGroupToRegisteredUsers.entrySet()) {
-            registerMultipleStudentsToTutorialGroup(tutorialGroupAndRegisteredUsers.getValue(), tutorialGroupAndRegisteredUsers.getKey(),
-                    TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, null, false);
+        // All instructor registrations for these students are replaced. No per-group registration lookup
+        // is needed after the delete. Student registrations of other types remain untouched.
+        if (!tutorialGroupToRegisteredUsers.isEmpty()) {
+            var students = new HashSet<>(uniqueRegistrationsWithMatchingUsers.values());
+            tutorialGroupRegistrationRepository.deleteImportedRegistrations(students, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, course);
+            tutorialGroupChannelManagementService.removeUsersFromAllTutorialGroupChannelsInCourse(course, students);
+            var replacements = tutorialGroupToRegisteredUsers.entrySet().stream().flatMap(entry -> entry.getValue().stream()
+                    .map(student -> new TutorialGroupRegistration(student, entry.getKey(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION))).toList();
+            tutorialGroupRegistrationRepository.saveAll(replacements);
+            tutorialGroupToRegisteredUsers
+                    .forEach((group, members) -> tutorialGroupChannelManagementService.registerUsers(group, members, Optional.ofNullable(group.getTutorialGroupChannel())));
         }
 
         // === Step 4: Create the result for the successful and failed imports ===
@@ -434,52 +403,45 @@ public class TutorialGroupService {
         return uniqueRegistrationsWithMatchingUsers;
     }
 
-    private Set<TutorialGroup> findOrCreateTutorialGroups(Course course, Set<TutorialGroupImportDataDTO> registrations) {
-        var titlesMentionedInRegistrations = registrations.stream().map(TutorialGroupImportDataDTO::title).filter(Objects::nonNull).map(String::trim).collect(Collectors.toSet());
+    private List<TutorialGroup> createMissingTutorialGroups(Course course, Set<TutorialGroupImportDataDTO> registrations, Set<String> missingTitles) {
+        if (missingTitles.isEmpty()) {
+            return List.of();
+        }
         var requestingUser = userRepository.getUserWithAuthorities();
+        var tutorialGroupsToCreate = missingTitles.stream().map(title -> {
+            var tutorialGroup = new TutorialGroup();
+            tutorialGroup.setTitle(title);
+            tutorialGroup.setCourse(course);
+            // default values for the tutorial group
+            tutorialGroup.setLanguage(Language.GERMAN.name());
+            tutorialGroup.setCapacity(1);
+            tutorialGroup.setTeachingAssistant(requestingUser);
+            tutorialGroup.setIsOnline(false);
+            tutorialGroup.setCampus("Campus");
 
-        var foundTutorialGroups = tutorialGroupRepository.findAllByCourseId(course.getId()).stream()
-                .filter(tutorialGroup -> titlesMentionedInRegistrations.contains(tutorialGroup.getTitle())).collect(Collectors.toSet());
-        var tutorialGroupsToCreate = titlesMentionedInRegistrations.stream()
-                .filter(title -> foundTutorialGroups.stream().noneMatch(tutorialGroup -> tutorialGroup.getTitle().equals(title))).map(title -> {
-                    var tutorialGroup = new TutorialGroup();
-                    tutorialGroup.setTitle(title);
-                    tutorialGroup.setCourse(course);
-                    // default values for the tutorial group
-                    tutorialGroup.setLanguage(Language.GERMAN.name());
-                    tutorialGroup.setCapacity(1);
-                    tutorialGroup.setTeachingAssistant(requestingUser);
-                    tutorialGroup.setIsOnline(false);
-                    tutorialGroup.setCampus("Campus");
+            // Set additional fields from registrations
+            Optional<TutorialGroupImportDataDTO> registrationOpt = registrations.stream().filter(r -> title.equals(r.title())).findFirst();
+            registrationOpt.ifPresent(registration -> {
+                if (registration.campus() != null && !registration.campus().isEmpty()) {
+                    tutorialGroup.setCampus(registration.campus());
+                }
+                if (registration.capacity() != null) {
+                    tutorialGroup.setCapacity(registration.capacity());
+                }
+                if (registration.language() != null && !registration.language().isEmpty()) {
+                    tutorialGroup.setLanguage(registration.language());
+                }
+                if (registration.additionalInformation() != null && !registration.additionalInformation().isEmpty()) {
+                    tutorialGroup.setAdditionalInformation(registration.additionalInformation());
+                }
+                if (registration.isOnline() != null) {
+                    tutorialGroup.setIsOnline(registration.isOnline());
+                }
+            });
+            return tutorialGroup;
+        }).collect(Collectors.toSet());
 
-                    // Set additional fields from registrations
-                    Optional<TutorialGroupImportDataDTO> registrationOpt = registrations.stream().filter(r -> title.equals(r.title())).findFirst();
-                    registrationOpt.ifPresent(registration -> {
-                        if (registration.campus() != null && !registration.campus().isEmpty()) {
-                            tutorialGroup.setCampus(registration.campus());
-                        }
-                        if (registration.capacity() != null) {
-                            tutorialGroup.setCapacity(registration.capacity());
-                        }
-                        if (registration.language() != null && !registration.language().isEmpty()) {
-                            tutorialGroup.setLanguage(registration.language());
-                        }
-                        if (registration.additionalInformation() != null && !registration.additionalInformation().isEmpty()) {
-                            tutorialGroup.setAdditionalInformation(registration.additionalInformation());
-                        }
-                        if (registration.isOnline() != null) {
-                            tutorialGroup.setIsOnline(registration.isOnline());
-                        }
-                    });
-                    return tutorialGroup;
-                }).collect(Collectors.toSet());
-
-        var tutorialGroupsMentionedInRegistrations = new HashSet<>(foundTutorialGroups);
-        tutorialGroupsMentionedInRegistrations.addAll(tutorialGroupRepository.saveAll(tutorialGroupsToCreate));
-
-        tutorialGroupsMentionedInRegistrations.forEach(tutorialGroupChannelManagementService::createChannelForTutorialGroup);
-
-        return tutorialGroupsMentionedInRegistrations;
+        return tutorialGroupRepository.saveAll(tutorialGroupsToCreate);
     }
 
     private Set<TutorialGroupImportDataDTO> filterOutWithoutTitle(Set<TutorialGroupImportDataDTO> registrations, Set<TutorialGroupImportDataDTO> failedRegistrations) {
@@ -571,9 +533,20 @@ public class TutorialGroupService {
      * @return A list of tutorial groups for the given course with the transient properties set for the given user.
      */
     public Set<TutorialGroup> findAllForCourse(@NonNull Course course, @NonNull User user, boolean isAdminOrInstructor, boolean revealStaffOverview) {
-        // do not load all sessions here as they are not needed for the overview page and would slow down the request
-        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllByCourseIdWithTeachingAssistantRegistrationsAndSchedule(course.getId());
-        // TODO: this is some overkill, we calculate way too many information with way too many database calls, we must reduce this
+        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllForCourseOverview(course.getId());
+        var registrationsByGroup = tutorialGroupRegistrationRepository.findRegistrationSummariesForCourse(course.getId(), user.getId()).stream()
+                .collect(Collectors.toMap(TutorialGroupRegistrationSummary::groupId, Function.identity()));
+        for (TutorialGroup group : tutorialGroups) {
+            var registrations = registrationsByGroup.get(group.getId());
+            int count = registrations == null ? 0 : Math.toIntExact(registrations.registrationCount());
+            group.setNumberOfRegisteredUsers(count);
+            group.setIsUserRegistered(registrations != null && registrations.viewerRegistered());
+            group.setCapacityReached(group.getCapacity() != null && count >= group.getCapacity());
+        }
+        return prepareGroupsForUser(tutorialGroups, course, user, isAdminOrInstructor, revealStaffOverview);
+    }
+
+    private Set<TutorialGroup> prepareGroupsForUser(Set<TutorialGroup> tutorialGroups, Course course, User user, boolean isAdminOrInstructor, boolean revealStaffOverview) {
         tutorialGroups.forEach(tutorialGroup -> this.setTransientPropertiesForUser(user, tutorialGroup));
         // The flag only tells the requesting user which groups they teach, which the student view shows as their own groups. It is kept there for a user who
         // still is a tutor of the course, but not for one whose tutor role was revoked while the group is still assigned to them.
@@ -631,7 +604,11 @@ public class TutorialGroupService {
             sessionDTOs = rawSessionDTOs.stream().map(TutorialGroupSessionDTO::from).toList();
         }
 
-        return TutorialGroupDetailDataDTO.from(rawGroupDTO, sessionDTOs, tutorChatId);
+        List<SessionAttendance> sessionAttendances = rawSessionDTOs.stream()
+                .map(session -> new SessionAttendance(session.start(), session.end(), session.isCancelled(), session.attendanceCount())).toList();
+        Double averageAttendance = TutorialGroupAttendance.averageAttendance(sessionAttendances, ZonedDateTime.now());
+
+        return TutorialGroupDetailDataDTO.from(rawGroupDTO, sessionDTOs, tutorChatId, averageAttendance);
     }
 
     /**
@@ -670,7 +647,9 @@ public class TutorialGroupService {
      * @throws IOException if an I/O error occurs
      */
     public String exportTutorialGroupsToCSV(Course course, User user, boolean isAdminOrInstructor, List<String> fields) throws IOException {
-        Set<TutorialGroup> tutorialGroups = findAllForCourse(course, user, isAdminOrInstructor, isAdminOrInstructor);
+        // CSV can include the individual students, subject to the same visibility rules as the overview.
+        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllByCourseIdWithTeachingAssistantRegistrationsAndSchedule(course.getId());
+        prepareGroupsForUser(tutorialGroups, course, user, isAdminOrInstructor, isAdminOrInstructor);
 
         StringWriter out = new StringWriter();
 
@@ -750,25 +729,28 @@ public class TutorialGroupService {
      * @return a list of tutorial group DTOs with selectively populated fields
      */
     public List<TutorialGroupExportDataDTO> exportTutorialGroupInformation(Long courseId, List<String> selectedFields) {
-        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllByCourseIdWithTeachingAssistantRegistrationsAndSchedule(courseId);
+        boolean includeStudents = selectedFields.contains("Students");
+        var rows = includeStudents ? tutorialGroupRepository.findExportRowsWithStudentsByCourseId(courseId) : tutorialGroupRepository.findExportRowsByCourseId(courseId);
+        var grouped = rows.stream().collect(Collectors.groupingBy(TutorialGroupExportRowDTO::id, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
 
         List<TutorialGroupExportDataDTO> exportData = new ArrayList<>();
-        for (TutorialGroup group : tutorialGroups) {
+        for (var groupRows : grouped.values()) {
+            var group = groupRows.getFirst();
             // NOTE: fields must be identical as defined in tutorial-groups-export-button.component.ts
             // @formatter:off
             TutorialGroupExportDataDTO tutorialGroupExportDataDTO = new TutorialGroupExportDataDTO(
-                selectedFields.contains("ID") ? group.getId() : null,
-                selectedFields.contains("Title") ? getCSVInput(group, "Title") : null,
-                selectedFields.contains("Day of Week") ? getCSVInput(group, "Day of Week") : null,
-                selectedFields.contains("Start Time") ? getCSVInput(group, "Start Time") : null,
-                selectedFields.contains("End Time") ? getCSVInput(group, "End Time") : null,
-                selectedFields.contains("Location") ? getCSVInput(group, "Location") : null,
-                selectedFields.contains("Campus") ? getCSVInput(group, "Campus") : null,
-                selectedFields.contains("Language") ? getCSVInput(group, "Language") : null,
-                selectedFields.contains("Additional Information") ? getCSVInput(group, "Additional Information") : null,
-                selectedFields.contains("Capacity") ? group.getCapacity() : null,
-                selectedFields.contains("Is Online") ? group.getIsOnline() : null,
-                selectedFields.contains("Students") ? convertStudents(group) : null
+                selectedFields.contains("ID") ? group.id() : null,
+                selectedFields.contains("Title") ? getValueOrDefault(group.title()) : null,
+                selectedFields.contains("Day of Week") ? getDayOfWeekString(group.dayOfWeek()) : null,
+                selectedFields.contains("Start Time") ? getValueOrDefault(group.startTime()) : null,
+                selectedFields.contains("End Time") ? getValueOrDefault(group.endTime()) : null,
+                selectedFields.contains("Location") ? getValueOrDefault(group.location()) : null,
+                selectedFields.contains("Campus") ? getValueOrDefault(group.campus()) : null,
+                selectedFields.contains("Language") ? getValueOrDefault(group.language()) : null,
+                selectedFields.contains("Additional Information") ? getValueOrDefault(group.additionalInformation()) : null,
+                selectedFields.contains("Capacity") ? group.capacity() : null,
+                selectedFields.contains("Is Online") ? group.isOnline() : null,
+                includeStudents ? getStudentsForExport(groupRows) : null
             );
             // @formatter:on
             exportData.add(tutorialGroupExportDataDTO);
@@ -777,25 +759,9 @@ public class TutorialGroupService {
         return exportData;
     }
 
-    /**
-     * Converts the student registrations of the given tutorial group into a list of {@link StudentExportDTO}s.
-     * <p>
-     * Returns an empty list if there are no student registrations.
-     * Each student is mapped with their registration number, first name, and last name,
-     * using a fallback for {@code null} values via {@code getValueOrDefault}.
-     *
-     * @param group the tutorial group whose student registrations should be converted
-     * @return a list of student export DTOs; empty if no students are registered
-     */
-    private List<StudentExportDTO> convertStudents(TutorialGroup group) {
-        if (group.getRegistrations() == null || group.getRegistrations().isEmpty()) {
-            return List.of();
-        }
-
-        return group.getRegistrations().stream().map(registration -> {
-            var student = registration.getStudent();
-            return new StudentExportDTO(getValueOrDefault(student.getRegistrationNumber()), getValueOrDefault(student.getFirstName()), getValueOrDefault(student.getLastName()));
-        }).toList();
+    private List<StudentExportDTO> getStudentsForExport(List<TutorialGroupExportRowDTO> rows) {
+        return rows.stream().filter(row -> row.studentId() != null)
+                .map(row -> new StudentExportDTO(getValueOrDefault(row.registrationNumber()), getValueOrDefault(row.firstName()), getValueOrDefault(row.lastName()))).toList();
     }
 
     private String getValueOrDefault(Object value) {
@@ -807,10 +773,8 @@ public class TutorialGroupService {
      * If the schedule or day of the week is null, returns the default day of "None".
      */
     private String getDayOfWeek(TutorialGroup tutorialGroup) {
-        if (tutorialGroup.getTutorialGroupSchedule() != null && tutorialGroup.getTutorialGroupSchedule().getDayOfWeek() != null) {
-            return getDayOfWeekString(tutorialGroup.getTutorialGroupSchedule().getDayOfWeek());
-        }
-        return getDayOfWeekString(8); // Default to "None"
+        var schedule = tutorialGroup.getTutorialGroupSchedule();
+        return getDayOfWeekString(schedule == null ? null : schedule.getDayOfWeek());
     }
 
     /**
@@ -863,20 +827,14 @@ public class TutorialGroupService {
         REGISTRATION_NUMBER, FIRST_NAME, LAST_NAME
     }
 
-    /**
-     * Converts a numeric representation of a day of the week to its corresponding String name.
-     * This method is used primarily for CSV export purposes.
-     *
-     * @param dayOfWeek the numeric representation of the day of the week, where Monday = 1 and Sunday = 7. 8 is a default value which will be applied if a tutorial group schedule
-     *                      is not created yet.
-     * @return a String representing the name of the corresponding day of the week.
-     * @throws IllegalArgumentException if the provided dayOfWeek is not within the range 1 to 8.
-     */
-    public String getDayOfWeekString(int dayOfWeek) {
-        if (dayOfWeek < 1 || dayOfWeek > 8) {
+    private String getDayOfWeekString(@Nullable Integer dayOfWeek) {
+        if (dayOfWeek == null || dayOfWeek == 8) {
+            return "None";
+        }
+        if (dayOfWeek < 1 || dayOfWeek > 7) {
             throw new IllegalArgumentException("Invalid day of the week: " + dayOfWeek);
         }
-        String[] days = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "None" };
+        String[] days = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
         return days[dayOfWeek - 1];
     }
 

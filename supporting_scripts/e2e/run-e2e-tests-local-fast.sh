@@ -20,7 +20,7 @@ set -e
 #                         supporting_scripts/ci/E2E-tests/determine-relevant-tests.sh
 #   --skip-server       Reuse already-running server
 #   --skip-client       Reuse already-running client
-#   --skip-db           Reuse already-running Postgres
+#   --skip-db           Reuse running PostgreSQL, PlantUML and exam PDF renderers
 #   --headed            Run Playwright in headed mode
 #   --ui                Open Playwright UI mode
 #   --video             Enable video recording (off by default to save CPU)
@@ -299,7 +299,7 @@ if [ "$SKIP_DB" = false ]; then
     fi
 
     docker compose --env-file .env -f "$COMPOSE_FILE" down -v 2>/dev/null || true
-    docker compose --env-file .env -f "$COMPOSE_FILE" up -d
+    docker compose --env-file .env -f "$COMPOSE_FILE" up -d --build
 
     echo "Waiting for Postgres to be ready..."
     TIMEOUT=60
@@ -315,7 +315,7 @@ if [ "$SKIP_DB" = false ]; then
     echo -e "${GREEN}Postgres ready (${ELAPSED}s)${NC}"
 else
     echo ""
-    echo -e "${YELLOW}Step 1: Skipping Postgres (--skip-db)${NC}"
+    echo -e "${YELLOW}Step 1: Reusing PostgreSQL, PlantUML and exam PDF renderers (--skip-db)${NC}"
 fi
 
 # =============================================================================
@@ -358,8 +358,8 @@ if [ "$SKIP_SERVER" = false ]; then
         done
         if ! docker image inspect "${PYRIS_IMAGE:-pyris-e2e:local}" >/dev/null 2>&1; then
             echo -e "${RED}ERROR: Pyris image ${PYRIS_IMAGE:-pyris-e2e:local} not found.${NC}"
-            echo "Build it first (see src/test/playwright/support/iris-stack/README.md):"
-            echo "  docker build -f iris/Dockerfile -t pyris-e2e:local <edutelligence-repo-root>"
+            echo "Pull or build Pyris first (see src/test/playwright/support/iris-stack/README.md)."
+            echo "From the Pyris repository root: docker build -f Dockerfile -t pyris-e2e:local ."
             exit 1
         fi
         docker compose -f "$IRIS_STACK_COMPOSE" up -d
@@ -386,9 +386,8 @@ if [ "$SKIP_SERVER" = false ]; then
     # Optional: start the deterministic mock LLM and enable Hyperion on the server.
     # Hyperion enablement (artemis.hyperion.enabled=true) also makes management/info
     # activeModuleFeatures include "hyperion", which the variant e2e suite probes to
-    # decide whether to run. The mock speaks the OpenAI Chat Completions API, so its preset
-    # uses api chat-completions. The endpoint base URL ends with /v1; the SDK appends
-    # /chat/completions itself.
+    # decide whether to run. The mock speaks the OpenAI Responses API. The endpoint base URL
+    # ends with /v1, and the SDK appends /responses.
     if [ "$RUN_HYPERION" = true ]; then
         echo -e "${BLUE}Hyperion enabled (RUN_HYPERION=true): starting the mock LLM on port ${HYPERION_MOCK_LLM_PORT}...${NC}"
         # Kill any stale listener AND wait for the socket to be released — the new process cannot bind before.
@@ -422,7 +421,7 @@ if [ "$SKIP_SERVER" = false ]; then
         export ARTEMIS_LLM_ENDPOINTS_MOCK_APIKEY="dummy-key"
         export ARTEMIS_LLM_PRESETS_MOCK_ENDPOINT="mock"
         export ARTEMIS_LLM_PRESETS_MOCK_MODEL="mock-model"
-        export ARTEMIS_LLM_PRESETS_MOCK_API="chat-completions"
+        export ARTEMIS_LLM_PRESETS_MOCK_API="responses"
         export ARTEMIS_HYPERION_LLMPRESETS_DEFAULT="mock"
     fi
 
@@ -442,6 +441,8 @@ if [ "$SKIP_SERVER" = false ]; then
     export ARTEMIS_VERSIONCONTROL_PASSWORD="artemis_admin"
     export ARTEMIS_CONTINUOUSINTEGRATION_EMPTYCOMMITNECESSARY="true"
     export ARTEMIS_CONTINUOUSINTEGRATION_ARTEMISAUTHENTICATIONTOKENVALUE="demo"
+    export ARTEMIS_EXAMPDF_ENABLED="true"
+    export ARTEMIS_EXAMPDF_URL="http://localhost:8078"
     # Use minimal C Docker image for faster E2E builds (~2s vs ~5s)
     export ARTEMIS_CONTINUOUSINTEGRATION_BUILD_IMAGES_C_DEFAULT="ls1tum/artemis-c-minimal-docker:1.0.0"
 
@@ -465,6 +466,8 @@ if [ "$SKIP_SERVER" = false ]; then
     # Feature usage flushes every five minutes in production, and FeatureUsage.spec.ts asserts that a counter reaches
     # the database. Matches deployment/docker/artemis/config/playwright.env, which the containerised stacks read instead.
     export ARTEMIS_FEATURE_USAGE_FLUSH_INTERVAL="10s"
+    # Let a scheduled refresh run after quiz evaluation within the student progress test.
+    export ARTEMIS_ATLAS_PROGRESSREFRESHINTERVAL="5s"
     export SERVER_URL="http://localhost:8080"
     # When Iris is enabled, Pyris runs in a container and must reach Artemis on the
     # host for status callbacks. server.url is the artemisBaseUrl Artemis hands to
@@ -477,7 +480,6 @@ if [ "$SKIP_SERVER" = false ]; then
         echo "Iris: server.url set to ${SERVER_URL} so Pyris callbacks reach the host"
     fi
     export ARTEMIS_USERMANAGEMENT_PASSKEY_ADDITIONALALLOWEDORIGINS="http://localhost:9000"
-    export EUREKA_CLIENT_ENABLED="false"
     export INFO_TESTSERVER="true"
     # Installation metadata for the About page. Matches deployment/docker/artemis/config/playwright.env.
     export INFO_OPERATORNAME="TUM"

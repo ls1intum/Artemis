@@ -3,9 +3,7 @@ package de.tum.cit.aet.artemis.assessment.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
@@ -17,11 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.ResultListener;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.text.domain.TextBlock;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -33,7 +29,7 @@ class AthenaFeedbackRequestCompletionOrderTest {
     void childPersistenceFailureNeverPublishesATerminalScore() {
         var fixture = new CompletionFixture(true);
         assertThatThrownBy(() -> fixture.complete()).isInstanceOf(IllegalStateException.class).hasMessage("block constraint failed");
-        verifyNoInteractions(fixture.messages);
+        assertThat(fixture.events).doesNotContain("score-published");
     }
 
     @Test
@@ -44,8 +40,6 @@ class AthenaFeedbackRequestCompletionOrderTest {
     }
 
     private static class CompletionFixture {
-
-        private final InstanceMessageSendService messages = mock(InstanceMessageSendService.class);
 
         private final List<String> events = new ArrayList<>();
 
@@ -78,16 +72,13 @@ class AthenaFeedbackRequestCompletionOrderTest {
             request.setCompletionDate(ZonedDateTime.now().plusMinutes(5));
             var results = mock(AthenaFeedbackRequestRepository.class);
             when(results.findByIdElseThrow(request.getId())).thenReturn(request);
-            var listener = new ResultListener(messages);
             when(results.saveAndFlush(any())).thenAnswer(invocation -> {
                 Result result = invocation.getArgument(0);
-                listener.createOrUpdateResult(result);
+                if (Boolean.TRUE.equals(result.isSuccessful())) {
+                    events.add("score-published");
+                }
                 return result;
             });
-            doAnswer(invocation -> {
-                events.add("score-published");
-                return null;
-            }).when(messages).sendParticipantScoreSchedule(any(), any(), any());
             var feedbacks = mock(FeedbackRepository.class);
             when(feedbacks.saveAll(any())).thenAnswer(invocation -> {
                 events.add("feedback-written-without-flush");

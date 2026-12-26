@@ -431,10 +431,10 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             settingsFixture.componentRef.setInput('programmingExercise', exercise);
             settingsFixture.componentRef.setInput('programmingExerciseCreationConfig', {
                 ...programmingExerciseCreationConfigMock,
-                problemStatementLoaded: true,
                 templateParticipationResultLoaded: true,
             });
             settingsFixture.componentRef.setInput('isEditFieldDisplayedRecord', { problemStatement: true });
+            settingsFixture.componentRef.setInput('problemStatementLoaded', true);
             vi.spyOn(settingsFixture.componentInstance.aiOps, 'loadTemplate').mockImplementation(() => {});
             settingsFixture.detectChanges();
             const editor = settingsFixture.debugElement.query(By.directive(ProgrammingExerciseEditableInstructionComponent))
@@ -455,10 +455,10 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         settingsFixture.componentRef.setInput('programmingExercise', exercise);
         settingsFixture.componentRef.setInput('programmingExerciseCreationConfig', {
             ...programmingExerciseCreationConfigMock,
-            problemStatementLoaded: true,
             templateParticipationResultLoaded: true,
         });
         settingsFixture.componentRef.setInput('isEditFieldDisplayedRecord', { problemStatement: true });
+        settingsFixture.componentRef.setInput('problemStatementLoaded', true);
         vi.spyOn(settingsFixture.componentInstance.aiOps, 'loadTemplate').mockImplementation(() => {});
         settingsFixture.detectChanges();
         const settingsEditor = settingsFixture.debugElement.query(By.directive(ProgrammingExerciseEditableInstructionComponent))
@@ -1773,6 +1773,19 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         (comp as any).generationActivity = { jobId: () => undefined, attachToJob, running: () => false, statusLoading: () => true, statusLoadFailed: () => false };
 
         expect((comp as any).isExerciseGenerationRunning()).toBe(true);
+    });
+
+    it('locks staff and practice repository files at course end while preserving graded assignment access', () => {
+        const exercise = createMockExercise({ course: { endDate: dayjs().subtract(1, 'day') } });
+        for (const repository of [RepositoryType.TEMPLATE, RepositoryType.SOLUTION, RepositoryType.TESTS, RepositoryType.AUXILIARY]) {
+            comp.selectedRepository = repository;
+            expect(comp['isRepositoryEditable'](exercise)).toBe(false);
+        }
+        comp.selectedRepository = RepositoryType.ASSIGNMENT;
+        comp.selectedParticipation = { testRun: true };
+        expect(comp['isRepositoryEditable'](exercise)).toBe(false);
+        comp.selectedParticipation = { testRun: false };
+        expect(comp['isRepositoryEditable'](exercise)).toBe(true);
     });
 
     it('keeps all exercise editing locked when generation status could not be verified', () => {

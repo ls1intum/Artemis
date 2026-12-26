@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { UNIVERSITY_LOGOS } from 'app/core/landing/landing-data';
 
@@ -37,17 +37,16 @@ import { UNIVERSITY_LOGOS } from 'app/core/landing/landing-data';
             gap: 8px;
             font-size: 14px;
             font-weight: 600;
-            color: var(--primary-dark, var(--primary));
+            color: var(--primary);
             text-decoration: none;
         }
 
         .social-proof-link:hover {
-            color: var(--primary);
             text-decoration: underline;
         }
 
         .social-proof-link:focus-visible {
-            outline: 2px solid var(--primary-dark, var(--primary));
+            outline: 2px solid var(--primary);
             outline-offset: 2px;
         }
 

@@ -23,6 +23,8 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class CourseRequest extends DomainObject {
 
+    public static final String TEST_COURSE_SHORT_NAME_PREFIX = "test";
+
     public static final String ENTITY_NAME = "courseRequest";
 
     @Column(name = "title", nullable = false)
@@ -45,6 +47,9 @@ public class CourseRequest extends DomainObject {
 
     @Column(name = "grade_relevant", nullable = false)
     private boolean gradeRelevant = true;
+
+    @Column(name = "additional_test_course", nullable = false)
+    private boolean additionalTestCourse = false;
 
     @Column(name = "reason", nullable = false, columnDefinition = "TEXT")
     private String reason;
@@ -74,6 +79,10 @@ public class CourseRequest extends DomainObject {
 
     @Column(name = "created_course_id")
     private Long createdCourseId;
+
+    /** The earlier instance of the same recurring course. It is a reference only: the course may be deleted before the request is accepted. */
+    @Column(name = "previous_course_id")
+    private Long previousCourseId;
 
     public String getTitle() {
         return title;
@@ -129,6 +138,14 @@ public class CourseRequest extends DomainObject {
 
     public void setGradeRelevant(boolean gradeRelevant) {
         this.gradeRelevant = gradeRelevant;
+    }
+
+    public boolean isAdditionalTestCourse() {
+        return additionalTestCourse;
+    }
+
+    public void setAdditionalTestCourse(boolean additionalTestCourse) {
+        this.additionalTestCourse = additionalTestCourse;
     }
 
     public String getReason() {
@@ -193,5 +210,13 @@ public class CourseRequest extends DomainObject {
 
     public void setCreatedCourseId(Long createdCourseId) {
         this.createdCourseId = createdCourseId;
+    }
+
+    public Long getPreviousCourseId() {
+        return previousCourseId;
+    }
+
+    public void setPreviousCourseId(Long previousCourseId) {
+        this.previousCourseId = previousCourseId;
     }
 }

@@ -11,24 +11,23 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { Complaint, ComplaintType } from 'app/assessment/shared/entities/complaint.model';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { ActivatedRoute, Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Params, RouterLink } from '@angular/router';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Observable, Subscription, combineLatestWith } from 'rxjs';
-import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { SortService } from 'app/foundation/service/sort.service';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { TranslateService } from '@ngx-translate/core';
 import { onError } from 'app/foundation/util/global.utils';
 import { getLinkToSubmissionAssessment } from 'app/foundation/util/navigation.utils';
-import { faExclamationTriangle, faFolderOpen } from '@fortawesome/free-solid-svg-icons';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FormsModule } from '@angular/forms';
 
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDurationFromSecondsPipe } from 'app/foundation/pipes/artemis-duration-from-seconds.pipe';
-import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
 
 @Component({
     selector: 'jhi-complaint-list',
@@ -41,6 +40,7 @@ import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model
         ArtemisTranslatePipe,
         ArtemisDatePipe,
         ArtemisDurationFromSecondsPipe,
+        RouterLink,
         TumAetUiButtonDirective,
         TumAetUiTableDirective,
         TumAetUiSelectComponent,
@@ -56,7 +56,6 @@ export class ListOfComplaintsComponent implements OnInit {
     private accountService = inject(AccountService);
     private alertService = inject(AlertService);
     private route = inject(ActivatedRoute);
-    private router = inject(Router);
     private sortService = inject(SortService);
     private translateService = inject(TranslateService);
     private artemisDatePipe = inject(ArtemisDatePipe);
@@ -73,7 +72,8 @@ export class ListOfComplaintsComponent implements OnInit {
     private tutorId!: number; // set in ngOnInit() from route query params
     private examId?: number;
     readonly course = signal<Course>(undefined!);
-    correctionRound?: number;
+    /** The correction round the list was opened for; an accepted complaint is assessed in the round after it. */
+    readonly correctionRound = signal(0);
     private readonly sortingPredicateState = signal('id');
     private readonly reverseOrderState = signal(false);
 
@@ -126,6 +126,18 @@ export class ListOfComplaintsComponent implements OnInit {
         return Array.from(byKey, ([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
     });
 
+    /** The link and query parameters that open each shown complaint's assessment, by complaint id. Complaints that cannot be opened have no entry. */
+    readonly assessmentLinks = computed(() => {
+        const links = new Map<number, { link: string[]; queryParams: Params }>();
+        for (const complaint of this.complaintsToShow()) {
+            const assessmentLink = this.assessmentLinkFor(complaint);
+            if (complaint.id !== undefined && assessmentLink) {
+                links.set(complaint.id, assessmentLink);
+            }
+        }
+        return links;
+    });
+
     /** The scope controls serve both views, so their wording follows the complaint type of the current route. */
     readonly scopeTranslationKeyRoot = computed(() =>
         this.complaintType() === ComplaintType.MORE_FEEDBACK ? 'artemisApp.moreFeedback.list' : 'artemisApp.complaint.listOfComplaints',
@@ -158,7 +170,7 @@ export class ListOfComplaintsComponent implements OnInit {
             this.exerciseId = exerciseId;
             this.examId = examId;
             this.tutorId = tutorId;
-            this.correctionRound = Number(queryParams['correctionRound']);
+            this.correctionRound.set(Number(queryParams['correctionRound']) || 0);
             if (queryParams['filterOption']) {
                 this.filterOption.set(Number(queryParams['filterOption']));
             }
@@ -189,32 +201,32 @@ export class ListOfComplaintsComponent implements OnInit {
     };
 
     loadComplaints() {
-        let complaintResponse: Observable<HttpResponse<ComplaintDTO[]>>;
+        let complaints: Observable<Complaint[]>;
 
         if (!this.accountService.isAtLeastInstructorInCourseWithId(this.courseId)) {
-            complaintResponse = this.exerciseId
-                ? this.complaintService.findForTutorByExerciseId(this.exerciseId, this.complaintType())
-                : this.complaintService.findForTutorByCourseId(this.courseId, this.complaintType());
+            complaints = this.exerciseId
+                ? this.complaintService.findAllForTutor({ exerciseId: this.exerciseId, complaintType: this.complaintType() })
+                : this.complaintService.findAllForTutor({ courseId: this.courseId, complaintType: this.complaintType() });
         } else if (this.tutorId) {
             if (this.exerciseId) {
-                complaintResponse = this.complaintService.findAllByTutorIdForExerciseId(this.tutorId, this.exerciseId, this.complaintType());
+                complaints = this.complaintService.findAll({ exerciseId: this.exerciseId, complaintType: this.complaintType(), tutorId: this.tutorId });
             } else if (this.examId) {
                 // TODO make exam complaints visible for tutors too
-                complaintResponse = this.complaintService.findAllByTutorIdForCourseId(this.tutorId, this.courseId, this.complaintType());
+                complaints = this.complaintService.findAll({ courseId: this.courseId, complaintType: this.complaintType(), tutorId: this.tutorId });
             } else {
-                complaintResponse = this.complaintService.findAllByTutorIdForCourseId(this.tutorId, this.courseId, this.complaintType());
+                complaints = this.complaintService.findAll({ courseId: this.courseId, complaintType: this.complaintType(), tutorId: this.tutorId });
             }
         } else {
             if (this.exerciseId) {
-                complaintResponse = this.complaintService.findAllByExerciseId(this.exerciseId, this.complaintType());
+                complaints = this.complaintService.findAll({ exerciseId: this.exerciseId, complaintType: this.complaintType() });
             } else if (this.examId) {
-                complaintResponse = this.complaintService.findAllByCourseIdAndExamId(this.courseId, this.examId);
+                complaints = this.complaintService.findAll({ courseId: this.courseId, examId: this.examId });
             } else {
-                complaintResponse = this.complaintService.findAllByCourseId(this.courseId, this.complaintType());
+                complaints = this.complaintService.findAll({ courseId: this.courseId, complaintType: this.complaintType() });
             }
         }
         this.mineScopeSubscription?.unsubscribe();
-        this.mineScopeSubscription = this.subscribeToComplaintResponse(complaintResponse, 'mine');
+        this.mineScopeSubscription = this.subscribeToComplaintResponse(complaints, 'mine');
         this.courseManagementService.findForManagement(this.courseId).subscribe((response) => {
             // eslint-disable-next-line @typescript-eslint/no-non-null-asserted-optional-chain
             this.course.set(response?.body!);
@@ -225,11 +237,10 @@ export class ListOfComplaintsComponent implements OnInit {
      * Always updates the Mine/All cache for {@link scope}. Only writes the displayed list when that scope
      * is still selected and {@link routeIdentity} still matches the request's identity.
      */
-    subscribeToComplaintResponse(complaintResponse: Observable<HttpResponse<ComplaintDTO[]>>, scope: 'mine' | 'all'): Subscription {
+    subscribeToComplaintResponse(complaintsRequest: Observable<Complaint[]>, scope: 'mine' | 'all'): Subscription {
         const identity = this.routeIdentity;
-        return complaintResponse.subscribe({
-            next: (res) => {
-                const complaints = res.body?.map((complaintDTO) => this.complaintService.convertComplaintFromServerInList(complaintDTO)) ?? [];
+        return complaintsRequest.subscribe({
+            next: (complaints) => {
                 if (scope === 'mine') {
                     this.ownComplaints = complaints;
                 } else {
@@ -298,32 +309,25 @@ export class ListOfComplaintsComponent implements OnInit {
         this.complaintsToShow.set(filtered);
     }
 
-    openAssessmentEditor(complaint: Complaint) {
-        if (!complaint || !complaint.result || !complaint.result.submission) {
-            return;
+    private assessmentLinkFor(complaint: Complaint): { link: string[]; queryParams: Params } | undefined {
+        const submission = complaint.result?.submission;
+        const participation = submission?.participation;
+        const exercise = participation?.exercise;
+        if (!submission?.id || !exercise?.type || exercise.id === undefined) {
+            return undefined;
         }
-
-        const studentParticipation = complaint.result.submission.participation as StudentParticipation;
-        const exercise = studentParticipation.exercise;
-        const submissionId = complaint.result.submission.id;
-        if (!exercise || !exercise.type || !submissionId) {
-            return;
-        }
-        this.correctionRound = this.correctionRound || 0;
-        if (this.complaintType() == ComplaintType.COMPLAINT && complaint.accepted) {
-            this.correctionRound += 1;
-        }
-        const url = getLinkToSubmissionAssessment(
+        const acceptedComplaint = this.complaintType() === ComplaintType.COMPLAINT && complaint.accepted;
+        const link = getLinkToSubmissionAssessment(
             exercise.type,
             this.courseId,
-            exercise.id!,
-            studentParticipation.id,
-            submissionId,
+            exercise.id,
+            participation?.id,
+            submission.id,
             undefined, // even if the list of complaints are part of an exam, the assessment of non-exam exercises gets executed
             undefined,
-            complaint.result.id,
+            complaint.result!.id,
         );
-        void this.router.navigate(url, { queryParams: { 'correction-round': this.correctionRound } });
+        return { link, queryParams: { 'correction-round': this.correctionRound() + (acceptedComplaint ? 1 : 0) } };
     }
 
     protected onSortChange(event: TumAetUiTableSortEvent): void {
@@ -398,8 +402,8 @@ export class ListOfComplaintsComponent implements OnInit {
         this.allScopeSubscription?.unsubscribe();
         // Must match the scope the Mine list was loaded with, otherwise "All" shows complaints of other exercises.
         const allComplaintsResponse = this.exerciseId
-            ? this.complaintService.findAllWithoutStudentInformationForExerciseId(this.exerciseId, this.complaintType())
-            : this.complaintService.findAllWithoutStudentInformationForCourseId(this.courseId, this.complaintType());
+            ? this.complaintService.findAllForTutor({ exerciseId: this.exerciseId, complaintType: this.complaintType(), allComplaintsForTutor: true })
+            : this.complaintService.findAllForTutor({ courseId: this.courseId, complaintType: this.complaintType(), allComplaintsForTutor: true });
         this.allScopeSubscription = this.subscribeToComplaintResponse(allComplaintsResponse, 'all');
     }
 

@@ -8,6 +8,7 @@ import { MockProvider } from 'ng-mocks';
 import { CourseAvailableTabsService } from 'app/course/overview/services/course-available-tabs.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { CourseAvailableTabs } from 'app/course/shared/entities/course-available-tabs.model';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -23,6 +24,7 @@ const tabs = (overrides: Partial<CourseAvailableTabs> = {}): CourseAvailableTabs
     learningPaths: false,
     communication: false,
     training: false,
+    smartQuizzes: false,
     ...overrides,
 });
 
@@ -118,6 +120,36 @@ describe('CourseAvailableTabsService', () => {
         expect(first).toEqual([response]);
         expect(second).toEqual([response]);
         expect(service.tabsFor(589)).toEqual(response);
+    });
+
+    it('restarts an unfinished guard request on platform activation and shares the current response with the sidebar', () => {
+        fetchSpy.mockRestore();
+        const featureToggles = TestBed.inject(FeatureToggleService);
+        featureToggles.initializeFeatureToggles([]);
+        const http = TestBed.inject(HttpTestingController);
+        const guard = vi.fn();
+        const completed = vi.fn();
+        const sidebar = vi.fn();
+        service.loadIfNeeded(589).subscribe({ next: guard, complete: completed });
+        const previous = http.expectOne('api/course/courses/589/available-tabs');
+
+        featureToggles.initializeFeatureToggles([FeatureToggle.SmartQuizzes]);
+        expect(previous.cancelled).toBe(true);
+        expect(guard).not.toHaveBeenCalled();
+        service.loadIfNeeded(589).subscribe(sidebar);
+        const current = http.expectOne('api/course/courses/589/available-tabs');
+        featureToggles.initializeFeatureToggles([FeatureToggle.SmartQuizzes, FeatureToggle.Science]);
+        expect(current.cancelled).toBe(false);
+        const response = tabs({ smartQuizzes: true });
+        current.flush(response);
+        expect(guard).toHaveBeenCalledExactlyOnceWith(response);
+        expect(completed).toHaveBeenCalledOnce();
+        expect(sidebar).toHaveBeenCalledExactlyOnceWith(response);
+        expect(service.tabsFor(589)).toEqual(response);
+
+        featureToggles.initializeFeatureToggles([]);
+        expect(service.tabsFor(589)).toBeUndefined();
+        http.expectNone('api/course/courses/589/available-tabs');
     });
 
     it('starts a fresh request after every reader cancels an unfinished load', () => {

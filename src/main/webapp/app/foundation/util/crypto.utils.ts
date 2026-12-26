@@ -107,7 +107,7 @@ export function sha1Hex(input: string): string {
         let workE = hash4;
 
         for (let t = 0; t < 80; t++) {
-            const phase = (t / 20) | 0;
+            const phase = Math.trunc(t / 20);
 
             // Round function f_t
             const roundFunction =
@@ -116,7 +116,7 @@ export function sha1Hex(input: string): string {
             // Round constant K_t
             const roundConstant = phase === 0 ? 0x5a827999 : phase === 1 ? 0x6ed9eba1 : phase === 2 ? 0x8f1bbcdc : 0xca62c1d6;
 
-            const temp = (rotateLeft(workA, 5) + roundFunction + workE + roundConstant + scheduleWords[t]) | 0;
+            const temp = (rotateLeft(workA, 5) + roundFunction + workE + roundConstant + scheduleWords[t]) | 0; // NOSONAR: wraps to a signed 32-bit integer as SHA-1 requires, Math.trunc would not wrap
 
             workE = workD;
             workD = workC;
@@ -125,12 +125,12 @@ export function sha1Hex(input: string): string {
             workA = temp;
         }
 
-        // Add this chunk's hash to result (mod 2^32)
-        hash0 = (hash0 + workA) | 0;
-        hash1 = (hash1 + workB) | 0;
-        hash2 = (hash2 + workC) | 0;
-        hash3 = (hash3 + workD) | 0;
-        hash4 = (hash4 + workE) | 0;
+        // Add this chunk's hash to result (mod 2^32); `| 0` wraps the sum to 32 bits, which Math.trunc would not do
+        hash0 = (hash0 + workA) | 0; // NOSONAR
+        hash1 = (hash1 + workB) | 0; // NOSONAR
+        hash2 = (hash2 + workC) | 0; // NOSONAR
+        hash3 = (hash3 + workD) | 0; // NOSONAR
+        hash4 = (hash4 + workE) | 0; // NOSONAR
     }
 
     // ---------- produce 40-char hex digest ----------

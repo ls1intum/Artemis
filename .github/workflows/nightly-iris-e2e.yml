@@ -1,28 +1,18 @@
 name: Nightly Iris E2E
 
-# Runs nightly against the latest develop of Artemis and the latest main of edutelligence (the Iris
-# microservice). It brings up the REAL Pyris stack (real Pyris + Weaviate + a mock OpenAI-compatible
-# LLM) and exercises the genuine Artemis <-> Pyris wire contract end to end, with ONLY the LLM mocked.
-#
-# Purpose: catch contract drift between the two repos early. This is a non-blocking monitoring job,
-# NOT a PR gate. A failure means the Artemis <-> Pyris contract diverged (the cause may live in either
-# repo) and should be investigated; it never blocks a merge.
-#
-# Note: edutelligence has no `develop` branch; its default (and the branch carrying the unified chat
-# pipeline this Artemis branch targets) is `main`, so that is what we build Pyris from.
-#
-# The workflow runs on a fixed schedule against the default branch and on manual dispatch. It does not
-# consume untrusted GitHub event inputs, so command-injection vectors are not applicable here.
+# Monitors the Artemis develop and Pyris main integration with real Pyris and Weaviate and a mock LLM.
+# Manual runs can select a Pyris ref. This monitor runs independently of PR checks.
 
 on:
   schedule:
     - cron: '0 2 * * *'        # 02:00 UTC daily (offset from the LTI nightly at 03:00)
   workflow_dispatch:           # manual ad-hoc runs (use this to validate/iterate the workflow)
     inputs:
-      edutelligence_ref:
-        description: 'edutelligence git ref to build Pyris from'
-        default: 'main'
+      pyris_ref:
+        description: 'Pyris branch, tag, or commit SHA to test'
+        default: 'refs/heads/main'
         required: false
+        type: string
 
 concurrency:
   group: nightly-iris-e2e
@@ -30,7 +20,6 @@ concurrency:
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   iris-e2e:
@@ -40,43 +29,47 @@ jobs:
     steps:
       - name: Checkout Artemis
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Pull the published Pyris image (edutelligence main)
-        # edutelligence's own CI (iris_build-and-push-docker.yml) publishes
-        # ghcr.io/ls1intum/edutelligence/iris:latest on every push to main (tagged with the exact
-        # commit SHA in org.opencontainers.image.revision), so the default nightly run can just pull
-        # it instead of rebuilding from source — saving the checkout plus a from-scratch apt/pip build.
-        if: github.event.inputs.edutelligence_ref == '' || github.event.inputs.edutelligence_ref == 'main'
-        run: |
-          docker pull ghcr.io/ls1intum/edutelligence/iris:latest
-          docker tag ghcr.io/ls1intum/edutelligence/iris:latest pyris-e2e:local
-
-      - name: Checkout edutelligence (Pyris source)
-        # Only needed for a non-main ref requested via manual dispatch (e.g. to validate an
-        # in-progress edutelligence branch/PR before merge) — no published image exists for those.
-        if: github.event.inputs.edutelligence_ref != '' && github.event.inputs.edutelligence_ref != 'main'
+      - name: Checkout Pyris
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ls1intum/edutelligence
-          ref: ${{ github.event.inputs.edutelligence_ref }}
-          path: edutelligence
+          repository: ls1intum/Pyris
+          ref: ${{ inputs.pyris_ref || 'refs/heads/main' }}
+          path: pyris
+          persist-credentials: false
 
-      - name: Build the Pyris image from source
-        # Build context is the edutelligence repo root; the Dockerfile lives in its iris/ subdir.
-        if: github.event.inputs.edutelligence_ref != '' && github.event.inputs.edutelligence_ref != 'main'
-        run: docker build -f edutelligence/iris/Dockerfile -t pyris-e2e:local edutelligence
+      - name: Pull or build the exact Pyris commit
+        working-directory: pyris
+        shell: bash
+        run: |
+          pyris_sha=$(git rev-parse --verify HEAD)
+          pyris_image="ghcr.io/ls1intum/pyris:pyris-main-${pyris_sha}"
+          echo "Testing Pyris commit ${pyris_sha}"
+          if docker pull "$pyris_image"; then
+            image_sha=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$pyris_image")
+            if [[ "$image_sha" != "$pyris_sha" ]]; then
+              echo "::error::${pyris_image} reports revision '${image_sha}', expected '${pyris_sha}'"
+              exit 1
+            fi
+            docker tag "$pyris_image" pyris-e2e:local
+          else
+            echo "Building ${pyris_sha} from the Pyris checkout"
+            docker build --file Dockerfile --label "org.opencontainers.image.revision=${pyris_sha}" --tag pyris-e2e:local .
+          fi
 
       - name: Set up Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
 
@@ -137,11 +130,22 @@ jobs:
             .e2e-local/client.log
           if-no-files-found: ignore
 
+  report-failure:
+    # Keep the issue token on a fresh runner that checks out only the trusted reporter.
+    needs: iris-e2e
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout Artemis reporter
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/develop
+          persist-credentials: false
+
       - name: Open a tracking issue on failure
-        # Runs on any failed run. On the nightly schedule this is the primary signal (nobody is watching);
-        # on a manual workflow_dispatch it also lets us verify the notification works. Deduplicated by title,
-        # so repeated failures update one open issue instead of piling up.
-        if: failure()
         uses: ./.github/actions/open-failure-issue
         with:
           title: Nightly Iris e2e failed
@@ -149,5 +153,4 @@ jobs:
           github-token: ${{ github.token }}
           body: >-
             The nightly Iris e2e failed. This is a non-blocking monitor of the Artemis <-> Pyris wire
-            contract (Artemis develop x edutelligence main, only the LLM mocked); a failure means the
-            contract may have drifted and the cause can live in either repository.
+            contract with a mock LLM. Check the run for the Artemis and Pyris revisions and the failure details.

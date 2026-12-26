@@ -34,7 +34,7 @@ import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
  * Scheduled service that monitors Iris no-response rates and sends alert emails when thresholds are exceeded.
  * <p>
  * Uses a cooldown mechanism to avoid alert storms: after a successful send the service suppresses
- * further alerts for the configured cooldown period. Hazelcast distributed locking serializes
+ * further alerts for the configured cooldown period. Distributed locking serializes
  * concurrent executions across cluster nodes.
  * <p>
  * Delivery is <em>at-least-once</em>, not exactly-once: the cooldown state is written only after the
@@ -150,7 +150,7 @@ public class IrisUsageAlertService {
      * Skips execution when scheduling is inactive, the dev profile is active, the instance is a test server,
      * the alert feature is disabled, configuration is invalid, or the email service cannot send.
      * <p>
-     * Uses Hazelcast distributed locking to prevent concurrent executions across cluster nodes
+     * Uses Distributed locking to prevent concurrent executions across cluster nodes
      * and to enforce the cooldown period cluster-wide.
      */
     @Scheduled(fixedRateString = "${artemis.iris.dashboard.alert.check-interval-minutes:30}", initialDelayString = "${artemis.iris.dashboard.alert.check-interval-minutes:30}", timeUnit = TimeUnit.MINUTES)
@@ -192,30 +192,21 @@ public class IrisUsageAlertService {
             var lookbackStart = now.minus(Duration.ofMinutes(alert.getLookbackMinutes()));
             var staleBefore = dashboardService.computeStaleBefore(now, now);
 
-            var overview = dashboardService.computeOverview(lookbackStart, staleBefore, IrisDashboardAiSelection.ALL);
-
-            // Gate eligibility on sessions that were ACTIVE in the window (had a user message), not sessions CREATED in the window.
-            // overview.activeSessions() requires creation_date in-window, which would wrongly exclude long-lived sessions whose
-            // recent unanswered messages are exactly what drives the no-response rate this alert reacts to.
-            long eligibleSessions = dashboardRepository.countSessionsWithUserMessages(lookbackStart, staleBefore);
-            if (eligibleSessions < alert.getMinimumEligibleSessions()) {
-                return;
-            }
-            long userMessageCount = dashboardRepository.countUserMessages(lookbackStart, staleBefore);
-            if (userMessageCount < alert.getMinimumUserMessages()) {
-                return;
-            }
-            if (overview.noResponseRate() <= alert.getNoResponseRateThreshold()) {
+            // The alert includes sessions started before the lookback window. Only their user messages
+            // in the window count. No ratings, response times or token costs are needed.
+            var counts = dashboardRepository.findResponseCounts(lookbackStart, staleBefore, IrisDashboardAiSelection.ALL.queryValue());
+            if (counts.sessions() < alert.getMinimumEligibleSessions() || counts.messages().longValue() < alert.getMinimumUserMessages()
+                    || counts.noResponseRate() <= alert.getNoResponseRateThreshold()) {
                 return;
             }
 
-            var alertDto = new IrisDashboardAlertDTO(lookbackStart, staleBefore, overview.noResponseRate(), alert.getNoResponseRateThreshold(), eligibleSessions,
-                    overview.noResponseSessionCount(), userMessageCount, List.of(), "/admin/iris-dashboard");
+            var alertDto = new IrisDashboardAlertDTO(lookbackStart, staleBefore, counts.noResponseRate(), alert.getNoResponseRateThreshold(), counts.sessions(),
+                    counts.unansweredSessions(), counts.messages().longValue(), List.of(), "/admin/iris-dashboard");
 
             int sent = emailService.sendAlert(alertDto);
             if (sent > 0) {
                 stateMap.put(LAST_ALERT_SENT_AT_KEY, TimeUtil.now().toInstant());
-                log.info("Iris alert sent to {} recipients (no-response rate: {}%)", sent, overview.noResponseRate());
+                log.info("Iris alert sent to {} recipients (no-response rate: {}%)", sent, counts.noResponseRate());
             }
         }
         catch (Exception e) {

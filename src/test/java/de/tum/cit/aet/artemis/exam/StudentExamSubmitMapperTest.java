@@ -112,7 +112,7 @@ class StudentExamSubmitMapperTest {
 
         StudentParticipation participation = onlyParticipation(exercise);
         assertThat(participation.getId()).isEqualTo(1000L);
-        // the exercise back-reference must be re-attached: the test-run/test-exam quiz evaluation filters participations
+        // the exercise back-reference must be re-attached: the test-run/practice-exam quiz evaluation filters participations
         // by `participation.getExercise() instanceof QuizExercise`, so a null exercise would silently drop the evaluation
         assertThat(participation.getExercise()).isSameAs(exercise);
         // the initialization state must be re-attached so the persisted participation is not clobbered to null

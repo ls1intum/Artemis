@@ -2,6 +2,10 @@
     "global": {
         "title": "Artemis",
         "browsehappy": "You are using an <strong>outdated</strong> browser. Please <a href=\"https://browsehappy.com/?locale=en\">update your browser</a> to improve your experience.",
+        "inputNumber": {
+            "increment": "Increase value",
+            "decrement": "Decrease value"
+        },
         "generic": {
             "yes": "Yes",
             "no": "No",
@@ -108,7 +112,7 @@
                     "file-upload": "File Upload Exercise",
                     "exercise": "Exercise",
                     "exam": "Exam",
-                    "test-exam": "Practice Exam",
+                    "practice-exam": "Practice Exam",
                     "lecture": "Lecture",
                     "lecture-unit": "Lecture Unit",
                     "faq": "FAQ",
@@ -250,13 +254,6 @@
                 "shortAnswerMapping": "Short Answer Mapping",
                 "programmingExerciseTestCase": "Programming Exercise Test Case",
                 "exerciseHint": "Exercise Hint",
-                "exerciseTypes": {
-                    "programming": "Programming",
-                    "modeling": "Modeling",
-                    "text": "Text",
-                    "fileUpload": "File Upload",
-                    "quiz": "Quiz"
-                },
                 "messages": {
                     "post": "Post",
                     "answerPost": "Reply",
@@ -319,6 +316,7 @@
                     "buildQueue": "Build Overview",
                     "cleanup": "Cleanup",
                     "features": "Features",
+                    "exerciseStyles": "Exercise styles",
                     "imprint": "Imprint",
                     "privacy": "Privacy",
                     "notifications": "Notifications",
@@ -331,7 +329,6 @@
                 "collapseMenu": "Collapse Menu (Ctrl + M)",
                 "expandMenu": "Expand Menu (Ctrl + M)",
                 "upcomingExamsAndExercises": "Upcoming exams & exercises",
-                "userManagement": "User management",
                 "organizationManagement": "Organization management",
                 "systemNotifications": "System notifications",
                 "courseRequests": "Course requests",
@@ -442,6 +439,7 @@
             "nextMonth": "Next month: {{ month }}",
             "clear": "Clear",
             "done": "Done",
+            "now": "Now",
             "time": "Time",
             "hour": "Hour",
             "minute": "Minute",
@@ -557,11 +555,7 @@
             "addTutorial": "Add tutorial",
             "addExam": "Add exam",
             "addCompetency": "Add competency",
-            "addFaq": "Add FAQ",
-            "addStudent": "Add student",
-            "addTutor": "Add tutor",
-            "addEditor": "Add editor",
-            "addInstructor": "Add instructor"
+            "addFaq": "Add FAQ"
         },
         "detail": {
             "field": "Field",
@@ -639,6 +633,7 @@
         "lectures": "Lectures",
         "competencies": "Competencies",
         "learningPath": "Learning Path",
+        "smartQuizzes": "Smart Quizzes",
         "tutorialGroups": "Tutorial Groups",
         "iris": "Iris",
         "exercise": "Exercise details",

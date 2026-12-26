@@ -2,9 +2,7 @@ package de.tum.cit.aet.artemis.iris.repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
-import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -60,12 +58,13 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
                     WHEN de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.TEXT_EXERCISE_CHAT THEN e.title
                     ELSE NULL END AS entityName,
                 MAX(m.sentAt) AS lastActivity
-            FROM IrisChatSession s JOIN s.messages m
+            FROM IrisChatSession s
+                JOIN s.messages m
                 LEFT JOIN Exercise e ON e.id = s.entityId AND e.course.id = :courseId AND s.chatMode IN (
                     de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMING_EXERCISE_CHAT,
                     de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.TEXT_EXERCISE_CHAT)
                 LEFT JOIN Lecture l ON l.id = s.entityId AND l.course.id = :courseId
-                    AND s.chatMode = de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT
+                AND s.chatMode = de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT
             WHERE s.userId = :userId AND s.courseId = :courseId AND m.sentAt <= :asOf
                 AND EXISTS (SELECT authored.id FROM IrisMessage authored WHERE authored.session = s
                     AND authored.sender = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.USER AND authored.sentAt <= :asOf)
@@ -96,19 +95,19 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
                           ELSE NULL END,
                       MAX(m.sentAt)
                   )
-                FROM IrisChatSession s
-                    LEFT JOIN Exercise e ON e.id = s.entityId AND s.chatMode IN (
+            FROM IrisChatSession s
+                LEFT JOIN Exercise e ON e.id = s.entityId AND s.chatMode IN (
                         de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMING_EXERCISE_CHAT,
                         de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.TEXT_EXERCISE_CHAT)
-                    LEFT JOIN Lecture l ON l.id = s.entityId AND s.chatMode = de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT
-                    LEFT JOIN s.messages m
-                WHERE s.userId = :userId
-                    AND s.courseId = :courseId
-                    AND (m.sender = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.USER
+                LEFT JOIN Lecture l ON l.id = s.entityId AND s.chatMode = de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT
+                LEFT JOIN s.messages m
+            WHERE s.userId = :userId
+                AND s.courseId = :courseId
+                AND (m.sender = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.USER
                          OR m.origin = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin.PROACTIVE_STRUGGLE)
-                GROUP BY s, s.entityId, s.chatMode, e.shortName, l.title
-                HAVING COUNT(m) > 0
-                ORDER BY MAX(m.sentAt) DESC
+            GROUP BY s, s.entityId, s.chatMode, e.shortName, l.title
+            HAVING COUNT(m) > 0
+            ORDER BY MAX(m.sentAt) DESC
             """)
     List<IrisChatSessionDAO> findByCourseIdAndUserId(@Param("courseId") long courseId, @Param("userId") long userId);
 
@@ -154,35 +153,6 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
      * @return the number of chat sessions in the course
      */
     long countByCourseId(long courseId);
-
-    /**
-     * Find all chat sessions with messages for a given course.
-     * <p>
-     * Note: This query does not use DISTINCT; the return type is {@code Set} to deduplicate results from the LEFT JOIN FETCH.
-     * Use {@link #findAllWithMessagesByCourseIdSortedByCreationDate(long)} for sorted results.
-     *
-     * @param courseId the id of the course
-     * @return set of chat sessions with their messages
-     */
-    @Query("""
-            SELECT s
-            FROM IrisChatSession s
-                LEFT JOIN FETCH s.messages
-            WHERE s.courseId = :courseId
-            """)
-    Set<IrisChatSession> findAllWithMessagesByCourseId(@Param("courseId") long courseId);
-
-    /**
-     * Find all chat sessions with messages for a given course, sorted by creation date ascending.
-     * Sorting is done in Java because the query returns a {@code Set}.
-     *
-     * @param courseId the id of the course
-     * @return list of chat sessions with their messages, sorted by creation date ascending
-     */
-    default List<IrisChatSession> findAllWithMessagesByCourseIdSortedByCreationDate(long courseId) {
-        return findAllWithMessagesByCourseId(courseId).stream().sorted(Comparator.comparing(IrisChatSession::getCreationDate, Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
-    }
 
     /**
      * Deletes all chat sessions for a given course.

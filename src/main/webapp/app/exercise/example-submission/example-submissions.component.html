@@ -1,6 +1,6 @@
 <div>
     @if (exercise() && exercise().id && exercise().course && exercise().course!.id) {
-        <h4 class="mb-4">
+        <h4 class="mb-4 text-lg">
             <span jhiTranslate="artemisApp.exampleSubmission.exampleSubmissions"></span>
         </h4>
         <tumaet-ui-table-layout
@@ -126,7 +126,7 @@
                     }
                 </tbody>
             </table>
-            <div tumAetUiTableEmptyActions>
+            <div tumAetUiTableEmptyLayoutActions>
                 @if (exercise().course!.isAtLeastEditor) {
                     <a tumAetUiButton size="small" data-testid="empty-create-example-submission" [routerLink]="getLinkToExampleSubmission('new')">
                         <fa-icon [icon]="faPlus" />

@@ -232,10 +232,11 @@ public class ModelingDemoService {
     }
 
     /**
-     * Creates the class diagram exercise of the demo test exam in the given exercise group. Like every exam exercise, it belongs to its exercise group instead of the course and
+     * Creates the class diagram exercise of the demo practice exam in the given exercise group. Like every exam exercise, it belongs to its exercise group instead of the course
+     * and
      * has no dates of its own: students work on it while they take the exam.
      *
-     * @param exerciseGroup the exercise group of the demo test exam the exercise belongs to.
+     * @param exerciseGroup the exercise group of the demo practice exam the exercise belongs to.
      * @return the created exercise.
      */
     public ModelingExercise createDemoExamExercise(ExerciseGroup exerciseGroup) {
@@ -318,7 +319,7 @@ public class ModelingDemoService {
         SecurityUtils.runAs(student, () -> {
             StudentParticipation participation = participationService.startExercise(exercise, student, true);
             ModelingSubmission submission = new ModelingSubmission();
-            submission.setId(submissionRepository.findLatestSubmissionByParticipationId(participation.getId()).orElseThrow().getId());
+            submission.setId(submissionRepository.findLatestSubmissionIdByParticipationId(participation.getId()).orElseThrow());
             submission.setModel(model);
             submission.setSubmitted(true);
             // Every request of the editor loads the exercise anew, and the submission path strips the exercise of what students must not see.

@@ -15,18 +15,19 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
  * runs on every autosave of every student, and the alternative is fetching the whole exercise list (a polymorphic join
  * over the exercise hierarchy) only to test whether one id is in it.
  *
+ * @param schedule        the current exam schedule at the time of the membership check
  * @param studentExamId   the id of the student exam
  * @param submitted       whether the student exam has already been handed in
  * @param submissionDate  when the student exam was handed in, if it was
  * @param workingTime     the working time of the student exam in seconds, null if none is set
- * @param startedDate     when the student started the exam, only relevant for test exams
- * @param createdDate     when the student exam was created, used to pick the latest attempt of a test exam
+ * @param startedDate     when the student started the exam, only relevant for practice exams
+ * @param createdDate     when the student exam was created, used to pick the latest attempt of a practice exam
  * @param exerciseMatches how many of the student exam's exercises have the requested id, so a value greater than zero
  *                            means the exercise belongs to this student exam
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record StudentExamSubmissionGateDTO(long studentExamId, Boolean submitted, ZonedDateTime submissionDate, Integer workingTime, ZonedDateTime startedDate, Instant createdDate,
-        long exerciseMatches) {
+        long exerciseMatches, ExamScheduleDTO schedule) {
 
     /**
      * @return true if the requested exercise belongs to this student exam

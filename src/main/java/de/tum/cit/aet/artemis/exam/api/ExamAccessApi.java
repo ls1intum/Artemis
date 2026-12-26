@@ -96,6 +96,16 @@ public class ExamAccessApi extends AbstractExamApi {
     }
 
     /**
+     * Checks that the content of an exam exercise is already available to the owner of a participation.
+     *
+     * @param examExercise         the owning exam exercise
+     * @param studentParticipation the participation of the owner
+     */
+    public void checkExamContentReleasedToOwnerElseThrow(Exercise examExercise, StudentParticipation studentParticipation) {
+        examAccessService.checkExamContentReleasedToOwnerElseThrow(examExercise, studentParticipation);
+    }
+
+    /**
      * Checks exam result timing for the fixed owner projection.
      *
      * @param examExercise         the owning exam exercise

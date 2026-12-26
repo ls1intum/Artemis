@@ -102,16 +102,16 @@ class GlobalSearchResultDTOTest {
     }
 
     @Test
-    void examBadgeDistinguishesTestExamFromExam() {
+    void examBadgeDistinguishesPracticeExamFromExam() {
         GlobalSearchResultDTO exam = fromProperties(row(SearchableEntitySchema.TypeValues.EXAM));
         assertThat(exam.badgeKey()).isEqualTo("exam");
         assertThat(exam.badge()).isEqualTo("Exam");
 
-        Map<String, Object> testExamRow = row(SearchableEntitySchema.TypeValues.EXAM);
-        testExamRow.put(SearchableEntitySchema.Properties.TEST_EXAM, true);
-        GlobalSearchResultDTO testExam = fromProperties(testExamRow);
-        assertThat(testExam.badgeKey()).isEqualTo("test-exam");
-        assertThat(testExam.badge()).isEqualTo("Test Exam");
+        Map<String, Object> practiceExamRow = row(SearchableEntitySchema.TypeValues.EXAM);
+        practiceExamRow.put(SearchableEntitySchema.Properties.TEST_EXAM, true);
+        GlobalSearchResultDTO practiceExam = fromProperties(practiceExamRow);
+        assertThat(practiceExam.badgeKey()).isEqualTo("practice-exam");
+        assertThat(practiceExam.badge()).isEqualTo("Practice Exam");
     }
 
     @Test
@@ -151,7 +151,7 @@ class GlobalSearchResultDTOTest {
     void everyEmittableBadgeKeyHasAnEnglishAndGermanLabel() throws IOException {
         // Exercise keys are derived from the enum so a newly added ExerciseType without a matching i18n label fails here.
         List<String> emittableKeys = new ArrayList<>(Arrays.stream(ExerciseType.values()).map(ExerciseType::getValue).toList());
-        emittableKeys.addAll(List.of("exercise", "exam", "test-exam", "lecture", "lecture-unit", "faq", "channel", "course"));
+        emittableKeys.addAll(List.of("exercise", "exam", "practice-exam", "lecture", "lecture-unit", "faq", "channel", "course"));
 
         assertThat(badgeLabels("en")).containsKeys(emittableKeys.toArray(new String[0]));
         assertThat(badgeLabels("de")).containsKeys(emittableKeys.toArray(new String[0]));

@@ -33,7 +33,11 @@ public interface TumLiveRecordingCleanupRepository extends ArtemisJpaRepository<
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("UPDATE TumLiveRecordingCleanup cleanup SET cleanup.nextAttemptAt = :nextAttemptAt, cleanup.blockedReason = :blockedReason WHERE cleanup.id = :id")
+    @Query("""
+            UPDATE TumLiveRecordingCleanup cleanup
+            SET cleanup.nextAttemptAt = :nextAttemptAt, cleanup.blockedReason = :blockedReason
+            WHERE cleanup.id = :id
+            """)
     void postpone(@Param("id") long id, @Param("nextAttemptAt") ZonedDateTime nextAttemptAt, @Param("blockedReason") String blockedReason);
 
     /**
@@ -43,6 +47,9 @@ public interface TumLiveRecordingCleanupRepository extends ArtemisJpaRepository<
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("DELETE FROM TumLiveRecordingCleanup cleanup WHERE cleanup.id = :id")
+    @Query("""
+            DELETE FROM TumLiveRecordingCleanup cleanup
+            WHERE cleanup.id = :id
+            """)
     void deleteConfirmed(@Param("id") long id);
 }

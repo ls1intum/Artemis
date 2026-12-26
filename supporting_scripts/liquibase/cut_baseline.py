@@ -39,7 +39,7 @@ COMMENT = f"{NAMESPACE}comment"
 VALID_CHECKSUM = f"{NAMESPACE}validCheckSum"
 MODIFY_SQL = f"{NAMESPACE}modifySql"
 
-MYSQL_FAMILY = {"mysql", "mariadb", "h2"}
+MYSQL_FAMILY = {"mysql", "mariadb"}
 POSTGRES_FAMILY = {"postgresql"}
 
 HEADER = """<?xml version="1.0" encoding="utf-8"?>
@@ -53,7 +53,7 @@ HEADER = """<?xml version="1.0" encoding="utf-8"?>
 
         Three changesets, because a handful of columns cannot have one type on both supported databases:
           {generation}-01  everything both databases express the same way
-          {generation}-02  MySQL and H2 only, for the columns those spell differently
+          {generation}-02  MySQL only, for the columns those spell differently
           {generation}-03  PostgreSQL only, for the same columns
 
         Each is guarded so that it marks itself as ran, rather than executing, on a database that
@@ -442,7 +442,7 @@ def emit(generation: str, author: str, schemas: dict[str, Schema], sentinel_tabl
 
     # --- per engine ---
     engine_preconditions = {
-        "mysql": ["            <or>", '                <dbms type="mysql"/>', '                <dbms type="h2"/>', "            </or>"],
+        "mysql": ['            <dbms type="mysql"/>'],
         "postgres": ['            <dbms type="postgresql"/>'],
     }
     for number, engine in (("02", "mysql"), ("03", "postgres")):

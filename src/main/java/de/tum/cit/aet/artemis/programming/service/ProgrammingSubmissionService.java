@@ -29,16 +29,14 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
@@ -50,6 +48,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
+import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.AbstractBaseProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
@@ -104,10 +103,11 @@ public class ProgrammingSubmissionService extends SubmissionService {
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, GitService gitService, FeedbackService feedbackService, Optional<AthenaApi> athenaApi,
             StudentParticipationRepository studentParticipationRepository, FeedbackRepository feedbackRepository, ExerciseDateService exerciseDateService,
             ParticipationRepository participationRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            ComplaintRepository complaintRepository, ParticipationAuthorizationCheckService participationAuthCheckService, TestCaseFeedbackRepository testCaseFeedbackRepository,
-            ScaFeedbackRepository scaFeedbackRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository) {
+            ComplaintRepository complaintRepository, ParticipationAuthorizationCheckService participationAuthCheckService,
+            ManualResultCreationRepository manualResultCreationRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
+            TeamAssessmentService teamAssessmentService) {
         super(submissionRepository, userRepository, authCheckService, resultRepository, studentParticipationRepository, participationService, feedbackRepository,
-                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, testCaseFeedbackRepository, scaFeedbackRepository);
+                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, manualResultCreationRepository, teamAssessmentService);
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.asyncBuildTriggerService = asyncBuildTriggerService;
@@ -209,7 +209,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
         });
 
         if (participation instanceof ProgrammingExerciseStudentParticipation programmingExerciseStudentParticipation
-                && (participation.getBuildPlanId() == null || !participation.getInitializationState().hasCompletedState(InitializationState.INITIALIZED))) {
+                && programmingExerciseStudentParticipation.needsResumeForBuild()) {
             // the build plan was deleted before, e.g. due to cleanup, therefore we need to reactivate the build plan by resuming the participation
             // This is needed as a request using a custom query is made using the ProgrammingExerciseRepository, but the user is not authenticated
             // as the VCS-server performs the request
@@ -254,7 +254,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
     }
 
     /**
-     * A pending submission is one that does not have a result yet.
+     * A pending submission is one whose build has not finished yet, see {@link #isPending(ProgrammingSubmission)}.
      *
      * @param participationId the id of the participation get the latest submission for
      * @param filterGraded    if true will not use the latest submission, but the latest graded submission.
@@ -277,7 +277,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
      *
      * @param programmingExerciseId for which to search pending submissions
      * @return a list with one {@link PendingProgrammingSubmissionDTO} per student participation of the exercise; the
-     *         submission is populated if the participation's latest submission has no result yet, and {@code null} otherwise.
+     *         submission is populated if the participation's latest submission is still pending, and {@code null} otherwise.
      */
     public List<PendingProgrammingSubmissionDTO> getLatestPendingSubmissionsForProgrammingExercise(Long programmingExerciseId) {
         // Only the latest submission per participation is fetched (with its results), instead of the exercise's entire
@@ -292,10 +292,10 @@ public class ProgrammingSubmissionService extends SubmissionService {
         List<PendingProgrammingSubmissionDTO> pendingSubmissions = new ArrayList<>();
         for (Long participationId : participationIds) {
             ProgrammingSubmission latestSubmission = latestSubmissionByParticipationId.get(participationId);
-            // A pending submission is the latest submission of a participation that does not have a result yet. There is
+            // A pending submission is the latest submission of a participation whose build has not finished yet. There is
             // one entry per participation; a participation without a pending submission has a null submission (which the
             // client uses to prime its per-participation build-state cache), and is not an error case.
-            boolean isPending = latestSubmission != null && latestSubmission.getLatestResult() == null;
+            boolean isPending = latestSubmission != null && isPending(latestSubmission);
             pendingSubmissions.add(new PendingProgrammingSubmissionDTO(participationId, isPending ? ProgrammingSubmissionInfoDTO.of(latestSubmission) : null));
         }
         return pendingSubmissions;
@@ -306,11 +306,23 @@ public class ProgrammingSubmissionService extends SubmissionService {
                 ? programmingSubmissionRepository.findGradedByParticipationIdWithResultsOrderBySubmissionDateDesc(participationId, PageRequest.of(0, 1)).stream().findFirst()
                 : programmingSubmissionRepository.findFirstByParticipationIdWithResultsOrderBySubmissionDateDesc(participationId);
 
-        if (optionalSubmission.isEmpty() || optionalSubmission.get().getLatestResult() != null) {
+        if (optionalSubmission.isEmpty() || !isPending(optionalSubmission.get())) {
             // This is not an error case, it is very likely that there is no pending submission for a participation.
             return Optional.empty();
         }
         return optionalSubmission;
+    }
+
+    /**
+     * Whether the build of the submission has not finished yet: it has no result, or only the result of a multi-container build whose last
+     * container is still running. That result is created by the first finished container and gets its completion date once all have finished.
+     *
+     * @param submission the submission with its results
+     * @return true if the submission is still waiting for its build result
+     */
+    private static boolean isPending(ProgrammingSubmission submission) {
+        Result latestResult = submission.getLatestResult();
+        return latestResult == null || latestResult.isBuildInProgress();
     }
 
     /**
@@ -383,6 +395,19 @@ public class ProgrammingSubmissionService extends SubmissionService {
             }
         }
         return createSubmissionWithCommitHashAndSubmissionType(solutionParticipation, commitHash, SubmissionType.TEST);
+    }
+
+    /**
+     * Finds the TEST submission of a participation for a tests commit that has no result yet, e.g. because the processing of its push failed after it saved the
+     * submission but before the build was triggered, so that processing the push again does not save a second submission for the same commit.
+     *
+     * @param participationId the solution participation id
+     * @param commitHash      the tests commit hash
+     * @return the latest submission of the participation for the commit, if it is a TEST submission without a result
+     */
+    public Optional<ProgrammingSubmission> findTestSubmissionWithoutResult(long participationId, String commitHash) {
+        return programmingSubmissionRepository.findByParticipationIdAndCommitHashOrderByIdDescWithFeedbacksAndTeamStudents(participationId, commitHash).stream().findFirst()
+                .filter(submission -> submission.getType() == SubmissionType.TEST && submission.getResults().isEmpty());
     }
 
     /**
@@ -508,12 +533,12 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * @param skipAssessmentQueue flag to determine if the submission should be retrieved from the assessment queue
      * @param correctionRound     - the correction round we want our submission to have results for
      * @param examMode            flag to determine if test runs should be removed. This should be set to true for exam exercises
-     * @return a programmingSubmission without any manual result or an empty Optional if no submission without manual result could be found
+     * @return the id of a programming submission eligible for assessment or an empty Optional if no submission without manual result could be found
      */
-    public Optional<ProgrammingSubmission> getRandomAssessableSubmission(ProgrammingExercise programmingExercise, boolean skipAssessmentQueue, boolean examMode,
-            int correctionRound) {
-        return super.getRandomAssessableSubmission(programmingExercise, skipAssessmentQueue, examMode, correctionRound,
-                programmingSubmissionRepository::findWithEagerResultsAndFeedbacksById);
+    public Optional<Long> selectSubmissionForAssessment(ProgrammingExercise programmingExercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound) {
+        return getAthenaSubmissionToAssess(programmingExercise, skipAssessmentQueue, examMode, correctionRound,
+                programmingSubmissionRepository::findWithEagerResultsAndFeedbacksById).map(ProgrammingSubmission::getId)
+                .or(() -> getRandomAssessableSubmissionId(programmingExercise, examMode, correctionRound));
     }
 
     /**
@@ -529,11 +554,31 @@ public class ProgrammingSubmissionService extends SubmissionService {
         return (ProgrammingSubmission) manualResult.getSubmission();
     }
 
+    /**
+     * Finds the submission of the given participation that already holds the manual result of the given correction round.
+     * <p>
+     * The manual result of a programming participation does not necessarily live on the submission a tutor asked for: it is attached to the submission of the latest commit,
+     * and a retriggered build or a later commit creates a newer submission for the same commit or participation while a link or dashboard still points to the older one.
+     * Whether a correction round is taken is therefore a property of the participation.
+     *
+     * @param participationId the id of the programming participation
+     * @param correctionRound the correction round
+     * @return the submission with its results, their feedback, assessors and assessment notes, or empty if no manual result exists for the correction round (any more)
+     */
+    public Optional<ProgrammingSubmission> findSubmissionWithManualResultOfCorrectionRound(long participationId, int correctionRound) {
+        // A cancellation deletes the result without a lock, so the result found by the first query can be gone when the submission is loaded. Such a round counts as not
+        // taken: the callers then create a new result instead of dereferencing a result that does not exist or returning an assessment without a lock.
+        return resultRepository.findSubmissionIdsWithManualResultByParticipationIdAndCorrectionRound(participationId, correctionRound).stream().findFirst()
+                .map(programmingSubmissionRepository::findByIdWithResultsFeedbacksAssessorAndAssessmentNote)
+                .filter(holder -> holder.getResultForCorrectionRound(correctionRound) != null);
+    }
+
     // TODO SE: explain in what context this method is even called
 
     /**
-     * Locks the programmingSubmission submission. If the submission only has automatic results, and no manual,
-     * create a new manual result. In the second correction round add a second manual result to the submission
+     * Locks the programmingSubmission submission. If the participation has no manual result for the correction round yet, create one on the submission of the latest commit,
+     * copying the automatic feedback (first round) or the feedback of the previous round. If the correction round is already taken, nothing is created and the existing result
+     * is returned, wherever it lives, so that locking is idempotent per participation and correction round.
      *
      * @param submission      the submission to lock
      * @param correctionRound the correction round for the assessment
@@ -543,26 +588,22 @@ public class ProgrammingSubmissionService extends SubmissionService {
     // TODO: why do we override this method and why do we not try to reuse the method in the super class?
     public Result lockSubmission(Submission submission, int correctionRound) {
         SubmissionService.checkCorrectionRoundIsNotNegativeElseThrow(correctionRound);
-        Optional<Result> optionalExistingResult;
-        if (correctionRound == 0 && submission.getLatestResult() != null && AssessmentType.AUTOMATIC == submission.getLatestResult().getAssessmentType()) {
-            optionalExistingResult = Optional.of(submission.getLatestResult());
+        Optional<ProgrammingSubmission> submissionWithResultOfRound = findSubmissionWithManualResultOfCorrectionRound(submission.getParticipation().getId(), correctionRound);
+        // a new result starts an assessment and gets the date checks; returning the existing one is only a reopen
+        teamAssessmentService.checkCanAssessElseThrow(submission, submissionWithResultOfRound.isEmpty());
+        if (submissionWithResultOfRound.isPresent()) {
+            ProgrammingSubmission holder = submissionWithResultOfRound.get();
+            Result existingManualResult = holder.getResultForCorrectionRound(correctionRound);
+            existingManualResult.setSubmission(holder);
+            return existingManualResult;
         }
-        else if (correctionRound == 0 && submission.getLatestResult() == null) {
-            // Older programming Exercises have only one result in each submission. One submission for the automatic result, another one for the manual one.
-            // When the assessment of such a submission is cancelled, this leaves behind a programming-submission without any results.
-            // We still want to be able to assess the result-less submission again, so we need to avoid the below else branch, and the following out of bounds Exception.
-            // New automatic results can be easily created by using the "trigger all" feature
-            optionalExistingResult = Optional.empty();
-        }
-        else {
-            optionalExistingResult = Optional.ofNullable(submission.getResultForCorrectionRound(correctionRound - 1));
-        }
-
-        // Create a new manual result and try to reuse the existing submission with the latest commit hash
         ProgrammingSubmission existingSubmission = getOrCreateSubmissionWithLastCommitHashForParticipation((ProgrammingExerciseStudentParticipation) submission.getParticipation(),
                 SubmissionType.MANUAL);
+        Optional<Result> optionalExistingResult = findFeedbackSource((ProgrammingSubmission) submission, existingSubmission, correctionRound);
         Result newResult = saveNewEmptyResult(existingSubmission);
         newResult.setAssessor(userRepository.getUser());
+        // The round the tutor asked for, not the next free round of the submission of the latest commit: the result of an earlier round may live on an older submission.
+        newResult.setCorrectionRound(correctionRound);
         newResult.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
 
         // Copy automatic feedbacks into the manual result
@@ -580,21 +621,36 @@ public class ProgrammingSubmissionService extends SubmissionService {
             // Copy the typed automatic feedback (test cases + static code analysis); the rows are loaded
             // from the database (the collections may be uninitialized) and the copies share the
             // deduplicated message rows, so this is cheap.
-            copyTypedFeedbackToResult(newResult, existingResult);
+            feedbackService.copyTypedFeedbackToResult(newResult, existingResult);
 
-            newResult.copyProgrammingExerciseCounters(existingResult);
+            newResult.copyProgrammingExerciseBuildOutcome(existingResult);
         }
         newResult.setFeedbacks(automaticFeedbacks);
 
         // Deliberately keep (and return) the original object instead of the merge result: the merge would
         // replace the assessor and the eagerly fetched test-case/message associations of the typed copies
         // with uninitialized proxies, which would break the synthesized serialization of the locked result.
-        resultRepository.save(newResult);
+        resultRepository.saveAssessmentWithFeedback(newResult);
         log.debug("Assessment locked with result id: {} for assessor: {}", newResult.getId(), newResult.getAssessor().getName());
 
         // Make sure that submission is set back after saving
         newResult.setSubmission(existingSubmission);
         return newResult;
+    }
+
+    private Optional<Result> findFeedbackSource(ProgrammingSubmission requested, ProgrammingSubmission target, int correctionRound) {
+        if (correctionRound > 0) {
+            int previousRound = correctionRound - 1;
+            return Optional.ofNullable(target.getResultForCorrectionRound(previousRound))
+                    .or(() -> findSubmissionWithManualResultOfCorrectionRound(target.getParticipation().getId(), previousRound)
+                            .map(holder -> holder.getResultForCorrectionRound(previousRound)));
+        }
+        Result latestBuild = target.getLatestFinishedResult();
+        // Older exercises can store the automatic result on a separate submission, sometimes without a commit hash.
+        if (latestBuild == null && (requested.getCommitHash() == null || requested.getCommitHash().equals(target.getCommitHash()))) {
+            latestBuild = requested.getLatestFinishedResult();
+        }
+        return Optional.ofNullable(latestBuild).filter(Result::isAutomatic);
     }
 
     /**

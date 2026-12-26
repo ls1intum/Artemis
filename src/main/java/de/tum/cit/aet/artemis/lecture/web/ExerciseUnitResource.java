@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.lecture.web;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -102,11 +103,11 @@ public class ExerciseUnitResource {
     @EnforceAtLeastEditorInLecture
     public ResponseEntity<List<ExerciseUnitDTO>> getAllExerciseUnitsOfLecture(@PathVariable Long lectureId) {
         log.debug("REST request to get all exercise units for lecture : {}", lectureId);
-        Lecture lecture = lectureRepository.findByIdWithLectureUnitsAndCompetenciesElseThrow(lectureId);
-        if (lecture.getCourse() == null) {
+        if (!lectureRepository.hasCourseElseThrow(lectureId)) {
             throw new BadRequestAlertException("Specified lecture is not part of a course", ENTITY_NAME, "courseMissing");
         }
-        List<ExerciseUnitDTO> exerciseUnitsOfLecture = exerciseUnitRepository.findByLectureId(lectureId).stream().map(ExerciseUnitDTO::of).toList();
+        var now = ZonedDateTime.now();
+        var exerciseUnitsOfLecture = exerciseUnitRepository.findListRowsByLectureId(lectureId).stream().map(row -> row.toUnit(now)).toList();
         return ResponseEntity.ok().body(exerciseUnitsOfLecture);
     }
 }

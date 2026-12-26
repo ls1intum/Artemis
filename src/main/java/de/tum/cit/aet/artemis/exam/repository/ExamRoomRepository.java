@@ -6,9 +6,11 @@ import java.util.Set;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -34,6 +36,14 @@ import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
 @Repository
 public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long> {
 
+    @Query("""
+            SELECT r.id, r.roomNumber, r.alternativeRoomNumber, r.name, r.alternativeName, r.building
+            FROM ExamRoomExamAssignment a
+                JOIN a.examRoom r
+            WHERE a.exam.id = :examId
+            """)
+    Set<ExamRoomForDistributionDTO> findRoomsForDistributionByExamId(@Param("examId") long examId);
+
     /**
      * Finds and returns all IDs of outdated and unused exam rooms.
      * An exam room is outdated if there exists a newer entry with the same room number.
@@ -52,7 +62,7 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
             )
             SELECT examRoom.id
             FROM ExamRoom examRoom
-            JOIN latestRooms latestRoom
+                JOIN latestRooms latestRoom
                 ON examRoom.roomNumber = latestRoom.roomNumber
                 AND examRoom.createdDate < latestRoom.maxCreatedDate
             WHERE NOT EXISTS (
@@ -137,7 +147,7 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     @Query("""
             SELECT er
             FROM ExamRoom er
-            JOIN ExamRoomExamAssignment erea
+                JOIN ExamRoomExamAssignment erea
                 ON er.id = erea.examRoom.id
             WHERE erea.exam.id = :examId
             """)
@@ -153,9 +163,9 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     @Query("""
             SELECT er
             FROM ExamRoom er
-            JOIN ExamRoomExamAssignment erea
+                JOIN ExamRoomExamAssignment erea
                 ON er.id = erea.examRoom.id
-            LEFT JOIN FETCH er.layoutStrategies
+                LEFT JOIN FETCH er.layoutStrategies
             WHERE erea.exam.id = :examId
                 AND er.roomNumber = :roomNumber
             """)
@@ -171,7 +181,7 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     @Query("""
             SELECT COUNT(*) > 0
             FROM ExamRoom er
-            JOIN ExamRoomExamAssignment erea
+                JOIN ExamRoomExamAssignment erea
                 ON er.id = erea.examRoom.id
             WHERE erea.exam.id = :examId
                 AND er.roomNumber = :roomNumber
@@ -186,5 +196,35 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     default Set<ExamRoom> findAllNewestExamRoomVersionsWithEagerLayoutStrategies() {
         Set<Long> idsOfNewestExamRoomVersions = findAllIdsOfNewestExamRoomVersions();
         return findAllWithEagerLayoutStrategiesByIdIn(idsOfNewestExamRoomVersions);
+    }
+
+    @Modifying
+    @Query("""
+            DELETE FROM LayoutStrategy strategy
+            WHERE strategy.examRoom.id IN :roomIds
+            """)
+    void deleteLayoutsForRooms(Set<Long> roomIds);
+
+    @Modifying
+    @Query("""
+            DELETE FROM ExamRoom room
+            WHERE room.id IN :roomIds
+            """)
+    int deleteRooms(Set<Long> roomIds);
+
+    /**
+     * Remove obsolete rooms and their layouts together. The exam assignment foreign key rejects the
+     * room deletion if a room was concurrently assigned, rolling the layout deletion back as well.
+     *
+     * @return the number of removed rooms
+     */
+    @Transactional
+    default int deleteOutdatedUnusedRooms() {
+        var ids = findAllIdsOfOutdatedAndUnusedExamRooms();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        deleteLayoutsForRooms(ids);
+        return deleteRooms(ids);
     }
 }

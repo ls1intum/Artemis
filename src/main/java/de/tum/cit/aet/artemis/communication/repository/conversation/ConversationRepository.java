@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.communication.repository.conversation;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -32,7 +31,7 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
     @Modifying
     void deleteAllByCourseId(long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "conversationParticipants" })
+    @EntityGraph(attributePaths = { "conversationParticipants.user", "course", "creator" })
     Optional<Conversation> findWithParticipantsById(long conversationId);
 
     /**
@@ -48,7 +47,7 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
             FROM Conversation conv
                 LEFT JOIN ConversationParticipant cp
                     ON cp.conversation.id = conv.id
-                    AND cp.user.id = :userId
+                AND cp.user.id = :userId
                 LEFT JOIN Channel channel
                     ON channel.id = conv.id
             WHERE conv.id = :conversationId
@@ -115,15 +114,15 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
                 LEFT JOIN ch.exercise exercise
                 LEFT JOIN ch.exam exam
             WHERE c.course.id = :courseId
-            AND p.author.id <> :userId
-            AND (cp.id IS NULL OR cp.isMuted = FALSE)
-            AND (
-                p.creationDate > cp.lastRead OR
-                (ch.isCourseWide = TRUE AND cp.id IS NULL)
+                AND p.author.id <> :userId
+                AND (cp.id IS NULL OR cp.isMuted = FALSE)
+                AND (
+                    p.creationDate > cp.lastRead OR
+                    (ch.isCourseWide = TRUE AND cp.id IS NULL)
             )
-            AND (:isTutor = TRUE OR (
-                (exercise.id IS NULL OR (exercise.exerciseGroup IS NULL AND (exercise.releaseDate IS NULL OR exercise.releaseDate < :now)))
-                AND (exercise.id IS NOT NULL OR exam.id IS NULL OR exam.visibleDate < :now)
+                AND (:isTutor = TRUE OR (
+                    (exercise.id IS NULL OR (exercise.exerciseGroup IS NULL AND (exercise.releaseDate IS NULL OR exercise.releaseDate < :now)))
+                    AND (exercise.id IS NOT NULL OR exam.id IS NULL OR exam.visibleDate < :now)
             ))
             """)
     boolean userHasUnreadMessageInCourse(@Param("courseId") Long courseId, @Param("userId") Long userId, @Param("isTutor") boolean isTutor, @Param("now") ZonedDateTime now);

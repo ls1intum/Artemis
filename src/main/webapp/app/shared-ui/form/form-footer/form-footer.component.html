@@ -1,28 +1,15 @@
-<div class="update-footer gap-6">
-    <div class="text-left">
-        @if (isSimpleMode() !== undefined && switchEditMode() !== undefined && !isImport()) {
-            <div class="flex items-center">
-                <div
-                    [tumAetUiTooltip]="
-                        areAuxiliaryRepositoriesValid()
-                            ? undefined
-                            : ('artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode' | artemisTranslate)
-                    "
-                >
-                    <jhi-switch-edit-mode-button
-                        class="me-1"
-                        [isSimpleMode]="isSimpleMode()!"
-                        (switchEditMode)="onSwitchEditMode()"
-                        [buttonSize]="ButtonSize.SMALL"
-                        [disabled]="!areAuxiliaryRepositoriesValid()"
-                    />
-                </div>
-                <jhi-help-icon [text]="isSimpleMode() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'" />
-            </div>
-        }
-    </div>
-    @if (!isCreation() && !isImport()) {
-        <jhi-exercise-update-notification class="w-full grow" [notificationText]="notificationText()" (notificationTextChange)="notificationTextChange.emit($event)" />
+<div class="page-bottom-bar" data-testid="form-footer">
+    @if (invalidReasons().length) {
+        <jhi-form-footer-hint [invalidReasons]="invalidReasons()" [sections]="sections()" />
+    } @else if (readyKey(); as readyKey) {
+        <span class="page-bottom-bar-optional min-w-0 truncate text-sm text-muted-color" data-testid="form-footer-hint" [jhiTranslate]="readyKey"></span>
+    }
+    @if (hasNotification() && !isCreation() && !isImport()) {
+        <jhi-exercise-update-notification
+            class="min-w-16 max-w-80 flex-[1_1_12rem] [&_input]:w-full"
+            [notificationText]="notificationText()"
+            (notificationTextChange)="notificationTextChange.emit($event)"
+        />
     }
     <!-- The tooltip would only describe its host while open, so it leaves aria-describedby to this permanent list. -->
     @if (invalidReasons().length) {
@@ -32,7 +19,7 @@
             }
         </ul>
     }
-    <div class="flex gap-2 text-right">
+    <div class="ms-auto flex shrink-0 gap-2 text-right">
         @if (isSaving()) {
             <tumaet-ui-tag severity="secondary" size="sm" class="self-center" data-testid="form-footer-saving"><span jhiTranslate="entity.action.saving"></span></tumaet-ui-tag>
         }
@@ -46,13 +33,14 @@
             (click)="onCancel.emit()"
         >
             <fa-icon [fixedWidth]="true" [icon]="faBan" class="sm" />
-            <span class="hidden sm:inline" jhiTranslate="entity.action.cancel"></span>
+            <span class="page-bottom-bar-label" jhiTranslate="entity.action.cancel"></span>
         </button>
         <button
             tumAetUiButton
-            type="button"
+            jhiSaveShortcut
+            [type]="submitsWithEnter() ? 'submit' : 'button'"
             id="save-entity"
-            [severity]="isImport() ? 'secondary' : 'primary'"
+            severity="primary"
             class="aria-disabled:opacity-60"
             size="small"
             [tumAetUiTooltip]="invalidReasonTexts()"
@@ -67,7 +55,7 @@
             } @else {
                 <fa-icon [fixedWidth]="true" [icon]="faSave" class="sm" />
             }
-            <span class="hidden sm:inline" [jhiTranslate]="saveTitle()"></span>
+            <span class="page-bottom-bar-label" [jhiTranslate]="saveTitle()"></span>
         </button>
     </div>
 </div>

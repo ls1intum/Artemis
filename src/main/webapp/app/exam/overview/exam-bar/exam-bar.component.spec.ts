@@ -78,13 +78,6 @@ describe('ExamBarComponent', () => {
         expect(bar.classList).not.toContain('px-6!');
     });
 
-    it('should make the hand-in early button 30px high like the buttons of a title row, so that it has 5px of air above and below it in the 40px bar', () => {
-        const button: HTMLElement = fixture.nativeElement.querySelector('[data-testid="hand-in-early"]');
-        expect(button.classList).toContain('tumaet-ui-btn');
-        // 4px padding, a 20px line and the 1px border on both sides are 30px, where the small size of the kit alone is 34px. The important spelling beats the padding of the kit.
-        expect([...button.parentElement!.classList]).toEqual(expect.arrayContaining(['[&_.tumaet-ui-btn]:py-1!', '[&_.tumaet-ui-btn]:leading-5!']));
-    });
-
     it('should hand in the exam early', () => {
         vi.spyOn(comp.onExamHandInEarly, 'emit');
         vi.spyOn(comp, 'saveExercise');
@@ -109,7 +102,7 @@ describe('ExamBarComponent', () => {
         it('should derive exam properties from inputs', () => {
             const exam = new Exam();
             exam.title = 'Test Exam Title';
-            exam.examMode = ExamMode.TEST;
+            exam.examMode = ExamMode.PRACTICE;
             const studentExam = new StudentExam();
             studentExam.testRun = true;
             studentExam.exercises = [{ id: 1 } as Exercise];
@@ -119,7 +112,7 @@ describe('ExamBarComponent', () => {
 
             expect(comp.examTitle()).toBe('Test Exam Title');
             expect(comp.exercises()).toEqual([{ id: 1 }]);
-            expect(comp.testExam()).toBe(true);
+            expect(comp.practiceExam()).toBe(true);
             expect(comp.isTestRun()).toBe(true);
         });
 

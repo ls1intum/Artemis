@@ -2,20 +2,37 @@
 # Playwright setup for multi-node
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+    - exam-pdf.yml
+
 services:
+  artemis-app-jplag:
+    extends:
+      file: ./jplag.yml
+      service: artemis-app-jplag
+    depends_on:
+      redis:
+        condition: service_healthy
+
   artemis-app-node-1:
     &artemis-app-base
     image: ghcr.io/ls1intum/artemis:${ARTEMIS_DOCKER_TAG}
     extends:
       file: ./artemis.yml
       service: artemis-app
+    networks: [artemis, documents]
     restart: always
     user: 0:0
     depends_on:
       &depends-on-base
+      artemis-app-exam-pdf:
+        condition: service_healthy
+      artemis-app-plantuml:
+        condition: service_healthy
       postgres:
         condition: service_healthy
-      jhipster-registry:
+      redis:
         condition: service_healthy
       activemq-broker:
         condition: service_healthy
@@ -27,6 +44,7 @@ services:
       - artemis-data-exports:/opt/artemis/data-exports
     container_name: artemis-app-node-1
     env_file:
+      - ./artemis/config/exam-pdf.env
       - ./artemis/config/prod-multinode.env
       - ./artemis/config/postgres.env
       - ./artemis/config/node1.env
@@ -40,6 +58,7 @@ services:
       artemis-app-node-1:
         condition: service_healthy
     env_file:
+      - ./artemis/config/exam-pdf.env
       - ./artemis/config/prod-multinode.env
       - ./artemis/config/postgres.env
       - ./artemis/config/node2.env
@@ -53,21 +72,20 @@ services:
       artemis-app-node-1:
         condition: service_healthy
     env_file:
+      - ./artemis/config/exam-pdf.env
       - ./artemis/config/prod-multinode.env
       - ./artemis/config/postgres.env
       - ./artemis/config/node3.env
       - ./artemis/config/playwright.env
 
-  jhipster-registry:
+  redis:
     extends:
-      file: ./broker-registry.yml
-      service: jhipster-registry
-    networks:
-      - artemis
+      file: ./redis.yml
+      service: redis
 
   activemq-broker:
     extends:
-      file: ./broker-registry.yml
+      file: ./broker.yml
       service: activemq-broker
     networks:
       - artemis
@@ -131,9 +149,7 @@ services:
       EXPECTED_CLUSTER_NODE_COUNT: '2'
       # node-2 and node-3 both run a build agent, each with its own short name (see node2.env / node3.env).
       EXPECTED_MIN_BUILD_AGENTS: '2'
-      # Which distributed data provider the stack runs on. ClusterFormation.spec.ts uses it to decide which node-identity
-      # shape it may assert: Hazelcast publishes `[host]:port`, the Redis provider publishes a client name with no port.
-      DISTRIBUTED_DATA_PROVIDER: '${DISTRIBUTED_DATA_PROVIDER:-hazelcast}'
+      DISTRIBUTED_DATA_PROVIDER: 'redis'
       # Direct per-core-node URLs, so the cross-node specs can address one specific node instead of whichever
       # the load balancer picks.
       MULTI_NODE_URLS: 'http://artemis-app-node-1:8080,http://artemis-app-node-2:8080'

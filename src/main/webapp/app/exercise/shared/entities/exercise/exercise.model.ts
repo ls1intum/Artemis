@@ -15,7 +15,12 @@ import { CompetencyExerciseLink, CourseCompetency } from 'app/atlas/shared/entit
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { ExerciseInfo } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
-import { faCheckDouble, faFileUpload, faFont, faKeyboard, faProjectDiagram, faQuestion } from '@fortawesome/free-solid-svg-icons';
+import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
+import { faFileUpload } from '@fortawesome/free-solid-svg-icons/faFileUpload';
+import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
+import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
+import { faProjectDiagram } from '@fortawesome/free-solid-svg-icons/faProjectDiagram';
+import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
 import { CourseScores } from 'app/course/manage/course-scores/course-scores';
 
 export enum DifficultyLevel {
@@ -40,9 +45,19 @@ export enum ExerciseType {
 
 export type ScoresPerExerciseType = Map<ExerciseType, CourseScores>;
 
+/** The field a user has to correct: the translation key of the label shown at the field, and the id of its input. */
+export interface ValidationField {
+    labelKey: string;
+    elementId: string;
+}
+
 export interface ValidationReason {
     translateKey: string;
     translateValues: { [key: string]: unknown };
+    /** Left out for a reason that belongs to no single input. */
+    field?: ValidationField;
+    /** Set for a reason that is shown but does not keep the exercise from being saved. */
+    isRemark?: boolean;
 }
 
 export interface PlagiarismDetectionConfig {
@@ -319,15 +334,4 @@ export function hasDueDatePassed(exercise: Exercise): boolean {
  */
 export function getExerciseCompetencies(exercise: Exercise): CourseCompetency[] {
     return exercise.competencyLinks?.map((link) => link.competency).filter((competency): competency is CourseCompetency => competency != null) ?? [];
-}
-
-/**
- * A DTO representing an exercise.
- *
- * @param id   the id of the exercise
- * @param type the type of the exercise (programming, modeling, quiz, text, file-upload)
- */
-export class ExerciseDTO {
-    id?: number;
-    type?: ExerciseType;
 }

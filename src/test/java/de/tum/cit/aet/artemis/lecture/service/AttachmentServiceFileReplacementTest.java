@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -34,15 +35,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -57,7 +61,7 @@ import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
  * points at the file the caller started from.
  */
 @ExtendWith(MockitoExtension.class)
-@ResourceLock("FilePathConverter")
+@Isolated("Repoints the process-wide upload root while other tests may read it")
 class AttachmentServiceFileReplacementTest {
 
     private static final long ATTACHMENT_ID = 7L;
@@ -104,7 +108,8 @@ class AttachmentServiceFileReplacementTest {
     void setUp() {
         originalFileUploadPath = FilePathConverter.getFileUploadPath();
         FilePathConverter.setFileUploadPath(tempDirectory);
-        attachmentService = new AttachmentService(attachmentRepository, slideRepository, fileService, tempFileUtilService);
+        var fileUploadService = new FileUploadService(mock(FileUploadRepository.class), fileService, tempFileUtilService, new LocalDataProviderService());
+        attachmentService = new AttachmentService(attachmentRepository, slideRepository, fileService, fileUploadService);
         var attachmentVideoUnit = new AttachmentVideoUnit();
         attachmentVideoUnit.setId(ATTACHMENT_VIDEO_UNIT_ID);
         attachment = new Attachment();
@@ -150,6 +155,43 @@ class AttachmentServiceFileReplacementTest {
         verify(tempFileUtilService).replaceFileAtomically(any(Path.class), installedPath.capture(), any(byte[].class));
         verify(fileService).schedulePathForDeletion(installedPath.getValue(), 0);
         verify(fileService, never()).schedulePathForDeletion(oldStudentVersionPath(), 0);
+    }
+
+    @Test
+    void failureToScheduleDeletionOfReplacedFileKeepsThePublishedStudentVersion() throws IOException {
+        when(attachmentRepository.updateStudentVersionIfUnchangedSince(eq(ATTACHMENT_ID), anyString(), eq(1), eq("hash-1"), eq(OLD_STUDENT_VERSION))).thenReturn(1);
+        doThrow(new IllegalStateException("scheduler unavailable")).when(fileService).schedulePathForDeletion(oldStudentVersionPath(), 0);
+
+        attachmentService.replaceUploadedStudentVersionFile(PDF, attachment, ATTACHMENT_VIDEO_UNIT_ID, "student.pdf");
+
+        var published = ArgumentCaptor.forClass(String.class);
+        verify(attachmentRepository).updateStudentVersionIfUnchangedSince(eq(ATTACHMENT_ID), published.capture(), eq(1), eq("hash-1"), eq(OLD_STUDENT_VERSION));
+        assertThat(FileSystemLocation.storedFilename(attachment.getStudentVersion())).isEqualTo(published.getValue()).isNotEqualTo(OLD_STUDENT_VERSION);
+        verify(fileService, never()).schedulePathForDeletion(new FileSystemLocation.StudentVersionSlides(ATTACHMENT_VIDEO_UNIT_ID, published.getValue()).path(), 0);
+    }
+
+    @Test
+    void removalKeepsTheFileWhenItsDatabaseReferenceCannotBeRead() {
+        when(attachmentRepository.findStudentVersionStateById(ATTACHMENT_ID)).thenThrow(new IllegalStateException("database unavailable"));
+
+        attachmentService.removeStudentVersionFile(attachment);
+
+        assertThat(FileSystemLocation.storedFilename(attachment.getStudentVersion())).isEqualTo(OLD_STUDENT_VERSION);
+        verify(attachmentRepository, never()).clearStudentVersionOfFileIfUnchanged(anyLong(), anyString(), any(), any());
+        verify(fileService, never()).schedulePathForDeletion(any(), anyLong());
+    }
+
+    @Test
+    void discardingAStagedStudentVersionOnlyDeletesTheUnpublishedFile() throws IOException {
+        String staged = attachmentService.stageUploadedStudentVersionFile(PDF, ATTACHMENT_VIDEO_UNIT_ID, "student.pdf");
+
+        attachmentService.discardStagedStudentVersionFile(ATTACHMENT_VIDEO_UNIT_ID, staged);
+
+        Path stagedPath = new FileSystemLocation.StudentVersionSlides(ATTACHMENT_VIDEO_UNIT_ID, staged).path();
+        verify(fileService).schedulePathForDeletion(stagedPath, 0);
+        verify(fileService).evictCacheForPath(stagedPath);
+        verify(fileService, never()).schedulePathForDeletion(oldStudentVersionPath(), 0);
+        assertThat(FileSystemLocation.storedFilename(attachment.getStudentVersion())).isEqualTo(OLD_STUDENT_VERSION);
     }
 
     @Test

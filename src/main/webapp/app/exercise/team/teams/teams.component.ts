@@ -16,6 +16,8 @@ import { TeamDeleteButtonComponent } from '../team-update-dialog/team-delete-but
 import { TeamStudentsListComponent } from '../team-participate/team-students-list.component';
 import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewOptions } from 'app/shared-ui/table-view/table-view';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 
@@ -41,6 +43,8 @@ type TeamRow = Team & { studentsSearchText: string };
         TeamDeleteButtonComponent,
         TableViewComponent,
         TumAetUiSelectButtonComponent,
+        TumAetUiButtonDirective,
+        TumAetUiMessageComponent,
         ArtemisTranslatePipe,
     ],
 })
@@ -101,11 +105,18 @@ export class TeamsComponent implements OnInit, OnDestroy {
         { field: 'students', headerKey: 'artemisApp.team.students', sort: false, templateRef: this.studentsTemplate() },
     ]);
 
-    constructor() {
-        void this.accountService.identity().then((user: User | undefined) => {
-            this.currentUser.set(user);
-            this.isAdmin.set(this.accountService.isAdmin());
-        });
+    /**
+     * The team page offers assessment controls only to instructors and to the tutor who owns the team,
+     * so the Assess button on this page requires tutor access plus the same rule.
+     * @param team The team of a table row
+     */
+    canAssess(team: Team): boolean {
+        const exercise = this.exercise();
+        if (!exercise?.isAtLeastTutor) {
+            return false;
+        }
+        const ownerId = team.owner?.id;
+        return !!exercise.isAtLeastInstructor || (ownerId !== undefined && ownerId === this.currentUser()?.id);
     }
 
     /**
@@ -113,7 +124,11 @@ export class TeamsComponent implements OnInit, OnDestroy {
      */
     ngOnInit() {
         this.initTeamFilter();
-        this.loadAll();
+        void this.accountService.identity().then((user: User | undefined) => {
+            this.currentUser.set(user);
+            this.isAdmin.set(this.accountService.isAdmin());
+            this.loadAll();
+        });
     }
 
     /**

@@ -66,7 +66,7 @@ def create_exam(session: requests.Session, course_id: int, title: str, short_nam
         "gracePeriod": 180,
         "numberOfCorrectionRoundsInExam": NUMBER_OF_CORRECTION_ROUNDS,
         "randomizeExerciseOrder": False,
-        "testExam": False,
+        "examMode": "REAL",
         "numberOfExercisesInExam": 1,
         "examStudentReviewStart": review_start_date,
         "examStudentReviewEnd": review_end_date,
@@ -144,7 +144,6 @@ def create_programming_exercise_in_exam(session: requests.Session, exercise_grou
         "allowOfflineIde": True,
         "allowComplaintsForAutomaticAssessments": True,
         "buildConfig": {
-            "buildScript": "#!/usr/bin/env bash\nset -e\n\ngradle () {\n  echo '⚙️ executing gradle'\n  chmod +x ./gradlew\n  ./gradlew clean test\n}\n\nmain () {\n  gradle\n}\n\nmain \"${@}\"\n",
             "checkoutSolutionRepository": False
         },
         "packageName": "de.tum.in.www1.example",

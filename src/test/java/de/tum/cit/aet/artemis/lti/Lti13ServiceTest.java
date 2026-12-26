@@ -32,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -53,11 +54,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
+import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
+import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -70,6 +73,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lti.config.Lti13TokenRetriever;
@@ -115,13 +119,16 @@ class Lti13ServiceTest {
     private ResultGradeRepository resultGradeRepository;
 
     @Mock
+    private ExerciseDateService exerciseDateService;
+
+    @Mock
     private OnlineCourseConfigurationService onlineCourseConfigurationService;
 
     @Mock
     private Lti13TokenRetriever tokenRetriever;
 
     @Mock
-    private ArtemisAuthenticationProvider artemisAuthenticationProvider;
+    private LdapUserService ldapUserService;
 
     @Mock
     private LtiPlatformConfigurationTestRepository ltiPlatformConfigurationRepository;
@@ -150,8 +157,8 @@ class Lti13ServiceTest {
         RestClient.Builder restClientBuilder = RestClient.builder();
         server = MockRestServiceServer.bindTo(restClientBuilder).build();
         lti13Service = new Lti13Service(userRepository, exerciseRepository, Optional.of(lectureRepositoryApi), courseRepository, launchRepository, ltiService,
-                resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, restClientBuilder.build(), artemisAuthenticationProvider,
-                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService);
+                resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, restClientBuilder.build(), Optional.of(ldapUserService),
+                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService, exerciseDateService);
         clientRegistrationId = "clientId";
         onlineCourseConfiguration = new OnlineCourseConfiguration();
         onlineCourseConfiguration.setUserPrefix("prefix");
@@ -310,6 +317,40 @@ class Lti13ServiceTest {
 
         verify(userRepository).findOneWithAuthoritiesByLogin("prefix_john2");
         verify(userRepository, times(1)).findOneWithAuthoritiesByLogin(any());
+    }
+
+    @Test
+    void performLaunch_personOnlyTheDirectoryKnows_getsTheAccountFromTheDirectory() {
+        launchWithoutAccountOfTheLogin();
+        doReturn(Optional.of(new User())).when(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
+
+        lti13Service.performLaunch(oidcIdToken, clientRegistrationId);
+
+        verify(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
+        verify(ltiService, never()).createNewUserFromLaunchRequest(any(), any(), any(), any());
+    }
+
+    @Test
+    void performLaunch_personOnlyTheDirectoryKnows_isAskedToSignInWhenNoAccountMayBeCreated() {
+        launchWithoutAccountOfTheLogin();
+        doReturn(Optional.empty()).when(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
+
+        assertThatExceptionOfType(LtiEmailAlreadyInUseException.class).isThrownBy(() -> lti13Service.performLaunch(oidcIdToken, clientRegistrationId));
+
+        verify(launchRepository, never()).save(any());
+    }
+
+    private void launchWithoutAccountOfTheLogin() {
+        MockExercise result = getMockExercise(true);
+        when(oidcIdToken.getClaim("sub")).thenReturn("1");
+        when(oidcIdToken.getClaim("iss")).thenReturn("https://otherDomain.com");
+        when(oidcIdToken.getClaim(Claims.LTI_DEPLOYMENT_ID)).thenReturn("1");
+        ObjectNode jsonObject = JsonObjectMapper.get().createObjectNode();
+        jsonObject.put("id", "resourceLinkUrl");
+        when(oidcIdToken.getClaim(Claims.RESOURCE_LINK)).thenReturn(jsonObject);
+        prepareForPerformExerciseLaunch(result.courseId(), result.exerciseId(), true);
+        when(ldapUserService.findLoginByAnyEmail("testuser@email.com")).thenReturn(Optional.of("directorylogin"));
+        doReturn(Optional.empty()).when(userRepository).findOneWithAuthoritiesByLogin("directorylogin");
     }
 
     @Test
@@ -560,6 +601,7 @@ class Lti13ServiceTest {
     @Test
     void onNewResultNoResultForUser() {
         Course course = createOnlineCourse();
+        course.setOnlineCourse(true);
         User user = new User();
         user.setId(1L);
         Exercise exercise = new ProgrammingExercise();
@@ -579,6 +621,8 @@ class Lti13ServiceTest {
 
         lti13Service.onNewResult(participation);
 
+        verify(resultGradeRepository).findLatestGradeRelevantResultWithCompletionDate(participation.getId());
+        verifyNoInteractions(tokenRetriever);
         server.verify();
     }
 
@@ -593,6 +637,7 @@ class Lti13ServiceTest {
         result.addFeedback(feedback);
 
         Course course = createOnlineCourse();
+        course.setOnlineCourse(true);
         User user = new User();
         user.setId(1L);
         Exercise exercise = new ProgrammingExercise();
@@ -612,6 +657,8 @@ class Lti13ServiceTest {
 
         lti13Service.onNewResult(participation);
 
+        verify(resultGradeRepository).findLatestGradeRelevantResultWithCompletionDate(participation.getId());
+        verifyNoInteractions(tokenRetriever);
         server.verify();
     }
 
@@ -631,6 +678,7 @@ class Lti13ServiceTest {
         Exercise exercise = state.exercise();
         StudentParticipation participation = state.participation();
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
+        course.setOnlineCourse(true);
         ClientRegistration clientRegistration = state.clientRegistration();
 
         doReturn(course).when(courseRepository).findByIdElseThrow(course.getId());
@@ -642,29 +690,45 @@ class Lti13ServiceTest {
 
         lti13Service.onNewResult(participation);
 
+        verify(resultGradeRepository).findLatestGradeRelevantResultWithCompletionDate(participation.getId());
+        verify(tokenRetriever).getToken(clientRegistration, Scopes.AGS_SCORE);
         server.verify();
     }
 
-    @Test
-    void onNewResult() throws JacksonException {
+    @ParameterizedTest
+    // feedback of tests shown after the due date hidden in the views | assessment type | assessment due date passed | comment
+    // the feedback of the assessor is part of the comment also before the assessment due date, since the comment is not sent again at that date
+    @CsvSource(delimiter = '|', value = { "true|AUTOMATIC|true|Good job. Not so good", "false|AUTOMATIC|true|Good job. Not so good. Shown after the due date",
+            "true|SEMI_AUTOMATIC|true|Good job. Not so good", "false|SEMI_AUTOMATIC|true|Good job. Not so good. Shown after the due date",
+            "true|SEMI_AUTOMATIC|false|Good job. Not so good", "false|SEMI_AUTOMATIC|false|Good job. Not so good. Shown after the due date",
+            "false|AUTOMATIC|false|Good job. Not so good. Shown after the due date" })
+    void onNewResult(boolean afterDueDateFeedbackHidden, AssessmentType assessmentType, boolean assessmentDueDatePassed, String expectedComment) throws JacksonException {
         Result result = new Result();
         double scoreGiven = 60D;
         result.setScore(scoreGiven);
+        result.setAssessmentType(assessmentType);
 
-        Feedback feedback1 = new Feedback();
-        Feedback feedback2 = new Feedback();
+        Feedback feedback1 = new Feedback().type(FeedbackType.AUTOMATIC);
+        Feedback feedback2 = new Feedback().type(FeedbackType.MANUAL);
         feedback1.setDetailText("Good job");
         feedback2.setDetailText("Not so good");
 
         result.addFeedback(feedback1);
         result.addFeedback(feedback2);
+        // feedback that the learner cannot read in Artemis is not part of the comment
+        result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Never shown").visibility(Visibility.NEVER));
+        result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Shown after the due date").visibility(Visibility.AFTER_DUE_DATE));
 
         State state = getValidStateForNewResult(result);
 
         LtiResourceLaunch launch = state.ltiResourceLaunch;
         User user = state.user();
         Exercise exercise = state.exercise();
+        // the views decide when the feedback of tests shown after the due date becomes visible
+        exercise.setDueDate(ZonedDateTime.now().minusDays(1));
+        exercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(assessmentDueDatePassed ? -1 : 1));
         StudentParticipation participation = state.participation();
+        doReturn(afterDueDateFeedbackHidden).when(exerciseDateService).isAfterDueDateFeedbackHidden(participation, assessmentType);
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         course.setOnlineCourse(true);
         ClientRegistration clientRegistration = state.clientRegistration();
@@ -701,7 +765,7 @@ class Lti13ServiceTest {
         assertThat(body.get("activityProgress").asString()).as("Parameter missing in score publish request: activityProgress").isNotNull();
         assertThat(body.get("gradingProgress").asString()).as("Parameter missing in score publish request: gradingProgress").isNotNull();
 
-        assertThat(body.get("comment").asString()).as("Invalid parameter in score publish request: comment").isEqualTo("Good job. Not so good");
+        assertThat(body.get("comment").asString()).as("Invalid parameter in score publish request: comment").isEqualTo(expectedComment);
         assertThat(body.get("scoreGiven").asDouble()).as("Invalid parameter in score publish request: scoreGiven").isEqualTo(scoreGiven);
         assertThat(body.get("scoreMaximum").asDouble()).as("Invalid parameter in score publish request: scoreMaximum").isEqualTo(100d);
 
@@ -880,12 +944,49 @@ class Lti13ServiceTest {
         String username = "testuser";
 
         when(ltiIdToken.getEmail()).thenReturn(email);
-        when(artemisAuthenticationProvider.getUsernameForEmail(email)).thenReturn(Optional.of(username));
+        when(ldapUserService.findLoginByAnyEmail(email)).thenReturn(Optional.of(username));
 
         lti13Service.buildLtiEmailInUseResponse(response, ltiIdToken);
 
         verify(response).addHeader("ltiSuccessLoginRequired", username);
         verify(ltiService).prepareLogoutCookie(response);
+    }
+
+    @Test
+    void buildLtiEmailInUseResponse_emailOnlyKnownToArtemis() {
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        OidcIdToken ltiIdToken = mock(OidcIdToken.class);
+        String email = "testuser@email.com";
+        User existingUser = new User();
+        existingUser.setLogin("artemisuser");
+
+        when(ltiIdToken.getEmail()).thenReturn(email);
+        when(ldapUserService.findLoginByAnyEmail(email)).thenReturn(Optional.empty());
+        when(userRepository.findOneByEmailIgnoreCase(email)).thenReturn(Optional.of(existingUser));
+
+        lti13Service.buildLtiEmailInUseResponse(response, ltiIdToken);
+
+        verify(response).addHeader("ltiSuccessLoginRequired", "artemisuser");
+    }
+
+    @Test
+    void buildLtiEmailInUseResponse_withoutDirectory() {
+        Lti13Service serviceWithoutDirectory = new Lti13Service(userRepository, exerciseRepository, Optional.of(lectureRepositoryApi), courseRepository, launchRepository,
+                ltiService, resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, RestClient.builder().build(), Optional.empty(),
+                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService, exerciseDateService);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        OidcIdToken ltiIdToken = mock(OidcIdToken.class);
+        String email = "testuser@email.com";
+        User existingUser = new User();
+        existingUser.setLogin("artemisuser");
+
+        when(ltiIdToken.getEmail()).thenReturn(email);
+        when(userRepository.findOneByEmailIgnoreCase(email)).thenReturn(Optional.of(existingUser));
+
+        serviceWithoutDirectory.buildLtiEmailInUseResponse(response, ltiIdToken);
+
+        verify(response).addHeader("ltiSuccessLoginRequired", "artemisuser");
+        verifyNoInteractions(ldapUserService);
     }
 
     @Test
@@ -895,7 +996,7 @@ class Lti13ServiceTest {
         String email = "testuser@email.com";
 
         when(ltiIdToken.getEmail()).thenReturn(email);
-        when(artemisAuthenticationProvider.getUsernameForEmail(email)).thenReturn(Optional.empty());
+        when(ldapUserService.findLoginByAnyEmail(email)).thenReturn(Optional.empty());
 
         lti13Service.buildLtiEmailInUseResponse(response, ltiIdToken);
 

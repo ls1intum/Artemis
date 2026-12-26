@@ -4,7 +4,11 @@ import { EMPTY, Subscription, merge, timer } from 'rxjs';
 import { catchError, debounceTime, filter, map, switchMap, take, tap } from 'rxjs/operators';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { faChevronDown, faCircleNotch, faClock, faExclamationTriangle, faRedo } from '@fortawesome/free-solid-svg-icons';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faRedo } from '@fortawesome/free-solid-svg-icons/faRedo';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ProgrammingExerciseTriggerAllButtonComponent } from '../trigger-all-button/programming-exercise-trigger-all-button.component';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -69,8 +73,8 @@ export class ProgrammingExerciseInstructorSubmissionStateComponent implements On
     readonly buildingSummary = toSignal(
         toObservable(computed(() => this.exercise().id)).pipe(
             filter((exerciseId): exerciseId is number => exerciseId !== undefined),
-            switchMap((exerciseId) =>
-                this.programmingSubmissionService.getSubmissionStateOfExercise(exerciseId).pipe(
+            switchMap(() =>
+                this.programmingSubmissionService.getSubmissionStateOfExercise(this.exercise()).pipe(
                     map((buildState) => this.sumSubmissionStates(buildState)),
                     // If we would update the UI with every small change, it would seem very hectic. So we always take the latest value after 500ms.
                     debounceTime(500),

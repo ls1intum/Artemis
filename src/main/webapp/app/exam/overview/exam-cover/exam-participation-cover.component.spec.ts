@@ -106,7 +106,26 @@ describe('ExamParticipationCoverComponent', () => {
         vi.spyOn(accountService, 'isAtLeastInstructorInCourse').mockReturnValue(true);
         const load = vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConduction').mockReturnValue(of(studentExam));
         component.startExam();
-        expect(load).toHaveBeenCalledWith(course.id, exam.id, studentExam.id, 'instructor-owner');
+        expect(load).toHaveBeenCalledWith(course.id, exam.id, studentExam.id, 'instructor-owner', expect.any(Function));
+    });
+
+    it('waits when the conduction response postpones a start that the cover already considers past', () => {
+        const now = dayjs();
+        exam.startDate = now.subtract(1, 'minute');
+        const postponed = { id: studentExam.id, exam: { ...exam, startDate: now.add(2, 'minutes') } } as StudentExam;
+        vi.spyOn(artemisServerDateService, 'now').mockReturnValue(now);
+        vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConduction').mockImplementation((courseId, examId, studentExamId, purpose, onServerLoad) => {
+            onServerLoad!(postponed);
+            return of(postponed);
+        });
+        const loaded = vi.spyOn(component.conductionLoaded, 'emit');
+        const started = vi.spyOn(component.onExamStarted, 'emit');
+
+        component.startExam();
+
+        expect(loaded).toHaveBeenCalledExactlyOnceWith({ snapshot: postponed, coverAtRequest: studentExam });
+        expect(component.waitingForExamStart()).toBe(true);
+        expect(started).not.toHaveBeenCalled();
     });
 
     it('should initialize accountName when identity resolves', async () => {
@@ -253,48 +272,48 @@ describe('ExamParticipationCoverComponent', () => {
         expect(component.timeUntilStart()).toBe('');
 
         // Case test exam
-        const testExamStudent = new StudentExam();
-        testExamStudent.testRun = false;
-        testExamStudent.id = 1;
+        const practiceExamStudent = new StudentExam();
+        practiceExamStudent.testRun = false;
+        practiceExamStudent.id = 1;
         const exercise1 = { id: 87, type: ExerciseType.TEXT } as Exercise;
-        testExamStudent.exercises = [exercise1];
-        fixture.componentRef.setInput('studentExam', testExamStudent);
+        practiceExamStudent.exercises = [exercise1];
+        fixture.componentRef.setInput('studentExam', practiceExamStudent);
 
-        const testExam = new Exam();
-        testExam.course = course;
-        testExam.id = 123;
-        testExam.examMode = ExamMode.TEST;
-        testExam.startDate = dayjs().subtract(1, 'days');
-        fixture.componentRef.setInput('exam', testExam);
+        const practiceExam = new Exam();
+        practiceExam.course = course;
+        practiceExam.id = 123;
+        practiceExam.examMode = ExamMode.PRACTICE;
+        practiceExam.startDate = dayjs().subtract(1, 'days');
+        fixture.componentRef.setInput('exam', practiceExam);
 
-        vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConduction').mockReturnValue(of(testExamStudent));
+        vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConduction').mockReturnValue(of(practiceExamStudent));
 
         component.startExam();
         await Promise.resolve();
-        expect(component.studentExam()).toEqual(testExamStudent);
+        expect(component.studentExam()).toEqual(practiceExamStudent);
 
         const startDate1 = dayjs();
         const now1 = dayjs();
-        const testExamFuture = new Exam();
-        testExamFuture.course = course;
-        testExamFuture.id = 123;
-        testExamFuture.examMode = ExamMode.TEST;
-        testExamFuture.startDate = startDate1.add(2, 'hours');
-        fixture.componentRef.setInput('exam', testExamFuture);
+        const practiceExamFuture = new Exam();
+        practiceExamFuture.course = course;
+        practiceExamFuture.id = 123;
+        practiceExamFuture.examMode = ExamMode.PRACTICE;
+        practiceExamFuture.startDate = startDate1.add(2, 'hours');
+        fixture.componentRef.setInput('exam', practiceExamFuture);
         vi.spyOn(artemisServerDateService, 'now').mockReturnValue(now1);
         component.startExam();
         await Promise.resolve();
         vi.advanceTimersByTime(UI_RELOAD_TIME + 1);
         expect(component.waitingForExamStart()).toBe(true);
-        const difference1 = Math.ceil(testExamFuture.startDate.diff(now1, 's') / 60);
+        const difference1 = Math.ceil(practiceExamFuture.startDate.diff(now1, 's') / 60);
         expect(component.timeUntilStart()).toBe(difference1 + ' min');
 
-        const testExamNoStart = new Exam();
-        testExamNoStart.course = course;
-        testExamNoStart.id = 123;
-        testExamNoStart.examMode = ExamMode.TEST;
-        testExamNoStart.startDate = undefined;
-        fixture.componentRef.setInput('exam', testExamNoStart);
+        const practiceExamNoStart = new Exam();
+        practiceExamNoStart.course = course;
+        practiceExamNoStart.id = 123;
+        practiceExamNoStart.examMode = ExamMode.PRACTICE;
+        practiceExamNoStart.startDate = undefined;
+        fixture.componentRef.setInput('exam', practiceExamNoStart);
         component.startExam();
         await Promise.resolve();
         vi.advanceTimersByTime(UI_RELOAD_TIME + 1);

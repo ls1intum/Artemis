@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.Authority;
@@ -89,6 +90,7 @@ class UserServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTest {
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1")
     void testApplicationReady_updatesExistingInternalAdminWithSuperAdminRights() {
         // Setup: Create an existing admin user with only ADMIN rights
         String testAdminUsername = "test_existing_internal_admin";
@@ -124,8 +126,9 @@ class UserServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTest {
         ReflectionTestUtils.setField(userService, "artemisInternalAdminPassword", Optional.of(testAdminPassword));
         ReflectionTestUtils.setField(userService, "artemisInternalAdminEmail", Optional.of(testAdminEmail));
 
-        // Execute: Call applicationReady which should update the existing admin
+        // A student's first request can trigger lazy initialization of this service.
         userService.applicationReady();
+        assertThat(userRepository.getCurrentUserLogin()).isEqualTo(TEST_PREFIX + "student1");
 
         // Verify: Check that the user was updated with SUPER_ADMIN authority
         Optional<User> updatedAdmin = userRepository.findOneWithAuthoritiesByLogin(testAdminUsername);

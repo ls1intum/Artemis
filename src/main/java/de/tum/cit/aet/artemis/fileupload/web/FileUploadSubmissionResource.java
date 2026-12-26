@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EmptyFileException;
@@ -43,11 +45,8 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
-import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
-import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -62,6 +61,8 @@ import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository
 import de.tum.cit.aet.artemis.fileupload.repository.FileUploadSubmissionRepository;
 import de.tum.cit.aet.artemis.fileupload.service.FileUploadSubmissionService;
 import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing FileUploadSubmission.
@@ -91,20 +92,16 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
 
     private final GradingCriterionRepository gradingCriterionRepository;
 
-    private final Optional<ExamSubmissionApi> examSubmissionApi;
-
     private final SingleUserNotificationService singleUserNotificationService;
 
     public FileUploadSubmissionResource(SubmissionRepository submissionRepository, FileUploadSubmissionService fileUploadSubmissionService,
             FileUploadExerciseRepository fileUploadExerciseRepository, AuthorizationCheckService authCheckService, UserRepository userRepository,
-            ExerciseRepository exerciseRepository, GradingCriterionRepository gradingCriterionRepository, Optional<ExamSubmissionApi> examSubmissionApi,
-            StudentParticipationRepository studentParticipationRepository, FileUploadSubmissionRepository fileUploadSubmissionRepository,
-            SingleUserNotificationService singleUserNotificationService) {
+            ExerciseRepository exerciseRepository, GradingCriterionRepository gradingCriterionRepository, StudentParticipationRepository studentParticipationRepository,
+            FileUploadSubmissionRepository fileUploadSubmissionRepository, SingleUserNotificationService singleUserNotificationService) {
         super(submissionRepository, authCheckService, userRepository, exerciseRepository, fileUploadSubmissionService, studentParticipationRepository);
         this.fileUploadSubmissionService = fileUploadSubmissionService;
         this.fileUploadExerciseRepository = fileUploadExerciseRepository;
         this.gradingCriterionRepository = gradingCriterionRepository;
-        this.examSubmissionApi = examSubmissionApi;
         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;
         this.singleUserNotificationService = singleUserNotificationService;
     }
@@ -118,8 +115,10 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
      * @return the ResponseEntity with status 200 and with body the new {@link FileUploadSubmissionDTO}, or with status 400 (Bad Request) if the fileUploadSubmission has already an
      *         ID
      */
-    @PostMapping("exercises/{exerciseId}/file-upload-submissions")
+    @PostMapping(value = "exercises/{exerciseId}/file-upload-submissions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @EnforceAtLeastStudent
+    // Both parts are required, so the body is too; the parts alone leave it optional in the specification.
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true)
     public ResponseEntity<FileUploadSubmissionDTO> createFileUploadSubmission(@PathVariable long exerciseId,
             @RequestPart("submission") FileUploadSubmissionInputDTO fileUploadSubmissionInput, @RequestPart("file") MultipartFile file) {
         log.debug("REST request to submit new file upload submission : {}", fileUploadSubmissionInput);
@@ -142,27 +141,13 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
         if (fileUploadSubmissionInput.exerciseId() != null && fileUploadSubmissionInput.exerciseId() != exerciseId) {
             throw new BadRequestAlertException("ExerciseId in Body doesn't match ExerciseId in path!", "exerciseId", "400");
         }
-        // Apply further checks if it is an exam submission
-        if (exercise.isExamExercise()) {
-            ExamSubmissionApi api = examSubmissionApi.orElseThrow(() -> new ExamApiNotPresentException(ExamSubmissionApi.class));
-            api.checkSubmissionAllowanceElseThrow(exercise, user);
-        }
-
         // Check ownership before validating the exercise relation to avoid exposing arbitrary submission/exercise pairs.
         fileUploadSubmissionService.checkSubmissionAllowanceElseThrow(exercise, fileUploadSubmission, user);
         validateSubmissionIdBelongsToExercise(fileUploadSubmissionInput.id(), exerciseId);
 
-        StudentParticipationSubmitTargetDTO participationFromExamGate = null;
-        if (exercise.isExamExercise()) {
-            ExamSubmissionApi api = examSubmissionApi.orElseThrow(() -> new ExamApiNotPresentException(ExamSubmissionApi.class));
-            // Prevent multiple submissions (currently only for exam submissions). The gate modifies the submission in
-            // place and returns the participation it resolved, so the save below does not have to read it again.
-            participationFromExamGate = api.preventMultipleSubmissions(exercise, fileUploadSubmission, user);
-        }
-
         final FileUploadSubmission submission;
         try {
-            submission = fileUploadSubmissionService.handleFileUploadSubmission(fileUploadSubmission, file, exercise, user, participationFromExamGate);
+            submission = fileUploadSubmissionService.handleFileUploadSubmission(fileUploadSubmission, file, exercise, user);
         }
         catch (IOException e) {
             throw new BadRequestAlertException("The uploaded file could not be saved on the server", ENTITY_NAME, "cantSaveFile");
@@ -309,11 +294,15 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
      * @param exerciseId      of the exercise
      * @param correctionRound for which we want to find the submission
      * @param lockSubmission  specifies if the submission should be locked for assessor
-     * @return the ResponseEntity with status 200 (OK) and the {@link FileUploadSubmissionDTO} in body
+     * @return the ResponseEntity with status 200 (OK) and the {@link FileUploadSubmissionDTO} in body; when no submission is eligible for assessment, status 200
+     *         (OK) with an empty body if {@code lock} is false, or status 404 (Not Found) if {@code lock} is true
      */
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @GetMapping("exercises/{exerciseId}/file-upload-submission-without-assessment")
     @EnforceAtLeastTutorInExercise
+    @NullableSuccessBody
+    @ApiResponse(responseCode = "200", description = "The submission, or an empty body if none is eligible for assessment and lock is false")
+    @ApiResponse(responseCode = "404", description = "No submission is eligible for assessment and lock is true", content = @Content)
     public ResponseEntity<FileUploadSubmissionDTO> getFileUploadSubmissionWithoutAssessment(@PathVariable Long exerciseId,
             @RequestParam(value = "lock", defaultValue = "false") boolean lockSubmission, @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get a file upload submission without assessment");
@@ -385,6 +374,15 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
         return getDataForFileUpload(participationId, true);
     }
 
+    private void checkOwnerMayReadElseThrow(FileUploadExercise fileUploadExercise, StudentParticipation participation, boolean isOwner) {
+        if (!isOwner) {
+            throw new AccessForbiddenException("participation", participation.getId());
+        }
+        if (fileUploadExercise.isExamExercise()) {
+            fileUploadSubmissionService.checkExamContentReleasedToOwnerElseThrow(fileUploadExercise, participation);
+        }
+    }
+
     private ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(Long participationId, boolean staffView) {
         StudentParticipation participation = studentParticipationRepository.findByIdWithLatestSubmissionsResultsFeedbackElseThrow(participationId);
         User user = userRepository.getUserWithAuthorities();
@@ -405,8 +403,8 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
         boolean isOwner = authCheckService.isOwnerOfParticipation(participation, user);
         var accessRights = getAccessRights(fileUploadExercise, user);
 
-        if (!staffView && !isOwner) {
-            throw new AccessForbiddenException("participation", participationId);
+        if (!staffView) {
+            checkOwnerMayReadElseThrow(fileUploadExercise, participation, isOwner);
         }
 
         Optional<FileUploadSubmission> optionalSubmission = participation.findLatestSubmission();

@@ -1,12 +1,15 @@
 import { Component, computed, signal, viewChild } from '@angular/core';
-import { CalendarEventTypeEnum } from 'app/openapi/model/calendar-event';
+import { CalendarEventType } from 'app/openapi/model/calendar-event-type';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPopoverComponent } from '@tumaet/ui-angular/popover';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faClock, faLocationDot, faUser, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
+import { faLocationDot } from '@fortawesome/free-solid-svg-icons/faLocationDot';
+import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import * as utils from 'app/calendar/shared/util/calendar-util';
 import { IdentifiableCalendarEvent } from 'app/calendar/shared/entities/calendar-event.model';
 
@@ -25,7 +28,7 @@ interface EventData {
     templateUrl: './calendar-event-detail-popover.component.html',
 })
 export class CalendarEventDetailPopoverComponent {
-    private static EVENT_TYPE_NAME_KEY_MAP: Record<CalendarEventTypeEnum, string> = {
+    private static EVENT_TYPE_NAME_KEY_MAP: Record<CalendarEventType, string> = {
         ['LECTURE']: 'artemisApp.calendar.eventTypeName.lecture',
         ['TUTORIAL']: 'artemisApp.calendar.eventTypeName.tutorial',
         ['EXAM']: 'artemisApp.calendar.eventTypeName.exam',

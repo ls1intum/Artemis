@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
+import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -11,14 +20,15 @@ import { ModelingExerciseUpdateComponent } from 'app/modeling/manage/update/mode
 import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
+import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import dayjs from 'dayjs/esm';
 import { provideTranslateService } from '@ngx-translate/core';
-import { MockComponent, MockDirective } from 'ng-mocks';
+import { MockComponent, MockDirective, MockInstance } from 'ng-mocks';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel } from '@tumaet/apollon/model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
@@ -40,7 +50,8 @@ import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
+import { AccountService } from 'app/core/auth/account.service';
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
@@ -85,6 +96,7 @@ class StubExerciseTitleChannelNameComponent {
     minTitleLength = input<number>(0);
     isExamMode = input<boolean>(false);
     isImport = input<boolean>(false);
+    simpleMode = input(false);
     hideTitleLabel = input<boolean>(false);
     course = input<Course>();
     isEditFieldDisplayedRecord = input<Record<string, boolean>>();
@@ -123,11 +135,13 @@ class StubMarkdownEditorMonacoComponent {
     enableResize = input(true);
     showMarkdownInfoText = input(true);
     markdownChange = output<string>();
+    flushPendingTextChange = vi.fn();
 }
 
 @Component({ selector: 'jhi-modeling-markdown-explanation-editor', template: '<div class="modeling-markdown-explanation-editor__editor"></div>' })
 class StubModelingMarkdownExplanationEditorComponent {
     markdown = model<string>();
+    flushPendingTextChange = vi.fn();
     labelKey = input('artemisApp.modelingExercise.exampleSolutionExplanation');
     domainActions = input<unknown[]>([]);
 }
@@ -183,6 +197,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             imports: [ModelingExerciseUpdateComponent],
             providers: [
                 LocalStorageService,
+                { provide: AccountService, useValue: { userIdentity: signal(undefined) } },
                 SessionStorageService,
                 {
                     provide: ActivatedRoute,
@@ -244,7 +259,7 @@ describe('ModelingExerciseUpdateComponent', () => {
                 {
                     provide: ExerciseGroupService,
                     useValue: {
-                        find: vi.fn().mockReturnValue(of(new HttpResponse({ body: new ExerciseGroup() }))),
+                        find: vi.fn().mockReturnValue(of(new ExerciseGroup())),
                     },
                 },
                 provideHttpClient(),
@@ -256,22 +271,25 @@ describe('ModelingExerciseUpdateComponent', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        CourseTitleBarTitleDirective,
+                        CourseTitleBarActionsDirective,
+                        EditorModeSwitchComponent,
+                        FormFoldComponent,
+                        FormSectionComponent,
+                        FormSectionNavigationComponent,
+                        MockComponent(TeamConfigFormGroupComponent),
                         PointsInputComponent,
                         MockDirective(TranslateDirective),
                         FaIconComponent,
                         TumAetUiMessageComponent,
                         ArtemisTranslatePipe,
                         StubExerciseTitleChannelNameComponent,
-                        MockComponent(TeamConfigFormGroupComponent),
+                        CourseExerciseGeneralSettingsComponent,
                         MockComponent(IncludedInOverallScorePickerComponent),
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
-                        MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
-                        MockComponent(CategorySelectorComponent),
-                        MockComponent(DifficultyPickerComponent),
-                        MockComponent(HelpIconComponent),
                         MockComponent(CompetencySelectionComponent),
                         ExerciseTimelineComponent,
                         StubMarkdownEditorMonacoComponent,
@@ -281,6 +299,17 @@ describe('ModelingExerciseUpdateComponent', () => {
                         StubModelingMarkdownExplanationEditorComponent,
                         ExerciseGroupTimelineLockStubComponent,
                         MockComponent(ExerciseGroupDateNoticeComponent),
+                    ],
+                },
+            })
+            .overrideComponent(CourseExerciseGeneralSettingsComponent, {
+                set: {
+                    imports: [
+                        FormSectionComponent,
+                        MockDirective(TranslateDirective),
+                        MockComponent(HelpIconComponent),
+                        MockComponent(CategorySelectorComponent),
+                        MockComponent(DifficultyPickerComponent),
                     ],
                 },
             })
@@ -301,6 +330,232 @@ describe('ModelingExerciseUpdateComponent', () => {
         }
     });
 
+    describe('form layout', () => {
+        MockInstance.scope();
+
+        let titleBar: ComponentFixture<TitleBarTestComponent>;
+        const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
+        const headingIds = () =>
+            Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section:not([hidden]) h3') as NodeListOf<HTMLElement>).map((heading) => heading.id.split('.').at(-1));
+
+        const sections = () => comp.formSections().map((section) => section.title.split('.').at(-1));
+
+        // The shell is rendered before the page in it, so the title bar must also cope with a page that is not initialized yet.
+        const renderForm = async (path: string, exercise: ModelingExercise) => {
+            routeData$.next({ modelingExercise: exercise });
+            routeUrl$.next(path.split('/').map((segment) => ({ path: segment }) as UrlSegment));
+            fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+            comp = fixture.componentInstance;
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
+            // The title bar took the place of the form in the document.
+            document.body.append(fixture.nativeElement);
+            titleBar.detectChanges();
+            fixture.detectChanges();
+            await update();
+        };
+        const update = async () => {
+            await fixture.whenStable();
+            await titleBar.whenStable();
+        };
+
+        it('keeps advanced settings out of the simple mode', async () => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.difficulty = DifficultyLevel.HARD;
+            exercise.startDate = dayjs();
+            await renderForm('new', exercise);
+            expect(fixture.nativeElement.querySelector('[data-testid="difficulty-picker"]')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('[data-testid="form-section-link"]').length).toBeGreaterThan(0);
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+        });
+
+        it('puts the title and the mode switch into the title bar, and every section into a panel', async () => {
+            await renderForm('new', createModelingExercise(createCourse()));
+            expect(inTitleBar('h5#jhi-modeling-exercise-heading-create')).not.toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('hr, h2')).toHaveLength(0);
+            expect(headingIds()).toEqual(['general', 'problem', 'solution', 'schedule', 'grading']);
+
+            const [, advanced] = Array.from(titleBar.nativeElement.querySelectorAll('[data-testid="editor-mode-switch"] button')) as HTMLButtonElement[];
+            advanced.click();
+            await update();
+            expect(comp.editorMode.simple()).toBe(false);
+            expect(headingIds()).toEqual(['general', 'problem', 'participation', 'solution', 'schedule', 'grading']);
+        });
+
+        it.each([
+            ['edit', '#jhi-modeling-exercise-heading-edit'],
+            ['import', '#jhi-modeling-exercise-heading-import'],
+        ])('shows the title and the mode switch for %s', async (path, heading) => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.id = 42;
+            await renderForm(path, exercise);
+            expect(inTitleBar(heading)).not.toBeNull();
+            expect(titleBar.nativeElement.querySelectorAll('h5')).toHaveLength(1);
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+        });
+
+        it('offers no mode switch in an exam', async () => {
+            await renderForm('exercise-groups', createModelingExercise(undefined, new ExerciseGroup()));
+            expect(inTitleBar('h5')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).toBeNull();
+        });
+
+        it('has no participation and no schedule in exams', async () => {
+            await renderForm('exercise-groups', createModelingExercise(undefined, new ExerciseGroup()));
+            expect(sections()).toEqual(['general', 'problem', 'solution', 'grading']);
+            expect(fixture.nativeElement.querySelector('jhi-team-config-form-group, jhi-exercise-timeline')).toBeNull();
+        });
+
+        it('shows participation in the simple mode while the team size is invalid', async () => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.teamAssignmentConfig = new TeamAssignmentConfig();
+            exercise.teamAssignmentConfig.minTeamSize = 5;
+            exercise.teamAssignmentConfig.maxTeamSize = 2;
+            await renderForm('new', exercise);
+            expect(comp.editorMode.simple()).toBe(true);
+            expect(sections()).toContain('participation');
+            expect(headingIds()).toEqual(sections());
+            expect(comp.formSections().find((section) => section.title === formSectionKey('participation'))?.valid).toBe(false);
+        });
+
+        // The navigation finds a section by its heading, so a link without a heading would lead nowhere.
+        it.each([
+            { path: 'new', exam: false },
+            { path: 'edit', exam: false },
+            { path: 'import', exam: false },
+            { path: 'exercise-groups', exam: true },
+            { path: 'exercise-groups/import', exam: true },
+        ])('links every heading of the page in its order for $path', async ({ path, exam }) => {
+            const exercise = exam ? createModelingExercise(undefined, new ExerciseGroup()) : createModelingExercise(createCourse());
+            exercise.id = path === 'new' || path === 'exercise-groups' ? undefined : 42;
+            await renderForm(path, exercise);
+            for (const simple of [true, false]) {
+                comp.editorMode.select(simple);
+                await update();
+                const texts = (selector: string) => Array.from(fixture.nativeElement.querySelectorAll(selector) as NodeListOf<HTMLElement>).map((element) => element.textContent);
+                expect(headingIds()).toEqual(sections());
+                expect(texts('.form-section-link-title')).toEqual(texts('jhi-form-section:not([hidden]) h3'));
+            }
+        });
+
+        it('names the first field to correct in the order of the page', async () => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.title = '';
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.maxPoints = undefined;
+            exercise.dueDate = dayjs();
+            exercise.releaseDate = exercise.dueDate.add(1, 'day');
+            await renderForm('new', exercise);
+            const fields = comp.invalidReasons().map((reason) => reason.field?.labelKey);
+            expect([...new Set(fields)]).toEqual([
+                'artemisApp.lecture.title',
+                'artemisApp.exercise.teamAssignmentConfig.teamSize',
+                'artemisApp.exercise.dueDate',
+                'artemisApp.exercise.points',
+            ]);
+        });
+
+        it('groups rarely used settings in folds that are closed at first', async () => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.competencyLinks = [{ competency: { id: 7 }, weight: 1 }];
+            exercise.gradingCriteria = [{ title: 'Structure', structuredGradingInstructions: [] }];
+            await renderForm('new', exercise);
+            comp.editorMode.select(false);
+            await update();
+            const fold = (selector: string) => (fixture.nativeElement.querySelector(selector) as HTMLElement).closest('jhi-form-fold') as HTMLElement;
+            const heading = (element: HTMLElement) => element.closest('jhi-form-section')?.querySelector('h3')?.id;
+            const competencies = fold('jhi-competency-selection');
+            const instructions = fold('jhi-grading-instructions-details');
+            expect(heading(competencies)).toBe(formSectionKey('problem'));
+            expect(heading(instructions)).toBe(formSectionKey('grading'));
+            for (const element of [competencies, instructions]) {
+                expect(element.hidden).toBe(false);
+                expect(element.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+                expect(element.querySelector('.form-fold-summary')).not.toBeNull();
+            }
+            // The course of the exercise does not use presentations.
+            expect(fold('jhi-presentation-score-checkbox').hidden).toBe(true);
+
+            fixture.debugElement.query(By.directive(CompetencySelectionComponent)).triggerEventHandler('availableCount', 0);
+            await update();
+            expect(competencies.hidden).toBe(true);
+        });
+
+        it('leads to the assessment instructions each time they cannot be saved, and marks them until they are corrected', async () => {
+            const accepted = signal(true);
+            MockInstance(GradingInstructionsDetailsComponent, 'isTextAccepted', () => accepted());
+            await renderForm('new', createModelingExercise(createCourse()));
+            comp.editorMode.select(false);
+            await update();
+            const trigger = () => fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('jhi-form-fold').querySelector('button') as HTMLElement;
+            expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            const instructions = comp.gradingInstructionsDetails()!;
+            vi.spyOn(instructions, 'prepareForSave').mockImplementation(accepted);
+            const focusText = vi.spyOn(instructions, 'focusText');
+            const content = fixture.nativeElement.querySelector('.page-scroll-layout__content') as HTMLElement;
+            content.scrollTo = vi.fn();
+            const grading = () => comp.formSections().find((section) => section.title === formSectionKey('grading'))?.valid;
+            comp.exerciseState.patch('maxPoints', 10);
+            expect(grading()).toBe(true);
+
+            accepted.set(false);
+            // The user may close the fold without a correction. The next attempt must lead there again.
+            for (const attempt of [1, 2]) {
+                comp.save();
+                await update();
+                await vi.waitFor(() => expect(focusText).toHaveBeenCalledTimes(attempt));
+                expect(content.scrollTo).toHaveBeenCalledTimes(attempt);
+                expect(trigger().getAttribute('aria-expanded')).toBe('true');
+                expect(trigger().querySelector('.form-fold-summary')!.classList).toContain('text-state-danger');
+                expect(grading()).toBe(false);
+                trigger().click();
+                await update();
+                expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            }
+
+            accepted.set(true);
+            await update();
+            expect(trigger().querySelector('.form-fold-summary')!.classList).not.toContain('text-state-danger');
+            expect(grading()).toBe(true);
+        });
+
+        // These hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.
+        it('gives the hosts of the dialogs no box, and hands the sections to the footer', async () => {
+            await renderForm('new', createModelingExercise(createCourse()));
+            for (const host of fixture.nativeElement.querySelectorAll('jhi-exercise-group-timeline-lock, tumaet-ui-confirm-dialog') as NodeListOf<HTMLElement>) {
+                expect(host.classList).toContain('hidden');
+            }
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            expect(footer.sections()).toEqual(comp.formSections());
+        });
+    });
+
+    it('keeps the diagram available in Simple and preserves competency links across mode changes', async () => {
+        const exercise = createModelingExercise(createCourse());
+        exercise.id = 42;
+        exercise.competencyLinks = [{ competency: { id: 7 }, weight: 1 }];
+        routeData$.next({ modelingExercise: exercise });
+        fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+        comp = fixture.componentInstance;
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const diagram = fixture.debugElement.query(By.directive(StubModelingEditorComponent)).componentInstance;
+        const picker = () => fixture.nativeElement.querySelector('jhi-competency-selection');
+        expect(comp.editorMode.simple()).toBe(true);
+        expect(picker()).toBeNull();
+        expect(fixture.nativeElement.querySelector('#field_diagramType')).not.toBeNull();
+
+        comp.editorMode.select(!comp.editorMode.simple());
+        fixture.detectChanges();
+        expect(picker().closest('[hidden]')).toBeNull();
+        comp.editorMode.select(!comp.editorMode.simple());
+        fixture.detectChanges();
+        expect(picker().closest('[hidden]')).not.toBeNull();
+        expect(fixture.debugElement.query(By.directive(StubModelingEditorComponent)).componentInstance).toBe(diagram);
+        expect(exercise.competencyLinks).toEqual([{ competency: { id: 7 }, weight: 1 }]);
+    });
+
     it('enables editor scroll snap only while the modeling exercise form is mounted', () => {
         fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
         comp = fixture.componentInstance;
@@ -313,7 +568,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         expect(document.documentElement.classList.contains('modeling-exercise-editor-scroll-snap')).toBe(false);
     });
 
-    it('places the editable diagram type selector inside the editor top-left control', async () => {
+    it('places the editable diagram type selector in the general section', async () => {
         const modelingExercise = createModelingExercise(createCourse());
         routeData$.next({ modelingExercise });
         routeUrl$.next([{ path: 'new' }] as UrlSegment[]);
@@ -323,11 +578,11 @@ describe('ModelingExerciseUpdateComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const selector = fixture.nativeElement.querySelector('[modelingEditorTopLeft] #field_diagramType') as HTMLButtonElement;
+        const selector = fixture.nativeElement.querySelector('#field_diagramType') as HTMLButtonElement;
         const selectComponent = fixture.debugElement.query(By.directive(TumAetUiSelectComponent)).componentInstance as TumAetUiSelectComponent;
 
         expect(selector).not.toBeNull();
-        expect(selector.closest('jhi-modeling-editor')).not.toBeNull();
+        expect(selector.closest('jhi-form-section')?.querySelector('h3')?.id).toBe(formSectionKey('general'));
         expect(fixture.nativeElement.querySelectorAll('#field_diagramType')).toHaveLength(1);
         expect(selector.disabled).toBe(false);
         expect(selectComponent.options()).toHaveLength(12);
@@ -347,7 +602,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const selector = fixture.nativeElement.querySelector('[modelingEditorTopLeft] #field_diagramType') as HTMLButtonElement;
+        const selector = fixture.nativeElement.querySelector('#field_diagramType') as HTMLButtonElement;
         expect(selector).not.toBeNull();
         expect(selector.disabled).toBe(false);
     });
@@ -478,7 +733,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBeUndefined();
     });
 
-    it('should render the group date notice first in the grading controls', async () => {
+    it('should render the group date notice above the timeline', async () => {
         fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
         comp = fixture.componentInstance;
         fixture.detectChanges();
@@ -489,15 +744,43 @@ describe('ModelingExerciseUpdateComponent', () => {
         const openModalSpy = vi.spyOn(variantLock, 'openModal');
         fixture.detectChanges();
 
-        const gradingOptions = fixture.debugElement.query(By.css('[data-testid="modeling-grading-options"]'));
-        const notice = gradingOptions.query(By.directive(ExerciseGroupDateNoticeComponent));
+        const notice = fixture.debugElement.query(By.directive(ExerciseGroupDateNoticeComponent));
 
-        expect(gradingOptions.nativeElement.firstElementChild).toBe(notice.nativeElement);
+        expect((notice.nativeElement as HTMLElement).nextElementSibling?.localName).toBe('jhi-exercise-timeline');
+        expect((notice.nativeElement as HTMLElement).closest('jhi-form-section')?.querySelector('h3')?.id).toBe(formSectionKey('schedule'));
         expect((notice.nativeElement as HTMLElement).classList).toContain('mb-4!');
 
         (notice.componentInstance as ExerciseGroupDateNoticeComponent).editGroupDates.emit();
 
         expect(openModalSpy).toHaveBeenCalledOnce();
+    });
+
+    it('validates the final diagram and pending explanation before saving a solution publication date in Simple', async () => {
+        const exercise = createModelingExercise(createCourse());
+        exercise.exampleSolutionExplanation = 'Draft explanation';
+        exercise.exampleSolutionPublicationDate = dayjs().add(1, 'day');
+        routeData$.next({ modelingExercise: exercise });
+        fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+        comp = fixture.componentInstance;
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const explanation = fixture.debugElement.query(By.directive(StubModelingMarkdownExplanationEditorComponent))
+            .componentInstance as StubModelingMarkdownExplanationEditorComponent;
+        explanation.flushPendingTextChange.mockImplementationOnce(() => explanation.markdown.set(''));
+        const create = vi.spyOn(service, 'create').mockReturnValue(of(new HttpResponse({ body: exercise })));
+        comp.save();
+        expect(exercise.exampleSolutionExplanation).toBe('');
+        expect(create).not.toHaveBeenCalled();
+
+        const model = { nodes: [{ id: 'class' }], edges: [], version: '4.0.0' } as unknown as UMLModel;
+        const editor = fixture.debugElement.query(By.directive(StubModelingEditorComponent)).componentInstance as StubModelingEditorComponent;
+        editor.currentModel = model;
+        Object.defineProperty(comp, 'modelingEditor', { value: () => editor });
+        comp.save();
+        await fixture.whenStable();
+        expect(create).toHaveBeenCalledOnce();
+        expect(exercise.exampleSolutionModel).toBe(JSON.stringify(model));
     });
 
     describe('save', () => {
@@ -569,7 +852,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             it('should synchronize live diagram changes for assessment criteria context', () => {
                 const changedModel = { nodes: [{ id: 'class' }], edges: [], version: '4.0.0' } as unknown as UMLModel;
                 comp.exerciseState.patch('exampleSolutionExplanation', 'Explained');
-                const solutionSection = () => comp.formSectionStatus().find((section) => section.title === 'artemisApp.exercise.sections.solution');
+                const solutionSection = () => comp.formSections().find((section) => section.title === formSectionKey('solution'));
                 expect(solutionSection()?.empty).toBe(true);
 
                 comp.onModelChanged(changedModel);
@@ -644,6 +927,7 @@ describe('ModelingExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
+            comp.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -663,6 +947,7 @@ describe('ModelingExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
+            comp.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -694,6 +979,7 @@ describe('ModelingExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
+            comp.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -728,6 +1014,9 @@ describe('ModelingExerciseUpdateComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
+            expect(comp.editorMode.simple()).toBe(false);
+            expect(fixture.nativeElement.querySelector('jhi-competency-selection')).toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('[hidden]')).toBeNull();
             expect(comp.isImport()).toBe(true);
             expect(comp.isExamMode()).toBe(true);
             expect(comp.modelingExercise.course).toBeUndefined();
@@ -767,15 +1056,15 @@ describe('ModelingExerciseUpdateComponent', () => {
         });
     });
 
-    it('should update categories with given ones', async () => {
+    it('applies the categories selected in Advanced to the modeled exercise', async () => {
         fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
         comp = fixture.componentInstance;
+        comp.editorMode.select(false);
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const newCategories = [new ExerciseCategory('newCat1', undefined), new ExerciseCategory('newCat2', undefined)];
-        comp.updateCategories(newCategories);
-
+        const newCategories = [new ExerciseCategory('Easy', undefined), new ExerciseCategory('Hard', undefined)];
+        fixture.debugElement.query(By.directive(CategorySelectorComponent)).componentInstance.selectedCategories.emit(newCategories);
         expect(comp.modelingExercise.categories).toEqual(newCategories);
     });
 
@@ -791,21 +1080,37 @@ describe('ModelingExerciseUpdateComponent', () => {
         expect(navigateBackSpy).toHaveBeenCalledWith(comp.modelingExercise);
     });
 
-    it('should updateCategories properly by making category available for selection again when removing it', async () => {
-        fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
-        comp = fixture.componentInstance;
-        fixture.detectChanges();
-        await fixture.whenStable();
-
-        comp.exerciseCategories.set([]);
-        const newCategories = [new ExerciseCategory('Easy', undefined), new ExerciseCategory('Hard', undefined)];
-        comp.updateCategories(newCategories);
-
-        expect(comp.modelingExercise.categories).toEqual(newCategories);
-        expect(comp.exerciseCategories()).toEqual(newCategories);
-    });
-
     describe('handleEnterKeyNavigation', () => {
+        it('skips the fields in a closed fold and stops at them when it is open', async () => {
+            routeData$.next({ modelingExercise: new ModelingExercise(UMLDiagramType.ClassDiagram, { id: 1 } as Course, undefined) });
+            routeUrl$.next([{ path: 'new' } as UrlSegment]);
+            fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+            comp = fixture.componentInstance;
+            await fixture.whenStable();
+            comp.editorMode.select(false);
+            comp.exerciseState.patch('competencyLinks', [{ competency: { id: 7 }, weight: 1 }]);
+            await fixture.whenStable();
+            const fold = (fixture.nativeElement.querySelector('jhi-competency-selection') as HTMLElement).closest('jhi-form-fold') as HTMLElement;
+            const before = document.createElement('input');
+            const inside = document.createElement('input');
+            const after = document.createElement('input');
+            fold.before(before);
+            fold.querySelector('jhi-competency-selection')!.append(inside);
+            fold.after(after);
+            const pressEnterIn = (field: HTMLElement) => {
+                field.focus();
+                comp.handleEnterKeyNavigation(new Event('click'));
+                return document.activeElement;
+            };
+
+            expect(pressEnterIn(before)).toBe(after);
+
+            fold.querySelector('button')!.click();
+            await fixture.whenStable();
+            expect(pressEnterIn(before)).toBe(inside);
+            expect(pressEnterIn(inside)).toBe(after);
+        });
+
         beforeEach(async () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -813,6 +1118,22 @@ describe('ModelingExerciseUpdateComponent', () => {
             comp = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
+        });
+
+        // The markdown editors contain such an input. It is transparent and has no size, so the focus would seem to be lost.
+        it('skips a file input between two fields', () => {
+            const [before, file, after] = ['text', 'file', 'text'].map((type) => {
+                const field = document.createElement('input');
+                field.type = type;
+                return field;
+            });
+            document.body.append(fixture.nativeElement);
+            fixture.nativeElement.querySelector('#field_problemStatement').append(before, file, after);
+            before.focus();
+
+            comp.handleEnterKeyNavigation(new Event('click'));
+
+            expect(document.activeElement).toBe(after);
         });
 
         it('should prevent default and stop propagation', () => {
@@ -876,13 +1197,16 @@ describe('ModelingExerciseUpdateComponent', () => {
             return exercise;
         };
         const reasonKeys = () => comp.invalidReasons().map((reason) => reason.translateKey);
-        const sectionOf = (title: string) => comp.formSectionStatus().find((section) => section.title === `artemisApp.exercise.sections.${title}`);
+        const sectionOf = (title: string) => comp.formSections().find((section) => section.title === formSectionKey(title));
 
-        async function render(exercise: ModelingExercise) {
+        async function render(exercise: ModelingExercise, advanced = false) {
             routeData$.next({ modelingExercise: exercise });
             routeUrl$.next([{ path: 'new' }] as UrlSegment[]);
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
+            if (advanced) {
+                comp.editorMode.select(false);
+            }
             fixture.detectChanges();
             await fixture.whenStable();
             titleChannelName = fixture.debugElement.query(By.directive(StubTitleChannelNameComponent)).componentInstance;
@@ -890,7 +1214,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             // Read once, so that every later read has to be invalidated by the change under test rather than computed fresh.
             fixture.detectChanges();
             comp.invalidReasons();
-            comp.formSectionStatus();
+            comp.formSections();
         }
 
         async function typeInto(selector: string, value: string) {
@@ -931,10 +1255,23 @@ describe('ModelingExerciseUpdateComponent', () => {
             comp.timelineStatus.set({
                 valid: false,
                 empty: true,
-                invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.required', dateName: 'Due Date' }],
+                invalidItems: [
+                    {
+                        labelStringKey: 'artemisApp.exercise.dueDate',
+                        reasonKey: 'artemisApp.exercise.form.timeline.required',
+                        dateName: 'Due Date',
+                        elementId: 'datepicker-2',
+                    },
+                ],
             });
 
-            expect(comp.invalidReasons()).toEqual([{ translateKey: 'artemisApp.exercise.form.timeline.required', translateValues: { dateName: 'Due Date' } }]);
+            expect(comp.invalidReasons()).toEqual([
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.required',
+                    translateValues: { dateName: 'Due Date' },
+                    field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
+                },
+            ]);
         });
 
         it('should follow the title field when it reports a title as already used', async () => {
@@ -961,7 +1298,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         // The bug class a computed() can introduce: a reason that stays after the user fixed the field, or does not come back.
         it('should take decimal points and bonus points typed with a comma or a point', async () => {
             const exercise = filledInExercise();
-            await render(exercise);
+            await render(exercise, true);
 
             await typeInto('#field_points', '2,5');
             await typeInto('#field_bonusPoints', '0.75');
@@ -988,7 +1325,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         });
 
         it('should take the verdict on the bonus points with the field when the score mode changes', async () => {
-            await render(filledInExercise());
+            await render(filledInExercise(), true);
             await typeInto('#field_bonusPoints', '-1');
             expect(reasonKeys()).toEqual(['artemisApp.exercise.form.bonusPoints.customMin']);
             expect(sectionOf('grading')?.valid).toBe(false);
@@ -1006,7 +1343,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         });
 
         it('should follow the team config component when it changes the mode and the team size', async () => {
-            await render(filledInExercise());
+            await render(filledInExercise(), true);
             const teamConfig = fixture.debugElement.query(By.directive(TeamConfigFormGroupComponent)).componentInstance as TeamConfigFormGroupComponent;
             const exercise = comp.modelingExercise;
 
@@ -1014,12 +1351,12 @@ describe('ModelingExerciseUpdateComponent', () => {
             exercise.teamAssignmentConfig = undefined;
             teamConfig.exerciseChange.emit(exercise);
             expect(reasonKeys()).toEqual(['artemisApp.exercise.form.minTeamSize.required', 'artemisApp.exercise.form.maxTeamSize.required']);
-            expect(sectionOf('mode')?.valid).toBe(false);
+            expect(sectionOf('participation')?.valid).toBe(false);
 
             exercise.mode = ExerciseMode.INDIVIDUAL;
             teamConfig.exerciseChange.emit(exercise);
             expect(comp.invalidReasons()).toEqual([]);
-            expect(sectionOf('mode')?.valid).toBe(true);
+            expect(sectionOf('participation')?.valid).toBe(true);
         });
 
         it('should follow the title component when it writes a new title', async () => {

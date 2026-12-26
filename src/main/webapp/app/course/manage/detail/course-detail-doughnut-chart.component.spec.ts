@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CourseDetailDoughnutChartComponent } from 'app/course/manage/detail/course-detail-doughnut-chart.component';
-import { DoughnutChartType } from 'app/course/manage/detail/course-detail.component';
+import { DoughnutChartType } from 'app/shared-ui/chart/doughnut-chart-type';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ComponentRef } from '@angular/core';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';

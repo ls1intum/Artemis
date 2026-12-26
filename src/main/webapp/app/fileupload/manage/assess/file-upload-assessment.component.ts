@@ -5,9 +5,9 @@ import { Location, UpperCasePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, ViewEncapsulation, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { faListAlt } from '@fortawesome/free-regular-svg-icons';
+import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { TranslateService } from '@ngx-translate/core';
-import { isAllowedToModifyFeedback } from 'app/assessment/manage/services/assessment.service';
+import { isAllowedToModifyFeedback, isAssessorOfResult } from 'app/assessment/manage/services/assessment.service';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { parseCorrectionRound } from 'app/assessment/shared/util/correction-round.util';
 import { AssessmentAfterComplaint } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
@@ -35,7 +35,7 @@ import { AssessmentNotPossibleYetComponent } from 'app/assessment/shared/assessm
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { getExerciseDashboardLink, getLinkToSubmissionAssessment } from 'app/foundation/util/navigation.utils';
 import dayjs from 'dayjs/esm';
-import { filter, finalize } from 'rxjs/operators';
+import { finalize } from 'rxjs/operators';
 import { AssessmentLayoutComponent } from 'app/assessment/manage/assessment-layout/assessment-layout.component';
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { ScoreDisplayComponent } from 'app/exercise/score-display/score-display.component';
@@ -238,25 +238,20 @@ export class FileUploadAssessmentComponent implements OnInit {
     }
 
     private loadSubmission(submissionId: number): void {
-        this.fileUploadSubmissionService
-            .get(submissionId, this.correctionRound(), this.resultId)
-            .pipe(filter((res) => !!res.body))
-            .subscribe({
-                next: (res) => {
-                    if (res.body) {
-                        this.initializePropertiesFromSubmission(res.body);
-                        this.validateAssessment();
-                    }
-                },
-                error: (error: HttpErrorResponse) => {
-                    this.loadingInitialSubmission.set(false);
-                    if (error.error && error.error.errorKey === 'lockedSubmissionsLimitReached') {
-                        this.navigateBack();
-                    } else if (!this.explainIfAssessmentNotPossibleYet(error)) {
-                        onError(this.alertService, error);
-                    }
-                },
-            });
+        this.fileUploadSubmissionService.get(submissionId, this.correctionRound(), this.resultId).subscribe({
+            next: (submission) => {
+                this.initializePropertiesFromSubmission(submission);
+                this.validateAssessment();
+            },
+            error: (error: HttpErrorResponse) => {
+                this.loadingInitialSubmission.set(false);
+                if (error.error?.errorKey === 'lockedSubmissionsLimitReached') {
+                    this.navigateBack();
+                } else if (!this.explainIfAssessmentNotPossibleYet(error)) {
+                    onError(this.alertService, error);
+                }
+            },
+        });
     }
 
     /**
@@ -514,11 +509,11 @@ export class FileUploadAssessmentComponent implements OnInit {
         }
 
         this.complaintService.findBySubmissionIdForAssessment(submissionId).subscribe({
-            next: (res) => {
-                if (!res.body) {
+            next: (complaint) => {
+                if (!complaint) {
                     return;
                 }
-                this.complaint.set(this.complaintService.convertComplaintFromServer(res.body, this.result()));
+                this.complaint.set(this.complaintService.convertComplaintFromServer(complaint, this.result()));
             },
             error: (err: HttpErrorResponse) => {
                 onError(this.alertService, err);
@@ -527,7 +522,7 @@ export class FileUploadAssessmentComponent implements OnInit {
     }
 
     navigateBack() {
-        assessmentNavigateBack(this.location, this.router, this.exercise(), this.submission(), this.isTestRun());
+        assessmentNavigateBack(this.location, this.router, this.exercise(), this.isTestRun());
     }
 
     updateAssessment() {
@@ -576,7 +571,7 @@ export class FileUploadAssessmentComponent implements OnInit {
     }
 
     private checkPermissions() {
-        this.isAssessor.set(this.result()?.assessor?.id === this.userId);
+        this.isAssessor.set(isAssessorOfResult(this.result(), this.userId, this.exercise(), this.participation()));
     }
 
     /**
@@ -642,12 +637,10 @@ export class FileUploadAssessmentComponent implements OnInit {
             .updateAssessmentAfterComplaint(feedbacks, complaintResponse, submissionId, this.result()?.assessmentNote?.note)
             .pipe(finalize(() => this.isLoading.set(false)))
             .subscribe({
-                next: (response) => {
+                next: (result) => {
                     assessmentAfterComplaint.onSuccess();
-                    if (response.body) {
-                        this.result.set(response.body);
-                        this.updateParticipationWithResult();
-                    }
+                    this.result.set(result);
+                    this.updateParticipationWithResult();
                     this.alertService.closeAll();
                     this.alertService.success('artemisApp.assessment.messages.updateAfterComplaintSuccessful');
                 },
@@ -658,8 +651,22 @@ export class FileUploadAssessmentComponent implements OnInit {
             });
     }
 
+    /** Set by the assessment layout when another user cancelled or took over the open assessment; the editor is read-only from then on. */
+    readonly lockLost = signal(false);
+
     get readOnly(): boolean {
-        return !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.exercise());
+        return (
+            this.lockLost() ||
+            !isAllowedToModifyFeedback(
+                this.isTestRun(),
+                this.isAssessor(),
+                this.hasAssessmentDueDatePassed(),
+                this.result(),
+                this.complaint(),
+                this.exercise(),
+                this.participation(),
+            )
+        );
     }
 
     private onError(error: string) {

@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDT
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
+import de.tum.cit.aet.artemis.lecture.dto.LectureListEntryDTO;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
@@ -76,18 +77,18 @@ class LectureServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         pageable.setSortedColumn("ID");
         pageable.setPageSize(1);
 
-        SearchResultPageDTO<Lecture> result1 = lectureService.getAllOnPageWithSize(pageable, editor);
+        var result1 = assertThatDb(() -> lectureService.getAllOnPageWithSize(pageable, editor.getId())).hasBeenCalledAtMostTimes(2);
         assertThat(result1.getNumberOfPages()).isEqualTo(2);
-        assertThat(result1.getResultsOnPage()).doesNotContain(lecture);
+        assertThat(result1.getResultsOnPage()).extracting(LectureListEntryDTO::id).doesNotContain(lecture.getId());
 
         pageable.setPage(2);
-        SearchResultPageDTO<Lecture> result2 = lectureService.getAllOnPageWithSize(pageable, editor);
-        assertThat(result2.getResultsOnPage()).containsExactly(lecture);
+        SearchResultPageDTO<LectureListEntryDTO> result2 = lectureService.getAllOnPageWithSize(pageable, editor.getId());
+        assertThat(result2.getResultsOnPage()).extracting(LectureListEntryDTO::id).containsExactly(lecture.getId());
     }
 
-    private SearchResultPageDTO<Lecture> searchQueryWithUser(String query, User user) {
+    private SearchResultPageDTO<LectureListEntryDTO> searchQueryWithUser(String query, User user) {
         SearchTermPageableSearchDTO<String> pageable = pageableSearchUtilService.configureLectureSearch(query);
-        return lectureService.getAllOnPageWithSize(pageable, user);
+        return lectureService.getAllOnPageWithSize(pageable, user.getId());
     }
 
     @Test
@@ -98,15 +99,21 @@ class LectureServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
         lectureRepository.saveAll(course.getLectures());
         lecture = lectureRepository.findByIdElseThrow(lecture.getId());
 
-        SearchResultPageDTO<Lecture> result = searchQueryWithUser(lecture.getTitle(), editor);
+        SearchResultPageDTO<LectureListEntryDTO> result = searchQueryWithUser(lecture.getTitle(), editor);
         assertThat(result.getNumberOfPages()).isEqualTo(1);
-        assertThat(result.getResultsOnPage()).contains(lecture);
+        assertThat(result.getResultsOnPage()).extracting(LectureListEntryDTO::id).contains(lecture.getId());
+        assertThat(result.getResultsOnPage()).allSatisfy(row -> {
+            assertThat(row.courseId()).isEqualTo(course.getId());
+            assertThat(row.courseTitle()).isEqualTo(course.getTitle());
+            assertThat(row.courseShortName()).isEqualTo(course.getShortName());
+            assertThat(row.courseSemester()).isEqualTo(course.getSemester());
+        });
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testGetLecturesPageable_notFound() {
-        SearchResultPageDTO<Lecture> result = searchQueryWithUser("VeryLongNameThatDoesNotExist", editor);
+        SearchResultPageDTO<LectureListEntryDTO> result = searchQueryWithUser("VeryLongNameThatDoesNotExist", editor);
         assertThat(result.getNumberOfPages()).isZero();
         assertThat(result.getResultsOnPage()).isEmpty();
     }
@@ -114,7 +121,7 @@ class LectureServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetLecturesPageable_unauthorized() {
-        SearchResultPageDTO<Lecture> result = searchQueryWithUser(lecture.getTitle(), student);
+        SearchResultPageDTO<LectureListEntryDTO> result = searchQueryWithUser(lecture.getTitle(), student);
         assertThat(result.getNumberOfPages()).isZero();
         assertThat(result.getResultsOnPage()).isEmpty();
     }

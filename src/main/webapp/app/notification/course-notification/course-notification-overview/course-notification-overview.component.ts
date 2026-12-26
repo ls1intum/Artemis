@@ -1,7 +1,11 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, HostListener, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { faBell, faCog, faEnvelopeOpen, faFilter, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faBell } from '@fortawesome/free-solid-svg-icons/faBell';
+import { faCog } from '@fortawesome/free-solid-svg-icons/faCog';
+import { faEnvelopeOpen } from '@fortawesome/free-solid-svg-icons/faEnvelopeOpen';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { CourseNotificationBubbleComponent } from 'app/notification/course-notification/course-notification-bubble/course-notification-bubble.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -16,12 +20,11 @@ import { CourseNotificationViewingStatus } from 'app/notification/shared/entitie
 import { debounceTime, distinctUntilChanged, filter, switchMap, tap } from 'rxjs/operators';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { RouterLink } from '@angular/router';
+import { UserCourseNotificationSettingPreset as CourseNotificationSettingPreset } from 'app/openapi/model/user-course-notification-setting-preset';
+import { CourseNotificationInfo } from 'app/openapi/model/course-notification-info';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { CourseNotificationSettingPreset } from 'app/notification/shared/entities/course-notification/course-notification-setting-preset';
-import { CourseNotificationInfo } from 'app/notification/shared/entities/course-notification/course-notification-info';
-import { CourseNotificationSettingInfo } from 'app/notification/shared/entities/course-notification/course-notification-setting-info';
-import { CourseNotificationSettingService } from 'app/notification/course-notification/course-notification-setting.service';
+import { CourseNotificationSettingInfo, CourseNotificationSettingService } from 'app/notification/course-notification/course-notification-setting.service';
 import { CourseNotificationPresetPickerComponent } from 'app/notification/course-notification/course-notification-preset-picker/course-notification-preset-picker.component';
 
 /**
@@ -139,19 +142,15 @@ export class CourseNotificationOverviewComponent implements AfterViewInit {
                     from(
                         Promise.all([
                             firstValueFrom(this.courseNotificationService.getInfo()),
-                            firstValueFrom(
-                                this.courseNotificationSettingService
-                                    .getSettingInfo(courseId, false)
-                                    .pipe(filter((value): value is CourseNotificationSettingInfo => value !== undefined)),
-                            ),
+                            firstValueFrom(this.courseNotificationSettingService.getSettingInfo(courseId, false).pipe(filter((value) => value !== undefined))),
                         ]).then(([info, settingInfo]) => ({ info, settingInfo })),
                     ),
                 ),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe(({ info, settingInfo }) => {
-                if (info.body) {
-                    this.info = info.body;
+                if (info) {
+                    this.info = info;
                 }
                 this.settingInfo = settingInfo;
                 if (this.info && this.settingInfo) {
@@ -338,7 +337,7 @@ export class CourseNotificationOverviewComponent implements AfterViewInit {
      * Sets up the selectable presets and the currently selected preset.
      */
     private initializeCourseNotificationValues() {
-        this.selectableSettingPresets.set(this.info!.presets);
+        this.selectableSettingPresets.set(this.info!.presets ?? []);
 
         this.selectedSettingPreset.set(
             this.settingInfo!.selectedPreset === 0 ? undefined : this.selectableSettingPresets()!.find((preset) => preset.typeId === this.settingInfo!.selectedPreset)!,

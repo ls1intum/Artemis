@@ -1,7 +1,7 @@
 package de.tum.cit.aet.artemis.core.service.messaging;
 
 /**
- * Topic identifiers for Hazelcast messages between instances.
+ * Topic identifiers for messages between instances.
  */
 public enum MessageTopic {
 
@@ -16,7 +16,6 @@ public enum MessageTopic {
     ASSESSED_EXERCISE_SUBMISSION_SCHEDULE("assessed-exercise-submission-schedule"),
     EXAM_RESCHEDULE_DURING_CONDUCTION("exam-reschedule-during-conduction"),
     STUDENT_EXAM_RESCHEDULE_DURING_CONDUCTION("student-exam-reschedule-during-conduction"),
-    PARTICIPANT_SCORE_SCHEDULE("participant-score-schedule"),
     QUIZ_EXERCISE_START_SCHEDULE("quiz-exercise-start-schedule"),
     QUIZ_EXERCISE_START_CANCEL("quiz-exercise-start-cancel"),
     SLIDE_UNHIDE_SCHEDULE("slide-unhide-schedule"),

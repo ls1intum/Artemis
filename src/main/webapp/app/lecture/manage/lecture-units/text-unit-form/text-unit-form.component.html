@@ -30,13 +30,26 @@
         <jhi-competency-selection
             id="competencies"
             [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
-            [labelTooltip]="'artemisApp.competency.link.lectureUnit' | artemisTranslate"
+            [description]="'artemisApp.competency.link.lectureUnit' | artemisTranslate"
             formControlName="competencyLinks"
         />
         <div class="flex flex-col gap-1">
             <span id="content-label" class="text-sm font-medium" jhiTranslate="artemisApp.textUnit.createTextUnit.content"></span>
             <!-- not included in reactive form -->
-            <jhi-markdown-editor-monaco id="content" class="markdown-editor" aria-labelledby="content-label" [(markdown)]="content" (markdownChange)="onMarkdownChange($event)" />
+            <jhi-markdown-editor-monaco
+                id="content"
+                class="markdown-editor"
+                aria-labelledby="content-label"
+                [(markdown)]="content"
+                (markdownChange)="onMarkdownChange($event)"
+                [ariaDescribedBy]="isContentTooLong() ? 'text-unit-content-length-error' : undefined"
+                [ariaInvalid]="isContentTooLong()"
+            />
+            @if (isContentTooLong()) {
+                <tumaet-ui-message id="text-unit-content-length-error" severity="error" data-testid="text-unit-content-length-error">
+                    <span jhiTranslate="artemisApp.textUnit.createTextUnit.contentMaxLengthValidationError" [translateValues]="{ max: CONTENT_MAX_LENGTH }"></span>
+                </tumaet-ui-message>
+            }
         </div>
         @if (!autosave()) {
             <div class="flex flex-wrap gap-2">

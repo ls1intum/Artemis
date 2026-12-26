@@ -3,7 +3,10 @@
         "team": {
             "home": {
                 "title": "Teams",
-                "createLabel": "Team erstellen"
+                "createLabel": "Team erstellen",
+                "assess": "Bewerten",
+                "assessTeam": "Team {{ shortName }} bewerten",
+                "assessmentHint": "Bewertungen für Team-Übungen werden von den Seiten deiner Teams aus gestartet. Klicke auf den Kurznamen eines Teams, um es zu öffnen."
             },
             "created": "Team erstellt mit ID {{ param }}",
             "updated": "Team von {{ param }} aktualisiert",

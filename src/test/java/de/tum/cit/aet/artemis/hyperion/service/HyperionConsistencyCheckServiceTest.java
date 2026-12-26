@@ -39,9 +39,6 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 
-import com.openai.core.JsonValue;
-import com.openai.models.completions.CompletionUsage;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
@@ -245,8 +242,7 @@ class HyperionConsistencyCheckServiceTest {
         when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
             Prompt prompt = invocation.getArgument(0);
             boolean unparseable = prompt.getInstructions().stream().anyMatch(message -> Objects.toString(message.getText(), "").contains("stage::" + failedStage));
-            var nativeUsage = CompletionUsage.builder().promptTokens(100).completionTokens(50).totalTokens(150).putAdditionalProperty("cost", JsonValue.from(callCost))
-                    .putAdditionalProperty("cost_currency", JsonValue.from("USD")).build();
+            var nativeUsage = Map.of("prompt_tokens", 100, "completion_tokens", 50, "cost", callCost, "cost_currency", "USD");
             var metadata = ChatResponseMetadata.builder().model("gpt-5-mini").usage(new DefaultUsage(100, 50, 150, nativeUsage)).build();
             return new ChatResponse(List
                     .of(new Generation(new AssistantMessage(unparseable ? (afterUsageRecorded ? "{\"issues\":[null]}" : "billed output without valid JSON") : "{\"issues\":[]}"))),

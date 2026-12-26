@@ -72,7 +72,7 @@ class RepositoryUriTest {
     }
 
     @Test
-    void testLocalRepositoryPath_testExamAttempt() throws Exception {
+    void testLocalRepositoryPath_practiceExamAttempt() throws Exception {
         String projectKey = "projectX23";
         String repositorySlug = "projectX23-my-repo";
         URI localVCBaseUri = new URI("https://artemis.cit.tum.de");

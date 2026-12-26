@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.communication.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.List;
-
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.Modifying;
@@ -23,8 +21,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface ReactionRepository extends ArtemisJpaRepository<Reaction, Long> {
 
-    List<Reaction> findReactionsByUserId(long userId);
-
     /**
      * Deletes all reactions on posts associated with the given course ID.
      *
@@ -32,7 +28,10 @@ public interface ReactionRepository extends ArtemisJpaRepository<Reaction, Long>
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM Reaction r WHERE r.post.conversation.course.id = :courseId")
+    @Query("""
+            DELETE FROM Reaction r
+            WHERE r.post.conversation.course.id = :courseId
+            """)
     void deleteAllByPostCourseId(@Param("courseId") long courseId);
 
     /**
@@ -42,6 +41,9 @@ public interface ReactionRepository extends ArtemisJpaRepository<Reaction, Long>
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM Reaction r WHERE r.answerPost.post.conversation.course.id = :courseId")
+    @Query("""
+            DELETE FROM Reaction r
+            WHERE r.answerPost.post.conversation.course.id = :courseId
+            """)
     void deleteAllByAnswerPostCourseId(@Param("courseId") long courseId);
 }

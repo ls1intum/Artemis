@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIOException;
 import static org.assertj.core.api.Assumptions.assumeThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -54,6 +55,7 @@ import org.eclipse.jgit.transport.PacketLineOut;
 import org.eclipse.jgit.transport.ReceiveCommand;
 import org.eclipse.jgit.transport.ReceivePack;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.util.NB;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +64,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -766,6 +769,43 @@ class QuarantinedReceivePackProtocolTest {
         assertThat(outcome.accepted()).isFalse();
         assertThat(serverHas(commit)).isFalse();
         assertUntouched(before, null, DEFAULT_REF);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = { LocalVCReceivePackLimits.MAX_PACK_OBJECTS + 1, Integer.MAX_VALUE, 0xFFFF_FFFFL })
+    void aPackThatAnnouncesMoreObjectsThanTheLimitLeavesNothingInTheRepository(long announcedObjects) throws Exception {
+        ObjectId commit = commit(null, Entry.file("Main.java", "class Main {}"));
+        byte[] request = pushOf(ObjectId.zeroId(), commit, DEFAULT_REF, Set.of());
+        // the number of objects follows the signature and the version of the pack
+        int header = new String(request, StandardCharsets.ISO_8859_1).indexOf("PACK");
+        NB.encodeInt32(request, header + 8, (int) announcedObjects);
+        Set<String> before = serverObjectFiles();
+
+        Outcome outcome = receive(request);
+
+        assertThat(outcome.accepted()).isFalse();
+        assertThat(outcome.unpack()).contains("the limit is " + LocalVCReceivePackLimits.MAX_PACK_OBJECTS);
+        assertThat(serverHas(commit)).isFalse();
+        assertUntouched(before, null, DEFAULT_REF);
+    }
+
+    @Test
+    void aPackThatAnnouncesAsManyObjectsAsTheLimitIsParsed() throws Exception {
+        byte[] header = new byte[12];
+        System.arraycopy(Constants.PACK_SIGNATURE, 0, header, 0, 4);
+        NB.encodeInt32(header, 4, 2);
+        NB.encodeInt32(header, 8, 3);
+
+        try (InputStream checked = new QuarantineRepository.PackHeaderCheck(new ByteArrayInputStream(header), 3)) {
+            assertThat(checked.readAllBytes()).isEqualTo(header);
+        }
+        try (InputStream checked = new QuarantineRepository.PackHeaderCheck(new ByteArrayInputStream(header), 2)) {
+            assertThatIOException().isThrownBy(() -> {
+                while (checked.read() >= 0) {
+                    // read byte by byte, as a reader without a buffer does
+                }
+            }).withMessageContaining("announces 3 objects");
+        }
     }
 
     @Test

@@ -9,10 +9,10 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { spawn } from 'node:child_process';
 import * as esbuild from 'esbuild';
 import { runViteOverrideCheck } from '../check-vite-override.mjs';
 import { LANDING_NAMESPACES } from './i18n-slice.mjs';
+import { generateIconModules } from './fontawesome-icons.mjs';
 
 // Runs on every `ng serve` and every client build: a vite version that does not match what
 // @angular/build expects breaks the dev server silently (blank page), so fail here instead.
@@ -21,6 +21,16 @@ runViteOverrideCheck();
 const __filename = fileURLToPath(import.meta.url);
 const repoRoot = path.resolve(path.dirname(__filename), '../..');
 process.chdir(repoRoot);
+
+// =====================
+// FontAwesome icons
+// =====================
+
+// One module per icon, which the `paths` of the tsconfig files map the imports of an icon to (see fontawesome-icons.mjs).
+const writtenIconModules = generateIconModules();
+if (writtenIconModules > 0) {
+    console.log(`Wrote ${writtenIconModules} FontAwesome icon modules`);
+}
 
 // =====================
 // Environment variables
@@ -155,18 +165,12 @@ fs.writeFileSync(path.resolve(repoRoot, 'src', 'main', 'webapp', 'app', 'core', 
 // ==================================================
 
 /*
- * Apollon (its Inter faces) and the Monaco editor (its codicon font) ship their stylesheets with the fonts embedded as base64 data URIs.
- * Both stylesheets are global, so every page would download all of these fonts, the sign-in page included, although almost no page uses
- * them. This step writes the fonts to files next to a copy of each stylesheet and references them by URL (`angular.json` lists the
- * copies). The rules stay as they are and global, and the browser fetches a font only when a glyph needs it. The generated files are
- * ignored by git, like the merged i18n files above.
+ * Monaco embeds its codicon font in its global stylesheet. Write the font to a separate file so the browser only downloads
+ * it when a glyph needs it. Apollon's editor.css has no embedded fonts and is listed directly in angular.json.
  */
 // Not below `content/`: `angular.json` copies that directory to the output as it is, which would ship every font twice.
 const VENDOR_STYLESHEET_DIRECTORY = './src/main/webapp/vendor-styles';
-const VENDOR_STYLESHEETS = [
-    { source: './node_modules/@tumaet/apollon/dist/assets/style.css', output: 'apollon.css' },
-    { source: './node_modules/monaco-editor/min/vs/editor/editor.main.css', output: 'monaco-editor.css' },
-];
+const VENDOR_STYLESHEETS = [{ source: './node_modules/monaco-editor/min/vs/editor/editor.main.css', output: 'monaco-editor.css' }];
 const FONT_EXTENSIONS = { 'font/woff2': 'woff2', 'font/woff': 'woff', 'font/ttf': 'ttf', 'font/otf': 'otf' };
 const EMBEDDED_FONT = /url\((['"]?)data:(font\/(?:woff2|woff|ttf|otf));base64,([A-Za-z0-9+/=]+)\1\)/g;
 
@@ -208,6 +212,8 @@ for (const fileName of fs.readdirSync(vendorFontDirectory)) {
         fs.rmSync(path.join(vendorFontDirectory, fileName));
     }
 }
+// Remove the generated copy left by builds that extracted Apollon's fonts from style.css.
+fs.rmSync(path.join(VENDOR_STYLESHEET_DIRECTORY, 'apollon.css'), { force: true });
 
 /*
  * The workers of the monaco editor must be bundled separately.
@@ -228,24 +234,6 @@ await esbuild.build({
     format: 'esm',
     outbase: 'node_modules/monaco-editor/esm',
     outdir: 'node_modules/monaco-editor/bundles',
-});
-
-await new Promise((resolve, reject) => {
-    const buildScript = `tum-aet-ui:build${developFlag ? ':dev' : ''}`;
-    const command = process.platform === 'win32' ? 'cmd.exe' : 'pnpm';
-    const commandArguments = process.platform === 'win32' ? ['/d', '/s', '/c', `pnpm run ${buildScript}`] : ['run', buildScript];
-    const child = spawn(command, commandArguments, {
-        cwd: repoRoot,
-        stdio: 'inherit',
-    });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
-        if (code === 0) {
-            resolve();
-            return;
-        }
-        reject(new Error(`TUM AET UI package build failed${signal ? ` with signal ${signal}` : ` with exit code ${code}`}.`));
-    });
 });
 
 console.log('Pre-Build complete!');

@@ -92,9 +92,7 @@ export class CourseManagementPage {
             }
         }
 
-        // The management overview redirects instructors to onboarding while course setup is incomplete. Section
-        // routes remain accessible, so fall back directly instead of waiting for navigation elements that onboarding
-        // intentionally does not render. This also recovers from a responsive menu or router click that did not settle.
+        // Fall back to the section route if responsive navigation did not settle.
         await this.page.goto(sectionUrl);
         await this.page.waitForURL(expectedUrl, { timeout: 30_000 });
     }
@@ -215,14 +213,12 @@ export class CourseManagementPage {
      * Gives the user a specific role in the course.
      * @param credentials The user that gets added to the group.
      * @param groupType The type of group (e.g., 'students', 'tutors', 'instructors').
-     * @param selector The selector for the group action button.
      */
-    private async addUserToGroup(credentials: UserCredentials, groupType: string, selector: string) {
+    private async addUserToGroup(credentials: UserCredentials, groupType: string) {
         // The modal registers users through the bulk endpoint (POST .../{groupType}).
         const responsePromise = this.page.waitForResponse((resp) => new RegExp(`/api/course/courses/\\d+/${groupType}$`).test(resp.url()) && resp.request().method() === 'POST');
-        // Open the user-management dropdown and the add-<group> action, which navigates to the members page.
-        await this.page.getByTestId('user-management-dropdown').click();
-        await this.page.locator(selector).click();
+        // The number of members of a group links to its members page.
+        await this.page.locator(`#number-of-${groupType}`).click();
 
         // The members page hosts an "Add users" button that opens the shared user-registration modal.
         await this.page.getByTestId('course-group-add-users-button').click();
@@ -243,7 +239,7 @@ export class CourseManagementPage {
      * @param credentials The user who gets the student role in the course.
      */
     async addStudentToCourse(credentials: UserCredentials) {
-        await this.addUserToGroup(credentials, 'students', '#add-student');
+        await this.addUserToGroup(credentials, 'students');
     }
 
     /**
@@ -251,7 +247,7 @@ export class CourseManagementPage {
      * @param credentials The user who gets the tutor role in the course.
      */
     async addTutorToCourse(credentials: UserCredentials) {
-        await this.addUserToGroup(credentials, 'tutors', '#add-tutor');
+        await this.addUserToGroup(credentials, 'tutors');
     }
 
     /**
@@ -259,7 +255,7 @@ export class CourseManagementPage {
      * @param credentials The user who gets the instructor role in the course.
      */
     async addInstructorToCourse(credentials: UserCredentials) {
-        await this.addUserToGroup(credentials, 'instructors', '#add-instructor');
+        await this.addUserToGroup(credentials, 'instructors');
     }
 
     /**
@@ -332,6 +328,17 @@ export class CourseManagementPage {
      */
     getCourseSidebarTitle() {
         return this.page.locator('#test-course-title');
+    }
+
+    /** Opens the detailed overview when an instructor first visits a new course. */
+    async showCourseOverview() {
+        const dismiss = this.page.getByTestId('preparation-dismiss');
+        const title = this.getCourseTitle();
+        await dismiss.or(title).first().waitFor({ state: 'visible' });
+        if (await dismiss.isVisible()) {
+            await dismiss.click();
+        }
+        await title.waitFor({ state: 'visible' });
     }
 
     /**

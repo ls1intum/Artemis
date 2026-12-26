@@ -7,7 +7,15 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { MODULE_FEATURE_FILEUPLOAD, MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, MODULE_FEATURE_MODELING, MODULE_FEATURE_TEXT } from 'app/app.constants';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faArrowLeft, faArrowRight, faCheckDouble, faDownload, faFileUpload, faFont, faKeyboard, faLayerGroup, faProjectDiagram } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
+import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
+import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
+import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
+import { faFileUpload } from '@fortawesome/free-solid-svg-icons/faFileUpload';
+import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
+import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
+import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
+import { faProjectDiagram } from '@fortawesome/free-solid-svg-icons/faProjectDiagram';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseImportDialogData } from 'app/exercise/import/exercise-import.component';
 import { ExerciseImportTabsComponent } from 'app/exercise/import/exercise-import-tabs/exercise-import-tabs.component';
@@ -93,6 +101,8 @@ export class ExerciseAddModalComponent {
     readonly exercises = input<Exercise[]>([]);
     /** Whether the user may export, which the server allows instructors only. */
     readonly canExport = input<boolean>(false);
+    /** Offers only the creation of an exercise, after which the user returns to the preparation of the course. */
+    readonly fromPreparation = input<boolean>(false);
 
     readonly visibleChange = output<boolean>();
     readonly groupCreate = output<void>();
@@ -103,7 +113,7 @@ export class ExerciseAddModalComponent {
     private readonly programmingEnabled = toSignal(this.featureToggleService.getFeatureToggleActive(FeatureToggle.ProgrammingExercises), { initialValue: true });
 
     /**
-     * The exercise-type cards on offer, gated like the legacy add popover so unavailable types are hidden: text,
+     * The exercise-type cards on offer, gated so unavailable types are hidden: text,
      * modeling and file-upload by module feature, programming by its feature toggle.
      */
     protected readonly exerciseTypeCards = computed<ExerciseTypeCard[]>(() =>
@@ -139,9 +149,16 @@ export class ExerciseAddModalComponent {
     protected readonly faLayerGroup = faLayerGroup;
     protected readonly faKeyboard = faKeyboard;
 
+    /** Whether the next opening returns from a dialog that was started here, and so shows the tab it was started from. */
+    private returning = false;
+
     constructor() {
         effect(() => {
             if (this.visible()) {
+                if (this.returning) {
+                    this.returning = false;
+                    return;
+                }
                 const m = this.mode();
                 if (m === 'create' || m === 'import' || m === 'export') {
                     this.setActiveTab(m);
@@ -157,7 +174,9 @@ export class ExerciseAddModalComponent {
     navigateToCreate(card: ExerciseTypeCard): void {
         const id = this.courseId();
         if (id !== undefined) {
-            void this.router.navigate(['/course-management', id, ...card.routeSegment.split('/')]);
+            // The editor reads the state after saving, see ArtemisNavigationUtilService.
+            const extras = this.fromPreparation() ? { state: { preparationCourseId: id } } : {};
+            void this.router.navigate(['/course-management', id, ...card.routeSegment.split('/')], extras);
         }
         this.close();
     }
@@ -179,13 +198,12 @@ export class ExerciseAddModalComponent {
 
     protected backToGenerationTypes(): void {
         this.briefDialogVisible.set(false);
-        this.activeTab.set('generate');
-        this.visibleChange.emit(true);
+        this.returnTo('generate');
     }
 
     /**
      * Opens the regular Artemis import dialog for the type, with a tab to import an existing exercise and one to import an exported
-     * file. Mirrors {@link ExerciseImportButtonComponent}.
+     * file.
      */
     startImport(type: ExerciseType): void {
         this.close();
@@ -230,7 +248,12 @@ export class ExerciseAddModalComponent {
 
     /** Reopens this modal at the import-type selection after the user pressed "Back" in the import dialog. */
     private reopenOnImportTab(): void {
-        this.setActiveTab('import');
+        this.returnTo('import');
+    }
+
+    private returnTo(tab: 'generate' | 'import'): void {
+        this.setActiveTab(tab);
+        this.returning = true;
         this.visibleChange.emit(true);
     }
 

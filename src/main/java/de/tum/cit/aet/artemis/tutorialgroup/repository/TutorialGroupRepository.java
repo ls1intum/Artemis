@@ -1,19 +1,25 @@
 package de.tum.cit.aet.artemis.tutorialgroup.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupExportRowDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
 
@@ -21,6 +27,34 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
 @Lazy
 @Repository
 public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGroup, Long> {
+
+    @Query("""
+            SELECT g.id, g.title, s.dayOfWeek, s.startTime, s.endTime, s.location, g.campus, g.language, g.additionalInformation, g.capacity, g.isOnline,
+                NULL, NULL, NULL, NULL
+            FROM TutorialGroup g
+                LEFT JOIN g.tutorialGroupSchedule s
+            WHERE g.course.id = :courseId
+            ORDER BY g.title
+            """)
+    List<TutorialGroupExportRowDTO> findExportRowsByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Read groups and registrations in the same statement so concurrent edits cannot mix two versions of a roster.
+     *
+     * @param courseId the course whose tutorial groups to export
+     * @return one row per registration and one row with empty student fields for each group without registrations
+     */
+    @Query("""
+            SELECT g.id, g.title, s.dayOfWeek, s.startTime, s.endTime, s.location, g.campus, g.language, g.additionalInformation, g.capacity, g.isOnline,
+                u.id, u.registrationNumber, u.firstName, u.lastName
+            FROM TutorialGroup g
+                LEFT JOIN g.tutorialGroupSchedule s
+                LEFT JOIN g.registrations r
+                LEFT JOIN r.student u
+            WHERE g.course.id = :courseId
+            ORDER BY g.title
+            """)
+    List<TutorialGroupExportRowDTO> findExportRowsWithStudentsByCourseId(@Param("courseId") long courseId);
 
     /**
      * @param courseIds the courses
@@ -42,6 +76,13 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
             WHERE tutorialGroup.id = :tutorialGroupId
             """)
     Optional<String> getTutorialGroupTitle(@Param("tutorialGroupId") Long tutorialGroupId);
+
+    @Query("""
+            SELECT tutorialGroup.course.id
+            FROM TutorialGroup tutorialGroup
+            WHERE tutorialGroup.id = :tutorialGroupId
+            """)
+    Optional<Long> findCourseIdById(@Param("tutorialGroupId") Long tutorialGroupId);
 
     @Query("""
             SELECT DISTINCT tutorialGroup.language
@@ -83,6 +124,25 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
 
     boolean existsByIdAndCourse_Id(Long id, Long courseId);
 
+    /**
+     * Fetches the tutor, schedule, sessions and channel for all groups in an overview. Registration counts are read separately to avoid
+     * multiplying each session by every registered student.
+     *
+     * @param courseId the ID of the course
+     * @return the groups in the course
+     */
+    @Query("""
+            SELECT tutorialGroup
+            FROM TutorialGroup tutorialGroup
+                LEFT JOIN FETCH tutorialGroup.teachingAssistant
+                LEFT JOIN FETCH tutorialGroup.tutorialGroupSessions
+                LEFT JOIN FETCH tutorialGroup.tutorialGroupSchedule
+                LEFT JOIN FETCH tutorialGroup.tutorialGroupChannel
+            WHERE tutorialGroup.course.id = :courseId
+            ORDER BY tutorialGroup.title
+            """)
+    Set<TutorialGroup> findAllForCourseOverview(@Param("courseId") long courseId);
+
     @Query("""
             SELECT tutorialGroup
             FROM TutorialGroup tutorialGroup
@@ -118,6 +178,22 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
     Optional<TutorialGroup> findByIdWithTeachingAssistantAndCourse(@Param("tutorialGroupId") long tutorialGroupId);
 
     Optional<TutorialGroup> findByTutorialGroupChannelId(Long channelId);
+
+    record ChannelGroup(long channelId, long groupId, String title) {
+    }
+
+    /**
+     * Fetch only the group details displayed in the channel overview.
+     *
+     * @param channelIds the channels in the overview
+     * @return the associated tutorial groups
+     */
+    @Query("""
+            SELECT g.tutorialGroupChannel.id, g.id, g.title
+            FROM TutorialGroup g
+            WHERE g.tutorialGroupChannel.id IN :channelIds
+            """)
+    List<ChannelGroup> findGroupsByChannelIds(@Param("channelIds") Set<Long> channelIds);
 
     @Query("""
             SELECT tutorialGroup
@@ -155,7 +231,7 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
     Optional<RawTutorialGroupDTO> getRawTutorialGroupDTO(@Param("tutorialGroupId") long tutorialGroupId, @Param("courseId") long courseId);
 
     @Query("""
-                    SELECT new de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO(
+            SELECT new de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO(
                         student.id,
                         TRIM(CONCAT(COALESCE(student.firstName, ''), ' ', COALESCE(student.lastName, ''))),
                         student.imageUrl,
@@ -163,10 +239,10 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
                         student.email,
                         student.registrationNumber
                     )
-                    FROM TutorialGroup tutorialGroup
-                        JOIN tutorialGroup.registrations registration
-                        JOIN registration.student student
-                    WHERE tutorialGroup.id = :tutorialGroupId
+            FROM TutorialGroup tutorialGroup
+                JOIN tutorialGroup.registrations registration
+                JOIN registration.student student
+            WHERE tutorialGroup.id = :tutorialGroupId
             """)
     Set<TutorialGroupStudentDTO> getRegisteredStudentsOfTutorialGroup(@Param("tutorialGroupId") long tutorialGroupId);
 
@@ -189,13 +265,30 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
         return getValueElseThrow(findByIdWithTeachingAssistantAndRegistrationsAndSessions(tutorialGroupId), tutorialGroupId);
     }
 
-    default TutorialGroup findByIdWithTeachingAssistantAndRegistrationsAndSessionsElseThrow(long tutorialGroupId) {
-        return getValueElseThrow(findByIdWithTeachingAssistantAndRegistrationsAndSessions(tutorialGroupId), tutorialGroupId);
-    }
-
     default Optional<Channel> getTutorialGroupChannel(Long tutorialGroupId) {
         return getTutorialGroupWithChannel(tutorialGroupId).map(TutorialGroup::getTutorialGroupChannel);
     }
 
     Long countByCourseId(long courseId);
+
+    @EntityGraph(attributePaths = { "course", "teachingAssistant", "tutorialGroupChannel", "tutorialGroupChannel.course", "tutorialGroupChannel.creator" })
+    Set<TutorialGroup> findForImportByCourseIdAndTitleIn(long courseId, Set<String> titles);
+
+    @Query("""
+            SELECT DISTINCT channel
+            FROM TutorialGroup tg
+                JOIN tg.tutorialGroupChannel channel
+                JOIN channel.conversationParticipants cp
+            WHERE tg.course.id = :courseId AND cp.user IN :users
+            """)
+    Set<Channel> findChannelsWithMembers(long courseId, Set<User> users);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE TutorialGroup tg
+            SET tg.tutorialGroupChannel = :channel
+            WHERE tg.id = :groupId
+            """)
+    void attachChannel(long groupId, Channel channel);
 }

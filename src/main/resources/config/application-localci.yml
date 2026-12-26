@@ -15,14 +15,16 @@ artemis:
         asynchronous: true
         # The number of results that can be processed concurrently. This is used to speed up the processing of the results of the CI jobs. Adapt according to your available hardware resources and expected load on the CI system.
         concurrent-result-processing-size: 16
-        # A run that triggers many builds, such as an instructor's "Trigger All" or the rebuild of failed builds, queues builds
-        # in batches (see artemis.external-system-request) and additionally waits while the build queue is longer than the build
-        # agents can work off. Builds of students' pushes and of exams are never held back by this.
+        # A run that triggers many builds, such as an instructor's "Trigger All", the rebuild of failed builds or the build after the
+        # due date of an exam exercise, waits while running and queued builds already take the configured share of the build slots.
+        # While this wait is on, the run does not pause after every batch (see artemis.external-system-request), because the wait
+        # paces it. Builds of students' pushes and the builds at the start and the end of an exam are never held back by this.
         bulk-trigger:
-            # How many queued jobs each build slot may have before a bulk trigger waits. The number of build slots is the sum of
-            # concurrent builds of all build agents that are not paused. Builds of other runs and of students count towards the
-            # queue as well. Set 0 to turn the wait off.
-            max-queued-jobs-per-build-slot: 2
+            # The share of the build slots in percent that running and queued builds may take before a bulk trigger waits. The number
+            # of build slots is the sum of concurrent builds of all build agents that are not paused. Builds of other runs and of
+            # students count towards the share as well. The rest of the slots stays free for students' pushes and the queue stays
+            # almost empty. Rounded down, but at least one build. Set 0 to turn the wait off and to pace runs by batches again.
+            max-build-slot-share-percent: 80
             # The longest one bulk trigger waits in total, in minutes. After that, it queues the rest of its builds without waiting.
             max-wait-minutes: 180
         # The prefix that is used for the Docker containers that are created by the local CI system.
@@ -40,11 +42,6 @@ artemis:
             expiry-days: 2
             # Time of cleanup (cron expression)
             cleanup-schedule-time: 0 0 3 * * *
-        # Superseded by `artemis.distributed-data.provider`, which selects the provider for all distributed state and not
-        # just for Local CI. This key is still honoured as a fallback for one release. Deliberately left set here rather
-        # than migrated: defaulting the new key in this file would silently override a deployment that still selects
-        # Redis through this legacy key.
-        data-store: Hazelcast # set Hazelcast, Redis, Local as data store for Local CI data
         # This specifies the options that are shown to the instructor when creating a new programming exercise. Max value also defines the max timeout for the build.
         # The max value should be the same specified in application-buildagent.yml
         build-timeout-seconds:

@@ -3,18 +3,17 @@ import { Subject, of } from 'rxjs';
 import { ExamConductionCountsState } from './exam-conduction-counts-state';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
-import { ExamChecklist } from 'app/exam/shared/entities/exam-checklist.model';
-import { ExamConductionCounts } from 'app/exam/shared/entities/exam-conduction-counts.model';
+import { ExamConductionCounts } from 'app/openapi/model/exam-conduction-counts';
 
 const counts = (generated: number, started: number, submitted = 2): ExamConductionCounts => ({
     numberOfGeneratedStudentExams: generated,
     numberOfExamsStarted: started,
     numberOfExamsSubmitted: submitted,
 });
-const checklist = (generated: number, started: number, submitted = 2) => Object.assign(new ExamChecklist(), counts(generated, started, submitted));
+const checklist = (generated: number, started: number, submitted = 2) => Object.assign({}, counts(generated, started, submitted));
 
 describe('ExamConductionCountsState', () => {
-    const exam: Exam = { id: 1, examMode: ExamMode.TEST };
+    const exam: Exam = { id: 1, examMode: ExamMode.PRACTICE };
     let state: ExamConductionCountsState;
     let fetchCounts: ReturnType<typeof vi.fn<(exam: Exam) => Subject<ExamConductionCounts>>>;
 
@@ -163,7 +162,7 @@ describe('ExamConductionCountsState', () => {
         state.initialize(checklist(6, 5));
         state.started();
         const previous = fetchCounts.mock.results[0].value;
-        state.reset({ id: 2, examMode: ExamMode.TEST });
+        state.reset({ id: 2, examMode: ExamMode.PRACTICE });
         expect(previous.observed).toBe(false);
         state.initialize(checklist(1, 0, 0));
         previous.next(counts(8, 7));

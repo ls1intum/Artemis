@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, output } from '@angular/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faChevronDown, faChevronUp, faUndo } from '@fortawesome/free-solid-svg-icons';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faChevronUp } from '@fortawesome/free-solid-svg-icons/faChevronUp';
+import { faUndo } from '@fortawesome/free-solid-svg-icons/faUndo';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 @Component({
@@ -15,7 +17,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             tumAetUiButton
             severity="secondary"
             variant="outlined"
-            class="py-1.5!"
             type="button"
             (click)="moveUp.emit()"
             [tumAetUiTooltip]="'artemisApp.quizExercise.re-evaluate.moveUp' | artemisTranslate"
@@ -28,7 +29,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             tumAetUiButton
             severity="secondary"
             variant="outlined"
-            class="py-1.5!"
             type="button"
             (click)="moveDown.emit()"
             [tumAetUiTooltip]="'artemisApp.quizExercise.re-evaluate.moveDown' | artemisTranslate"
@@ -41,7 +41,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             tumAetUiButton
             severity="secondary"
             variant="outlined"
-            class="py-1.5!"
             type="button"
             (click)="resetQuestion.emit()"
             [tumAetUiTooltip]="'artemisApp.quizExercise.re-evaluate.resetQuestion' | artemisTranslate"

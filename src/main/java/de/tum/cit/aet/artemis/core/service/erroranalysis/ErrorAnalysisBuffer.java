@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -26,11 +27,15 @@ import de.tum.cit.aet.artemis.core.domain.ErrorSeverity;
  * Only warnings and more serious errors are counted, a hint is not an error. Two errors are in one group if they have the same
  * location and severity and the same message once the numbers, identifiers and email addresses are replaced by placeholders,
  * so that {@code Could not find exercise 17} and {@code Could not find exercise 42} count together.
+ * <p>
+ * The errors of the server and the errors that clients report are bounded separately, see {@link #MAX_GROUPS_PER_LOCATION}, so
+ * that neither can take the place of the other: a client reports without signing in and must not be able to push the errors of
+ * the server out, and the server, which logs many different warnings, must not push the errors of the clients out either.
  */
 public final class ErrorAnalysisBuffer {
 
-    /** The most groups that are kept, on this node and in the cluster. */
-    static final int MAX_GROUPS = 1_000;
+    /** The most groups of one location that are kept, on this node and in the cluster. Every location has this many places of its own. */
+    static final int MAX_GROUPS_PER_LOCATION = 1_000;
 
     /** How long an error is counted: the longest time span of the analysis. */
     static final Duration RETENTION = Duration.ofDays(30);
@@ -46,6 +51,12 @@ public final class ErrorAnalysisBuffer {
     private static final Pattern USER = Pattern.compile("\\buser=[^\\s,\\]}]+");
 
     private static final Pattern UUID = Pattern.compile("\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b");
+
+    /** A run of letters and digits. A word is looked at as a whole, because only the whole word tells an identifier from a word with a number in it. */
+    private static final Pattern WORD = Pattern.compile("[A-Za-z0-9]+");
+
+    /** The code of an error of Angular or Hibernate, such as {@code NG0750} or {@code HHH000247}. It names the kind of error, so it stays as it is. */
+    private static final Pattern ERROR_CODE = Pattern.compile("(?:NG|HHH)\\d{3,}");
 
     private static final Pattern NUMBER = Pattern.compile("\\d+");
 
@@ -95,30 +106,37 @@ public final class ErrorAnalysisBuffer {
     }
 
     private void keepWithinLimit() {
-        while (pending.size() > MAX_GROUPS) {
-            Optional<PendingGroup> oldest = chooseGroupToForget(pending.values(), group -> group.location, group -> group.lastSeenMillis);
-            if (oldest.isEmpty()) {
+        // no location can have more groups than it may keep while all groups together are not more than that
+        while (pending.size() > MAX_GROUPS_PER_LOCATION) {
+            boolean forgotten = false;
+            for (ErrorLocation location : ErrorLocation.values()) {
+                Optional<PendingGroup> oldest = chooseGroupToForget(pending.values(), location, group -> group.location, group -> group.lastSeenMillis);
+                if (oldest.isPresent()) {
+                    pending.values().remove(oldest.get());
+                    forgotten = true;
+                }
+            }
+            if (!forgotten) {
                 return;
             }
-            pending.values().remove(oldest.get());
         }
     }
 
     /**
-     * Chooses the group to forget when there are more groups than allowed: the one seen longest ago among the groups that a client reported,
-     * and only if there is none of them, the one seen longest ago of all. A client reports without signing in, so it must not be able to push
-     * the errors of the server out by reporting many different errors.
+     * Chooses the group to forget when a location has more groups than it may keep: the one of that location that was seen longest ago. The
+     * groups of the other location are never chosen, so the errors of the server and the errors that clients report cannot take each other's
+     * places.
      *
-     * @param groups   the groups, including the one that was just added
-     * @param location where the errors of a group happened
-     * @param lastSeen when the last error of a group happened
-     * @param <G>      the kind of group
-     * @return the group to forget
+     * @param groups     the groups of all locations, including the one that was just added
+     * @param location   the location whose groups are looked at
+     * @param locationOf where the errors of a group happened
+     * @param lastSeen   when the last error of a group happened
+     * @param <G>        the kind of group
+     * @return the group to forget, or nothing if the location has no more groups than it may keep
      */
-    static <G> Optional<G> chooseGroupToForget(Collection<G> groups, Function<G, ErrorLocation> location, ToLongFunction<G> lastSeen) {
-        Comparator<G> longestAgo = Comparator.comparingLong(lastSeen);
-        Optional<G> reportedByClient = groups.stream().filter(group -> location.apply(group) == ErrorLocation.CLIENT).min(longestAgo);
-        return reportedByClient.isPresent() ? reportedByClient : groups.stream().min(longestAgo);
+    static <G> Optional<G> chooseGroupToForget(Collection<G> groups, ErrorLocation location, Function<G, ErrorLocation> locationOf, ToLongFunction<G> lastSeen) {
+        List<G> groupsOfLocation = groups.stream().filter(group -> locationOf.apply(group) == location).toList();
+        return groupsOfLocation.size() > MAX_GROUPS_PER_LOCATION ? groupsOfLocation.stream().min(Comparator.comparingLong(lastSeen)) : Optional.empty();
     }
 
     /**
@@ -173,9 +191,38 @@ public final class ErrorAnalysisBuffer {
         String pattern = EMAIL.matcher(bounded).replaceAll("<email>");
         pattern = USER.matcher(pattern).replaceAll("user=<user>");
         pattern = UUID.matcher(pattern).replaceAll("<uuid>");
-        pattern = NUMBER.matcher(pattern).replaceAll("<n>");
+        // the placeholders that are inserted consist of letters and of characters that are no part of a word, so they stay as they are
+        pattern = WORD.matcher(pattern).replaceAll(word -> withoutWhatIdentifies(word.group()));
         pattern = WHITESPACE.matcher(pattern).replaceAll(" ").strip();
         return pattern.length() <= MAX_MESSAGE_LENGTH ? pattern : pattern.substring(0, MAX_MESSAGE_LENGTH);
+    }
+
+    /**
+     * Replaces a word that names one thing, or the numbers in it.
+     * <p>
+     * A login such as {@code ab12cde}, the key of a project, the name of a repository and the hash of a commit mix letters and digits, and the
+     * letters differ from one to the next, so replacing only the numbers would leave one group per user, exercise or commit. Such a word has at
+     * least two digits and a letter behind its first digit, and it is replaced as a whole. A word that ends with its number, such as
+     * {@code exercise17} or {@code Base64}, and a word with one digit, such as {@code OAuth2User}, keep their letters.
+     */
+    private static String withoutWhatIdentifies(String word) {
+        if (ERROR_CODE.matcher(word).matches()) {
+            return word;
+        }
+        int digits = 0;
+        boolean letterBehindFirstDigit = false;
+        for (int index = 0; index < word.length(); index++) {
+            if (Character.isDigit(word.charAt(index))) {
+                digits++;
+            }
+            else if (digits > 0) {
+                letterBehindFirstDigit = true;
+            }
+        }
+        if (digits == 0) {
+            return word;
+        }
+        return digits >= 2 && letterBehindFirstDigit ? "<id>" : NUMBER.matcher(word).replaceAll("<n>");
     }
 
     /**

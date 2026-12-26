@@ -15,8 +15,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -430,6 +432,34 @@ class ProgrammingTriggerServiceTest {
             inOrder.verify(continuousIntegrationTriggerService).triggerBuild(argThat(triggered -> triggered.getId() == participationId), anyBoolean(),
                     any(SharedBuildTriggerData.class));
         }
+    }
+
+    @Test
+    void triggerBuildForParticipationData_withAThrottle_doesNotPauseAfterEveryBatch() {
+        // The throttle already paces the run by the free build slots. A pause on top of it would leave slots idle that it just freed.
+        ReflectionTestUtils.setField(programmingTriggerService, "externalSystemRequestBatchSize", 1);
+        ReflectionTestUtils.setField(programmingTriggerService, "externalSystemRequestBatchWaitingTime", 600_000);
+        BulkTriggerThrottle throttle = mock(BulkTriggerThrottle.class);
+        when(continuousIntegrationTriggerService.createBulkTriggerThrottle()).thenReturn(throttle);
+
+        var run = CompletableFuture.runAsync(
+                () -> programmingTriggerService.triggerBuildForParticipationData(List.of(triggerData(1L, false), triggerData(2L, false), triggerData(3L, false)), exercise));
+
+        assertThat(run).as("a pause of ten minutes after every build would not end in time").succeedsWithin(Duration.ofSeconds(30));
+
+        verify(continuousIntegrationTriggerService, times(3)).triggerBuild(any(), anyBoolean(), any(SharedBuildTriggerData.class));
+    }
+
+    @Test
+    void triggerBuildForParticipationData_withoutAThrottle_pausesAfterEveryBatch() {
+        ReflectionTestUtils.setField(programmingTriggerService, "externalSystemRequestBatchSize", 1);
+        ReflectionTestUtils.setField(programmingTriggerService, "externalSystemRequestBatchWaitingTime", 200);
+        long startedAtNanos = System.nanoTime();
+
+        programmingTriggerService.triggerBuildForParticipationData(List.of(triggerData(1L, false), triggerData(2L, false)), exercise);
+
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAtNanos)).as("one pause between the two builds").isGreaterThanOrEqualTo(Duration.ofMillis(150));
+        verify(continuousIntegrationTriggerService, times(2)).triggerBuild(any(), anyBoolean(), any(SharedBuildTriggerData.class));
     }
 
     @Test

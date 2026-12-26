@@ -36,6 +36,8 @@ describe('CourseRequestFormComponent', () => {
             endDate: [undefined as dayjs.Dayjs | undefined, [Validators.required]],
             testCourse: [false],
             gradeRelevant: [true],
+            additionalTestCourse: [false],
+            previousCourseId: [null as number | null],
             reason: ['', [Validators.required]],
         });
 
@@ -279,6 +281,80 @@ describe('CourseRequestFormComponent', () => {
             expect(pickerInput('startDate-input').getAttribute('aria-invalid')).toBe('true');
             expect(pickerInput('endDate-input').getAttribute('aria-invalid')).toBe('true');
             expect(fixture.nativeElement.querySelector('#startDate-missing')).toBeNull();
+        });
+    });
+
+    describe('additional test course', () => {
+        const checkbox = () => fixture.nativeElement.querySelector('input#additionalTestCourse') as HTMLInputElement;
+
+        it('should offer an unchecked checkbox for a regular course', () => {
+            expect(checkbox()).not.toBeNull();
+            expect(checkbox().checked).toBe(false);
+            expect(checkbox().getAttribute('aria-describedby')).toBe('additionalTestCourseHint');
+            expect(fixture.nativeElement.querySelector('#additionalTestCourseHint')).not.toBeNull();
+        });
+
+        it('should write the choice to the form', () => {
+            checkbox().click();
+            fixture.detectChanges();
+
+            expect(form.get('additionalTestCourse')!.value).toBe(true);
+        });
+
+        it('should not offer the checkbox for a request that is a test course itself', () => {
+            form.get('testCourse')!.setValue(true);
+            fixture.detectChanges();
+
+            expect(checkbox()).toBeNull();
+        });
+    });
+
+    describe('previous course', () => {
+        const previousCourse = () => fixture.nativeElement.querySelector('[data-testid="previous-course"]') as HTMLElement | null;
+
+        it('should not offer the choice when the user has no course to continue', () => {
+            expect(previousCourse()).toBeNull();
+        });
+
+        it('should offer the courses of the user for a regular course', () => {
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should keep showing the course of an existing request that is not among the options', () => {
+            form.get('previousCourseId')!.setValue(9);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should keep the choice visible while a search on the server finds no course', () => {
+            fixture.componentRef.setInput('previousCourseSearchable', true);
+            fixture.componentRef.setInput('previousCourseOptions', []);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should pass the text typed into the select on to the parent', () => {
+            const searches: string[] = [];
+            component.previousCourseSearch.subscribe((searchTerm) => searches.push(searchTerm));
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            fixture.detectChanges();
+
+            fixture.debugElement.query(By.css('[data-testid="previous-course"] tumaet-ui-select')).componentInstance.filterTextChange.emit('soft');
+
+            expect(searches).toEqual(['soft']);
+        });
+
+        it('should not offer the choice for a request that is a test course', () => {
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            form.get('testCourse')!.setValue(true);
+            fixture.detectChanges();
+
+            expect(previousCourse()).toBeNull();
         });
     });
 

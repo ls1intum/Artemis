@@ -3,7 +3,7 @@
 # Installs Artemis with the Kubernetes LocalCI build runner on a single-node k3s cluster.
 #
 # Run this INSIDE an Ubuntu 24.04 machine - a VM, a cloud instance, or bare metal. It installs k3s and Helm if they are
-# missing, loads the two Artemis images, and installs the chart in this repository with a single-node profile.
+# missing, loads the three Artemis images, and installs the chart in this repository with a single-node profile.
 #
 # The Docker Desktop script (deployment/kubernetes/run-localci-kubernetes.sh) is a three-node acceptance harness and refuses any other
 # cluster. This one targets the opposite case: one machine you own, no Gateway API, no shared storage.
@@ -40,6 +40,7 @@ fi
 
 APPLICATION_IMAGE="artemis-localci-app:local"
 HELPER_IMAGE="artemis-localci-helper:local"
+JPLAG_REPOSITORY=""
 IMAGE_ARCHIVE_DIRECTORY=""
 NODE_PORT="30080"
 CONCURRENT_BUILDS="2"
@@ -54,11 +55,14 @@ usage() {
     printf '%s\n' "  logs        Show recent Artemis, build-agent, and build workload logs"
     printf '%s\n' "  uninstall   Remove the release and both namespaces, leaving k3s in place"
     printf '%s\n' ""
+    printf '%s\n' "Installation requires INFO_OPERATORNAME, INFO_OPERATORADMINNAME and INFO_UNIVERSITYNAME for the About page."
+    printf '%s\n' ""
     printf '%s\n' "Options:"
-    printf '%s\n' "  --image-archive-dir <dir>  Directory holding artemis-app.tar and artemis-helper.tar, produced on a"
-    printf '%s\n' "                             build machine with 'docker save'. Use this when there is no registry."
+    printf '%s\n' "  --image-archive-dir <dir>  Directory holding artemis-app.tar, artemis-helper.tar and artemis-jplag.tar,"
+    printf '%s\n' "                             produced on a build machine with 'docker save'."
     printf '%s\n' "  --image <ref>              Artemis image reference (default: ${APPLICATION_IMAGE})"
     printf '%s\n' "  --helper-image <ref>       Trusted helper image reference (default: ${HELPER_IMAGE})"
+    printf '%s\n' "  --jplag-repository <repo>  JPlag repository without a tag. The worker uses the Artemis image tag."
     printf '%s\n' "  --node-port <port>         Port Artemis is served on (default: ${NODE_PORT})"
     printf '%s\n' "  --concurrent-builds <n>    Builds the single agent runs at once (default: ${CONCURRENT_BUILDS})"
     printf '%s\n' "  --skip-preflight           Install even if the machine is below the recommended size"
@@ -79,6 +83,11 @@ while [[ $# -gt 0 ]]; do
         --helper-image)
             [[ $# -ge 2 ]] || { printf '%s\n' "--helper-image requires an image reference" >&2; exit 2; }
             HELPER_IMAGE="$2"
+            shift
+            ;;
+        --jplag-repository)
+            [[ $# -ge 2 && -n "$2" && "${2##*/}" != *[:@]* ]] || { printf '%s\n' "--jplag-repository requires a repository without a tag" >&2; exit 2; }
+            JPLAG_REPOSITORY="$2"
             shift
             ;;
         --node-port)
@@ -106,6 +115,14 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+if [[ -z "$JPLAG_REPOSITORY" ]]; then
+    if [[ -n "$IMAGE_ARCHIVE_DIRECTORY" ]]; then
+        JPLAG_REPOSITORY=artemis-localci-jplag
+    else
+        JPLAG_REPOSITORY=ghcr.io/ls1intum/artemis-jplag
+    fi
+fi
 
 log() {
     printf '[artemis-k8s] %s\n' "$*"
@@ -201,25 +218,38 @@ install_helm() {
 }
 
 load_images() {
+    local jplag_image="${JPLAG_REPOSITORY}:${APPLICATION_IMAGE##*:}"
     if [[ -z "$IMAGE_ARCHIVE_DIRECTORY" ]]; then
-        log "No image archive directory given; the cluster will pull ${APPLICATION_IMAGE} and ${HELPER_IMAGE} from their registry"
+        log "No image archive directory given; the cluster will pull ${APPLICATION_IMAGE}, ${HELPER_IMAGE} and ${jplag_image} from their registries"
         return
     fi
     local application_archive="${IMAGE_ARCHIVE_DIRECTORY}/artemis-app.tar"
     local helper_archive="${IMAGE_ARCHIVE_DIRECTORY}/artemis-helper.tar"
+    local jplag_archive="${IMAGE_ARCHIVE_DIRECTORY}/artemis-jplag.tar"
     [[ -f "$application_archive" ]] || fail "Missing ${application_archive}. Create it on a build machine with: docker save ${APPLICATION_IMAGE} -o artemis-app.tar"
     [[ -f "$helper_archive" ]] || fail "Missing ${helper_archive}. Create it on a build machine with: docker save ${HELPER_IMAGE} -o artemis-helper.tar"
+    [[ -f "$jplag_archive" ]] || fail "Missing ${jplag_archive}. Create it on a build machine with: docker save ${jplag_image} -o artemis-jplag.tar"
 
     log "Importing the Artemis image into the k3s image store"
     sudo k3s ctr images import "$application_archive" >/dev/null
     log "Importing the trusted helper image into the k3s image store"
     sudo k3s ctr images import "$helper_archive" >/dev/null
+    log "Importing the JPlag worker image into the k3s image store"
+    sudo k3s ctr images import "$jplag_archive" >/dev/null
 }
 
 generate_credentials() {
     mkdir -p "$STATE_DIRECTORY"
     chmod 700 "$STATE_DIRECTORY"
     if [[ -f "$CREDENTIALS_FILE" ]]; then
+        if ! grep -q '^REDIS_PASSWORD=' "$CREDENTIALS_FILE"; then
+            require_command openssl
+            printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)" >>"$CREDENTIALS_FILE"
+        fi
+        if ! grep -q '^JPLAG_REDIS_PASSWORD=' "$CREDENTIALS_FILE"; then
+            require_command openssl
+            printf 'JPLAG_REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)" >>"$CREDENTIALS_FILE"
+        fi
         log "Reusing the credentials in ${CREDENTIALS_FILE}"
         return
     fi
@@ -229,7 +259,8 @@ generate_credentials() {
         printf 'ARTEMIS_ADMIN_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
         printf 'ARTEMIS_JWT_BASE64_SECRET=%s\n' "$(openssl rand -base64 64 | tr -d '\n')"
         printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
-        printf 'REGISTRY_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
+        printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
+        printf 'JPLAG_REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)"
         printf 'BROKER_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
     } >"$CREDENTIALS_FILE"
     chmod 600 "$CREDENTIALS_FILE"
@@ -258,6 +289,13 @@ artemis:
     # Build agents clone LocalVC repositories through this URL, so it has to be the address of this machine rather
     # than localhost, which inside a build pod would mean the pod itself.
     serverUrl: http://${node_address}:${NODE_PORT}
+    operator:
+      name: |2-
+        ${INFO_OPERATORNAME//$'\n'/$'\n        '}
+      adminName: |2-
+        ${INFO_OPERATORADMINNAME//$'\n'/$'\n        '}
+      universityName: |2-
+        ${INFO_UNIVERSITYNAME//$'\n'/$'\n        '}
     admin:
       username: artemis_admin
       password: "${ARTEMIS_ADMIN_PASSWORD}"
@@ -281,8 +319,12 @@ postgresql:
     accessMode: ReadWriteOnce
     size: 10Gi
 
-registry:
-  password: "${REGISTRY_PASSWORD}"
+jplag:
+  repository: "${JPLAG_REPOSITORY}"
+
+redis:
+  password: "${REDIS_PASSWORD}"
+  jplagPassword: "${JPLAG_REDIS_PASSWORD}"
 
 broker:
   deploy: true
@@ -320,7 +362,7 @@ EOF
 }
 
 install_chart() {
-    log "Installing the chart (this pulls PostgreSQL, the registry, and the broker on a first run)"
+    log "Installing the chart (this pulls PostgreSQL, Valkey, and the broker on a first run)"
     kube helm upgrade --install "$RELEASE_NAME" "${REPO_ROOT}/deployment/helm/artemis" \
         --namespace "$ARTEMIS_NAMESPACE" \
         --create-namespace \
@@ -387,6 +429,9 @@ uninstall() {
 
 case "$COMMAND" in
     install)
+        for setting in INFO_OPERATORNAME INFO_OPERATORADMINNAME INFO_UNIVERSITYNAME; do
+            [[ ${!setting:-} =~ [^[:space:]] ]] || fail "Set $setting to the installation's About page value before running install."
+        done
         check_preflight
         install_k3s
         install_helm

@@ -62,9 +62,11 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
+import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.programming.domain.AbstractVcsAccessLogEntry;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -78,13 +80,14 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseStudentParticip
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
 import de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
+import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -134,6 +137,8 @@ public class ProgrammingExerciseParticipationResource {
 
     private final Optional<VcsAccessLogRepository> vcsAccessLogRepository;
 
+    private final Optional<VcsStaffRepositoryAccessLogRepository> vcsStaffRepositoryAccessLogRepository;
+
     private final AuxiliaryRepositoryRepository auxiliaryRepositoryRepository;
 
     private final Optional<SharedQueueManagementService> sharedQueueManagementService;
@@ -146,9 +151,10 @@ public class ProgrammingExerciseParticipationResource {
             ParticipationRepository participationRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             ProgrammingSubmissionService submissionService, ProgrammingExerciseRepository programmingExerciseRepository, AuthorizationCheckService authCheckService,
             ResultService resultService, ParticipationAuthorizationCheckService participationAuthCheckService, RepositoryService repositoryService,
-            Optional<VcsAccessLogRepository> vcsAccessLogRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            Optional<SharedQueueManagementService> sharedQueueManagementService, Optional<ContinuousIntegrationTriggerService> continuousIntegrationTriggerService,
-            RepositoryAccessService repositoryAccessService, UserRepository userRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository) {
+            Optional<VcsAccessLogRepository> vcsAccessLogRepository, Optional<VcsStaffRepositoryAccessLogRepository> vcsStaffRepositoryAccessLogRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, Optional<SharedQueueManagementService> sharedQueueManagementService,
+            Optional<ContinuousIntegrationTriggerService> continuousIntegrationTriggerService, RepositoryAccessService repositoryAccessService, UserRepository userRepository,
+            ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository) {
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
         this.participationRepository = participationRepository;
@@ -162,6 +168,7 @@ public class ProgrammingExerciseParticipationResource {
         this.repositoryService = repositoryService;
         this.auxiliaryRepositoryRepository = auxiliaryRepositoryRepository;
         this.vcsAccessLogRepository = vcsAccessLogRepository;
+        this.vcsStaffRepositoryAccessLogRepository = vcsStaffRepositoryAccessLogRepository;
         this.sharedQueueManagementService = sharedQueueManagementService;
         this.continuousIntegrationTriggerService = continuousIntegrationTriggerService;
         this.repositoryAccessService = repositoryAccessService;
@@ -187,7 +194,7 @@ public class ProgrammingExerciseParticipationResource {
         // hide details that should not be shown to the students; masking happens by mapping fewer DTOs, never by mutating the loaded (possibly managed) submission
         Collection<Result> results = submission == null || hideResults ? List.of() : submission.getResults();
         // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
-        resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
+        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submission == null ? List.of()
                 : List.of(ProgrammingSubmissionWithResultsDTO.of(submission, mapResults(results)));
@@ -195,11 +202,14 @@ public class ProgrammingExerciseParticipationResource {
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.ofForStudent(participation.getProgrammingExercise(),
                 programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(participation.getProgrammingExercise().getId()));
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
+        if (!teachesExercise) {
+            response = response.withoutStaffContentOfExercise();
+        }
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
-    private static List<ResultDTO> mapResults(Collection<Result> results) {
-        return results.stream().filter(Objects::nonNull).map(ResultDTO::ofNested).toList();
+    private static List<ResultResponseDTO> mapResults(Collection<Result> results) {
+        return results.stream().filter(Objects::nonNull).map(ResultResponseDTO::ofNested).toList();
     }
 
     /**
@@ -224,16 +234,20 @@ public class ProgrammingExerciseParticipationResource {
         List<ProgrammingSubmission> submissions = participation.getSubmissions().stream().filter(ProgrammingSubmission.class::isInstance).map(ProgrammingSubmission.class::cast)
                 .toList();
 
-        if (!hideResults) {
-            // hide details that should not be shown to the students; masking (when it applies) happens by mapping fewer DTOs below, never by mutating the loaded submissions
-            Set<Result> results = submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
-            resultService.filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
-        }
+        Set<Result> results = hideResults ? Set.of()
+                : submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
+        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()
-                .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission, hideResults ? List.of() : mapResults(submission.getResults()))).toList();
+                // the result of a build that is still running holds only part of its feedback, so it is left out like on the other student endpoints
+                .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission,
+                        hideResults ? List.of() : mapResults(submission.getResults().stream().filter(result -> result != null && !result.isBuildInProgress()).toList())))
+                .toList();
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.of(participation.getProgrammingExercise());
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
+        if (!teachesExercise) {
+            response = response.withoutStaffContentOfExercise();
+        }
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -300,7 +314,10 @@ public class ProgrammingExerciseParticipationResource {
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<ProgrammingParticipationLatestResultDTO> getLatestResultWithFeedbacksForProgrammingExerciseParticipation(@PathVariable Long participationId,
             @RequestParam(defaultValue = "false") boolean withSubmission) {
-        var participation = participationRepository.findByIdElseThrow(participationId);
+        // Result.submission and Submission.participation are eager for both fetch variants. Reuse the same participation for authorization and
+        // filtering. Without a visible result we still check existence and permissions before returning an empty response.
+        var result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participationId, withSubmission, ZonedDateTime.now());
+        var participation = result.map(value -> value.getSubmission().getParticipation()).orElseGet(() -> participationRepository.findByIdElseThrow(participationId));
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
 
         // This endpoint also serves text and other student participations (findByIdElseThrow is not restricted to programming), so the exam hiding must apply to every student
@@ -309,15 +326,14 @@ public class ProgrammingExerciseParticipationResource {
             return ResponseEntity.ok(null);
         }
 
-        // Apply the same release gate as the sibling student endpoints: a not-yet-released manual assessment must not leak its score, so only a visible result (automatic, or a
-        // completed manual assessment after the assessment due date) is returned, falling back to an earlier automatic result. The exam hiding above runs first.
-        Optional<Result> result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now());
         // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
-        result.ifPresent(value -> resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value)));
-
-        boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
         return result.map(value -> {
+            boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value));
+            boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
             var response = ProgrammingParticipationLatestResultDTO.of(value);
+            if (!teachesExercise) {
+                response = response.withoutStaffContentOfExercise();
+            }
             return ResponseEntity.ok(hideParticipant ? response.withoutParticipantInformation() : response);
         }).orElseGet(() -> ResponseEntity.ok(null));
     }
@@ -384,7 +400,7 @@ public class ProgrammingExerciseParticipationResource {
 
         // Remove participation, is not needed in the response.
         programmingSubmission.setParticipation(null);
-        var submissionDTO = SubmissionDTO.of(programmingSubmission, isSubmissionProcessing, buildStartDate, estimatedCompletionDate);
+        var submissionDTO = SubmissionMapper.of(programmingSubmission, isSubmissionProcessing, buildStartDate, estimatedCompletionDate);
         return ResponseEntity.ok(submissionDTO);
     }
 
@@ -425,6 +441,8 @@ public class ProgrammingExerciseParticipationResource {
         if (exercise.isExamExercise()) {
             throw new BadRequestAlertException("Cannot reset repository in an exam", ENTITY_NAME, "noRepoResetInExam");
         }
+
+        repositoryAccessService.checkCourseOpenElseThrow(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate());
 
         LocalVCRepositoryUri sourceUri;
         if (gradedParticipationId != null) {
@@ -713,31 +731,49 @@ public class ProgrammingExerciseParticipationResource {
     }
 
     /**
-     * Retrieves the VCS access logs for the specified programming exercise's template or solution participation
+     * Retrieves the VCS access log of a repository of a programming exercise: the template or solution, which belong to a participation, or the tests or an auxiliary
+     * repository, which belong to the exercise.
      *
      * @param exerciseId     the ID of the programming exercise
-     * @param repositoryType the type of repository (either TEMPLATE or SOLUTION) for which to retrieve the logs.
-     * @return the ResponseEntity with status 200 (OK) and with body containing a list of vcsAccessLogDTOs of the participation, or 400 (Bad request) if localVC is not enabled.
-     * @throws BadRequestAlertException if the repository type is invalid
+     * @param repositoryType the type of repository: TEMPLATE, SOLUTION, TESTS or AUXILIARY
+     * @param repositoryId   the id of the auxiliary repository, which has to be given for AUXILIARY and is not looked at for the other types
+     * @return the ResponseEntity with status 200 (OK) and with body containing a list of vcsAccessLogDTOs of the repository, or 400 (Bad request) if localVC is not enabled.
+     * @throws BadRequestAlertException if the repository type is invalid, or an auxiliary repository is not given or does not belong to the exercise
      */
     @GetMapping("programming-exercises/{exerciseId}/vcs-access-log/{repositoryType}")
     @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<List<VcsAccessLogDTO>> getVcsAccessLogForExerciseRepository(@PathVariable long exerciseId, @PathVariable RepositoryType repositoryType) {
-        if (vcsAccessLogRepository.isEmpty()) {
+    public ResponseEntity<List<VcsAccessLogDTO>> getVcsAccessLogForExerciseRepository(@PathVariable long exerciseId, @PathVariable RepositoryType repositoryType,
+            @RequestParam(required = false) Long repositoryId) {
+        if (vcsAccessLogRepository.isEmpty() || vcsStaffRepositoryAccessLogRepository.isEmpty()) {
             return ResponseEntity.badRequest().build();
         }
-        if (repositoryType != RepositoryType.TEMPLATE && repositoryType != RepositoryType.SOLUTION) {
-            throw new BadRequestAlertException("Can only get vcs access log from template and assignment repositories", ENTITY_NAME, "incorrect repositoryType");
-        }
-        ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(exerciseId);
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.INSTRUCTOR, programmingExercise, null);
         log.info("Fetching VCS access logs for exercise ID: {} and repository type: {}", exerciseId, repositoryType);
+        List<? extends AbstractVcsAccessLogEntry> entries = switch (repositoryType) {
+            case TEMPLATE, SOLUTION -> {
+                ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(exerciseId);
+                authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.INSTRUCTOR, programmingExercise, null);
+                var participation = repositoryType == RepositoryType.TEMPLATE ? programmingExercise.getTemplateParticipation() : programmingExercise.getSolutionParticipation();
+                yield vcsAccessLogRepository.get().findAllByParticipationId(participation.getId());
+            }
+            case TESTS -> vcsStaffRepositoryAccessLogRepository.get().findAllByExerciseIdAndRepositoryType(exerciseId, RepositoryType.TESTS);
+            case AUXILIARY -> {
+                if (repositoryId == null) {
+                    throw new BadRequestAlertException("Select an auxiliary repository", ENTITY_NAME, "missingRepositoryId");
+                }
+                var auxiliaryRepository = auxiliaryRepositoryRepository.findByIdElseThrow(repositoryId);
+                if (!auxiliaryRepository.getExercise().getId().equals(exerciseId)) {
+                    throw new BadRequestAlertException("Invalid repository id", ENTITY_NAME, "invalidRepositoryId");
+                }
+                yield vcsStaffRepositoryAccessLogRepository.get().findAllByAuxiliaryRepositoryId(repositoryId);
+            }
+            default -> throw new BadRequestAlertException("Can only get vcs access log from the template, solution, tests and auxiliary repositories", ENTITY_NAME,
+                    "incorrect repositoryType");
+        };
+        return ResponseEntity.ok(toDTOs(entries));
+    }
 
-        var participation = repositoryType == RepositoryType.TEMPLATE ? programmingExercise.getTemplateParticipation() : programmingExercise.getSolutionParticipation();
-
-        List<VcsAccessLog> vcsAccessLogs = vcsAccessLogRepository.get().findAllByParticipationId(participation.getId());
-        var vcsAccessLogDTOs = VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogs).stream().map(VcsAccessLogDTO::of).toList();
-        return ResponseEntity.ok(vcsAccessLogDTOs);
+    private static <T extends AbstractVcsAccessLogEntry> List<VcsAccessLogDTO> toDTOs(List<T> entries) {
+        return VcsAccessLogOperations.oneEntryPerOperation(entries).stream().map(VcsAccessLogDTO::of).toList();
     }
 
     /**
@@ -764,12 +800,9 @@ public class ProgrammingExerciseParticipationResource {
     private void hasAccessToParticipationElseThrow(ProgrammingExerciseStudentParticipation participation) {
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
         ZonedDateTime exerciseStartDate = participation.getExercise().getParticipationStartDate();
-        if (exerciseStartDate != null) {
-            boolean isStudent = authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null);
-            boolean exerciseNotStarted = exerciseStartDate.isAfter(ZonedDateTime.now());
-            if (isStudent && exerciseNotStarted) {
-                throw new AccessForbiddenException("Participation not yet started");
-            }
+        if (exerciseStartDate != null && exerciseStartDate.isAfter(ZonedDateTime.now())
+                && authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null)) {
+            throw new AccessForbiddenException("Participation not yet started");
         }
     }
 

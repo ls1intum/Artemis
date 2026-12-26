@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnInit, effect, inject, input, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { faCheck } from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { TumAetUiTableSortEvent } from '@tumaet/ui-angular/table-directive';
 import { PagingService } from 'app/exercise/services/paging.service';
@@ -204,9 +204,11 @@ export abstract class ImportComponent<T extends BaseEntity> implements OnInit {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe((resp: SearchResult<T>) => {
-                this.content.set(resp);
+                // The server leaves out the fields of an empty result, so a search without a hit has neither results nor pages
+                const numberOfPages = resp.numberOfPages ?? 0;
+                this.content.set({ resultsOnPage: resp.resultsOnPage ?? [], numberOfPages });
                 this.loading.set(false);
-                this.total.set(resp.numberOfPages * this.state.pageSize);
+                this.total.set(numberOfPages * this.state.pageSize);
                 this.onSearchResult();
             });
     }

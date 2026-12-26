@@ -57,8 +57,18 @@ public class PlagiarismCaseApi extends AbstractPlagiarismApi {
         return plagiarismCaseRepository.findByCourseIdAndStudentId(courseId, studentId);
     }
 
-    public List<PlagiarismCase> findByCourseId(Long courseId) {
-        return plagiarismCaseRepository.findByCourseId(courseId);
+    /**
+     * Returns the verdicts and deductions needed to calculate course scores, including one row per affected team member.
+     *
+     * @param courseId the course whose exercises are scored
+     * @return the score-relevant fields for each affected student and exercise
+     */
+    public List<PlagiarismCaseScoreDTO> findScoreInformationByCourseId(long courseId) {
+        return plagiarismCaseRepository.findScoreInformationByCourseId(courseId);
+    }
+
+    public List<PlagiarismCaseScoreDTO> findScoreInformationByCourseAndStudents(long courseId, Set<Long> studentIds) {
+        return plagiarismCaseRepository.findCourseScoreInformation(courseId, false, studentIds);
     }
 
     public List<PlagiarismCase> findByStudentIdAndExerciseIds(Long userId, Set<Long> exerciseIds) {
@@ -73,13 +83,12 @@ public class PlagiarismCaseApi extends AbstractPlagiarismApi {
         return plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPostAndAnswerPost(userId, exerciseId);
     }
 
-    public PlagiarismMapping getPlagiarismMappingForExam(Long examId) {
-        var plagiarismCasesForStudent = plagiarismCaseRepository.findByExamId(examId);
-        return PlagiarismMapping.createFromPlagiarismCases(plagiarismCasesForStudent);
+    public PlagiarismMapping getPlagiarismMappingForExam(long examId) {
+        return PlagiarismMapping.fromScores(plagiarismCaseRepository.findExamScoreInformation(examId, true, Set.of()));
     }
 
-    public List<PlagiarismCase> findByExamIdAndStudentId(Long examId, Long studentId) {
-        return plagiarismCaseRepository.findByExamIdAndStudentId(examId, studentId);
+    public PlagiarismMapping getPlagiarismMappingForExamStudents(long examId, Set<Long> studentIds) {
+        return PlagiarismMapping.fromScores(plagiarismCaseRepository.findExamScoreInformation(examId, false, studentIds));
     }
 
     /**

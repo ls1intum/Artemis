@@ -1,3 +1,4 @@
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -9,7 +10,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { Subscription } from 'rxjs';
 import dayjs from 'dayjs/esm';
-import { faCircleCheck, faClock, faDownload, faExclamationCircle, faExclamationTriangle, faHourglass, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
+import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
+import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
+import { faExclamationCircle } from '@fortawesome/free-solid-svg-icons/faExclamationCircle';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faHourglass } from '@fortawesome/free-solid-svg-icons/faHourglass';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -245,7 +252,7 @@ export class BuildJobDetailComponent implements OnInit, OnDestroy {
 
         observable.subscribe({
             next: (job: BuildJobDetail) => {
-                this.buildJob.set(job);
+                this.applyJobUpdate(job);
                 this.isLoading.set(false);
                 // Auto-load logs for finished jobs
                 if (this.isFinished()) {
@@ -263,13 +270,29 @@ export class BuildJobDetailComponent implements OnInit, OnDestroy {
         });
     }
 
+    /** A slow initial response or container notification must not replace the completed result of the same job. */
+    private applyJobUpdate(update: BuildJobDetail) {
+        const current = this.buildJob();
+        if (current && current.id === update.id && current.buildCompletionDate) {
+            const result = update.submissionResult;
+            const inProgress = result?.assessmentType === AssessmentType.AUTOMATIC && !result.completionDate;
+            if (
+                !update.buildCompletionDate ||
+                (inProgress && (current.submissionResult?.completionDate || current.submissionResult?.assessmentType !== AssessmentType.AUTOMATIC))
+            ) {
+                return;
+            }
+        }
+        this.buildJob.set(update);
+    }
+
     private initWebsocketSubscription() {
         const courseId = this.courseId();
         const topic = courseId ? `/topic/courses/${courseId}/build-job/${this.buildJobId}` : `/topic/admin/build-job/${this.buildJobId}`;
 
         this.wsSubscription = this.websocketService.subscribe<BuildJob>(topic).subscribe((update: BuildJob) => {
             const wasFinished = this.isFinished();
-            this.buildJob.set(update);
+            this.applyJobUpdate(update);
             // When job transitions to finished, auto-load logs
             if (!wasFinished && this.isFinished()) {
                 this.loadBuildLogs();

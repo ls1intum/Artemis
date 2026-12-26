@@ -105,7 +105,7 @@ public class BonusResource {
     @GetMapping("courses/{courseId}/exams/{examId}/bonuses")
     @EnforceAtLeastStudent
     public ResponseEntity<BonusResponseDTO> getBonusForExam(@PathVariable Long courseId, @PathVariable Long examId,
-            @RequestParam(required = false) boolean includeSourceGradeSteps) {
+            @RequestParam(required = false) Boolean includeSourceGradeSteps) {
         log.debug("REST request to get bonus for exam: {}", examId);
         ExamAccessApi api = examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class));
         api.checkCourseAndExamAccessForStudentElseThrow(courseId, examId);
@@ -119,7 +119,7 @@ public class BonusResource {
             sourceGradingScale.getCourse().setMaxPoints((int) getSourceReachablePoints(sourceGradingScale));
         }
 
-        BonusResponseDTO response = BonusResponseDTO.of(bonus, includeSourceGradeSteps);
+        BonusResponseDTO response = BonusResponseDTO.of(bonus, Boolean.TRUE.equals(includeSourceGradeSteps));
         if (sourceGradingScale != null && !mayReadSourceGradingScale(bonus, sourceGradingScale)) {
             // The details of the source grading scale are only shown to users who belong to the source course or who teach the course of the exam.
             response = response.withoutSourceGradingScale();

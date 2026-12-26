@@ -11,7 +11,7 @@ import { ActivatedRoute, Event, NavigationEnd, Router, convertToParamMap } from 
 import { Subject } from 'rxjs';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { faFlaskVial } from '@fortawesome/free-solid-svg-icons';
+import { faFlaskVial } from '@fortawesome/free-solid-svg-icons/faFlaskVial';
 
 describe('ExamManagementNavigationSidebarComponent', () => {
     let component: ExamManagementNavigationSidebarComponent;
@@ -280,7 +280,7 @@ describe('ExamManagementNavigationSidebarComponent', () => {
                 isAtLeastEditor: true,
                 isAtLeastTutor: true,
             } as Course);
-            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Test Exam', examMode: ExamMode.TEST } as Exam]);
+            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Test Exam', examMode: ExamMode.PRACTICE } as Exam]);
             fixture.detectChanges();
 
             const actualSubpages = fixture.debugElement.queryAll(By.css('[data-testid^="sidebar-subpage-"]')).map((el) => el.nativeElement.getAttribute('data-testid'));
@@ -288,7 +288,7 @@ describe('ExamManagementNavigationSidebarComponent', () => {
             expect(actualSubpages).not.toContain('sidebar-subpage-assessment-dashboard');
             expect(actualSubpages).not.toContain('sidebar-subpage-grading');
 
-            const expectedTestExamSubpages = [
+            const expectedPracticeExamSubpages = [
                 'sidebar-subpage-detail',
                 'sidebar-subpage-edit',
                 'sidebar-subpage-exercise-groups',
@@ -296,13 +296,13 @@ describe('ExamManagementNavigationSidebarComponent', () => {
                 'sidebar-subpage-test-runs',
                 'sidebar-subpage-scores',
             ];
-            expect(new Set(actualSubpages)).toEqual(new Set(expectedTestExamSubpages));
-            expect(actualSubpages).toEqual(expectedTestExamSubpages);
+            expect(new Set(actualSubpages)).toEqual(new Set(expectedPracticeExamSubpages));
+            expect(actualSubpages).toEqual(expectedPracticeExamSubpages);
         });
 
         it('should display the supervised session icon for a practice exam with a supervised session', () => {
             fixture.componentRef.setInput('course', { id: 1 } as Course);
-            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Supervised Session Exam', examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION } as Exam]);
+            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Supervised Session Exam', examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION } as Exam]);
             fixture.detectChanges();
 
             const icon = fixture.debugElement.query(By.css('[tumAetUiPanelHeader] fa-icon'));
@@ -316,7 +316,7 @@ describe('ExamManagementNavigationSidebarComponent', () => {
                 isAtLeastEditor: false,
                 isAtLeastTutor: true,
             } as Course);
-            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Test Exam', examMode: ExamMode.TEST } as Exam]);
+            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Test Exam', examMode: ExamMode.PRACTICE } as Exam]);
             fixture.detectChanges();
 
             const actualSubpages = fixture.debugElement.queryAll(By.css('[data-testid^="sidebar-subpage-"]'));

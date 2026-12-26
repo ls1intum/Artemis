@@ -1,0 +1,19 @@
+<jhi-form-section titleKey="artemisApp.exercise.form.sections.general">
+    <div class="form-fields">
+        <ng-content />
+        @if (editorMode().advancedOpened()) {
+            @if (!isExamMode()) {
+                <div class="relative min-w-0" [hidden]="editorMode().simple()">
+                    <label for="field_categories" jhiTranslate="artemisApp.exercise.categories"></label>
+                    <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
+                    <jhi-category-selector [categories]="exercise().categories ?? []" [existingCategories]="existingCategories()" (selectedCategories)="updateCategories($event)" />
+                </div>
+            }
+            <fieldset class="min-w-0" [hidden]="editorMode().simple()">
+                <legend jhiTranslate="artemisApp.exercise.difficulty"></legend>
+                <jhi-difficulty-picker data-testid="difficulty-picker" [exercise]="exercise()" [difficulty]="exercise().difficulty" />
+            </fieldset>
+        }
+        <ng-content select="[generalSettingsEnd]" />
+    </div>
+</jhi-form-section>

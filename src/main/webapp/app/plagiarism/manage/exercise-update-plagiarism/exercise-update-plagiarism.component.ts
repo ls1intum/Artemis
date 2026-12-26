@@ -1,9 +1,8 @@
-import { Component, OnDestroy, OnInit, Signal, effect, inject, model, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, Signal, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AbstractControl, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { DEFAULT_PLAGIARISM_DETECTION_CONFIG, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Subscription, map, tap } from 'rxjs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
@@ -14,19 +13,24 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
     selector: 'jhi-exercise-update-plagiarism',
     templateUrl: './exercise-update-plagiarism.component.html',
     standalone: true,
-    imports: [ReactiveFormsModule, TranslateDirective, HelpIconComponent, TumAetUiButtonDirective, TumAetUiCheckboxComponent, TumAetUiInputDirective, TumAetUiTagComponent],
+    imports: [ReactiveFormsModule, TranslateDirective, HelpIconComponent, TumAetUiCheckboxComponent, TumAetUiInputDirective, TumAetUiTagComponent],
 })
 export class ExerciseUpdatePlagiarismComponent implements OnInit, OnDestroy {
     readonly fb = inject(FormBuilder);
 
-    readonly exercise = model.required<Exercise>();
+    readonly exercise = input.required<Exercise>();
+    readonly exerciseChange = output<Exercise>();
 
     form: FormGroup;
 
     private formStatus: Signal<string>;
     private formSubscription: Subscription;
 
-    isCPCCollapsed = true;
+    /**
+     * Whether the exercise is worked on in teams. Continuous plagiarism control skips team exercises, because its cases
+     * belong to single students, so the form explains that instead of offering the settings, and switches the control off.
+     */
+    readonly teamMode = input(false);
     isFormValid = signal(false);
     /** Names of the controls that fail validation, as a signal so that a host's computed() follows them. */
     readonly invalidControlNames: Signal<string[]>;
@@ -65,6 +69,18 @@ export class ExerciseUpdatePlagiarismComponent implements OnInit, OnDestroy {
 
         effect(() => this.isFormValid.set(this.formStatus() === 'VALID'));
 
+        effect(() => {
+            if (this.teamMode()) {
+                untracked(() => {
+                    const enabledControl = this.form.get('continuousPlagiarismControlEnabled');
+                    if (enabledControl?.value) {
+                        // emits, so that the dependent controls are disabled and the exercise carries the change
+                        enabledControl.setValue(false);
+                    }
+                });
+            }
+        });
+
         // The group reports its status after its controls have taken theirs, so their validity is current here.
         this.invalidControlNames = toSignal(this.form.statusChanges.pipe(map(() => this.collectInvalidControlNames())), {
             initialValue: this.collectInvalidControlNames(),
@@ -85,10 +101,9 @@ export class ExerciseUpdatePlagiarismComponent implements OnInit, OnDestroy {
                 }),
             )
             .subscribe(() => {
-                this.exercise.update((exercise) => {
-                    exercise.plagiarismDetectionConfig = deepClone(this.form.getRawValue());
-                    return exercise;
-                });
+                const exercise = this.exercise();
+                exercise.plagiarismDetectionConfig = deepClone(this.form.getRawValue());
+                this.exerciseChange.emit(exercise);
             });
     }
 

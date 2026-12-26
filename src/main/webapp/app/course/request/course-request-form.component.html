@@ -54,7 +54,7 @@
 
     <div class="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4 mb-4">
         <tumaet-ui-form-field [controlId]="idPrefix() + 'semester'" [invalid]="(form().get('semester')?.invalid && form().get('semester')?.touched) ?? false">
-            <span tumAetUiFormFieldLabel class="text-[0.9rem] font-semibold" jhiTranslate="artemisApp.courseRequest.form.semester"></span>
+            <span tumAetUiFormFieldLabel class="text-sm font-semibold" jhiTranslate="artemisApp.courseRequest.form.semester"></span>
             <tumaet-ui-select class="w-full" [options]="semesters()" formControlName="semester" />
             <small tumAetUiFormFieldError jhiTranslate="entity.validation.required"></small>
         </tumaet-ui-form-field>
@@ -105,6 +105,40 @@
         <tumaet-ui-checkbox [inputId]="idPrefix() + 'testCourse'" name="testCourse" formControlName="testCourse" />
         <label [for]="idPrefix() + 'testCourse'" jhiTranslate="artemisApp.courseRequest.form.testCourse"></label>
     </div>
+
+    @if (!isTestCourse()) {
+        <div class="flex flex-col gap-1 mb-4">
+            <div class="flex items-center gap-2">
+                <tumaet-ui-checkbox
+                    [inputId]="idPrefix() + 'additionalTestCourse'"
+                    name="additionalTestCourse"
+                    formControlName="additionalTestCourse"
+                    [ariaDescribedBy]="idPrefix() + 'additionalTestCourseHint'"
+                />
+                <label [for]="idPrefix() + 'additionalTestCourse'" jhiTranslate="artemisApp.courseRequest.form.additionalTestCourse"></label>
+            </div>
+            <small [id]="idPrefix() + 'additionalTestCourseHint'" class="text-muted-color" jhiTranslate="artemisApp.courseRequest.form.additionalTestCourseHint"></small>
+        </div>
+    }
+
+    @if (showPreviousCourse()) {
+        <div class="flex flex-col gap-1 mb-4" data-testid="previous-course">
+            <tumaet-ui-form-field [controlId]="idPrefix() + 'previousCourseId'">
+                <span tumAetUiFormFieldLabel class="text-sm font-semibold" jhiTranslate="artemisApp.courseRequest.form.previousCourse"></span>
+                <tumaet-ui-select
+                    class="w-full"
+                    [options]="previousCourseChoices()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [showClear]="true"
+                    [filter]="true"
+                    (filterTextChange)="previousCourseSearch.emit($event)"
+                    formControlName="previousCourseId"
+                />
+            </tumaet-ui-form-field>
+            <small class="text-muted-color" jhiTranslate="artemisApp.courseRequest.form.previousCourseHint"></small>
+        </div>
+    }
 
     <div class="flex flex-col gap-1 mb-4">
         <div class="flex items-center gap-2">

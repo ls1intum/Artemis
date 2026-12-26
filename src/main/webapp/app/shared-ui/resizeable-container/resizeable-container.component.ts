@@ -1,5 +1,6 @@
 import { Component, computed, input, model } from '@angular/core';
-import { faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgTemplateOutlet } from '@angular/common';
 import { ResizableDirective } from 'app/shared-ui/directives/resizable.directive';
@@ -40,16 +41,8 @@ export class ResizeableContainerComponent {
     readonly showRightPanel = input<boolean>(true);
 
     /**
-     * Expected to be set to true while the component is printed as PDF.
-     *
-     * <i>e.g. the case for printing the exam summary</i>
-     */
-    readonly isBeingPrinted = input<boolean>(false);
-
-    /**
-     * Forces the problem statement to be expanded when the component is printed as PDF
-     *
-     * <i>e.g. the case for printing the exam summary</i>
+     * Keeps the problem statement expanded even while the container is collapsed. The exam summary sets it to false, so that the problem statement of an exercise stays
+     * folded there until the student opens it.
      */
     readonly expandProblemStatement = input<boolean>(false);
 

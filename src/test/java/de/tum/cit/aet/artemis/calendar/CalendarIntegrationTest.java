@@ -92,9 +92,9 @@ class CalendarIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
     /**
      * Normalizes a CalendarEventDTO by converting all ZonedDateTime fields to UTC and truncating to milliseconds.
-     * This is necessary because PostgreSQL normalizes TIMESTAMP WITH TIME ZONE to UTC on storage,
-     * while H2 preserves the original zone. Normalizing both actual (from API/DB) and expected (from in-memory
-     * entities) to UTC ensures assertions work regardless of the database system.
+     * This is necessary because PostgreSQL normalizes TIMESTAMP WITH TIME ZONE to UTC on storage.
+     * Normalizing both actual (from API/DB) and expected (from in-memory entities) to UTC ensures assertions
+     * work regardless of the zone of the original value.
      */
     static CalendarEventDTO normalizeEvent(CalendarEventDTO dto) {
         return new CalendarEventDTO(dto.id(), dto.type(), dto.title(), normalizeTimestamp(dto.startDate()), normalizeTimestamp(dto.endDate()), dto.location(), dto.facilitator());

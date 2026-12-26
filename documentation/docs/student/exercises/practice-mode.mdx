@@ -2,7 +2,7 @@
 id: practice-mode
 title: Practice Mode
 sidebar_label: Practice Mode
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-07
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -29,6 +29,8 @@ Practice mode runs in a **separate participation** from your graded one. Your gr
 
 One further limit applies everywhere: practice mode is available for **course exercises only**, never inside an exam.
 
+Practice mode for a **programming exercise** ends on the **course end date**. After that date you can still read and clone your practice repository. The online editor opens it read-only, and you can no longer start or resume practice or push changes. The course end also closes [Reset Repository](/student/exercises/programming-exercise#resetting-a-repository) for both your practice and graded work.
+
 ## Team Exercises
 
 In a team exercise, practice mode is **individual**. Every student practices on their own, whether or not they belong to a team. The practice participation belongs to you, not to your team: your teammates cannot see or change your practice work, and the team's graded participation, its submission and its result stay untouched. Course staff can see your practice work on the exercise's participation list, where it appears as a separate row marked as practice, next to the team rows.
@@ -54,11 +56,11 @@ Open the exercise after its due date and click **Start practice** in the exercis
 
 <Image src={startPractice} alt="Exercise header with the start practice action" size={ImageSize.large} caption="After the due date, the header offers Start practice" />
 
-For a **programming exercise**, Artemis explains what practice mode does before it creates anything; confirm with **Practice**.
+For a **programming exercise**, Artemis explains what practice mode does before it creates anything. Confirm with **Practice**. If you already have a graded participation, you choose a starting point instead:
 
-<Image src={practiceModePopover} alt="Practice mode confirmation on a programming exercise" size={ImageSize.medium} caption="A programming exercise asks for confirmation before it creates the practice repository" />
+<Image src={practiceModePopover} alt="The confirmation of the practice mode with the choice between the template repository and the graded participation" size={ImageSize.medium} caption="A programming exercise asks for confirmation before it creates the practice repository" />
 
-Artemis then sets up a second repository for you. If you already have a graded participation, the confirmation lets you choose what that repository starts from:
+Artemis then sets up a second repository for you. The two starting points are:
 
 - **Practice with template repository** — start over from the exercise's starter code.
 - **Practice with graded participation** — continue from the code you submitted before the deadline.
@@ -71,7 +73,7 @@ Every other supported type starts practicing right away, without that confirmati
 
 When you have both a graded and a practice participation, the exercise header shows a toggle. Select a mode to see that participation's submission, result and feedback.
 
-<Image src={participationModeToggle} alt="Graded and practice toggle in the exercise header" size={ImageSize.large} caption="The participation mode toggle switches between your graded and your practice work" />
+<Image src={participationModeToggle} alt="The exercise header with the toggle Graded and Practice" size={ImageSize.large} caption="The participation mode toggle switches between your graded and your practice work" />
 
 Once you have started practice, the toggle stays available even if you never submitted the graded attempt, so you can still open the graded view and see what you missed. The read-only badge appears the other way around: a graded submission with no practice participation shows the mode as a badge instead of a toggle. Before you have submitted anything, neither is shown — there is nothing to switch between yet.
 

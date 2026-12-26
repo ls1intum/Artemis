@@ -2,8 +2,8 @@ package de.tum.cit.aet.artemis.exam.domain;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -17,13 +17,15 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -54,7 +56,7 @@ public class Exam extends DomainObject {
 
     @Deprecated(forRemoval = true)
     @Column(name = "test_exam")
-    private boolean testExam;
+    private boolean practiceExam;
 
     /**
      * This boolean indicates whether attendance is checked during exam
@@ -156,9 +158,9 @@ public class Exam extends DomainObject {
     private Course course;
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @OrderColumn(name = "exercise_group_order")
+    @OrderBy("sortOrder ASC, id ASC")
     @JsonIgnoreProperties(value = "exam", allowSetters = true)
-    private List<ExerciseGroup> exerciseGroups = new ArrayList<>();
+    private Set<ExerciseGroup> exerciseGroups = new LinkedHashSet<>();
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonIgnoreProperties("exam")
@@ -201,7 +203,7 @@ public class Exam extends DomainObject {
 
     public void setExamMode(ExamMode examMode) {
         this.examMode = examMode == null ? ExamMode.REAL : examMode;
-        this.testExam = this.examMode != ExamMode.REAL;
+        this.practiceExam = this.examMode != ExamMode.REAL;
     }
 
     public boolean isExamWithAttendanceCheck() {
@@ -391,22 +393,53 @@ public class Exam extends DomainObject {
         this.course = course;
     }
 
+    /** @return the ordered exercise groups for a query that fetched them */
     public List<ExerciseGroup> getExerciseGroups() {
-        return exerciseGroups;
+        return List.copyOf(exerciseGroups);
     }
 
-    public void setExerciseGroups(List<ExerciseGroup> exerciseGroups) {
-        this.exerciseGroups = exerciseGroups;
+    /** @return the exercise groups for serialization, or null if the query omitted them */
+    @JsonGetter("exerciseGroups")
+    public @Nullable List<ExerciseGroup> exerciseGroupsIfLoaded() {
+        return Hibernate.isInitialized(exerciseGroups) ? getExerciseGroups() : null;
+    }
+
+    /**
+     * Replace the groups and assign positions in the supplied order.
+     *
+     * @param groups the groups in exam order, or null to clear them
+     */
+    public void setExerciseGroups(@Nullable List<ExerciseGroup> groups) {
+        if (!Hibernate.isInitialized(exerciseGroups)) {
+            exerciseGroups = new LinkedHashSet<>();
+        }
+        else {
+            exerciseGroups.clear();
+        }
+        if (groups != null) {
+            exerciseGroups.addAll(groups);
+            updateExerciseGroupOrder();
+        }
     }
 
     public void addExerciseGroup(ExerciseGroup exerciseGroup) {
-        this.exerciseGroups.add(exerciseGroup);
-        exerciseGroup.setExam(this);
+        exerciseGroups.add(exerciseGroup);
+        updateExerciseGroupOrder();
     }
 
     public void removeExerciseGroup(ExerciseGroup exerciseGroup) {
-        this.exerciseGroups.remove(exerciseGroup);
-        exerciseGroup.setExam(null);
+        if (exerciseGroups.remove(exerciseGroup)) {
+            exerciseGroup.setExam(null);
+            updateExerciseGroupOrder();
+        }
+    }
+
+    private void updateExerciseGroupOrder() {
+        int position = 0;
+        for (ExerciseGroup group : exerciseGroups) {
+            group.setExam(this);
+            group.setSortOrder(position++);
+        }
     }
 
     public Set<StudentExam> getStudentExams() {
@@ -487,11 +520,11 @@ public class Exam extends DomainObject {
     /**
      * check if the exam has started
      *
-     * @return true, if the exam has started, otherwise false
+     * @return true, if the exam has started, otherwise false; an exam without a start date has not started
      */
     @JsonIgnore
     public boolean isStarted() {
-        return startDate.isBefore(ZonedDateTime.now());
+        return startDate != null && startDate.isBefore(ZonedDateTime.now());
     }
 
     /**
@@ -517,7 +550,7 @@ public class Exam extends DomainObject {
      */
     @JsonIgnore
     public boolean isExamSummaryPublished() {
-        // test exams are self-service practice with no shift concern; their summary is always available
+        // practice exams are self-service practice with no shift concern; their summary is always available
         if (!examMode.isReal() || examSummaryPublicationDate == null) {
             return true;
         }
@@ -535,11 +568,11 @@ public class Exam extends DomainObject {
     }
 
     /**
-     * Checks whether the current exam should behave like a test exam. This means it is repeatable.
+     * Checks whether the current exam should behave like a practice exam. This means it is repeatable.
      * Student exams and exercises are prepared when the user starts the exam.
      *
      * @param now the current time
-     * @return true if is a test exam or a test exam with a supervised session and the supervised session is over
+     * @return true if is a practice exam or a practice exam with a supervised session and the supervised session is over
      */
     @JsonIgnore
     public boolean isTestOrPractice(ZonedDateTime now) {
@@ -547,15 +580,15 @@ public class Exam extends DomainObject {
     }
 
     /**
-     * Checks whether an exam mode behaves like a test exam at the given time.
+     * Checks whether an exam mode behaves like a practice exam at the given time.
      *
      * @param examMode                 the configured exam mode
      * @param supervisedSessionEndDate the end of the supervised session
      * @param now                      the time to check
-     * @return true if this is a test exam or the supervised session has ended
+     * @return true if this is a practice exam or the supervised session has ended
      */
     public static boolean isTestOrPractice(ExamMode examMode, ZonedDateTime supervisedSessionEndDate, ZonedDateTime now) {
-        return examMode == ExamMode.TEST || examMode == ExamMode.TEST_WITH_SUPERVISED_SESSION && !now.isBefore(supervisedSessionEndDate);
+        return examMode == ExamMode.PRACTICE || examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !now.isBefore(supervisedSessionEndDate);
     }
 
     @JsonIgnore
@@ -564,7 +597,7 @@ public class Exam extends DomainObject {
     }
 
     /**
-     * Calculates the end of a test exam's supervised session.
+     * Calculates the end of a practice exam's supervised session.
      *
      * @param startDate   the start of the supervised session
      * @param workingTime the configured working time in seconds

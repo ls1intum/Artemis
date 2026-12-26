@@ -52,7 +52,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
@@ -388,7 +388,7 @@ public class BareGitRepositoryService extends AbstractGitService {
                 throw new IOException("Could not configure the copy of repository " + targetRepoUri, e);
             }
             try {
-                FileUtil.publishAtomically(buildPath, targetPath);
+                TempFileUtilService.publishAtomically(buildPath, targetPath);
             }
             catch (FileSystemException renameFailed) {
                 // A rename onto a path that is taken reports "directory not empty" or "file exists", depending on the platform, so what the target looks like now decides

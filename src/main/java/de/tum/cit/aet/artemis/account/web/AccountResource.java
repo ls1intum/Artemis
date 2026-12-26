@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.account.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.nio.file.Path;
-
 import jakarta.validation.Valid;
 
 import org.slf4j.Logger;
@@ -30,9 +28,7 @@ import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService
 import de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService;
 import de.tum.cit.aet.artemis.account.service.AccountService;
 import de.tum.cit.aet.artemis.account.service.EmailChangeService;
-import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.account.service.user.UserService;
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
 import de.tum.cit.aet.artemis.core.dto.PasswordChangeDTO;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
@@ -47,9 +43,9 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 
 /**
@@ -70,7 +66,7 @@ public class AccountResource {
 
     private final UserVcsAccessTokenService userVcsAccessTokenService;
 
-    private final UserAiPreferenceService userAiPreferenceService;
+    private final StudentGitTokenService studentGitTokenService;
 
     private final UserService userService;
 
@@ -88,13 +84,15 @@ public class AccountResource {
 
     private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;
 
+    private final FileUploadService fileUploadService;
+
     public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, FileService fileService,
             AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
-            UserVcsAccessTokenService userVcsAccessTokenService, UserAiPreferenceService userAiPreferenceService, SessionFreshnessService sessionFreshnessService,
-            EmailChangeService emailChangeService) {
+            UserVcsAccessTokenService userVcsAccessTokenService, StudentGitTokenService studentGitTokenService, SessionFreshnessService sessionFreshnessService,
+            EmailChangeService emailChangeService, FileUploadService fileUploadService) {
         this.userRepository = userRepository;
-        this.userAiPreferenceService = userAiPreferenceService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
         this.userService = userService;
         this.accountService = accountService;
         this.fileService = fileService;
@@ -102,6 +100,7 @@ public class AccountResource {
         this.accountSecurityNotificationService = accountSecurityNotificationService;
         this.sessionFreshnessService = sessionFreshnessService;
         this.emailChangeService = emailChangeService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -201,8 +200,8 @@ public class AccountResource {
             throw new BadRequestAlertException("At least one credential type must be selected for revocation", ENTITY_NAME, "noCredentialTypeSelected");
         }
         User user = userRepository.getUser();
-        log.info("REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, vcsAccessTokens={}", user.getLogin(), choice.passkeys(), choice.sshKeys(),
-                choice.vcsAccessTokens());
+        log.info("REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, gitTokens={}", user.getLogin(), choice.passkeys(), choice.sshKeys(),
+                choice.gitTokens());
         accountCredentialRevocationService.revokeSelectedCredentials(user, choice, "revoked by the user");
         accountSecurityNotificationService.credentialsRevoked(user, choice);
         return ResponseEntity.ok().build();
@@ -210,7 +209,7 @@ public class AccountResource {
 
     /**
      * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and
-     * cannot be created any more; the access tokens of a single participation or repository replace it.
+     * cannot be created any more; student and staff git tokens replace it.
      *
      * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)
      */
@@ -226,44 +225,44 @@ public class AccountResource {
     }
 
     /**
-     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation
+     * GET student-git-token : Gets the student git token of the current user for a participation.
      *
-     * @param participationId the participation for which the access token should be fetched
+     * @param participationId the participation for which the student git token should be fetched
      *
-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the
-     *         credentials of the account last changed
+     * @return the student git token belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the credentials of the
+     *         account last changed
      */
     @FeatureUsage(UserFeature.GIT_CREDENTIALS)
-    @GetMapping("participation-vcs-access-token")
+    @GetMapping("student-git-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
-    public ResponseEntity<String> getVcsAccessToken(@RequestParam("participationId") Long participationId) {
+    public ResponseEntity<String> getStudentGitToken(@RequestParam("participationId") Long participationId) {
         // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
 
-        log.debug("REST request to get VCS access token of user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());
+        log.debug("REST request to get student git token of user {} for participation {}", user.getLogin(), participationId);
+        return ResponseEntity.ok(studentGitTokenService.findByUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**
-     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation
+     * PUT student-git-token : Creates a student git token for the current user and participation.
      *
-     * @param participationId the participation for which the access token should be fetched
+     * @param participationId the participation for which the student git token should be created
      *
-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the
-     *         credentials of the account last changed
+     * @return the student git token belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the credentials of the
+     *         account last changed
      */
     @FeatureUsage(UserFeature.GIT_CREDENTIALS)
-    @PutMapping("participation-vcs-access-token")
+    @PutMapping("student-git-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
-    public ResponseEntity<String> createVcsAccessToken(@RequestParam("participationId") Long participationId) {
+    public ResponseEntity<String> createStudentGitToken(@RequestParam("participationId") Long participationId) {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
 
-        log.debug("REST request to create a new VCS access token for user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());
+        log.debug("REST request to create a new student git token for user {} for participation {}", user.getLogin(), participationId);
+        return ResponseEntity.ok(studentGitTokenService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**
@@ -278,7 +277,7 @@ public class AccountResource {
         log.debug("REST request to update profile picture for logged-in user");
         String contentType = file.getContentType();
 
-        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself
+        // The client declares the content type. The upload service checks the image bytes.
         if (contentType == null || (!contentType.equals("image/png") && !contentType.equals("image/jpeg") && !contentType.equals("image/jpg"))) {
             throw new BadRequestAlertException("The file format is not supported, please make sure to upload a .png or .jpg file.", ENTITY_NAME,
                     "profilePictureFileFormatNotSupported", true);
@@ -288,9 +287,7 @@ public class AccountResource {
         }
 
         User user = userRepository.getUser();
-        Path basePath = FilePathConverter.getProfilePictureFilePath();
-
-        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);
+        String filename = fileUploadService.saveProfilePicture(file);
 
         // Delete the previous picture only once the new one is stored, so a rejected upload keeps it
         if (user.getImageUrl() != null) {
@@ -298,7 +295,6 @@ public class AccountResource {
         }
 
         // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().
-        String filename = savePath.getFileName().toString();
         userRepository.updateUserImageUrl(user.getId(), filename);
         user.setImageUrl(filename);
         return ResponseEntity.ok(new UserDTO(user));

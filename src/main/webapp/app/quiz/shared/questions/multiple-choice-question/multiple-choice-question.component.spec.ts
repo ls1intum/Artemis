@@ -208,6 +208,27 @@ describe('MultipleChoiceQuestionComponent', () => {
         expect(component.isAnswerOptionSelected(answerOptions[1])).toBe(false);
     });
 
+    it('should correctly select and toggle options with id 0', () => {
+        const answerOptions: AnswerOption[] = [
+            { id: 0, invalid: false },
+            { id: 1, invalid: false },
+        ];
+        const question: MultipleChoiceQuestion = { text: 'text', exportQuiz: false, randomizeOrder: true, invalid: false, answerOptions, scoringType: ScoringType.ALL_OR_NOTHING };
+        fixture.componentRef.setInput('question', question);
+        fixture.componentRef.setInput('selectedAnswerOptions', []);
+        fixture.changeDetectorRef.detectChanges();
+
+        component.toggleSelection(answerOptions[0]);
+        expect(component.isAnswerOptionSelected(answerOptions[0])).toBe(true);
+
+        fixture.componentRef.setInput('selectedAnswerOptions', [{ id: 0, invalid: false }]);
+        fixture.changeDetectorRef.detectChanges();
+        expect(component.isAnswerOptionSelected(answerOptions[0])).toBe(true);
+
+        component.toggleSelection(answerOptions[0]);
+        expect(component.isAnswerOptionSelected(answerOptions[0])).toBe(false);
+    });
+
     it('should keep pre-existing selections when adding another option (multi-select)', () => {
         // Regression test for answer loss in exams: when the component is initialized with
         // already-selected options (e.g. a resumed exam, a page reload, or a recreated
@@ -494,9 +515,8 @@ describe('MultipleChoiceQuestionComponent', () => {
 
             // The answer's own text element keeps its styling (this also proves that the styles are applied).
             expect(getComputedStyle(answerText).paddingRight).toBe('8px');
-            expect(getComputedStyle(answerText).fontSize).toBe('16px');
             // KaTeX text elements must not get the answer's padding. The font size cannot be asserted here: jsdom has no
-            // KaTeX stylesheet, and the inherited default is already 16px. The same selector applies both declarations.
+            // KaTeX stylesheet and does not resolve the variable of the size. The same selector applies both declarations.
             expect(katexText).not.toBeNull();
             expect(getComputedStyle(katexText).paddingRight).not.toBe('8px');
         });

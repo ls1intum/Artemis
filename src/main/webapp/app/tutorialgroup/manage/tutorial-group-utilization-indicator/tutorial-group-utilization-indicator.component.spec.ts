@@ -37,14 +37,31 @@ describe('TutorialGroupUtilizationIndicatorComponent', () => {
         return fixture.debugElement.query(By.directive(TumAetUiProgressBarComponent))?.componentInstance;
     }
 
-    it('should express the average attendance as a percentage of the capacity', () => {
+    it('should show the attendance percentage the server computed', () => {
         tutorialGroup.capacity = 18;
         tutorialGroup.averageAttendance = 6;
+        // 6 of 18 would be 33%, so only the value of the server can produce 40
+        tutorialGroup.attendancePercentage = 40;
         render(tutorialGroup);
 
-        expect(component.utilization()).toBe(33);
-        expect(progressBar()?.value()).toBe(33);
-        expect(fixture.nativeElement.textContent).toContain('33%');
+        expect(component.utilization()).toBe(40);
+        expect(progressBar()?.value()).toBe(40);
+        expect(fixture.nativeElement.textContent).toContain('40%');
+        expect(fixture.nativeElement.textContent).not.toContain('33%');
+    });
+
+    it('should write the average attendance with the decimal separator of the language', () => {
+        const translate = TestBed.inject(TranslateService);
+        const instant = vi.spyOn(translate, 'instant');
+        tutorialGroup.capacity = undefined;
+        tutorialGroup.averageAttendance = 6.7;
+        tutorialGroup.attendancePercentage = undefined;
+        render(tutorialGroup);
+
+        expect(instant).toHaveBeenCalledWith('artemisApp.entities.tutorialGroup.averageAttendance', { averageAttendance: '6.7' });
+        translate.use('de');
+        fixture.detectChanges();
+        expect(instant).toHaveBeenCalledWith('artemisApp.entities.tutorialGroup.averageAttendance', { averageAttendance: '6,7' });
     });
 
     // Attendance out of a capacity of 100, so the percentage equals the attendance and the bands read directly.
@@ -59,9 +76,20 @@ describe('TutorialGroupUtilizationIndicatorComponent', () => {
         const group = generateExampleTutorialGroup({ id: attendance + 1 });
         group.capacity = 100;
         group.averageAttendance = attendance;
+        group.attendancePercentage = attendance;
         render(group);
 
         expect(progressBar()?.severity()).toBe(expected);
+    });
+
+    it('should not compute a percentage itself when the server sent none', () => {
+        tutorialGroup.capacity = 18;
+        tutorialGroup.averageAttendance = 6;
+        tutorialGroup.attendancePercentage = undefined;
+        render(tutorialGroup);
+
+        expect(component.utilization()).toBeUndefined();
+        expect(progressBar()).toBeUndefined();
     });
 
     it('should fall back to the raw attendance when there is no capacity to divide by', () => {

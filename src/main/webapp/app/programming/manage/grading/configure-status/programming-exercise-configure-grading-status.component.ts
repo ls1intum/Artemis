@@ -1,5 +1,7 @@
 import { Component, input } from '@angular/core';
-import { faCheckCircle, faExclamationTriangle, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -17,7 +19,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             @if (hasUnsavedTestCaseChanges() || hasUnsavedCategoryChanges()) {
                 <div
                     id="test-case-status-unsaved-changes"
-                    class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-[0.75em] leading-none font-bold whitespace-nowrap text-white mb-1 bg-state-warning"
+                    class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-xs leading-none font-bold whitespace-nowrap text-(--navbar-bg) mb-1 bg-state-warning"
                 >
                     <fa-icon class="ms-2" [icon]="faExclamationTriangle" />
                     @if (hasUnsavedTestCaseChanges() && hasUnsavedCategoryChanges()) {
@@ -33,7 +35,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             } @else {
                 <div
                     id="test-case-status-no-unsaved-changes"
-                    class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-[0.75em] leading-none font-bold whitespace-nowrap text-white mb-1 bg-state-success"
+                    class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-xs leading-none font-bold whitespace-nowrap text-(--module-bg) mb-1 bg-state-success"
                 >
                     <fa-icon class="ms-2" [icon]="faCheckCircle" />
                     <span class="ms-1" jhiTranslate="artemisApp.programmingExercise.configureGrading.status.noUnsavedChanges"></span>
@@ -43,7 +45,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
                 @if (hasUpdatedGradingConfig()) {
                     <div
                         id="test-case-status-updated"
-                        class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-[0.75em] leading-none font-bold whitespace-nowrap text-white bg-state-warning"
+                        class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-xs leading-none font-bold whitespace-nowrap text-(--navbar-bg) bg-state-warning"
                     >
                         <fa-icon
                             class="ms-2"
@@ -55,7 +57,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
                 } @else {
                     <div
                         id="test-case-status-no-updated"
-                        class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-[0.75em] leading-none font-bold whitespace-nowrap text-white bg-state-success"
+                        class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-xs leading-none font-bold whitespace-nowrap text-(--module-bg) bg-state-success"
                     >
                         <fa-icon class="ms-2" [icon]="faCheckCircle" />
                         <span class="ms-1" jhiTranslate="artemisApp.programmingExercise.configureGrading.noUpdatedGradingConfig"></span>
@@ -64,7 +66,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             } @else {
                 <div
                     id="test-case-status-not-released"
-                    class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-[0.75em] leading-none font-bold whitespace-nowrap text-white bg-(--secondary)"
+                    class="flex items-center rounded-md px-[0.65em] py-[0.35em] text-xs leading-none font-bold whitespace-nowrap text-white bg-(--category-slate)"
                 >
                     <fa-icon class="ms-2" [icon]="faQuestionCircle" [tumAetUiTooltip]="'artemisApp.programmingExercise.configureGrading.notReleasedTooltip' | artemisTranslate" />
                     <span class="ms-1" jhiTranslate="artemisApp.programmingExercise.configureGrading.notReleased"></span>

@@ -29,7 +29,11 @@ public interface IrisLectureUnitSyncStateRepository extends ArtemisJpaRepository
     Optional<IrisLectureUnitSyncState> findByLectureUnitId(Long lectureUnitId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT attachmentVideoUnit FROM AttachmentVideoUnit attachmentVideoUnit WHERE attachmentVideoUnit.id = :lectureUnitId")
+    @Query("""
+            SELECT attachmentVideoUnit
+            FROM AttachmentVideoUnit attachmentVideoUnit
+            WHERE attachmentVideoUnit.id = :lectureUnitId
+            """)
     Optional<AttachmentVideoUnit> findAttachmentVideoUnitForUpdateById(@Param("lectureUnitId") long lectureUnitId);
 
     List<IrisLectureUnitSyncState> findTop50ByStatusInAndNextRetryAtLessThanEqualOrderByNextRetryAtAsc(List<String> statuses, ZonedDateTime now);

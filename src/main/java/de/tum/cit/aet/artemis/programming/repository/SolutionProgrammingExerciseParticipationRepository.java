@@ -90,13 +90,13 @@ public interface SolutionProgrammingExerciseParticipationRepository
             FROM SolutionProgrammingExerciseParticipation sp
                 LEFT JOIN FETCH sp.submissions s
             WHERE sp.programmingExercise.id = :exerciseId
-            AND (
-                 s.id = (
-                   SELECT MAX(s2.id)
-                     FROM Submission s2
-                    WHERE s2.participation.id = sp.id
+                AND (
+                    s.id = (
+                        SELECT MAX(s2.id)
+                        FROM Submission s2
+                        WHERE s2.participation.id = sp.id
                  )
-                 OR s.id IS NULL
+                    OR s.id IS NULL
                )
             """)
     Optional<SolutionProgrammingExerciseParticipation> findWithLatestSubmissionByExerciseId(@Param("exerciseId") long exerciseId);
@@ -104,15 +104,16 @@ public interface SolutionProgrammingExerciseParticipationRepository
     @Query("""
             SELECT DISTINCT sp
             FROM SolutionProgrammingExerciseParticipation sp
+                JOIN FETCH sp.programmingExercise exercise
                 LEFT JOIN FETCH sp.submissions s
-            WHERE sp.programmingExercise.id IN :exerciseIds
-            AND (
-                 s.id = (
-                   SELECT MAX(s2.id)
-                   FROM Submission s2
-                   WHERE s2.participation.id = sp.id
+            WHERE exercise.id IN :exerciseIds
+                AND (
+                    s.id = (
+                        SELECT MAX(s2.id)
+                        FROM Submission s2
+                        WHERE s2.participation.id = sp.id
                  )
-                 OR s.id IS NULL
+                    OR s.id IS NULL
                )
             """)
     Set<SolutionProgrammingExerciseParticipation> findAllWithLatestSubmissionByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);

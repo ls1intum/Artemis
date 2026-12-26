@@ -129,8 +129,9 @@ node supporting_scripts/client/style-comparison/matched-rules.mjs --base http://
 ```text
 class="tumaet-ui-btn tumaet-ui-btn-small"
 [tumaet-ui] .tumaet-ui-btn[_ngcontent-ng-c12] { padding: calc(var(--tumaet-ui-spacing) * 2) }
+[no layer] :root .tumaet-ui-btn { padding: 5px 10px }
 [no layer] :is(.page-top-bar, .title-bar-controls) .tumaet-ui-btn { padding-block: 0; height: var(--title-bar-content-height) }
-computed: padding: 0px 12px; height: 28px
+computed: padding: 0px 10px; height: 32px
 ```
 
 A rule outside the cascade layers wins over every rule in a layer, a later layer over an earlier one; the

@@ -111,7 +111,7 @@ export function isExamResultPublished(isTestRun: boolean, exam: Exam | undefined
  * @return true if the summary may be shown, false if it is withheld until the publication date
  */
 export function isExamSummaryPublished(isTestRun: boolean, exam: Exam | undefined, serverDateService: ServerDateService): boolean {
-    // test runs and test exams (self-service practice) are never gated
+    // test runs and practice exams (self-service practice) are never gated
     if (isTestRun || !isRealExam(exam)) {
         return true;
     }
@@ -122,19 +122,19 @@ export function isExamSummaryPublished(isTestRun: boolean, exam: Exam | undefine
 }
 
 /**
- * Checks if the given exam is acting as a test exam.
- * This is the case if the exam mode is TEST, or if the exam mode is TEST_WITH_SUPERVISED_SESSION and its
+ * Checks if the given exam is acting as a practice exam.
+ * This is the case if the exam mode is TEST, or if the exam mode is PRACTICE_WITH_SUPERVISED_SESSION and its
  * supervised session has already ended (i.e. the exam has entered the practice phase).
  *
  * @param exam The exam to check, which might be undefined.
- * @returns True if the exam acts as a test exam, false otherwise.
+ * @returns True if the exam acts as a practice exam, false otherwise.
  */
-export function isActingAsTestExam(exam?: Exam) {
-    return exam?.examMode === ExamMode.TEST || isAfterSupervisedSession(exam);
+export function isActingAsPracticeExam(exam?: Exam) {
+    return exam?.examMode === ExamMode.PRACTICE || isAfterSupervisedSession(exam);
 }
 
 function isAfterSupervisedSession(exam?: Exam): boolean {
-    const supervisedSessionEndDate = testExamSupervisedSessionEndDate(exam);
+    const supervisedSessionEndDate = practiceExamSupervisedSessionEndDate(exam);
     if (!supervisedSessionEndDate) {
         return false;
     }
@@ -142,13 +142,13 @@ function isAfterSupervisedSession(exam?: Exam): boolean {
 }
 
 /**
- * Calculates the supervised session end date for a test exam.
+ * Calculates the supervised session end date for a practice exam.
  *
  * @param exam The exam to calculate the supervised session end date for.
  * @returns The supervised session end date as a Dayjs object, or undefined if it cannot be calculated.
  */
-export function testExamSupervisedSessionEndDate(exam?: Exam): dayjs.Dayjs | undefined {
-    if (!(exam?.examMode === ExamMode.TEST_WITH_SUPERVISED_SESSION) || !exam?.startDate || exam.workingTime === undefined) {
+export function practiceExamSupervisedSessionEndDate(exam?: Exam): dayjs.Dayjs | undefined {
+    if (!(exam?.examMode === ExamMode.PRACTICE_WITH_SUPERVISED_SESSION) || !exam?.startDate || exam.workingTime === undefined) {
         return undefined;
     }
     return dayjs(exam.startDate).add(exam.workingTime, 'seconds');

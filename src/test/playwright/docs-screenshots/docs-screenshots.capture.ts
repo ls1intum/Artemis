@@ -41,7 +41,7 @@ interface ManifestEntry {
     waitFor?: string;
     /**
      * Actions that bring the page into the state that the image shows, run in order after the page has loaded. A step is an object with exactly one of
-     * `fill` ({selector, value}: types the value into the field), `click` (selector of the element to click), `clickIfPresent` (the same, skipped when the element is not there, for an action that a run before has done already), `check` (selector of a checkbox to tick), `upload` ({selector, file}: chooses the file, a path from the repository root, in a file input), `select` ({selector, label}: picks the
+     * `fill` ({selector, value}: types the value into the field), `click` (selector of the element to click), `clickIfPresent` (the same, skipped when the element is not there, for an action that a run before has done already), `hover` (selector of the element that the pointer rests on, for a tooltip), `check` (selector of a checkbox to tick), `upload` ({selector, file}: chooses the file, a path from the repository root, in a file input), `select` ({selector, label}: picks the
      * option with that label) and `waitFor` (selector that has to be visible). A selector is a Playwright selector, so `text=Start` and `button:has-text("Save")` work.
      */
     steps?: ManifestStep[];
@@ -57,6 +57,7 @@ interface ManifestStep {
     fill?: { selector: string; value: string };
     click?: string;
     clickIfPresent?: string;
+    hover?: string;
     check?: string;
     upload?: { selector: string; file: string };
     select?: { selector: string; label: string };
@@ -83,6 +84,23 @@ const VOLATILE_STYLES = [
 const ABSOLUTE_TIME = /\b([A-Z][a-z]{2} \d{1,2}, \d{4})( ?-? ?)\d{1,2}:\d{2}\b/g;
 const RELATIVE_TIME = /\b(Today|Yesterday|Tomorrow), \d{1,2}:\d{2}( ?[AP]M)?/g;
 const RELATIVE_AGO = /\b\d+ (second|minute|hour|day|week|month)s? ago\b/g;
+// The logins and the short names of the demo data are fixed keys of the server and say that they belong to a demo. The images show the ones that a course would have.
+const DEMO_LOGINS: Record<string, string> = {
+    demo_student: 'lindqvist',
+    demo_tutor: 'fischer',
+    demo_editor: 'kaya',
+    demo_instructor: 'keller',
+    demo_student_1: 'okafor',
+    demo_student_2: 'weber',
+    demo_student_3: 'rossi',
+    demo_student_4: 'tanaka',
+    demo_student_5: 'haddad',
+    demo_student_6: 'garcia',
+    demo_student_7: 'sharma',
+    demo_student_8: 'berg',
+    demo_student_9: 'martin',
+    demo_student_10: 'mensah',
+};
 const CHART_SETTLE_MS = Number(process.env.DOCS_SCREENSHOT_SETTLE_MS ?? 1500);
 const DEMO_PASSWORD = 'demo1234';
 const DEMO_COURSE_TITLE = 'Introduction to Software Engineering';
@@ -94,6 +112,35 @@ const only = (process.env.DOCS_SCREENSHOT_ONLY ?? '')
     .split(',')
     .map((id) => id.trim())
     .filter(Boolean);
+
+/** Runs in the browser. Element captures choose their own subject, including the navbar when a guide describes it. */
+function clipBelowNavbar({ clip, fullPage }: Pick<ManifestEntry, 'clip' | 'fullPage'>) {
+    const navbar = document.querySelector('jhi-navbar nav');
+    if (!navbar) {
+        return clip;
+    }
+    // Full-page clips use document coordinates. Measure the top bar at the document origin even for a sticky navbar.
+    if (fullPage) {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    const navbarBottom = Math.ceil(navbar.getBoundingClientRect().bottom);
+    if (navbarBottom <= (clip?.y ?? 0)) {
+        return clip;
+    }
+    const { body, documentElement: root } = document;
+    // Like Playwright, include overflow from either the body or the root in a full-page capture.
+    const region = clip ?? {
+        x: 0,
+        y: 0,
+        width: fullPage ? Math.max(body.scrollWidth, root.scrollWidth, body.offsetWidth, root.offsetWidth, body.clientWidth, root.clientWidth) : window.innerWidth,
+        height: fullPage ? Math.max(body.scrollHeight, root.scrollHeight, body.offsetHeight, root.offsetHeight, body.clientHeight, root.clientHeight) : window.innerHeight,
+    };
+    const height = region.y + region.height - navbarBottom;
+    if (height <= 0) {
+        throw new Error('Screenshot ends inside the navbar. Use a selector to capture the navigation itself.');
+    }
+    return { x: region.x, y: navbarBottom, width: region.width, height };
+}
 
 /** Logs in through the API, which sets the same cookie as the login form and is much less fragile than typing into it. */
 async function login(page: Page, username: string): Promise<void> {
@@ -197,6 +244,9 @@ for (const entry of manifest.screenshots.filter((candidate) => only.length === 0
                 await page.locator(step.fill.selector).first().fill(step.fill.value);
             } else if (step.click) {
                 await page.locator(step.click).first().click();
+            } else if (step.hover) {
+                // For a tooltip that opens while the pointer rests on its control.
+                await page.locator(step.hover).first().hover();
             } else if (step.clickIfPresent) {
                 // For an action that only exists the first time, such as the start of an exercise that a participation of an earlier run has started already.
                 const target = page.locator(step.clickIfPresent).first();
@@ -221,18 +271,27 @@ for (const entry of manifest.screenshots.filter((candidate) => only.length === 0
         // Charts draw themselves with a script animation that no style can switch off, so the image waits until they have finished.
         await page.waitForTimeout(CHART_SETTLE_MS);
         await page.evaluate(
-            ([time, ago, absolute]) => {
+            ({ time, ago, absolute, logins }) => {
+                const withoutDemo = (text: string) =>
+                    text
+                        .replace(/demo_(student|tutor|editor|instructor)(_\d+)?/g, (login) => logins[login] ?? login)
+                        // The key of a repository joins the short names of the course and the exercise. "demonstrate" is a word of its own.
+                        .replace(/(demo)+(?!n)/gi, (key) => (key === key.toUpperCase() ? 'ISE' : 'ise'));
                 const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
                 for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-                    node.nodeValue = (node.nodeValue ?? '')
+                    node.nodeValue = withoutDemo(node.nodeValue ?? '')
                         .replace(new RegExp(time, 'g'), '$1, 10:00')
                         .replace(new RegExp(ago, 'g'), '5 $1s ago')
                         .replace(new RegExp(absolute, 'g'), (_match, day: string, separator: string) => `${day}${separator}10:00`);
                 }
+                document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((field) => {
+                    if (withoutDemo(field.value) !== field.value) {
+                        field.value = withoutDemo(field.value);
+                    }
+                });
             },
-            [RELATIVE_TIME.source, RELATIVE_AGO.source, ABSOLUTE_TIME.source],
+            { time: RELATIVE_TIME.source, ago: RELATIVE_AGO.source, absolute: ABSOLUTE_TIME.source, logins: DEMO_LOGINS },
         );
-
         const target = update ? path.join(DOCS_ROOT, entry.image) : path.join(outputRoot, entry.image);
         fs.mkdirSync(path.dirname(target), { recursive: true });
         const mask = [...(entry.mask ?? []).map((testId) => page.getByTestId(testId)), ...(entry.maskSelector ?? []).map((selector) => page.locator(selector))];
@@ -240,10 +299,24 @@ for (const entry of manifest.screenshots.filter((candidate) => only.length === 0
             const start = page.locator(entry.selector).first();
             await start.scrollIntoViewIfNeeded();
             const startBox = (await start.boundingBox())!;
-            const endBox = (await page.locator(entry.until).first().boundingBox())!;
+            const end = page.locator(entry.until).first();
+            const endBox = (await end.boundingBox())!;
+            // A page with a bar at the bottom shows the bar at the bottom of the window, below an empty area when the window is taller than the content,
+            // so the image of the last section ends where the content of the page ends, not where the bar starts.
+            const contentBottom = await end.evaluate((element) => {
+                const isBar = element.matches('.page-bottom-bar') || element.querySelector('.page-bottom-bar') !== null || element.closest('.page-bottom-bar') !== null;
+                const content = element.closest('.page-scroll-layout')?.querySelector('.page-scroll-layout__content');
+                let last = content?.lastElementChild;
+                // An element with `display: contents` has no box of its own, so its last child counts.
+                while (last?.lastElementChild && getComputedStyle(last).display === 'contents') {
+                    last = last.lastElementChild;
+                }
+                return isBar && last ? last.getBoundingClientRect().bottom : undefined;
+            });
+            const endY = Math.min(endBox.y, contentBottom ?? endBox.y);
             await page.screenshot({
                 path: target,
-                clip: { x: startBox.x, y: startBox.y, width: startBox.width, height: endBox.y - startBox.y },
+                clip: { x: startBox.x, y: startBox.y, width: startBox.width, height: endY - startBox.y },
                 animations: 'disabled',
                 mask,
             });
@@ -262,7 +335,8 @@ for (const entry of manifest.screenshots.filter((candidate) => only.length === 0
         } else if (entry.selector) {
             await page.locator(entry.selector).first().screenshot({ path: target, animations: 'disabled', mask });
         } else {
-            await page.screenshot({ path: target, fullPage: entry.fullPage ?? false, clip: entry.clip, animations: 'disabled', mask });
+            const clip = await page.evaluate(clipBelowNavbar, { clip: entry.clip, fullPage: entry.fullPage });
+            await page.screenshot({ path: target, fullPage: entry.fullPage ?? false, clip, animations: 'disabled', mask });
         }
         await context.close();
     });

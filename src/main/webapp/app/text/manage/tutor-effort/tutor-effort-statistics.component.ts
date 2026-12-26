@@ -3,7 +3,7 @@ import { TutorEffort } from 'app/openapi/model/tutor-effort';
 import { TutorEffortApi } from 'app/openapi/api/tutor-effort-api';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
-import { faSync } from '@fortawesome/free-solid-svg-icons';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { TranslateService } from '@ngx-translate/core';
 import { median } from 'app/foundation/util/statistics.util';
 import { GraphColors } from 'app/exercise/shared/entities/statistics.model';
@@ -218,14 +218,14 @@ export class TutorEffortStatisticsComponent extends PlagiarismAndTutorEffortDire
     }
 
     /**
-     * Sets the color of the bar representing the median to a dark blue in order to highlight it
+     * Sets the color of the bar representing the median to the text color in order to highlight it
      * @param medianValue the median amount of time spent for correcting this exercise
      */
     private highlightMedian(medianValue: number) {
         const index = this.determineIndex(medianValue);
         const colors: string[] = Array(this.chartLabels.length).fill(GraphColors.LIGHT_BLUE);
         if (this.chartEntries()[index].value > 0) {
-            colors[index] = GraphColors.BLUE;
+            colors[index] = GraphColors.BLACK;
             this.showMedianLegend.set(true);
         } else {
             this.showMedianLegend.set(false);

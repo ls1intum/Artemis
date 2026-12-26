@@ -42,7 +42,7 @@ export interface UsageSemester {
     irisMessages?: number;
     /** Tutorial groups, absent if tutorial groups are not enabled on this instance. */
     tutorialGroups?: number;
-    /** Real exams (no test exams, no titles starting with test or mock), absent if exams are not enabled on this instance. */
+    /** Real exams (no practice exams, no titles starting with test or mock), absent if exams are not enabled on this instance. */
     exams?: number;
     /** Registrations of students for these exams, not unique: a student registered for several exams is counted once per exam. Absent if exams are not enabled. */
     examRegistrations?: number;

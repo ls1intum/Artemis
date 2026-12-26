@@ -95,7 +95,7 @@ public class ProgrammingExerciseTestCaseResource {
     @Operation(summary = "List the test cases of a programming exercise", description = """
             Returns the test cases of a programming exercise with their ids, weights, bonus settings and visibility. Use the ids to \
             change weights and visibility. Test cases exist once the build has run against the test repository. Exercises of exams \
-            cannot be read with a personal access token.""")
+            cannot be read with an agent token.""")
     public ResponseEntity<Set<ProgrammingExerciseTestCaseResponseDTO>> getTestCases(@PathVariable Long exerciseId) {
         log.debug("REST request to get test cases for programming exercise {}", exerciseId);
         if (AgentDraftRules.isTokenRequest()) {

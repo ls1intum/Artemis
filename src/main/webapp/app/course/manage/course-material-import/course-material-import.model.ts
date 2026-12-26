@@ -31,6 +31,23 @@ export interface CourseMaterialImportResultDTO {
     errors?: string[];
 }
 
+export interface CompletedCourseMaterialImport {
+    targetCourseId: number;
+    result: CourseMaterialImportResultDTO;
+}
+
+/** The management destinations for material that an import actually copied. */
+export function importedCourseSections(result: CourseMaterialImportResultDTO) {
+    return [
+        { path: 'exercises', label: 'exercises', count: result.exercisesImported },
+        { path: 'lectures', label: 'lectures', count: result.lecturesImported },
+        { path: 'exams', label: 'exams', count: result.examsImported },
+        { path: 'competency-management', label: 'competencies', count: result.competenciesImported },
+        { path: 'tutorial-groups', label: 'tutorialGroups', count: result.tutorialGroupsImported },
+        { path: 'faqs', label: 'faqs', count: result.faqsImported },
+    ].filter((section) => section.count > 0);
+}
+
 /**
  * Creates default import options with all options set to false.
  */

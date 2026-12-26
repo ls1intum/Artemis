@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.util.HttpRequestUtils.getIpStringFromRequest;
 import static de.tum.cit.aet.artemis.core.util.HttpRequestUtils.getPeerIpAddress;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -37,7 +38,7 @@ public class RateLimitService implements ServiceCredentialBudget {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitService.class);
 
-    // Bucket4J proxy that connects rate-limit buckets to Hazelcast for cluster-wide synchronization
+    // Bucket4J proxy that connects rate-limit buckets to the configured provider for cluster-wide synchronization
     private final ProxyManager<String> proxyManager;
 
     private final Map<Integer, BucketConfiguration> perMinuteCfgCache = new ConcurrentHashMap<>();
@@ -50,6 +51,17 @@ public class RateLimitService implements ServiceCredentialBudget {
         this.proxyManager = proxyManager;
         this.configurationService = configurationService;
         this.featureToggleService = featureToggleService;
+    }
+
+    /**
+     * Whether a rate limit is currently enforced, taking both the global configuration and the runtime feature toggle into account.
+     * Limits that are always enforced remain enabled regardless of those switches.
+     *
+     * @param type the rate limit type
+     * @return true when the limit is active
+     */
+    public boolean isRateLimitingEnabled(RateLimitType type) {
+        return !isSwitchedOff(type);
     }
 
     /**
@@ -157,6 +169,25 @@ public class RateLimitService implements ServiceCredentialBudget {
      * @throws RateLimitExceededException if the budget of the key is empty
      */
     public void enforceBudget(String key, RateLimitType rpmType) {
+        consumeBudgetElseThrow(key, rpmType);
+    }
+
+    /**
+     * Reserves one token of the budget of a signed-in user, whatever address the request comes from, and refuses the request when none is left.
+     * A request from an exempt client address spends nothing. The login is lower-cased, so that the budget of a user cannot be split over spellings of the login name.
+     *
+     * @param login   the login of the signed-in user
+     * @param rpmType the rate limit type to determine the RPM configuration
+     * @throws RateLimitExceededException if the budget of the user is empty
+     */
+    public void enforceBudgetOfUser(String login, RateLimitType rpmType) {
+        if (isSwitchedOff(rpmType) || configurationService.isExempt(resolveClientId())) {
+            return;
+        }
+        consumeBudgetElseThrow("user:" + login.toLowerCase(Locale.ROOT), rpmType);
+    }
+
+    private void consumeBudgetElseThrow(String key, RateLimitType rpmType) {
         if (isSwitchedOff(rpmType)) {
             return;
         }

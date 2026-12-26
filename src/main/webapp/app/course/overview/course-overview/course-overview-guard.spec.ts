@@ -24,6 +24,7 @@ const tabs = (overrides: Partial<CourseAvailableTabs> = {}): CourseAvailableTabs
     learningPaths: false,
     communication: false,
     training: false,
+    smartQuizzes: false,
     ...overrides,
 });
 
@@ -44,6 +45,7 @@ describe('CourseOverviewGuard', () => {
         learningPaths: true,
         communication: true,
         training: true,
+        smartQuizzes: true,
     });
 
     const route = (path: string, courseId: string | undefined = '1') =>
@@ -111,6 +113,11 @@ describe('CourseOverviewGuard', () => {
             expectRedirectToExercises(resultValue);
         });
 
+        it('redirects a Smart Quizzes deep link when the course opt-in cannot be confirmed', () => {
+            vi.spyOn(courseManagementService, 'getCourseAvailableTabs').mockReturnValue(throwError(() => new Error('network error')));
+            guard.canActivate(route(CourseOverviewRoutePath.SMART_QUIZZES)).subscribe(expectRedirectToExercises);
+        });
+
         it('should allow activation when loading the available tabs fails (the container then handles the error)', () => {
             vi.spyOn(courseManagementService, 'getCourseAvailableTabs').mockReturnValue(throwError(() => new Error('network error')));
             let resultValue: boolean | UrlTree = false;
@@ -131,6 +138,7 @@ describe('CourseOverviewGuard', () => {
             { path: CourseOverviewRoutePath.FAQ, available: tabs({ faq: true }) },
             { path: CourseOverviewRoutePath.LEARNING_PATH, available: tabs({ learningPaths: true }) },
             { path: CourseOverviewRoutePath.COMMUNICATION, available: tabs({ communication: true }) },
+            { path: CourseOverviewRoutePath.SMART_QUIZZES, available: tabs({ smartQuizzes: true }) },
             { path: CourseOverviewRoutePath.TRAINING, available: tabs({ training: true }) },
             { path: CourseOverviewRoutePath.TRAINING_QUIZ, available: tabs({ training: true }) },
         ])('should grant access to $path when its flag is set', ({ path, available }) => {
@@ -139,6 +147,7 @@ describe('CourseOverviewGuard', () => {
 
         it('should deny and redirect to Home for a guarded tab whose flag is not set', () => {
             expectRedirectToExercises(guard.decideAccess(1, tabs(), CourseOverviewRoutePath.EXAMS));
+            expectRedirectToExercises(guard.decideAccess(1, tabs(), CourseOverviewRoutePath.SMART_QUIZZES));
         });
 
         it('should deny and redirect to Home for an unknown path', () => {

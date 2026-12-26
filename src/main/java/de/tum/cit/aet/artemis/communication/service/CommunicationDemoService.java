@@ -174,7 +174,7 @@ public class CommunicationDemoService {
             + "exercises that belong to it, and, where the lecture has slides, the slides as a PDF, which you can view in the browser or download.";
 
     private static final String PRACTICE_EXAM_FAQ = """
-            The practice exam is a test exam in the *Exams* tab. It works like a real exam in Artemis, but it does not count towards your grade.
+            The practice exam is in the *Exams* tab. It works like a real exam in Artemis, but it does not count towards your grade.
 
             You can start it whenever it is open and take it several times, and every attempt has its own working time. Use it to get to know the exam mode and to check \
             what you have learned so far.""";

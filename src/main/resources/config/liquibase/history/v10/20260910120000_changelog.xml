@@ -139,7 +139,7 @@
         Split by dbms only because of the counters column that 20260707080319-5a/5b added: json on MySQL and H2, jsonb
         on PostgreSQL. A single rollback cannot spell both.
     -->
-    <changeSet id="20260910120000-08-drop-legacy-quiz-statistic-mysql" author="Nihad74" dbms="mysql,h2">
+    <changeSet id="20260910120000-08-drop-legacy-quiz-statistic-mysql" author="Nihad74" dbms="mysql">
         <preConditions onFail="MARK_RAN">
             <tableExists tableName="legacy_quiz_statistic"/>
         </preConditions>

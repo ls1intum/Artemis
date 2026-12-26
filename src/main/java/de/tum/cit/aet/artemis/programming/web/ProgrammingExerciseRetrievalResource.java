@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.programming.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +40,6 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -153,17 +151,8 @@ public class ProgrammingExerciseRetrievalResource {
     @Operation(summary = "List the programming exercises of a course", description = "Returns a summary of every programming exercise of the course. Get one exercise for all its fields.")
     public ResponseEntity<List<ProgrammingExerciseListItemDTO>> getProgrammingExercisesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all ProgrammingExercises for the course with id : {}", courseId);
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        List<ProgrammingExercise> exercises = programmingExerciseService.findByCourseIdWithCategoriesLatestSubmissionResultForTemplateAndSolutionParticipation(courseId);
-        List<ProgrammingExerciseListItemDTO> exerciseDTOs = new ArrayList<>(exercises.size());
-        for (ProgrammingExercise exercise : exercises) {
-            // The course is deliberately left out of the payload to save bandwidth: the client already has it and
-            // re-attaches it (CourseExerciseService#findAllProgrammingExercisesForCourse). Detaching the course member
-            // before mapping keeps the slot empty, exactly as before this endpoint returned DTOs.
-            exercise.setCourse(null);
-            exerciseDTOs.add(ProgrammingExerciseListItemDTO.of(exercise));
-        }
-        return ResponseEntity.ok().body(exerciseDTOs);
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(programmingExerciseService.getCourseExerciseList(courseId));
     }
 
     /**
@@ -177,9 +166,9 @@ public class ProgrammingExerciseRetrievalResource {
     @AllowedScopes(AgentScope.PROGRAMMING_REPOSITORIES)
     @Operation(summary = "Locate the git repositories of a programming exercise", description = """
             Returns the HTTPS addresses of the template, solution, tests and auxiliary repositories, the branch to use and the user name. \
-            Clone with git over HTTPS, using the user name from the response and the personal access token as the password, which \
+            Clone with git over HTTPS, using the user name from the response and the agent token as the password, which \
             needs the scope programming:repositories. A token opens only these repositories, never those of students or of exams. \
-            A push is accepted only while writable is true: the exercise must not be visible to students and must have no participations. \
+            A push requires an open course and an unpublished exercise without participations. The writable field reports whether these conditions hold. \
             Pushing the tests repository starts a build, which refreshes the test cases.""")
     public ResponseEntity<ProgrammingExerciseRepositoriesDTO> getRepositories(@PathVariable long exerciseId) {
         log.debug("REST request to locate the repositories of programming exercise {}", exerciseId);
@@ -199,7 +188,7 @@ public class ProgrammingExerciseRetrievalResource {
     @AllowedScopes(AgentScope.PROGRAMMING_DRAFT)
     @Operation(summary = "Get a programming exercise", description = """
             Returns all fields of a programming exercise, including its build configuration and the repository addresses of its template, \
-            solution and test repositories. Exercises of exams cannot be read with a personal access token.""")
+            solution and test repositories. Exercises of exams cannot be read with an agent token.""")
     public ResponseEntity<ProgrammingExerciseResponseDTO> getProgrammingExercise(@PathVariable long exerciseId,
             @RequestParam(defaultValue = "false") boolean withPlagiarismDetectionConfig) {
         return loadProgrammingExerciseDetails(exerciseId, withPlagiarismDetectionConfig, false);

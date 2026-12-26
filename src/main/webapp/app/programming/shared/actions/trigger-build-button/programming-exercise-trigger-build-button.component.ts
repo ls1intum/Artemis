@@ -48,6 +48,8 @@ export abstract class ProgrammingExerciseTriggerBuildButtonComponent implements 
 
     private submissionSubscription?: Subscription;
     private resultSubscription?: Subscription;
+    // The participation whose shared submission state is registered in the ProgrammingSubmissionService, so that it can be released when the participation changes.
+    private submissionParticipationId?: number;
 
     // True if the student triggers. false if an instructor triggers it
     protected personalParticipation!: boolean; // set in the concrete subclass constructor (student/instructor) right after super()
@@ -63,7 +65,7 @@ export abstract class ProgrammingExerciseTriggerBuildButtonComponent implements 
                 // No participation (e.g. an auxiliary repository binds an undefined participation): reset and tear down.
                 if (!participation?.id) {
                     this.previousParticipationId = undefined;
-                    this.submissionSubscription?.unsubscribe();
+                    this.tearDownSubmissionSubscription();
                     this.resultSubscription?.unsubscribe();
                     this.participationBuildCanBeTriggered.set(false);
                     this.isBuilding.set(false);
@@ -92,7 +94,7 @@ export abstract class ProgrammingExerciseTriggerBuildButtonComponent implements 
                     this.setupSubmissionSubscription();
                     this.setupResultSubscription();
                 } else {
-                    this.submissionSubscription?.unsubscribe();
+                    this.tearDownSubmissionSubscription();
                     this.resultSubscription?.unsubscribe();
                     this.isBuilding.set(false);
                     this.participationHasLatestSubmissionWithoutResult.set(false);
@@ -102,11 +104,22 @@ export abstract class ProgrammingExerciseTriggerBuildButtonComponent implements 
     }
 
     ngOnDestroy(): void {
-        if (this.submissionSubscription) {
-            this.submissionSubscription.unsubscribe();
-        }
+        this.tearDownSubmissionSubscription();
         if (this.resultSubscription) {
             this.resultSubscription.unsubscribe();
+        }
+    }
+
+    /**
+     * Releases the own observer of the submission state and then the shared state in the ProgrammingSubmissionService, which keeps the websocket topics of the
+     * participation open until no observer is left. The own observer has to leave first, as the service keeps the state while it is observed.
+     */
+    private tearDownSubmissionSubscription() {
+        this.submissionSubscription?.unsubscribe();
+        this.submissionSubscription = undefined;
+        if (this.submissionParticipationId !== undefined) {
+            this.submissionService.unsubscribeForLatestSubmissionOfParticipation(this.submissionParticipationId);
+            this.submissionParticipationId = undefined;
         }
     }
 
@@ -116,15 +129,14 @@ export abstract class ProgrammingExerciseTriggerBuildButtonComponent implements 
      */
     setupSubmissionSubscription() {
         const participationId = this.participation()?.id;
-        const exerciseId = this.exercise().id;
-        if (participationId === undefined || exerciseId === undefined) {
+        const exercise = this.exercise();
+        if (participationId === undefined || exercise.id === undefined) {
             return;
         }
-        if (this.submissionSubscription) {
-            this.submissionSubscription.unsubscribe();
-        }
+        this.tearDownSubmissionSubscription();
+        this.submissionParticipationId = participationId;
         this.submissionSubscription = this.submissionService
-            .getLatestPendingSubmissionByParticipationId(participationId, exerciseId, this.personalParticipation)
+            .getLatestPendingSubmissionByParticipationId(participationId, exercise, this.personalParticipation)
             .pipe(
                 tap(({ submissionState }) => {
                     switch (submissionState) {
@@ -159,7 +171,7 @@ export abstract class ProgrammingExerciseTriggerBuildButtonComponent implements 
             this.resultSubscription.unsubscribe();
         }
         this.resultSubscription = this.participationWebsocketService
-            .subscribeForLatestResultOfParticipation(participationId, this.personalParticipation, this.exercise().id)
+            .subscribeForLatestResultOfParticipation(participationId, this.personalParticipation, this.exercise())
             .pipe(
                 filter((result) => !!result),
                 tap((result: Result) => {

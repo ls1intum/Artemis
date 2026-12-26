@@ -39,12 +39,12 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.util.ResourceUtils;
 
 import de.tum.cit.aet.artemis.core.connector.IrisRequestMockProvider;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.dto.AttachmentVideoUnitDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitSplitDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitSplitInformationDTO;
-import de.tum.cit.aet.artemis.lecture.service.LectureUnitProcessingService;
 import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
@@ -66,7 +66,7 @@ class AttachmentVideoUnitsIntegrationTest extends AbstractSpringIntegrationIndep
     private LectureUtilService lectureUtilService;
 
     @Autowired
-    private LectureUnitProcessingService lectureUnitProcessingService;
+    private FileUploadService fileUploadService;
 
     @Autowired
     private IrisRequestMockProvider irisRequestMockProvider;
@@ -129,7 +129,7 @@ class AttachmentVideoUnitsIntegrationTest extends AbstractSpringIntegrationIndep
         params.add("commaSeparatedKeyPhrases", "Break, Example Solution");
         var lectureFile = createLectureFile(true);
         String filename = manualFileUpload(otherLecture.getId(), lectureFile);
-        Path filePath = lectureUnitProcessingService.getPathForTempFilename(otherLecture.getId(), filename);
+        Path filePath = fileUploadService.getTemporaryLectureFilePath(otherLecture.getId(), filename);
 
         request.get("/api/lecture/lectures/" + lecture1.getId() + "/attachment-video-units/data/" + filename, HttpStatus.NOT_FOUND, LectureUnitSplitInformationDTO.class);
         request.get("/api/lecture/lectures/" + lecture1.getId() + "/attachment-video-units/slides-to-remove/" + filename, HttpStatus.NOT_FOUND,
@@ -454,6 +454,6 @@ class AttachmentVideoUnitsIntegrationTest extends AbstractSpringIntegrationIndep
      * @return String filename in the temp folder
      */
     private String manualFileUpload(long lectureId, MockMultipartFile file) throws IOException {
-        return lectureUnitProcessingService.saveTempFileForProcessing(lectureId, file, 10);
+        return fileUploadService.saveTemporaryLectureFile(lectureId, file, 10);
     }
 }

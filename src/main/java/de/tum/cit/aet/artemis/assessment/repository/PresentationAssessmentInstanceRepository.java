@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.assessment.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.artemis.assessment.domain.PresentationAssessmentInstance;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentExportDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -37,14 +39,14 @@ public interface PresentationAssessmentInstanceRepository
 
     /**
      * Finds an instance within the given presentation assessment and course.
-     * Fetches the student so its identity information remains available for DTO mapping.
+     * Fetches the student, the assessor and the person who last changed the grade so their identity information remains available for DTO mapping.
      *
      * @param id           the instance id
      * @param assessmentId the presentation assessment id
      * @param courseId     the owning course id
      * @return the matching instance, or empty if it does not belong to the specified presentation and course
      */
-    @EntityGraph(attributePaths = { "student" })
+    @EntityGraph(attributePaths = { "student", "assessor", "gradedBy" })
     Optional<PresentationAssessmentInstance> findByIdAndPresentationAssessmentIdAndPresentationAssessmentCourseId(long id, long assessmentId, long courseId);
 
     /**
@@ -80,7 +82,7 @@ public interface PresentationAssessmentInstanceRepository
     }
 
     /**
-     * Loads presentation, instance, and student data for the given instance IDs.
+     * Loads presentation, instance, student, assessor and grader data for the given instance IDs.
      * The returned rows have no guaranteed order.
      *
      * @param instanceIds the instance IDs to load
@@ -92,14 +94,41 @@ public interface PresentationAssessmentInstanceRepository
                 assessment.course.id, exercise.id, exercise.title,
                 instance.id, instance.presentationDate, instance.resultPoints, instance.passed, instance.rubricScore,
                 instance.language, instance.mode, instance.location, instance.meetingLink, instance.remark,
-                student.login, student.firstName, student.lastName, student.email)
+                student.login, student.firstName, student.lastName, student.email,
+                assessor.login, assessor.firstName, assessor.lastName,
+                grader.login, grader.firstName, grader.lastName)
             FROM PresentationAssessmentInstance instance
-            JOIN instance.presentationAssessment assessment
-            JOIN instance.student student
-            LEFT JOIN assessment.exercise exercise
+                JOIN instance.presentationAssessment assessment
+                JOIN instance.student student
+                LEFT JOIN instance.assessor assessor
+                LEFT JOIN instance.gradedBy grader
+                LEFT JOIN assessment.exercise exercise
             WHERE instance.id IN :instanceIds
             """)
     List<PresentationAssessmentStudentRowDTO> findStudentRowsByInstanceIds(@Param("instanceIds") List<Long> instanceIds);
+
+    /**
+     * Loads the presentations of a student in a course, earliest first. A linked exercise is only included once it is released.
+     *
+     * @param courseId  the course id
+     * @param studentId the id of the student
+     * @param now       the current time, compared with the release date of a linked exercise
+     * @return the presentations of the student with their results
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO(
+                assessment.id, assessment.title, assessment.description, assessment.gradingMethod, assessment.maxPoints,
+                assessment.course.id, exercise.id, exercise.title,
+                instance.id, instance.presentationDate, instance.resultPoints, instance.passed, instance.rubricScore,
+                instance.language, instance.mode, instance.location, instance.meetingLink, instance.remark)
+            FROM PresentationAssessmentInstance instance
+                JOIN instance.presentationAssessment assessment
+                LEFT JOIN assessment.exercise exercise ON exercise.releaseDate IS NULL OR exercise.releaseDate <= :now
+            WHERE assessment.course.id = :courseId
+                AND instance.student.id = :studentId
+            ORDER BY instance.presentationDate, instance.id
+            """)
+    List<StudentPresentationAssessmentDTO> findAllOfStudentByCourseId(@Param("courseId") long courseId, @Param("studentId") long studentId, @Param("now") ZonedDateTime now);
 
     /**
      * Returns course-wide total and assessed instance counts.
@@ -172,8 +201,8 @@ public interface PresentationAssessmentInstanceRepository
                 course.title, assessment.title, assessment.gradingMethod, assessment.maxPoints, instance.presentationDate, instance.resultPoints,
                 instance.passed, instance.rubricScore, instance.language, instance.mode, instance.location, instance.meetingLink, instance.remark)
             FROM PresentationAssessmentInstance instance
-            JOIN instance.presentationAssessment assessment
-            JOIN assessment.course course
+                JOIN instance.presentationAssessment assessment
+                JOIN assessment.course course
             WHERE instance.student.id = :userId
             ORDER BY course.title, assessment.title, instance.presentationDate, instance.id
             """)

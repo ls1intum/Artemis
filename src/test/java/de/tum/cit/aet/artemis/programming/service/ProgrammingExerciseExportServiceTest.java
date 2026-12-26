@@ -776,6 +776,11 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
     private void createExamSnapshotFixture() throws Exception {
         programmingExercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExercise(TEST_PREFIX);
         var exam = programmingExercise.getExerciseGroup().getExam();
+        // the working time of every attempt is over, so that the example solution date alone decides
+        exam.setVisibleDate(ZonedDateTime.now().minusDays(3));
+        exam.setStartDate(ZonedDateTime.now().minusDays(2).minusHours(2));
+        exam.setEndDate(ZonedDateTime.now().minusDays(2));
+        exam.setWorkingTime(2 * 60 * 60);
         exam.setExampleSolutionPublicationDate(ZonedDateTime.now().minusDays(1));
         examTestRepository.save(exam);
         createAndSeedBaseRepositories();

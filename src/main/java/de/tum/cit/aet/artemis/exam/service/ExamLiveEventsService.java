@@ -125,9 +125,9 @@ public class ExamLiveEventsService {
 
         // Include the current exam schedule so a conducting student can refresh the pre-start countdown and the
         // start-based visibility (and recompute the end time from the correct start) whenever the schedule changes.
-        // Only for real exams: for a test exam the exam's start/end dates are merely the availability window, not the
+        // Only for real exams: for a practice exam the exam's start/end dates are merely the availability window, not the
         // student's conduction window (which the client derives from their individual startedDate), so sending them
-        // would make the client recompute the countdown from the wrong start. Leaving them unset keeps the test-exam
+        // would make the client recompute the countdown from the wrong start. Leaving them unset keeps the practice-exam
         // client on its correct startedDate-based fallback. A real exam a student is conducting always has both dates
         // set; the null checks are defensive and the client treats the dates as optional accordingly.
         var exam = studentExam.getExam();
@@ -144,14 +144,16 @@ public class ExamLiveEventsService {
     }
 
     /**
-     * Send a problem statement update to all affected students.
+     * Send a problem statement update to all affected students who are still working on the exam or whose exam content is available again.
      *
      * @param exercise The exam exercise the problem statement was updated for
      * @param message  The message to send
      */
     public void createAndSendProblemStatementUpdateEvent(Exercise exercise, String message) {
         Exam exam = exercise.getExamElseThrow();
-        studentExamRepository.findAllWithExercisesByExamId(exam.getId()).stream().filter(studentExam -> studentExam.getExercises().contains(exercise))
+        // an attempt that was handed in or whose time is over does not receive exam content until the summary is published, like in the conduction
+        studentExamRepository.findAllWithExercisesByExamId(exam.getId()).stream()
+                .filter(studentExam -> studentExam.getExercises().contains(exercise) && !studentExam.isContentWithheldUntilSummary())
                 .forEach(studentExam -> this.createAndSendProblemStatementUpdateEvent(studentExam, exercise, message));
     }
 

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.fileupload.domain;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -9,6 +11,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.PostRemove;
 import jakarta.persistence.Transient;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -65,6 +68,19 @@ public class FileUploadSubmission extends Submission {
      */
     @PostRemove
     public void onDelete() {
+        deleteFile(null);
+    }
+
+    /**
+     * Removes a superseded file before the upload returns. A subsequent upload can immediately reuse the old filename.
+     *
+     * @param replacement the file just published, which may also be named by a legacy stored path
+     */
+    public void deleteReplacedFile(Path replacement) {
+        deleteFile(replacement);
+    }
+
+    private void deleteFile(@Nullable Path replacement) {
         if (filePath == null) {
             return;
         }
@@ -73,14 +89,18 @@ public class FileUploadSubmission extends Submission {
         try {
             Optional<Path> location = storedLocation().or(this::locationFromParticipation).map(FileSystemLocation::path);
             if (location.isEmpty()) {
-                log.warn("Could not schedule the file of file-upload submission {} for deletion: the stored path '{}' names no location and its exercise is not known", getId(),
-                        filePath);
+                log.warn("Could not delete the file of file-upload submission {}: the stored path '{}' names no location and its exercise is not known", getId(), filePath);
                 return;
             }
-            fileService.schedulePathForDeletion(location.get(), 0);
+            if (replacement == null) {
+                fileService.schedulePathForDeletion(location.get(), 0);
+            }
+            else if (Files.exists(location.get()) && !Files.isSameFile(location.get(), replacement)) {
+                Files.deleteIfExists(location.get());
+            }
         }
-        catch (RuntimeException e) {
-            log.warn("Could not schedule the file of file-upload submission {} for deletion (stored path '{}')", getId(), filePath, e);
+        catch (IOException | RuntimeException e) {
+            log.warn("Could not delete the file of file-upload submission {} (stored path '{}')", getId(), filePath, e);
         }
     }
 

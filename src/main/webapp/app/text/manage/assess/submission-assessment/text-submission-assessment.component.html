@@ -6,6 +6,7 @@
     [nextSubmissionBusy]="nextSubmissionBusy()"
     [isTeamMode]="!!exercise?.teamMode"
     [isAssessor]="isAssessor()"
+    [(lockLost)]="lockLost"
     [canOverride]="canOverride"
     [result]="result()"
     [assessmentsAreValid]="assessmentsAreValid()"
@@ -31,7 +32,11 @@
         [hasAutomaticFeedback]="hasAutomaticFeedback()"
         [isAssessor]="isAssessor()"
         [resultCompletionDate]="result()?.completionDate"
-        [isFeedbackSuggestionsEnabled]="isFeedbackSuggestionsEnabled"
+        [isFeedbackSuggestionsEnabled]="isFeedbackSuggestionsEnabled()"
+        [requiresAiExperienceOptIn]="requiresAiExperienceOptIn()"
+        [hasChosenNoAi]="hasChosenNoAi()"
+        [canApplyFeedbackSuggestions]="canApplyFeedbackSuggestions()"
+        (optIn)="onOptInToAiFeedbackSuggestions()"
     />
     @if (submission) {
         <div class="flex flex-wrap">
@@ -48,6 +53,7 @@
                     (textBlockRefsChange)="validateFeedback()"
                     (textBlockRefsAddedRemoved)="recalculateTextBlockRefs()"
                     [criteria]="exercise!.gradingCriteria"
+                    [course]="course()"
                 />
                 <!--endregion-->
                 <!--region Right Panel-->
@@ -72,12 +78,17 @@
                     [gradingCriteria]="exercise?.gradingCriteria ?? []"
                     [allFeedbacks]="allAssessmentFeedbacks()"
                     [maxPoints]="getTotalMaxPoints(exercise)"
+                    [course]="course()"
                 />
             }
         </div>
     } @else {
         @if (assessmentNotPossibleYet(); as assessmentNotPossibleYetReason) {
             <jhi-assessment-not-possible-yet [reason]="assessmentNotPossibleYetReason" />
+        } @else if (submissionLocked()) {
+            <tumaet-ui-message severity="warn" class="mt-6!">
+                <span jhiTranslate="artemisApp.textAssessment.lockedByAnotherTutor"></span>
+            </tumaet-ui-message>
         } @else if (!loadingInitialSubmission()) {
             <div>
                 @if (noNewSubmissions()) {

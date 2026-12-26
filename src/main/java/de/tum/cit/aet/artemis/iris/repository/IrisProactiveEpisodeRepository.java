@@ -35,7 +35,11 @@ public interface IrisProactiveEpisodeRepository extends ArtemisJpaRepository<Iri
      * @param episodeId  the client-allocated episode id
      * @return the episode, if one was registered for this triple
      */
-    @Query("SELECT e FROM IrisProactiveEpisode e WHERE e.userId = :userId AND e.exerciseId = :exerciseId AND e.episodeId = :episodeId")
+    @Query("""
+            SELECT e
+            FROM IrisProactiveEpisode e
+            WHERE e.userId = :userId AND e.exerciseId = :exerciseId AND e.episodeId = :episodeId
+            """)
     Optional<IrisProactiveEpisode> find(@Param("userId") long userId, @Param("exerciseId") long exerciseId, @Param("episodeId") String episodeId);
 
     /**
@@ -48,7 +52,11 @@ public interface IrisProactiveEpisodeRepository extends ArtemisJpaRepository<Iri
      * @return the locked episode, if one was registered for this triple
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT e FROM IrisProactiveEpisode e WHERE e.userId = :userId AND e.exerciseId = :exerciseId AND e.episodeId = :episodeId")
+    @Query("""
+            SELECT e
+            FROM IrisProactiveEpisode e
+            WHERE e.userId = :userId AND e.exerciseId = :exerciseId AND e.episodeId = :episodeId
+            """)
     Optional<IrisProactiveEpisode> findForUpdate(@Param("userId") long userId, @Param("exerciseId") long exerciseId, @Param("episodeId") String episodeId);
 
     /**
@@ -64,7 +72,11 @@ public interface IrisProactiveEpisodeRepository extends ArtemisJpaRepository<Iri
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("UPDATE IrisProactiveEpisode e SET e.lastTriggeredAt = :triggeredAt WHERE e.userId = :userId AND e.exerciseId = :exerciseId AND e.episodeId = :episodeId")
+    @Query("""
+            UPDATE IrisProactiveEpisode e
+            SET e.lastTriggeredAt = :triggeredAt
+            WHERE e.userId = :userId AND e.exerciseId = :exerciseId AND e.episodeId = :episodeId
+            """)
     int touchLastTriggeredAt(@Param("userId") long userId, @Param("exerciseId") long exerciseId, @Param("episodeId") String episodeId,
             @Param("triggeredAt") ZonedDateTime triggeredAt);
 
@@ -80,7 +92,11 @@ public interface IrisProactiveEpisodeRepository extends ArtemisJpaRepository<Iri
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("UPDATE IrisProactiveEpisode e SET e.outcome = :outcome, e.hintText = NULL WHERE e.id = :id AND e.outcome IS NULL")
+    @Query("""
+            UPDATE IrisProactiveEpisode e
+            SET e.outcome = :outcome, e.hintText = NULL
+            WHERE e.id = :id AND e.outcome IS NULL
+            """)
     int setOutcomeIfNull(@Param("id") long id, @Param("outcome") IrisProactiveOutcome outcome);
 
     /**
@@ -110,6 +126,9 @@ public interface IrisProactiveEpisodeRepository extends ArtemisJpaRepository<Iri
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("DELETE FROM IrisProactiveEpisode e WHERE e.outcome IS NULL AND e.consumedAt IS NULL AND e.lastTriggeredAt < :triggeredBefore")
+    @Query("""
+            DELETE FROM IrisProactiveEpisode e
+            WHERE e.outcome IS NULL AND e.consumedAt IS NULL AND e.lastTriggeredAt < :triggeredBefore
+            """)
     int deleteAbandonedEpisodesLastTriggeredBefore(@Param("triggeredBefore") ZonedDateTime triggeredBefore);
 }

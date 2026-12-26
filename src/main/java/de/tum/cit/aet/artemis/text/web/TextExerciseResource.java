@@ -145,14 +145,8 @@ public class TextExerciseResource {
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "List the text exercises of a course", description = "Returns a summary of every text exercise of the course, with its id, title, dates and points. Get one exercise for all its fields.")
     public ResponseEntity<List<TextExerciseListItemDTO>> getTextExercisesForCourse(@PathVariable Long courseId) {
-        log.debug("REST request to get all ProgrammingExercises for the course with id : {}", courseId);
-        List<TextExercise> exercises = textExerciseRepository.findByCourseIdWithCategories(courseId);
-        for (TextExercise exercise : exercises) {
-            Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId());
-            exercise.setGradingCriteria(gradingCriteria);
-        }
-        List<TextExerciseListItemDTO> dtos = exercises.stream().map(TextExerciseListItemDTO::of).toList();
-        return ResponseEntity.ok().body(dtos);
+        log.debug("REST request to get all text exercises for course {}", courseId);
+        return ResponseEntity.ok(textExerciseService.getCourseExerciseList(courseId));
     }
 
     /**
@@ -166,7 +160,7 @@ public class TextExerciseResource {
     @GetMapping("text-exercises/{exerciseId}")
     @EnforceAtLeastTutorInExercise
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
-    @Operation(summary = "Get a text exercise", description = "Returns all fields of a text exercise. Exercises of exams cannot be read with a personal access token.")
+    @Operation(summary = "Get a text exercise", description = "Returns all fields of a text exercise. Exercises of exams cannot be read with an agent token.")
     public ResponseEntity<TextExerciseResponseDTO> getTextExercise(@PathVariable Long exerciseId, @RequestParam(defaultValue = "false") boolean withPlagiarismDetectionConfig) {
         return loadTextExerciseDetails(exerciseId, withPlagiarismDetectionConfig, false);
     }

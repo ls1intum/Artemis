@@ -34,7 +34,7 @@ public class ExamFeatureAdoptionContributor implements FeatureAdoptionContributo
     @Override
     public List<FeatureAdoptionEntry> collectAdoption() {
         long total = adoptionRepository.count();
-        return List.of(new FeatureAdoptionEntry(MODULE, "test-exam", UserFeature.EXAM_TEST_EXAMS, adoptionRepository.countTestExams(), total),
+        return List.of(new FeatureAdoptionEntry(MODULE, "practice-exam", UserFeature.EXAM_TEST_EXAMS, adoptionRepository.countPracticeExams(), total),
                 new FeatureAdoptionEntry(MODULE, "attendance-check", UserFeature.EXAM_ATTENDANCE, adoptionRepository.countWithAttendanceCheck(), total));
     }
 }

@@ -1,13 +1,8 @@
 package de.tum.cit.aet.artemis;
 
 import static de.tum.cit.aet.artemis.core.config.ArtemisConstants.SPRING_PROFILE_DEVELOPMENT;
-import static de.tum.cit.aet.artemis.core.config.Constants.HAZELCAST;
-import static de.tum.cit.aet.artemis.core.config.Constants.LOCAL;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_AIWORKER;
-import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
-import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -21,7 +16,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -40,11 +34,11 @@ import de.tum.cit.aet.artemis.core.config.ArtemisConstants;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.config.DefaultProfileUtil;
 import de.tum.cit.aet.artemis.core.config.DeferredEagerBeanInitializer;
-import de.tum.cit.aet.artemis.core.config.DistributedDataProviderResolver;
 import de.tum.cit.aet.artemis.core.config.InternalAccessConfiguration;
 import de.tum.cit.aet.artemis.core.config.LicenseConfiguration;
 import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.config.TheiaConfiguration;
+import de.tum.cit.aet.artemis.core.config.WorkerProfileValidation;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 
 @SpringBootApplication
@@ -53,6 +47,8 @@ import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 public class ArtemisApp {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisApp.class);
+
+    public static final String SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY = "net.shibboleth.shared.codec.base64.sanitizeWhitespace";
 
     private final Environment env;
 
@@ -75,9 +71,6 @@ public class ArtemisApp {
         if (activeProfiles.contains(SPRING_PROFILE_DEVELOPMENT) && activeProfiles.contains(ArtemisConstants.SPRING_PROFILE_PRODUCTION)) {
             log.error("You have misconfigured your application! It should not run with both the 'dev' and 'prod' profiles at the same time.");
         }
-        if (activeProfiles.contains(SPRING_PROFILE_DEVELOPMENT) && activeProfiles.contains(ArtemisConstants.SPRING_PROFILE_CLOUD)) {
-            log.error("You have misconfigured your application! It should not run with both the 'dev' and 'cloud' profiles at the same time.");
-        }
         if (activeProfiles.contains(PROFILE_CORE)) {
             InternalAccessConfiguration.warnIfFullyOpen(env);
             AllowedDockerRegistries.from(env).logActiveList();
@@ -90,29 +83,25 @@ public class ArtemisApp {
      * @param args the command line arguments
      */
     public static void main(String[] args) {
-        SpringApplication app = new SpringApplication(ArtemisApp.class);
-        DefaultProfileUtil.addDefaultProfile(app);
-        app.addListeners((ApplicationEnvironmentPreparedEvent event) -> {
-            Environment environment = event.getEnvironment();
-            if (environment.acceptsProfiles(Profiles.of(PROFILE_AIWORKER)) && environment.acceptsProfiles(Profiles.of(PROFILE_CORE))) {
-                throw new IllegalArgumentException("An AI Worker node cannot also run the core profile");
-            }
-            if (!isWorkerOnly(environment)) {
-                return;
-            }
-            if (environment.getProperty("spring.main.web-application-type", WebApplicationType.class, WebApplicationType.NONE) != WebApplicationType.NONE) {
-                throw new IllegalArgumentException("An AI Worker-only node cannot enable an HTTP server");
-            }
-            if (environment.matchesProfiles(PROFILE_BUILDAGENT + " | " + PROFILE_LOCALCI + " | " + PROFILE_LOCALVC)) {
-                throw new IllegalArgumentException("An AI Worker-only node cannot use server or build-agent profiles");
-            }
-            if (DistributedDataProviderResolver.isProvider(environment, LOCAL)) {
-                throw new IllegalArgumentException("An AI Worker-only node requires a shared Hazelcast or Redis data provider");
-            }
-            if (DistributedDataProviderResolver.isProvider(environment, HAZELCAST) && !environment.getProperty("eureka.client.enabled", Boolean.class, false)) {
-                throw new IllegalArgumentException("An AI Worker-only node requires Eureka discovery with Hazelcast");
-            }
-        });
+        run(new SpringApplication(ArtemisApp.class), args);
+    }
+
+    /**
+     * Lets Shibboleth, which OpenSAML uses for SAML2, remove whitespace before it decodes Base64 values.
+     * <p>
+     * Shibboleth decodes with a strict codec that expects 76-column lines. Since commons-codec 1.23.0 that codec rejects other
+     * line lengths and separators, although XML Schema base64Binary permits any whitespace, so the certificates in the metadata
+     * of many identity providers no longer load. Shibboleth reads this property once, when its codec class is loaded, which is
+     * why it is set before the application context starts. An operator can still set it to false explicitly.
+     */
+    public static void acceptWhitespaceInSaml2Base64() {
+        if (System.getProperty(SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY) == null) {
+            System.setProperty(SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY, "true");
+        }
+    }
+
+    static void run(SpringApplication app, String[] args) {
+        configureApplication(app);
         // The upload root of FilePathConverter is not set here. It is set by FileUploadPathEnvironmentPostProcessor,
         // before the context is created, because ApplicationReadyEvent fires inside run() and its listeners resolve
         // file locations.
@@ -132,6 +121,18 @@ public class ArtemisApp {
         if (env.acceptsProfiles(Profiles.of(PROFILE_CORE))) {
             deferredEagerBeanInitialization(context);
         }
+    }
+
+    /**
+     * Sets the default profile and validates the node role for executable and servlet-container deployments.
+     *
+     * @param app the application being prepared
+     */
+    public static void configureApplication(SpringApplication app) {
+        // Every entry point calls this method before the context starts: main() and the servlet initializers of a WAR deployment.
+        acceptWhitespaceInSaml2Base64();
+        DefaultProfileUtil.addDefaultProfile(app);
+        app.addListeners((ApplicationEnvironmentPreparedEvent event) -> WorkerProfileValidation.validate(event.getEnvironment()));
     }
 
     private static boolean isWorkerOnly(Environment environment) {

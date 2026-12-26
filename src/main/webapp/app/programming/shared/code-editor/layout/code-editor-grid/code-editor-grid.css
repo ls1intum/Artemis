@@ -3,6 +3,11 @@
  * Code-Editor Layout
  * ==========================================================================
  */
+:root {
+    /* The height of every bar above a panel of the code editor, including its 1px border. */
+    --code-editor-bar-height: 30px;
+}
+
 .editor-wrapper {
     display: grid;
     grid-template-rows: min-content auto auto;
@@ -22,8 +27,9 @@
     width: calc(50px + var(--spacing-divider)) !important;
 }
 
+/* As high as the card of the collapsed panel: the bar and the 1px border of the card above and below. */
 .editor-wrapper .collapsed--vertical {
-    height: 42px !important;
+    height: calc(var(--code-editor-bar-height) + 2px) !important;
 }
 
 .editor-wrapper .editor-statusbar {
@@ -159,7 +165,7 @@
     min-width: 0;
     color: var(--body-color);
     overflow-wrap: break-word;
-    background-color: var(--card-bg);
+    background-color: var(--module-bg);
     background-clip: border-box;
     border: 1px solid var(--border-color);
     border-radius: 0.15rem;
@@ -189,17 +195,18 @@
  */
 .code-editor-panel-header {
     align-items: center;
-    min-height: 42px;
-    padding: 0.5rem 0.75rem;
-    background-color: var(--code-editor-panel-header-background);
-    color: var(--code-editor-panel-header-color);
-    border-bottom: 1px solid var(--code-editor-panel-header-border);
+    box-sizing: border-box;
+    min-height: var(--code-editor-bar-height);
+    padding: 0 0.75rem;
+    background-color: var(--module-bg);
+    color: var(--body-color);
+    border-bottom: 1px solid var(--border-color);
     cursor: pointer;
 }
 
 .code-editor-panel-header h3,
 .code-editor-panel-header h4 {
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     margin: 0;
 }
@@ -216,16 +223,19 @@
 .editor-panel-second-header {
     display: flex;
     align-items: center;
-    min-height: 38px;
+
+    /* The same height as the primary headers, so that the bars next to each other end on one line. */
+    box-sizing: border-box;
+    min-height: var(--code-editor-bar-height);
     padding: 0 0.25rem;
-    background-color: var(--code-editor-file-browser-header-background);
-    border-bottom: 1px solid var(--code-editor-file-browser-header-border);
+    background-color: var(--raised-bg);
+    border-bottom: 1px solid var(--border-color);
 }
 
-/* Normalize heading elements used as panel titles so all secondary headers match the button height */
+/* Normalize heading elements used as panel titles so all secondary headers fit the bar */
 .editor-panel-second-header h3,
 .editor-panel-second-header h4 {
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     margin: 0;
 }

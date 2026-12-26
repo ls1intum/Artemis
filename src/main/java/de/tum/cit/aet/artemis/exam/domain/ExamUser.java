@@ -6,6 +6,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.NonNull;
@@ -23,7 +24,7 @@ import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 
 @Entity
-@Table(name = "exam_user")
+@Table(name = "exam_user", uniqueConstraints = @UniqueConstraint(columnNames = { "exam_id", "student_id" }))
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExamUser extends AbstractAuditingEntity {
 
@@ -46,14 +47,6 @@ public class ExamUser extends AbstractAuditingEntity {
     @JsonIgnore
     @Transient
     private ExamSeatDTO plannedSeatTransient;
-
-    @JsonIgnore
-    @Transient
-    private ExamRoom actualRoomTransient;
-
-    @JsonIgnore
-    @Transient
-    private ExamSeatDTO actualSeatTransient;
 
     @Column(name = "did_check_image")
     private boolean didCheckImage = false;
@@ -127,19 +120,6 @@ public class ExamUser extends AbstractAuditingEntity {
     public void setTransientPlannedRoomAndSeat(ExamRoom plannedRoom, ExamSeatDTO plannedSeat) {
         this.plannedRoomTransient = plannedRoom;
         this.plannedSeatTransient = plannedSeat;
-    }
-
-    public ExamRoom getActualRoomTransient() {
-        return actualRoomTransient;
-    }
-
-    public ExamSeatDTO getActualSeatTransient() {
-        return actualSeatTransient;
-    }
-
-    public void setTransientActualRoomAndSeat(ExamRoom actualRoom, ExamSeatDTO actualSeat) {
-        this.actualRoomTransient = actualRoom;
-        this.actualSeatTransient = actualSeat;
     }
 
     public boolean getDidCheckRegistrationNumber() {

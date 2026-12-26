@@ -13,8 +13,6 @@ import org.eclipse.jgit.lib.Repository;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import de.tum.cit.aet.artemis.core.exception.HttpStatusException;
@@ -63,17 +61,11 @@ public class LocalVCPushFilter extends OncePerRequestFilter {
         }
         catch (LocalVCAuthException | LocalVCForbiddenException | LocalVCInternalException e) {
             servletResponse.setStatus(localVCServletService.getHttpStatusForException(e, servletRequest.getRequestURI()));
+            GitAuthenticationRejection.explain(servletResponse, e);
             return;
         }
         catch (RateLimitExceededException e) {
-            // The git servlet runs outside Spring MVC, so the ExceptionTranslator never sees this exception: answered
-            // here, or it leaves the servlet uncaught and the client gets a generic error instead of 429. The rate limit
-            // service has already logged the rejection with the client address.
-            log.debug("LocalVC push rate limited for {}, retry after {} seconds", servletRequest.getRequestURI(), e.getRetryAfterSeconds());
-            servletResponse.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-            if (e.getRetryAfterSeconds() > 0) {
-                servletResponse.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()));
-            }
+            GitRequestRetryLater.answer(servletRequest, servletResponse, e);
             return;
         }
 

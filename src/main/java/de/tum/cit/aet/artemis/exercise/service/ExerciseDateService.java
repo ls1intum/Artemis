@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.exam.api.ExamDateApi;
 import de.tum.cit.aet.artemis.exam.api.StudentExamApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
@@ -82,6 +83,28 @@ public class ExerciseDateService {
     private boolean isAssessmentAnonymizationActive(boolean examExercise, AssessmentType assessmentType, ZonedDateTime dueDate) {
         return examExercise
                 || ((assessmentType == AssessmentType.MANUAL || assessmentType == AssessmentType.SEMI_AUTOMATIC) && dueDate != null && !ZonedDateTime.now().isBefore(dueDate));
+    }
+
+    /**
+     * Whether a course has ended. Practice mode and the repositories of instructors (template, solution, tests, auxiliary) are closed for writing from that moment on.
+     * A course without an end date never ends.
+     *
+     * @param courseEndDate the end date of the course, may be null
+     * @return true if the end date is set and in the past
+     */
+    public static boolean isCourseEnded(@Nullable ZonedDateTime courseEndDate) {
+        return courseEndDate != null && ZonedDateTime.now().isAfter(courseEndDate);
+    }
+
+    /**
+     * Checks the course deadline before a student starts or resumes programming practice.
+     *
+     * @param exercise the programming exercise being practiced
+     */
+    public static void checkProgrammingPracticeOpenElseThrow(ProgrammingExercise exercise) {
+        if (isCourseEnded(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate())) {
+            throw new AccessForbiddenException("Programming practice is closed after the course end");
+        }
     }
 
     /**
@@ -311,6 +334,30 @@ public class ExerciseDateService {
             return exercise.getExam().resultsPublished();
         }
         return exercise.getAssessmentDueDate() == null || ZonedDateTime.now().isAfter(exercise.getAssessmentDueDate());
+    }
+
+    /**
+     * Decides whether the feedback of tests that are shown after the due date is still hidden from the owner of a participation in a course exercise: until the own due date
+     * has passed, and for automatic results until the latest individual due date of all students has passed, so that no one gains an unfair advantage.
+     *
+     * @param participation  the participation of the course exercise the feedback belongs to
+     * @param assessmentType the assessment type of the result the feedback belongs to
+     * @return true if the feedback of tests shown after the due date has to be withheld
+     */
+    public boolean isAfterDueDateFeedbackHidden(ParticipationInterface participation, AssessmentType assessmentType) {
+        return isBeforeDueDate(participation) || AssessmentType.AUTOMATIC == assessmentType && isBeforeLatestDueDate(participation.getExercise());
+    }
+
+    /**
+     * Decides whether the feedback that is not automatic, i.e. the feedback of an assessor, is still hidden from the owner of a result: for a result with a manual part
+     * until the assessment due date has passed.
+     *
+     * @param exercise       the exercise the result belongs to
+     * @param assessmentType the assessment type of the result
+     * @return true if the feedback that is not automatic has to be withheld
+     */
+    public static boolean isAssessorFeedbackHidden(Exercise exercise, AssessmentType assessmentType) {
+        return assessmentType != null && assessmentType != AssessmentType.AUTOMATIC && !isAfterAssessmentDueDate(exercise);
     }
 
     /**

@@ -1,5 +1,5 @@
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
-import { faCodeBranch } from '@fortawesome/free-solid-svg-icons';
+import { faCodeBranch } from '@fortawesome/free-solid-svg-icons/faCodeBranch';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -51,6 +51,17 @@ describe('CreateVariantWithAiButtonComponent', () => {
         fixture.detectChanges();
         return fixture;
     };
+    it('lets only a title bar shorten its label to the icon', () => {
+        const fixture = mount(programming());
+        const button = fixture.nativeElement.querySelector('[data-testid="create-variant-ai-button"]') as HTMLElement;
+        expect(button.querySelectorAll('.title-bar-collapsible-label')).toHaveLength(0);
+
+        fixture.componentRef.setInput('collapsibleLabel', true);
+        fixture.detectChanges();
+
+        expect(button.querySelectorAll('.title-bar-collapsible-label')).toHaveLength(1);
+    });
+
     it.each(['programming', 'quiz'])('keeps the compact warning action style for %s detail pages', (type) => {
         const source = type === 'programming' ? programming() : ({ id: 13, type: ExerciseType.QUIZ, isAtLeastEditor: true } as Exercise);
         const fixture = mount(source);

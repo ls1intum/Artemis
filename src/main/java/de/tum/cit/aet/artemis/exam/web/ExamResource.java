@@ -28,8 +28,10 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.BadRequestException;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.context.annotation.Conditional;
@@ -58,9 +60,10 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
-import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
-import de.tum.cit.aet.artemis.assessment.repository.TutorParticipationRepository;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentDashboardService;
+import de.tum.cit.aet.artemis.assessment.service.ScorePageService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
@@ -114,7 +117,9 @@ import de.tum.cit.aet.artemis.exam.dto.ExamImportResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamInformationDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamResponseDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.StudentResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
@@ -127,12 +132,14 @@ import de.tum.cit.aet.artemis.exam.dto.SuspiciousExamSessionsDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamAccessService;
+import de.tum.cit.aet.artemis.exam.service.ExamArchiveService;
 import de.tum.cit.aet.artemis.exam.service.ExamDateService;
 import de.tum.cit.aet.artemis.exam.service.ExamDeletionService;
 import de.tum.cit.aet.artemis.exam.service.ExamDeletionSummaryService;
 import de.tum.cit.aet.artemis.exam.service.ExamImportService;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
+import de.tum.cit.aet.artemis.exam.service.ExamScoreTable;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.service.ExamSessionService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
@@ -149,6 +156,9 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExamSearchableEn
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -183,7 +193,11 @@ public class ExamResource {
 
     private final CourseRepository courseRepository;
 
+    private final ScorePageService scorePageService;
+
     private final ExamService examService;
+
+    private final ExamArchiveService examArchiveService;
 
     private final ExamDeletionService examDeletionService;
 
@@ -202,8 +216,6 @@ public class ExamResource {
     private final InstanceMessageSendService instanceMessageSendService;
 
     private final AuthorizationCheckService authCheckService;
-
-    private final TutorParticipationRepository tutorParticipationRepository;
 
     private final AssessmentDashboardService assessmentDashboardService;
 
@@ -225,17 +237,19 @@ public class ExamResource {
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
-    public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamDeletionService examDeletionService,
-            ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository, SubmissionService submissionService,
-            AuthorizationCheckService authCheckService, ExamDateService examDateService, TutorParticipationRepository tutorParticipationRepository,
-            AssessmentDashboardService assessmentDashboardService, ExamRegistrationService examRegistrationService, ExamImportService examImportService,
-            CustomAuditEventRepository auditEventRepository, ChannelService channelService, ChannelRepository channelRepository, ExerciseRepository exerciseRepository,
-            ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService, StudentExamService studentExamService,
-            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
-            StudentParticipationRepository studentParticipationRepository, ExamDeletionSummaryService examDeletionSummaryService) {
+    public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamArchiveService examArchiveService,
+            ExamDeletionService examDeletionService, ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository,
+            SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService, AssessmentDashboardService assessmentDashboardService,
+            ExamRegistrationService examRegistrationService, ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService,
+            ChannelRepository channelRepository, ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService,
+            StudentExamService studentExamService, Optional<AutomaticAfterDueDateService> automaticAfterDueDateService,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, StudentParticipationRepository studentParticipationRepository,
+            ExamDeletionSummaryService examDeletionSummaryService, ScorePageService scorePageService) {
+        this.scorePageService = scorePageService;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.examService = examService;
+        this.examArchiveService = examArchiveService;
         this.examDeletionService = examDeletionService;
         this.examDeletionSummaryService = examDeletionSummaryService;
         this.submissionService = submissionService;
@@ -245,7 +259,6 @@ public class ExamResource {
         this.examAccessService = examAccessService;
         this.instanceMessageSendService = instanceMessageSendService;
         this.authCheckService = authCheckService;
-        this.tutorParticipationRepository = tutorParticipationRepository;
         this.assessmentDashboardService = assessmentDashboardService;
         this.examImportService = examImportService;
         this.auditEventRepository = auditEventRepository;
@@ -270,6 +283,7 @@ public class ExamResource {
      */
     @PostMapping("courses/{courseId}/exams")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The exam was created.")
     public ResponseEntity<ExamDTO> createExam(@PathVariable Long courseId, @Valid @RequestBody ExamUpdateDTO examDTO) throws URISyntaxException {
         log.debug("REST request to create an exam : {}", examDTO);
         if (examDTO.id() != null) {
@@ -282,6 +296,7 @@ public class ExamResource {
         exam.setCourse(course);
 
         checkForExamConflictsElseThrow(courseId, exam);
+        checkExamEndsBeforeCourseEndElseThrow(exam);
 
         // New exams don't have exercise groups, so no need to check
 
@@ -319,6 +334,7 @@ public class ExamResource {
         ZonedDateTime originalStartDate = originalExam.getStartDate();
         ZonedDateTime originalEndDate = originalExam.getEndDate();
         Integer originalGracePeriod = originalExam.getGracePeriod();
+        ZonedDateTime originalExampleSolutionPublicationDate = originalExam.getExampleSolutionPublicationDate();
         ZonedDateTime originalLatestEndDate = automaticAfterDueDateService.map(service -> service.getLatestExamEndDateWithGrace(originalExam)).orElse(null);
 
         // The Exam Mode cannot be changed after creation -> Compare request with version in the database
@@ -336,9 +352,13 @@ public class ExamResource {
 
         // Validate the updated exam
         checkForExamConflictsElseThrow(courseId, originalExam);
+        // An exam that already ends after its course stays editable, only moving its end date is checked, so that old exams do not get stuck
+        if (originalEndDate == null || !originalEndDate.isEqual(originalExam.getEndDate())) {
+            checkExamEndsBeforeCourseEndElseThrow(originalExam);
+        }
         // Separate from the generic conflict checks because it needs the pre-update duration: a duration change rescales
         // the individual working time extensions further down, so the invariant has to hold for the PROJECTED state.
-        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(originalExam, originalExamDuration);
+        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(originalExam, originalExamDuration, originalExampleSolutionPublicationDate);
 
         Channel updatedChannel = channelService.updateExamChannel(originalExam);
 
@@ -375,7 +395,7 @@ public class ExamResource {
             ZonedDateTime now = now();
             boolean withinConductionWindow = originalStartDate != null && savedExam.getEndDate() != null
                     && now.isAfter(originalStartDate.minusMinutes(EXAM_START_WAIT_TIME_MINUTES)) && now.isBefore(savedExam.getEndDate());
-            // Test exams have no instructor-controlled pre-start countdown and their clients do not subscribe to these
+            // Practice exams have no instructor-controlled pre-start countdown and their clients do not subscribe to these
             // updates, so skip them to avoid persisting unused events.
             if ((startDateChanged || endDateChanged) && withinConductionWindow && savedExam.getExamMode().isReal()) {
                 Exam examWithStudentExams = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(savedExam.getId());
@@ -451,7 +471,7 @@ public class ExamResource {
             checkExamWorkingTimeLimitElseThrow(newDuration);
         }
 
-        // Test exams have an availability window independent of their regular working time.
+        // Practice exams have an availability window independent of their regular working time.
         int originalRegularWorkingTime = exam.getExamMode().isReal() ? originalExamDuration : originalWorkingTime;
         // Validate every student projection before saving the exam, so overflow cannot leave a partial update.
         try {
@@ -466,12 +486,13 @@ public class ExamResource {
         // 1. Update the end date & working time of the exam
         exam.setEndDate(exam.getEndDate().plusSeconds(workingTimeChange));
         exam.setWorkingTime((int) newWorkingTime);
+        checkExamEndsBeforeCourseEndElseThrow(exam);
 
         // The submission overview must never become visible while a student is still writing, so validate against the
         // PROJECTED latest individual end date: step 2 rescales the existing individual extensions by the same duration
         // change, so checking only the new nominal end date would miss an extended student crossing the publication
         // date. Safe to validate after mutating: the exam is detached here, and throwing skips the save below.
-        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration);
+        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration, exam.getExampleSolutionPublicationDate());
         checkExamForWorkingTimeConflictsElseThrow(exam);
         examRepository.save(exam);
 
@@ -542,6 +563,7 @@ public class ExamResource {
      */
     @PostMapping("courses/{courseId}/exam-import")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The exam was imported.")
     public ResponseEntity<ExamImportResultDTO> importExamWithExercises(@PathVariable Long courseId, @Valid @RequestBody ExamImportDTO examImportDTO,
             @RequestParam(required = false) String importId) throws URISyntaxException, IOException {
         log.debug("REST request to import an exam : {}", examImportDTO);
@@ -556,10 +578,11 @@ public class ExamResource {
 
         // Validate the Exam dates and configuration
         checkForExamConflictsElseThrow(courseId, examToBeImported);
+        checkExamEndsBeforeCourseEndElseThrow(examToBeImported);
 
         // Import Exam with Exercises and create a channel for the exam. When the client supplies an importId, live progress
         // is reported to the importing user over a websocket so the UI can show a progress dialog while this request runs.
-        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, courseId, importId, userRepository.getCurrentUserLogin());
+        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, importId, userRepository.getCurrentUserLogin());
         ExamIdAndTitleDTO examCopied = importResult.exam();
 
         // The exam is always created. Any exercises that could not be imported are reported in the response body, split
@@ -709,29 +732,55 @@ public class ExamResource {
     }
 
     /**
-     * Checks that the submission overview would not become visible while a student with an individual working time extension is still writing.
+     * Checks that the exam ends no later than its course. The template, solution, tests and auxiliary repositories of the programming exercises of an exam are read-only after the
+     * course end, so an exam that ends later could no longer be fixed while it is running or being corrected.
+     *
+     * @param exam the exam to be checked, with its course and its dates set
+     */
+    private void checkExamEndsBeforeCourseEndElseThrow(Exam exam) {
+        if (exam.getEndDate().isAfter(exam.getCourse().getEndDate())) {
+            throw new BadRequestAlertException("The exam cannot end after the end date of its course.", ENTITY_NAME, "examEndAfterCourseEnd");
+        }
+    }
+
+    /**
+     * Checks that neither the submission overview nor the example solutions would become visible while a student with an individual working time extension is still writing.
      * <p>
      * {@link #checkExamForDatesConflictsElseThrow} only compares against the nominal end date, but individual extensions can push a student exam past it. When the update also
      * changes the exam duration, {@link ExamService#updateStudentExamsAndRescheduleExercises} rescales those extensions proportionally AFTER this validation runs, so the check
      * has to look at the PROJECTED working times: an extension that is still below the publication date today can cross it once recalculated. Skipped for exams that do not
      * exist yet (creation, so no student exams) and for exams without a configured publication date.
      *
-     * @param exam                 the exam to be checked, already carrying the new dates
-     * @param originalExamDuration the exam duration in seconds before this update
+     * <p>
+     * Example solutions that are already published stay out of the check unless their date changes: their content cannot be withheld any more, and older exams whose
+     * extensions reached past that date must stay editable.
+     *
+     * @param exam                                   the exam to be checked, already carrying the new dates
+     * @param originalExamDuration                   the exam duration in seconds before this update
+     * @param originalExampleSolutionPublicationDate the publication date of the example solutions before this update
      */
-    private void checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(Exam exam, int originalExamDuration) {
-        if (exam.getId() == null || exam.getExamSummaryPublicationDate() == null || !exam.getExamMode().isReal()) {
+    private void checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(Exam exam, int originalExamDuration,
+            @Nullable ZonedDateTime originalExampleSolutionPublicationDate) {
+        if (exam.getId() == null || !exam.getExamMode().isReal() || exam.getExamSummaryPublicationDate() == null && exam.getExampleSolutionPublicationDate() == null) {
             return;
         }
         ZonedDateTime latestIndividualExamEndDate = examDateService.getLatestIndividualExamEndDateAfterDurationChange(exam, originalExamDuration);
-        if (!exam.getExamSummaryPublicationDate().isAfter(latestIndividualExamEndDate)) {
+        if (exam.getExamSummaryPublicationDate() != null && !exam.getExamSummaryPublicationDate().isAfter(latestIndividualExamEndDate)) {
             throw new BadRequestAlertException("The exam summary must be published after the individual end date of every student, including working time extensions.", ENTITY_NAME,
                     "examSummaryPublicationDateBeforeIndividualEnd");
+        }
+        // the same holds for the example solutions, which are compared with the nominal end date only in the check of the dates
+        ZonedDateTime exampleSolutionPublicationDate = exam.getExampleSolutionPublicationDate();
+        boolean exampleSolutionPublicationPending = exampleSolutionPublicationDate != null && (exampleSolutionPublicationDate.isAfter(now())
+                || originalExampleSolutionPublicationDate == null || !exampleSolutionPublicationDate.isEqual(originalExampleSolutionPublicationDate));
+        if (exampleSolutionPublicationPending && exampleSolutionPublicationDate.isBefore(latestIndividualExamEndDate)) {
+            throw new BadRequestAlertException("Example solutions cannot be published before the individual end date of every student, including working time extensions.",
+                    ENTITY_NAME, "exampleSolutionPublicationDateBeforeIndividualEnd");
         }
     }
 
     /**
-     * Validates the working time, which should be equal (real exams) or smaller / equal (test exam) to the
+     * Validates the working time, which should be equal (real exams) or smaller / equal (practice exam) to the
      * difference between start- and endDate.
      *
      * @param exam the exam to be checked
@@ -741,7 +790,8 @@ public class ExamResource {
 
         if (!exam.getExamMode().isReal()) {
             if (exam.getWorkingTime() > examDuration || exam.getWorkingTime() < 1) {
-                throw new BadRequestAlertException("For TestExams, the working time must be at least 1 and at most the duration of the working window.", ENTITY_NAME, "examTimes");
+                throw new BadRequestAlertException("For practice exams, the working time must be at least 1 and at most the duration of the working window.", ENTITY_NAME,
+                        "examTimes");
             }
         }
         else if (exam.getWorkingTime() != examDuration) {
@@ -764,7 +814,7 @@ public class ExamResource {
         }
 
         if (!exam.getExamMode().isReal() && exam.getNumberOfCorrectionRoundsInExam() != 0) {
-            throw new BadRequestAlertException("A testExam has to have 0 correction rounds", ENTITY_NAME, "correctionRoundViolation");
+            throw new BadRequestAlertException("A practiceExam has to have 0 correction rounds", ENTITY_NAME, "correctionRoundViolation");
         }
 
         if (exam.getExamMode().isReal() && (exam.getNumberOfCorrectionRoundsInExam() <= 0 || exam.getNumberOfCorrectionRoundsInExam() > 2)) {
@@ -773,13 +823,13 @@ public class ExamResource {
     }
 
     /**
-     * Checks if the test exam doesn't have attendance check turned on
+     * Checks if the practice exam doesn't have attendance check turned on
      *
      * @param exam the exam to be checked
      */
     private void checkExamAttendanceCheckSettings(Exam exam) {
         if (!exam.getExamMode().isReal() && exam.isExamWithAttendanceCheck()) {
-            throw new BadRequestAlertException("A test exam cannot have attendance check turned on", ENTITY_NAME, "attendanceCheckViolation");
+            throw new BadRequestAlertException("A practice exam cannot have attendance check turned on", ENTITY_NAME, "attendanceCheckViolation");
         }
     }
 
@@ -807,10 +857,11 @@ public class ExamResource {
      * @return a {@link ResponseEntity} with status 200 (OK) and the list of visible active exams;
      *         the list may be empty if no active exams exist
      */
+    @ApiResponse(responseCode = "200", headers = { @Header(name = "X-Total-Count", schema = @Schema(type = "integer")) })
     @GetMapping("exams/active")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<List<ActiveExamDTO>> getAllActiveExams(Pageable pageable) {
+    public ResponseEntity<List<ActiveExamDTO>> getAllActiveExams(@ParameterObject Pageable pageable) {
         final var user = userRepository.getUserWithAuthorities();
         Page<ActiveExamDTO> page = examService.getAllActiveExams(pageable, user);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
@@ -830,15 +881,15 @@ public class ExamResource {
      * @param search        Pageable with all relevant information
      * @return the ResponseEntity with status 200 (OK) and a list of exams. The list can be empty
      */
+    // The generic sort column of the search object is not documented by springdoc on its own.
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, schema = @Schema(type = "string"))
     @GetMapping("exams")
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<SearchResultPageDTO<ExamForImportListDTO>> getAllExamsOnPage(@RequestParam(defaultValue = "false") boolean withExercises,
-            SearchTermPageableSearchDTO<String> search) {
+            @ParameterObject SearchTermPageableSearchDTO<String> search) {
         final var user = userRepository.getUserWithAuthorities();
-        SearchResultPageDTO<Exam> page = examService.getAllOnPageWithSize(search, user, withExercises);
-        List<ExamForImportListDTO> rows = page.getResultsOnPage().stream().map(ExamForImportListDTO::of).toList();
-        return ResponseEntity.ok(new SearchResultPageDTO<>(rows, page.getNumberOfPages()));
+        return ResponseEntity.ok(examService.getAllOnPageWithSize(search, user, withExercises));
     }
 
     /**
@@ -870,7 +921,7 @@ public class ExamResource {
     @GetMapping("courses/{courseId}/exams/{examId}")
     @EnforceAtLeastStudent
     @ManualConfig
-    @ApiResponse(responseCode = "200", description = "The exam, either the scalar core (withExerciseGroups=false) or the variant with its exercise groups (withExerciseGroups=true)", content = @Content(schema = @Schema(oneOf = {
+    @ApiResponse(responseCode = "200", description = "The exam, either the scalar core (withExerciseGroups=false) or the variant with its exercise groups (withExerciseGroups=true)", content = @Content(schema = @Schema(anyOf = {
             ExamDTO.class, ExamWithExerciseGroupsDTO.class })))
     public ResponseEntity<ExamResponseDTO> getExam(@PathVariable Long courseId, @PathVariable Long examId, @RequestParam(defaultValue = "false") boolean withExerciseGroups) {
         log.debug("REST request to get exam : {}", examId);
@@ -898,7 +949,7 @@ public class ExamResource {
      * @return the title of the exam wrapped in an ResponseEntity or 404 Not Found if no exam with that id exists
      */
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
-    @GetMapping("exams/{examId}/title")
+    @GetMapping(value = "exams/{examId}/title", produces = MediaType.TEXT_PLAIN_VALUE)
     @EnforceAtLeastStudent
     public ResponseEntity<String> getExamTitle(@PathVariable Long examId) {
         long courseId = examRepository.findCourseIdById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
@@ -919,7 +970,7 @@ public class ExamResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<ExamChecklistDTO> getExamStatistics(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForTeachingAssistantElseThrow(courseId, examId);
-        return getExamStatistics(examId, false);
+        return ResponseEntity.ok(examService.getStatsForChecklist(examId, false));
     }
 
     /**
@@ -934,7 +985,7 @@ public class ExamResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<ExamChecklistDTO> getExamStatisticsForInstructor(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        return getExamStatistics(examId, true);
+        return ResponseEntity.ok(examService.getStatsForChecklist(examId, true));
     }
 
     /**
@@ -951,11 +1002,6 @@ public class ExamResource {
     public ResponseEntity<ExamConductionCountsDTO> getExamConductionCounts(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
         return ResponseEntity.ok(examService.getConductionCounts(examId));
-    }
-
-    private ResponseEntity<ExamChecklistDTO> getExamStatistics(Long examId, boolean instructorAudience) {
-        Exam exam = examRepository.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(examId);
-        return ResponseEntity.ok(examService.getStatsForChecklist(exam, instructorAudience));
     }
 
     /**
@@ -976,6 +1022,27 @@ public class ExamResource {
         ExamScoresDTO examScoresDTO = examService.calculateExamScores(examId);
         log.info("get scores for exam {} took {}ms", examId, System.currentTimeMillis() - start);
         return ResponseEntity.ok(examScoresDTO);
+    }
+
+    /**
+     * Returns one page of exam results to an instructor. The export loads full details separately.
+     *
+     * @param courseId course the instructor manages
+     * @param examId   exam in that course
+     * @param request  filters, sort order and requested page
+     * @return the matching rows and, on a fresh calculation, statistics for the complete roster
+     */
+    @FeatureUsage(UserFeature.EXAM_SCORES)
+    @UsageInteraction(FeatureInteraction.VIEW)
+    @PostMapping("courses/{courseId}/exams/{examId}/scores/page")
+    @EnforceAtLeastStudent
+    @ManualConfig
+    public ResponseEntity<ScorePageDTO<StudentResultDTO, ExamScoreSummaryDTO>> getExamScorePage(@PathVariable Long courseId, @PathVariable Long examId,
+            @Valid @RequestBody ScorePageRequestDTO request) {
+        var course = examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
+        return ResponseEntity.ok(scorePageService.page("exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
+                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, course.getAccuracyOfScores()),
+                ExamScoreTable.order(request.sort()), Comparator.comparingLong(StudentResultDTO::userId)));
     }
 
     /**
@@ -1009,11 +1076,8 @@ public class ExamResource {
             exerciseGroup.setExercises(courseRepository.filterInterestingExercisesForAssessmentDashboards(exerciseGroup.getExercises()));
             exercises.addAll(exerciseGroup.getExercises());
         }
-        List<TutorParticipation> tutorParticipations = tutorParticipationRepository.findAllByAssessedExercise_ExerciseGroup_Exam_IdAndTutor_Id(examId, user.getId());
-
-        assessmentDashboardService.generateStatisticsForExercisesForAssessmentDashboard(exercises, tutorParticipations, true);
-
-        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam));
+        var tutors = assessmentDashboardService.prepareDashboard(exercises, user.getId(), exam.getNumberOfCorrectionRoundsInExam());
+        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam, tutors));
     }
 
     /**
@@ -1040,7 +1104,7 @@ public class ExamResource {
             exerciseGroup.setExercises(courseRepository.filterInterestingExercisesForAssessmentDashboards(exerciseGroup.getExercises()));
         }
 
-        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam));
+        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam, Map.of()));
     }
 
     /**
@@ -1090,17 +1154,13 @@ public class ExamResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<ExamForQuestionPoolDTO>> getExamsWithQuizExercisesForUser(@PathVariable Long courseId) {
-        User user = userRepository.getUserWithAuthorities();
-        final List<Exam> exams;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            exams = examRepository.findAllWithQuizExercisesWithEagerExerciseGroupsAndExercises();
+            return ResponseEntity.ok(examRepository.findAllQuestionPoolExams());
         }
-        else {
-            Course course = courseRepository.findByIdElseThrow(courseId);
-            authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
-            exams = examRepository.getExamsWithQuizExercisesForWhichUserHasInstructorAccess(user.getId());
-        }
-        return ResponseEntity.ok(exams.stream().map(ExamForQuestionPoolDTO::of).toList());
+        User user = userRepository.getUserWithAuthorities();
+        Course course = courseRepository.findByIdElseThrow(courseId);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
+        return ResponseEntity.ok(examRepository.findQuestionPoolExamsForInstructor(user.getId()));
     }
 
     /**
@@ -1115,7 +1175,7 @@ public class ExamResource {
     @DeleteMapping("courses/{courseId}/exams/{examId}/cleanup")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<Resource> cleanup(@PathVariable Long courseId, @PathVariable Long examId, Principal principal) {
+    public ResponseEntity<Void> cleanup(@PathVariable Long courseId, @PathVariable Long examId, Principal principal) {
         log.info("REST request to cleanup the exam : {}", examId);
         final Exam exam = examRepository.findByIdElseThrow(examId);
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
@@ -1139,6 +1199,7 @@ public class ExamResource {
     @DeleteMapping("courses/{courseId}/exams/{examId}")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "202", description = "The exam is being deleted in the background.")
     public ResponseEntity<Void> deleteExam(@PathVariable Long courseId, @PathVariable Long examId) {
         log.info("REST request to delete exam : {}", examId);
 
@@ -1205,7 +1266,7 @@ public class ExamResource {
         // and, through its eager user association, a select per student on top.
         final Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
 
-        if (exam.getExamMode() == ExamMode.TEST || exam.getExamMode() == ExamMode.TEST_WITH_SUPERVISED_SESSION && !ZonedDateTime.now().isBefore(exam.getStartDate())) {
+        if (exam.getExamMode() == ExamMode.PRACTICE || exam.getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !ZonedDateTime.now().isBefore(exam.getStartDate())) {
             throw new BadRequestAlertException("Generate student exams is only allowed for real exams", ENTITY_NAME, "generateStudentExamsOnlyForRealExams");
         }
 
@@ -1313,13 +1374,13 @@ public class ExamResource {
         // get all students enrolled in the course
         log.debug("REST request to add all students to exam {} with courseId {}", examId, courseId);
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
+        var exam = examRepository.findByIdElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Registration of course students is only allowed for real exams", ENTITY_NAME, "AddCourseStudentsOnlyForRealExams");
         }
 
-        examRegistrationService.addAllStudentsOfCourseToExam(courseId, exam);
+        examRegistrationService.addAllStudentsOfCourseToExam(exam);
         return ResponseEntity.ok().build();
     }
 
@@ -1349,7 +1410,7 @@ public class ExamResource {
             throw new EntityNotFoundException("User with login " + studentLogin + " does not exist");
         }
 
-        var exam = examRepository.findWithExamUsersById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
+        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Deletion of users is only allowed for real exams", ENTITY_NAME, "unregisterStudentsOnlyForRealExams");
@@ -1379,7 +1440,7 @@ public class ExamResource {
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        var exam = examRepository.findWithExamUsersById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
+        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Deregister students is only allowed for real exams", ENTITY_NAME, "unregisterAllOnlyForRealExams");
@@ -1413,7 +1474,7 @@ public class ExamResource {
      * GET /courses/{courseId}/exams-for-overview : Get the exams of a course that are visible to the requesting user.
      * <p>
      * Projected to what the sidebar renders. The visibility rules are unchanged: an exam is returned once its visible
-     * date has passed and the user is registered for it, is at least a tutor in the course, or it is a test exam.
+     * date has passed and the user is registered for it, is at least a tutor in the course, or it is a practice exam.
      *
      * @param courseId the id of the course
      * @return the ResponseEntity with status 200 (OK) and the exams visible to the user as body
@@ -1468,13 +1529,14 @@ public class ExamResource {
         Exam exam = examRepository.findByIdWithExerciseGroupsElseThrow(examId);
 
         // Ensure that exactly as many exercise groups have been received as are currently related to the exam
-        if (orderedExerciseGroupIds.size() != exam.getExerciseGroups().size()) {
+        var groups = exam.getExerciseGroups();
+        if (orderedExerciseGroupIds.size() != groups.size()) {
             throw new BadRequestAlertException("The number of exercise groups changed", ENTITY_NAME, "numberExerciseGroupsChanged");
         }
 
         // Build a map from ID to managed exercise group for reordering
         var managedGroupsById = new HashMap<Long, ExerciseGroup>();
-        for (ExerciseGroup managedGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup managedGroup : groups) {
             managedGroupsById.put(managedGroup.getId(), managedGroup);
         }
 
@@ -1491,10 +1553,7 @@ public class ExamResource {
             reorderedManagedGroups.add(managedGroup);
         }
 
-        // Clear and re-add managed entities in the new order to avoid Hibernate 7 dirty-checking NPE
-        // on unmanaged entities with null collection snapshots
-        exam.getExerciseGroups().clear();
-        exam.getExerciseGroups().addAll(reorderedManagedGroups);
+        exam.setExerciseGroups(reorderedManagedGroups);
         examRepository.save(exam);
 
         return ResponseEntity.ok().build();
@@ -1581,7 +1640,7 @@ public class ExamResource {
             throw new BadRequestAlertException("You cannot archive an exam that is not over.", ENTITY_NAME, "examNotOver", true);
         }
 
-        examService.archiveExam(exam);
+        examArchiveService.archiveExam(exam);
         return ResponseEntity.ok().build();
     }
 
@@ -1712,6 +1771,8 @@ public class ExamResource {
     @GetMapping("courses/{courseId}/exams/{examId}/deletion-progress")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "200", description = "The latest progress of the running deletion.")
+    @ApiResponse(responseCode = "204", description = "Neither the exam nor one of its exercise groups is being deleted.", content = @Content)
     public ResponseEntity<EntityDeletionProgressDTO> getDeletionProgress(@PathVariable long courseId, @PathVariable long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
         log.debug("REST request to get the deletion progress of exam : {}", examId);

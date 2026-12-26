@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { CourseNotification, payloadOf } from 'app/notification/shared/entities/course-notification/course-notification';
+import { CourseNotification, notificationOf } from 'app/notification/shared/entities/course-notification/course-notification';
 import { Subscription, distinctUntilChanged, filter, map } from 'rxjs';
 import { CourseNotificationComponent } from 'app/notification/course-notification/course-notification/course-notification.component';
 import { CourseNotificationWebsocketService } from 'app/notification/course-notification/course-notification-websocket.service';
@@ -9,7 +9,9 @@ import { CourseNotificationViewingStatus } from 'app/notification/shared/entitie
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, ActivatedRouteSnapshot, NavigationEnd, PRIMARY_OUTLET, Router } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faChevronUp, faTimes, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faChevronUp } from '@fortawesome/free-solid-svg-icons/faChevronUp';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { ConversationSelectionState } from 'app/communication/shared/course-conversations/course-conversation-selection.state';
 import { CourseNotificationCategory } from 'app/notification/shared/entities/course-notification/course-notification-category';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -187,13 +189,14 @@ export class CourseNotificationPopupOverlayComponent implements OnInit, OnDestro
         }
 
         // The channel a post was written in, read from the payload of the type that carries it.
-        const openedChannelId = payloadOf(notification, 'newPostNotification')?.channelId ?? payloadOf(notification, 'newAnnouncementNotification')?.channelId;
+        const openedChannelId =
+            notificationOf(notification, 'newPostNotification')?.payload?.channelId ?? notificationOf(notification, 'newAnnouncementNotification')?.payload?.channelId;
         if (openedChannelId !== undefined && openConversationId == String(openedChannelId)) {
             return false;
         }
 
         const openThreadId = this.communicationState.openPostId();
-        const answeredPostId = payloadOf(notification, 'newAnswerNotification')?.postId;
+        const answeredPostId = notificationOf(notification, 'newAnswerNotification')?.payload?.postId;
         if (answeredPostId !== undefined && openThreadId == answeredPostId) {
             return false;
         }

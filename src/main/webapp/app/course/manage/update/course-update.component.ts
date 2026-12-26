@@ -2,6 +2,7 @@ import { CourseHomeWelcomeContextFormComponent } from './course-home-welcome-con
 import { InitialCommitAuthor, InitialCommitAuthorMode } from 'app/course/shared/entities/course-configuration.model';
 import { CourseInitialCommitAuthorFormComponent, InitialCommitAuthorFormGroup, createInitialCommitAuthorFormGroup } from './course-initial-commit-author-form.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CourseLinksComponent } from 'app/course/manage/course-links/course-links.component';
 import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, FormsModule, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
@@ -17,6 +18,7 @@ import { ARTEMIS_DEFAULT_COLOR, MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM, M
 import { ImageComponent } from 'app/shared-ui/image/image.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import dayjs from 'dayjs/esm';
+import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { COURSE_SHORT_NAME_MAX_LENGTH, MAX_GRADING_POINTS, SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
 import { Organization } from 'app/admin/organization-management/organization.model';
@@ -33,7 +35,14 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { faBan, faCircleExclamation, faPen, faPlus, faQuestionCircle, faSave, faSpinner, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons/faCircleExclamation';
+import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { base64StringToBlob } from 'app/foundation/util/blob-util';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { CourseAdminService } from 'app/course/manage/services/course-admin.service';
@@ -55,6 +64,7 @@ import { FeatureToggleHideDirective } from 'app/foundation/feature-toggle/featur
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
 import { FileService } from 'app/foundation/service/file.service';
+import { SaveShortcutDirective } from 'app/shared-ui/form/form-footer/save-shortcut.directive';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 
 /**
@@ -114,8 +124,10 @@ const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
     templateUrl: './course-update.component.html',
     styleUrls: ['./course-update.component.css'],
     imports: [
+        SaveShortcutDirective,
         FormsModule,
         ReactiveFormsModule,
+        CourseLinksComponent,
         ImageComponent,
         FaIconComponent,
         TranslateDirective,
@@ -160,6 +172,7 @@ export class CourseUpdateComponent implements OnInit {
     private readonly accountService = inject(AccountService);
     private readonly competencyOrchestrationApiService = inject(CompetencyOrchestrationApiService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly translatePipe = inject(ArtemisTranslatePipe);
     private courseStorageService = inject(CourseStorageService);
 
     protected readonly ProgrammingLanguage = ProgrammingLanguage;
@@ -272,6 +285,8 @@ export class CourseUpdateComponent implements OnInit {
         return this.collectIssues();
     });
 
+    protected readonly issueLabels = computed(() => this.issues().map((issue) => this.translatePipe.transform(issue.labelKey)));
+
     /** Live character count of the description control, for the inline counter. Bridged to reactive-form changes via formRevision. */
     readonly descriptionLength = computed(() => {
         this.formRevision();
@@ -310,7 +325,8 @@ export class CourseUpdateComponent implements OnInit {
         this.course = new Course();
         this.activatedRoute.data.subscribe(({ course }) => {
             if (course) {
-                this.course = course;
+                // The management shell also uses the resolved course. Keep form edits local until Save.
+                this.course = deepClone(course);
                 this.croppedImage.set(course.courseIconPath);
                 this.organizationService.getOrganizationsByCourse(course.id).subscribe((organizations) => {
                     this.courseOrganizations.set(organizations);
@@ -795,6 +811,13 @@ export class CourseUpdateComponent implements OnInit {
      * @param error The error for providing feedback
      */
     private onSaveError(error: HttpErrorResponse) {
+        if (error.error?.errorKey === 'timeZoneCannotBeRemoved') {
+            // The server skips its own alert for this error, and its title is English only: another instructor set the time zone after this form was loaded
+            this.alertService.addAlert({ type: AlertType.DANGER, message: 'error.timeZoneCannotBeRemoved' });
+            this.isSaving.set(false);
+            window.scrollTo(0, 0);
+            return;
+        }
         const errorMessage = error.error ? error.error.title : error.headers?.get('x-artemisapp-alert');
         if (errorMessage) {
             this.alertService.addAlert({

@@ -1,6 +1,6 @@
-import { ExamConductionCounts } from 'app/exam/shared/entities/exam-conduction-counts.model';
+import { ExamConductionCounts } from 'app/openapi/model/exam-conduction-counts';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ExamChecklist } from 'app/exam/shared/entities/exam-checklist.model';
+import { ExamChecklist } from 'app/openapi/model/exam-checklist';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamChecklistExerciseGroupTableComponent } from 'app/exam/manage/exams/exam-checklist-component/exam-checklist-exercisegroup-table/exam-checklist-exercisegroup-table.component';
 import { ExamChecklistComponent } from 'app/exam/manage/exams/exam-checklist-component/exam-checklist.component';
@@ -10,12 +10,13 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { MockDirective, MockPipe } from 'ng-mocks';
 import { ExamChecklistService } from 'app/exam/manage/exams/exam-checklist-component/exam-checklist.service';
 import { MockExamChecklistService } from 'test/helpers/mocks/service/mock-exam-checklist.service';
-import { Subject, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
+import { map } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
 import * as ErrorReporting from 'app/core/error-reporting/capture-exception';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
-import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
+import { ExamApi } from 'app/openapi/api/exam-api';
+import { StudentExamApi } from 'app/openapi/api/student-exam-api';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -24,7 +25,7 @@ import { ExamEditWorkingTimeComponent } from 'app/exam/manage/exams/exam-checkli
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { provideRouter } from '@angular/router';
@@ -76,7 +77,7 @@ describe('ExamChecklistComponent', () => {
     let getProfileInfoSub: ReturnType<typeof vi.spyOn>;
 
     const exam = new Exam();
-    const examChecklist = new ExamChecklist();
+    const examChecklist: ExamChecklist = { numberOfTotalParticipationsForAssessment: 0, existsUnassessedQuizzes: false, existsUnsubmittedExercises: false };
     const dueDateStatArray = [{ inTime: 0, late: 0, total: 0 }];
 
     beforeEach(async () => {
@@ -188,19 +189,39 @@ describe('ExamChecklistComponent', () => {
 
     describe('checklist state', () => {
         let alertService: AlertService;
-        let examManagementService: ExamManagementService;
+        let apis: { examApi: ExamApi; studentExamApi: StudentExamApi };
 
         const setUp = (examOverrides: Partial<Exam> = {}, stats: Partial<ExamChecklist> = {}) => {
             alertService = TestBed.inject(AlertService);
-            examManagementService = TestBed.inject(ExamManagementService);
-            const checklist = Object.assign(new ExamChecklist(), { numberOfExamsStarted: 3, numberOfExamsSubmitted: 2, numberOfTotalParticipationsForAssessment: 3 }, stats);
+            apis = { examApi: TestBed.inject(ExamApi), studentExamApi: TestBed.inject(StudentExamApi) };
+            const checklist = Object.assign(
+                {},
+                {
+                    numberOfExamsStarted: 3,
+                    numberOfExamsSubmitted: 2,
+                    numberOfTotalParticipationsForAssessment: 3,
+                    existsUnassessedQuizzes: false,
+                    existsUnsubmittedExercises: false,
+                },
+                stats,
+            );
             vi.spyOn(examChecklistService, 'getExamStatistics').mockReturnValue(of(checklist));
             const testedExam = Object.assign(new Exam(), { id: 1, examMode: ExamMode.REAL, course: { id: 1, isAtLeastInstructor: true } }, examOverrides);
             examChecklistComponentFixture.componentRef.setInput('exam', testedExam);
             return testedExam;
         };
 
-        const mockLongestWorkingTime = (seconds: number) => vi.spyOn(TestBed.inject(StudentExamService), 'getLongestWorkingTimeForExam').mockReturnValue(of(seconds));
+        // the quiz evaluation answers with the number of evaluated exercises, the assessment of unsubmitted exams with no body
+        const spyOnAction = (action: (typeof actions)[number]['action'], outcome?: Observable<number>) => {
+            if (action === 'evaluateQuizExercises') {
+                const spy = vi.spyOn(apis.examApi, 'evaluateQuizExercises');
+                return outcome ? spy.mockReturnValue(outcome) : spy;
+            }
+            const spy = vi.spyOn(apis.studentExamApi, 'assessUnsubmittedStudentExamsAndEmptySubmissions');
+            return outcome ? spy.mockReturnValue(outcome.pipe(map(() => undefined))) : spy;
+        };
+
+        const mockLongestWorkingTime = (seconds: number) => vi.spyOn(TestBed.inject(StudentExamApi), 'getLongestWorkingTimeForExam').mockReturnValue(of(seconds));
 
         const actions = [
             { action: 'evaluateQuizExercises', busy: 'isEvaluatingQuizExercises', done: 'existsUnassessedQuizzes', stats: { existsUnassessedQuizzes: true } },
@@ -237,7 +258,7 @@ describe('ExamChecklistComponent', () => {
             { description: 'already generated on the coverpage', initialGenerated: 1, generatedAfterStart: 1 },
             { description: 'created after the initial statistics', initialGenerated: 0, generatedAfterStart: 2 },
         ])('should use the authoritative total for a test exam $description', ({ initialGenerated, generatedAfterStart }) => {
-            setUp({ examMode: ExamMode.TEST }, { numberOfGeneratedStudentExams: initialGenerated, numberOfExamsStarted: 0 });
+            setUp({ examMode: ExamMode.PRACTICE }, { numberOfGeneratedStudentExams: initialGenerated, numberOfExamsStarted: 0 });
             const websocketService = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
             examChecklistComponentFixture.detectChanges();
             expect(component.numberOfGeneratedStudentExams()).toBe(initialGenerated);
@@ -253,11 +274,13 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should retain the initial nonzero baseline while start events arrive', () => {
-            setUp({ examMode: ExamMode.TEST });
+            setUp({ examMode: ExamMode.PRACTICE });
             const initial = new Subject<ExamChecklist>();
             const refreshedCounts = new Subject<ExamConductionCounts>();
             const fetchCounts = vi.spyOn(examChecklistService, 'getExamConductionCounts').mockReturnValue(refreshedCounts);
-            vi.mocked(examChecklistService.getExamStatistics).mockReturnValueOnce(initial).mockReturnValue(of(new ExamChecklist()));
+            vi.mocked(examChecklistService.getExamStatistics)
+                .mockReturnValueOnce(initial)
+                .mockReturnValue(of({ numberOfTotalParticipationsForAssessment: 0, existsUnassessedQuizzes: false, existsUnsubmittedExercises: false }));
             examChecklistComponentFixture.detectChanges();
             const websocketService = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
 
@@ -265,7 +288,19 @@ describe('ExamChecklistComponent', () => {
             websocketService.emit('/topic/exam/1/started', undefined);
             expect(initial.observed).toBe(true);
             expect(examChecklistService.getExamStatistics).toHaveBeenCalledTimes(1);
-            initial.next(Object.assign(new ExamChecklist(), { numberOfGeneratedStudentExams: 8, numberOfExamsStarted: 5, numberOfExamsSubmitted: 2 }));
+            initial.next(
+                Object.assign(
+                    {},
+                    {
+                        numberOfGeneratedStudentExams: 8,
+                        numberOfExamsStarted: 5,
+                        numberOfExamsSubmitted: 2,
+                        numberOfTotalParticipationsForAssessment: 0,
+                        existsUnassessedQuizzes: false,
+                        existsUnsubmittedExercises: false,
+                    },
+                ),
+            );
             initial.complete();
 
             expect(component.numberOfGeneratedStudentExams()).toBe(8);
@@ -278,7 +313,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should cancel stale counts and unsubscribe on exam change and destroy', () => {
-            setUp({ examMode: ExamMode.TEST }, { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0 });
+            setUp({ examMode: ExamMode.PRACTICE }, { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0 });
             const previous = new Subject<ExamConductionCounts>();
             const current = new Subject<ExamConductionCounts>();
             vi.spyOn(examChecklistService, 'getExamConductionCounts').mockReturnValueOnce(previous).mockReturnValue(current);
@@ -305,8 +340,18 @@ describe('ExamChecklistComponent', () => {
         it('should coalesce overlapping starts without repeating the full checklist', () => {
             vi.useFakeTimers();
             try {
-                setUp({ examMode: ExamMode.TEST }, { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0 });
-                const baseline = Object.assign(new ExamChecklist(), { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0, numberOfExamsSubmitted: 0 });
+                setUp({ examMode: ExamMode.PRACTICE }, { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0 });
+                const baseline = Object.assign(
+                    {},
+                    {
+                        numberOfGeneratedStudentExams: 1,
+                        numberOfExamsStarted: 0,
+                        numberOfExamsSubmitted: 0,
+                        numberOfTotalParticipationsForAssessment: 0,
+                        existsUnassessedQuizzes: false,
+                        existsUnsubmittedExercises: false,
+                    },
+                );
                 vi.spyOn(examChecklistService, 'getExamStatistics').mockReturnValue(of(baseline));
                 const first = new Subject<ExamConductionCounts>();
                 const fetchCounts = vi
@@ -422,7 +467,7 @@ describe('ExamChecklistComponent', () => {
         it.each(actions)('should reset the state and report success after $action', ({ action, busy, done, stats }) => {
             setUp({}, stats);
             examChecklistComponentFixture.detectChanges();
-            const serviceSpy = vi.spyOn(examManagementService, action).mockReturnValue(of(new HttpResponse<number>({ body: 7 })));
+            const serviceSpy = spyOnAction(action, of(7));
             const successSpy = vi.spyOn(alertService, 'success').mockImplementation(() => undefined as any);
             expect(component[done]()).toBe(true);
 
@@ -432,14 +477,19 @@ describe('ExamChecklistComponent', () => {
             expect(component[done]()).toBe(false);
             expect(component[busy]()).toBe(false);
             expect(successSpy).toHaveBeenCalledOnce();
-            expect(successSpy.mock.calls[0][1]).toEqual({ number: 7 });
+            if (action === 'evaluateQuizExercises') {
+                expect(successSpy.mock.calls[0][1]).toEqual({ number: 7 });
+            }
         });
 
         it.each(actions)('should keep the open work and show the error when $action fails', ({ action, busy, done, stats }) => {
             setUp({}, stats);
             examChecklistComponentFixture.detectChanges();
             const error = new HttpErrorResponse({ status: 500, statusText: 'Server Error' });
-            vi.spyOn(examManagementService, action).mockReturnValue(throwError(() => error));
+            spyOnAction(
+                action,
+                throwError(() => error),
+            );
             const errorSpy = vi.spyOn(alertService, 'error').mockImplementation(() => undefined as any);
             const successSpy = vi.spyOn(alertService, 'success');
             const dialogErrors: string[] = [];
@@ -457,7 +507,7 @@ describe('ExamChecklistComponent', () => {
         it.each(actions)('should report $action as an error and not call the server without ids', ({ action }) => {
             setUp({ id: undefined });
             examChecklistComponentFixture.detectChanges();
-            const serviceSpy = vi.spyOn(examManagementService, action);
+            const serviceSpy = spyOnAction(action);
             const captureSpy = vi.spyOn(ErrorReporting, 'captureException').mockImplementation(() => '');
 
             component[action]();
@@ -477,11 +527,11 @@ describe('ExamChecklistComponent', () => {
         const descriptionItem = 'artemisApp.examManagement.checklist.descriptionItem.';
         const correctionSteps = ['suspiciousBehavior', 'assessAllSubmissions', 'plagiarismCases', 'publishResults', 'examReview', 'resolveComplaints', 'exportResults'];
 
-        const render = ({ testExam = false, plagiarismActive = true, instructor = true } = {}) => {
+        const render = ({ practiceExam = false, plagiarismActive = true, instructor = true } = {}) => {
             getProfileInfoSub.mockReturnValue({ activeModuleFeatures: plagiarismActive ? [MODULE_FEATURE_TEXT, MODULE_FEATURE_PLAGIARISM] : [MODULE_FEATURE_TEXT] });
             examChecklistComponentFixture.componentRef.setInput(
                 'exam',
-                Object.assign(new Exam(), { id: 1, examMode: testExam ? ExamMode.TEST : ExamMode.REAL, course: { id: 1, isAtLeastInstructor: instructor } }),
+                Object.assign(new Exam(), { id: 1, examMode: practiceExam ? ExamMode.PRACTICE : ExamMode.REAL, course: { id: 1, isAtLeastInstructor: instructor } }),
             );
             examChecklistComponentFixture.componentRef.setInput('getExamRoutesByIdentifier', (identifier: string) => ['/course-management', 1, 'exams', 1, identifier]);
             examChecklistComponentFixture.detectChanges();
@@ -541,7 +591,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should not offer the plagiarism cases for a test exam, which has no correction table', () => {
-            const element = render({ testExam: true });
+            const element = render({ practiceExam: true });
 
             // positive control: the rest of the checklist is rendered for the test exam
             expect(element.querySelector(exerciseGroupsLink)).not.toBeNull();
@@ -554,7 +604,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should show the correction table for a regular exam with the same fixture', () => {
-            const element = render({ testExam: false });
+            const element = render({ practiceExam: false });
 
             expect(element.querySelector(exerciseGroupsLink)).not.toBeNull();
             const shownSteps = translationKeys(element).filter((key) => key!.startsWith(tableItem));

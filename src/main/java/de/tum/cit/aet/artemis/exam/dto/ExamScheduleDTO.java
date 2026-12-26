@@ -33,7 +33,7 @@ public record ExamScheduleDTO(ZonedDateTime startDate, ZonedDateTime endDate, @N
 
     /**
      * @param now the time to check
-     * @return true if this is a test exam or the supervised session has ended
+     * @return true if this is a practice exam or the supervised session has ended
      */
     public boolean isTestOrPractice(ZonedDateTime now) {
         return Exam.isTestOrPractice(examMode, supervisedSessionEndDate(), now);

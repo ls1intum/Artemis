@@ -21,15 +21,17 @@
         "resolveJsonModule": true,
         "skipLibCheck": true,
         "outDir": "build/resources/main/static/app",
+        // TypeScript 6 requires rootDir next to outDir when the common source directory is not the directory of this file
+        // (TS5011). Without it, type-aware lint rules get no types for the application on a checkout without prebuild outputs.
+        "rootDir": ".",
         "forceConsistentCasingInFileNames": true,
         "lib": ["es2024", "dom"],
         "typeRoots": ["node_modules/@types"],
         "paths": {
             "app/*": ["./src/main/webapp/app/*"],
             "src/*": ["./src/*"],
-            "@tumaet/ui-angular": ["./packages/tum-aet-ui/dist"],
-            "@tumaet/ui-angular/styles.css": ["./packages/tum-aet-ui/styles.css"],
-            "@tumaet/ui-angular/*": ["./packages/tum-aet-ui/dist/*"]
+            "@fortawesome/free-solid-svg-icons/*": ["./build/fontawesome/free-solid-svg-icons/*"],
+            "@fortawesome/free-regular-svg-icons/*": ["./build/fontawesome/free-regular-svg-icons/*"]
         },
         "importHelpers": true
     },

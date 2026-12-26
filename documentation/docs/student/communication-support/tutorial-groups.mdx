@@ -7,20 +7,14 @@ last_reviewed: 2026-11-03
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
 
-import studentsOwnGroupImg from '../assets/tutorial-groups/students-own-groups.png';
 import studentsAllGroupImg from '../assets/tutorial-groups/students-all-groups.png';
-import studentsDetailImg from '../assets/tutorial-groups/students-detail.png';
 
 ## Viewing Tutorial Groups as a Student
 
-Students can access their tutorial groups for a specific course by navigating to the course's <code>Tutorial Group</code> page.
+Students can access their tutorial groups for a specific course by selecting **Tutorials** in the course sidebar.
 
-The sidebar organizes tutorial groups into sections. If you are enrolled in any groups, they appear under **My Tutorial Groups**. All other groups in the course are listed under **Further Tutorial Groups**, where you can see each group's name, utilization, and responsible tutor. This is useful if you want to switch to a less crowded group: pick one with low utilization and contact the tutor to get enrolled.
+The sidebar organizes tutorial groups into sections. If you are enrolled in any groups, they appear under **My Tutorial Groups**. All other groups in the course are listed under **Further Tutorial Groups**, where you can see each group's name, average attendance, and next session. This is useful if you want to switch to a less crowded group: select **Groups with free spots** or pick a group with low attendance, and contact its tutor to get enrolled. If you are not enrolled in any group, all groups appear under **Tutorial Groups**.
 
-<Image src={studentsOwnGroupImg} alt={"student-own-groups"} size={ImageSize.large} />
+<Image src={studentsAllGroupImg} alt={"The list of tutorial groups with the details and sessions of the selected group"} size={ImageSize.large} />
 
-<Image src={studentsAllGroupImg} alt={"student-all-groups"} size={ImageSize.large} />
-
-To see more details about a tutorial group (including an overview of all sessions), click on the name of the tutorial group. This opens the detail page of the respective group. The session overview is shown at the bottom of the page. You can toggle between viewing all sessions and only future sessions.
-
-<Image src={studentsDetailImg} alt={"student-detail"} size={ImageSize.large} />
+Select a tutorial group to see its tutor, its location and an overview of all sessions. You can toggle between viewing all sessions and only future sessions.

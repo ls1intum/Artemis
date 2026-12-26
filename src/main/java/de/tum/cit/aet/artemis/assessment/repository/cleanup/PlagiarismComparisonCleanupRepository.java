@@ -29,7 +29,7 @@ public interface PlagiarismComparisonCleanupRepository extends ArtemisJpaReposit
     @Modifying
     @Transactional // ok because of delete
     @Query("""
-            DELETE
+                DELETE
             FROM PlagiarismComparison pc
             WHERE pc.id IN :plagiarismComparisonIds
             """)
@@ -38,7 +38,7 @@ public interface PlagiarismComparisonCleanupRepository extends ArtemisJpaReposit
     @Modifying
     @Transactional // ok because of delete
     @Query("""
-            DELETE
+                DELETE
             FROM PlagiarismSubmissionElement e
             WHERE e.plagiarismSubmission.plagiarismComparison.id IN :plagiarismComparisonIds
             """)
@@ -54,7 +54,7 @@ public interface PlagiarismComparisonCleanupRepository extends ArtemisJpaReposit
     @Modifying
     @Transactional // ok because of delete
     @Query("""
-            DELETE
+                DELETE
             FROM PlagiarismSubmission s
             WHERE s.plagiarismComparison.id IN :plagiarismComparisonIds
             """)
@@ -70,7 +70,7 @@ public interface PlagiarismComparisonCleanupRepository extends ArtemisJpaReposit
     @Modifying
     @Transactional // ok because of delete
     @Query(nativeQuery = true, value = """
-            DELETE
+                DELETE
             FROM plagiarism_comparison_matches m
             WHERE m.plagiarism_comparison_id IN :plagiarismComparisonIds
             """)

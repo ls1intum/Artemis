@@ -10,14 +10,14 @@ import { map, tap } from 'rxjs/operators';
 import { ProgrammingExerciseParticipationService } from 'app/programming/manage/services/programming-exercise-participation.service';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
-import { faClockRotateLeft } from '@fortawesome/free-solid-svg-icons';
+import { faClockRotateLeft } from '@fortawesome/free-solid-svg-icons/faClockRotateLeft';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { ButtonComponent, ButtonSize, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ResultComponent } from 'app/exercise/result/result.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { CodeButtonComponent, type VcsAccessTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
+import { CodeButtonComponent, type GitTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
 import { ProgrammingExerciseStudentRepoDownloadComponent } from 'app/programming/shared/actions/student-repo-download/programming-exercise-student-repo-download.component';
 import { ProgrammingExerciseInstructorRepoDownloadComponent } from 'app/programming/shared/actions/instructor-repo-download/programming-exercise-instructor-repo-download.component';
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
@@ -81,7 +81,7 @@ export class RepositoryViewComponent implements OnInit, OnDestroy {
     readonly result = signal<Result>(undefined!);
     readonly resultHasInlineFeedback = signal(false);
     readonly showInlineFeedback = signal(false);
-    readonly vcsAccessTokenDataForCodeButton = computed(() => this.getVcsAccessTokenDataForCodeButton());
+    readonly gitTokenDataForCodeButton = computed(() => this.getGitTokenDataForCodeButton());
 
     faClockRotateLeft = faClockRotateLeft;
     participationWithLatestResultSub?: Subscription;
@@ -102,18 +102,18 @@ export class RepositoryViewComponent implements OnInit, OnDestroy {
         this.differentParticipationSub?.unsubscribe();
     }
 
-    private getVcsAccessTokenDataForCodeButton(): VcsAccessTokenSourceInfo {
+    private getGitTokenDataForCodeButton(): GitTokenSourceInfo {
         const repositoryType = this.repositoryType();
         if (repositoryType === RepositoryType.AUXILIARY) {
-            return { returnedTokenType: 'repository-token', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: this.auxiliaryRepositoryId()! };
+            return { tokenType: 'staff', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: this.auxiliaryRepositoryId()! };
         }
         if (repositoryType === RepositoryType.TEMPLATE || repositoryType === RepositoryType.SOLUTION || repositoryType === RepositoryType.TESTS) {
-            return { returnedTokenType: 'repository-token', repositoryType };
+            return { tokenType: 'staff', repositoryType };
         }
         if (this.isInCourseManagement()) {
-            return { returnedTokenType: 'repository-token', repositoryType: RepositoryType.USER, participationId: this.participation().id! };
+            return { tokenType: 'staff', repositoryType: RepositoryType.USER, participationId: this.participation().id! };
         }
-        return { returnedTokenType: 'participation-token', participationId: this.participation().id! };
+        return { tokenType: 'student', participationId: this.participation().id! };
     }
 
     /**
@@ -136,7 +136,7 @@ export class RepositoryViewComponent implements OnInit, OnDestroy {
             const repositoryType = params['repositoryType'] ?? RepositoryType.USER;
             this.repositoryType.set(repositoryType);
             this.vcsAccessLogRoute.set(this.router.url + '/vcs-access-log');
-            this.enableVcsAccessLog.set(this.router.url.includes('course-management') && params['repositoryType'] !== RepositoryType.TESTS);
+            this.enableVcsAccessLog.set(this.router.url.includes('course-management'));
             if (repositoryType === RepositoryType.USER) {
                 this.loadStudentParticipation(repositoryId);
             } else if (repositoryType === RepositoryType.AUXILIARY) {
@@ -252,6 +252,7 @@ export class RepositoryViewComponent implements OnInit, OnDestroy {
                         this.domainService.setDomain([DomainType.AUXILIARY_REPOSITORY, auxiliaryRepo]);
                         this.repositoryUri.set(auxiliaryRepo.repositoryUri!);
                     }
+                    this.allowVcsAccessLog.set(this.accountService.isAtLeastInstructorInCourse(this.getCourseFromExercise(exercise)));
                 }),
             )
             .subscribe({

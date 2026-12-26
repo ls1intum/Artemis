@@ -6,7 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { WorkingTimeControlComponent } from 'app/exam/shared/working-time-control/working-time-control.component';
 
-const createTestExam = (duration: number) => ({ workingTime: duration, startDate: dayjs.unix(0), endDate: dayjs.unix(duration) }) as Exam;
+const createPracticeExam = (duration: number) => ({ workingTime: duration, startDate: dayjs.unix(0), endDate: dayjs.unix(duration) }) as Exam;
 
 describe('WorkingTimeControlComponent', () => {
     let component: WorkingTimeControlComponent;
@@ -51,7 +51,7 @@ describe('WorkingTimeControlComponent', () => {
     it('should parse working time seconds to relative working time extension', () => {
         // act
         component.workingTimeSeconds = 7200;
-        const exam = createTestExam(3600);
+        const exam = createPracticeExam(3600);
         fixture.componentRef.setInput('exam', exam);
         fixture.detectChanges();
 
@@ -111,7 +111,7 @@ describe('WorkingTimeControlComponent', () => {
 
     it('should update the percent difference when the absolute working time changes', () => {
         // arrange
-        const exam = createTestExam(7200);
+        const exam = createPracticeExam(7200);
         fixture.componentRef.setInput('exam', exam);
         fixture.detectChanges();
 
@@ -137,7 +137,7 @@ describe('WorkingTimeControlComponent', () => {
 
     it('should update the absolute working time when changing the percent difference', () => {
         // arrange
-        const exam = createTestExam(7200);
+        const exam = createPracticeExam(7200);
         fixture.componentRef.setInput('exam', exam);
         fixture.detectChanges();
 

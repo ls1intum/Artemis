@@ -1,4 +1,5 @@
 import { exerciseForImportFromFile } from 'app/exercise/import/import-from-file-navigation';
+import { resolveExerciseWithImportDestination } from 'app/exercise/import/resolve-exercise-import-destination';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { ActivatedRouteSnapshot, Resolve, Router } from '@angular/router';
 
@@ -26,23 +27,20 @@ export class TextExerciseResolver implements Resolve<TextExercise> {
      */
     resolve(route: ActivatedRouteSnapshot) {
         if (route.params['exerciseId']) {
-            return (
-                isExamExerciseRoute(route)
-                    ? this.textExerciseService.findForExam(route.params['exerciseId'], true)
-                    : this.textExerciseService.find(route.params['exerciseId'], true)
-            ).pipe(
-                filter((res) => !!res.body),
-                map((textExercise: HttpResponse<TextExercise>) => textExercise.body!),
-            );
+            const source = isExamExerciseRoute(route)
+                ? this.textExerciseService.findForExam(route.params['exerciseId'], true)
+                : this.textExerciseService.find(route.params['exerciseId'], true);
+            return resolveExerciseWithImportDestination(route, source, this.courseService, this.exerciseGroupService);
         } else if (route.params['courseId']) {
             if (route.params['examId'] && route.params['exerciseGroupId']) {
-                return this.exerciseGroupService.find(route.params['courseId'], route.params['examId'], route.params['exerciseGroupId']).pipe(
-                    filter((res) => !!res.body),
-                    map(
-                        (exerciseGroup: HttpResponse<ExerciseGroup>) =>
-                            exerciseForImportFromFile<TextExercise>(this.router, undefined, exerciseGroup.body!) ?? new TextExercise(undefined, exerciseGroup.body || undefined),
-                    ),
-                );
+                return this.exerciseGroupService
+                    .find(route.params['courseId'], route.params['examId'], route.params['exerciseGroupId'])
+                    .pipe(
+                        map(
+                            (exerciseGroup: ExerciseGroup) =>
+                                exerciseForImportFromFile<TextExercise>(this.router, undefined, exerciseGroup) ?? new TextExercise(undefined, exerciseGroup),
+                        ),
+                    );
             } else {
                 return this.courseService.findForManagement(route.params['courseId']).pipe(
                     filter((res) => !!res.body),

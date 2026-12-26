@@ -73,10 +73,8 @@ test.describe('Exam start window', { tag: '@slow' }, () => {
         await expect(page.getByTestId('hand-in-early')).toBeVisible({ timeout: 150_000 });
         await expect(page.getByTestId('exam-bar-title')).toContainText(exam.title!);
         await expect(page.getByTestId('displayTime')).toContainText('1h');
-        // Moving the exam changed its duration, so the student is told about the new working time as soon as the exam is running.
-        const notification = new ModalDialogBox(page);
-        await notification.checkDialogType('Working Time Update');
-        await notification.closeDialog();
+        // The reschedule happened before writing began. The timer reflects it without interrupting the student.
+        await expect(new ModalDialogBox(page).getModalDialogContent()).toHaveCount(0);
         await examNavigation.openOrSaveExerciseByTitle(exerciseGroup.title!);
         await expect(page.locator('#text-editor')).toBeEnabled();
     });

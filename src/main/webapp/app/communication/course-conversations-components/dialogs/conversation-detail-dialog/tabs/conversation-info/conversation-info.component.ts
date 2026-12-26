@@ -19,13 +19,14 @@ import { GroupChatService } from 'app/communication/conversations/service/group-
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCalendarPlus, faUser, faVolumeXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarPlus } from '@fortawesome/free-solid-svg-icons/faCalendarPlus';
+import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
+import { faVolumeXmark } from '@fortawesome/free-solid-svg-icons/faVolumeXmark';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TranslateService } from '@ngx-translate/core';
-import { CourseNotificationSettingService } from 'app/notification/course-notification/course-notification-setting.service';
-import { CourseNotificationSettingInfo } from 'app/notification/shared/entities/course-notification/course-notification-setting-info';
+import { CourseNotificationSettingInfo, CourseNotificationSettingService } from 'app/notification/course-notification/course-notification-setting.service';
 import { RouterLink } from '@angular/router';
 
 @Component({
@@ -305,7 +306,7 @@ export class ConversationInfoComponent implements OnInit, OnDestroy {
 
         this.courseNotificationSettingService
             .getSettingInfo(courseId)
-            .pipe(filter((settings): settings is CourseNotificationSettingInfo => !!settings))
+            .pipe(filter((settings) => settings !== undefined))
             .subscribe({
                 next: (settings) => {
                     this.notificationSettings = settings;

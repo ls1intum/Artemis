@@ -16,7 +16,7 @@
          H2 intentionally gets the columns but no backfill (the backfill changesets below target only mysql/postgresql): H2 is used exclusively as a fresh, per-test database seeded
          through the new JPA POJOs, so there is never any legacy relational quiz data on H2 to migrate. Do not add H2 to the backfill without also giving it the missing
          dialect-specific ordering/boolean handling the mysql/postgresql branches have. -->
-    <changeSet id="20260707080319-1a" author="krusche" dbms="mysql,h2">
+    <changeSet id="20260707080319-1a" author="krusche" dbms="mysql">
         <preConditions onFail="MARK_RAN">
             <not>
                 <columnExists tableName="quiz_question" columnName="content"/>
@@ -26,7 +26,7 @@
             <column name="content" type="json"/>
         </addColumn>
     </changeSet>
-    <changeSet id="20260707080319-1b" author="krusche" dbms="mysql,h2">
+    <changeSet id="20260707080319-1b" author="krusche" dbms="mysql">
         <preConditions onFail="MARK_RAN">
             <not>
                 <columnExists tableName="submitted_answer" columnName="selection"/>
@@ -159,7 +159,7 @@
     <!-- Step 5: fold drag-and-drop statistics counters into a JSON column on quiz_statistic. quiz_statistic itself is kept because QuizPointStatistic / PointCounter are still
          relational; only the per-drop-location rows (discriminator 'DD') and the now-unused counter columns are removed in the cleanup section (steps 15-16). New drag-and-drop
          statistics no longer write counter rows. -->
-    <changeSet id="20260707080319-5a" author="krusche" dbms="mysql,h2">
+    <changeSet id="20260707080319-5a" author="krusche" dbms="mysql">
         <preConditions onFail="MARK_RAN">
             <not>
                 <columnExists tableName="quiz_statistic" columnName="counters"/>

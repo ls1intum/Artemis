@@ -11,11 +11,13 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,7 +31,10 @@ import org.springframework.util.MultiValueMap;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.node.ObjectNode;
 
+import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
+import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
@@ -38,6 +43,7 @@ import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseVersionMetadataDTO
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ProgrammingExerciseSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionTestRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseVersionUtilService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -49,6 +55,7 @@ import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTestCaseDTO;
+import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseImportTestService;
@@ -74,6 +81,9 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
 
     @Autowired
     private ExerciseVersionTestRepository exerciseVersionRepository;
+
+    @Autowired
+    private GradingCriterionRepository gradingCriterionRepository;
 
     private Course course;
 
@@ -263,6 +273,56 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createUsesCoursePointPrecision() throws Exception {
+        course.setAccuracyOfScores(5);
+        courseRepository.saveAndFlush(course);
+        var exercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
+        exercise.setShortName("precision");
+        exercise.setTitle("Precision");
+        var buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
+        var endpoint = "/api/programming/programming-exercises/setup";
+
+        exercise.setMaxPoints(1.123456);
+        request.post(endpoint, CreateProgrammingExerciseDTO.of(exercise, buildConfig), HttpStatus.BAD_REQUEST);
+        exercise.setMaxPoints(1.12345);
+        var created = request.postWithResponseBody(endpoint, CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class, HttpStatus.CREATED);
+        assertThat(created.getMaxPoints()).isEqualTo(1.12345);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updatesAllowUnchangedLegacyPointsAndValidateEachChangedValue(boolean reEvaluate) throws Exception {
+        var updateEndpoint = "/api/programming/programming-exercises";
+        var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
+        course.setAccuracyOfScores(2);
+        courseRepository.saveAndFlush(course);
+        programmingExercise.setMaxPoints(10.25);
+        programmingExercise.setBonusPoints(0.25);
+        request.put(updateEndpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.OK);
+
+        course.setAccuracyOfScores(0);
+        courseRepository.saveAndFlush(course);
+        var endpoint = updateEndpoint + (reEvaluate ? "/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false" : "");
+
+        programmingExercise.setTitle("Retains legacy precision");
+        request.put(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.OK);
+        var stored = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        assertThat(stored.getTitle()).isEqualTo("Retains legacy precision");
+        assertThat(stored.getMaxPoints()).isEqualTo(10.25);
+        assertThat(stored.getBonusPoints()).isEqualTo(0.25);
+
+        programmingExercise.setBonusPoints(0.5);
+        request.put(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.BAD_REQUEST);
+        programmingExercise.setBonusPoints(0.0);
+        programmingExercise.setMaxPoints(11.5);
+        request.put(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.BAD_REQUEST);
+        programmingExercise.setMaxPoints(11.0);
+        request.put(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.OK);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateProgrammingExercise_createsExerciseVersion() throws Exception {
 
         ExerciseVersion originalVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(programmingExercise.getId(), TEST_PREFIX + "instructor1",
@@ -333,6 +393,25 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());
         assertThat(newVersion.getExerciseSnapshot()).usingRecursiveComparison().withEqualsForType(zonedDateTimeBiPredicate, ZonedDateTime.class)
                 .isNotEqualTo(originalVersion.getExerciseSnapshot());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateProgrammingExercise_removeInstructionOfKeptCriterion() throws Exception {
+        GradingCriterion criterion = ExerciseFactory.generateGradingCriterion("criterion");
+        criterion.setStructuredGradingInstructions(ExerciseFactory.generateGradingInstructions(criterion, 2, 0));
+        criterion.setExercise(programmingExercise);
+        gradingCriterionRepository.save(criterion);
+        Set<GradingCriterion> storedCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
+        programmingExercise.setGradingCriteria(storedCriteria);
+        Set<GradingInstruction> instructions = storedCriteria.iterator().next().getStructuredGradingInstructions();
+        instructions.remove(instructions.iterator().next());
+
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=true",
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+
+        assertThat(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId()).iterator().next().getStructuredGradingInstructions())
+                .extracting(GradingInstruction::getId).containsExactlyElementsOf(instructions.stream().map(GradingInstruction::getId).toList());
     }
 
     @Test

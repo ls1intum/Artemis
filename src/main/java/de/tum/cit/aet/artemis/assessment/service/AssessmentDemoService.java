@@ -15,12 +15,11 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleUpdateDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleUpdateDTO.GradeStepDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.core.config.StartupDelayConfig;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 
 /**
- * Creates the grading scale of the demo course seeded by the {@code demo} profile, and makes the results seeded for the demo course count towards the scores of its students.
+ * Creates the grading scale of the demo course seeded by the {@code demo} profile.
  * <p>
  * Only called by the demo data seeding, see {@code DemoDataSeedingService}.
  */
@@ -44,29 +43,13 @@ public class AssessmentDemoService {
 
     private static final Logger log = LoggerFactory.getLogger(AssessmentDemoService.class);
 
-    private final ParticipantScoreScheduleService participantScoreScheduleService;
-
     private final GradingScaleService gradingScaleService;
 
     private final GradingScaleRepository gradingScaleRepository;
 
-    public AssessmentDemoService(ParticipantScoreScheduleService participantScoreScheduleService, GradingScaleService gradingScaleService,
-            GradingScaleRepository gradingScaleRepository) {
-        this.participantScoreScheduleService = participantScoreScheduleService;
+    public AssessmentDemoService(GradingScaleService gradingScaleService, GradingScaleRepository gradingScaleRepository) {
         this.gradingScaleService = gradingScaleService;
         this.gradingScaleRepository = gradingScaleRepository;
-    }
-
-    /**
-     * Lets the participant scores follow result changes right away, so that the results the demo exercises create get participant scores as well.
-     * <p>
-     * The course scores, the statistics and the competency progress of the demo course are all computed from participant scores. {@link ParticipantScoreScheduleService} however
-     * ignores result changes until it activates itself {@link StartupDelayConfig#PARTICIPATION_SCORES_SCHEDULE_DELAY_SEC} seconds after it was created, and its catch-up run at
-     * that point only processes results that changed after the latest participant score, which on a fresh database is the moment of the run itself. The results seeded at startup
-     * would therefore never get a participant score. Activating the service early only makes it react to result changes sooner, the catch-up run still happens as usual.
-     */
-    public void activateParticipantScores() {
-        participantScoreScheduleService.activate();
     }
 
     /**

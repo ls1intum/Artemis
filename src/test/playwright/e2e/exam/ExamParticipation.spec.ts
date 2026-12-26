@@ -411,7 +411,7 @@ test.describe('Exam participation', () => {
         });
     });
 
-    for (const cloneMethod of [GitCloneMethod.https, GitCloneMethod.httpsWithToken, GitCloneMethod.ssh]) {
+    for (const cloneMethod of [GitCloneMethod.httpsWithToken, GitCloneMethod.ssh]) {
         test.describe('Programming exam with Git submissions', { tag: '@slow' }, () => {
             let exam: Exam;
             let programmingExercise: ProgrammingExercise;
@@ -434,7 +434,7 @@ test.describe('Exam participation', () => {
             if (cloneMethod === GitCloneMethod.ssh) {
                 test.beforeEach('Setup SSH credentials', async ({ page, login }) => {
                     await login(studentTwo);
-                    await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ed25519);
+                    await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ecdsa);
                     await page.reload();
                 });
             }

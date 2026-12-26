@@ -20,7 +20,6 @@ import static com.tngtech.archunit.lang.ConditionEvent.createMessage;
 import static com.tngtech.archunit.lang.SimpleConditionEvent.violated;
 import static com.tngtech.archunit.lang.conditions.ArchPredicates.are;
 import static com.tngtech.archunit.lang.conditions.ArchPredicates.have;
-import static com.tngtech.archunit.lang.conditions.ArchPredicates.is;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.constructors;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
@@ -64,6 +63,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.mockito.Mockito;
 import org.slf4j.Logger;
@@ -87,7 +87,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.hazelcast.core.HazelcastInstance;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaAccess;
@@ -143,7 +142,7 @@ class ArchitectureTest extends AbstractArchitectureTest {
     void testNoGoogleImport() {
         ArchRule noGoogleDependencies = noClasses().should().dependOnClassesThat().resideInAnyPackage("com.google..")
                 .because("Google libraries (Guava, Gson) are forbidden to reduce incompatibilities, to reduce dependencies and security risks. " + "Alternatives: "
-                        + "Guava Cache -> Spring CacheManager (see HazelcastConfiguration), " + "Guava Collections -> Java Collections API (List.of(), Set.of(), Map.of()), "
+                        + "Guava Cache -> Spring CacheManager, " + "Guava Collections -> Java Collections API (List.of(), Set.of(), Map.of()), "
                         + "Guava Strings -> Apache Commons Lang3 StringUtils or Spring StringUtils, "
                         + "Guava Preconditions -> for nullness, @NonNull or @Nullable from org.jspecify.annotations (see config/checkstyle/checkstyle.xml); "
                         + "for any other check, an explicit if throwing IllegalArgumentException or IllegalStateException, " + "Guava Optional -> java.util.Optional, "
@@ -679,46 +678,13 @@ class ArchitectureTest extends AbstractArchitectureTest {
 
     @Test
     void testOrderColumnUsage() {
-        String reason = "Misuse of @OrderColumn caused production incidents #12574 and #12584. The unidirectional shape "
-                + "(@OneToMany + @JoinColumn + @OrderColumn) makes Hibernate DELETE+INSERT the entire child collection on every parent save, "
-                + "regenerating primary keys and breaking in-flight references. Required pattern: @OneToMany(mappedBy = \"...\") with the child "
-                + "owning the FK via @ManyToOne + @JoinColumn(name = \"...\"), an explicit @OrderColumn(name = \"...\"), and a "
-                + "@PrePersist/@PreUpdate hook on the parent that re-asserts child back-references. Prefer Set + @OrderBy on a domain field "
-                + "(see Lecture.lectureUnits) when the order can be derived from a domain attribute. "
-                + "Full rationale: documentation/docs/developer/guidelines/database.mdx → \"Ordered Collection with Duplicates (List)\".";
-
-        // Rule 1: @OrderColumn must not coexist with @JoinColumn on the same field. The parent's @OneToMany must use mappedBy
-        // and let the child @ManyToOne own the FK column. Carrying both annotations is the unidirectional shape that caused #12584.
-        ArchRule noUnidirectionalOrderColumn = noFields().that().areAnnotatedWith(OrderColumn.class).should().beAnnotatedWith(JoinColumn.class)
-                .because("@OrderColumn must not coexist with @JoinColumn on the same field. " + reason);
-
-        // Rule 2: every @OneToMany + @OrderColumn must have a non-empty mappedBy. Catches the same shape from the other side
-        // — fields that omit @JoinColumn but also omit mappedBy are still unidirectional and equally dangerous.
-        ArchRule oneToManyOrderColumnHasMappedBy = fields().that().areAnnotatedWith(OrderColumn.class).and().areAnnotatedWith(OneToMany.class).should(haveBidirectionalOneToMany())
-                .because("@OneToMany combined with @OrderColumn must specify mappedBy = \"...\" to be bidirectional. " + reason);
-
-        // Rule 3: @OrderColumn must have an explicit `name`. Relying on Hibernate's default-naming heuristic
-        // (e.g. <field>_order) is brittle across schema and Hibernate version changes.
-        ArchRule orderColumnHasExplicitName = fields().that().areAnnotatedWith(OrderColumn.class).should(haveOrderColumnNameSet())
-                .because("@OrderColumn must specify an explicit name attribute. " + reason);
-
-        noUnidirectionalOrderColumn.check(productionClasses);
-        oneToManyOrderColumnHasMappedBy.check(productionClasses);
-        orderColumnHasExplicitName.check(productionClasses);
-    }
-
-    private ArchCondition<JavaField> haveBidirectionalOneToMany() {
-        return new ArchCondition<>("have @OneToMany(mappedBy = \"...\") set") {
-
-            @Override
-            public void check(JavaField field, ConditionEvents events) {
-                JavaAnnotation<?> annotation = findJavaAnnotation(field, OneToMany.class);
-                Object mappedBy = annotation.getProperties().get("mappedBy");
-                if (!(mappedBy instanceof String value) || value.isBlank()) {
-                    events.add(violated(field, field.getFullName() + " is annotated with @OneToMany + @OrderColumn but does not specify mappedBy"));
-                }
-            }
-        };
+        noFields().that().areAnnotatedWith(OrderColumn.class).should().beAnnotatedWith(OneToMany.class).because(
+                "Hibernate warns about @OrderColumn on inverse associations (#12491). Use an ordered set with @OrderBy and a child-owned position like Lecture.lectureUnits.")
+                .check(productionClasses);
+        noFields().that().areAnnotatedWith(OrderColumn.class).should().beAnnotatedWith(JoinColumn.class)
+                .because("A unidirectional ordered collection can recreate child rows and change their IDs (#12574, #12584).").check(productionClasses);
+        fields().that().areAnnotatedWith(OrderColumn.class).should(haveOrderColumnNameSet()).because("The join table order column must have an explicit name.")
+                .check(productionClasses);
     }
 
     private ArchCondition<JavaField> haveOrderColumnNameSet() {
@@ -763,10 +729,10 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 // then asserts on, namely that FileUtil refuses to overwrite it. Going through the helper under test
                 // would defeat the test.
                 .doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.service.FileUtilUnitTest")
-                // FileUtil.publishAtomically is the one place allowed to call Files.move, because an atomic rename is
+                // TempFileUtilService.publishAtomically is the one place allowed to call Files.move, because an atomic rename is
                 // exactly what Apache FileUtils cannot promise: it falls back to copying and deleting, which can leave
                 // an incomplete target behind. Callers that need that guarantee go through the helper.
-                .and().doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.util.FileUtil")
+                .and().doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.service.TempFileUtilService")
                 // FailedBuildLogService publishes a log file by writing a sibling temporary file and renaming it into
                 // place, so that a reader never sees half a file. It needs REPLACE_EXISTING, which publishAtomically
                 // does not offer, and it falls back to a plain rename where the export cannot promise an atomic one,
@@ -862,10 +828,11 @@ class ArchitectureTest extends AbstractArchitectureTest {
     }
 
     @Test
-    void testNoHazelcastUsageInConstructors() {
-        var notUseHazelcastInConstructor = methods().that().areDeclaredIn(HazelcastInstance.class).should().onlyBeCalled().byCodeUnitsThat(is(not(constructor())))
-                .because("Calling Hazelcast during Application startup might be slow since the Network gets used. Use @PostConstruct-methods instead.");
-        notUseHazelcastInConstructor.check(allClassesWithHazelcast);
+    @EnabledIfSystemProperty(named = "artemis.architecture.roleClasses", matches = ".+")
+    void dedicatedRoleClassesAreIncludedInProductionRules() {
+        var productionNames = productionClasses.stream().map(JavaClass::getName).toList();
+        assertThat(productionNames).as("Role Java roots must be compiled for ArchUnit").contains(ARTEMIS_PACKAGE + ".CoreApp",
+                ARTEMIS_PACKAGE + ".buildagent.BuildAgentApplication", ARTEMIS_PACKAGE + ".aiworker.AiWorkerApplication");
     }
 
     @Test
@@ -964,14 +931,15 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 "AppleAppSiteAssociationResourceTest", "AbstractModuleResourceArchitectureTest", "CommunicationResourceArchitectureTest", "CourseResourceArchitectureTest",
                 "LocalCIResourceArchitectureTest", "LocalVCResourceArchitectureTest", "NotificationResourceArchitectureTest", "SharingResourceArchitectureTest",
                 "PlagiarismApiArchitectureTest", "LtiApiArchitectureTest", "IrisTutorSuggestionIntegrationTest", "IrisAutonomousTutorPipelineIntegrationTest",
-                "HyperionCodeGenerationResourceTest", "HyperionExerciseGenerationResourceTest",
+                "HyperionCodeGenerationResourceTest", "HyperionExerciseGenerationResourceTest", "CoreResourceArchitectureTest", "PublicSecurityTxtResourceTest",
                 // Unit tests of the logic a resource performs around its endpoints: the argument validation, the mapping of a
                 // failure to a status, and the access checks made inside the method rather than by its annotations. They call
                 // the resource directly on purpose; the annotations and the routing stay covered by the integration tests.
                 "AssessmentUploadConstructorTest", "AuxiliaryRepositoryResourceTest", "BuildJobQueueResourceTest", "CourseArchiveResourceTest",
                 "ProgrammingExerciseParticipationResourceResetTest", "PublicProgrammingExerciseResultResourceTest", "RepositoryProgrammingExerciseParticipationResourceTest",
                 "IrisGlobalSearchResourceTest", "IngestionCoverageResourceTest", "PyrisInternalIngestionWorkerResourceTest", "GlobalSearchResourceCandidateTest",
-                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest" };
+                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest",
+                "AdminSystemNotificationResourceTest" };
         // Resource unit tests exercise validation and ownership checks directly. Their nested parameterized cases belong to the same test, not production code.
         final var resourceBehaviourTests = new String[] { "ParticipationResourceGenerationGuardTest", "ProgrammingExerciseCreationResourceMutationGuardTest",
                 "ProgrammingExerciseDeletionResourceMutationGuardTest", "ProgrammingExerciseBuildConfigResourceMutationGuardTest", "ProgrammingExercisePartialUpdateResourceTest",
@@ -1145,17 +1113,8 @@ class ArchitectureTest extends AbstractArchitectureTest {
     private ArchCondition<JavaConstructor> notHaveParametersAnnotatedWithLazy() {
         return new ArchCondition<>("not have parameters annotated with @Lazy") {
 
-            // JPA entity listeners are instantiated by Hibernate during EntityManagerFactory construction,
-            // before the full Spring context is available. Using @Lazy on constructor parameters is the
-            // only way to break the circular dependency: EntityManagerFactory → EntityListener → Services
-            // → Repositories → EntityManagerFactory. This exception should NOT be extended to other classes.
-            private static final Set<String> JPA_ENTITY_LISTENER_EXCEPTIONS = Set.of("de.tum.cit.aet.artemis.assessment.ResultListener");
-
             @Override
             public void check(JavaConstructor constructor, ConditionEvents events) {
-                if (JPA_ENTITY_LISTENER_EXCEPTIONS.contains(constructor.getOwner().getFullName())) {
-                    return;
-                }
                 for (var parameter : constructor.getParameters()) {
                     if (parameter.isAnnotatedWith(Lazy.class)) {
                         events.add(violated(constructor,

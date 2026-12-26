@@ -22,6 +22,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 
 /**
@@ -81,6 +82,7 @@ public class HermesHealthIndicator implements HealthIndicator {
     public Health health() {
         var additionalInfo = new HashMap<String, Object>();
         additionalInfo.put(URL_KEY, hermesUrl);
+        additionalInfo.put(HealthDetails.PRODUCT, "Hermes");
         try {
             ResponseEntity<String> response = shortTimeoutRestClient.get().uri(hermesUrl + "/api/health").retrieve().toEntity(String.class);
             boolean up = response.getStatusCode().is2xxSuccessful();

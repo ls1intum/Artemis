@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.lecture.service;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,8 +30,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
-import de.tum.cit.aet.artemis.core.service.FileService;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -58,8 +55,6 @@ public class LectureUnitProcessingService {
     /** Leading whitespace of a lecture unit name. */
     private static final Pattern LEADING_WHITESPACE = Pattern.compile("^\\s*");
 
-    private final FileService fileService;
-
     private final SlideSplitterService slideSplitterService;
 
     private final LectureRepository lectureRepository;
@@ -71,9 +66,7 @@ public class LectureUnitProcessingService {
     // A pdf splitter that should be used to split a file into single pages
     private final Splitter pdfSinglePageSplitter = new Splitter();
 
-    public LectureUnitProcessingService(FileService fileService, SlideSplitterService slideSplitterService, LectureRepository lectureRepository,
-            AttachmentVideoUnitService attachmentVideoUnitService) {
-        this.fileService = fileService;
+    public LectureUnitProcessingService(SlideSplitterService slideSplitterService, LectureRepository lectureRepository, AttachmentVideoUnitService attachmentVideoUnitService) {
         this.slideSplitterService = slideSplitterService;
         this.lectureRepository = lectureRepository;
         this.attachmentVideoUnitService = attachmentVideoUnitService;
@@ -260,42 +253,6 @@ public class LectureUnitProcessingService {
             log.warn("Rejected an unreadable PDF for lecture unit processing", e);
             throw new BadRequestAlertException("The uploaded file is not a readable PDF", ENTITY_NAME, "invalidPdf");
         }
-    }
-
-    /**
-     * Temporarily saves a file that will be processed into lecture units.
-     *
-     * @param lectureId            the id of the lecture the file belongs to
-     * @param file                 the file to be saved
-     * @param minutesUntilDeletion duration the file gets saved for
-     * @return the last part of the filename. Use {@link LectureUnitProcessingService#getPathForTempFilename(long, String) getPathForTempFilename}
-     *         to get the full file path again.
-     */
-    public String saveTempFileForProcessing(long lectureId, MultipartFile file, int minutesUntilDeletion) throws IOException {
-        String prefix = "Temp_" + lectureId + "_";
-        String sanitisedFilename = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
-        Path filePath = FileUtil.resolveWithinDirectoryElseThrow(FilePathConverter.getTempFilePath(), FileUtil.generateFilename(prefix, sanitisedFilename, false));
-        // The containment check above is lexical, so it cannot see a symlink planted at the destination. Creating the
-        // file exclusively is what keeps the write inside the temp directory.
-        try (InputStream inputStream = file.getInputStream()) {
-            FileUtil.writeNewFileElseThrow(inputStream, filePath);
-        }
-        fileService.schedulePathForDeletion(filePath, minutesUntilDeletion);
-        return filePath.getFileName().toString().substring(prefix.length());
-    }
-
-    /**
-     * Gets the path of the temporary file for a give lectureId and filename
-     *
-     * @param lectureId the id of the lecture the file belongs to
-     * @param filename  the last part of the filename (timestamp and extension)
-     * @return Path of the file
-     */
-    public Path getPathForTempFilename(long lectureId, String filename) {
-        String fullFilename = "Temp_" + lectureId + "_" + FileUtil.sanitizeFilename(filename);
-        // The filename reaches this method straight from a path variable. Sanitising it already removes every path
-        // separator, but the containment check is what proves the result cannot leave the temp directory.
-        return FileUtil.resolveWithinDirectoryElseThrow(FilePathConverter.getTempFilePath(), fullFilename);
     }
 
     /**

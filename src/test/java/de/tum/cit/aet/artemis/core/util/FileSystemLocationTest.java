@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.yaml.snakeyaml.Yaml;
 
 import de.tum.cit.aet.artemis.core.FilePathType;
@@ -33,7 +33,7 @@ import de.tum.cit.aet.artemis.core.FilePathType;
  * change that makes one of these assertions fail is a change that makes the server stop finding files it wrote earlier.
  * The directory names are deliberately not the ones in the served URL, which is the whole point of separating the two.
  */
-@ResourceLock("FilePathConverter")
+@Isolated("Repoints the process-wide upload root while other tests may read it")
 class FileSystemLocationTest {
 
     private static Path rootPath;

@@ -251,7 +251,7 @@ export function syncReverse(env, paths = defaultPaths) {
     const canonicalSources = {
         ANGULAR_VERSION: '@angular/core',
         ANGULAR_ESLINT_VERSION: '@angular-eslint/eslint-plugin',
-        TYPESCRIPT_ESLINT_VERSION: '@typescript-eslint/eslint-plugin',
+        TYPESCRIPT_ESLINT_VERSION: '@typescript-eslint/utils',
     };
 
     for (const [envKey, pkgName] of Object.entries(canonicalSources)) {

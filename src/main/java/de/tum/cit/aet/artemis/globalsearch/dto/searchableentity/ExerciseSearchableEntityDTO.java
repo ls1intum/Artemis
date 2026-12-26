@@ -24,7 +24,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
  * primitives, strings, enums, or other immutable types safe to pass across thread boundaries.
  */
 public record ExerciseSearchableEntityDTO(Long exerciseId, Long courseId, String exerciseTitle, String exerciseType, Double maxPoints, String shortName, String problemStatement,
-        ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, String difficulty, boolean isExamExercise, Long examId, Boolean isTestExam,
+        ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, String difficulty, boolean isExamExercise, Long examId, Boolean isPracticeExam,
         ZonedDateTime examVisibleDate, ZonedDateTime examStartDate, ZonedDateTime examEndDate, String programmingLanguage, String projectType, String diagramType, String quizMode,
         Integer quizDuration, String filePattern, String assessmentType) {
 
@@ -108,7 +108,7 @@ public record ExerciseSearchableEntityDTO(Long exerciseId, Long courseId, String
 
         if (isExamExercise && examId != null) {
             properties.put(SearchableEntitySchema.Properties.EXAM_ID, examId);
-            putIfNotNull(properties, SearchableEntitySchema.Properties.TEST_EXAM, isTestExam);
+            putIfNotNull(properties, SearchableEntitySchema.Properties.TEST_EXAM, isPracticeExam);
             putIfNotNull(properties, SearchableEntitySchema.Properties.EXAM_VISIBLE_DATE, formatDate(examVisibleDate));
             putIfNotNull(properties, SearchableEntitySchema.Properties.EXAM_START_DATE, formatDate(examStartDate));
             putIfNotNull(properties, SearchableEntitySchema.Properties.EXAM_END_DATE, formatDate(examEndDate));

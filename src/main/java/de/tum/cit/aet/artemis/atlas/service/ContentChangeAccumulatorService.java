@@ -33,16 +33,14 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
  * the debounce window elapses the scheduler calls {@link #claimDueBatch(long)} to atomically drain
  * and reset the bucket, applying the per-day cap before returning a batch.
  * <p>
- * State lives in the cluster-shared {@code atlas-content-change-accumulator} map obtained through
- * the {@link DistributedDataProvider} abstraction, so the pipeline works on both Hazelcast and Redis
- * deployments without depending on {@code HazelcastInstance} directly. Every mutation runs inside a
+ * State lives in a cluster-shared map obtained through
+ * the {@link DistributedDataProvider} abstraction. Every mutation runs inside a
  * per-key {@link DistributedMap#lock(Object) lock}/{@link DistributedMap#unlock(Object) unlock}
  * critical section so concurrent updates from different nodes linearise against the key owner — we
  * never lose events under contention.
  * <p>
- * A {@link DistributedDataProvider} is required: it is profile-gated to {@code localci}/{@code buildagent},
- * which the core/scheduling nodes Atlas runs on always activate. {@link #resolveMap()} fails fast when
- * none is present rather than silently degrading to node-local state.
+ * Pending work survives debounce windows and scheduler outages of arbitrary duration. The scheduler
+ * removes empty buckets once their daily quota is no longer needed.
  */
 @Conditional(AtlasLLMEnabled.class)
 @Lazy
@@ -133,9 +131,7 @@ public class ContentChangeAccumulatorService {
     }
 
     private DistributedMap<Long, ContentChangeAccumulator> resolveMap() {
-        return distributedDataProvider
-                .orElseThrow(() -> new IllegalStateException("Atlas auto-orchestration requires a clustered DistributedDataProvider (localci/buildagent profile active)."))
-                .getMap(MAP_NAME);
+        return distributedDataProvider.orElseThrow(() -> new IllegalStateException("Atlas auto-orchestration requires a DistributedDataProvider.")).getMap(MAP_NAME);
     }
 
     /**
@@ -191,17 +187,21 @@ public class ContentChangeAccumulatorService {
 
     /**
      * List every course id with an accumulator entry whose debounce window has elapsed and which
-     * actually holds buffered content. Iterating the entry set is acceptable because the map is
-     * bounded by the number of courses currently debouncing (rarely more than a few dozen).
+     * holds buffered content. Also retire empty buckets whose daily quota has expired.
      *
      * @return course ids ready for the scheduler to attempt a claim against
      */
     public Set<Long> listDueCourseIds() {
         Instant now = Instant.now(clock);
+        LocalDate today = LocalDate.ofInstant(now, clock.getZone());
         Set<Long> due = new HashSet<>();
-        for (var entry : map().entrySet()) {
+        var currentMap = map();
+        for (var entry : currentMap.entrySet()) {
             ContentChangeAccumulator acc = entry.getValue();
             if (acc == null || !acc.hasContent()) {
+                if (acc != null && quotaDayHasPassed(acc, today)) {
+                    removeObsoleteBucket(currentMap, entry.getKey(), today);
+                }
                 continue;
             }
             // Resolve the debounce window per course so a per-course override is honoured here, not
@@ -213,6 +213,24 @@ public class ContentChangeAccumulatorService {
             }
         }
         return due;
+    }
+
+    private static boolean quotaDayHasPassed(ContentChangeAccumulator bucket, LocalDate today) {
+        return bucket.dailyRunCountDate() == null || bucket.dailyRunCountDate().isBefore(today);
+    }
+
+    private static void removeObsoleteBucket(DistributedMap<Long, ContentChangeAccumulator> currentMap, long courseId, LocalDate today) {
+        currentMap.lock(courseId);
+        try {
+            // The scan can see an empty bucket just before a writer adds content or claims today's quota.
+            var latest = currentMap.get(courseId);
+            if (latest != null && !latest.hasContent() && quotaDayHasPassed(latest, today)) {
+                currentMap.remove(courseId);
+            }
+        }
+        finally {
+            currentMap.unlock(courseId);
+        }
     }
 
     /**
@@ -468,11 +486,6 @@ public class ContentChangeAccumulatorService {
             exerciseIds = exerciseIds == null ? Set.of() : exerciseIds;
             lectureUnitIds = lectureUnitIds == null ? Set.of() : lectureUnitIds;
         }
-    }
-
-    /** Hook for tests: reset the map between cases without touching private state. */
-    void clearForTesting() {
-        map().clear();
     }
 
     /** Hook for integration test scenarios that must cross a day boundary. */

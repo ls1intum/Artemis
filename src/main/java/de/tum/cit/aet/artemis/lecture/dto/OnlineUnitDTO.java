@@ -14,8 +14,8 @@ import de.tum.cit.aet.artemis.lecture.domain.OnlineUnit;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record OnlineUnitDTO(Long id, String name, ZonedDateTime releaseDate, @Size(max = 1000) String description, String source, Set<CompetencyLinkDTO> competencyLinks,
-        @JsonProperty("type") String type) implements LectureUnitDTO {
+public record OnlineUnitDTO(Long id, String name, ZonedDateTime releaseDate, @Size(max = 1000) String description, @Size(max = 2048) String source,
+        Set<CompetencyLinkDTO> competencyLinks, @JsonProperty("type") String type) implements LectureUnitDTO {
 
     public OnlineUnitDTO {
         type = "online";

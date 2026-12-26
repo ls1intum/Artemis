@@ -1,5 +1,8 @@
 package de.tum.cit.aet.artemis.hyperion.service.codegeneration;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_JENKINS;
+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,12 +22,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
+import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
@@ -68,6 +72,7 @@ import de.tum.cit.aet.artemis.programming.service.RepositoryService;
  */
 @Service
 @Lazy
+@Profile({ PROFILE_LOCALCI, PROFILE_JENKINS })
 @Conditional(HyperionEnabled.class)
 public class HyperionCodeGenerationExecutionService {
 
@@ -154,7 +159,7 @@ public class HyperionCodeGenerationExecutionService {
 
     private final BuildLogEntryService buildLogEntryService;
 
-    private final ResultRepository resultRepository;
+    private final FinishedResultRepository finishedResultRepository;
 
     private final ContinuousIntegrationTriggerService continuousIntegrationTriggerService;
 
@@ -173,7 +178,7 @@ public class HyperionCodeGenerationExecutionService {
     public HyperionCodeGenerationExecutionService(@Value("${artemis.version-control.default-branch:main}") String defaultBranch, GitService gitService,
             RepositoryService repositoryService, SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository,
             TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository, ProgrammingSubmissionRepository programmingSubmissionRepository,
-            BuildLogEntryService buildLogEntryService, ResultRepository resultRepository, ContinuousIntegrationTriggerService continuousIntegrationTriggerService,
+            BuildLogEntryService buildLogEntryService, FinishedResultRepository finishedResultRepository, ContinuousIntegrationTriggerService continuousIntegrationTriggerService,
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, HyperionProgrammingExerciseContextRendererService repositoryStructureService,
             HyperionSolutionRepositoryService solutionStrategy, HyperionTemplateRepositoryService templateStrategy, HyperionTestRepositoryService testStrategy,
             ProgrammingSubmissionService programmingSubmissionService, HyperionConsistencyCheckService consistencyCheckService,
@@ -187,7 +192,7 @@ public class HyperionCodeGenerationExecutionService {
         this.templateProgrammingExerciseParticipationRepository = templateProgrammingExerciseParticipationRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.buildLogEntryService = buildLogEntryService;
-        this.resultRepository = resultRepository;
+        this.finishedResultRepository = finishedResultRepository;
         this.continuousIntegrationTriggerService = continuousIntegrationTriggerService;
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
         this.repositoryStructureService = repositoryStructureService;
@@ -800,7 +805,7 @@ public class HyperionCodeGenerationExecutionService {
                         .findFirstByParticipationIdAndCommitHashOrderByIdDescWithFeedbacksAndTeamStudents(participation.getId(), commitHash);
 
                 if (submission != null) {
-                    Optional<Result> result = resultRepository.findLatestResultWithFeedbacksForSubmission(submission.getId());
+                    Optional<Result> result = finishedResultRepository.findLatestResultWithFeedbacksForSubmission(submission.getId());
 
                     if (result.isPresent()) {
                         log.debug("Found build result for commit {} after {} polls ({}ms)", commitHash, pollCount, System.currentTimeMillis() - startTime);
@@ -830,8 +835,9 @@ public class HyperionCodeGenerationExecutionService {
             return false;
         }
         return switch (repositoryType) {
-            case TEMPLATE -> isExactScore(result, 0.0) && result.getTestCaseCount() != null && result.getTestCaseCount() > 0;
-            case SOLUTION -> isExactScore(result, 100.0);
+            // A working template should fail its tests. Its success flag cannot distinguish that from a lost container.
+            case TEMPLATE -> isExactScore(result, 0.0) && result.getTestCaseCount() != null && result.getTestCaseCount() > 0 && !result.isBuildContainerFailed();
+            case SOLUTION -> isExactScore(result, 100.0) && Boolean.TRUE.equals(result.isSuccessful());
             case TESTS -> Boolean.TRUE.equals(result.isSuccessful());
             default -> false;
         };

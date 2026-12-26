@@ -19,7 +19,7 @@ import { FeatureToggleDirective } from 'app/foundation/feature-toggle/feature-to
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { MockDialogService } from 'test/helpers/mocks/service/mock-dialog.service';
 import { TranslateService } from '@ngx-translate/core';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { ActivatedRoute } from '@angular/router';
@@ -438,6 +438,45 @@ describe('CodeEditorActionsComponent', () => {
         expect(commitButton.nativeElement.disabled).toBe(false);
 
         fixture.destroy();
+    });
+
+    it('should report the files as saved but not committed when the server refuses the commit for now', () => {
+        const unsavedFiles = { 'src/Main.java': 'class Main {}' };
+        const saveObservable = new Subject<FileSubmission>();
+        const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
+        const onErrorSpy = vi.spyOn(comp.onError, 'emit');
+        comp.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+        comp.editorState.set(EditorState.UNSAVED_CHANGES);
+        comp.isBuilding.set(false);
+        fixture.componentRef.setInput('unsavedFiles', unsavedFiles);
+        fixture.detectChanges();
+        updateFilesStub.mockReturnValue(saveObservable);
+
+        fixture.debugElement.query(By.css('#submit_button')).nativeElement.click();
+        expect(updateFilesStub).toHaveBeenCalledWith([{ fileName: 'src/Main.java', fileContent: 'class Main {}' }], true);
+
+        saveObservable.error(new HttpErrorResponse({ status: 429 }));
+
+        expect(onSavedFilesSpy).toHaveBeenCalledExactlyOnceWith({ 'src/Main.java': undefined });
+        expect(onErrorSpy).toHaveBeenCalledExactlyOnceWith('commitLimitReached');
+        expect(comp.commitState()).toEqual(CommitState.UNCOMMITTED_CHANGES);
+        expect(comp.isBuilding()).toBe(false);
+    });
+
+    it('should report a refused commit without unsaved files', () => {
+        const commitObservable = new Subject<void>();
+        const onErrorSpy = vi.spyOn(comp.onError, 'emit');
+        comp.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+        comp.editorState.set(EditorState.CLEAN);
+        fixture.componentRef.setInput('unsavedFiles', {});
+        fixture.detectChanges();
+        commitStub.mockReturnValue(commitObservable);
+
+        fixture.debugElement.query(By.css('#submit_button')).nativeElement.click();
+        commitObservable.error(new HttpErrorResponse({ status: 429 }));
+
+        expect(onErrorSpy).toHaveBeenCalledExactlyOnceWith('commitLimitReached');
+        expect(comp.commitState()).toEqual(CommitState.UNCOMMITTED_CHANGES);
     });
 
     it.each([true, false])('should autosave unsaved files after 30 seconds if autosave is not disabled', async (disableAutoSave: boolean) => {

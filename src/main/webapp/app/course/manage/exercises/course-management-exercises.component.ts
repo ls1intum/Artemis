@@ -2,34 +2,32 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Observable, Subject, Subscription, catchError, forkJoin, map, of } from 'rxjs';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiEmptyStateDocumentationDirective } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
-import {
-    faCalendarDays,
-    faCheckDouble,
-    faCircleInfo,
-    faCode,
-    faFileExport,
-    faFileImport,
-    faLayerGroup,
-    faList,
-    faMagnifyingGlass,
-    faPen,
-    faPlus,
-    faTrash,
-    faWrench,
-} from '@fortawesome/free-solid-svg-icons';
+import { faCalendarDays } from '@fortawesome/free-solid-svg-icons/faCalendarDays';
+import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
+import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
+import { faList } from '@fortawesome/free-solid-svg-icons/faList';
+import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlass';
+import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import dayjs from 'dayjs/esm';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -58,6 +56,7 @@ import {
 import { CourseExerciseCard, ExerciseManagementView, buildCourseExerciseCards } from 'app/course/manage/exercises/course-exercise-cards';
 import { ExerciseGroupSyncService } from 'app/course/manage/exercises/exercise-group-sync.service';
 import { ExerciseTableComponent, TableGroupChange } from 'app/course/manage/exercises/exercise-row/exercise-table.component';
+import { CREATE_EXERCISE_GROUP } from 'app/course/manage/exercises/create-exercise-group';
 import { AddModalMode, ExerciseAddModalComponent } from 'app/course/manage/exercises/create-modal/exercise-add-modal.component';
 import { ExerciseGroupEditModalComponent } from 'app/course/manage/exercises/group-edit-modal/exercise-group-edit-modal.component';
 import { SearchFilterComponent } from 'app/shared-ui/search-filter/search-filter.component';
@@ -95,7 +94,9 @@ const VIEW_STORAGE_KEY = 'artemis.exerciseManagement.view';
         TumAetUiPanelComponent,
         TumAetUiButtonComponent,
         TumAetUiButtonDirective,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
+        TumAetUiEmptyStateDocumentationDirective,
         TumAetUiTooltipDirective,
         FaIconComponent,
         ExerciseTableComponent,
@@ -117,6 +118,7 @@ const VIEW_STORAGE_KEY = 'artemis.exerciseManagement.view';
 })
 export class CourseManagementExercisesComponent implements OnInit {
     private readonly route = inject(ActivatedRoute);
+    private readonly router = inject(Router);
     private readonly courseManagementService = inject(CourseManagementService);
     private readonly courseExerciseService = inject(CourseExerciseService);
     private readonly quizExerciseService = inject(QuizExerciseService);
@@ -229,6 +231,8 @@ export class CourseManagementExercisesComponent implements OnInit {
     private courseExercisesSubscription?: Subscription;
     private buildResultsSubscription?: Subscription;
     private courseContextVersion = 0;
+    /** Whether the course overview opened this page to create an exercise group. */
+    private createGroupAfterLoading = this.router.currentNavigation()?.extras.info === CREATE_EXERCISE_GROUP;
     private readonly participationResultSubscriptions = new Map<number, { subscription: Subscription; exercise: Exercise }>();
 
     private readonly groupDeleteError = new Subject<string>();
@@ -304,6 +308,10 @@ export class CourseManagementExercisesComponent implements OnInit {
                     this.loaded.set(true);
                     this.loadQuizBatches(courseId);
                     this.loadProgrammingBuildResults(courseId);
+                    if (this.createGroupAfterLoading) {
+                        this.createGroupAfterLoading = false;
+                        this.onAddModalGroupCreate();
+                    }
                 },
             });
     }
@@ -368,7 +376,7 @@ export class CourseManagementExercisesComponent implements OnInit {
             // Register before subscribing because the shared BehaviorSubject may replay a result immediately.
             this.participationResultSubscriptions.set(id, { subscription, exercise });
             subscription.add(
-                this.participationWebsocketService.subscribeForLatestResultOfParticipation(id, false, exercise.id).subscribe((result) => {
+                this.participationWebsocketService.subscribeForLatestResultOfParticipation(id, false, exercise).subscribe((result) => {
                     const current = this.exercises().find<ProgrammingExercise>((candidate): candidate is ProgrammingExercise => candidate.id === exercise.id);
                     const participation = current?.[field];
                     if (result && current && participation?.id === id) {

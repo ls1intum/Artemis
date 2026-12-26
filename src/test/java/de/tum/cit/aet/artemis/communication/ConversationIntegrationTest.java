@@ -1,12 +1,19 @@
 package de.tum.cit.aet.artemis.communication;
 
+import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalMatchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,9 +33,12 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
+import de.tum.cit.aet.artemis.communication.dto.ChannelIdAndNameDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
+import de.tum.cit.aet.artemis.communication.dto.ConversationReadDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.GroupChatDTO;
@@ -37,7 +47,11 @@ import de.tum.cit.aet.artemis.communication.dto.OneToOneChatDTO;
 import de.tum.cit.aet.artemis.communication.dto.ParentPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
+import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.security.websocket.WebsocketUserDestination;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -46,6 +60,8 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupTestRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
 class ConversationIntegrationTest extends AbstractConversationTest {
 
@@ -62,6 +78,15 @@ class ConversationIntegrationTest extends AbstractConversationTest {
 
     @Autowired
     private ConversationUtilService conversationUtilService;
+
+    @Autowired
+    private GroupChatRepository groupChatRepository;
+
+    @Autowired
+    private TutorialGroupUtilService tutorialGroupUtilService;
+
+    @Autowired
+    private TutorialGroupTestRepository tutorialGroupRepository;
 
     private List<User> users = List.of();
 
@@ -166,6 +191,139 @@ class ConversationIntegrationTest extends AbstractConversationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getConversationsOfUser_projectsDirectMessageMembersAndTheirRolesForTheCourse() throws Exception {
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        tutor.setImageUrl("profile-picture.png");
+        userRepository.save(tutor);
+        userUtilService.enrollUserInCourse(tutor, exampleCourse, CourseRole.EDITOR);
+        var otherCourse = courseUtilService.createCourseWithMessagingEnabled();
+        userUtilService.enrollUserInCourse(tutor, otherCourse, CourseRole.INSTRUCTOR);
+        var chat = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/one-to-one-chats", new OneToOneChatCreationDTO(null, tutor.getLogin()),
+                OneToOneChatDTO.class, HttpStatus.CREATED);
+
+        queryInterceptor.startQueryCount();
+        var conversations = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("last_message_date is not null")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("password_hash", " join course "));
+
+        assertThat(conversations).filteredOn(conversation -> conversation.getId().equals(chat.getId())).singleElement().isInstanceOfSatisfying(OneToOneChatDTO.class,
+                directChat -> {
+                    assertThat(directChat.getCreator().getLogin()).isEqualTo(TEST_PREFIX + "instructor1");
+                    assertThat(directChat.getCreator().getIsInstructor()).isNull();
+                    assertThat(directChat.getIsCreator()).isTrue();
+                    assertThat(directChat.getIsMember()).isTrue();
+                    assertThat(directChat.getNumberOfMembers()).isEqualTo(2);
+                    assertThat(directChat.getMembers()).filteredOn(member -> member.getLogin().equals(tutor.getLogin())).singleElement().satisfies(member -> {
+                        assertThat(member.getName()).isEqualTo(tutor.getName());
+                        assertThat(member.getFirstName()).isEqualTo(tutor.getFirstName());
+                        assertThat(member.getLastName()).isEqualTo(tutor.getLastName());
+                        assertThat(member.getImageUrl()).isEqualTo(tutor.getImageUrl());
+                        assertThat(member.getIsRequestingUser()).isFalse();
+                        assertThat(member.getIsChannelModerator()).isNull();
+                        assertThat(member.getIsTeachingAssistant()).isTrue();
+                        assertThat(member.getIsEditor()).isTrue();
+                        assertThat(member.getIsInstructor()).isFalse();
+                        assertThat(member.getIsStudent()).isFalse();
+                    });
+                });
+        conversationRepository.deleteById(chat.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getConversationsOfUser_groupsOnlyLocalRolesAndKeepsGroupChatsWithNoCreator() throws Exception {
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        tutor.setImageUrl("profile-picture.png");
+        userRepository.save(tutor);
+        userUtilService.enrollUserInCourse(tutor, exampleCourse, CourseRole.EDITOR);
+        userUtilService.enrollUserInCourse(tutor, courseUtilService.createCourseWithMessagingEnabled(), CourseRole.INSTRUCTOR);
+        var chat = createGroupChat("tutor1", "student1");
+        var group = groupChatRepository.findByIdElseThrow(chat.getId());
+        group.setCreator(null);
+        group.setName("Study group");
+        groupChatRepository.save(group);
+        var participant = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserIdElseThrow(chat.getId(), tutor.getId());
+        participant.setUnreadMessagesCount(3L);
+        conversationParticipantRepository.save(participant);
+
+        userUtilService.changeUser(tutor.getLogin());
+        var rows = assertThatDb(() -> groupChatRepository.findVisibleChatListEntries(exampleCourseId, tutor.getId())).hasBeenCalledTimes(1);
+        assertThat(rows).filteredOn(row -> row.memberId() == tutor.getId()).extracting(ChatListEntry::memberRole).containsExactlyInAnyOrder(CourseRole.EDITOR,
+                CourseRole.TEACHING_ASSISTANT);
+        var conversations = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
+        assertThat(conversations).filteredOn(dto -> dto.getId().equals(chat.getId())).singleElement().isInstanceOfSatisfying(GroupChatDTO.class, dto -> {
+            assertThat(dto.getName()).isEqualTo("Study group");
+            assertThat(dto.getCreator()).isNull();
+            assertThat(dto.getIsCreator()).isFalse();
+            assertThat(dto.getLastMessageDate()).isNull();
+            assertThat(dto.getUnreadMessagesCount()).isEqualTo(3L);
+            assertThat(dto.getNumberOfMembers()).isEqualTo(3);
+            assertThat(dto.getMembers()).hasSize(3).filteredOn(member -> member.getId().equals(tutor.getId())).singleElement().satisfies(member -> {
+                assertThat(member.getIsRequestingUser()).isTrue();
+                assertThat(member.getImageUrl()).isEqualTo(tutor.getImageUrl());
+                assertThat(member.getIsTeachingAssistant()).isTrue();
+                assertThat(member.getIsEditor()).isTrue();
+                assertThat(member.getIsInstructor()).isFalse();
+            });
+        });
+        conversationRepository.deleteById(chat.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void getConversationsOfUser_preservesDirectMessageVisibilityAndStateAfterCreatorRemoval() throws Exception {
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        String courseConversations = "/api/communication/courses/" + exampleCourseId + "/conversations";
+        var chat = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/one-to-one-chats", new OneToOneChatCreationDTO(null, instructor.getLogin()),
+                OneToOneChatDTO.class, HttpStatus.CREATED);
+
+        assertThat(request.getList(courseConversations, HttpStatus.OK, ConversationDTO.class)).extracting(ConversationDTO::getId).contains(chat.getId());
+        userUtilService.changeUser(instructor.getLogin());
+        assertThat(request.getList(courseConversations, HttpStatus.OK, ConversationDTO.class)).extracting(ConversationDTO::getId).doesNotContain(chat.getId());
+
+        var conversation = conversationRepository.findByIdElseThrow(chat.getId());
+        var lastMessageDate = ZonedDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        conversation.setLastMessageDate(lastMessageDate);
+        conversation.setCreator(null);
+        conversationRepository.save(conversation);
+        var removedParticipant = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserIdElseThrow(chat.getId(), tutor.getId());
+        conversationParticipantRepository.deleteById(removedParticipant.getId());
+
+        var remainingParticipant = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserIdElseThrow(chat.getId(), instructor.getId());
+        var lastRead = lastMessageDate.minusHours(1);
+        remainingParticipant.setLastRead(lastRead);
+        remainingParticipant.setUnreadMessagesCount(3L);
+        remainingParticipant.setIsFavorite(true);
+        remainingParticipant.setIsHidden(true);
+        remainingParticipant.setIsMuted(true);
+        conversationParticipantRepository.save(remainingParticipant);
+
+        assertThat(request.getList(courseConversations, HttpStatus.OK, ConversationDTO.class)).filteredOn(dto -> dto.getId().equals(chat.getId())).singleElement()
+                .isInstanceOfSatisfying(OneToOneChatDTO.class, directChat -> {
+                    assertThat(directChat.getCreator()).isNull();
+                    assertThat(directChat.getIsCreator()).isFalse();
+                    assertThat(directChat.getIsMember()).isTrue();
+                    assertThat(directChat.getNumberOfMembers()).isOne();
+                    assertThat(directChat.getMembers()).singleElement().satisfies(member -> {
+                        assertThat(member.getId()).isEqualTo(instructor.getId());
+                        assertThat(member.getIsRequestingUser()).isTrue();
+                    });
+                    assertThat(directChat.getLastMessageDate().toInstant()).isEqualTo(lastMessageDate.toInstant());
+                    assertThat(directChat.getLastReadDate().toInstant()).isEqualTo(lastRead.toInstant());
+                    assertThat(directChat.getUnreadMessagesCount()).isEqualTo(3L);
+                    assertThat(directChat.getIsFavorite()).isTrue();
+                    assertThat(directChat.getIsHidden()).isTrue();
+                    assertThat(directChat.getIsMuted()).isTrue();
+                });
+
+        userUtilService.changeUser("admin");
+        assertThat(request.getList(courseConversations, HttpStatus.OK, ConversationDTO.class)).extracting(ConversationDTO::getId).doesNotContain(chat.getId());
+        conversationRepository.deleteById(chat.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getConversationsOfUser_onlyFewDatabaseCalls() throws Exception {
         // given
         var channel = createChannel(false, TEST_PREFIX + "1");
@@ -183,11 +341,9 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         var courseWideChannel = createChannel(false, TEST_PREFIX + "2");
         conversationUtilService.createCourseWideChannel(exampleCourse, "course-wide");
         // then
-        // TODO: Hibernate 7 increased query count from 10 to 11 — investigate remaining 1 extra query in a follow-up
-        // 4 calls are for user authentication checks, 6 calls are made for retrieving conversation related data, and 1
-        // projects the exercise/lecture/exam dates for all channels at once. That last one must stay a single call:
-        // reading those dates off each channel's referenced entity would resolve one lazy proxy per channel.
-        assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledTimes(12);
+        // Channel dates are part of the list projection. Tutorial group titles take one batch query.
+        assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
 
         // cleanup
         conversationMessageRepository.deleteById(post.id());
@@ -195,6 +351,44 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         conversationRepository.deleteById(oneToOneChat.getId());
         conversationRepository.deleteById(channel.getId());
         conversationRepository.deleteById(courseWideChannel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void emptyConversationListSkipsSettingsAndTutorialGroupQueries() throws Exception {
+        queryInterceptor.startQueryCount();
+        var conversations = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
+        assertThat(conversations).isEmpty();
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from tutorial_group ") || sql.contains("1=0"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void conversationsLoadTutorialGroupsOnceForAllVisibleChannels() throws Exception {
+        var tutorial = conversationUtilService.createCourseWideChannel(exampleCourse, "tutorial");
+        var group = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, "Study group", "Intro", 10, false, "Garching", Language.ENGLISH.name(),
+                userRepository.findOneByLogin(TEST_PREFIX + "tutor1").orElseThrow(), Set.of());
+        group.setTutorialGroupChannel(tutorial);
+        var groupId = tutorialGroupRepository.save(group).getId();
+        for (int i = 0; i < 30; i++) {
+            conversationUtilService.createCourseWideChannel(exampleCourse, "announcements-" + i);
+        }
+
+        queryInterceptor.startQueryCount();
+        var conversations = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from tutorial_group ")).hasSize(1);
+        assertThat(conversations).hasSize(31).extracting(ConversationDTO::getId).containsOnlyOnce(tutorial.getId());
+        assertThat(conversations).allSatisfy(conversation -> {
+            var channel = (ChannelDTO) conversation;
+            if (channel.getId().equals(tutorial.getId())) {
+                assertThat(channel.getTutorialGroupId()).isEqualTo(groupId);
+                assertThat(channel.getTutorialGroupTitle()).isEqualTo("Study group");
+            }
+            else {
+                assertThat(channel.getTutorialGroupId()).isNull();
+                assertThat(channel.getTutorialGroupTitle()).isNull();
+            }
+        });
     }
 
     @Test
@@ -356,11 +550,15 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         // then
         var trueParams = new LinkedMultiValueMap<String, String>();
         trueParams.add("isFavorite", String.valueOf(true));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/favorite", HttpStatus.OK, trueParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(8);
         this.assertIsFavorite(channel.getId(), "student1", true);
         var falseParams = new LinkedMultiValueMap<String, String>();
         falseParams.add("isFavorite", String.valueOf(false));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/favorite", HttpStatus.OK, falseParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
         this.assertIsFavorite(channel.getId(), "student1", false);
 
         // cleanup
@@ -416,11 +614,15 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         // then
         var trueParams = new LinkedMultiValueMap<String, String>();
         trueParams.add("isMuted", String.valueOf(true));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/muted", HttpStatus.OK, trueParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(8);
         this.assertIsMuted(channel.getId(), "student1", true);
         var falseParams = new LinkedMultiValueMap<String, String>();
         falseParams.add("isMuted", String.valueOf(false));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/muted", HttpStatus.OK, falseParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
         this.assertIsMuted(channel.getId(), "student1", false);
 
         // cleanup
@@ -476,11 +678,15 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         // then
         var trueParams = new LinkedMultiValueMap<String, String>();
         trueParams.add("isHidden", String.valueOf(true));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/hidden", HttpStatus.OK, trueParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(8);
         this.assertIsHidden(channel.getId(), "student1", true);
         var falseParams = new LinkedMultiValueMap<String, String>();
         falseParams.add("isHidden", String.valueOf(false));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/hidden", HttpStatus.OK, falseParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
         this.assertIsHidden(channel.getId(), "student1", false);
 
         // cleanup
@@ -606,6 +812,8 @@ class ConversationIntegrationTest extends AbstractConversationTest {
                 ConversationUserDTO.class, params);
         assertThat(members).extracting(ConversationUserDTO::getLogin).contains(testPrefix + "student1", testPrefix + "tutor1", testPrefix + "editor1", testPrefix + "instructor1");
 
+        assertThat(members).allSatisfy(member -> assertThat(member.getIsChannelModerator()).isFalse());
+
         // filtering by a role routes the same search through a second id-only query
         params.set("filter", "STUDENT");
         members = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations/" + courseWideChannel.getId() + "/members/search", HttpStatus.OK,
@@ -640,8 +848,11 @@ class ConversationIntegrationTest extends AbstractConversationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void unreadMessages_shouldReturnCorrectValue_NoMessage() throws Exception {
+        queryInterceptor.startQueryCount();
         boolean unreadMessages = request.get("/api/communication/courses/" + exampleCourseId + "/unread-messages", HttpStatus.OK, Boolean.class);
         assertThat(unreadMessages).isFalse();
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
     }
 
     @Test
@@ -736,6 +947,22 @@ class ConversationIntegrationTest extends AbstractConversationTest {
     private void replyToMessage(Long messageId) throws Exception {
         request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/answer-messages", new CreateAnswerPostDTO("A reply", new ParentPostDTO(messageId)),
                 AnswerPostResponseDTO.class, HttpStatus.CREATED);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsRead_sendsTheReadConversationOnlyToTheRequestingUser() throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(exampleCourse, "read-sync");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "tutor1");
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+
+        request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/mark-as-read", null, HttpStatus.OK);
+
+        verify(websocketMessagingService).sendMessageToUser(eq(student.getLogin()),
+                userTopic("/topic/communication/courses/" + exampleCourseId + "/conversations/user/" + student.getId() + "/read"),
+                eq(new ConversationReadDTO(List.of(channel.getId()))));
+        verify(websocketMessagingService, never()).sendMessageToUser(not(eq(student.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
     }
 
     @ParameterizedTest
@@ -870,5 +1097,30 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         else if (CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING == configuration) {
             request.put("/api/communication/courses/" + courseId + "/enable?withMessaging=true", null, HttpStatus.OK);
         }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void listsDoNotLoadLinkedEntitiesEvenForHiddenChannels() throws Exception {
+        var course = courseUtilService.createEnrolledCourseWithMessagingEnabled(TEST_PREFIX);
+        var visible = new java.util.HashSet<Long>();
+        for (int i = 0; i < 40; i++) {
+            boolean released = i % 2 == 0;
+            var ids = createExerciseAndExamAndLectureChannels(course, ZonedDateTime.now().plusDays(released ? -1 : 1), "student1");
+            if (released) {
+                visible.addAll(ids);
+            }
+            else {
+                visible.add(ids.get(2)); // Lecture channels are always visible.
+            }
+        }
+        var path = "/api/communication/courses/" + course.getId();
+        var conversations = assertThatDb(() -> request.getList(path + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+        assertThat(conversations).extracting(ConversationDTO::getId).containsExactlyInAnyOrderElementsOf(visible);
+        var overview = assertThatDb(() -> request.getList(path + "/channels/overview", HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        assertThat(overview).extracting(ChannelDTO::getId).containsExactlyInAnyOrderElementsOf(visible);
+        var names = assertThatDb(() -> request.getList(path + "/channels/public-overview", HttpStatus.OK, ChannelIdAndNameDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+        assertThat(names).extracting(ChannelIdAndNameDTO::id).containsExactlyInAnyOrderElementsOf(visible);
     }
 }

@@ -2,11 +2,12 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
+import { StudentExamApi } from 'app/openapi/api/student-exam-api';
 import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
 import { Course } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { TestExamWorkingTimeComponent } from 'app/exam/overview/test-exam-working-time/test-exam-working-time.component';
+import { PracticeExamWorkingTimeComponent } from 'app/exam/overview/practice-exam-working-time/practice-exam-working-time.component';
 import { WorkingTimeControlComponent } from 'app/exam/shared/working-time-control/working-time-control.component';
 import dayjs from 'dayjs/esm';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -15,7 +16,7 @@ import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { getLatestSubmissionResult, setLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { GradeType } from 'app/assessment/shared/entities/grading-scale.model';
-import { faSave } from '@fortawesome/free-solid-svg-icons';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { combineLatest, takeWhile } from 'rxjs';
@@ -37,7 +38,7 @@ import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/cours
         FormsModule,
         WorkingTimeControlComponent,
         FaIconComponent,
-        TestExamWorkingTimeComponent,
+        PracticeExamWorkingTimeComponent,
         RouterLink,
         StudentExamDetailTableRowComponent,
         ArtemisDatePipe,
@@ -52,6 +53,7 @@ import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/cours
 export class StudentExamDetailComponent implements OnInit, OnDestroy {
     private route = inject(ActivatedRoute);
     private studentExamService = inject(StudentExamService);
+    private studentExamApi = inject(StudentExamApi);
     private alertService = inject(AlertService);
 
     confirmToggleVisible = signal(false);
@@ -59,12 +61,18 @@ export class StudentExamDetailComponent implements OnInit, OnDestroy {
     examId = signal<number | undefined>(undefined);
     courseId = signal<number | undefined>(undefined);
     studentExam = signal<StudentExam | undefined>(undefined);
+    protected readonly missingExercises = computed(() => {
+        const studentExam = this.studentExam();
+        const expected = studentExam?.exam?.numberOfExercisesInExam;
+        const actual = studentExam?.exercises?.length ?? 0;
+        return !studentExam?.testRun && expected !== undefined && actual < expected ? { actual, expected } : undefined;
+    });
     achievedPointsPerExercise = signal<{ [exerciseId: number]: number } | undefined>(undefined);
     course = signal<Course | undefined>(undefined);
     student = signal<User | undefined>(undefined);
     isSavingWorkingTime = signal(false);
     isTestRun = signal(false);
-    isTestExam = signal<boolean | undefined>(undefined);
+    isPracticeExam = signal<boolean | undefined>(undefined);
     maxTotalPoints = signal(0);
     achievedTotalPoints = signal(0);
     bonusTotalPoints = signal(0);
@@ -94,7 +102,7 @@ export class StudentExamDetailComponent implements OnInit, OnDestroy {
                 this.courseId.set(params.courseId);
                 const studentExamWithGrade = data.studentExam as StudentExamWithGradeDTO;
                 this.setStudentExamWithGrade(studentExamWithGrade);
-                this.isTestExam.set(!isRealExam(studentExamWithGrade.studentExam?.exam));
+                this.isPracticeExam.set(!isRealExam(studentExamWithGrade.studentExam?.exam));
                 this.isTestRun.set(url[1]?.toString() === 'test-runs');
             });
     }
@@ -110,12 +118,11 @@ export class StudentExamDetailComponent implements OnInit, OnDestroy {
         this.isSavingWorkingTime.set(true);
         const studentExam = this.studentExam()!;
         this.studentExamService.updateWorkingTime(this.courseId()!, studentExam.exam!.id!, studentExam.id!, this.workingTimeSeconds()).subscribe({
-            next: (res) => {
+            next: (updatedStudentExam) => {
                 // The response only carries a slimmed-down nested `exam` (no startDate/gracePeriod) and omits `user`/
                 // `exercises`/`examSessions` entirely, so merge just the fields that can actually change (workingTime,
                 // submissionDate) into the already-loaded studentExam instead of replacing it wholesale. Replacing it
                 // would wipe fields the template and isExamOver()/individualEndDate() computeds still depend on.
-                const updatedStudentExam = res.body;
                 if (updatedStudentExam?.workingTime !== undefined) {
                     const updatedWorkingTime = updatedStudentExam.workingTime;
                     // The DTO carries the submission date as an ISO string; convert it so the merged exam keeps dayjs semantics.
@@ -259,10 +266,14 @@ export class StudentExamDetailComponent implements OnInit, OnDestroy {
         this.isSaving.set(true);
         const studentExam = this.studentExam();
         if (studentExam?.exam && studentExam.exam.id) {
-            this.studentExamService.toggleSubmittedState(this.courseId()!, studentExam.exam.id, studentExam.id!, studentExam.submitted!).subscribe({
+            const toggled$ = studentExam.submitted
+                ? this.studentExamApi.unsubmitStudentExam(this.courseId()!, studentExam.exam.id, studentExam.id!)
+                : this.studentExamApi.toggleStudentExamToSubmitted(this.courseId()!, studentExam.exam.id, studentExam.id!);
+            toggled$.subscribe({
                 next: (res) => {
-                    if (res.body) {
-                        const updated = cloneWith(studentExam, { submissionDate: res.body.submissionDate, submitted: res.body.submitted });
+                    if (res) {
+                        // The submission date stays the string the server sent, as the old client left it; the template pipe reads it either way.
+                        const updated = cloneWith(studentExam, { submissionDate: res.submissionDate, submitted: res.submitted });
                         this.studentExam.set(updated);
                     }
                     this.alertService.success('artemisApp.studentExamDetail.toggleSuccessful');

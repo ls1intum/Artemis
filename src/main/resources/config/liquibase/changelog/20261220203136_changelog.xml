@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261220203136-01-fix-imported-example-result-exercise" author="krusche">
+        <comment>
+            Imported example results used to keep the source exercise ID. Each example submission uniquely identifies
+            the exercise that owns its results. Correct that link without changing scores or feedback.
+        </comment>
+        <sql dbms="postgresql">
+            UPDATE result r
+            SET exercise_id = e.exercise_id
+            FROM example_submission e
+            WHERE e.submission_id = r.submission_id AND r.exercise_id != e.exercise_id
+        </sql>
+        <sql dbms="mysql">
+            UPDATE result r
+            JOIN example_submission e ON e.submission_id = r.submission_id
+            SET r.exercise_id = e.exercise_id
+            WHERE r.exercise_id != e.exercise_id
+        </sql>
+        <rollback>
+            <!-- The previous version can read the corrected IDs. The source IDs cannot be reconstructed. -->
+            <empty/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

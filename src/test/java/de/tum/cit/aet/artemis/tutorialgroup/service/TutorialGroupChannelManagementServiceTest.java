@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupRegistrationTestRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupTestRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupsConfigurationTestRepository;
 
 /**
  * Unit tests for {@link TutorialGroupChannelManagementService}.
@@ -58,7 +59,7 @@ class TutorialGroupChannelManagementServiceTest {
         tutorialGroupRepository = mock(TutorialGroupTestRepository.class);
         channelRepository = mock(ChannelRepository.class);
         service = new TutorialGroupChannelManagementService(channelService, conversationService, tutorialGroupRepository, mock(TutorialGroupRegistrationTestRepository.class),
-                channelRepository);
+                channelRepository, mock(TutorialGroupsConfigurationTestRepository.class));
 
         tutorialGroup = new TutorialGroup();
         tutorialGroup.setId(1L);

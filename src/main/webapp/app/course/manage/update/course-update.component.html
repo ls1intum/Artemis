@@ -26,7 +26,7 @@
                             tumAetUiButton
                             size="small"
                             variant="outlined"
-                            [routerLink]="['/course-management', course.id, 'onboarding']"
+                            [routerLink]="['/course-management', course.id, 'onboarding', 'settings']"
                             jhiTranslate="artemisApp.course.onboarding.replayWizard"
                         ></a>
                     }
@@ -79,6 +79,7 @@
                                 id="no-image-placeholder"
                                 type="button"
                                 class="course-icon course-icon-placeholder"
+                                data-button-size-reason="The place of the course picture"
                                 data-testid="course-icon-placeholder"
                                 (click)="triggerFileInput()"
                             >
@@ -122,6 +123,7 @@
                                     id="field_color"
                                     type="button"
                                     class="course-color-swatch"
+                                    data-button-size-reason="Shows the color of the course, as high as the other fields"
                                     aria-labelledby="course-color-label"
                                     [style.background-color]="courseForm.get('color')!.value || ARTEMIS_DEFAULT_COLOR"
                                     (click)="openColorSelector($event)"
@@ -319,6 +321,10 @@
                         </div>
                     }
                 </div>
+                <!-- The links of an existing course to its earlier instances and to its main course; a new course gets them from its request or later -->
+                @if (course.id) {
+                    <jhi-course-links [courseId]="course.id" [testCourse]="course.testCourse ?? false" />
+                }
             </section>
 
             <!-- Section: Exercises & Grading -->
@@ -871,8 +877,11 @@
                 <button
                     type="submit"
                     id="save-entity"
+                    jhiSaveShortcut
                     tumAetUiButton
                     class="aria-disabled:opacity-60"
+                    [tumAetUiTooltip]="issueLabels()"
+                    [tumAetUiTooltipDescribesHost]="false"
                     [attr.aria-disabled]="issues().length > 0 || isSaving()"
                     [attr.aria-describedby]="issues().length ? 'course-form-status' : null"
                 >

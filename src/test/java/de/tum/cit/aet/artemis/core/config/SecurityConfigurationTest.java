@@ -12,13 +12,17 @@ import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.filter.CorsFilter;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -32,6 +36,7 @@ import de.tum.cit.aet.artemis.core.service.PasskeyTokenRenewalService;
 import de.tum.cit.aet.artemis.lti.config.CustomLti13Configurer;
 import de.tum.cit.aet.artemis.lti.config.CustomLti13Configurer.PlatformOrigins;
 
+@Isolated("Captures security-header warnings while Spring startup can suppress JVM-wide logging")
 class SecurityConfigurationTest {
 
     /** The shipped default of artemis.user-management.max-session-lifetime-in-seconds, thirty days. */
@@ -113,6 +118,44 @@ class SecurityConfigurationTest {
     }
 
     @Test
+    void contentSecurityPolicy_allowsNoInlineScriptsNorEval() {
+        String policy = SecurityConfiguration.CSP_POLICY_DIRECTIVES;
+
+        assertThat(policy).contains("object-src 'none'").contains("script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com");
+        assertThat(policy).doesNotContain("'unsafe-inline'").doesNotContain("'unsafe-eval'");
+    }
+
+    @Test
+    void contentSecurityPolicy_allowsTheInlineScriptsOfTheClientByHash() {
+        ReflectionTestUtils.setField(securityConfiguration, "inlineScriptSources", List.of("'sha256-abc='", "'sha256-def='"));
+
+        assertThat(securityConfiguration.contentSecurityPolicy(false, List.of()))
+                .contains("script-src 'self' 'sha256-abc=' 'sha256-def=' 'wasm-unsafe-eval' https://www.youtube.com").doesNotContain("'unsafe-inline'")
+                .endsWith("frame-ancestors 'none'");
+    }
+
+    @Test
+    void writeContentSecurityPolicy_setsTheApplicationPolicy() {
+        // A packaged client on the classpath would add the hashes of its inline scripts to the policy
+        ReflectionTestUtils.setField(securityConfiguration, "inlineScriptSources", List.of());
+        var response = new MockHttpServletResponse();
+
+        securityConfiguration.writeContentSecurityPolicy(new MockHttpServletRequest(), response);
+
+        assertThat(response.getHeader("Content-Security-Policy")).startsWith(SecurityConfiguration.CSP_POLICY_DIRECTIVES);
+    }
+
+    @Test
+    void writeContentSecurityPolicy_replacesAnEarlierPolicyInTheApplicationChain() {
+        var response = new MockHttpServletResponse();
+        response.setHeader("Content-Security-Policy", "script-src 'unsafe-inline'");
+
+        securityConfiguration.writeContentSecurityPolicy(new MockHttpServletRequest(), response);
+
+        assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(securityConfiguration.currentContentSecurityPolicy());
+    }
+
+    @Test
     void contentSecurityPolicy_withoutLti_forbidsFraming() {
         assertThat(securityConfiguration.contentSecurityPolicy(false, List.of())).contains("base-uri 'self'").endsWith("frame-ancestors 'none'");
     }
@@ -158,13 +201,15 @@ class SecurityConfigurationTest {
     @Test
     void currentContentSecurityPolicy_isBuiltOnlyWhenItsInputChanges() {
         CustomLti13Configurer configurer = mock(CustomLti13Configurer.class);
-        Set<String> origins = Set.of("https://moodle.example.org; script-src *");
-        when(configurer.getPlatformOrigins()).thenReturn(new PlatformOrigins(origins, true));
+        String invalidOrigin = "https://moodle.example.org; script-src *";
+        when(configurer.getPlatformOrigins()).thenReturn(new PlatformOrigins(Set.of(invalidOrigin), true));
         when(moduleFeatureService.isLtiEnabled()).thenReturn(true);
         ReflectionTestUtils.setField(securityConfiguration, "customLti13Configurer", Optional.of(configurer));
         Logger logger = (Logger) LoggerFactory.getLogger(SecurityConfiguration.class);
+        Level previousLevel = logger.getLevel();
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
+        logger.setLevel(Level.WARN);
         logger.addAppender(appender);
         try {
             String first = securityConfiguration.currentContentSecurityPolicy();
@@ -173,8 +218,10 @@ class SecurityConfigurationTest {
 
             assertThat(second).isSameAs(first);
             assertThat(third).isSameAs(first);
-            // the origin that cannot be used is reported once, not once per response
-            assertThat(appender.list).hasSize(1);
+            assertThat(appender.list).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getFormattedMessage()).contains(invalidOrigin);
+            });
 
             when(configurer.getPlatformOrigins()).thenReturn(new PlatformOrigins(Set.of("https://moodle.example.org"), true));
 
@@ -183,6 +230,8 @@ class SecurityConfigurationTest {
         }
         finally {
             logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
         }
     }
 

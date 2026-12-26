@@ -53,6 +53,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
         fetchTutorialGroup: ReturnType<typeof vi.fn>;
         toggleCancellationStatusOfSession: ReturnType<typeof vi.fn>;
         insertSession: ReturnType<typeof vi.fn>;
+        refreshAttendanceFigures: ReturnType<typeof vi.fn>;
     };
     let tutorialGroupSessionApiService: {
         deleteSession: ReturnType<typeof vi.fn>;
@@ -76,6 +77,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
             fetchTutorialGroup: vi.fn(),
             toggleCancellationStatusOfSession: vi.fn(),
             insertSession: vi.fn(),
+            refreshAttendanceFigures: vi.fn(),
         };
         tutorialGroupSessionApiService = {
             deleteSession: vi.fn(),
@@ -296,6 +298,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
         expect(tutorialGroupSessionApiService.deleteSession).toHaveBeenCalledWith(2, 17, 1);
         expect(component.isLoading()).toBe(false);
         expect(component.tutorialGroup()?.sessions.map((session) => session.id)).toEqual([2]);
+        expect(tutorialGroupCourseAndGroupService.refreshAttendanceFigures).toHaveBeenCalledExactlyOnceWith(2, 17);
     });
 
     it('should show an error alert on failed deleteSession', () => {
@@ -308,6 +311,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
 
         expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.pages.tutorialGroupDetail.networkError.deleteSession');
         expect(component.tutorialGroup()?.sessions.map((session) => session.id)).toEqual([1, 2]);
+        expect(tutorialGroupCourseAndGroupService.refreshAttendanceFigures).not.toHaveBeenCalled();
         expect(component.isLoading()).toBe(false);
     });
 
@@ -324,6 +328,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
         cancel$.complete();
 
         expect(tutorialGroupCourseAndGroupService.toggleCancellationStatusOfSession).toHaveBeenCalledWith(2);
+        expect(tutorialGroupCourseAndGroupService.refreshAttendanceFigures).toHaveBeenCalledExactlyOnceWith(2, 17);
         expect(component.isLoading()).toBe(false);
     });
 
@@ -354,6 +359,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
         activate$.complete();
 
         expect(tutorialGroupCourseAndGroupService.toggleCancellationStatusOfSession).toHaveBeenCalledWith(2);
+        expect(tutorialGroupCourseAndGroupService.refreshAttendanceFigures).toHaveBeenCalledExactlyOnceWith(2, 17);
         expect(component.isLoading()).toBe(false);
     });
 
@@ -388,6 +394,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
         const updatedSession = tutorialGroupCourseAndGroupService.insertSession.mock.calls[0][0] as TutorialGroupSession;
         expect(updatedSession).toBeInstanceOf(TutorialGroupSession);
         expect(updatedSession.id).toBe(3);
+        expect(tutorialGroupCourseAndGroupService.refreshAttendanceFigures).toHaveBeenCalledExactlyOnceWith(2, 17);
         expect(component.isLoading()).toBe(false);
     });
 
@@ -402,6 +409,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
 
         expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.pages.tutorialGroupDetail.networkError.updateSession');
         expect(tutorialGroupCourseAndGroupService.insertSession).not.toHaveBeenCalled();
+        expect(tutorialGroupCourseAndGroupService.refreshAttendanceFigures).not.toHaveBeenCalled();
         expect(component.isLoading()).toBe(false);
     });
 
@@ -421,6 +429,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
         expect(tutorialGroupCourseAndGroupService.insertSession).toHaveBeenCalledOnce();
         const insertedSession = tutorialGroupCourseAndGroupService.insertSession.mock.calls[0][0] as TutorialGroupSession;
         expect(insertedSession.id).toBe(4);
+        expect(tutorialGroupCourseAndGroupService.refreshAttendanceFigures).toHaveBeenCalledExactlyOnceWith(2, 17);
         expect(component.isLoading()).toBe(false);
     });
 
@@ -435,6 +444,7 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
 
         expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.pages.tutorialGroupDetail.networkError.createSession');
         expect(tutorialGroupCourseAndGroupService.insertSession).not.toHaveBeenCalled();
+        expect(tutorialGroupCourseAndGroupService.refreshAttendanceFigures).not.toHaveBeenCalled();
         expect(component.isLoading()).toBe(false);
     });
 

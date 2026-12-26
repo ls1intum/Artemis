@@ -19,7 +19,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 
 @Conditional(PlagiarismEnabled.class)
 @Lazy
@@ -36,8 +36,11 @@ public class PlagiarismService {
 
     private final UserRepository userRepository;
 
+    private final PlagiarismResultRepository plagiarismResultRepository;
+
     public PlagiarismService(PlagiarismComparisonRepository plagiarismComparisonRepository, PlagiarismCaseService plagiarismCaseService, AuthorizationCheckService authCheckService,
-            SubmissionRepository submissionRepository, UserRepository userRepository) {
+            SubmissionRepository submissionRepository, UserRepository userRepository, PlagiarismResultRepository plagiarismResultRepository) {
+        this.plagiarismResultRepository = plagiarismResultRepository;
         this.plagiarismComparisonRepository = plagiarismComparisonRepository;
         this.plagiarismCaseService = plagiarismCaseService;
         this.authCheckService = authCheckService;
@@ -50,26 +53,52 @@ public class PlagiarismService {
      *
      * @param plagiarismComparisonId the ID of the plagiarism comparison
      * @param plagiarismStatus       the status to be set
+     * @throws de.tum.cit.aet.artemis.core.exception.ConflictException if the comparison is denied or reset but belongs to a plagiarism case with a verdict
      */
     public void updatePlagiarismComparisonStatus(long plagiarismComparisonId, PlagiarismStatus plagiarismStatus) {
+        if (plagiarismStatus.equals(PlagiarismStatus.DENIED)) {
+            // denying checks the verdicts of the cases and changes the cases and the status together
+            plagiarismCaseService.denyComparisonAndRemoveSubmissionsFromCases(plagiarismComparisonId);
+            return;
+        }
+        if (plagiarismStatus.equals(PlagiarismStatus.NONE)) {
+            // resetting checks the verdicts of the cases like denying
+            plagiarismCaseService.resetComparisonStatus(plagiarismComparisonId);
+            return;
+        }
         plagiarismComparisonRepository.updatePlagiarismComparisonStatus(plagiarismComparisonId, plagiarismStatus);
         if (plagiarismStatus.equals(PlagiarismStatus.CONFIRMED)) {
             plagiarismCaseService.createOrAddToPlagiarismCasesForComparison(plagiarismComparisonId);
         }
-        else if (plagiarismStatus.equals(PlagiarismStatus.DENIED)) {
-            plagiarismCaseService.removeSubmissionsInPlagiarismCasesForComparison(plagiarismComparisonId);
+    }
+
+    /**
+     * Deletes a plagiarism result, but keeps its comparisons that are the evidence for a plagiarism case with a verdict, see
+     * {@link PlagiarismComparisonRepository#deleteComparisonsExceptEvidenceOfVerdicts}. The result is only deleted if none of its comparisons is kept; otherwise it
+     * stays with these comparisons as an archive, which is never the latest result, because it is not modified.
+     *
+     * @param plagiarismResultId the id of the plagiarism result
+     */
+    public void deletePlagiarismResultKeepingEvidenceOfVerdicts(long plagiarismResultId) {
+        if (!plagiarismComparisonRepository.deleteComparisonsExceptEvidenceOfVerdicts(plagiarismResultId)) {
+            plagiarismResultRepository.deleteById(plagiarismResultId);
         }
     }
 
     /**
-     * Retrieves the number of potential plagiarism cases by considering the plagiarism submissions for the exercise
+     * Retrieves the number of potential plagiarism cases by considering the plagiarism submissions of the latest plagiarism result of the exercise.
+     * Earlier results only keep the evidence of verdicts, see {@link #deletePlagiarismResultKeepingEvidenceOfVerdicts}, and are not counted again.
      * Additionally, it filters out cases for deleted user --> deleted = true because we do not delete the user entity entirely.
      *
      * @param exerciseId the exercise id for which the potential plagiarism cases should be retrieved
      * @return the number of potential plagiarism cases
      */
     public long getNumberOfPotentialPlagiarismCasesForExercise(long exerciseId) {
-        var comparisons = plagiarismComparisonRepository.findAllByPlagiarismResultExerciseId(exerciseId);
+        var latestResult = plagiarismResultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(exerciseId);
+        if (latestResult.isEmpty()) {
+            return 0;
+        }
+        var comparisons = plagiarismComparisonRepository.findAllByPlagiarismResultId(latestResult.get().getId());
         Set<PlagiarismSubmission> submissionsWithoutDeletedUsers = new HashSet<>();
         for (var comparison : comparisons) {
             addSubmissionsIfUserHasNotBeenDeleted(comparison, submissionsWithoutDeletedUsers);
@@ -106,24 +135,6 @@ public class PlagiarismService {
             }
         }
         return true; // if the user is not found, we assume that the user has been deleted
-    }
-
-    /**
-     * filter a participation based on the last submission and make sure the last result - if available - has a minimum score - in case this is larger than 0
-     *
-     * @param minimumScore the minimum score
-     * @return a predicate that can be used in streams for filtering
-     */
-    @NonNull
-    public static Predicate<ProgrammingExerciseParticipation> filterParticipationMinimumScore(int minimumScore) {
-        return participation -> {
-            Submission submission = participation.findLatestSubmission().orElse(null);
-            // filter empty submissions
-            if (submission == null) {
-                return false;
-            }
-            return hasMinimumScore(submission, minimumScore);
-        };
     }
 
     /**

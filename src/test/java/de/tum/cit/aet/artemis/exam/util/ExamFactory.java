@@ -3,20 +3,12 @@ package de.tum.cit.aet.artemis.exam.util;
 import static java.time.ZonedDateTime.now;
 
 import java.time.ZonedDateTime;
-import java.util.HashSet;
-import java.util.Set;
 
-import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
-import de.tum.cit.aet.artemis.exam.domain.ExamSession;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
-import de.tum.cit.aet.artemis.exam.dto.ExamSessionDTO;
-import de.tum.cit.aet.artemis.exam.dto.ExamWithIdAndCourseDTO;
-import de.tum.cit.aet.artemis.exam.dto.StudentExamWithIdAndExamAndUserDTO;
 
 /**
  * Factory for creating Exams and related objects.
@@ -63,32 +55,32 @@ public class ExamFactory {
     /**
      * Creates an Exam without a Channel
      *
-     * @param course      The associated course
-     * @param visibleDate The visible date of the Exam
-     * @param startDate   The start date of the Exam
-     * @param endDate     The end date of the Exam
-     * @param testExam    True, if the Exam is a test exam
+     * @param course       The associated course
+     * @param visibleDate  The visible date of the Exam
+     * @param startDate    The start date of the Exam
+     * @param endDate      The end date of the Exam
+     * @param practiceExam True, if the Exam is a test exam
      * @return The newly created Exam
      */
-    public static Exam generateExam(Course course, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, boolean testExam) {
-        return generateExam(course, visibleDate, startDate, endDate, testExam, null);
+    public static Exam generateExam(Course course, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, boolean practiceExam) {
+        return generateExam(course, visibleDate, startDate, endDate, practiceExam, null);
     }
 
     /**
      * Creates an Exam with a Channel
      *
-     * @param course      The associated course
-     * @param visibleDate The visible date of the Exam
-     * @param startDate   The start date of the Exam
-     * @param endDate     The end date of the Exam
-     * @param testExam    True, if the Exam is a test exam
-     * @param channelName The channel name
+     * @param course       The associated course
+     * @param visibleDate  The visible date of the Exam
+     * @param startDate    The start date of the Exam
+     * @param endDate      The end date of the Exam
+     * @param practiceExam True, if the Exam is a test exam
+     * @param channelName  The channel name
      * @return The newly created Exam
      */
-    public static Exam generateExam(Course course, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, boolean testExam, String channelName) {
+    public static Exam generateExam(Course course, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, boolean practiceExam, String channelName) {
         Exam exam = new Exam();
-        exam.setTitle((testExam ? "Test" : "Real") + " exam 1");
-        exam.setExamMode(testExam ? ExamMode.TEST : ExamMode.REAL);
+        exam.setTitle((practiceExam ? "Test" : "Real") + " exam 1");
+        exam.setExamMode(practiceExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam.setVisibleDate(visibleDate);
         exam.setStartDate(startDate);
         exam.setEndDate(endDate);
@@ -100,7 +92,7 @@ public class ExamFactory {
         exam.setExamMaxPoints(90);
         exam.setNumberOfExercisesInExam(1);
         exam.setRandomizeExerciseOrder(false);
-        exam.setNumberOfCorrectionRoundsInExam(testExam ? 0 : 1);
+        exam.setNumberOfCorrectionRoundsInExam(practiceExam ? 0 : 1);
         exam.setCourse(course);
         exam.setChannelName(channelName);
         return exam;
@@ -112,31 +104,31 @@ public class ExamFactory {
      * @param course The associated course
      * @return The newly created Exam
      */
-    public static Exam generateTestExam(Course course) {
+    public static Exam generatePracticeExam(Course course) {
         return generateExamHelper(course, true);
     }
 
     /**
      * Creates an exam without a Channel
      *
-     * @param course   The associated course
-     * @param testExam True, if the Exam is a test exam
+     * @param course       The associated course
+     * @param practiceExam True, if the Exam is a test exam
      * @return The newly created Exam
      */
-    private static Exam generateExamHelper(Course course, boolean testExam) {
-        return generateExamHelper(course, testExam, null);
+    private static Exam generateExamHelper(Course course, boolean practiceExam) {
+        return generateExamHelper(course, practiceExam, null);
     }
 
     /**
      * Creates an Exam with a Channel
      *
-     * @param course   The associated course
-     * @param testExam True, if the Exam is a test exam
+     * @param course       The associated course
+     * @param practiceExam True, if the Exam is a test exam
      * @return The newly created Exam
      */
-    private static Exam generateExamHelper(Course course, boolean testExam, String channelName) {
+    private static Exam generateExamHelper(Course course, boolean practiceExam, String channelName) {
         ZonedDateTime currentTime = now();
-        return generateExam(course, currentTime, currentTime.plusMinutes(10), currentTime.plusMinutes(testExam ? 80 : 60), testExam, channelName);
+        return generateExam(course, currentTime, currentTime.plusMinutes(10), currentTime.plusMinutes(practiceExam ? 80 : 60), practiceExam, channelName);
     }
 
     /**
@@ -185,7 +177,7 @@ public class ExamFactory {
      * @param exam The exam to be linked to the studentExam
      * @return The newly created StudentExam
      */
-    public static StudentExam generateStudentExamForTestExam(Exam exam) {
+    public static StudentExam generateStudentExamForPracticeExam(Exam exam) {
         StudentExam studentExam = new StudentExam();
         studentExam.setExam(exam);
         studentExam.setWorkingTime(exam.getWorkingTime());
@@ -218,29 +210,5 @@ public class ExamFactory {
         generateExerciseGroup(mandatory, exam);
 
         return exam;
-    }
-
-    /**
-     * Creates a Set of ExamSessionDTOs from the given exam sessions
-     *
-     * @param session1 The first exam session
-     * @param session2 The second exam session
-     * @return The created set of ExamSessionDTOs
-     */
-    public static Set<ExamSessionDTO> createExpectedExamSessionDTOs(ExamSession session1, ExamSession session2) {
-        var expectedDTOs = new HashSet<ExamSessionDTO>();
-        var firstStudentExamDTO = new StudentExamWithIdAndExamAndUserDTO(session1.getStudentExam().getId(),
-                new ExamWithIdAndCourseDTO(session1.getStudentExam().getExam().getId(), new CourseWithIdDTO(session1.getStudentExam().getExam().getCourse().getId())),
-                new UserWithIdAndLoginDTO(session1.getStudentExam().getUser().getId(), session1.getStudentExam().getUser().getLogin()));
-        var secondStudentExamDTO = new StudentExamWithIdAndExamAndUserDTO(session2.getStudentExam().getId(),
-                new ExamWithIdAndCourseDTO(session2.getStudentExam().getExam().getId(), new CourseWithIdDTO(session2.getStudentExam().getExam().getCourse().getId())),
-                new UserWithIdAndLoginDTO(session2.getStudentExam().getUser().getId(), session2.getStudentExam().getUser().getLogin()));
-        var firstExamSessionDTO = new ExamSessionDTO(session1.getId(), session1.getBrowserFingerprintHash(), session1.getIpAddress(), session1.getSuspiciousReasons(),
-                session1.getCreatedDate(), firstStudentExamDTO);
-        var secondExamSessionDTO = new ExamSessionDTO(session2.getId(), session2.getBrowserFingerprintHash(), session2.getIpAddress(), session2.getSuspiciousReasons(),
-                session2.getCreatedDate(), secondStudentExamDTO);
-        expectedDTOs.add(firstExamSessionDTO);
-        expectedDTOs.add(secondExamSessionDTO);
-        return expectedDTOs;
     }
 }

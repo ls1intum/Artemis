@@ -39,12 +39,16 @@ export class MockExamParticipationService {
         return examParticipationSubjectMock;
     }
 
-    loadStudentExamWithExercisesForConductionOfTestExam(courseId: number, examId: number, studentExamId: number): Observable<StudentExam> {
+    loadStudentExamWithExercisesForConductionOfPracticeExam(courseId: number, examId: number, studentExamId: number): Observable<StudentExam> {
         return examParticipationSubjectMock;
     }
 
     loadStudentExamGradeInfoForSummary(courseId: number, examId: number, userId?: number, isTestRun?: boolean): Observable<StudentExamWithGradeDTO> {
         return of({} as StudentExamWithGradeDTO);
+    }
+
+    downloadStudentExamSummaryPdf(courseId: number, examId: number, studentExamId: number): Observable<void> {
+        return of(undefined);
     }
 
     getExamExerciseIds = (): number[] => {

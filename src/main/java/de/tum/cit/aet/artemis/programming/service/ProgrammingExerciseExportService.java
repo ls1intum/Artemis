@@ -770,7 +770,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
 
         if (repositoryExportOptions.combineStudentCommits()) {
             log.debug("Combining commits for participation {}", participation);
-            repositoryExportGitService.combineAllStudentCommits(repository, repositoryExportOptions.anonymizeRepository(), latestSetupCommitHash);
+            repositoryExportGitService.combineAllStudentCommits(repository, participation, repositoryExportOptions.anonymizeRepository(), latestSetupCommitHash);
         }
 
         if (repositoryExportOptions.anonymizeRepository()) {
@@ -795,25 +795,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
         }
 
         log.debug("Create temporary directory for repository {}", repository.getLocalPath().toString());
-        return gitRepositoryExportService.getRepositoryWithParticipation(repository, outputDir.toString(), repositoryExportOptions.anonymizeRepository());
-    }
-
-    /**
-     * delete all files in the directory based on the given programming exercise and target path
-     *
-     * @param programmingExercise the programming exercise for which repos have been downloaded
-     * @param targetPath          the path in which the repositories have been downloaded
-     */
-    public void deleteReposDownloadProjectRootDirectory(ProgrammingExercise programmingExercise, Path targetPath) {
-        final String projectDirName = programmingExercise.getProjectKey();
-        Path projectPath = targetPath.resolve(projectDirName);
-        try {
-            log.info("Delete project root directory {}", projectPath.toFile());
-            FileUtils.deleteDirectory(projectPath.toFile());
-        }
-        catch (IOException ex) {
-            log.warn("The project root directory '{}' could not be deleted.", projectPath, ex);
-        }
+        return gitRepositoryExportService.getRepositoryWithParticipation(repository, participation, outputDir.toString(), repositoryExportOptions.anonymizeRepository());
     }
 
     /**

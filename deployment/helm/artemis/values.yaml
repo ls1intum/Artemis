@@ -5,7 +5,7 @@
 # instance with Kubernetes-native LocalCI execution:
 #   - Artemis application nodes (a single scalable "core" pool)
 #   - PostgreSQL (bundled by default; can point at an external database)
-#   - JHipster Registry (Eureka) - required for Hazelcast member discovery
+#   - Valkey for shared state across cores and build agents
 #   - ActiveMQ broker - STOMP relay for cross-node WebSocket messages
 #   - Kubernetes Gateway API resources for HTTP(S) + git-over-SSH
 #
@@ -36,16 +36,61 @@ image:
 # Optional image pull secrets (list of {name: ...}).
 imagePullSecrets: []
 
+# Private Apollon conversion. Set tag when using a converter built separately.
+# The Service uses HTTP. Before enabling it, verify NetworkPolicy enforcement
+# and encrypted pod traffic between nodes for student models and PDFs.
+apollon:
+  enabled: false
+  repository: ghcr.io/ls1intum/artemis-apollon
+  tag: ""
+  replicas: 1
+  resources:
+    requests: {cpu: "250m", memory: "512Mi"}
+    limits: {cpu: "2", memory: "2Gi"}
+
+# Stateless diagram rendering for Artemis cores and Hyperion workers. The tag follows image.tag.
+plantuml:
+  replicas: 1
+  repository: ghcr.io/ls1intum/artemis-plantuml
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: "2"
+      memory: 512Mi
+
+# -----------------------------------------------------------------------------
+# Exam PDF renderer - prints the summary of student exams for the PDF export and
+# the exam archive. Artemis hides the export without it. The tag follows image.tag,
+# so enable it only with an Artemis version that publishes the renderer.
+# -----------------------------------------------------------------------------
+examPdf:
+  enabled: false
+  replicas: 1
+  repository: ghcr.io/ls1intum/artemis-exam-pdf
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
+
 # -----------------------------------------------------------------------------
 # Artemis application nodes ("core" pool)
 # -----------------------------------------------------------------------------
 artemis:
-  # Total number of Artemis core nodes. All nodes are Hazelcast members that
+  # Total number of Artemis core nodes. All nodes
   # serve HTTP/API and host LocalVC git. Exactly ONE node (the leader) also
   # runs the `scheduling` profile so cron jobs don't double-fire.
   #   replicaCount = 1  -> only the leader
   #   replicaCount = N  -> leader (1) + members (N-1)
   replicaCount: 1
+
+  # Redis keeps all cores, standalone agents and workers connected to the same persistent store across scaling changes.
+  # Use Local only for a single core with no separate agents or workers. Changing providers starts a different store.
+  distributedDataProvider: Redis
 
   javaOpts: >-
     -Xmx4g -Xms1g
@@ -138,7 +183,7 @@ artemis:
       username: "artemis_admin"
       password: ""  # REQUIRED - set via --set or a values override / secret manager
 
-    # Base64-encoded JWT signing secret shared by all nodes and the registry.
+    # Base64-encoded JWT signing secret shared by all Artemis nodes.
     # REQUIRED. Generate with: openssl rand -base64 64 | tr -d '\n'
     jwtBase64Secret: ""
 
@@ -151,7 +196,6 @@ artemis:
     # held by every agent opens every repository. Build agents authenticate with the clone token of the job they run.
 
     localci:
-      dataStore: Hazelcast
       concurrentResultProcessingSize: 16
 
 # -----------------------------------------------------------------------------
@@ -304,26 +348,26 @@ postgresql:
     sslmode: "disable"
 
 # -----------------------------------------------------------------------------
-# JHipster Registry (Eureka) - required for Hazelcast member discovery.
-# Artemis disables all other Hazelcast joiners and injects TCP-IP members
-# from Eureka metadata, so this component is mandatory for multi-node.
+# Valkey for the Redis distributed data provider. All Artemis pods share this store.
 # -----------------------------------------------------------------------------
-registry:
+redis:
   image:
-    repository: jhipster/jhipster-registry
-    tag: "v7.5.0"
+    repository: valkey/valkey
+    tag: "9.2.2"
     pullPolicy: IfNotPresent
-  # Admin password for the registry (also embedded in the Eureka service URL).
-  password: ""  # REQUIRED
-  service:
-    port: 8761
+  password: ""  # Required for the Redis provider.
+  jplagPassword: ""  # Required for Redis. Give the worker its own password.
+  persistence:
+    storageClassName: ""
+    size: 5Gi
   resources:
     requests:
       cpu: "250m"
       memory: "512Mi"
     limits:
       cpu: "1000m"
-      memory: "1Gi"
+      # Two JPlag slots can retain up to 4 GiB. Size the remaining space for other shared state and Valkey overhead.
+      memory: "6Gi"
 
 # -----------------------------------------------------------------------------
 # ActiveMQ broker - STOMP relay distributing WebSocket messages across nodes.
@@ -354,6 +398,22 @@ broker:
     limits:
       cpu: "1000m"
       memory: "1Gi"
+
+# -----------------------------------------------------------------------------
+# JPlag workers for programming and text plagiarism checks.
+# Deployed with the Redis provider only: workers take their jobs from the same
+# store as the cores. With the Local provider the single core starts the engine
+# that its own image contains.
+# -----------------------------------------------------------------------------
+jplag:
+  repository: ghcr.io/ls1intum/artemis-jplag
+  # Each replica runs one check at a time.
+  replicas: 1
+  timeoutSeconds: 3600
+  workSize: 6Gi
+  resources:
+    requests: {cpu: "250m", memory: "512Mi"}
+    limits: {cpu: "2", memory: "4Gi"}
 
 # -----------------------------------------------------------------------------
 # Networking - Kubernetes Gateway API (HTTP + git-over-SSH).

@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
@@ -97,7 +98,11 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @EntityGraph(type = LOAD, attributePaths = { "results" })
     Optional<ProgrammingSubmission> findProgrammingSubmissionWithResultsById(long programmingSubmissionId);
 
-    @Query("SELECT submission.participation.exercise.id FROM ProgrammingSubmission submission WHERE submission.id = :submissionId")
+    @Query("""
+            SELECT submission.participation.exercise.id
+            FROM ProgrammingSubmission submission
+            WHERE submission.id = :submissionId
+            """)
     Optional<Long> findExerciseIdBySubmissionId(@Param("submissionId") long submissionId);
 
     /**
@@ -107,10 +112,19 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
      * @param submissionId the programming submission to read the newest result of
      * @return the newest result's id, or {@link Optional#empty()} if the submission has no result
      */
-    @Query("SELECT MAX(result.id) FROM ProgrammingSubmission submission JOIN submission.results result WHERE submission.id = :submissionId")
+    @Query("""
+            SELECT MAX(result.id)
+            FROM ProgrammingSubmission submission
+                JOIN submission.results result
+            WHERE submission.id = :submissionId
+            """)
     Optional<Long> findLatestResultIdBySubmissionId(@Param("submissionId") long submissionId);
 
-    @Query("SELECT submission.id FROM ProgrammingSubmission submission WHERE submission.id IN :submissionIds")
+    @Query("""
+            SELECT submission.id
+            FROM ProgrammingSubmission submission
+            WHERE submission.id IN :submissionIds
+            """)
     Set<Long> findExistingIds(@Param("submissionIds") Set<Long> submissionIds);
 
     /**
@@ -175,6 +189,30 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             WHERE s.participation.id = :participationId
             """)
     List<ProgrammingSubmissionCommitHashDTO> findCommitHashesByParticipationId(@Param("participationId") long participationId);
+
+    /**
+     * Test pushes create TEST submissions on the solution participation. Only reject a known tests revision
+     * when the latest TEST submission refers to another commit. Solution-only pushes do not supersede it.
+     *
+     * @param exerciseId      the programming exercise
+     * @param testsCommitHash the tests revision reported by the build, if available
+     * @return whether the build uses a superseded tests revision
+     */
+    @Query("""
+            SELECT COUNT(s) > 0
+            FROM ProgrammingSubmission s
+                JOIN ProgrammingExercise e ON e.solutionParticipation.id = s.participation.id
+            WHERE e.id = :exerciseId AND s.type = de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST
+                AND s.commitHash = :testsCommitHash
+                AND s.commitHash <> (
+                    SELECT latest.commitHash
+                    FROM ProgrammingSubmission latest
+                    WHERE latest.participation = s.participation AND latest.type = s.type
+                    ORDER BY latest.submissionDate DESC, latest.id DESC
+                    LIMIT 1
+                )
+            """)
+    boolean isSupersededTestCommit(@Param("exerciseId") long exerciseId, @Param("testsCommitHash") @Nullable String testsCommitHash);
 
     /**
      * Returns the distinct commit hashes of the manual submissions of the participation that already have a result.
@@ -254,7 +292,7 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             FROM ProgrammingSubmission s
                 LEFT JOIN ProgrammingSubmission s2
                     ON s2.participation.id = s.participation.id
-                    AND (s2.submissionDate > s.submissionDate OR (s2.submissionDate = s.submissionDate AND s2.id > s.id))
+                AND (s2.submissionDate > s.submissionDate OR (s2.submissionDate = s.submissionDate AND s2.id > s.id))
             WHERE s.participation.exercise.id = :exerciseId
                 AND s2.id IS NULL
             """)
@@ -289,6 +327,9 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @EntityGraph(type = LOAD, attributePaths = { "results", "results.feedbacks", "results.assessor" })
     Optional<ProgrammingSubmission> findWithEagerResultsFeedbacksAssessorById(long submissionId);
 
+    @EntityGraph(type = LOAD, attributePaths = { "results", "results.feedbacks", "results.assessor", "results.assessmentNote" })
+    Optional<ProgrammingSubmission> findWithEagerResultsFeedbacksAssessorAndAssessmentNoteById(long submissionId);
+
     @EntityGraph(type = LOAD, attributePaths = { "buildLogEntries" })
     Optional<ProgrammingSubmission> findWithEagerBuildLogEntriesById(long submissionId);
 
@@ -310,6 +351,18 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @NonNull
     default ProgrammingSubmission findByIdWithResultsFeedbacksAssessor(long submissionId) {
         return getValueElseThrow(findWithEagerResultsFeedbacksAssessorById(submissionId), submissionId);
+    }
+
+    /**
+     * Get the programming submission with the given id from the database. In addition to {@link #findByIdWithResultsFeedbacksAssessor(long)}, the assessment note of every result
+     * is loaded, because the note is lazy and an assessor who reopens a draft has to get it back. Throws an EntityNotFoundException if no submission could be found.
+     *
+     * @param submissionId the id of the submission that should be loaded from the database
+     * @return the programming submission with the given id
+     */
+    @NonNull
+    default ProgrammingSubmission findByIdWithResultsFeedbacksAssessorAndAssessmentNote(long submissionId) {
+        return getValueElseThrow(findWithEagerResultsFeedbacksAssessorAndAssessmentNoteById(submissionId), submissionId);
     }
 
     @NonNull
@@ -362,6 +415,21 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             @Param("filterLateSubmissionsIndividualDueDate") ZonedDateTime filterLateSubmissionsIndividualDueDate, @Param("exerciseDueDate") ZonedDateTime exerciseDueDate);
 
     /**
+     * Checks whether a build of a commit has finished for a participation, whatever was built after it.
+     *
+     * @param participationId the participation, e.g. the template or solution participation of an exercise
+     * @param commitHash      the commit, e.g. one of the tests repository that started the build
+     * @return whether a submission of the participation for the commit has a result
+     */
+    @Query("""
+            SELECT COUNT(r) > 0
+            FROM ProgrammingSubmission ps
+                JOIN ps.results r
+            WHERE ps.participation.id = :participationId AND ps.commitHash = :commitHash
+            """)
+    boolean existsResultForParticipationAndCommitHash(@Param("participationId") long participationId, @Param("commitHash") String commitHash);
+
+    /**
      * Checks whether a successful TEST build result newer than the pre-trigger baseline exists.
      *
      * @param participationId        the solution participation id
@@ -370,7 +438,9 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
      * @return true if a newer matching successful TEST result exists
      */
     @Query("""
-            SELECT COUNT(r) > 0 FROM ProgrammingSubmission ps JOIN ps.results r
+            SELECT COUNT(r) > 0
+            FROM ProgrammingSubmission ps
+                JOIN ps.results r
             WHERE ps.participation.id = :participationId AND ps.type = de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST
                 AND ps.commitHash = :testsCommitHash AND r.successful = TRUE
                 AND (:baselineLatestResultId IS NULL OR r.id > :baselineLatestResultId)

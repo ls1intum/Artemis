@@ -3,7 +3,7 @@
 This follows ``ProgrammingExerciseRepositoryService``: which template directories are copied and in which order, the
 optional sections of the build files, the sequential build stages and the placeholders. Java and Kotlin have their own
 test layout, every other language copies its ``test`` template as it is and its ``solution`` template as the ``assignment``
-directory. The repositories are built with the default settings of an instance without a Maven Central mirror. When the
+directory. Offline checks default to an instance without a mirror. Image builds can opt into a Maven Central mirror. When the
 service changes, this has to follow; a layout that no longer matches makes the offline build fail, which is the signal to adjust it.
 """
 
@@ -186,15 +186,15 @@ def _rename_package_folders(root: Path) -> None:
             shutil.rmtree(folder)
 
 
-def replace_placeholders(root: Path, variant: Variant) -> None:
+def replace_placeholders(root: Path, variant: Variant, exercise_title: str = EXERCISE_TITLE) -> None:
     if variant.is_jvm:
         _rename_package_folders(root)
     else:
         _rename_name_placeholders(root, variant.package_name)
     replacements = {
         "${packageName}": variant.package_name,
-        "${exerciseNamePomXml}": EXERCISE_TITLE.replace(" ", "-"),
-        "${exerciseName}": EXERCISE_TITLE,
+        "${exerciseNamePomXml}": exercise_title.replace(" ", "-"),
+        "${exerciseName}": exercise_title,
         "${packaging}": "pom" if variant.sequential else "jar",
         "${studentParentWorkingDirectoryName}": ASSIGNMENT_DIRECTORY,
         "${studentWorkingDirectory}": f"/{ASSIGNMENT_DIRECTORY}/src",
@@ -217,7 +217,7 @@ def replace_placeholders(root: Path, variant: Variant) -> None:
             file.write_text(replaced, encoding="utf-8")
 
 
-def _assemble_copied(templates_dir: Path, variant: Variant, target: Path) -> None:
+def _assemble_copied(templates_dir: Path, variant: Variant, target: Path, exercise_title: str) -> None:
     """A language without a special test structure: the test template as it is, the solution next to it."""
     language_dir = templates_dir / variant.language
     if variant.language in PROJECT_TYPE_DIRECTORY_LANGUAGES and variant.project_type:
@@ -233,15 +233,16 @@ def _assemble_copied(templates_dir: Path, variant: Variant, target: Path) -> Non
     if variant.static_code_analysis:
         # Ruby and Dart also overwrite files of the assignment (the build file with the analysis tool and its configuration)
         _copy_tree(language_dir / "staticCodeAnalysis" / "solution", target / ASSIGNMENT_DIRECTORY)
-    replace_placeholders(target, variant)
+    replace_placeholders(target, variant, exercise_title)
 
 
-def assemble(templates_dir: Path, variant: Variant, target: Path) -> None:
+def assemble(templates_dir: Path, variant: Variant, target: Path, *, exercise_title: str = EXERCISE_TITLE,
+             mirror_url: str | None = None) -> None:
     """Writes the working directory of the build to ``target``: the test repository (in its checkout directory) and the solution as ``assignment``."""
     if not variant.is_jvm:
         shutil.rmtree(target, ignore_errors=True)
         target.mkdir(parents=True)
-        _assemble_copied(templates_dir, variant, target)
+        _assemble_copied(templates_dir, variant, target, exercise_title)
         return
     language_dir = templates_dir / variant.language
     test_dir = language_dir / "test"
@@ -255,14 +256,20 @@ def assemble(templates_dir: Path, variant: Variant, target: Path) -> None:
 
     sections = {
         "static-code-analysis": variant.static_code_analysis,
-        "maven-central-mirror": False,
-        "maven-central-fallback": True,
+        "maven-central-mirror": bool(mirror_url),
+        "maven-central-fallback": not mirror_url,
         "non-sequential": not variant.sequential,
         "sequential": variant.sequential,
     }
-    for build_file in ("build.gradle" if variant.is_gradle else "pom.xml", "settings.gradle"):
-        if (target / build_file).exists():
-            replace_sections(target / build_file, sections)
+
+    def configure_build(path: Path) -> None:
+        if path.is_file():
+            replace_sections(path, sections)
+            if mirror_url:
+                path.write_text(path.read_text(encoding="utf-8").replace("${mavenCentralMirrorUrl}", mirror_url), encoding="utf-8")
+
+    configure_build(target / ("build.gradle" if variant.is_gradle else "pom.xml"))
+    configure_build(target / "settings.gradle")
 
     package_folder = target / "test" / PACKAGE_FOLDER_PLACEHOLDER
     if variant.sequential:
@@ -282,5 +289,7 @@ def assemble(templates_dir: Path, variant: Variant, target: Path) -> None:
     _copy_tree(language_dir / "solution", assignment)
     if project_type_dir is not None:
         _copy_tree(project_type_dir / "solution", assignment)
+    if variant.is_gradle:
+        configure_build(assignment / "build.gradle")
 
-    replace_placeholders(target, variant)
+    replace_placeholders(target, variant, exercise_title)

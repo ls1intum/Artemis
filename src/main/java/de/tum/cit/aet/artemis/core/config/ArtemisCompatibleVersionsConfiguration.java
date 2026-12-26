@@ -13,6 +13,11 @@ public class ArtemisCompatibleVersionsConfiguration {
 
     private Platform ios;
 
+    /**
+     * The versions of the exam attendance checker app (ls1intum/ArtemisExamChecker), which has its own version numbers.
+     */
+    private Platform examAttendance;
+
     public Platform getAndroid() {
         return android;
     }
@@ -27,6 +32,14 @@ public class ArtemisCompatibleVersionsConfiguration {
 
     public void setIos(Platform ios) {
         this.ios = ios;
+    }
+
+    public Platform getExamAttendance() {
+        return examAttendance;
+    }
+
+    public void setExamAttendance(Platform examAttendance) {
+        this.examAttendance = examAttendance;
     }
 
     public static class Platform {

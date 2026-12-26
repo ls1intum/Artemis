@@ -39,7 +39,6 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.github.dockerjava.api.command.InfoCmd;
@@ -53,12 +52,12 @@ import com.github.dockerjava.api.exception.NotModifiedException;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.Info;
 import com.github.dockerjava.api.model.PullResponseItem;
-import com.hazelcast.core.HazelcastInstance;
-import com.hazelcast.map.IMap;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
@@ -78,8 +77,7 @@ class BuildAgentDockerServiceTest extends AbstractProgrammingIntegrationLocalCIL
     private BuildAgentDockerService buildAgentDockerService;
 
     @Autowired
-    @Qualifier("hazelcastInstance")
-    private HazelcastInstance hazelcastInstance;
+    private DistributedDataProvider provider;
 
     // The Spring-managed bean has to be used here: a manually constructed BuildLogsMap has maxLogLinesPerBuildJob = 0 and therefore silently drops every entry.
     @Autowired
@@ -114,7 +112,7 @@ class BuildAgentDockerServiceTest extends AbstractProgrammingIntegrationLocalCIL
         buildJob.setDockerImage("test-image-name");
         buildJob.setBuildStartDate(buildStartDate);
 
-        IMap<String, ZonedDateTime> dockerImageCleanupInfo = hazelcastInstance.getMap("dockerImageCleanupInfo");
+        DistributedMap<String, ZonedDateTime> dockerImageCleanupInfo = provider.getMap("dockerImageCleanupInfo");
 
         dockerImageCleanupInfo.put("test-image-name", buildStartDate);
 
@@ -152,7 +150,7 @@ class BuildAgentDockerServiceTest extends AbstractProgrammingIntegrationLocalCIL
         doThrow(new NotFoundException("")).when(inspectImageCmd).exec();
         BuildConfig buildConfig = new BuildConfig("echo 'test'", "test-image-name", "test", "test", "test", "test", null, null, false, false, null, 0, null, null, null, null);
         BuildAgentDTO buildAgent = new BuildAgentDTO("buildagent1", "address1", "buildagent1");
-        var build = new BuildJobQueueItem("1", "job1", buildAgent, 1, 1, 1, 1, 1, BuildStatus.SUCCESSFUL, null, null, buildConfig, null);
+        var build = new BuildJobQueueItem("1", "job1", buildAgent, 1, 1, 1, 1, 1, BuildStatus.SUCCESSFUL, null, null, buildConfig, null, null, null);
         // The Docker client mock is shared by the whole class, so drop what earlier tests recorded on it. This keeps its
         // stubs but makes the verification below speak about this test only.
         clearInvocations(dockerClient);
@@ -420,7 +418,7 @@ class BuildAgentDockerServiceTest extends AbstractProgrammingIntegrationLocalCIL
 
         ZonedDateTime buildStartDate = ZonedDateTime.now();
 
-        IMap<String, ZonedDateTime> dockerImageCleanupInfo = hazelcastInstance.getMap("dockerImageCleanupInfo");
+        DistributedMap<String, ZonedDateTime> dockerImageCleanupInfo = provider.getMap("dockerImageCleanupInfo");
 
         dockerImageCleanupInfo.put("test-image-name", buildStartDate);
 

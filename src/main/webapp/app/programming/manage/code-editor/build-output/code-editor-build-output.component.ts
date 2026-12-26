@@ -12,7 +12,9 @@ import { findLatestResult } from 'app/foundation/util/utils';
 import { parseJson } from 'app/foundation/util/json.util';
 import { StaticCodeAnalysisIssue } from 'app/programming/shared/entities/static-code-analysis-issue.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { faChevronDown, faCircleNotch, faTerminal } from '@fortawesome/free-solid-svg-icons';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -53,6 +55,23 @@ export class CodeEditorBuildOutputComponent implements OnInit, OnDestroy {
         return result?.assessmentType !== AssessmentType.AUTOMATIC_ATHENA && this.compilationSucceeded(result)
             ? 'artemisApp.editor.buildOutputOnlyOnFailure'
             : 'artemisApp.editor.noBuildOutput';
+    });
+
+    /**
+     * The build output grouped by the container that produced it, in the order the containers first reported; each
+     * group keeps its entries in time order. A submission built by a single container yields one unnamed group.
+     */
+    readonly buildLogGroups = computed(() => {
+        const entriesByContainer = new Map<string | undefined, BuildLogEntry[]>();
+        for (const entry of this.rawBuildLogs()) {
+            const entries = entriesByContainer.get(entry.containerName);
+            if (entries) {
+                entries.push(entry);
+            } else {
+                entriesByContainer.set(entry.containerName, [entry]);
+            }
+        }
+        return [...entriesByContainer].map(([containerName, entries]) => ({ containerName, entries }));
     });
 
     private resultSubscription?: Subscription;

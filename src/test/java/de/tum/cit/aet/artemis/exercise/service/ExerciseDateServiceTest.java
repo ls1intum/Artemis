@@ -205,7 +205,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
         }
 
         @Test
-        void testExamExerciseDueDate_duringRegularWorkingTime() {
+        void practiceExamExerciseDueDate_duringRegularWorkingTime() {
             var student = TEST_PREFIX + "student1";
             examUtilService.addStudentExamWithUser(exam, student);
             Participation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
@@ -214,7 +214,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
         }
 
         @Test
-        void testExamExerciseDueDate_workingTimeEnded() {
+        void practiceExamExerciseDueDate_workingTimeEnded() {
             updateExamDatesToPast();
             var student = TEST_PREFIX + "student1";
             examUtilService.addStudentExamWithUser(exam, student);
@@ -226,7 +226,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
 
         @ParameterizedTest
         @ValueSource(strings = { TEST_PREFIX + "student1", TEST_PREFIX + "student2" })
-        void testExamExerciseDueDate_individualTimeExtension(String ownerOfStudentExam) {
+        void practiceExamExerciseDueDate_individualTimeExtension(String ownerOfStudentExam) {
             updateExamDatesToPast();
 
             StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, ownerOfStudentExam);
@@ -246,7 +246,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
         }
 
         @Test
-        void testExamAssessmentDueDate_reviewPeriodUnset() {
+        void practiceExamAssessmentDueDate_reviewPeriodUnset() {
             exam.setExamStudentReviewStart(null);
             exam.setExamStudentReviewEnd(null);
             exam = examRepository.save(exam);
@@ -255,7 +255,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
         }
 
         @Test
-        void testExamAssessmentDueDate_resultsNotPublished() {
+        void practiceExamAssessmentDueDate_resultsNotPublished() {
             exam.setPublishResultsDate(ZonedDateTime.now().plusHours(1));
             exam = examRepository.save(exam);
 
@@ -263,7 +263,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
         }
 
         @Test
-        void testExamAssessmentDueDate_resultsPublished() {
+        void practiceExamAssessmentDueDate_resultsPublished() {
             exam.setPublishResultsDate(ZonedDateTime.now().minusHours(1));
             exam = examRepository.save(exam);
 
@@ -271,7 +271,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
         }
 
         @Test
-        void testExamAssessmentDueDate_afterReviewPeriod() {
+        void practiceExamAssessmentDueDate_afterReviewPeriod() {
             exam.setPublishResultsDate(ZonedDateTime.now().minusHours(2));
             exam.setExamStudentReviewStart(ZonedDateTime.now().minusHours(2));
             exam.setExamStudentReviewEnd(ZonedDateTime.now().minusHours(1));
@@ -282,31 +282,31 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
     }
 
     @Nested
-    class TestExamTest {
+    class PracticeExamTest {
 
-        private Exam testExam;
+        private Exam practiceExam;
 
         private ModelingExercise exercise;
 
         @BeforeEach
         void init() {
-            testExam = examUtilService.addTestExamWithExerciseGroup(course, true);
-            exercise = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, testExam.getExerciseGroups().getFirst());
+            practiceExam = examUtilService.addPracticeExamWithExerciseGroup(course, true);
+            exercise = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, practiceExam.getExerciseGroups().getFirst());
             exercise = exerciseRepository.save(exercise);
         }
 
         @Test
-        void testTestExamExerciseDueDate_duringOwnWorkingTime() {
+        void testPracticeExamExerciseDueDate_duringOwnWorkingTime() {
             Participation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
-            examUtilService.addStudentExamWithUser(testExam, TEST_PREFIX + "student1");
+            examUtilService.addStudentExamWithUser(practiceExam, TEST_PREFIX + "student1");
 
             boolean result = exerciseDateService.isAfterDueDate(participation);
             assertThat(result).isFalse();
         }
 
         @Test
-        void testTestExamExerciseDueDate_afterSubmittingOwnExam() {
-            StudentExam studentExam = examUtilService.addStudentExamWithUser(testExam, TEST_PREFIX + "student1");
+        void testPracticeExamExerciseDueDate_afterSubmittingOwnExam() {
+            StudentExam studentExam = examUtilService.addStudentExamWithUser(practiceExam, TEST_PREFIX + "student1");
             studentExam.setSubmitted(true);
             studentExamRepository.save(studentExam);
             Participation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
@@ -315,7 +315,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
             assertThat(result).isTrue();
 
             // Should also be true if other students are stil working - only the own test exam matters
-            examUtilService.addStudentExamWithUser(testExam, TEST_PREFIX + "student2");
+            examUtilService.addStudentExamWithUser(practiceExam, TEST_PREFIX + "student2");
             result = exerciseDateService.isAfterDueDate(participation);
             assertThat(result).isTrue();
         }

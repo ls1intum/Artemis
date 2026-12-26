@@ -144,7 +144,7 @@ public class StudentExamSubmitMapper {
         // the class javadoc and StudentParticipationRepository); this mapper adds no team-specific handling either way.
         participation.setParticipant(currentUser);
         // Re-attach the exercise back-reference the legacy full-entity graph always carried. Without it the test-run /
-        // test-exam quiz evaluation (ExamQuizService.evaluateQuizParticipationsForTestRunAndTestExam) filters this
+        // practice-exam quiz evaluation (ExamQuizService.evaluateQuizParticipationsForTestRunAndPracticeExam) filters this
         // participation out via `participation.getExercise() instanceof QuizExercise` and never persists the quiz
         // participation/result.
         participation.setExercise(exercise);

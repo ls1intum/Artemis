@@ -25,7 +25,7 @@ import io.zonky.test.db.provider.postgres.PostgreSQLContainerCustomizer;
  * <b>Why tmpfs?</b> Running PostgreSQL on tmpfs (RAM-backed filesystem) significantly speeds up
  * test execution by avoiding disk I/O for WAL writes, checkpoints, and data files. Combined with
  * the PostgreSQL performance tuning in {@code application.yml} (fsync=off, synchronous_commit=off),
- * this makes Testcontainer-based PostgreSQL tests run nearly as fast as H2.
+ * this makes Testcontainer-based PostgreSQL tests fast.
  *
  * @see TestDataSourcePoolConfig
  */

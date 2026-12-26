@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  *
  * @param username       the user name for the HTTPS credentials of git: the login of the owner of the token. The password is the token itself
  * @param branch         the branch of the exercise, which is the one to clone and push
- * @param writable       whether a push is allowed now; false once the exercise is visible to students or has participations
+ * @param writable       whether a push is allowed now; false after course end or once the exercise is visible to students or has participations
  * @param readOnlyReason why a push is not allowed, if it is not
  * @param repositories   the template, solution, tests and auxiliary repositories
  */

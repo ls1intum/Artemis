@@ -4,12 +4,12 @@ import { outputFromObservable, toObservable } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
-import { concatMap, finalize } from 'rxjs/operators';
+import { finalize } from 'rxjs/operators';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LectureUnit, LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
-import { Subject, Subscription, from } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import {
     LectureUnitProcessingStatus,
     LectureUnitService,
@@ -25,26 +25,24 @@ import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { AttachmentVideoUnit, TranscriptionStatus } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
-import {
-    IconDefinition,
-    faCheck,
-    faExclamationTriangle,
-    faEye,
-    faEyeSlash,
-    faFile,
-    faFileCircleQuestion,
-    faFileLines,
-    faFilePdf,
-    faFileVideo,
-    faFlag,
-    faGripVertical,
-    faLink,
-    faPencilAlt,
-    faRepeat,
-    faScroll,
-    faSpinner,
-    faTrash,
-} from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faEyeSlash } from '@fortawesome/free-solid-svg-icons/faEyeSlash';
+import { faFile } from '@fortawesome/free-solid-svg-icons/faFile';
+import { faFileCircleQuestion } from '@fortawesome/free-solid-svg-icons/faFileCircleQuestion';
+import { faFileLines } from '@fortawesome/free-solid-svg-icons/faFileLines';
+import { faFilePdf } from '@fortawesome/free-solid-svg-icons/faFilePdf';
+import { faFileVideo } from '@fortawesome/free-solid-svg-icons/faFileVideo';
+import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
+import { faGripVertical } from '@fortawesome/free-solid-svg-icons/faGripVertical';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
+import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
+import { faRepeat } from '@fortawesome/free-solid-svg-icons/faRepeat';
+import { faScroll } from '@fortawesome/free-solid-svg-icons/faScroll';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import dayjs from 'dayjs/esm';
 import { CdkDrag, CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -673,45 +671,31 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
         }
 
         this.isUploadingPdfs.set(true);
-        let lastCreatedUnit: AttachmentVideoUnit | undefined;
-
-        from(files)
-            .pipe(concatMap((file) => this.createAttachmentUnitFromFile(file)))
-            .subscribe({
-                next: (unit) => {
-                    lastCreatedUnit = unit;
-                },
-                error: (error: HttpErrorResponse) => {
-                    this.isUploadingPdfs.set(false);
-                    onError(this.alertService, error);
-                },
-                complete: () => {
-                    this.isUploadingPdfs.set(false);
-                    this.alertService.success('artemisApp.lecture.pdfUpload.success');
-                    // Navigate to edit page for the last created unit
-                    const lectureValue = this.lecture();
-                    if (lastCreatedUnit?.id && lectureValue?.course?.id) {
-                        void this.router.navigate([
-                            '/course-management',
-                            lectureValue.course.id,
-                            'lectures',
-                            this.resolvedLectureId,
-                            'unit-management',
-                            'attachment-video-units',
-                            lastCreatedUnit.id,
-                            'edit',
-                        ]);
-                    } else {
-                        this.loadData();
-                    }
-                },
-            });
-    }
-
-    /**
-     * Creates a single attachment unit from a file
-     */
-    private createAttachmentUnitFromFile(file: File) {
-        return this.attachmentVideoUnitService.createAttachmentVideoUnitFromFile(this.resolvedLectureId!, file);
+        this.attachmentVideoUnitService.createAttachmentVideoUnitsFromFiles(this.resolvedLectureId, files).subscribe({
+            next: (lastCreatedUnit) => {
+                this.isUploadingPdfs.set(false);
+                this.alertService.success('artemisApp.lecture.pdfUpload.success');
+                // Navigate to edit page for the last created unit
+                const lectureValue = this.lecture();
+                if (lastCreatedUnit?.id && lectureValue?.course?.id) {
+                    void this.router.navigate([
+                        '/course-management',
+                        lectureValue.course.id,
+                        'lectures',
+                        this.resolvedLectureId,
+                        'unit-management',
+                        'attachment-video-units',
+                        lastCreatedUnit.id,
+                        'edit',
+                    ]);
+                } else {
+                    this.loadData();
+                }
+            },
+            error: (error: HttpErrorResponse) => {
+                this.isUploadingPdfs.set(false);
+                onError(this.alertService, error);
+            },
+        });
     }
 }

@@ -29,14 +29,13 @@ import { DragState } from 'app/quiz/shared/entities/drag-state.enum';
 import { DragAndDropMapping } from 'app/quiz/shared/entities/drag-and-drop-mapping.model';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
 import { DragItem } from 'app/quiz/shared/entities/drag-item.model';
-import { DropLocation } from 'app/quiz/shared/entities/drop-location.model';
+import { DropLocation, MAX_SIZE_UNIT } from 'app/quiz/shared/entities/drop-location.model';
 import { QuizQuestionEdit } from 'app/quiz/manage/interfaces/quiz-question-edit.interface';
 import { DragAndDropQuestionComponent } from 'app/quiz/shared/questions/drag-and-drop-question/drag-and-drop-question.component';
 import { round } from 'app/foundation/util/utils';
-import { MAX_SIZE_UNIT } from 'app/quiz/manage/apollon-diagrams/exercise-generation/quiz-exercise-generator';
 import { ImageComponent, ImageLoadingStatus } from 'app/shared-ui/image/image.component';
 import { generateExerciseHintExplanation } from 'app/foundation/util/markdown.util';
-import { faFileImage } from '@fortawesome/free-regular-svg-icons';
+import { faFileImage } from '@fortawesome/free-regular-svg-icons/faFileImage';
 import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDragPreview, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { MAX_QUIZ_DRAG_ITEM_TEXT_LENGTH, MAX_QUIZ_QUESTION_POINTS } from 'app/foundation/constants/input.constants';
 import { ScoringType } from 'app/quiz/shared/entities/quiz-question.model';
@@ -51,22 +50,20 @@ import { QuizScoringInfoModalComponent } from '../quiz-scoring-info-modal/quiz-s
 import { NgClass, NgTemplateOutlet } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
-import {
-    faAngleDown,
-    faAngleRight,
-    faBan,
-    faBars,
-    faCopy,
-    faEye,
-    faFont,
-    faPencilAlt,
-    faPlus,
-    faScissors,
-    faTrash,
-    faUndo,
-    faUnlink,
-    faUpload,
-} from '@fortawesome/free-solid-svg-icons';
+import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
+import { faAngleRight } from '@fortawesome/free-solid-svg-icons/faAngleRight';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faBars } from '@fortawesome/free-solid-svg-icons/faBars';
+import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
+import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faScissors } from '@fortawesome/free-solid-svg-icons/faScissors';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { faUndo } from '@fortawesome/free-solid-svg-icons/faUndo';
+import { faUnlink } from '@fortawesome/free-solid-svg-icons/faUnlink';
+import { faUpload } from '@fortawesome/free-solid-svg-icons/faUpload';
 import { addPublicFilePrefix } from 'app/app.constants';
 import { FileService } from 'app/foundation/service/file.service';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -349,6 +346,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
         if (fileList?.length) {
             const file = fileList[0];
             this.setBackgroundFileFromFile(file);
+            this.questionUpdated.emit();
         }
     }
 
@@ -533,6 +531,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
         duplicatedDropLocation.width = dropLocation.width;
         duplicatedDropLocation.height = dropLocation.height;
         question.dropLocations!.push(duplicatedDropLocation);
+        this.questionUpdated.emit();
     }
 
     /**
@@ -931,6 +930,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
         // Remove current DropLocation at given index and insert the backup at the same position
         question.dropLocations!.splice(dropLocationIndex, 1);
         question.dropLocations!.splice(dropLocationIndex, 0, backupDropLocation);
+        this.questionUpdated.emit();
     }
 
     /**
@@ -954,6 +954,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
                 return updated;
             });
         }
+        this.questionUpdated.emit();
     }
 
     /**
@@ -1097,6 +1098,7 @@ export class DragAndDropQuestionEditComponent implements OnInit, AfterViewInit, 
                 }
                 const dataUrlCanvas = backgroundBlankingCanvas.toDataURL('image/png');
                 this.setBackgroundFileFromFile(this.dataUrlToFile(dataUrlCanvas, 'background'));
+                this.questionUpdated.emit();
             }
         };
         image.src = this.backgroundImage().src();

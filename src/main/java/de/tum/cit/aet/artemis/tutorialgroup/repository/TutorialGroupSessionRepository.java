@@ -47,7 +47,7 @@ public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<Tut
     Set<TutorialGroupSession> findAllByTutorialGroupId(@Param("tutorialGroupId") Long tutorialGroupId);
 
     @Query("""
-                SELECT new de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO(
+            SELECT new de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO(
                     CONCAT('tutorialStartAndEndEvent-', CAST(session.id AS string)),
                     de.tum.cit.aet.artemis.calendar.util.CalendarEventType.TUTORIAL,
                     tutorialGroup.title,
@@ -62,10 +62,10 @@ public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<Tut
                     ),
                     CONCAT(teachingAssistant.firstName, ' ', teachingAssistant.lastName)
                 )
-                FROM TutorialGroupSession session
-                    JOIN session.tutorialGroup tutorialGroup
-                    JOIN tutorialGroup.teachingAssistant teachingAssistant
-                WHERE tutorialGroup.id IN :tutorialGroupIds AND session.status = 'ACTIVE'
+            FROM TutorialGroupSession session
+                JOIN session.tutorialGroup tutorialGroup
+                JOIN tutorialGroup.teachingAssistant teachingAssistant
+            WHERE tutorialGroup.id IN :tutorialGroupIds AND session.status = 'ACTIVE'
             """)
     Set<CalendarEventDTO> getCalendarEventDTOsFromActiveSessionsForTutorialGroupIds(@Param("tutorialGroupIds") Set<Long> tutorialGroupIds);
 

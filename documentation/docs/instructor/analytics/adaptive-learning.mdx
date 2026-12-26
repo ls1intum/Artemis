@@ -2,7 +2,7 @@
 id: adaptive-learning
 title: Adaptive Learning
 sidebar_label: Adaptive Learning
-last_reviewed: 2026-11-09
+last_reviewed: 2026-12-03
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -20,9 +20,9 @@ import instructorGenerateCompetenciesImg from './assets/adaptive-learning/genera
 import instructorCompetencyRecommendationImg from './assets/adaptive-learning/competency-recommendation.png';
 import instructorsLearningPathManagementImg from './assets/adaptive-learning/learning-path-management.png';
 
-Adaptive Learning in Artemis is centered around **competencies**, overarching learning objectives that tie together various lectures and exercises. Artemis is also able to provide students with individualized **learning paths** based on competencies and their relations.
+Instructors link lecture units and exercises to **competencies**. Artemis can use those competencies and their relations to suggest personalized **learning paths**.
 
-Students can track their progress on the [Competencies](/student/progress-analytics/adaptive-learning#competencies) tab and view the
+Students can track their progress and mastery on the [Competencies](/student/progress-analytics/adaptive-learning#competencies) tab and view the
 next recommended content on the [Learning Path](/student/progress-analytics/adaptive-learning#learning-paths) tab.
 
 Instructors have multiple ways to add competencies to their course: they can [create new ones](#createedit-competencies),
@@ -49,7 +49,7 @@ instructors can import competencies into their course.
 
 ## Competencies
 
-A competency is an overarching learning objective that ties together various lectures and exercises. It has a title, description and a <a href="https://en.wikipedia.org/wiki/Bloom%27s_taxonomy">taxonomy</a>.
+A [competency](/developer/glossary#roles-and-course-structure) is a skill or knowledge area that a course aims to teach. It has a title, description and a <a href="https://en.wikipedia.org/wiki/Bloom%27s_taxonomy">taxonomy</a>.
 By completing lectures and exercises, students gain mastery of a competency — see
 [Adaptive Learning](/student/progress-analytics/adaptive-learning) for the student's side of it.
 
@@ -84,9 +84,17 @@ An instructor can create or edit competencies using the following form.
 Besides a title and description, they can set a <a href="https://en.wikipedia.org/wiki/Bloom%27s_taxonomy">taxonomy</a>. The mastery threshold describes the minimum mastery required for a student to consider the competency as mastered.
 The current average mastery shown on this page can be used as a basis for defining a reasonable threshold value.
 
-Instructors can link competencies to an exercise or lecture unit on the respective management page using the selection box shown below.
+In a course exercise, switch to **Advanced** mode and link the competencies the exercise assesses. Students’ scores count toward progress in each linked competency. You can use mastery to decide which competencies to revisit in class.
+For example, if students score well on reading class diagrams but struggle to draw their own, give them more practice drawing one.
 
-<Image src={instructorCompetencyLinkImg} alt={"Selection box in the form of a lecture unit that links the unit to competencies"} size={ImageSize.large} />
+Link a lecture unit to the competencies it teaches so students can revisit the material from each competency page. Completing the unit counts toward progress in each linked competency.
+Artemis uses progress to calculate mastery. The relevance you select for each link helps determine how strongly the activity influences mastery.
+
+Select a relevance in the row to link the competency. Choose **Low** for a brief connection, **Medium** for a supporting role, or **High** for a main focus. Choose **Not linked** to remove the link. The icon beside each name shows its learning level.
+
+When more than ten competencies are available, search by title or description, filter by learning level when multiple levels are available, or choose **Linked only** to review your selection. The heading shows the total number linked across all pages. The footer counts the competencies that match the current filters. The table starts with ten rows per page. Choose 20 or 50 to scroll through more matches at once. Your links and their relevance are kept when you change the search, filters, or page.
+
+<Image src={instructorCompetencyLinkImg} alt={"A lecture unit with one linked competency and its relevance set to Medium"} size={ImageSize.large} />
 
 ### Manage Relations
 
@@ -124,7 +132,7 @@ Instructors have three ways to import competencies: Import all competencies of a
 
 This option opens a modal in which instructors can select one of their previous courses, importing all competencies (and relations) into the current course. The purpose of this feature is to directly import the complete competency model of another course, e.g. when holding courses repeatedly.
 
-<Image src={instructorImportAllCompetenciesImg} alt={"instructor-import-all-competencies"} size={ImageSize.large} />
+<Image src={instructorImportAllCompetenciesImg} alt={"Dialog to import all competencies of a course, with Import relations selected and two matching courses"} size={ImageSize.large} />
 
 **2. Import from other Courses**
 
@@ -133,7 +141,7 @@ They can sort the list based on all fields except for competency description.
 They can also filter the list through the *Competency Search* at the top of the page, which can be expanded for advanced search options. All selected competencies are displayed in the *Selected Competencies* table and can be de-selected again by clicking on the trash bin icon.
 Finally, instructors can select if they also want to import the relations between the imported competencies.
 
-<Image src={instructorImportCompetenciesImg} alt={"instructor-import-competencies"} size={ImageSize.large} />
+<Image src={instructorImportCompetenciesImg} alt={"Import Competencies page with a search for class and one selected competency"} size={ImageSize.large} />
 
 **3. Import Standardized Competencies**
 
@@ -147,7 +155,7 @@ When importing standardized competencies, instructors can view the complete stan
 They can filter the displayed competencies by title and knowledge area. Clicking on the name of a competency opens its details on the right side and clicking on the checkbox next to the name selects it for import.
 Again, selected competencies are displayed in a table and can be de-selected again by clicking on the trash bin icon.
 
-<Image src={instructorImportStandardizedCompetenciesImg} alt={"instructor-import-standardized-competencies"} size={ImageSize.large} />
+<Image src={instructorImportStandardizedCompetenciesImg} alt={"Standardized competency catalog with the details of Data Structures, which is selected for import"} size={ImageSize.large} />
 
 ### Generate Competencies
 
@@ -161,14 +169,14 @@ Again, selected competencies are displayed in a table and can be de-selected aga
 
 Instructors can use Iris to generate competencies for their course. Based on a course description, the LLM generates around 10 recommendations for possible competencies (the amount may vary depending on the description provided).
 
-<Image src={instructorGenerateCompetenciesImg} alt={"instructor-generate-competencies"} size={ImageSize.large} />
+<Image src={instructorGenerateCompetenciesImg} alt={"Course description with three generated competency recommendations"} size={ImageSize.large} />
 
 Instructors can view the details (title, description and taxonomy) of each recommendation by expanding it.
 They can then edit these details or delete the recommendation if it is unfit. After saving, the recommendations are saved as actual competencies into the course of the instructor.
 To also create relations and exercise links, or to keep the competencies up to date later, use the
 [Atlas agent](/instructor/analytics/atlas-agent).
 
-<Image src={instructorCompetencyRecommendationImg} alt={"instructor-competency-recommendation"} size={ImageSize.large} />
+<Image src={instructorCompetencyRecommendationImg} alt={"Expanded competency recommendation with title, description and taxonomy"} size={ImageSize.large} />
 
 ## Learning Paths
 

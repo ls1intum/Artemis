@@ -24,6 +24,10 @@ public interface UserCreationLockRepository {
      * @param userId the user whose creation limit is checked
      * @return the locked user id
      */
-    @Query(value = "SELECT id FROM jhi_user WHERE id = :userId FOR UPDATE", nativeQuery = true)
+    @Query(value = """
+            SELECT id
+            FROM jhi_user
+            WHERE id = :userId FOR UPDATE
+            """, nativeQuery = true)
     Long lockUserForCreation(long userId);
 }

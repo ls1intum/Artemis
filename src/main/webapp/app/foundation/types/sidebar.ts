@@ -148,23 +148,23 @@ export interface SidebarCardElement {
      */
     rightIcon?: IconProp;
     /**
-     * Set for Exam, identifies if it is a test exam attempt
+     * Set for Exam, identifies if it is a practice exam attempt
      */
     isAttempt?: boolean;
     /**
-     * Set For Exam, identifies the number of attempts for each test exam
+     * Set For Exam, identifies the number of attempts for each practice exam
      */
     attempts?: number;
     /**
-     * Set For Exam, identifies if it is a test exam
+     * Set For Exam, identifies if it is a practice exam
      */
-    testExam?: boolean;
+    practiceExam?: boolean;
     /**
-     * Set For Exam, identifies the submission date for an attempt of a test exam
+     * Set For Exam, identifies the submission date for an attempt of a practice exam
      */
     submissionDate?: dayjs.Dayjs;
     /**
-     * Set For Exam, identifies used working time of a student for an attempt of a test exam
+     * Set For Exam, identifies used working time of a student for an attempt of a practice exam
      */
     usedWorkingTime?: number;
     /**

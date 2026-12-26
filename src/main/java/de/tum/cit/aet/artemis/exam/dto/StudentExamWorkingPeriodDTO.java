@@ -17,7 +17,7 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
  * @param submitted   whether the student has handed the exam in
  * @param testRun     whether the student exam is an instructor test run
  * @param started     whether the student has started the exam
- * @param startedDate when the student started, only relevant for test exams
+ * @param startedDate when the student started, only relevant for practice exams
  * @param workingTime the working time in seconds
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)

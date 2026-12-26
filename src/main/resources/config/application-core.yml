@@ -7,9 +7,13 @@ artemis:
             enabled: false
     deimos:
         enabled: false
+    sandbox:
+        enabled: true
     hyperion:
         enabled: false
     iris:
+        enabled: false
+    metis:
         enabled: false
     exam:
         enabled: true
@@ -41,6 +45,8 @@ artemis:
         enabled: false # Set this to true to enable the Athena module for LLM-based feedback suggestions; requires the athena service to be reachable via artemis.athena.url
     apollon:
         enabled: false # Set this to true to enable the Apollon module for UML diagram PDF export; requires the apollon conversion service to be reachable via artemis.apollon.conversion-service-url
+    exam-pdf:
+        enabled: false # Set this to true to render the exam summary PDF on the server; requires the exam PDF renderer service to be reachable via artemis.exam-pdf.url
     user-management:
         ldap:
             enabled: false # Set this to true to enable LDAP-based user synchronization (artemis.user-management.ldap.url etc.)
@@ -56,6 +62,11 @@ artemis:
             # relying-party-id: ""  # Optional: override the WebAuthn Relying Party ID (defaults to the hostname from server.url). Needed when a reverse proxy serves a different hostname.
             # additional-allowed-origins: []  # Optional: extra origins allowed for WebAuthn passkey authentication, e.g. when a reverse proxy serves a different URL than server.url.
 spring:
+    data:
+        redis:
+            repositories:
+                # Artemis stores entities through JPA and uses Redis through the distributed data provider.
+                enabled: false
     liquibase:
         enabled: true
     autoconfigure:
@@ -68,10 +79,6 @@ spring:
           - org.springframework.boot.micrometer.metrics.autoconfigure.startup.StartupTimeMetricsListenerAutoConfiguration
           - org.springframework.boot.micrometer.metrics.autoconfigure.task.TaskExecutorMetricsAutoConfiguration
           - org.springframework.boot.tomcat.autoconfigure.metrics.TomcatMetricsAutoConfiguration
-    cloud:
-        loadbalancer:
-            cache:
-                enabled: true
 
 management:
     endpoint:

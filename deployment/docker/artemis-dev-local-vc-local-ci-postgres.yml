@@ -14,11 +14,19 @@
 #       ARTEMIS_DOCKER_GROUP_ID=$(getent group docker | cut -d: -f3) docker compose ...
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app:
         extends:
             file: ./artemis.yml
             service: artemis-app
+        image: ${ARTEMIS_TRIAL_IMAGE:-ghcr.io/ls1intum/artemis}
+        environment:
+            # The embedded build agent clones from the HTTP listener inside this container.
+            ARTEMIS_VERSIONCONTROL_URL: http://localhost:8080
+            ARTEMIS_CONTINUOUSINTEGRATION_IMAGEARCHITECTURE: ${ARTEMIS_TRIAL_ARCH:-amd64}
         # just add this linux workaround for docker compose in a development version of artemis as developers
         # might want to access external services on the docker host
         extra_hosts:
@@ -39,6 +47,8 @@ services:
             - ./artemis/config/dev-local-vc-local-ci.env
             - ./artemis/config/postgres.env
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
         volumes:

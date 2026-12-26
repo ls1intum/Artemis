@@ -2,10 +2,11 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.core.util.HttpRequestUtils.getPeerIpAddress;
+import static de.tum.cit.aet.artemis.localci.service.BuildJobCloneTokenService.CLONE_TOKEN_PREFIX;
+import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_LENGTH;
+import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.extractUsernameAndPassword;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.secretMatches;
-import static de.tum.cit.aet.artemis.localvc.service.LocalVCPersonalAccessTokenManagementService.TOKEN_PREFIX;
-import static de.tum.cit.aet.artemis.localvc.service.LocalVCPersonalAccessTokenManagementService.VCS_ACCESS_TOKEN_LENGTH;
 
 import java.util.List;
 import java.util.Optional;
@@ -25,8 +26,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 
@@ -43,13 +42,14 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCPasswordNotSupportedException;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.UsernameAndPassword;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -57,10 +57,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -73,7 +73,7 @@ import inet.ipaddr.IPAddress;
  * <p>
  * The parts that do not decide who may access a repository live in their own services: {@link LocalVCRepositoryResolverService} finds repositories on disk,
  * {@link LocalVCBuildAgentAuthenticationService} recognises build agents, {@link LocalVCAccessLogRecorderService} writes the access log, {@link LocalVCPushProcessingService}
- * handles what a push leads to, and {@link PasswordAuthenticationNoticeService} tells users who authenticate with a password to switch.
+ * handles what a push leads to.
  */
 @Lazy
 @Service
@@ -86,8 +86,6 @@ public class LocalVCServletService {
     private static final Logger log = LoggerFactory.getLogger(LocalVCServletService.class);
 
     private static final String AUTHENTICATION_MECHANISM_REQUEST_ATTRIBUTE = "artemis.authenticationMechanism";
-
-    private final AuthenticationManager authenticationManager;
 
     private final UserRepository userRepository;
 
@@ -104,9 +102,9 @@ public class LocalVCServletService {
     // TODO As soon as only LocalVC is supported, this Optional can be removed
     private final Optional<VcsAccessLogService> vcsAccessLogService;
 
-    private final ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private final StudentGitTokenRepository studentGitTokenRepository;
 
-    private final RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private final StaffGitTokenRepository staffGitTokenRepository;
 
     private final AuthorizationCheckService authorizationCheckService;
 
@@ -120,8 +118,6 @@ public class LocalVCServletService {
 
     private final LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService;
 
-    private final PasswordAuthenticationNoticeService passwordAuthenticationNoticeService;
-
     private final BuildAgentNetworkPolicy buildAgentNetworkPolicy;
 
     private final LocalVCAgentTokenService agentTokenService;
@@ -130,17 +126,15 @@ public class LocalVCServletService {
 
     private final long maxTestsAndSolutionRepositorySizeMb;
 
-    public LocalVCServletService(AuthenticationManager authenticationManager, UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository,
+    public LocalVCServletService(UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, RepositoryAccessService repositoryAccessService,
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, AuxiliaryRepositoryService auxiliaryRepositoryService,
-            Optional<VcsAccessLogService> vcsAccessLogService, ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository,
-            RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository, AuthorizationCheckService authorizationCheckService, RateLimitService rateLimitService,
-            UserVcsAccessTokenService userVcsAccessTokenService, LocalVCRepositoryResolverService repositoryResolver, LocalVCAccessLogRecorderService accessLogRecorder,
-            LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService, PasswordAuthenticationNoticeService passwordAuthenticationNoticeService,
-            BuildAgentNetworkPolicy buildAgentNetworkPolicy, LocalVCAgentTokenService agentTokenService,
+            Optional<VcsAccessLogService> vcsAccessLogService, StudentGitTokenRepository studentGitTokenRepository, StaffGitTokenRepository staffGitTokenRepository,
+            AuthorizationCheckService authorizationCheckService, RateLimitService rateLimitService, UserVcsAccessTokenService userVcsAccessTokenService,
+            LocalVCRepositoryResolverService repositoryResolver, LocalVCAccessLogRecorderService accessLogRecorder,
+            LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService, BuildAgentNetworkPolicy buildAgentNetworkPolicy, LocalVCAgentTokenService agentTokenService,
             @Value("${artemis.version-control.max-repository-size-mb:20}") long maxRepositorySizeMb,
             @Value("${artemis.version-control.max-tests-and-solution-repository-size-mb:50}") long maxTestsAndSolutionRepositorySizeMb) {
-        this.authenticationManager = authenticationManager;
         this.userRepository = userRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
@@ -148,15 +142,14 @@ public class LocalVCServletService {
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
         this.auxiliaryRepositoryService = auxiliaryRepositoryService;
         this.vcsAccessLogService = vcsAccessLogService;
-        this.participationVCSAccessTokenRepository = participationVCSAccessTokenRepository;
-        this.repositoryVCSAccessTokenRepository = repositoryVCSAccessTokenRepository;
+        this.studentGitTokenRepository = studentGitTokenRepository;
+        this.staffGitTokenRepository = staffGitTokenRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.rateLimitService = rateLimitService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
         this.repositoryResolver = repositoryResolver;
         this.accessLogRecorder = accessLogRecorder;
         this.buildAgentAuthenticationService = buildAgentAuthenticationService;
-        this.passwordAuthenticationNoticeService = passwordAuthenticationNoticeService;
         this.buildAgentNetworkPolicy = buildAgentNetworkPolicy;
         this.agentTokenService = agentTokenService;
         this.maxRepositorySizeMb = maxRepositorySizeMb;
@@ -172,8 +165,7 @@ public class LocalVCServletService {
      * @throws LocalVCForbiddenException If the user is not allowed to access the repository, e.g. because offline IDE usage is not allowed or the due date has passed.
      * @throws LocalVCInternalException  If an internal error occurs, e.g. because the LocalVCRepositoryUri could not be created.
      */
-    public void authenticateAndAuthorizeGitRequest(HttpServletRequest request, RepositoryActionType repositoryAction)
-            throws LocalVCAuthException, LocalVCForbiddenException, AuthenticationException {
+    public void authenticateAndAuthorizeGitRequest(HttpServletRequest request, RepositoryActionType repositoryAction) throws LocalVCAuthException, LocalVCForbiddenException {
 
         long timeNanoStart = System.nanoTime();
 
@@ -199,9 +191,9 @@ public class LocalVCServletService {
             return;
         }
 
-        // The initial handshake request of an operation (/info/refs) spends one token before its credentials are checked. A correct password gives it back in authenticateUser.
-        // The data transfer requests (git-upload-pack, git-receive-pack) reuse the credentials of the handshake, so they spend
-        // nothing here. A data transfer request that carries a password is charged in authenticateUser instead and gets the token back when the password is correct.
+        // The initial handshake request of an operation (/info/refs) spends one token before its credentials are checked, and an accepted agent token gives it back in
+        // authenticateUser. The data transfer requests (git-upload-pack, git-receive-pack) reuse the credentials of the handshake, so they spend nothing here. A data transfer
+        // request that carries a credential nothing accepts is charged in authenticateUser instead.
         if (isHandshakeRequest(request)) {
             spendAuthenticationRateLimit(request);
         }
@@ -226,10 +218,10 @@ public class LocalVCServletService {
         try {
             authenticated = authenticateUser(request, authorizationHeader, exercise, localVCRepositoryUri, participationForRepository);
         }
-        catch (LocalVCAuthException | AuthenticationException e) {
+        catch (LocalVCAuthException e) {
             // A request without a password is the first request of an operation, because git waits to be asked, and is no attempt. Every other rejection of the credentials is.
-            if (!(e instanceof LocalVCAuthException authException && authException.isExpectedDuringHandshake())) {
-                accessLogRecorder.recordFailedAuthenticationHTTPS(request, localVCRepositoryUri, repositoryAction);
+            if (!e.isExpectedDuringHandshake()) {
+                accessLogRecorder.recordFailedAuthenticationHTTPS(request, localVCRepositoryUri, exercise.exerciseId(), repositoryAction);
             }
             throw e;
         }
@@ -254,7 +246,8 @@ public class LocalVCServletService {
             var optionalParticipation = authorizeUser(repositoryTypeOrUserName, user, exercise, repositoryAction, localVCRepositoryUri, false, participationForRepository);
             // The operation is written once, by the filter, when it is over. The requests of one operation have nothing in common that would let one find the entry of
             // another, so here only who this request is for is remembered.
-            accessLogRecorder.rememberSubjectHTTPS(request, user, optionalParticipation, authenticated.mechanism());
+            accessLogRecorder.rememberSubjectHTTPS(request, user, accessLogRecorder.targetOf(optionalParticipation, exercise.exerciseId(), localVCRepositoryUri),
+                    authenticated.mechanism());
         }
         catch (LocalVCForbiddenException e) {
             log.warn("User {} does not have access to the repository {}", user.getLogin(), localVCRepositoryUri);
@@ -263,10 +256,6 @@ public class LocalVCServletService {
         }
 
         request.setAttribute(AUTHORIZED_EXERCISE_ATTRIBUTE, exercise);
-
-        if (authenticated.mechanism() == AuthenticationMechanism.PASSWORD) {
-            passwordAuthenticationNoticeService.sendPasswordAuthenticationEmail(user, exercise);
-        }
 
         log.debug("Authorizing user {} for repository {} took {}", user.getLogin(), localVCRepositoryUri, TimeLogUtil.formatDurationFrom(timeNanoStart));
     }
@@ -284,8 +273,17 @@ public class LocalVCServletService {
     public void saveFailedAccessVcsAccessLog(AuthenticationContext context, String repositoryTypeOrUserName, long exerciseId, LocalVCRepositoryUri localVCRepositoryUri, User user,
             RepositoryActionType repositoryAction) {
         try {
-            var participation = tryToLoadParticipation(false, repositoryTypeOrUserName, localVCRepositoryUri, exerciseId,
-                    participationResolver(repositoryTypeOrUserName, localVCRepositoryUri, exerciseId));
+            // The tests and auxiliary repositories have no participation, so the attempt is written for the exercise and the repository. It used to be written for the solution
+            // participation, which put it in the log of the solution repository. A participation comes first, as for an accepted request: a student whose login is the name of an
+            // auxiliary repository owns the repository of that name.
+            boolean testsRepository = repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString());
+            Optional<Long> participationId = testsRepository ? Optional.empty() : findParticipationId(repositoryTypeOrUserName, localVCRepositoryUri, exerciseId);
+            Optional<AccessLogTarget.OfStaffRepository> staffRepository = participationId.isPresent() ? Optional.empty()
+                    : accessLogRecorder.staffRepositoryTargetOf(exerciseId, repositoryTypeOrUserName);
+            if (participationId.isEmpty() && staffRepository.isEmpty()) {
+                throw new LocalVCInternalException(
+                        "No participation or staff repository found for repository type or username " + repositoryTypeOrUserName + " in exercise " + exerciseId);
+            }
             // A request that advertises the references is refused before the repository is reached, so the entry carries no commit. That is what lets the log tell it from a
             // transfer that was refused after an advertisement was stored, see VcsAccessLogOperations.
             boolean refusedBeforeAdvertisement = context instanceof AuthenticationContext.Request(var request) && "GET".equals(request.getMethod());
@@ -293,7 +291,14 @@ public class LocalVCServletService {
             var authenticationMechanism = accessLogRecorder.resolveAuthenticationMechanismFromSessionOrRequest(context, user, localVCRepositoryUri);
             var action = repositoryAction == RepositoryActionType.WRITE ? RepositoryActionType.PUSH_FAIL : RepositoryActionType.CLONE_FAIL;
             var ipAddress = context.getIpAddress();
-            vcsAccessLogService.ifPresent(service -> service.saveAccessLog(user, participation.getId(), action, authenticationMechanism, commitHash, ipAddress));
+            vcsAccessLogService.ifPresent(service -> {
+                if (participationId.isPresent()) {
+                    service.saveAccessLog(user, participationId.get(), action, authenticationMechanism, commitHash, ipAddress);
+                }
+                else {
+                    service.saveStaffRepositoryAccessLog(user, staffRepository.orElseThrow(), action, authenticationMechanism, commitHash, ipAddress);
+                }
+            });
         }
         catch (Exception e) {
             log.warn("Failed to save VCS access log for failed access attempt by user {} to repository {}: {}", user.getLogin(), localVCRepositoryUri, e.getMessage());
@@ -302,17 +307,17 @@ public class LocalVCServletService {
 
     /**
      * Authenticates a user based on the provided authorization header for a specific programming exercise/repository.
-     * Authentication is tried with: 1) user VCS access token, 2) user participation VCS access token 3) password
+     * Authentication is tried with: 1) agent token, 2) personal VCS access token, 3) participation token of a student, 4) repository token of course staff.
+     * An account password is never accepted and is answered with {@link LocalVCPasswordNotSupportedException}.
      *
      * @param authorizationHeader  the authorization header containing authentication credentials
      * @param exercise             the projected exercise the user is attempting to access
      * @param localVCRepositoryUri the URI of the local version control repository the user is attempting to access
      * @return the authenticated {@link User} if authentication is successful
-     * @throws LocalVCAuthException    if an error occurs during authentication with the local version control system
-     * @throws AuthenticationException if the authentication credentials are invalid or authentication fails
+     * @throws LocalVCAuthException if the credentials are missing or invalid, or the account is not active
      */
     private AuthenticatedUser authenticateUser(HttpServletRequest request, String authorizationHeader, GitRepositoryAccessDTO exercise, LocalVCRepositoryUri localVCRepositoryUri,
-            Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCAuthException, AuthenticationException {
+            Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCAuthException {
 
         UsernameAndPassword usernameAndPassword = extractUsernameAndPassword(authorizationHeader);
         String username = usernameAndPassword.username();
@@ -323,7 +328,8 @@ public class LocalVCServletService {
         // Without the roles, each of them falls back to its own EXISTS query; without the authorities, each of them also
         // re-reads the whole user row through AuthorizationCheckService#loadUserIfNeeded, because User#authorities is
         // lazy. That is eight extra queries on the single hottest path of an exam, all answerable from this one load.
-        User user = userRepository.findOneWithCourseRolesAndAuthoritiesByLogin(username).orElseThrow(LocalVCAuthException::new);
+        // Whether the login exists or is active never shows in the answer: a refusal depends on the credential alone, see refusal().
+        User user = userRepository.findOneWithCourseRolesAndAuthoritiesByLogin(username).orElseThrow(() -> refusal(request, passwordOrToken, "Unknown user"));
 
         try {
             SecurityUtils.checkUsernameAndPasswordValidity(username, passwordOrToken);
@@ -331,33 +337,30 @@ public class LocalVCServletService {
         catch (AccessForbiddenException | AuthenticationException e) {
             // Git clients routinely send a request with an empty password (e.g. before a credential helper supplies one or when only the username is baked into the remote URL).
             // That is expected probing noise rather than a genuine failed login attempt, so log it at debug to keep the production logs focused on real credential issues.
-            boolean missingPassword = passwordOrToken.isEmpty();
-            if (missingPassword) {
+            if (passwordOrToken.isEmpty()) {
                 log.debug("Login attempt for user {} without a password; no credentials provided", username);
+                throw new LocalVCAuthException(e.getMessage(), true);
             }
-            else {
-                log.warn("Failed login attempt for user {} due to issue: {}", username, e.getMessage());
-            }
-            throw new LocalVCAuthException(e.getMessage(), missingPassword);
+            log.warn("Failed login attempt for user {} due to issue: {}", username, e.getMessage());
+            throw refusal(request, passwordOrToken, e.getMessage());
         }
 
         // Account state is checked here, before any credential is compared, because it has to hold for every credential
-        // type. Only the password fall-through below goes through the authenticationManager, which checks `activated`
-        // itself; the three token branches return the user directly, so without this a deactivated or soft-deleted user
+        // type. The token branches below return the user directly, so without this a deactivated or soft-deleted user
         // kept full repository access through any token they had been issued earlier.
         if (!user.getActivated() || user.isDeleted()) {
             log.warn("Git authentication attempt for user {} whose account is deactivated or deleted", username);
-            throw new LocalVCAuthException("Account is not active");
+            throw refusal(request, passwordOrToken, "Account is not active");
         }
 
-        // A personal access token of a coding agent. It is never tried as a password or compared with the other tokens.
+        // An agent token of a coding agent. It is never compared with the other tokens.
         if (LocalVCAgentTokenService.isAgentToken(passwordOrToken)) {
-            // As for a password: the handshake request was charged before, a data transfer request is charged here, so that a guessed token costs the same as a guessed
-            // password on either request, and the token is given back once the credential is accepted.
+            // The handshake request was charged before, a data transfer request is charged here, so that a guessed token costs the same on either request, and the token is
+            // given back once the credential is accepted.
             if (!isHandshakeRequest(request)) {
                 spendAuthenticationRateLimit(request);
             }
-            PersonalAccessTokenAuthentication agentToken = agentTokenService.authenticate(user, passwordOrToken);
+            AgentTokenAuthentication agentToken = agentTokenService.authenticate(user, passwordOrToken);
             rateLimitService.refundPerMinute(resolveClientAddress(request), RateLimitType.GIT_AUTHENTICATION);
             return new AuthenticatedUser(user, AuthenticationMechanism.AGENT_ACCESS_TOKEN, agentToken);
         }
@@ -370,29 +373,53 @@ public class LocalVCServletService {
         }
 
         // check user participation VCS access token
-        if (tryAuthenticationWithParticipationVCSAccessToken(user, passwordOrToken, exercise, participationForRepository)) {
-            return new AuthenticatedUser(user, AuthenticationMechanism.PARTICIPATION_VCS_ACCESS_TOKEN);
+        if (tryAuthenticationWithStudentGitToken(user, passwordOrToken, exercise, participationForRepository)) {
+            return new AuthenticatedUser(user, AuthenticationMechanism.STUDENT_GIT_TOKEN);
         }
 
         // check repository-scoped VCS access token (course staff token bound to a single base repository)
-        if (tryAuthenticationWithRepositoryVcsAccessToken(user, passwordOrToken, localVCRepositoryUri)) {
-            return new AuthenticatedUser(user, AuthenticationMechanism.REPOSITORY_VCS_ACCESS_TOKEN);
+        if (tryAuthenticationWithStaffGitToken(user, passwordOrToken, localVCRepositoryUri)) {
+            return new AuthenticatedUser(user, AuthenticationMechanism.STAFF_GIT_TOKEN);
         }
 
-        // if the user does not have an access token or used a password, we try to authenticate the user with it
-        // Try to authenticate the user based on the configured options, this can include sending the data to an external system (e.g. LDAP) or using internal authentication.
-        // The handshake request was already charged one token before its credentials were looked at. A data transfer request that skips the handshake and sends a password
-        // spends one token before the password is checked, so that parallel requests cannot all pass a budget check first. Either token is given back when the password is
-        // correct, so a regular clone or push is not charged for its several requests, and it can complete even where the allowance is a single token.
-        boolean dataTransferRequest = !isHandshakeRequest(request);
-        if (dataTransferRequest) {
+        // Nothing else authenticates a git client over HTTPS. In particular the account password is not looked up any more, whether it belongs to the Artemis database or to an
+        // external directory such as LDAP.
+        throw refusal(request, passwordOrToken, "Invalid access token");
+    }
+
+    /**
+     * Builds the refusal of a credential that was not accepted. It depends on the credential alone and never on the account: a login that does not exist, a deactivated one and
+     * an active one are refused in the same way and are charged the same, so that the answer does not show which logins exist. Its timing can differ.
+     * <p>
+     * A credential that is shaped like a password is told what to use instead. A request that skips the handshake was not charged yet, and a refused credential is never given
+     * back, so guessing tokens costs the same on either request.
+     *
+     * @param request         the refused request
+     * @param passwordOrToken the credential the git client sent
+     * @param reason          why the credential was refused, which is logged and kept in the exception and never sent to the git client
+     * @return the exception to throw
+     */
+    private LocalVCAuthException refusal(HttpServletRequest request, String passwordOrToken, String reason) {
+        if (passwordOrToken.isEmpty()) {
+            return new LocalVCAuthException(reason);
+        }
+        if (!isHandshakeRequest(request)) {
             spendAuthenticationRateLimit(request);
         }
-        UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(username, passwordOrToken);
-        authenticationManager.authenticate(authenticationToken);
-        rateLimitService.refundPerMinute(resolveClientAddress(request), RateLimitType.GIT_AUTHENTICATION);
+        return looksLikeAccountPassword(passwordOrToken) ? new LocalVCPasswordNotSupportedException(reason) : new LocalVCAuthException(reason);
+    }
 
-        return new AuthenticatedUser(user, AuthenticationMechanism.PASSWORD);
+    /**
+     * Whether a credential is not shaped like a token, so that its owner most likely typed the account password. This is the rule that the access log uses to record the
+     * mechanism {@link AuthenticationMechanism#PASSWORD}.
+     * <p>
+     * A mistyped or revoked token still has the prefix of a token and is answered with a plain refusal, instead of telling its owner that passwords are gone.
+     *
+     * @param passwordOrToken the credential the git client sent
+     * @return true if the credential has neither the prefix of a repository token, nor that of an agent token, nor that of the clone token of a build job
+     */
+    static boolean looksLikeAccountPassword(String passwordOrToken) {
+        return !passwordOrToken.startsWith(GIT_TOKEN_PREFIX) && !LocalVCAgentTokenService.isAgentToken(passwordOrToken) && !passwordOrToken.startsWith(CLONE_TOKEN_PREFIX);
     }
 
     private static boolean isHandshakeRequest(HttpServletRequest request) {
@@ -426,9 +453,9 @@ public class LocalVCServletService {
      *
      * @param user       the authenticated account
      * @param mechanism  the credential it authenticated with
-     * @param agentToken the personal access token it authenticated with, if that is the credential
+     * @param agentToken the agent token it authenticated with, if that is the credential
      */
-    private record AuthenticatedUser(User user, AuthenticationMechanism mechanism, @Nullable PersonalAccessTokenAuthentication agentToken) {
+    private record AuthenticatedUser(User user, AuthenticationMechanism mechanism, @Nullable AgentTokenAuthentication agentToken) {
 
         AuthenticatedUser(User user, AuthenticationMechanism mechanism) {
             this(user, mechanism, null);
@@ -444,11 +471,11 @@ public class LocalVCServletService {
      * @param localVCRepositoryUri the URI of the local version control repository the user tries to access
      * @return {@code true} if the authentication is successful, {@code false} otherwise
      */
-    private boolean tryAuthenticationWithParticipationVCSAccessToken(User user, String providedToken, GitRepositoryAccessDTO exercise,
+    private boolean tryAuthenticationWithStudentGitToken(User user, String providedToken, GitRepositoryAccessDTO exercise,
             Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCAuthException {
 
         // Note: we first check if the user has used a vcs access token instead of a password
-        if (providedToken.startsWith(TOKEN_PREFIX) && providedToken.length() == VCS_ACCESS_TOKEN_LENGTH) {
+        if (providedToken.startsWith(GIT_TOKEN_PREFIX) && providedToken.length() == GIT_TOKEN_LENGTH) {
             try {
                 // check participation vcs access token. For an individual exercise this is the participation behind the
                 // requested repository, which authorization resolves anyway, so it is shared rather than looked up again.
@@ -465,7 +492,7 @@ public class LocalVCServletService {
                 }
                 if (participationId.isPresent()) {
                     // Only the token itself is compared, so only the token is read.
-                    var storedToken = participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(user.getId(), participationId.get());
+                    var storedToken = studentGitTokenRepository.findTokenByUserIdAndParticipationId(user.getId(), participationId.get());
                     if (storedToken.isPresent() && secretMatches(storedToken.get(), providedToken)) {
                         // The matched token is deliberately not copied onto the user. Copying it would make this participation
                         // token indistinguishable from the user's own one, and the access log would record the wrong mechanism.
@@ -491,10 +518,10 @@ public class LocalVCServletService {
      * @param localVCRepositoryUri the URI of the repository the user tries to access
      * @return {@code true} if the token matches a repository token the user owns for this repository, {@code false} otherwise
      */
-    private boolean tryAuthenticationWithRepositoryVcsAccessToken(User user, String providedToken, LocalVCRepositoryUri localVCRepositoryUri) {
-        if (providedToken.startsWith(TOKEN_PREFIX) && providedToken.length() == VCS_ACCESS_TOKEN_LENGTH) {
-            var storedToken = repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), localVCRepositoryUri.toString());
-            if (storedToken.isPresent() && secretMatches(storedToken.get().getVcsAccessToken(), providedToken)) {
+    private boolean tryAuthenticationWithStaffGitToken(User user, String providedToken, LocalVCRepositoryUri localVCRepositoryUri) {
+        if (providedToken.startsWith(GIT_TOKEN_PREFIX) && providedToken.length() == GIT_TOKEN_LENGTH) {
+            var storedToken = staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), localVCRepositoryUri.toString());
+            if (storedToken.isPresent() && secretMatches(storedToken.get().getToken(), providedToken)) {
                 return true;
             }
         }
@@ -519,7 +546,7 @@ public class LocalVCServletService {
     }
 
     /**
-     * Examines a push that a personal access token makes, once its commands are known: the exercise has to be a draft without participations still, which the check before
+     * Examines a push that an agent token makes, once its commands are known: the exercise has to be a draft without participations still, which the check before
      * the push could not guarantee for a push that takes long to arrive. A push that passes is written to the audit log.
      *
      * @param user       the owner of the token
@@ -675,6 +702,13 @@ public class LocalVCServletService {
      */
     public Optional<ProgrammingExerciseParticipation> authorizeUser(String repositoryTypeOrUserName, User user, ProgrammingExercise exercise,
             RepositoryActionType repositoryActionType, LocalVCRepositoryUri localVCRepositoryUri, boolean usingSSH) throws LocalVCForbiddenException {
+        // The same rule as over HTTPS, where it is checked right after the authentication
+        try {
+            repositoryAccessService.checkHasAccessToOfflineIDEElseThrow(exercise, user);
+        }
+        catch (AccessForbiddenException e) {
+            throw new LocalVCForbiddenException(e);
+        }
         return authorizeUser(repositoryTypeOrUserName, user, GitRepositoryAccessDTO.of(exercise), repositoryActionType, localVCRepositoryUri, usingSSH,
                 participationResolver(repositoryTypeOrUserName, localVCRepositoryUri, exercise.getId()));
     }
@@ -734,6 +768,23 @@ public class LocalVCServletService {
         // instructor. Loading the course roles and authorities here keeps that check in memory; without them it re-reads
         // the whole user row (User#authorities is lazy) and then issues its own membership query, on every push.
         return userRepository.findOneWithCourseRolesAndAuthoritiesByLogin(username).orElseThrow(LocalVCAuthException::new);
+    }
+
+    /**
+     * The id of the participation behind a repository, without the fallback of {@link #tryToLoadParticipation} that takes an auxiliary repository for the solution.
+     *
+     * @param repositoryTypeOrUserName the repository type or the user name taken from the repository URI
+     * @param localVCRepositoryUri     the URI of the requested repository
+     * @param exerciseId               the id of the exercise the repository belongs to
+     * @return the id, or empty if the repository has no participation
+     */
+    private Optional<Long> findParticipationId(String repositoryTypeOrUserName, LocalVCRepositoryUri localVCRepositoryUri, long exerciseId) {
+        try {
+            return Optional.of(participationResolver(repositoryTypeOrUserName, localVCRepositoryUri, exerciseId).get().getId());
+        }
+        catch (EntityNotFoundException e) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -813,6 +864,7 @@ public class LocalVCServletService {
                 if (!authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {
                     throw new LocalVCForbiddenException("You are not allowed to push to the " + repositoryTypeOrUserName + " repository of this programming exercise.");
                 }
+                checkCourseOpenForWrite(exercise);
             }
             else if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user)) {
                 throw new LocalVCForbiddenException("You are not allowed to access the " + repositoryTypeOrUserName + " repository of this programming exercise.");
@@ -830,11 +882,24 @@ public class LocalVCServletService {
         }
 
         // Auxiliary repository: TAs can read; writing requires at least editor permissions.
-        if (repositoryActionType == RepositoryActionType.WRITE && !authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {
-            throw new LocalVCForbiddenException("You are not allowed to push to the " + repositoryTypeOrUserName + " repository of this programming exercise.");
+        if (repositoryActionType == RepositoryActionType.WRITE) {
+            if (!authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {
+                throw new LocalVCForbiddenException("You are not allowed to push to the " + repositoryTypeOrUserName + " repository of this programming exercise.");
+            }
+            checkCourseOpenForWrite(exercise);
         }
 
         return true;
+    }
+
+    /** Template, solution, tests and auxiliary repositories are read-only once the course has ended. */
+    private void checkCourseOpenForWrite(GitRepositoryAccessDTO exercise) throws LocalVCForbiddenException {
+        try {
+            repositoryAccessService.checkCourseOpenElseThrow(exercise.courseEndDate());
+        }
+        catch (AccessForbiddenException e) {
+            throw new LocalVCForbiddenException(e);
+        }
     }
 
     /**

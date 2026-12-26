@@ -14,11 +14,11 @@ const createRule = ESLintUtils.RuleCreator(() => '');
  *   1. Declare the component in a template. When the set of components is closed and known, a `@switch` over the
  *      alternatives is type checked by the template compiler, including every input name and value.
  *   2. For a component that has to be created in code, use `setInputs` from `app/foundation/util/set-inputs.util`
- *      (inside `packages/tum-aet-ui` its internal counterpart), which checks the names and value types at compile time.
+ *      (a re-export of `@tumaet/ui-angular/set-inputs`), which checks the names and value types at compile time.
  *
  * Every access to a member named `setInput` is reported, not only direct calls, so that aliasing the method
  * (`const set = ref.setInput`), destructuring it (`const { setInput } = ref`) and calling it through `call`, `apply` or
- * `bind` cannot get around the rule. The typed wrappers themselves are the only places that disable this rule. Test code
+ * `bind` cannot get around the rule. The typed wrapper in TUM AET UI is the only place that calls `setInput`. Test code
  * (`*.spec.ts`) is exempt: it sets inputs on fixtures and the blast radius is the test.
  */
 export default createRule({

@@ -1,15 +1,20 @@
 import { Component, SecurityContext, computed, inject, input, linkedSignal, model, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCaretDown, faCheck, faCodeBranch, faExternalLink, faLaptopCode, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
-import { faCopy } from '@fortawesome/free-regular-svg-icons';
+import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faCodeBranch } from '@fortawesome/free-solid-svg-icons/faCodeBranch';
+import { faExternalLink } from '@fortawesome/free-solid-svg-icons/faExternalLink';
+import { faLaptopCode } from '@fortawesome/free-solid-svg-icons/faLaptopCode';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faCopy } from '@fortawesome/free-regular-svg-icons/faCopy';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { RepositoryAuthenticationMethod } from './code-button.component';
+import { RepositoryAuthenticationMethod } from './repository-authentication-method.model';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { CdkCopyToClipboard } from '@angular/cdk/clipboard';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -22,8 +27,7 @@ export type NonEmptyArray<T> = readonly [T, ...T[]];
 export type SshKeyState = { status: 'missing' } | { status: 'configured'; hasExpiredKeys: boolean };
 export type AuthenticationMethodData =
     | { authenticationMethod: RepositoryAuthenticationMethod.SSH; url: string; sshKeyState: SshKeyState }
-    | { authenticationMethod: RepositoryAuthenticationMethod.Token; url: string }
-    | { authenticationMethod: RepositoryAuthenticationMethod.Password; url: string };
+    | { authenticationMethod: RepositoryAuthenticationMethod.Token; url: string };
 type LabeledAuthenticationMethodData = { authenticationMethodData: AuthenticationMethodData; label: string };
 type IdeLinkData = { url: string; name: string };
 export type TheiaLinkData = { theiaPortalURL: string; theiaImage: string; repositoryUrl: string; userName: string; userEmail: string };
@@ -70,7 +74,6 @@ export class CodeButtonPopoverContentComponent {
     protected readonly copiedRepositoryUrl = signal(false);
     protected readonly labeledAuthenticationMethodData = computed(() => this.getLabeledAuthenticationMethodData());
     protected readonly selectedLabeledAuthenticationMethodData = linkedSignal(() => this.initializeSelectedLabeledAuthenticationMethodData());
-    protected readonly alternativeAuthenticationMethodAvailable = computed(() => this.isAlternativeAuthenticationMethodAvailable());
     protected readonly repositoryDisplayUrl = computed(() => this.getRepositoryDisplayUrl());
     protected readonly repositoryCopyUrl = computed(() => this.selectedLabeledAuthenticationMethodData().authenticationMethodData.url);
     protected readonly ideLinkData = computed(() => this.getIdeLinkData());
@@ -102,14 +105,6 @@ export class CodeButtonPopoverContentComponent {
     private initializeSelectedLabeledAuthenticationMethodData(): LabeledAuthenticationMethodData {
         const labeledAuthenticationMethodData = this.labeledAuthenticationMethodData();
         const initialAuthenticationMethod = this.localStorageService.retrieve<RepositoryAuthenticationMethod>('code-button-state');
-        if (initialAuthenticationMethod === RepositoryAuthenticationMethod.Password) {
-            const tokenAuthenticationMethodData = labeledAuthenticationMethodData.find((data) => {
-                return data.authenticationMethodData.authenticationMethod === RepositoryAuthenticationMethod.Token;
-            });
-            if (tokenAuthenticationMethodData) {
-                return tokenAuthenticationMethodData;
-            }
-        }
         return (
             labeledAuthenticationMethodData.find((data) => data.authenticationMethodData.authenticationMethod === initialAuthenticationMethod) ?? labeledAuthenticationMethodData[0]
         );
@@ -129,14 +124,8 @@ export class CodeButtonPopoverContentComponent {
         ];
     }
 
-    private isAlternativeAuthenticationMethodAvailable(): boolean {
-        return this.authenticationMethodData().some((data) => {
-            return data.authenticationMethod === RepositoryAuthenticationMethod.Token || data.authenticationMethod === RepositoryAuthenticationMethod.SSH;
-        });
-    }
-
     /**
-     * Returns the repository URL for display without exposing a VCS access token.
+     * Returns the repository URL for display without exposing a git token.
      *
      * A token URL has the format `https://username:token@vcs-server.com/repository.git`. The regular expression captures
      * `://username:` as `$1` and `@` as `$2`, then replaces the token between them with `**********`.
@@ -187,8 +176,6 @@ export class CodeButtonPopoverContentComponent {
 
     private getAuthenticationMechanismLabel(authenticationMechanism: RepositoryAuthenticationMethod): string {
         switch (authenticationMechanism) {
-            case RepositoryAuthenticationMethod.Password:
-                return 'HTTPS';
             case RepositoryAuthenticationMethod.Token:
                 return 'Token';
             case RepositoryAuthenticationMethod.SSH:

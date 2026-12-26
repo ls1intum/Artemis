@@ -4,15 +4,16 @@
  */
 .code-editor-panel-header {
     align-items: center;
-    min-height: 42px;
-    padding: 0.5rem 0.75rem;
-    background-color: var(--code-editor-panel-header-background);
-    color: var(--code-editor-panel-header-color);
-    border-bottom: 1px solid var(--code-editor-panel-header-border);
+    box-sizing: border-box;
+    min-height: var(--code-editor-bar-height);
+    padding: 0 0.75rem;
+    background-color: var(--module-bg);
+    color: var(--body-color);
+    border-bottom: 1px solid var(--border-color);
 }
 
 .editor-panel-title {
     margin-bottom: 0;
-    font-size: 1rem;
+    font-size: var(--text-sm);
     color: inherit;
 }

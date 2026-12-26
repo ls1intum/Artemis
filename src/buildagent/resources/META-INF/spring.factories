@@ -1,0 +1,2 @@
+org.springframework.boot.diagnostics.FailureAnalyzer=\
+de.tum.cit.aet.artemis.core.exception.failureAnalyzer.InsecureDefaultCredentialFailureAnalyzer

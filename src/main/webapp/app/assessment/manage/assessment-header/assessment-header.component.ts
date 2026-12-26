@@ -10,8 +10,9 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { TranslateService } from '@ngx-translate/core';
-import { faSave, faSpinner } from '@fortawesome/free-solid-svg-icons';
-import { faSquareCaretRight } from '@fortawesome/free-regular-svg-icons';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faSquareCaretRight } from '@fortawesome/free-regular-svg-icons/faSquareCaretRight';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AssessmentWarningComponent } from '../assessment-warning/assessment-warning.component';
@@ -55,6 +56,8 @@ export class AssessmentHeaderComponent {
     readonly isTestRun = input(false);
     readonly exerciseDashboardLink = input.required<string[]>();
     readonly canOverride = input.required<boolean>();
+    /** Another user cancelled or took over the assessment: the result still names the user as its assessor, but the server refuses their changes. */
+    readonly lockLost = input(false);
 
     readonly exercise = input<Exercise>();
     readonly result = input<Result>();
@@ -109,7 +112,7 @@ export class AssessmentHeaderComponent {
     get saveDisabledWithAssessmentNotePresent() {
         // this is almost identical to submitDisabled, but without the assessmentsAreValid check
         // otherwise, we wouldn't be able to save the assessment note without making prior changes to the feedback
-        return !this.isAssessor() || this.saveBusy() || this.submitBusy() || this.cancelBusy();
+        return !this.isAssessor() || this.lockLost() || this.saveBusy() || this.submitBusy() || this.cancelBusy();
     }
 
     get saveDisabledWithoutAssessmentNotePresent() {
@@ -117,12 +120,12 @@ export class AssessmentHeaderComponent {
     }
 
     get submitDisabled() {
-        return !this.assessmentsAreValid() || !this.isAssessor() || this.saveBusy() || this.submitBusy() || this.cancelBusy();
+        return !this.assessmentsAreValid() || !this.isAssessor() || this.lockLost() || this.saveBusy() || this.submitBusy() || this.cancelBusy();
     }
 
     get overrideDisabled() {
         if (this.overrideVisible) {
-            return !this.assessmentsAreValid() || this.submitBusy();
+            return !this.assessmentsAreValid() || this.lockLost() || this.submitBusy();
         } else {
             return true;
         }
@@ -136,10 +139,23 @@ export class AssessmentHeaderComponent {
         }
     }
 
+    /**
+     * Points typed into a feedback field are rounded to the course accuracy when the field is left. A keyboard shortcut does not leave it,
+     * so the field is left and entered again before the assessment is saved or submitted, otherwise the unrounded value would be sent.
+     */
+    private commitFocusedInput(): void {
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement) {
+            active.blur();
+            active.focus();
+        }
+    }
+
     @HostListener('document:keydown.control.s', ['$event'])
     saveOnControlAndS(event: Event) {
         event.preventDefault();
         if (!this.saveDisabled) {
+            this.commitFocusedInput();
             this.save.emit();
         }
     }
@@ -148,8 +164,10 @@ export class AssessmentHeaderComponent {
     submitOnControlAndEnter(event: Event) {
         event.preventDefault();
         if (!this.overrideDisabled) {
+            this.commitFocusedInput();
             this.onSubmit.emit();
         } else if (!this.submitDisabled) {
+            this.commitFocusedInput();
             this.onSubmit.emit();
             this.sendSubmitAssessmentEventToAnalytics();
         }

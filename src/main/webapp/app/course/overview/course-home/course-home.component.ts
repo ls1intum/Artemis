@@ -293,7 +293,7 @@ export class CourseHomeComponent {
         this.aiSubscription = this.api
             .generateWelcome(snapshot.course.id, fingerprint, locale)
             .pipe(
-                timeout(3500),
+                timeout(4500),
                 take(1),
                 catchError((error: unknown) => {
                     if (scope === this.scope && generation === this.generation && this.isAccessError(error)) this.clearProtectedData();

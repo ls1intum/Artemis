@@ -82,6 +82,7 @@ export class ManagementTutorialGroupDetailContainerComponent {
                     return;
                 }
                 this.tutorialGroup.set(cloneWith(tutorialGroup, { sessions: tutorialGroup.sessions.filter((session) => session.id !== tutorialGroupSessionId) }));
+                this.tutorialGroupCourseAndGroupService.refreshAttendanceFigures(courseId, tutorialGroupId);
             });
     }
 
@@ -96,6 +97,7 @@ export class ManagementTutorialGroupDetailContainerComponent {
             .subscribe({
                 next: () => {
                     this.tutorialGroupCourseAndGroupService.toggleCancellationStatusOfSession(tutorialGroupSessionId);
+                    this.tutorialGroupCourseAndGroupService.refreshAttendanceFigures(courseId, tutorialGroupId);
                     this.isActionLoading.set(false);
                 },
                 error: () => {
@@ -116,6 +118,7 @@ export class ManagementTutorialGroupDetailContainerComponent {
             .subscribe({
                 next: () => {
                     this.tutorialGroupCourseAndGroupService.toggleCancellationStatusOfSession(tutorialGroupSessionId);
+                    this.tutorialGroupCourseAndGroupService.refreshAttendanceFigures(courseId, tutorialGroupId);
                     this.isActionLoading.set(false);
                 },
                 error: () => {
@@ -138,6 +141,7 @@ export class ManagementTutorialGroupDetailContainerComponent {
                 next: (rawSession: RawTutorialGroupSession) => {
                     const newSession = new TutorialGroupSession(rawSession);
                     this.tutorialGroupCourseAndGroupService.insertSession(newSession);
+                    this.tutorialGroupCourseAndGroupService.refreshAttendanceFigures(courseId, tutorialGroupId);
                     this.isActionLoading.set(false);
                 },
                 error: () => {
@@ -159,6 +163,7 @@ export class ManagementTutorialGroupDetailContainerComponent {
                 next: (rawSession: RawTutorialGroupSession) => {
                     const newSession = new TutorialGroupSession(rawSession);
                     this.tutorialGroupCourseAndGroupService.insertSession(newSession);
+                    this.tutorialGroupCourseAndGroupService.refreshAttendanceFigures(courseId, tutorialGroupId);
                     this.isActionLoading.set(false);
                 },
                 error: () => {

@@ -28,6 +28,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+import de.tum.cit.aet.artemis.core.config.CoreOrHyperionWorkerEnabled;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Api;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Endpoint;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.EndpointType;
@@ -40,7 +41,7 @@ import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Price;
  * Old configuration keys that the explicit configuration replaced only produce a warning. A node that still has only the old configuration fails because
  * its active modules miss their new assignments.
  */
-@Conditional(LlmEnabled.class)
+@Conditional(CoreOrHyperionWorkerEnabled.class)
 @Component
 @Lazy(false)
 public class LlmConfigurationValidator {
@@ -159,7 +160,7 @@ public class LlmConfigurationValidator {
             errors.add(key + ".model is required");
         }
         if (preset.api() == null) {
-            errors.add(key + ".api is required (responses, chat-completions or embeddings)");
+            errors.add(key + ".api is required (responses or embeddings)");
         }
         if (preset.timeout() != null && !preset.timeout().isPositive()) {
             errors.add(key + ".timeout must be positive");
@@ -213,7 +214,7 @@ public class LlmConfigurationValidator {
                 errors.add(source + " needs a preset with api embeddings, but " + assignment.preset() + " uses " + apiName(preset.api()));
             }
             if (assignment.usage() == LlmPresetAssignment.Usage.CHAT && embedding) {
-                errors.add(source + " needs a chat preset (api responses or chat-completions), but " + assignment.preset() + " uses embeddings");
+                errors.add(source + " needs a chat preset (api responses), but " + assignment.preset() + " uses embeddings");
             }
             if (assignment.requiresNoRetry() && properties.endpointOf(preset) != null && properties.effectiveMaxRetries(preset) != 0) {
                 errors.add(source + ": exercise generation retries on its own and needs max-retries 0 on preset " + assignment.preset() + " or its endpoint");

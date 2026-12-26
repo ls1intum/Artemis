@@ -247,11 +247,11 @@ public class AsyncConfiguration implements AsyncConfigurer {
      * Executor for an instructor's bulk build runs: the build of all participations of an exercise and the rebuild of
      * selected participations (see {@code ProgrammingTriggerService}).
      * <p>
-     * A run waits for room in the build queue before it queues the next build and may do so for hours. On the shared
+     * A run waits for free build slots before it queues the next build and may do so for hours. On the shared
      * {@code taskExecutor} a handful of such runs would occupy every core worker, and unrelated work such as websocket
      * sends and mail would queue behind them. The runs have a pool of their own instead.
      * <p>
-     * Four threads are enough because a run mostly sleeps and every run looks at the same build queue, so more runs at
+     * Four threads are enough because a run mostly sleeps and every run looks at the same build slots, so more runs at
      * once would not queue builds faster. A run that finds all threads busy waits in the queue, which is long enough that
      * the rejection handler is unreachable in practice. Rejecting would be the right answer if it were reached, since
      * the caller is a request thread that must not run a bulk run itself.

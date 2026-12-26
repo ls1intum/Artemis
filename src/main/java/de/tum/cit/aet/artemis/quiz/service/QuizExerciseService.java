@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 
 import jakarta.ws.rs.BadRequestException;
 
-import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -31,7 +30,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -41,6 +39,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO;
 import de.tum.cit.aet.artemis.calendar.dto.QuizExerciseCalendarEventDTO;
 import de.tum.cit.aet.artemis.calendar.util.CalendarEventType;
@@ -53,6 +52,7 @@ import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
@@ -86,7 +86,6 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerMapping;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSolution;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
-import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
@@ -154,12 +153,14 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
     private final Optional<LtiApi> ltiApi;
 
+    private final FileUploadService fileUploadService;
+
     public QuizExerciseService(QuizExerciseRepository quizExerciseRepository, ResultRepository resultRepository, QuizSubmissionRepository quizSubmissionRepository,
             InstanceMessageSendService instanceMessageSendService, Optional<QuizScheduleService> quizScheduleService, QuizStatisticsService quizStatisticsService,
             QuizBatchService quizBatchService, ExerciseSpecificationService exerciseSpecificationService, ExerciseService exerciseService, UserRepository userRepository,
             QuizBatchRepository quizBatchRepository, ChannelService channelService, GroupNotificationScheduleService groupNotificationScheduleService,
             Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi, CompetencyExerciseLinkService competencyExerciseLinkService,
-            Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi, ExerciseConfigurationService exerciseConfigurationService) {
+            Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi, ExerciseConfigurationService exerciseConfigurationService, FileUploadService fileUploadService) {
         super();
         this.quizExerciseRepository = quizExerciseRepository;
         this.resultRepository = resultRepository;
@@ -180,6 +181,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         this.examDateApi = examDateApi;
         this.ltiApi = ltiApi;
         this.exerciseConfigurationService = exerciseConfigurationService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -559,24 +561,25 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     private static boolean applyQuizQuestionsFromDTOAndCheckIfChanged(QuizExerciseReEvaluateDTO reEvaluateDTO, QuizExercise originalQuizExercise) {
         List<QuizQuestion> newQuestions = new ArrayList<>();
         boolean questionsChanged = false;
+        var originalQuestions = originalQuizExercise.getQuizQuestions();
         for (var questionDTO : reEvaluateDTO.quizQuestions()) {
             switch (questionDTO) {
                 case DragAndDropQuestionReEvaluateDTO dragAndDropQuestionReEvaluateDTO -> {
-                    DragAndDropQuestion originalQuestion = (DragAndDropQuestion) originalQuizExercise.getQuizQuestions().stream()
-                            .filter(q -> q.getId().equals(dragAndDropQuestionReEvaluateDTO.id())).findFirst()
+                    DragAndDropQuestion originalQuestion = (DragAndDropQuestion) originalQuestions.stream().filter(q -> q.getId().equals(dragAndDropQuestionReEvaluateDTO.id()))
+                            .findFirst()
                             .orElseThrow(() -> new BadRequestException("The drag and drop question with id " + dragAndDropQuestionReEvaluateDTO.id() + " does not exist"));
                     questionsChanged = applyDragAndDropQuestionFromDTO(dragAndDropQuestionReEvaluateDTO, originalQuestion) || questionsChanged;
                     newQuestions.add(originalQuestion);
                 }
                 case ShortAnswerQuestionReEvaluateDTO shortAnswerQuestionReEvaluateDTO -> {
-                    ShortAnswerQuestion originalQuestion = (ShortAnswerQuestion) originalQuizExercise.getQuizQuestions().stream()
-                            .filter(q -> q.getId().equals(shortAnswerQuestionReEvaluateDTO.id())).findFirst()
+                    ShortAnswerQuestion originalQuestion = (ShortAnswerQuestion) originalQuestions.stream().filter(q -> q.getId().equals(shortAnswerQuestionReEvaluateDTO.id()))
+                            .findFirst()
                             .orElseThrow(() -> new BadRequestException("The short answer question with id " + shortAnswerQuestionReEvaluateDTO.id() + " does not exist"));
                     questionsChanged = applyShortAnswerQuestionFromDTO(shortAnswerQuestionReEvaluateDTO, originalQuestion) || questionsChanged;
                     newQuestions.add(originalQuestion);
                 }
                 case MultipleChoiceQuestionReEvaluateDTO multipleChoiceQuestionReEvaluateDTO -> {
-                    MultipleChoiceQuestion originalQuestion = (MultipleChoiceQuestion) originalQuizExercise.getQuizQuestions().stream()
+                    MultipleChoiceQuestion originalQuestion = (MultipleChoiceQuestion) originalQuestions.stream()
                             .filter(q -> q.getId().equals(multipleChoiceQuestionReEvaluateDTO.id())).findFirst()
                             .orElseThrow(() -> new BadRequestException("The multiple choice question with id " + multipleChoiceQuestionReEvaluateDTO.id() + " does not exist"));
                     questionsChanged = applyMultipleChoiceQuestionFromDTO(multipleChoiceQuestionReEvaluateDTO, originalQuestion) || questionsChanged;
@@ -584,7 +587,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
                 }
             }
         }
-        if (originalQuizExercise.getQuizQuestions().size() != newQuestions.size()) {
+        if (originalQuestions.size() != newQuestions.size()) {
             questionsChanged = true;
         }
         originalQuizExercise.setQuizQuestions(newQuestions);
@@ -602,13 +605,14 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         log.info("Found {} results to update for quiz re-evaluate", results.size());
         List<QuizSubmission> submissions = new ArrayList<>();
         Map<Long, StudentParticipation> affectedParticipations = new LinkedHashMap<>();
+        var questions = quizExercise.getQuizQuestions();
         for (Result result : results) {
             QuizSubmission quizSubmission = quizSubmissionRepository.findWithEagerSubmittedAnswersById(result.getSubmission().getId());
             result.setSubmission(quizSubmission);
             removeOutdatedAnswerReferences(quizSubmission, quizExercise);
 
             // recalculate existing score
-            quizSubmission.calculateAndUpdateScores(quizExercise.getQuizQuestions());
+            quizSubmission.calculateAndUpdateScores(questions);
             // update Successful-Flag in Result
             Double scoreBeforeReevaluation = result.getScore();
             StudentParticipation studentParticipation = (StudentParticipation) result.getSubmission().getParticipation();
@@ -624,7 +628,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         // They have to be updated as well, otherwise removing an answered question violates the foreign key of the answers.
         for (QuizSubmission quizSubmission : quizSubmissionRepository.findWithEagerSubmittedAnswersWithoutResultsByExerciseId(quizExercise.getId())) {
             removeOutdatedAnswerReferences(quizSubmission, quizExercise);
-            quizSubmission.calculateAndUpdateScores(quizExercise.getQuizQuestions());
+            quizSubmission.calculateAndUpdateScores(questions);
             submissions.add(quizSubmission);
         }
         // save the updated submissions and results
@@ -641,15 +645,10 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @param quizExercise   the changed quiz exercise
      */
     private static void removeOutdatedAnswerReferences(QuizSubmission quizSubmission, QuizExercise quizExercise) {
-        Set<SubmittedAnswer> submittedAnswersToDelete = new HashSet<>();
-        for (SubmittedAnswer submittedAnswer : quizSubmission.getSubmittedAnswers()) {
-            // Delete all references to question and question-elements if the question was changed
-            submittedAnswer.checkAndDeleteReferences(quizExercise);
-            if (!quizExercise.getQuizQuestions().contains(submittedAnswer.getQuizQuestion())) {
-                submittedAnswersToDelete.add(submittedAnswer);
-            }
-        }
-        quizSubmission.getSubmittedAnswers().removeAll(submittedAnswersToDelete);
+        quizSubmission.getSubmittedAnswers().removeIf(answer -> {
+            answer.checkAndDeleteReferences(quizExercise);
+            return answer.getQuizQuestion() == null;
+        });
     }
 
     /**
@@ -752,19 +751,19 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @param search         The search query defining the search term and the size of the returned page
      * @param isCourseFilter Whether to search in courses for exercises
      * @param isExamFilter   Whether to search in exams for exercises
-     * @param user           The user for whom to fetch all available exercises
+     * @param userId         The ID of the user searching for quizzes
      * @return A wrapper object containing a list of all found exercises and the total number of pages
      */
     public SearchResultPageDTO<QuizExerciseForSearchDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final Boolean isCourseFilter,
-            final Boolean isExamFilter, final User user) {
+            final Boolean isExamFilter, long userId) {
         if (!isCourseFilter && !isExamFilter) {
             return new SearchResultPageDTO<>(List.of(), 0);
         }
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
         final var searchTerm = search.getSearchTerm();
-        Specification<QuizExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user, pageable);
-        Page<QuizExercise> exercisePage = quizExerciseRepository.findAll(specification, pageable);
-        return new SearchResultPageDTO<>(exercisePage.getContent().stream().map(QuizExerciseForSearchDTO::of).toList(), exercisePage.getTotalPages());
+        Specification<QuizExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, userId);
+        var page = quizExerciseRepository.findBy(specification, query -> query.as(QuizExerciseForSearchDTO.SearchRowDTO.class).page(pageable));
+        return new SearchResultPageDTO<>(page.getContent().stream().map(QuizExerciseForSearchDTO.SearchRowDTO::toSearchResult).toList(), page.getTotalPages());
     }
 
     /**
@@ -1068,8 +1067,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             throw new BadRequestAlertException("The file " + question.getBackgroundFilePath() + " was not provided", ENTITY_NAME, null);
         }
 
-        Path savePath = copyDragAndDropImageToUploads(FilePathConverter.getDragAndDropBackgroundFilePath(), file);
-        question.setBackgroundFilePath(savePath.getFileName().toString());
+        question.setBackgroundFilePath(fileUploadService.saveQuizBackground(file));
     }
 
     /**
@@ -1085,22 +1083,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             throw new BadRequestAlertException("The file " + dragItem.getPictureFilePath() + " was not provided", ENTITY_NAME, null);
         }
 
-        Path savePath = copyDragAndDropImageToUploads(FilePathConverter.getDragItemFilePath(), file);
-        dragItem.setPictureFilePath(savePath.getFileName().toString());
-    }
-
-    /**
-     * Copies an uploaded drag-and-drop image into the given upload directory under a generated filename.
-     *
-     * @param basePath the upload directory the image belongs in
-     * @param file     the uploaded file
-     * @return the file system path the image was written to
-     */
-    private Path copyDragAndDropImageToUploads(Path basePath, MultipartFile file) throws IOException {
-        String sanitizedFilename = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
-        Path savePath = basePath.resolve(FileUtil.generateFilename("dnd_image_", sanitizedFilename, true));
-        FileUtils.copyToFile(file.getInputStream(), savePath.toFile());
-        return savePath;
+        dragItem.setPictureFilePath(fileUploadService.saveQuizDragItemImage(file));
     }
 
     /**
@@ -1183,19 +1166,19 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * (e.g., to detect changes or prevent invalid modifications) and applies updates from the provided
      * updated quiz exercise.
      *
-     * @param originalQuiz          the original quiz exercise loaded from the database, used for comparisons
-     *                                  and checks (e.g., to verify if the quiz has started or for file change detection).
-     * @param updatedQuiz           the quiz exercise object containing the updated values to be applied and saved.
-     * @param files                 the list of multipart files for drag-and-drop question updates (may be null or empty).
-     * @param notificationText      optional text to include in notifications sent about the exercise update.
-     * @param originalCompetencyIds the IDs of competencies originally linked to the exercise before the update
+     * @param originalQuiz     the original quiz exercise loaded from the database, used for comparisons
+     *                             and checks (e.g., to verify if the quiz has started or for file change detection).
+     * @param updatedQuiz      the quiz exercise object containing the updated values to be applied and saved.
+     * @param files            the list of multipart files for drag-and-drop question updates (may be null or empty).
+     * @param notificationText optional text to include in notifications sent about the exercise update.
+     * @param originalProgress mastery inputs before the update
      * @return the updated and saved quiz exercise.
      * @throws IOException              if an error occurs during file handling or updates.
      * @throws BadRequestAlertException if the updated quiz is invalid (e.g., fails validation checks,
      *                                      quiz has already started, or conversion between exam/course types).
      */
     public QuizExercise performUpdate(QuizExercise originalQuiz, QuizExercise updatedQuiz, @NonNull List<MultipartFile> files, String notificationText,
-            Set<Long> originalCompetencyIds) throws IOException {
+            ExerciseProgressSnapshotDTO originalProgress) throws IOException {
 
         if (!updatedQuiz.isValid()) {
             throw new BadRequestAlertException("The quiz exercise is not valid", ENTITY_NAME, "invalidQuiz");
@@ -1211,6 +1194,12 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         Set<QuizBatch> batches = checkQuizEditable(originalQuiz);
 
         updatedQuiz.reconnectJSONIgnoreAttributes();
+
+        if (originalQuiz.getQuizMode() == QuizMode.SYNCHRONIZED && updatedQuiz.getQuizMode() != QuizMode.SYNCHRONIZED) {
+            // The common start does not exist in the other modes. If it was kept, the quiz would count as started and be locked once that time passes. The quiz has not started
+            // yet, so nobody participates in it.
+            batches = new HashSet<>();
+        }
 
         // don't allow changing batches except in synchronized mode as the client doesn't have the full list and saving the exercise could otherwise end up deleting a bunch
         if (updatedQuiz.getQuizMode() != QuizMode.SYNCHRONIZED || updatedQuiz.getQuizBatches() == null || updatedQuiz.getQuizBatches().size() > 1) {
@@ -1228,7 +1217,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             updatedQuiz.setChannelName(updatedChannel.getName());
         }
         QuizExercise finalQuizExercise = updatedQuiz;
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, finalQuizExercise));
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, finalQuizExercise));
         slideApi.ifPresent(api -> api.handleDueDateChange(originalQuiz, finalQuizExercise));
         return updatedQuiz;
     }
@@ -1281,11 +1270,11 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
         if (updateQuizExerciseDTO.quizQuestions() != null) {
             // Convert DTOs to new entities to avoid detached entity issues.
-            List<QuizQuestion> newQuestions = new ArrayList<>(updateQuizExerciseDTO.quizQuestions().stream().map(dto -> dto.toDomainObject()).toList());
+            List<QuizQuestion> newQuestions = updateQuizExerciseDTO.quizQuestions().stream().map(dto -> dto.toDomainObject()).toList();
             quizExercise.setQuizQuestions(newQuestions);
         }
         else {
-            quizExercise.getQuizQuestions().clear();
+            quizExercise.setQuizQuestions(List.of());
         }
 
         competencyExerciseLinkService.updateCompetencyLinks(updateQuizExerciseDTO, quizExercise);
@@ -1305,7 +1294,6 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             copy.setCourse(quizExercise.getCourseViaExerciseGroupOrCourseMember());
         }
         copy.setExerciseGroup(quizExercise.getExerciseGroup());
-        copy.setQuizQuestions(new ArrayList<>(quizExercise.getQuizQuestions()));
         copy.setCompetencyLinks(new HashSet<>(quizExercise.getCompetencyLinks()));
         copy.setQuizBatches(new HashSet<>(quizExercise.getQuizBatches()));
         copy.setGradingCriteria(new HashSet<>(quizExercise.getGradingCriteria()));
@@ -1433,10 +1421,6 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         exerciseConfigurationService.initialize(savedExercise);
 
         // Add competency links after the initial save (they need the exercise ID for @MapsId).
-        // IMPORTANT: Do NOT re-save the exercise (neither via QuizService.save() nor via
-        // quizExerciseRepository.saveAndFlush()). Re-saving causes Hibernate's @OrderColumn
-        // management to null out the exercise_id FK on quiz_question rows.
-        // Instead, save the competency links directly via their own repository.
         if (competencyLinks != null && !competencyLinks.isEmpty()) {
             competencyExerciseLinkService.updateCompetencyLinks(() -> competencyLinks, savedExercise);
             competencyExerciseLinkService.saveAll(savedExercise.getCompetencyLinks());

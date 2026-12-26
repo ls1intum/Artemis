@@ -245,7 +245,7 @@
         </div>
     }
 
-    <div class="relative">
+    <div #editorArea class="relative">
         @if (placeholderKey(); as key) {
             <span class="message-editor-placeholder message-editor-muted" aria-hidden="true" data-testid="message-editor-placeholder">{{
                 key | artemisTranslate: { name: conversationName() }
@@ -279,10 +279,35 @@
             (keyup.arrowleft)="selectionChanged()"
             (keyup.arrowright)="selectionChanged()"
             (mouseup)="selectionChanged()"
-            (mousedown)="clearItemHighlight()"
-            (blur)="dismissSuggestions()"
-            (scroll)="dismissSuggestions()"
+            (mousedown)="mousePressed($event)"
+            (blur)="editorBlurred()"
+            (focus)="updateRemoveButton()"
+            (scroll)="editorScrolled()"
         ></div>
+        <!--
+            The button floats over the editor instead of sitting inside the selected reference, so the serialized message and the label of the reference stay unchanged.
+            The mousedown keeps the focus and the selection in the editor, which the removal needs.
+        -->
+        @if (removeButtonPosition(); as position) {
+            <button
+                type="button"
+                tumAetUiButton
+                severity="secondary"
+                size="small"
+                class="absolute z-10"
+                data-testid="message-remove-reference"
+                data-button-intent="utility"
+                data-button-intent-reason="Removes the selected attachment or reference from the draft as one undoable edit, which does not delete anything stored"
+                tabindex="-1"
+                [style.top.px]="position.top"
+                [style.left.px]="position.left"
+                [attr.aria-label]="'artemisApp.communication.formattedEditor.removeReferenceLabel' | artemisTranslate"
+                (mousedown)="$event.preventDefault()"
+                (click)="removeSelectedReference()"
+            >
+                {{ 'artemisApp.communication.formattedEditor.removeReference' | artemisTranslate }}
+            </button>
+        }
     </div>
     <!--
         The hint is split into three parts that never repeat each other: what @ and # do (triggers), how Enter and Shift+Enter behave (short)

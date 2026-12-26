@@ -3,7 +3,12 @@
 # Playwright Setup MySQL
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+    - exam-pdf.yml
+
 services:
+
     mysql:
         extends:
             file: ./mysql.yml
@@ -14,10 +19,16 @@ services:
         extends:
             file: ./artemis.yml
             service: artemis-app
+        networks: [artemis, documents]
         depends_on:
+            artemis-app-exam-pdf:
+                condition: service_healthy
+            artemis-app-plantuml:
+                condition: service_healthy
             mysql:
                 condition: service_healthy
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/playwright.env
             - ./artemis/config/playwright-mysql.env
 

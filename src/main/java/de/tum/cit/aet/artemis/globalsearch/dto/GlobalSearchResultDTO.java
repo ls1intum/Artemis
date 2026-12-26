@@ -155,9 +155,9 @@ public record GlobalSearchResultDTO(@Schema(description = "Unique identifier of 
         putIfNotNull(metadata, "visibleDate", getString(properties, SearchableEntitySchema.Properties.VISIBLE_DATE));
         putIfNotNull(metadata, "startDate", getString(properties, SearchableEntitySchema.Properties.START_DATE));
         putIfNotNull(metadata, "endDate", getString(properties, SearchableEntitySchema.Properties.END_DATE));
-        Boolean testExam = getBoolean(properties, SearchableEntitySchema.Properties.TEST_EXAM);
-        if (testExam != null) {
-            metadata.put("testExam", testExam);
+        Boolean practiceExam = getBoolean(properties, SearchableEntitySchema.Properties.TEST_EXAM);
+        if (practiceExam != null) {
+            metadata.put("practiceExam", practiceExam);
         }
         Long courseId = getLong(properties, SearchableEntitySchema.Properties.COURSE_ID);
         if (courseId != null && editorCourseIds != null && editorCourseIds.contains(courseId)) {
@@ -167,9 +167,10 @@ public record GlobalSearchResultDTO(@Schema(description = "Unique identifier of 
             metadata.put("isAtLeastTutor", true);
         }
 
-        boolean isTestExam = Boolean.TRUE.equals(testExam);
+        boolean isPracticeExam = Boolean.TRUE.equals(practiceExam);
         return new GlobalSearchResultDTO(idOrNull(properties), SearchableEntitySchema.TypeValues.EXAM, getString(properties, SearchableEntitySchema.Properties.TITLE),
-                getString(properties, SearchableEntitySchema.Properties.DESCRIPTION), isTestExam ? "Test Exam" : "Exam", isTestExam ? "test-exam" : "exam", metadata);
+                getString(properties, SearchableEntitySchema.Properties.DESCRIPTION), isPracticeExam ? "Practice Exam" : "Exam", isPracticeExam ? "practice-exam" : "exam",
+                metadata);
     }
 
     private static GlobalSearchResultDTO fromFaqRow(Map<String, Object> properties, Map<Long, String> courseNameById) {

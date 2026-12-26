@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockPipe } from 'ng-mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { faCube } from '@fortawesome/free-solid-svg-icons';
+import { faCube } from '@fortawesome/free-solid-svg-icons/faCube';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -167,13 +167,6 @@ describe('GlobalSearchFilterMenuComponent', () => {
         fixture.detectChanges();
 
         expect(fixture.nativeElement.querySelector('li[role="option"]').classList).toContain('filter-menu-item--single');
-    });
-
-    it('sizes both recovery rows together, so a dead end does not show two rows at different sizes', () => {
-        fixture.componentRef.setInput('message', { key: 'global.search.notAType', value: 'candle' });
-        fixture.detectChanges();
-
-        expect(fixture.nativeElement.querySelector('ul[role="listbox"]').classList).toContain('filter-menu--recovery');
     });
 
     it('renders the raw text a literal row would search for', () => {

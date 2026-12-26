@@ -4,7 +4,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, filter, skip } from 'rxjs';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { faRobot, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
@@ -12,7 +13,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { LLMSelectionDecision, LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { UserService } from 'app/account/user/shared/user.service';
 import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
-import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
+import { StudentExamApi } from 'app/openapi/api/student-exam-api';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
@@ -33,7 +34,7 @@ const FEEDBACK_REQUESTED_LOCAL_STORAGE_PREFIX = 'artemis_exam_ai_feedback_reques
     imports: [FaIconComponent, TranslateDirective, TumAetUiButtonDirective],
 })
 export class ExamRequestAiFeedbackButtonComponent {
-    private readonly examParticipationService = inject(ExamParticipationService);
+    private readonly studentExamApi = inject(StudentExamApi);
     private readonly profileService = inject(ProfileService);
     private readonly accountService = inject(AccountService);
     private readonly userService = inject(UserService);
@@ -45,7 +46,7 @@ export class ExamRequestAiFeedbackButtonComponent {
 
     readonly courseId = input.required<number>();
     readonly studentExam = input.required<StudentExam>();
-    readonly testExamConduction = input<boolean>(false);
+    readonly practiceExamConduction = input<boolean>(false);
 
     protected readonly faRobot = faRobot;
     protected readonly faSpinner = faSpinner;
@@ -69,7 +70,7 @@ export class ExamRequestAiFeedbackButtonComponent {
     });
 
     // Test runs are the instructor's own rehearsal of a real exam and get the same formative feedback as a student's
-    // test exam attempt, so both kinds of attempt show the button. A test run summary is also reachable for the test
+    // practice exam attempt, so both kinds of attempt show the button. A test run summary is also reachable for the test
     // runs of other instructors, where the server rejects the request, so those do not show the button.
     readonly isVisible = computed(() => {
         const exam = this.studentExam();
@@ -77,8 +78,8 @@ export class ExamRequestAiFeedbackButtonComponent {
         if (isTestRun && exam?.user?.id !== this.accountService.userIdentity()?.id) {
             return false;
         }
-        const isTestExamOrTestRun = !isRealExam(exam.exam) || isTestRun;
-        return isTestExamOrTestRun && this.athenaEnabled() && !!exam.submitted && !this.testExamConduction() && this.hasAthenaFeedbackSupportedExercise();
+        const isPracticeExamOrTestRun = !isRealExam(exam.exam) || isTestRun;
+        return isPracticeExamOrTestRun && this.athenaEnabled() && !!exam.submitted && !this.practiceExamConduction() && this.hasAthenaFeedbackSupportedExercise();
     });
 
     private readonly eligibleExerciseIds = computed(() => {
@@ -221,7 +222,7 @@ export class ExamRequestAiFeedbackButtonComponent {
             return;
         }
         this.isRequestingFeedback.set(true);
-        this.examParticipationService
+        this.studentExamApi
             .requestAthenaFeedback(ids.courseId, ids.examId, ids.studentExamId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
@@ -259,7 +260,7 @@ export class ExamRequestAiFeedbackButtonComponent {
         if (!ids) {
             return;
         }
-        this.examParticipationService
+        this.studentExamApi
             .getAthenaFeedbackUsage(ids.courseId, ids.examId, ids.studentExamId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({

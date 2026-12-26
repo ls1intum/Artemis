@@ -62,7 +62,7 @@ public class DemoExerciseSeedingService {
 
     /**
      * Seeds the exercises of the demo course and groups them by the topic of the course they belong to, so that lectures and competencies can refer to them. The exercises of the
-     * test exam are not among them, because they belong to the exam instead of the course.
+     * practice exam are not among them, because they belong to the exam instead of the course.
      *
      * @param course the demo course.
      * @param users  the demo users.
@@ -75,7 +75,6 @@ public class DemoExerciseSeedingService {
         List<Exercise> communication = new ArrayList<>();
 
         // Before any exercise creates results, so that the results count towards the scores of the students.
-        DemoAreas.seed("participant scores", assessmentDemoApi::activateParticipantScores);
         DemoAreas.seed("text exercises", () -> textDemoApi.ifPresent(api -> {
             // The ongoing essay is about software architecture, the graded one about code reviews, in which a team communicates its design decisions.
             List<TextExercise> essays = api.createDemo(course, users.students(), users.tutor());
@@ -96,7 +95,7 @@ public class DemoExerciseSeedingService {
     }
 
     /**
-     * The creators of the exercises of the test exam by the title of their exercise group: one exercise per topic of the course, as far as its module is enabled.
+     * The creators of the exercises of the practice exam by the title of their exercise group: one exercise per topic of the course, as far as its module is enabled.
      */
     private SequencedMap<String, Function<ExerciseGroup, ? extends Exercise>> examExerciseCreators() {
         SequencedMap<String, Function<ExerciseGroup, ? extends Exercise>> creators = new LinkedHashMap<>();

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.buildagent.service;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -58,6 +60,7 @@ class SharedQueueStaleJobCleanupTest {
         buildJobManagementService = mock(BuildJobManagementService.class);
         processingJobs = mock(DistributedMap.class);
 
+        when(distributedDataAccessService.getLocalMemberAddress()).thenReturn("address");
         when(distributedDataAccessService.isConnectedToCluster()).thenReturn(true);
         when(distributedDataAccessService.getDistributedProcessingJobs()).thenReturn(processingJobs);
 
@@ -71,7 +74,7 @@ class SharedQueueStaleJobCleanupTest {
         var jobTimingInfo = new JobTimingInfo(claimedAt.minusSeconds(1), claimedAt, null, null, 60);
         var buildConfig = new BuildConfig("script", "image", "commit", "assignmentCommit", "testCommit", "main", null, null, false, false, List.of(), 0, null, null, null, null);
         return new BuildJobQueueItem(id, "name", new BuildAgentDTO(AGENT_NAME, "address", "display"), 1L, 2L, 3L, 0, 1, null, repositoryInfo, jobTimingInfo, buildConfig, null,
-                "bjct-token");
+                null, "bjct-token");
     }
 
     /**
@@ -85,7 +88,7 @@ class SharedQueueStaleJobCleanupTest {
 
         sharedQueueProcessingService.detectAndCleanupStaleBuildJobs();
 
-        verify(processingJobs, never()).remove("job-1");
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
     }
 
     /**
@@ -99,7 +102,17 @@ class SharedQueueStaleJobCleanupTest {
 
         sharedQueueProcessingService.detectAndCleanupStaleBuildJobs();
 
-        verify(processingJobs).remove("job-1");
+        verify(distributedDataAccessService).removeProcessingAttempt(argThat(job -> job.id().equals("job-1")));
+    }
+
+    @Test
+    void leavesJobsFromPreviousProcessForCoreToRequeue() {
+        when(distributedDataAccessService.getLocalMemberAddress()).thenReturn("replacement");
+        when(distributedDataAccessService.getProcessingJobsForAgentByName(AGENT_NAME)).thenReturn(List.of(claimedJob("job-1", ZonedDateTime.now().minusMinutes(10))));
+
+        sharedQueueProcessingService.detectAndCleanupStaleBuildJobs();
+
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
     }
 
     /**
@@ -113,6 +126,6 @@ class SharedQueueStaleJobCleanupTest {
 
         sharedQueueProcessingService.detectAndCleanupStaleBuildJobs();
 
-        verify(processingJobs, never()).remove("job-1");
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
     }
 }

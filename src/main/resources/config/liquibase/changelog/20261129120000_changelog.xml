@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261129120000-01-file-upload-uri" author="krusche">
+        <comment>
+            FileUpload now resolves the storage location from its public URI. Preserve existing paths and the column for the previous WAR.
+            Its cleanup job requires a server_file_path for every upload. Restore the pre-upgrade backup when rolling back after new uploads.
+        </comment>
+        <dropNotNullConstraint tableName="file_upload" columnName="server_file_path" columnDataType="varchar(255)"/>
+        <rollback>
+            <addNotNullConstraint tableName="file_upload" columnName="server_file_path" columnDataType="varchar(255)"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

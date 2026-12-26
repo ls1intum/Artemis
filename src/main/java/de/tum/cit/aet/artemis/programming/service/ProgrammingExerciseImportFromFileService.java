@@ -6,7 +6,6 @@ import static de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExpo
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -15,7 +14,6 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.jspecify.annotations.Nullable;
@@ -35,8 +33,7 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localci.service.LegacyBuildPlanConverterService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -81,11 +78,13 @@ public class ProgrammingExerciseImportFromFileService {
 
     private final Optional<LegacyBuildPlanConverterService> legacyBuildPlanConverterService;
 
+    private final FileUploadService fileUploadService;
+
     public ProgrammingExerciseImportFromFileService(ProgrammingExerciseCreationUpdateService programmingExerciseCreationUpdateService,
             ProgrammingExerciseValidationService programmingExerciseValidationService, ZipFileService zipFileService, StaticCodeAnalysisService staticCodeAnalysisService,
             ProgrammingExerciseProjectNameService programmingExerciseProjectNameService, ProgrammingExerciseImportRepositoryService programmingExerciseImportRepositoryService,
             FileService fileService, ProfileService profileService, BuildPlanRepository buildPlanRepository, TempFileUtilService tempFileUtilService,
-            Optional<LegacyBuildPlanConverterService> legacyBuildPlanConverterService, JsonMapper objectMapper) {
+            Optional<LegacyBuildPlanConverterService> legacyBuildPlanConverterService, JsonMapper objectMapper, FileUploadService fileUploadService) {
         this.objectMapper = objectMapper;
         this.programmingExerciseCreationUpdateService = programmingExerciseCreationUpdateService;
         this.programmingExerciseValidationService = programmingExerciseValidationService;
@@ -98,6 +97,7 @@ public class ProgrammingExerciseImportFromFileService {
         this.buildPlanRepository = buildPlanRepository;
         this.tempFileUtilService = tempFileUtilService;
         this.legacyBuildPlanConverterService = legacyBuildPlanConverterService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -219,25 +219,8 @@ public class ProgrammingExerciseImportFromFileService {
         }
         try (var embeddedFiles = Files.list(embeddedFilesDir)) {
             for (Path file : embeddedFiles.toList()) {
-                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !hasAllowedMarkdownExtension(file)) {
-                    log.warn("Skipping embedded file {} of the imported exercise, as it is not an allowed type of file", file.getFileName());
-                    continue;
-                }
-                Path targetPath = FilePathConverter.getMarkdownFilePath().resolve(file.getFileName());
-                if (!Files.exists(targetPath)) {
-                    FileUtils.copyFile(file.toFile(), targetPath.toFile());
-                }
+                fileUploadService.restoreMarkdownFile(file);
             }
-        }
-    }
-
-    private static boolean hasAllowedMarkdownExtension(Path file) {
-        try {
-            FileUtil.validateExtension(file.getFileName().toString(), true);
-            return true;
-        }
-        catch (BadRequestAlertException e) {
-            return false;
         }
     }
 

@@ -15,6 +15,7 @@ export class ExerciseTimelineComponent {
     readonly exampleSolutionPublicationDate = model<Dayjs | undefined>();
     readonly exampleSolutionPublicationDateErrorStringKey = input<string | undefined>();
     readonly exercisePartOfExerciseGroup = input(false);
+    readonly simpleMode = input(false);
     readonly isImport = input(false);
     readonly timelineStatus = output<TimelineStatus>();
     private readonly assessmentDueDateErrorStringKey = computed(() =>
@@ -35,6 +36,7 @@ export class ExerciseTimelineComponent {
                 kind: 'optional',
                 labelStringKey: 'artemisApp.exercise.startDate',
                 date: this.startDate,
+                collapsed: this.simpleMode(),
                 disabled: exercisePartOfExerciseGroup,
             },
             {
@@ -47,6 +49,7 @@ export class ExerciseTimelineComponent {
                 kind: 'optional',
                 labelStringKey: 'artemisApp.exercise.assessmentDueDate',
                 date: this.assessmentDueDate,
+                collapsed: this.simpleMode(),
                 errorStringKey: this.assessmentDueDateErrorStringKey,
                 disabled: exercisePartOfExerciseGroup,
             },
@@ -54,6 +57,7 @@ export class ExerciseTimelineComponent {
                 kind: 'optional',
                 labelStringKey: 'artemisApp.exercise.exampleSolutionPublicationDate',
                 date: this.exampleSolutionPublicationDate,
+                collapsed: this.simpleMode(),
                 errorStringKey: this.exampleSolutionPublicationDateErrorStringKey,
                 disabled: exercisePartOfExerciseGroup || this.isImport(),
             },

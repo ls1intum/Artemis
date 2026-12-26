@@ -219,6 +219,9 @@ public class ParticipationResource {
         if (exercise instanceof ProgrammingExercise && !featureToggleService.isFeatureEnabled(Feature.ProgrammingExercises)) {
             throw new ServiceUnavailableAlertException("The feature for programming exercises is disabled", ENTITY_NAME, "dueDateOver.programmingExercisesDisabled");
         }
+        if (exercise instanceof ProgrammingExercise programmingExercise) {
+            ExerciseDateService.checkProgrammingPracticeOpenElseThrow(programmingExercise);
+        }
         if ((exercise instanceof TextExercise || exercise instanceof ModelingExercise) && !moduleFeatureService.isAthenaEnabled()) {
             throw new ServiceUnavailableAlertException("Practice mode for text and modeling exercises requires Athena to be enabled (artemis.athena.enabled=true)", ENTITY_NAME,
                     "dueDateOver.athenaNotEnabled");
@@ -263,6 +266,9 @@ public class ParticipationResource {
         participationAuthorizationService.checkAccessPermissionOwner(participation, user);
         if (!isAllowedToParticipateInProgrammingExercise(programmingExercise, participation)) {
             throw new AccessForbiddenException("You are not allowed to resume that participation.");
+        }
+        if (participation.isPracticeMode()) {
+            ExerciseDateService.checkProgrammingPracticeOpenElseThrow(programmingExercise);
         }
 
         // There is a second participation of that student in the exercise that is inactive/finished now
@@ -387,7 +393,7 @@ public class ParticipationResource {
         // NOTE: course exercises can only have an individual due date when they already have started
         if (exercise.isExamExercise()) {
             // NOTE: participations of exam exercises are normally prepared before the exam starts. The exam client calls this endpoint whenever the participation of an
-            // exercise was not prepared in advance (e.g. for a late start or a test exam attempt), so the caller has to be the owner of an open student exam that contains the
+            // exercise was not prepared in advance (e.g. for a late start or a practice exam attempt), so the caller has to be the owner of an open student exam that contains the
             // exercise.
             exerciseDueDate = exercise.getExam().getEndDate();
             // One projection answers all questions: whether the exercise is part of the caller's own student exam, whether that exam

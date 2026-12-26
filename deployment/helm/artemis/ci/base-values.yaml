@@ -13,8 +13,9 @@ artemis:
 postgresql:
   auth:
     password: exampleexampleexample
-registry:
+redis:
   password: exampleexampleexample
+  jplagPassword: workerworkerworker
 broker:
   auth:
     password: exampleexampleexample

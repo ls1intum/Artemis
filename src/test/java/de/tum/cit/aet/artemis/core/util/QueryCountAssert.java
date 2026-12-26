@@ -1,5 +1,8 @@
 package de.tum.cit.aet.artemis.core.util;
 
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+
 import org.assertj.core.api.AbstractAssert;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -7,6 +10,8 @@ import org.slf4j.LoggerFactory;
 public class QueryCountAssert<T, E extends Exception> extends AbstractAssert<QueryCountAssert<T, E>, ThrowingProducer<T, E>> {
 
     private static final Logger log = LoggerFactory.getLogger(QueryCountAssert.class);
+
+    private static final Predicate<String> LOADS_LTI_PLATFORMS = Pattern.compile("^select [\\w., ]+ from lti_platform_configuration \\w+$").asMatchPredicate();
 
     private final HibernateQueryInterceptor interceptor;
 
@@ -48,6 +53,24 @@ public class QueryCountAssert<T, E extends Exception> extends AbstractAssert<Que
             throw failureWithActualExpected(interceptor.getQueryCount(), times, "Expected at most <%d> queries, but <%d> were performed.", times, result.callCount);
         }
         log.info("result.callCount: {}", result.callCount);
+        return result.result;
+    }
+
+    /**
+     * The CSP response header can refresh the cached LTI platform origins during the same REST request.
+     * Keep the endpoint's query budget and allow at most one independent refresh.
+     *
+     * @param times maximum number of endpoint queries
+     * @return the result of the call
+     */
+    public T hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(long times) throws E {
+        var result = performCall();
+        var statements = interceptor.getStatements();
+        long refreshes = statements.stream().filter(LOADS_LTI_PLATFORMS).count();
+        if (refreshes > 1 || result.callCount - refreshes > times) {
+            failWithMessage("Expected at most <%d> endpoint queries and one LTI origin refresh, but observed <%d> endpoint queries and <%d> refreshes. Statements: %s", times,
+                    result.callCount - refreshes, refreshes, statements);
+        }
         return result.result;
     }
 

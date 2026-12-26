@@ -1,0 +1,9 @@
+artemis:
+    plantuml:
+        url: http://localhost:8079
+    version: '#project.version#'
+spring:
+    application:
+        name: Artemis
+    main:
+        keep-alive: true

@@ -2,13 +2,14 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { FormsModule } from '@angular/forms';
 import { CourseSummaryDTO } from 'app/course/shared/entities/course-summary.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -16,8 +17,14 @@ import { TranslateService } from '@ngx-translate/core';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { getCurrentLocaleSignal, onError } from 'app/foundation/util/global.utils';
 import { CourseMaterialImportService } from './course-material-import.service';
-import { CourseMaterialImportOptions, CourseMaterialImportOptionsDTO, createDefaultImportOptions } from './course-material-import.model';
-import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
+import {
+    CompletedCourseMaterialImport,
+    CourseMaterialImportOptions,
+    CourseMaterialImportOptionsDTO,
+    createDefaultImportOptions,
+    importedCourseSections,
+} from './course-material-import.model';
+import { CourseForImportDTO, CourseRelation } from 'app/course/shared/entities/course.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -39,6 +46,7 @@ type DialogStep = 'selectCourse' | 'selectOptions';
         TumAetUiInputDirective,
         TumAetUiPaginatorComponent,
         TumAetUiProgressSpinnerComponent,
+        TumAetUiTagComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
     ],
@@ -57,8 +65,7 @@ export class CourseMaterialImportDialogComponent {
     // Input for target course ID
     readonly targetCourseId = input.required<number>();
 
-    // Output event when import is started
-    readonly importStarted = output<CourseMaterialImportOptionsDTO>();
+    readonly importCompleted = output<CompletedCourseMaterialImport>();
 
     // Dialog visibility state
     readonly show = signal<boolean>(false);
@@ -167,7 +174,18 @@ export class CourseMaterialImportDialogComponent {
     }
 
     /**
-     * Loads courses for selection, excluding the target course.
+     * The translation key of the tag that tells how a course relates to the target course.
+     *
+     * @param course the course of the list
+     * @returns the key, undefined for a course without a known relation
+     */
+    relationLabelKey(course: CourseForImportDTO): string | undefined {
+        const relation = course.relation;
+        return relation && relation !== CourseRelation.OTHER ? `artemisApp.course.import.relation.${relation}` : undefined;
+    }
+
+    /**
+     * Loads courses for selection. The server leaves out the target course and ranks the related courses first.
      */
     async loadCourses(): Promise<void> {
         try {
@@ -179,16 +197,11 @@ export class CourseMaterialImportDialogComponent {
                 sortingOrder: SortingOrder.ASCENDING,
                 pageSize: this.rows(),
             };
-            const result = await lastValueFrom(this.courseSearchService.search(searchState));
+            const result = await lastValueFrom(this.courseSearchService.search(searchState, { courseId: this.targetCourseId() }));
 
-            // Filter out the target course
-            const filteredCourses = result.resultsOnPage?.filter((course) => course.id !== this.targetCourseId()) ?? [];
-            this.courses.set(filteredCourses);
-
-            // Calculate total records (excluding target course if on this page)
-            const targetOnPage = result.resultsOnPage?.some((course) => course.id === this.targetCourseId()) ?? false;
-            const adjustedTotal = targetOnPage ? (result.numberOfPages ?? 1) * this.rows() - 1 : (result.numberOfPages ?? 1) * this.rows();
-            this.totalRecords.set(adjustedTotal);
+            // The server leaves the target course out, so no page is left empty by removing it here
+            this.courses.set(result.resultsOnPage ?? []);
+            this.totalRecords.set((result.numberOfPages ?? 1) * this.rows());
         } catch (error) {
             onError(this.alertService, error);
         } finally {
@@ -271,15 +284,18 @@ export class CourseMaterialImportDialogComponent {
 
         const options: CourseMaterialImportOptionsDTO = cloneWith(this.getImportOptions(), { sourceCourseId: course.id });
 
+        const targetCourseId = this.targetCourseId();
         try {
             this.isImporting.set(true);
-            const result = await lastValueFrom(this.importService.importMaterial(this.targetCourseId(), options));
-            this.importStarted.emit(options);
+            const result = await lastValueFrom(this.importService.importMaterial(targetCourseId, options));
+            this.importCompleted.emit({ targetCourseId, result });
             if (result.errors?.length) {
                 // The server imports what it can and reports each failed item, so a partial import must not read as a success.
                 this.alertService.warning('artemisApp.course.import.partialSuccess', { errors: result.errors.join('; ') });
-            } else {
+            } else if (importedCourseSections(result).length) {
                 this.alertService.success('artemisApp.course.import.success');
+            } else {
+                this.alertService.info('artemisApp.course.import.noneImported');
             }
             this.close();
         } catch (error) {

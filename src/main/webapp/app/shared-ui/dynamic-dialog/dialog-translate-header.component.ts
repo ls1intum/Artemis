@@ -9,7 +9,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
  */
 @Component({
     selector: 'jhi-dialog-translate-header',
-    template: `<span class="text-xl font-semibold" [jhiTranslate]="headerKey" [translateValues]="headerParams"></span>`,
+    template: `<span class="text-lg font-semibold" [jhiTranslate]="headerKey" [translateValues]="headerParams"></span>`,
     imports: [TranslateDirective],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })

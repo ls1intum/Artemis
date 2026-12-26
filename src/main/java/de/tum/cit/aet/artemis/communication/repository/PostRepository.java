@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import de.tum.cit.aet.artemis.communication.dto.CoursePostExportDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -46,14 +48,6 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     Set<Long> findIdsOfPostsReferencing(@Param("conversationId") long conversationId, @Param("courseId") long courseId, @Param("needle") String needle);
 
     /**
-     * Finds all posts authored by the given user ID.
-     *
-     * @param authorId ID of the author
-     * @return list of posts created by the author
-     */
-    List<Post> findPostsByAuthorId(long authorId);
-
-    /**
      * Deletes all posts associated with the given conversation ID.
      *
      * @param conversationId ID of the conversation
@@ -70,7 +64,10 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM Post p WHERE p.conversation.course.id = :courseId")
+    @Query("""
+            DELETE FROM Post p
+            WHERE p.conversation.course.id = :courseId
+            """)
     void deleteAllByCourseId(@Param("courseId") long courseId);
 
     /**
@@ -145,11 +142,23 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     @Query("""
             SELECT p
             FROM Post p
-            LEFT JOIN FETCH p.author
-            LEFT JOIN FETCH p.conversation
+                LEFT JOIN FETCH p.author
+                LEFT JOIN FETCH p.conversation
             WHERE p.conversation.course.id = :courseId
             """)
     List<Post> findAllByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * @param courseId course being archived
+     * @return posts with their author login and conversation ID, including posts without an author
+     */
+    @Query("""
+            SELECT p.id, author.login, p.creationDate, p.content, p.conversation.id, NULL
+            FROM Post p
+                LEFT JOIN p.author author
+            WHERE p.conversation.course.id = :courseId
+            """)
+    List<CoursePostExportDTO> findPostsForCourseExport(@Param("courseId") long courseId);
 
     /**
      * Finds all posts whose IDs are in the given list.
@@ -216,5 +225,31 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
             }
             throw new AccessForbiddenException("Post", postIds);
         }
+    }
+
+    @Query("""
+            SELECT COUNT(post)
+            FROM PlagiarismCase plagiarismCase
+                LEFT JOIN plagiarismCase.post post
+            WHERE plagiarismCase.id = :plagiarismCaseId
+            GROUP BY plagiarismCase.id
+            """)
+    Optional<Long> countNotificationsForExistingCase(@Param("plagiarismCaseId") long plagiarismCaseId);
+
+    /**
+     * Saves the notification unless the case already has a post.
+     *
+     * @param post the post to save, with its plagiarism case set
+     * @return the saved post, or empty if the case already has a post
+     * @throws EntityNotFoundException if the plagiarism case does not exist
+     */
+    @Transactional // ok because the existence check and the insert belong to the same operation
+    default Optional<Post> savePlagiarismCasePostIfAbsent(Post post) {
+        long caseId = post.getPlagiarismCase().getId();
+        var notifications = countNotificationsForExistingCase(caseId);
+        if (notifications.isEmpty()) {
+            throw new EntityNotFoundException("PlagiarismCase", caseId);
+        }
+        return notifications.get() == 0 ? Optional.of(save(post)) : Optional.empty();
     }
 }

@@ -71,9 +71,9 @@ public interface QuizTrainingLeaderboardRepository extends ArtemisJpaRepository<
     void updateShowInLeaderboard(@Param("userId") long userId, @Param("showInLeaderboard") boolean showInLeaderboard);
 
     @Query("""
-                SELECT DISTINCT qtl.showInLeaderboard
-                FROM QuizTrainingLeaderboard qtl
-                WHERE qtl.user.id = :userId
+            SELECT DISTINCT qtl.showInLeaderboard
+            FROM QuizTrainingLeaderboard qtl
+            WHERE qtl.user.id = :userId
             """)
     Optional<Boolean> getShowInLeaderboard(@Param("userId") long userId);
 

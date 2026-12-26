@@ -72,8 +72,8 @@ test.describe('Passkey', () => {
 
         // Navigate to passkey settings and verify the passkey is listed
         await page.goto('/user-settings/credentials');
-        await expect(page.getByText('Your passkeys')).toBeVisible();
-        await expect(page.getByText(user.email)).toBeVisible();
+        const passkeyTable = page.getByTestId('passkey-table');
+        await expect(passkeyTable.getByText(user.email)).toBeVisible();
     });
 
     test('renames a passkey in user settings', async ({ page, login, virtualAuthenticator }) => {
@@ -83,17 +83,17 @@ test.describe('Passkey', () => {
 
         // Login and navigate to passkey settings
         await login(user, '/user-settings/credentials');
-        await expect(page.getByText('Your passkeys')).toBeVisible();
+        const passkeyTable = page.getByTestId('passkey-table');
 
         // Click Edit on the first passkey
-        await page.getByRole('button', { name: 'Edit' }).first().click();
-        const labelInput = page.getByRole('textbox');
+        await passkeyTable.getByRole('button', { name: 'Edit' }).first().click();
+        const labelInput = passkeyTable.getByRole('textbox');
         await labelInput.clear();
         await labelInput.fill('My Renamed Passkey');
-        await page.getByRole('button', { name: 'Save' }).click();
+        await passkeyTable.getByRole('button', { name: 'Save' }).click();
 
         // Verify the renamed label is displayed
-        await expect(page.getByText('My Renamed Passkey')).toBeVisible();
+        await expect(passkeyTable.getByText('My Renamed Passkey')).toBeVisible();
     });
 
     test('deletes a passkey in user settings', async ({ page, login, virtualAuthenticator }) => {
@@ -101,16 +101,15 @@ test.describe('Passkey', () => {
         await registerPasskeyViaApi(page, user);
 
         await login(user, '/user-settings/credentials');
-        await expect(page.getByText('Your passkeys')).toBeVisible();
-        await expect(page.getByText(user.email).first()).toBeVisible();
+        const passkeyTable = page.getByTestId('passkey-table');
+        await expect(passkeyTable.getByText(user.email)).toBeVisible();
 
-        // Delete the passkey. The name is matched exactly: the account menu button in the navbar shows the login of
-        // this user, which contains "deletes".
-        await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+        // Delete the passkey.
+        await passkeyTable.getByRole('button', { name: 'Delete', exact: true }).first().click();
         await page.getByTestId('delete-dialog-confirm-button').click();
 
         // Verify passkey is removed
-        await expect(page.getByText('You have not registered any passkeys with Artemis yet.')).toBeVisible();
+        await expect(passkeyTable.getByTestId('passkey-empty-state')).toBeVisible();
     });
 
     test('logs in with a registered passkey', async ({ page, virtualAuthenticator }) => {

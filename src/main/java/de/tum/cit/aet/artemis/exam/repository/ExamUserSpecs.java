@@ -174,12 +174,12 @@ public final class ExamUserSpecs {
     }
 
     /**
-     * Case-insensitive search across {@code user.login} and the concatenated full name ({@code firstName + ' ' + lastName}).
-     * Comma-separated terms are split and ORed: a match on any token is sufficient.
+     * Case-insensitive search across {@code user.login}, {@code user.registrationNumber} and the concatenated full name
+     * ({@code firstName + ' ' + lastName}). Comma-separated terms are split and ORed: a match on any token is sufficient.
      * Returns a no-op predicate when the search term is blank or contains only blank tokens.
      *
      * @param searchTerm the text to search for; may be {@code null} or blank
-     * @return specification that matches exam users whose login or full name contains the search term
+     * @return specification that matches exam users whose login, registration number or full name contains the search term
      */
     @NonNull
     public static Specification<ExamUser> searchByUserFields(@Nullable String searchTerm) {
@@ -196,7 +196,8 @@ public final class ExamUserSpecs {
                     .lower(builder.concat(builder.concat(builder.coalesce(userJoin.get(User_.FIRST_NAME), ""), " "), builder.coalesce(userJoin.get(User_.LAST_NAME), "")));
             List<Predicate> tokenPredicates = tokens.stream().map(token -> {
                 String pattern = "%" + StringUtil.escapeForLikeLowerCase(token) + "%";
-                return builder.or(builder.like(builder.lower(userJoin.get(User_.LOGIN)), pattern, '\\'), builder.like(fullName, pattern, '\\'));
+                return builder.or(builder.like(builder.lower(userJoin.get(User_.LOGIN)), pattern, '\\'), builder.like(fullName, pattern, '\\'),
+                        builder.like(builder.lower(builder.coalesce(userJoin.get(User_.REGISTRATION_NUMBER), "")), pattern, '\\'));
             }).toList();
             return builder.or(tokenPredicates.toArray(new Predicate[0]));
         };

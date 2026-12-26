@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMTokenUsageExportDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
@@ -28,17 +29,25 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
      * @param courseId the id of the course
      * @return the number of LLM token usage traces in the course
      */
-    @Query("SELECT COUNT(t) FROM LLMTokenUsageTrace t WHERE t.courseId = :courseId")
+    @Query("""
+            SELECT COUNT(t)
+            FROM LLMTokenUsageTrace t
+            WHERE t.courseId = :courseId
+            """)
     long countByCourseId(@Param("courseId") long courseId);
 
     /**
-     * Find all LLM token usage traces with their requests for a given course.
-     *
-     * @param courseId the id of the course
-     * @return list of LLM token usage traces with requests in the course
+     * @param courseId course being archived
+     * @return request rows, retaining a row with no request ID for empty traces
      */
-    @Query("SELECT DISTINCT t FROM LLMTokenUsageTrace t LEFT JOIN FETCH t.llmRequests WHERE t.courseId = :courseId")
-    List<LLMTokenUsageTrace> findAllWithRequestsByCourseId(@Param("courseId") long courseId);
+    @Query("""
+            SELECT t.id, t.serviceType, t.userId, t.exerciseId, t.time,
+                r.id, r.model, r.servicePipelineId, r.numInputTokens, r.numOutputTokens, r.numCachedInputTokens, r.numCacheWriteInputTokens, r.totalCostUsd
+            FROM LLMTokenUsageTrace t
+                LEFT JOIN t.llmRequests r
+            WHERE t.courseId = :courseId
+            """)
+    List<LLMTokenUsageExportDTO> findRequestsForCourseExport(@Param("courseId") long courseId);
 
     @Query("""
             SELECT COALESCE(SUM(req.totalCostUsd), 0.0)
@@ -47,7 +56,11 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
             """)
     Double calculateTotalLlmCostInUsdForCourse(@Param("courseId") Long courseId);
 
-    @Query("SELECT COUNT(req) FROM LLMTokenUsageRequest req WHERE req.trace.courseId = :courseId AND req.totalCostUsd IS NULL")
+    @Query("""
+            SELECT COUNT(req)
+            FROM LLMTokenUsageRequest req
+            WHERE req.trace.courseId = :courseId AND req.totalCostUsd IS NULL
+            """)
     long countUnpricedRequestsForCourse(@Param("courseId") Long courseId);
 
     @Query("""
@@ -88,6 +101,9 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
      */
     @Modifying
     @Transactional // ok because of delete
-    @Query("DELETE FROM LLMTokenUsageTrace t WHERE t.courseId = :courseId")
+    @Query("""
+            DELETE FROM LLMTokenUsageTrace t
+            WHERE t.courseId = :courseId
+            """)
     void deleteAllByCourseId(@Param("courseId") Long courseId);
 }

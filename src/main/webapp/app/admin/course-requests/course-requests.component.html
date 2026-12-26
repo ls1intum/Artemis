@@ -9,7 +9,7 @@
     <p class="text-muted-color mb-4" jhiTranslate="artemisApp.courseRequest.admin.subtitle"></p>
 
     <!-- Pending Requests Table -->
-    <h4 class="mb-4" jhiTranslate="artemisApp.courseRequest.admin.pendingTitle"></h4>
+    <h4 class="mb-4 text-lg" jhiTranslate="artemisApp.courseRequest.admin.pendingTitle"></h4>
     <div class="mb-12 overflow-x-auto">
         <table tumAetUiTable size="small" [striped]="true" data-testid="pending-table">
             <thead>
@@ -145,7 +145,7 @@
     </div>
 
     <!-- Decided Requests Table -->
-    <h4 class="mb-4" jhiTranslate="artemisApp.courseRequest.admin.decidedTitle"></h4>
+    <h4 class="mb-4 text-lg" jhiTranslate="artemisApp.courseRequest.admin.decidedTitle"></h4>
     <tumaet-ui-table-layout [loading]="loading()" [empty]="decidedRequests().length === 0 && !loading()" emptyTitle="artemisApp.courseRequest.admin.noDecidedRequests">
         <table tumAetUiTable size="small" [striped]="true" data-testid="decided-table">
             <thead>
@@ -251,7 +251,14 @@
 
 <tumaet-ui-dialog [(visible)]="editModalVisible" size="medium" header="{{ 'artemisApp.courseRequest.admin.editTitle' | artemisTranslate }}">
     <form [formGroup]="editForm" novalidate>
-        <jhi-course-request-form [form]="editForm" [semesters]="semesters" [dateRangeInvalid]="editDateRangeInvalid()" [showReasonPlaceholder]="false" idPrefix="edit" />
+        <jhi-course-request-form
+            [form]="editForm"
+            [semesters]="semesters"
+            [dateRangeInvalid]="editDateRangeInvalid()"
+            [showReasonPlaceholder]="false"
+            [previousCourseOptions]="previousCourseOptions()"
+            idPrefix="edit"
+        />
     </form>
     <ng-template #footer>
         <tumaet-ui-button severity="secondary" size="small" (clicked)="editModalVisible.set(false)" data-testid="cancel-edit-button">{{
@@ -270,5 +277,8 @@
         <tumaet-ui-tag severity="info" [rounded]="true" [value]="'artemisApp.courseRequest.admin.testCourse' | artemisTranslate" />
     } @else if (request.gradeRelevant === false) {
         <tumaet-ui-tag severity="warn" [rounded]="true" [value]="'artemisApp.courseRequest.admin.notGradeRelevant' | artemisTranslate" />
+    }
+    @if (request.additionalTestCourse) {
+        <tumaet-ui-tag severity="info" [rounded]="true" [value]="'artemisApp.courseRequest.admin.additionalTestCourse' | artemisTranslate" />
     }
 </ng-template>

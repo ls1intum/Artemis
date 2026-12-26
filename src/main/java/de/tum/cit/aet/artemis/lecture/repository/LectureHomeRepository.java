@@ -27,21 +27,36 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
 
     String ADDED = "CASE WHEN u.createdDate IS NULL THEN a.uploadDate WHEN a.uploadDate > u.createdDate THEN a.uploadDate ELSE u.createdDate END";
 
-    String PUBLICATION = "CASE WHEN " + RELEASE + " IS NULL THEN " + ADDED + " WHEN " + ADDED + " IS NULL OR " + RELEASE + " > " + ADDED + " THEN " + RELEASE + " ELSE " + ADDED
-            + " END";
-
     String ACCESSIBLE = """
-            FROM Lecture l JOIN l.lectureUnits u
-            LEFT JOIN ExerciseUnit eu ON eu.id=u.id LEFT JOIN eu.exercise e
-            LEFT JOIN AttachmentVideoUnit av ON av.id=u.id LEFT JOIN av.attachment a
+            FROM Lecture l
+                JOIN l.lectureUnits u
+                LEFT JOIN ExerciseUnit eu ON eu.id=u.id
+                LEFT JOIN eu.exercise e
+                LEFT JOIN AttachmentVideoUnit av ON av.id=u.id
+                LEFT JOIN av.attachment a
             WHERE l.course.id=:courseId
-            AND (TYPE(u) <> ExerciseUnit OR (e.course.id=:courseId AND e.exerciseGroup IS NULL
-            AND (COALESCE(l.course.onlineCourse,FALSE)=FALSE OR EXISTS(SELECT launch.id FROM LtiResourceLaunch launch WHERE launch.exercise=e AND launch.user.id=:userId))
-            AND (e.mode=de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR EXISTS(SELECT t.id FROM Team t JOIN t.students m WHERE t.exercise=e AND m.id=:userId))))
+                AND (TYPE(u) <> ExerciseUnit OR (e.course.id=:courseId AND e.exerciseGroup IS NULL
+                    AND (COALESCE(l.course.onlineCourse,FALSE)=FALSE OR EXISTS(SELECT launch.id FROM LtiResourceLaunch launch WHERE launch.exercise=e AND launch.user.id=:userId))
+                    AND (e.mode=de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR EXISTS(SELECT t.id FROM Team t JOIN t.students m WHERE t.exercise=e AND m.id=:userId))))
             """;
 
-    String BASE = ACCESSIBLE + " AND (u.releaseDate IS NULL OR u.releaseDate<=:asOf) AND (a.releaseDate IS NULL OR a.releaseDate<=:asOf) "
-            + "AND (e.releaseDate IS NULL OR e.releaseDate<=:asOf) ";
+    String BASE = ACCESSIBLE + """
+                AND (u.releaseDate IS NULL OR u.releaseDate<=:asOf) AND (a.releaseDate IS NULL OR a.releaseDate<=:asOf)
+                AND (e.releaseDate IS NULL OR e.releaseDate<=:asOf)
+            """;
+
+    String PUBLICATION = """
+                CASE WHEN m.releaseDate IS NULL THEN m.addedDate
+                 WHEN m.addedDate IS NULL OR m.releaseDate > m.addedDate THEN m.releaseDate ELSE m.addedDate END
+            """;
+
+    String LECTURE_UPDATES = """
+            SELECT m.lectureId AS id, m.title AS title, MAX(""" + PUBLICATION + """
+            ) AS publicationDate
+            FROM (SELECT l.id AS lectureId, l.title AS title,\s""" + RELEASE + " AS releaseDate, " + ADDED + " AS addedDate\n" + BASE + """
+            ) m
+            GROUP BY m.lectureId, m.title
+            """;
 
     interface Item {
 
@@ -64,17 +79,23 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
         ZonedDateTime getExerciseRelease();
     }
 
-    @Query("SELECT MIN(CASE WHEN u.releaseDate > :asOf THEN u.releaseDate END) AS unitRelease, "
-            + "MIN(CASE WHEN a.releaseDate > :asOf THEN a.releaseDate END) AS attachmentRelease, "
-            + "MIN(CASE WHEN e.releaseDate > :asOf THEN e.releaseDate END) AS exerciseRelease " + ACCESSIBLE)
+    @Query("""
+            SELECT MIN(CASE WHEN u.releaseDate > :asOf THEN u.releaseDate END) AS unitRelease,
+                MIN(CASE WHEN a.releaseDate > :asOf THEN a.releaseDate END) AS attachmentRelease,
+                MIN(CASE WHEN e.releaseDate > :asOf THEN e.releaseDate END) AS exerciseRelease
+            """ + ACCESSIBLE)
     Changes findChanges(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf);
 
-    @Query("SELECT l.id AS id,l.title AS title,MAX(" + PUBLICATION + ") AS publicationDate " + BASE + " GROUP BY l.id,l.title HAVING MAX(" + PUBLICATION
-            + ") > :since ORDER BY MAX(" + PUBLICATION + ") DESC,l.id")
+    @Query(LECTURE_UPDATES + """
+            HAVING MAX(""" + PUBLICATION + """
+            ) > :since
+            ORDER BY publicationDate DESC, m.lectureId
+            """)
     List<Item> findUpdates(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
             Pageable pageable);
 
-    @Query("SELECT l.id AS id,l.title AS title,MAX(" + PUBLICATION + ") AS publicationDate " + BASE + " GROUP BY l.id,l.title ORDER BY MAX(" + PUBLICATION
-            + ") DESC NULLS LAST,l.id")
+    @Query(LECTURE_UPDATES + """
+            ORDER BY publicationDate DESC NULLS LAST, m.lectureId
+            """)
     List<Item> findReview(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
 }

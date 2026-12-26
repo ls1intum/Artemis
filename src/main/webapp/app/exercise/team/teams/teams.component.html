@@ -14,6 +14,10 @@
         </div>
     </div>
 
+    @if (exercise()?.isAtLeastTutor && !exercise()?.isAtLeastInstructor) {
+        <tumaet-ui-message class="mb-4" severity="info" data-testid="team-assessment-hint" [text]="'artemisApp.team.home.assessmentHint' | artemisTranslate" />
+    }
+
     <jhi-table-view
         [cols]="columns()"
         [vals]="teamsForTable()"
@@ -65,8 +69,21 @@
         <jhi-team-students-list [students]="cell.value" [renderLinks]="isAdmin()" />
     </ng-template>
 
-    <!-- Per-row actions: edit and delete -->
+    <!-- Per-row actions: assess, edit and delete -->
     <ng-template #rowActionsRef let-team>
+        @if (canAssess(team)) {
+            <a
+                tumAetUiButton
+                severity="info"
+                size="small"
+                class="me-1"
+                data-testid="team-assess-button"
+                [attr.aria-label]="'artemisApp.team.home.assessTeam' | artemisTranslate: { shortName: team.shortName }"
+                [routerLink]="['/course-management', exercise()?.course?.id, 'exercises', exercise()?.id, 'teams', team.id]"
+            >
+                {{ 'artemisApp.team.home.assess' | artemisTranslate }}
+            </a>
+        }
         @if (exercise()?.isAtLeastInstructor || team.owner?.id === currentUser()?.id) {
             <jhi-team-update-button [exercise]="exercise()!" [team]="team" (save)="onTeamUpdate($event)" />
         }

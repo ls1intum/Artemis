@@ -1,8 +1,28 @@
-import { EMPTY, Subscription, catchError, defer, expand, filter, interval, map, of, retry, switchMap, take, takeWhile, throwError, timer } from 'rxjs';
+import {
+    EMPTY,
+    Observable,
+    Subject,
+    Subscription,
+    catchError,
+    defer,
+    expand,
+    filter,
+    finalize,
+    interval,
+    map,
+    of,
+    retry,
+    switchMap,
+    take,
+    takeWhile,
+    tap,
+    throwError,
+    timer,
+} from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
-import { Component, DestroyRef, OnInit, effect, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Exercise, ExerciseType, IncludedInOverallScore, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import dayjs from 'dayjs/esm';
@@ -11,7 +31,6 @@ import { ArtemisServerDateService } from 'app/foundation/service/server-date.ser
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { ThemeService } from 'app/core/theme/shared/theme.service';
 import { ExerciseResult, StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
@@ -21,11 +40,21 @@ import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { roundScorePercentSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { getLatestResultOfStudentParticipation } from 'app/exercise/participation/participation.utils';
 import { evaluateTemplateStatus, getResultIconClass, getTextColorClass } from 'app/exercise/result/result.utils';
-import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
+import { Submission, getLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
-import { faArrowUp, faEye, faEyeSlash, faFolderOpen, faInfoCircle, faPrint } from '@fortawesome/free-solid-svg-icons';
+import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
+import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
+import { faArrowUp } from '@fortawesome/free-solid-svg-icons/faArrowUp';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faEyeSlash } from '@fortawesome/free-solid-svg-icons/faEyeSlash';
+import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
+import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
+import { faFilePdf } from '@fortawesome/free-solid-svg-icons/faFilePdf';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MODULE_FEATURE_EXAM_PDF } from 'app/app.constants';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { isExamResultPublished } from 'app/exam/overview/exam.utils';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -67,11 +96,14 @@ export type ResultSummaryExerciseInfo = {
     releaseTestsWithExampleSolution: boolean;
 };
 
-type StateBeforeResetting = {
-    exerciseInfos: Record<number, ResultSummaryExerciseInfo>;
-    isGradingKeyCollapsed: boolean;
-    isBonusGradingKeyCollapsed: boolean;
-};
+/**
+ * A programming result can reach the page before the grade information is able to include it: the websocket message is sent as soon as the result is saved, and the grade
+ * information is read from what has been committed. The grade information is therefore asked again, with growing pauses, until it contains the result.
+ */
+const MAX_RELOADS_FOR_LIVE_RESULT = 4;
+const LIVE_RESULT_RELOAD_DELAY_MS = 1000;
+/** The grade information and the result of the websocket carry the same score; this absorbs the rounding of the server. */
+const SCORE_TOLERANCE_IN_PERCENT = 0.05;
 
 @Component({
     selector: 'jhi-exam-participation-summary',
@@ -107,13 +139,18 @@ export class ExamResultSummaryComponent implements OnInit {
     private route = inject(ActivatedRoute);
     private destroyRef = inject(DestroyRef);
     private serverDateService = inject(ArtemisServerDateService);
-    private themeService = inject(ThemeService);
     private examParticipationService = inject(ExamParticipationService);
     private studentExamService = inject(StudentExamService);
     private plagiarismCasesService = inject(PlagiarismCasesService);
     private alertService = inject(AlertService);
+    private profileService = inject(ProfileService);
+    private participationWebsocketService = inject(ParticipationWebsocketService);
 
     private gradeRequest?: { studentExamId: number; subscription: Subscription };
+    /** Numbers the grade requests in the order they were started, so that a response that was requested earlier never replaces one that was requested later. */
+    private gradeRequestsStarted = 0;
+    private latestAppliedGradeRequest = 0;
+    private readonly gradeRequestNumbers = new WeakMap<StudentExamWithGradeDTO, number>();
 
     // make constants available to html for comparison
     readonly TEXT = ExerciseType.TEXT;
@@ -127,7 +164,7 @@ export class ExamResultSummaryComponent implements OnInit {
 
     faFolderOpen = faFolderOpen;
     faInfoCircle = faInfoCircle;
-    faPrint = faPrint;
+    faFilePdf = faFilePdf;
     faEye = faEye;
     faEyeSlash = faEyeSlash;
     faArrowUp = faArrowUp;
@@ -140,7 +177,20 @@ export class ExamResultSummaryComponent implements OnInit {
     readonly plagiarismCaseInfos = signal<{ [exerciseId: number]: PlagiarismCaseInfo }>({});
     readonly exampleSolutionPublished = signal(false);
 
+    /**
+     * The newest result of each programming exercise that the student received through the websocket while the page was open, by exercise id.
+     * The participation the exam was loaded with does not contain it, so everything that is derived from the participation reads it through this overlay.
+     */
+    private readonly liveResultsByExerciseId = new Map<number, { participationId: number; result: Result }>();
+    private readonly liveResultArrived = new Subject<void>();
+
     constructor() {
+        effect((onCleanup) => {
+            const studentExam = this.studentExam();
+            const instructorView = this.instructorView();
+            const subscriptions = untracked(() => this.watchProgrammingResults(studentExam, instructorView));
+            onCleanup(() => subscriptions.unsubscribe());
+        });
         effect(() => {
             const se = this.studentExam();
             const gradeInfo = this.studentExamGradeInfoDTO();
@@ -178,7 +228,7 @@ export class ExamResultSummaryComponent implements OnInit {
     readonly isRealExam = signal(true);
 
     testRunConduction = false;
-    readonly testExamConduction = signal(false);
+    readonly practiceExamConduction = signal(false);
 
     readonly examWithOnlyIdAndStudentReviewPeriod = signal<Exam>(undefined!);
 
@@ -192,18 +242,6 @@ export class ExamResultSummaryComponent implements OnInit {
     readonly exerciseInfos = signal<Record<number, ResultSummaryExerciseInfo>>({});
 
     /**
-     * Passed to components with overlapping elements to ensure that the overlapping
-     * elements are displayed in a different order for printing.
-     */
-    readonly isPrinting = signal(false);
-
-    /**
-     * Passed to components where the problem statement might be expanded or collapsed to ensure that
-     * the problem statement is expanded while printing
-     */
-    readonly expandProblemStatement = signal(false);
-
-    /**
      * Initialise the courseId from the current url
      */
     ngOnInit(): void {
@@ -212,7 +250,7 @@ export class ExamResultSummaryComponent implements OnInit {
         this.isTestRun.set(this.route.snapshot.url[1]?.toString() === 'test-runs');
         this.isRealExam.set(isRealExam(studentExam.exam));
         this.testRunConduction = this.isTestRun() && this.route.snapshot.url[3]?.toString() === 'conduction';
-        this.testExamConduction.set(!this.isRealExam() && !studentExam.submitted);
+        this.practiceExamConduction.set(!this.isRealExam() && !studentExam.submitted);
         this.courseId.set(Number(this.route.snapshot?.paramMap?.get('courseId') || this.route.parent?.parent?.snapshot.paramMap.get('courseId')));
         if (!studentExam?.id) {
             throw new Error('studentExam.id should be present to fetch grade info');
@@ -224,19 +262,13 @@ export class ExamResultSummaryComponent implements OnInit {
             throw new Error('studentExam.user.id should be present to fetch grade info');
         }
 
-        this.exerciseInfos.set(this.getExerciseInfos());
-
         if (this.instructorView() || (!this.isRealExam() ? studentExam.submitted : isExamResultPublished(this.isTestRun(), studentExam.exam, this.serverDateService))) {
             const suppliedGrades = this.managementGradeInfo();
             const grades = this.instructorView()
                 ? suppliedGrades
                     ? of(suppliedGrades)
-                    : this.studentExamService.find(this.courseId(), studentExam.exam.id, studentExam.id).pipe(map((response) => response.body!))
-                : defer(() =>
-                      this.studentExam().id === studentExam.id
-                          ? this.examParticipationService.loadStudentExamGradeInfoForSummary(this.courseId(), studentExam.exam!.id!, studentExam.id!)
-                          : EMPTY,
-                  ).pipe(
+                    : this.studentExamService.find(this.courseId(), studentExam.exam.id, studentExam.id)
+                : defer(() => (this.studentExam().id === studentExam.id ? this.loadGradeInfo(studentExam.exam!.id!, studentExam.id!) : EMPTY)).pipe(
                       retry({
                           delay: (error: unknown, retryCount) => {
                               if (!(error instanceof HttpErrorResponse) || (error.status !== 0 && (error.status < 500 || error.status >= 600))) {
@@ -264,8 +296,8 @@ export class ExamResultSummaryComponent implements OnInit {
                                     return EMPTY;
                                 }
                                 return this.instructorView()
-                                    ? this.studentExamService.find(this.courseId(), studentExam.exam!.id!, studentExam.id!).pipe(map((response) => response.body!))
-                                    : this.examParticipationService.loadStudentExamGradeInfoForSummary(this.courseId(), studentExam.exam!.id!, studentExam.id!);
+                                    ? this.studentExamService.find(this.courseId(), studentExam.exam!.id!, studentExam.id!)
+                                    : this.loadGradeInfo(studentExam.exam!.id!, studentExam.id!);
                             }),
                             // A transient refresh failure leaves the pending state visible and retries on the next interval.
                             catchError((error: unknown) =>
@@ -275,16 +307,16 @@ export class ExamResultSummaryComponent implements OnInit {
                     }),
                     takeUntilDestroyed(this.destroyRef),
                 )
-                .subscribe((studentExamWithGrade: StudentExamWithGradeDTO) => {
-                    if (this.studentExam().id !== studentExam.id) {
-                        return;
-                    }
-                    studentExamWithGrade.studentExam = this.studentExam();
-                    this.studentExamGradeInfoDTO.set(studentExamWithGrade);
-                    this.exerciseInfos.set(this.getExerciseInfos(studentExamWithGrade));
-                });
+                .subscribe((studentExamWithGrade: StudentExamWithGradeDTO) => this.applyGradeInfo(studentExam.id!, studentExamWithGrade));
             this.gradeRequest = { studentExamId: studentExam.id, subscription };
         }
+        // after the grade request exists: a result that the stream replays on subscription has to be reconciled with the grade information as well
+        this.liveResultArrived
+            .pipe(
+                switchMap(() => this.reloadGradeInfoUntilItContainsTheLiveResults()),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe(({ studentExamId, gradeInfo }) => this.applyGradeInfo(studentExamId, gradeInfo));
 
         this.exampleSolutionPublished.set(!!studentExam.exam?.exampleSolutionPublicationDate && dayjs().isAfter(studentExam.exam.exampleSolutionPublicationDate));
 
@@ -293,6 +325,138 @@ export class ExamResultSummaryComponent implements OnInit {
         this.isBeforeStudentReviewEnd.set(this.getIsBeforeStudentReviewEnd());
         this.isAfterStudentReviewStart.set(this.getIsAfterStudentReviewStart());
         this.watchPublicationAndReviewDates();
+    }
+
+    /**
+     * Stores freshly loaded grade information and derives everything that is shown from it. What the student collapsed or opened stays as it is.
+     */
+    private applyGradeInfo(studentExamId: number, studentExamWithGrade: StudentExamWithGradeDTO): void {
+        if (this.studentExam().id !== studentExamId) {
+            return;
+        }
+        const requestNumber = this.gradeRequestNumbers.get(studentExamWithGrade);
+        if (requestNumber !== undefined) {
+            if (requestNumber < this.latestAppliedGradeRequest) {
+                // requested before the response that is shown, so it may predate a result the shown one already contains
+                return;
+            }
+            this.latestAppliedGradeRequest = requestNumber;
+        }
+        studentExamWithGrade.studentExam = this.studentExam();
+        this.studentExamGradeInfoDTO.set(studentExamWithGrade);
+        this.refreshExerciseInfos(studentExamWithGrade);
+    }
+
+    private loadGradeInfo(examId: number, studentExamId: number): Observable<StudentExamWithGradeDTO> {
+        return defer(() => {
+            const requestNumber = ++this.gradeRequestsStarted;
+            return this.examParticipationService
+                .loadStudentExamGradeInfoForSummary(this.courseId(), examId, studentExamId)
+                .pipe(tap((gradeInfo) => this.gradeRequestNumbers.set(gradeInfo, requestNumber)));
+        });
+    }
+
+    private refreshExerciseInfos(studentExamWithGrade?: StudentExamWithGradeDTO): void {
+        const previous = this.exerciseInfos();
+        const refreshed = this.getExerciseInfos(studentExamWithGrade);
+        for (const [exerciseId, info] of Object.entries(refreshed)) {
+            const before = previous[Number(exerciseId)];
+            if (before) {
+                info.isCollapsed = before.isCollapsed;
+                info.displayExampleSolution = before.displayExampleSolution;
+            }
+        }
+        this.exerciseInfos.set(refreshed);
+    }
+
+    /** Reconcile a refreshed exam with the results already received, then listen to its current participations. */
+    private watchProgrammingResults(studentExam: StudentExam, instructorView: boolean): Subscription {
+        const subscriptions = new Subscription();
+        const previousResults = new Map(this.liveResultsByExerciseId);
+        this.liveResultsByExerciseId.clear();
+        for (const exercise of studentExam.exercises ?? []) {
+            const participation = exercise.studentParticipations?.[0];
+            if (instructorView || exercise.type !== ExerciseType.PROGRAMMING || exercise.id === undefined || participation?.id === undefined) {
+                continue;
+            }
+            const submission = participation.submissions?.[0];
+            const previous = previousResults.get(exercise.id);
+            if (previous?.participationId === participation.id && this.isNewerExamResult(previous.result, submission?.id, getLatestSubmissionResult(submission))) {
+                this.liveResultsByExerciseId.set(exercise.id, previous);
+            }
+            subscriptions.add(this.listenForLiveProgrammingResult(exercise.id, participation.id, submission));
+        }
+        const gradeInfo = this.studentExamGradeInfoDTO();
+        this.refreshExerciseInfos(gradeInfo?.studentExam?.id === studentExam.id ? gradeInfo : undefined);
+        return subscriptions;
+    }
+
+    private listenForLiveProgrammingResult(exerciseId: number, participationId: number, loadedSubmission?: Submission): Subscription {
+        return this.participationWebsocketService
+            .subscribeForLatestResultOfParticipation(participationId, true)
+            .pipe(
+                filter(
+                    (result): result is Result =>
+                        !!result?.id && !!result.completionDate && (result.assessmentType !== AssessmentType.AUTOMATIC_ATHENA || result.successful === true),
+                ),
+            )
+            .subscribe((result) => {
+                const live = this.liveResultsByExerciseId.get(exerciseId)?.result;
+                const current = live ?? getLatestSubmissionResult(loadedSubmission);
+                if (!this.isNewerExamResult(result, live?.submission?.id ?? loadedSubmission?.id, current)) {
+                    return;
+                }
+                this.liveResultsByExerciseId.set(exerciseId, { participationId, result });
+                this.refreshExerciseInfos(this.studentExamGradeInfoDTO());
+                this.liveResultArrived.next();
+            });
+    }
+
+    /** The exam summary loads the newest submission and, on it, the latest completed result by completion date and then id. */
+    private isNewerExamResult(result: Result, shownSubmissionId?: number, shownResult?: Result): boolean {
+        const submissionId = result.submission?.id;
+        if (submissionId !== undefined && shownSubmissionId !== undefined && submissionId !== shownSubmissionId) {
+            return submissionId > shownSubmissionId;
+        }
+        if (!shownResult?.completionDate) {
+            return true;
+        }
+        if (shownResult.id === result.id) {
+            return false;
+        }
+        const difference = dayjs(result.completionDate).diff(shownResult.completionDate);
+        return difference > 0 || (difference === 0 && (result.id ?? 0) > (shownResult.id ?? 0));
+    }
+
+    private reloadGradeInfoUntilItContainsTheLiveResults(): Observable<{ studentExamId: number; gradeInfo: StudentExamWithGradeDTO }> {
+        // Without grade information (the results are not published yet) there is nothing to bring up to date
+        const studentExam = this.studentExam();
+        if (this.gradeRequest?.studentExamId !== studentExam.id || !studentExam.exam?.id || !studentExam.id) {
+            return EMPTY;
+        }
+        const studentExamId = studentExam.id;
+        const load = () =>
+            this.loadGradeInfo(studentExam.exam!.id!, studentExamId).pipe(
+                // The HTTP interceptor reports the failure. The next result, or a reload of the page, tries again.
+                catchError(() => EMPTY),
+            );
+        let reloads = 0;
+        return load().pipe(
+            expand((gradeInfo) =>
+                this.containsLiveResults(gradeInfo) || reloads >= MAX_RELOADS_FOR_LIVE_RESULT
+                    ? EMPTY
+                    : timer(LIVE_RESULT_RELOAD_DELAY_MS * 2 ** reloads++).pipe(switchMap(() => load())),
+            ),
+            map((gradeInfo) => ({ studentExamId, gradeInfo })),
+        );
+    }
+
+    private containsLiveResults(gradeInfo: StudentExamWithGradeDTO): boolean {
+        return Array.from(this.liveResultsByExerciseId).every(([exerciseId, { result }]) => {
+            const exerciseResult = Object.values(gradeInfo.studentResult?.exerciseGroupIdToExerciseResult ?? {}).find((candidate) => candidate.exerciseId === exerciseId);
+            // no entry for the exercise: nothing is known about it, and asking again would not change that
+            return !exerciseResult || Math.abs((exerciseResult.achievedScore ?? 0) - (result.score ?? 0)) <= SCORE_TOLERANCE_IN_PERCENT;
+        });
     }
 
     private watchPublicationAndReviewDates(): void {
@@ -322,7 +486,7 @@ export class ExamResultSummaryComponent implements OnInit {
             return true;
         }
 
-        if (this.testRunConduction || this.testExamConduction()) {
+        if (this.testRunConduction || this.practiceExamConduction()) {
             return false;
         }
 
@@ -347,27 +511,37 @@ export class ExamResultSummaryComponent implements OnInit {
 
         const exerciseIds = studentExam?.exercises?.map((exercise) => exercise.id!);
         if (exerciseIds?.length && this.courseId()) {
-            this.plagiarismCasesService.getPlagiarismCaseInfosForStudent(this.courseId(), exerciseIds).subscribe((res) => {
-                this.plagiarismCaseInfos.set(res.body ?? {});
+            this.plagiarismCasesService.getPlagiarismCaseInfosForStudent(this.courseId(), exerciseIds).subscribe((plagiarismCaseInfos) => {
+                this.plagiarismCaseInfos.set(plagiarismCaseInfos);
             });
         }
     }
 
+    /** Whether the server can print the summary; without the exam PDF renderer the export is not offered. */
+    readonly examPdfEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_EXAM_PDF);
+
+    /** True while the server prints the PDF, which keeps the button from starting a second export. */
+    readonly isExportingPdf = signal(false);
+
     /**
-     * called for exportPDF Button
+     * called for exportPDF Button: lets the server print the summary and downloads the PDF
      */
-    async printPDF() {
-        const stateBeforeResetting = this.expandExercisesAndGradingKeysBeforePrinting();
-
-        this.isPrinting.set(true);
-        this.expandProblemStatement.set(true);
-
-        await this.themeService.print();
-
-        this.isPrinting.set(false);
-        this.expandProblemStatement.set(false);
-
-        this.resetExpandingExercisesAndGradingKeys(stateBeforeResetting);
+    exportPdf() {
+        const studentExam = this.studentExam();
+        if (this.isExportingPdf() || !studentExam?.id || !studentExam.exam?.id) {
+            return;
+        }
+        this.isExportingPdf.set(true);
+        this.examParticipationService
+            .downloadStudentExamSummaryPdf(this.courseId(), studentExam.exam.id, studentExam.id)
+            .pipe(
+                finalize(() => this.isExportingPdf.set(false)),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe({
+                error: (error: HttpErrorResponse) =>
+                    this.alertService.error([429, 503].includes(error.status) ? 'artemisApp.exam.examSummary.exportPDFBusy' : 'artemisApp.exam.examSummary.exportPDFFailed'),
+            });
     }
 
     scrollToOverviewOrTop() {
@@ -384,33 +558,6 @@ export class ExamResultSummaryComponent implements OnInit {
         }
     }
 
-    private expandExercisesAndGradingKeysBeforePrinting() {
-        const stateBeforeResetting = {
-            exerciseInfos: deepClone(this.exerciseInfos()),
-            isGradingKeyCollapsed: deepClone(this.isGradingKeyCollapsed()),
-            isBonusGradingKeyCollapsed: deepClone(this.isBonusGradingKeyCollapsed()),
-        };
-
-        this.expandExercises();
-
-        this.isGradingKeyCollapsed.set(false);
-        this.isBonusGradingKeyCollapsed.set(false);
-
-        return stateBeforeResetting;
-    }
-
-    private resetExpandingExercisesAndGradingKeys(stateBeforeResetting: StateBeforeResetting) {
-        this.exerciseInfos.set(stateBeforeResetting.exerciseInfos);
-        this.isGradingKeyCollapsed.set(stateBeforeResetting.isGradingKeyCollapsed);
-        this.isBonusGradingKeyCollapsed.set(stateBeforeResetting.isBonusGradingKeyCollapsed);
-    }
-
-    private expandExercises() {
-        Object.entries(this.exerciseInfos()).forEach((exerciseInfo: [string, ResultSummaryExerciseInfo]) => {
-            exerciseInfo[1].isCollapsed = false;
-        });
-    }
-
     public generateLink(exercise: Exercise) {
         if (exercise?.studentParticipations?.length) {
             return ['/courses', this.courseId(), `${exercise.type}-exercises`, exercise.id, 'participate', exercise.studentParticipations[0].id];
@@ -423,15 +570,38 @@ export class ExamResultSummaryComponent implements OnInit {
      * returns the students' submission for the exercise, undefined if no participation could be found
      */
     getSubmissionForExercise(exercise: Exercise) {
-        return exercise?.studentParticipations?.[0]?.submissions?.[0];
+        return exercise ? this.getParticipationForExercise(exercise)?.submissions?.[0] : undefined;
     }
 
     /**
      * @param exercise
      * returns the students' submission for the exercise, undefined if no participation could be found
      */
-    getParticipationForExercise(exercise: Exercise) {
-        return exercise.studentParticipations?.[0] || undefined;
+    getParticipationForExercise(exercise: Exercise): StudentParticipation | undefined {
+        const participation = exercise.studentParticipations?.[0] || undefined;
+        const liveResult = exercise.id === undefined ? undefined : this.liveResultsByExerciseId.get(exercise.id)?.result;
+        return participation && liveResult ? this.withResult(participation, liveResult) : participation;
+    }
+
+    /**
+     * Returns a copy of the participation in which the result belongs to its submission, as if the exam had been loaded after the result was saved.
+     * The participation of the exam stays as it is.
+     */
+    private withResult(participation: StudentParticipation, result: Result): StudentParticipation {
+        const updated = deepClone(participation);
+        const resultWithoutBackReference = cloneWith(result, { submission: undefined });
+        const submissions = updated.submissions ?? [];
+        const incomingSubmissionId = result.submission?.id;
+        // A rebuild creates a new submission after the page was loaded. Its result belongs to that submission, and so does its commit, so it must not end up on the older one.
+        // Only a result that does not name its submission falls back to the latest one the page knows.
+        const submission = incomingSubmissionId === undefined ? submissions[0] : submissions.find((candidate) => candidate.id === incomingSubmissionId);
+        if (submission) {
+            submission.results = [resultWithoutBackReference];
+        } else {
+            // the newest submission comes first, as in the exam data
+            updated.submissions = [cloneWith(result.submission ?? {}, { results: [resultWithoutBackReference] }), ...submissions];
+        }
+        return updated;
     }
 
     /**
@@ -595,9 +765,9 @@ export class ExamResultSummaryComponent implements OnInit {
     }
 
     getTextColorAndIconClassByExercise(exercise: Exercise) {
-        const participation = exercise.studentParticipations![0];
+        const participation = this.getParticipationForExercise(exercise)!;
         const showUngradedResults = false;
-        let result = getLatestResultOfStudentParticipation(participation, showUngradedResults);
+        let result = getLatestResultOfStudentParticipation(participation, showUngradedResults, exercise.type);
 
         // The exam grade info holds the authoritative achieved score (e.g. updated after an accepted
         // complaint), while the participation's result can be stale. Prefer that score so the color and

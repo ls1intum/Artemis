@@ -153,6 +153,30 @@ describe('TextUnitFormComponent', () => {
         expect(textUnitFormComponent.form.invalid).toBe(false);
     });
 
+    it('should allow content at the limit and reject it one character over', async () => {
+        textUnitFormComponentFixture.detectChanges();
+        await textUnitFormComponentFixture.whenStable();
+        textUnitFormComponent.nameControl!.setValue('Test');
+        const markdownEditor: MarkdownEditorMonacoComponent = textUnitFormComponentFixture.debugElement.query(By.directive(MarkdownEditorMonacoComponent)).componentInstance;
+        const submitButton = textUnitFormComponentFixture.nativeElement.querySelector('#submitButton') as HTMLButtonElement;
+
+        markdownEditor.markdownChange.emit('a'.repeat(100_000));
+        textUnitFormComponentFixture.detectChanges();
+
+        expect(textUnitFormComponent.isFormValid()).toBe(true);
+        expect(submitButton.disabled).toBe(false);
+        expect(markdownEditor.ariaInvalid()).toBe(false);
+        expect(textUnitFormComponentFixture.nativeElement.querySelector('[data-testid="text-unit-content-length-error"]')).toBeNull();
+
+        markdownEditor.markdownChange.emit('a'.repeat(100_001));
+        textUnitFormComponentFixture.detectChanges();
+
+        expect(textUnitFormComponent.isFormValid()).toBe(false);
+        expect(submitButton.disabled).toBe(true);
+        expect(markdownEditor.ariaInvalid()).toBe(true);
+        expect(textUnitFormComponentFixture.nativeElement.querySelector('[data-testid="text-unit-content-length-error"]')).not.toBeNull();
+    });
+
     it('should update local storage on markdown change', async () => {
         const routerMock: MockRouter = TestBed.inject<MockRouter>(Router as any);
         const fakeUrl = '/test';
@@ -233,6 +257,12 @@ describe('TextUnitFormComponent', () => {
             textUnitFormComponent.nameControl!.setValue('Reading');
             textUnitFormComponent.onReleaseDateTextValidityChange(false);
             expect(changes.at(-1)?.valid).toBe(false);
+
+            textUnitFormComponent.onReleaseDateTextValidityChange(true);
+            const overlongContent = 'a'.repeat(100_001);
+            textUnitFormComponent.content = overlongContent;
+            textUnitFormComponent.onMarkdownChange(overlongContent);
+            expect(changes.at(-1)?.valid).toBe(false);
         });
 
         it('should report text the markdown editor has not reported yet, and nothing when it has', () => {
@@ -244,6 +274,10 @@ describe('TextUnitFormComponent', () => {
 
             textUnitFormComponent.flushPendingEdits();
             expect(changes).toHaveLength(1);
+
+            editorText.value = 'a'.repeat(100_001);
+            textUnitFormComponent.flushPendingEdits();
+            expect(changes.at(-1)).toEqual({ data: expect.objectContaining({ content: editorText.value }), immediate: true, valid: false });
         });
 
         it('should offer no Submit button, since Enter in an item that saves itself saves through the page', () => {

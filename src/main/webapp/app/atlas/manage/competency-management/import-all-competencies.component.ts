@@ -4,6 +4,8 @@ import { Column, ImportComponent } from 'app/shared-ui/import/import.component';
 
 export interface ImportAllCompetenciesDialogData {
     disabledIds?: number[];
+    /** The course the competencies are imported into, so that the courses related to it are listed first. */
+    courseId?: number;
 }
 import { SearchHighlightComponent } from 'app/admin/shared/search-highlight.component';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
@@ -64,6 +66,8 @@ export class ImportAllCompetenciesComponent extends ImportComponent<CourseForImp
     //import relations by default
     protected importRelations = true;
 
+    private targetCourseId?: number;
+
     constructor() {
         const pagingService = inject(CourseForImportDTOPagingService);
         super(pagingService);
@@ -76,8 +80,13 @@ export class ImportAllCompetenciesComponent extends ImportComponent<CourseForImp
             if (dialogData.disabledIds) {
                 this.disabledIds = dialogData.disabledIds;
             }
+            this.targetCourseId = dialogData.courseId;
         }
         super.ngOnInit();
+    }
+
+    protected override createOptions(): object | undefined {
+        return this.targetCourseId !== undefined ? { courseId: this.targetCourseId } : undefined;
     }
 
     /**

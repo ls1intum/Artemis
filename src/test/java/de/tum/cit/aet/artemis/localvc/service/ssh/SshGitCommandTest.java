@@ -33,11 +33,11 @@ import org.mockito.ArgumentCaptor;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.localvc.service.AccessLogSubject;
+import de.tum.cit.aet.artemis.localvc.service.AccessLogTarget;
 import de.tum.cit.aet.artemis.localvc.service.GitOperationAudit;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCAccessLogRecorderService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCServletService;
-import de.tum.cit.aet.artemis.localvc.service.PasswordAuthenticationNoticeService;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -63,7 +63,7 @@ class SshGitCommandTest {
         var lease = new ProgrammingExerciseMutationGuardService.MutationLease(() -> released.set(true));
         GitLocationResolver resolver = (_, _, _, _) -> repositoryPath;
         SshGitCommand command = new SshGitCommand(resolver, "git-receive-pack 'exercise.git'", null, mock(LocalVCServletService.class), mock(LocalVCAccessLogRecorderService.class),
-                pushProcessingService, mock(PasswordAuthenticationNoticeService.class));
+                pushProcessingService);
         when(session.getAttribute(SshConstants.USER_KEY)).thenReturn(user);
         when(session.getAttribute(SshConstants.REPOSITORY_EXERCISE_KEY)).thenReturn(exercise);
         when(pushProcessingService.claimProgrammingExerciseMutation(org.mockito.ArgumentMatchers.any(Repository.class), org.mockito.ArgumentMatchers.same(exercise)))
@@ -107,7 +107,7 @@ class SshGitCommandTest {
         });
         when(session.getAttribute(SshConstants.ACCESS_LOG_SUBJECT_KEY)).thenAnswer(_ -> {
             entryCaptured.set(true);
-            return new AccessLogSubject(new User(), 1L, AuthenticationMechanism.SSH, "127.0.0.1");
+            return new AccessLogSubject(new User(), new AccessLogTarget.OfParticipation(1L), AuthenticationMechanism.SSH, "127.0.0.1");
         });
         when(pushProcessingService.claimProgrammingExerciseMutation(any(Repository.class), same(exercise))).thenAnswer(_ -> {
             // A later command may replace session state while this call waits for the exercise's mutation lease.
@@ -116,7 +116,7 @@ class SshGitCommandTest {
             });
         });
         var command = new SshGitCommand((_, _, _, _) -> repositoryPath, "git-receive-pack 'context.git'", null, mock(LocalVCServletService.class),
-                mock(LocalVCAccessLogRecorderService.class), pushProcessingService, mock(PasswordAuthenticationNoticeService.class));
+                mock(LocalVCAccessLogRecorderService.class), pushProcessingService);
         command.setSession(session);
         command.setInputStream(InputStream.nullInputStream());
         command.setOutputStream(new ByteArrayOutputStream());
@@ -142,7 +142,7 @@ class SshGitCommandTest {
         ByteArrayOutputStream error = new ByteArrayOutputStream();
         LocalVCAccessLogRecorderService accessLogRecorder = mock(LocalVCAccessLogRecorderService.class);
         SshGitCommand command = new SshGitCommand((_, _, _, _) -> repositoryPath, "git-receive-pack 'conflict.git'", null, mock(LocalVCServletService.class), accessLogRecorder,
-                pushProcessingService, mock(PasswordAuthenticationNoticeService.class));
+                pushProcessingService);
         when(session.getAttribute(SshConstants.USER_KEY)).thenReturn(user);
         when(session.getAttribute(SshConstants.REPOSITORY_EXERCISE_KEY)).thenReturn(exercise);
         when(pushProcessingService.claimProgrammingExerciseMutation(org.mockito.ArgumentMatchers.any(Repository.class), org.mockito.ArgumentMatchers.same(exercise)))
@@ -175,7 +175,7 @@ class SshGitCommandTest {
             ExitCallback exitCallback = mock(ExitCallback.class);
             ByteArrayOutputStream error = new ByteArrayOutputStream();
             SshGitCommand command = new SshGitCommand((_, _, _, _) -> tempPath, "git-receive-pack 'busy.git'", ThreadUtils.noClose(pool), mock(LocalVCServletService.class),
-                    mock(LocalVCAccessLogRecorderService.class), mock(LocalVCPushProcessingService.class), mock(PasswordAuthenticationNoticeService.class));
+                    mock(LocalVCAccessLogRecorderService.class), mock(LocalVCPushProcessingService.class));
             command.setSession(mock(ServerSession.class));
             command.setInputStream(InputStream.nullInputStream());
             command.setOutputStream(new ByteArrayOutputStream());

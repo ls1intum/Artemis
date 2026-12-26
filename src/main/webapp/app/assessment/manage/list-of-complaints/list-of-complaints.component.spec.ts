@@ -1,9 +1,10 @@
 import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Component } from '@angular/core';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateService } from '@ngx-translate/core';
-import { ComplaintService, EntityResponseTypeArray, IComplaintService } from 'app/assessment/shared/services/complaint.service';
+import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { ListOfComplaintsComponent } from 'app/assessment/manage/list-of-complaints/list-of-complaints.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { User } from 'app/account/user/user.model';
@@ -20,10 +21,8 @@ import { SortService } from 'app/foundation/service/sort.service';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { of, throwError } from 'rxjs';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
+import { HttpErrorResponse } from '@angular/common/http';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
-import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockComplaintService } from 'test/helpers/mocks/service/mock-complaint.service';
 import { MockCourseManagementService } from 'test/helpers/mocks/service/mock-course-management.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
@@ -32,21 +31,21 @@ import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 
+@Component({ template: '' })
+class AssessmentStubComponent {}
+
 describe('ListOfComplaintsComponent', () => {
     let fixture: ComponentFixture<ListOfComplaintsComponent>;
     let comp: ListOfComplaintsComponent;
 
-    let complaintService: IComplaintService;
+    let complaintService: ComplaintService;
     let activatedRoute: MockActivatedRoute;
     let translateService: TranslateService;
     let router: Router;
     let datePipe: ArtemisDatePipe;
 
-    let findAllByTutorIdForExerciseIdStub: MockInstance;
-    let findAllByTutorIdForCourseIdStub: MockInstance;
-    let findAllByExerciseIdStub: MockInstance;
-    let findAllByCourseIdAndExamIdStub: MockInstance;
-    let findAllByCourseIdStub: MockInstance;
+    let findAllStub: MockInstance<ComplaintService['findAll']>;
+    let findAllForTutorStub: MockInstance<ComplaintService['findAllForTutor']>;
 
     const complaint1 = {
         id: 1,
@@ -77,7 +76,7 @@ describe('ListOfComplaintsComponent', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 MockProvider(SortService),
                 { provide: ComplaintService, useClass: MockComplaintService },
-                { provide: Router, useClass: MockRouter },
+                provideRouter([{ path: 'course-management/:courseId/:exerciseType/:exerciseId/submissions/:submissionId/assessment', component: AssessmentStubComponent }]),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ProfileService, useClass: MockProfileService },
@@ -96,11 +95,8 @@ describe('ListOfComplaintsComponent', () => {
                 router = fixture.debugElement.injector.get(Router);
                 datePipe = fixture.debugElement.injector.get(ArtemisDatePipe);
 
-                findAllByTutorIdForExerciseIdStub = vi.spyOn(complaintService, 'findAllByTutorIdForExerciseId');
-                findAllByTutorIdForCourseIdStub = vi.spyOn(complaintService, 'findAllByTutorIdForCourseId');
-                findAllByExerciseIdStub = vi.spyOn(complaintService, 'findAllByExerciseId');
-                findAllByCourseIdAndExamIdStub = vi.spyOn(complaintService, 'findAllByCourseIdAndExamId');
-                findAllByCourseIdStub = vi.spyOn(complaintService, 'findAllByCourseId');
+                findAllStub = vi.spyOn(complaintService, 'findAll');
+                findAllForTutorStub = vi.spyOn(complaintService, 'findAllForTutor');
             });
     });
 
@@ -111,90 +107,49 @@ describe('ListOfComplaintsComponent', () => {
     describe('loadComplaints', () => {
         it('chooses explicit tutor exercise scope and ignores another tutor in the route', () => {
             vi.spyOn(TestBed.inject(AccountService), 'isAtLeastInstructorInCourseWithId').mockReturnValue(false);
-            const tutorRequest = vi.spyOn(complaintService, 'findForTutorByExerciseId');
             activatedRoute.setParameters({ tutorId: 12, courseId: 34, exerciseId: 56, complaintType: ComplaintType.MORE_FEEDBACK });
             comp.ngOnInit();
-            expect(tutorRequest).toHaveBeenCalledExactlyOnceWith(56, ComplaintType.MORE_FEEDBACK);
-            expect(findAllByTutorIdForExerciseIdStub).not.toHaveBeenCalled();
+            expect(findAllForTutorStub).toHaveBeenCalledExactlyOnceWith({ exerciseId: 56, complaintType: ComplaintType.MORE_FEEDBACK });
+            expect(findAllStub).not.toHaveBeenCalled();
         });
 
         it('chooses explicit tutor course scope without a tutor route parameter', () => {
             vi.spyOn(TestBed.inject(AccountService), 'isAtLeastInstructorInCourseWithId').mockReturnValue(false);
-            const tutorRequest = vi.spyOn(complaintService, 'findForTutorByCourseId');
             activatedRoute.setParameters({ courseId: 34, complaintType: ComplaintType.MORE_FEEDBACK });
             comp.ngOnInit();
-            expect(tutorRequest).toHaveBeenCalledExactlyOnceWith(34, ComplaintType.MORE_FEEDBACK);
-            expect(findAllByCourseIdStub).not.toHaveBeenCalled();
+            expect(findAllForTutorStub).toHaveBeenCalledExactlyOnceWith({ courseId: 34, complaintType: ComplaintType.MORE_FEEDBACK });
+            expect(findAllStub).not.toHaveBeenCalled();
         });
 
-        it('find for tutor by exercise', () => {
-            activatedRoute.setParameters({ tutorId: 12, courseId: 34, exerciseId: 56, complaintType: ComplaintType.MORE_FEEDBACK });
+        it.each([
+            ['for tutor by exercise', { tutorId: 12, courseId: 34, exerciseId: 56 }, { exerciseId: 56, complaintType: ComplaintType.MORE_FEEDBACK, tutorId: 12 }],
+            ['for tutor by exam', { tutorId: 12, courseId: 34, examId: 56 }, { courseId: 34, complaintType: ComplaintType.MORE_FEEDBACK, tutorId: 12 }],
+            ['for tutor by course', { tutorId: 12, courseId: 34 }, { courseId: 34, complaintType: ComplaintType.MORE_FEEDBACK, tutorId: 12 }],
+            ['general by exercise', { courseId: 12, exerciseId: 34 }, { exerciseId: 34, complaintType: ComplaintType.MORE_FEEDBACK }],
+            ['general by exam', { courseId: 12, examId: 34 }, { courseId: 12, examId: 34 }],
+            ['general by course', { courseId: 12 }, { courseId: 12, complaintType: ComplaintType.MORE_FEEDBACK }],
+        ])('finds %s', (_scope, routeParameters, expectedQuery) => {
+            activatedRoute.setParameters({ ...routeParameters, complaintType: ComplaintType.MORE_FEEDBACK });
             comp.ngOnInit();
 
-            expect(findAllByTutorIdForExerciseIdStub).toHaveBeenCalledTimes(1);
-            expect(findAllByTutorIdForExerciseIdStub).toHaveBeenCalledWith(12, 56, ComplaintType.MORE_FEEDBACK);
-            verifyNotCalled(findAllByTutorIdForCourseIdStub, findAllByExerciseIdStub, findAllByCourseIdAndExamIdStub, findAllByCourseIdStub);
-        });
-
-        it('find for tutor by exam', () => {
-            activatedRoute.setParameters({ tutorId: 12, courseId: 34, examId: 56, complaintType: ComplaintType.MORE_FEEDBACK });
-            comp.ngOnInit();
-
-            expect(findAllByTutorIdForCourseIdStub).toHaveBeenCalledTimes(1);
-            expect(findAllByTutorIdForCourseIdStub).toHaveBeenCalledWith(12, 34, ComplaintType.MORE_FEEDBACK);
-            verifyNotCalled(findAllByTutorIdForExerciseIdStub, findAllByExerciseIdStub, findAllByCourseIdAndExamIdStub, findAllByCourseIdStub);
-        });
-
-        it('find for tutor by course', () => {
-            activatedRoute.setParameters({ tutorId: 12, courseId: 34, complaintType: ComplaintType.MORE_FEEDBACK });
-            comp.ngOnInit();
-
-            expect(findAllByTutorIdForCourseIdStub).toHaveBeenCalledTimes(1);
-            expect(findAllByTutorIdForCourseIdStub).toHaveBeenCalledWith(12, 34, ComplaintType.MORE_FEEDBACK);
-            verifyNotCalled(findAllByTutorIdForExerciseIdStub, findAllByExerciseIdStub, findAllByCourseIdAndExamIdStub, findAllByCourseIdStub);
-        });
-
-        it('find general by exercise', () => {
-            activatedRoute.setParameters({ courseId: 12, exerciseId: 34, complaintType: ComplaintType.MORE_FEEDBACK });
-            comp.ngOnInit();
-
-            expect(findAllByExerciseIdStub).toHaveBeenCalledTimes(1);
-            expect(findAllByExerciseIdStub).toHaveBeenCalledWith(34, ComplaintType.MORE_FEEDBACK);
-            verifyNotCalled(findAllByTutorIdForCourseIdStub, findAllByTutorIdForCourseIdStub, findAllByCourseIdAndExamIdStub, findAllByCourseIdStub);
-        });
-
-        it('find general by exam', () => {
-            activatedRoute.setParameters({ courseId: 12, examId: 34, complaintType: ComplaintType.MORE_FEEDBACK });
-            comp.ngOnInit();
-
-            expect(findAllByCourseIdAndExamIdStub).toHaveBeenCalledTimes(1);
-            expect(findAllByCourseIdAndExamIdStub).toHaveBeenCalledWith(12, 34);
-            verifyNotCalled(findAllByTutorIdForCourseIdStub, findAllByTutorIdForCourseIdStub, findAllByExerciseIdStub, findAllByCourseIdStub);
-        });
-
-        it('find general by course', () => {
-            activatedRoute.setParameters({ courseId: 12, complaintType: ComplaintType.MORE_FEEDBACK });
-            comp.ngOnInit();
-
-            expect(findAllByCourseIdStub).toHaveBeenCalledTimes(1);
-            expect(findAllByCourseIdStub).toHaveBeenCalledWith(12, ComplaintType.MORE_FEEDBACK);
-            verifyNotCalled(findAllByTutorIdForExerciseIdStub, findAllByTutorIdForCourseIdStub, findAllByExerciseIdStub, findAllByCourseIdAndExamIdStub);
+            expect(findAllStub).toHaveBeenCalledExactlyOnceWith(expectedQuery);
+            expect(findAllForTutorStub).not.toHaveBeenCalled();
         });
 
         it('process complaints without student information', () => {
-            findAllByCourseIdStub.mockReturnValue(of({ body: [complaint1, complaint2, complaint3] } as EntityResponseTypeArray));
+            findAllStub.mockReturnValue(of([complaint1, complaint2, complaint3]));
             comp.loadComplaints();
 
             expect(comp.complaintsToShow()).toEqual([complaint3]);
         });
 
         it('process complaints with student information', () => {
-            findAllByCourseIdStub.mockReturnValue(of({ body: [complaint1, complaint2, complaint3, complaint4] } as EntityResponseTypeArray));
+            findAllStub.mockReturnValue(of([complaint1, complaint2, complaint3, complaint4]));
             comp.loadComplaints();
 
             expect(comp.complaintsToShow()).toEqual([complaint3, complaint4]);
 
-            findAllByCourseIdStub.mockReturnValue(of({ body: [complaint1, complaint2, complaint3, complaint5] } as EntityResponseTypeArray));
+            findAllStub.mockReturnValue(of([complaint1, complaint2, complaint3, complaint5]));
             comp.loadComplaints();
 
             expect(comp.complaintsToShow()).toEqual([complaint3]);
@@ -204,7 +159,7 @@ describe('ListOfComplaintsComponent', () => {
     it('triggerAddressedComplaints', () => {
         const complaints = [complaint1, complaint2, complaint3, complaint4, complaint5];
         const freeComplaints = [complaint3, complaint4];
-        findAllByCourseIdStub.mockReturnValue(of({ body: complaints } as EntityResponseTypeArray));
+        findAllStub.mockReturnValue(of(complaints));
         comp.loadComplaints();
         expect(comp.showAddressedComplaints()).toBe(false);
         expect(comp.complaintsToShow()).toEqual(freeComplaints);
@@ -275,42 +230,87 @@ describe('ListOfComplaintsComponent', () => {
         });
     });
 
-    it('navigate for openAssessmentEditor', () => {
-        testOpenAssessmentEditor(ComplaintType.MORE_FEEDBACK, false, 0);
-    });
-
-    it('uses correct correction round for accepted complaints', () => {
-        testOpenAssessmentEditor(ComplaintType.COMPLAINT, true, 1);
-    });
-
-    it('uses correct correction round for rejected complaints', () => {
-        testOpenAssessmentEditor(ComplaintType.COMPLAINT, false, 0);
-    });
-
-    it('uses correct correction round for accepted more feedback requests', () => {
-        testOpenAssessmentEditor(ComplaintType.MORE_FEEDBACK, true, 0);
-    });
-
-    function testOpenAssessmentEditor(type: ComplaintType, accepted: boolean, expectedCorrectionRound: number) {
-        const submissionId = 13;
-        const participationId = 69;
-        const exerciseId = 1337;
+    describe('show complaint link', () => {
         const courseId = 77;
-        const complaint = createComplaintWithSubmissionAndResult(submissionId, participationId, exerciseId, courseId, type);
-        activatedRoute.data = of({ complaintType: type });
-        complaint.accepted = accepted;
-        vi.spyOn(router, 'navigate');
-        activatedRoute.setParameters({ courseId });
+        const exerciseId = 1337;
+        const assessmentPath = `/course-management/${courseId}/text-exercises/${exerciseId}/submissions/13/assessment`;
 
-        comp.ngOnInit();
-        comp.openAssessmentEditor(complaint);
-
-        expect(comp.correctionRound).toBe(expectedCorrectionRound);
-        expect(router.navigate).toHaveBeenCalledTimes(1);
-        expect(router.navigate).toHaveBeenCalledWith(['/course-management', `${courseId}`, 'text-exercises', `${exerciseId}`, 'submissions', `${submissionId}`, 'assessment'], {
-            queryParams: { 'correction-round': expectedCorrectionRound },
+        beforeEach(() => {
+            // The mock service has no row helpers; rows render the response time and its highlight.
+            Object.assign(comp.complaintService, { getResponseTimeInSeconds: vi.fn().mockReturnValue(0), shouldHighlightComplaint: vi.fn().mockReturnValue(false) });
         });
-    }
+
+        function showLinks(type: ComplaintType, complaints: Complaint[], correctionRound?: number): HTMLAnchorElement[] {
+            activatedRoute.setParameters({ courseId, complaintType: type, ...(correctionRound !== undefined && { correctionRound }) });
+            fixture.detectChanges();
+            comp.complaintsToShow.set(complaints);
+            fixture.detectChanges();
+            return Array.from(fixture.nativeElement.querySelectorAll('[data-testid="show-complaint"]'));
+        }
+
+        function complaintWithAssessment(type: ComplaintType, accepted: boolean | undefined, id = 42): Complaint {
+            const complaint = createComplaintWithSubmissionAndResult(13, 69, exerciseId, courseId, type);
+            complaint.id = id;
+            complaint.accepted = accepted;
+            return complaint;
+        }
+
+        it('links a rejected complaint to its assessment in the current correction round, so it can be opened in a new tab', () => {
+            const [link] = showLinks(ComplaintType.COMPLAINT, [complaintWithAssessment(ComplaintType.COMPLAINT, false)]);
+
+            expect(link.tagName).toBe('A');
+            expect(link.getAttribute('href')).toBe(`${assessmentPath}?correction-round=0`);
+        });
+
+        it('links an accepted complaint to the next correction round', () => {
+            const [link] = showLinks(ComplaintType.COMPLAINT, [complaintWithAssessment(ComplaintType.COMPLAINT, true)]);
+
+            expect(link.getAttribute('href')).toBe(`${assessmentPath}?correction-round=1`);
+        });
+
+        it('keeps the correction round for an accepted more feedback request and labels it as such', () => {
+            const [link] = showLinks(ComplaintType.MORE_FEEDBACK, [complaintWithAssessment(ComplaintType.MORE_FEEDBACK, true)]);
+
+            expect(link.getAttribute('href')).toBe(`${assessmentPath}?correction-round=0`);
+            expect(link.querySelector('[jhiTranslate="artemisApp.exerciseAssessmentDashboard.showMoreFeedbackRequests"]')).not.toBeNull();
+            expect(link.querySelector('[jhiTranslate="artemisApp.exerciseAssessmentDashboard.showComplaint"]')).toBeNull();
+        });
+
+        it('does not add up the correction round across accepted complaints', () => {
+            const links = showLinks(
+                ComplaintType.COMPLAINT,
+                [complaintWithAssessment(ComplaintType.COMPLAINT, true, 1), complaintWithAssessment(ComplaintType.COMPLAINT, true, 2)],
+                1,
+            );
+
+            expect(links.map((link) => link.getAttribute('href'))).toEqual([`${assessmentPath}?correction-round=2`, `${assessmentPath}?correction-round=2`]);
+        });
+
+        it('shows no link for a complaint whose assessment cannot be opened', () => {
+            const withoutSubmission = complaintWithAssessment(ComplaintType.COMPLAINT, false, 1);
+            withoutSubmission.result!.submission = undefined;
+            const withoutExerciseId = complaintWithAssessment(ComplaintType.COMPLAINT, false, 2);
+            withoutExerciseId.result!.submission!.participation!.exercise!.id = undefined;
+
+            const links = showLinks(ComplaintType.COMPLAINT, [withoutSubmission, withoutExerciseId, complaintWithAssessment(ComplaintType.COMPLAINT, false, 3)]);
+
+            const rows: HTMLTableRowElement[] = Array.from(fixture.nativeElement.querySelectorAll('tbody tr'));
+            expect(rows).toHaveLength(3);
+            expect(rows[0].querySelector('[data-testid="show-complaint"]')).toBeNull();
+            expect(rows[1].querySelector('[data-testid="show-complaint"]')).toBeNull();
+            expect(links).toHaveLength(1);
+            expect(rows[2].contains(links[0])).toBe(true);
+        });
+
+        it('navigates within the application on a plain click', async () => {
+            const [link] = showLinks(ComplaintType.COMPLAINT, [complaintWithAssessment(ComplaintType.COMPLAINT, true)]);
+
+            link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+            await fixture.whenStable();
+
+            expect(router.url).toBe(`${assessmentPath}?correction-round=1`);
+        });
+    });
 
     function createComplaintWithSubmissionAndResult(submissionId: number, participationId: number, exerciseId: number, courseId: number, type?: ComplaintType): Complaint {
         const course = new Course();
@@ -344,7 +344,7 @@ describe('ListOfComplaintsComponent', () => {
         const openComplaints = [complaint3, complaint4];
 
         const complaints = [complaint1, complaint2, complaint3, complaint4, complaint5];
-        findAllByCourseIdStub.mockReturnValue(of({ body: complaints } as EntityResponseTypeArray));
+        findAllStub.mockReturnValue(of(complaints));
         comp.filterOption.set(Number(filterOption));
         comp.loadComplaints();
 
@@ -387,7 +387,7 @@ describe('ListOfComplaintsComponent', () => {
     });
 
     it('clears loading when the mine request fails', () => {
-        findAllByCourseIdStub.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        findAllStub.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
         activatedRoute.setParameters({ courseId: 12, complaintType: ComplaintType.COMPLAINT });
 
         comp.ngOnInit();
@@ -396,27 +396,21 @@ describe('ListOfComplaintsComponent', () => {
     });
 
     it('requests the exercise-scoped all list on exercise-scoped routes', () => {
-        const findAllForExerciseStub = vi.spyOn(complaintService, 'findAllWithoutStudentInformationForExerciseId').mockReturnValue(of(emptyComplaintResponse()));
-        const findAllForCourseStub = vi.spyOn(complaintService, 'findAllWithoutStudentInformationForCourseId');
         activatedRoute.setParameters({ courseId: 12, exerciseId: 34, complaintType: ComplaintType.COMPLAINT });
         comp.ngOnInit();
 
         comp.setComplaintScope('all');
 
-        expect(findAllForExerciseStub).toHaveBeenCalledExactlyOnceWith(34, ComplaintType.COMPLAINT);
-        verifyNotCalled(findAllForCourseStub);
+        expect(findAllForTutorStub).toHaveBeenCalledExactlyOnceWith({ exerciseId: 34, complaintType: ComplaintType.COMPLAINT, allComplaintsForTutor: true });
     });
 
     it('requests the course-scoped all list on course-scoped routes', () => {
-        const findAllForCourseStub = vi.spyOn(complaintService, 'findAllWithoutStudentInformationForCourseId').mockReturnValue(of(emptyComplaintResponse()));
-        const findAllForExerciseStub = vi.spyOn(complaintService, 'findAllWithoutStudentInformationForExerciseId');
         activatedRoute.setParameters({ courseId: 12, complaintType: ComplaintType.COMPLAINT });
         comp.ngOnInit();
 
         comp.setComplaintScope('all');
 
-        expect(findAllForCourseStub).toHaveBeenCalledExactlyOnceWith(12, ComplaintType.COMPLAINT);
-        verifyNotCalled(findAllForExerciseStub);
+        expect(findAllForTutorStub).toHaveBeenCalledExactlyOnceWith({ courseId: 12, complaintType: ComplaintType.COMPLAINT, allComplaintsForTutor: true });
     });
 
     it('sorts the assessor column by the same value the cell renders', () => {
@@ -465,14 +459,14 @@ describe('ListOfComplaintsComponent', () => {
     });
 
     it('resets mine/all caches when the route identity changes', () => {
-        findAllByCourseIdStub.mockReturnValue(of({ body: [complaint3] } as EntityResponseTypeArray));
+        findAllStub.mockReturnValue(of([complaint3]));
         activatedRoute.setParameters({ courseId: 12, complaintType: ComplaintType.COMPLAINT });
         comp.ngOnInit();
-        vi.spyOn(complaintService, 'findAllWithoutStudentInformationForCourseId').mockReturnValue(of(emptyComplaintResponse()));
+        findAllForTutorStub.mockReturnValue(of([]));
         comp.setComplaintScope('all');
         expect(comp.allComplaintsForTutorLoaded()).toBe(true);
 
-        findAllByExerciseIdStub.mockReturnValue(of({ body: [complaint4] } as EntityResponseTypeArray));
+        findAllStub.mockReturnValue(of([complaint4]));
         activatedRoute.setParameters({ courseId: 12, exerciseId: 34, complaintType: ComplaintType.COMPLAINT });
 
         expect(comp.allComplaintsForTutorLoaded()).toBe(false);
@@ -482,15 +476,13 @@ describe('ListOfComplaintsComponent', () => {
     });
 
     it('switches between mine and all using the cached all list without a second request', () => {
-        findAllByCourseIdStub.mockReturnValue(of({ body: [complaint3] } as EntityResponseTypeArray));
+        findAllStub.mockReturnValue(of([complaint3]));
         activatedRoute.setParameters({ courseId: 12, complaintType: ComplaintType.COMPLAINT });
         comp.ngOnInit();
 
-        const findAllForCourseStub = vi
-            .spyOn(complaintService, 'findAllWithoutStudentInformationForCourseId')
-            .mockReturnValue(of({ body: [complaint3, complaint4] } as EntityResponseTypeArray));
+        findAllForTutorStub.mockReturnValue(of([complaint3, complaint4]));
         comp.setComplaintScope('all');
-        expect(findAllForCourseStub).toHaveBeenCalledTimes(1);
+        expect(findAllForTutorStub).toHaveBeenCalledTimes(1);
         expect(comp.allComplaintsForTutorLoaded()).toBe(true);
         expect(comp.complaintsToShow().map((complaint) => complaint.id)).toEqual([3, 4]);
 
@@ -501,16 +493,16 @@ describe('ListOfComplaintsComponent', () => {
         // Same scope is a no-op; a second All uses the cache.
         comp.setComplaintScope('mine');
         comp.setComplaintScope('all');
-        expect(findAllForCourseStub).toHaveBeenCalledTimes(1);
+        expect(findAllForTutorStub).toHaveBeenCalledTimes(1);
         expect(comp.complaintsToShow().map((complaint) => complaint.id)).toEqual([3, 4]);
     });
 
     it('restores the mine list when the all request fails', () => {
-        findAllByCourseIdStub.mockReturnValue(of({ body: [complaint3] } as EntityResponseTypeArray));
+        findAllStub.mockReturnValue(of([complaint3]));
         activatedRoute.setParameters({ courseId: 12, complaintType: ComplaintType.COMPLAINT });
         comp.ngOnInit();
 
-        vi.spyOn(complaintService, 'findAllWithoutStudentInformationForCourseId').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        findAllForTutorStub.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
         comp.setComplaintScope('all');
 
         expect(comp.isLoadingAllComplaints()).toBe(false);
@@ -518,14 +510,4 @@ describe('ListOfComplaintsComponent', () => {
         expect(comp.assessorFilter()).toBeUndefined();
         expect(comp.complaintsToShow()).toEqual([complaint3]);
     });
-
-    function emptyComplaintResponse(): EntityResponseTypeArray {
-        return new HttpResponse<ComplaintDTO[]>({ body: [] });
-    }
-
-    function verifyNotCalled(...instances: MockInstance[]) {
-        for (const spyInstance of instances) {
-            expect(spyInstance).not.toHaveBeenCalled();
-        }
-    }
 });

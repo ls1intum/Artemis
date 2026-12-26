@@ -94,6 +94,7 @@ export class Course implements BaseEntity {
     public timeZone?: string;
 
     // the following values are only used in course administration
+    public hasTeachingMaterial?: boolean;
     public numberOfStudents?: number;
     public numberOfTeachingAssistants?: number;
     public numberOfEditors?: number;
@@ -177,11 +178,24 @@ export class Course implements BaseEntity {
     }
 }
 
+/**
+ * How a course relates to the course material is imported into. The server lists related courses first.
+ */
+export enum CourseRelation {
+    PREVIOUS_INSTANCE = 'PREVIOUS_INSTANCE',
+    SAME_SERIES = 'SAME_SERIES',
+    TEST_COURSE = 'TEST_COURSE',
+    MAIN_COURSE = 'MAIN_COURSE',
+    OTHER = 'OTHER',
+}
+
 export class CourseForImportDTO {
     id?: number;
     title?: string;
     shortName?: string;
     semester?: string;
+    testCourse?: boolean;
+    relation?: CourseRelation;
 }
 
 /**

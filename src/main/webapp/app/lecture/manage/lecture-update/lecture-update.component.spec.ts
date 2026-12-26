@@ -27,6 +27,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { LectureTitleChannelNameComponent } from 'app/lecture/manage/lecture-title-channel-name/lecture-title-channel-name.component';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
+import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { LectureTimelineComponent } from 'app/lecture/manage/lecture-period/lecture-timeline.component';
 import { LectureUnitManagementComponent } from 'app/lecture/manage/lecture-units/management/lecture-unit-management.component';
 import { LectureUpdateUnitsComponent } from 'app/lecture/manage/lecture-units/lecture-units.component';
@@ -45,6 +46,20 @@ import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { PDF_UPLOAD_CONFIRMATION_STATE_KEY, PdfUploadConfirmation } from 'app/lecture/manage/lecture-update/pdf-upload-confirmation.model';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
+
+const VALID_SCHEDULE: TimelineStatus = { valid: true, empty: false, invalidItems: [] };
+const INVALID_SCHEDULE: TimelineStatus = {
+    valid: false,
+    empty: false,
+    invalidItems: [
+        {
+            labelStringKey: 'artemisApp.lecture.endDate',
+            reasonKey: 'artemisApp.exercise.form.timeline.strictOrder',
+            dateName: 'artemisApp.lecture.endDate',
+            elementId: 'datepicker-1',
+        },
+    ],
+};
 
 describe('LectureUpdateComponent', () => {
     let lectureService: LectureService;
@@ -150,12 +165,12 @@ describe('LectureUpdateComponent', () => {
 
     async function configureValidLectureUpdateForm() {
         await configureActiveRouteMockAndCompileComponents({ course: { id: 1 }, lecture: { id: 6, title: 'Test Lecture', channelName: 'test-lecture' } });
-        lectureUpdateComponent.titleSection = signal({ isValid: () => true } as any);
+        lectureUpdateComponent.titleSection = signal({ isValid: () => true, invalidReasons: () => [] } as any);
         lectureUpdateComponent.unitSection = unitSectionWith();
         lectureUpdateComponentFixture.detectChanges();
         await lectureUpdateComponentFixture.whenStable();
 
-        lectureUpdateComponent.isPeriodValid.set(true);
+        lectureUpdateComponent.scheduleStatus.set(VALID_SCHEDULE);
         lectureUpdateComponentFixture.detectChanges();
     }
 
@@ -508,19 +523,39 @@ describe('LectureUpdateComponent', () => {
         expect(lectureUpdateComponent.lecture().course?.courseInformationSharingConfiguration).toBe(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
         expect(lectureUpdateComponent.lecture().title).toBe('Newer title');
         expect(lectureUpdateComponent.lectureOnInit.title).toBe('New title');
-        expect(lectureUpdateComponent.changedSections()).toEqual(['artemisApp.lecture.sections.title']);
+        expect(lectureUpdateComponent.changedSections()).toEqual(['artemisApp.exercise.form.sections.general']);
     });
 
-    it('should offer the sections in the title bar, but not while a series is created', async () => {
+    it('should offer the choice between a lecture and a series in the title bar only while creating', async () => {
         await configureValidLectureUpdateForm();
         const titleBar = TestBed.inject(CourseTitleBarService);
-        expect(titleBar.actionsTemplate()).toBeDefined();
+        expect(titleBar.actionsTemplate()).toBeUndefined();
 
         lectureUpdateComponent.isEditMode.set(false);
+        lectureUpdateComponentFixture.detectChanges();
+        expect(titleBar.actionsTemplate()).toBeDefined();
+
         lectureUpdateComponent.selectedCreateLectureOption.set(LectureCreationMode.SERIES);
         lectureUpdateComponentFixture.detectChanges();
+        expect(titleBar.actionsTemplate()).toBeDefined();
+        expect(lectureUpdateComponentFixture.nativeElement.querySelector('jhi-lecture-series-create')).not.toBeNull();
+        expect(lectureUpdateComponentFixture.nativeElement.querySelector('jhi-lecture-edit-footer')).toBeNull();
+    });
 
-        expect(titleBar.actionsTemplate()).toBeUndefined();
+    it('should name the missing title in the footer and offer to create the lecture', async () => {
+        await configureActiveRouteMockAndCompileComponents();
+        vi.spyOn(router, 'url', 'get').mockReturnValue('/course-management/1/lectures/new');
+        lectureUpdateComponentFixture.detectChanges();
+        await lectureUpdateComponentFixture.whenStable();
+        lectureUpdateComponentFixture.detectChanges();
+
+        const page: HTMLElement = lectureUpdateComponentFixture.nativeElement;
+        expect(page.querySelector('[data-testid="form-footer-hint"]')?.textContent).toContain('artemisApp.lecture.title');
+        expect(page.querySelector('#save-entity')?.textContent).toContain('artemisApp.lecture.home.createLabel');
+        expect(lectureUpdateComponent.formSections().map((section) => section.title)).toEqual([
+            'artemisApp.exercise.form.sections.general',
+            'artemisApp.exercise.form.sections.schedule',
+        ]);
     });
 
     describe('reloading or closing the tab', () => {
@@ -646,7 +681,7 @@ describe('LectureUpdateComponent', () => {
 
         expect(lectureUpdateComponent.lecture().title).toBe('New title');
         expect(lectureUpdateComponent.isChangeMadeToTitleOrPeriodSection()).toBe(true);
-        expect(lectureUpdateComponent.changedSections()).toEqual(['artemisApp.lecture.sections.title']);
+        expect(lectureUpdateComponent.changedSections()).toEqual(['artemisApp.exercise.form.sections.general']);
     });
 
     it('should navigate to previous state', async () => {
@@ -737,19 +772,11 @@ describe('LectureUpdateComponent', () => {
             contentField.type = 'text';
             lectureUpdateComponentFixture.nativeElement.querySelector('jhi-lecture-update-units').appendChild(contentField);
             pressEnter(contentField);
-            lectureUpdateComponent.isPeriodValid.set(false);
+            lectureUpdateComponent.scheduleStatus.set(INVALID_SCHEDULE);
             pressEnter(addField('text'));
 
             expect(saveSpy).not.toHaveBeenCalled();
         });
-    });
-
-    it('should move the keyboard focus to the section the user jumps to', async () => {
-        await configureValidLectureUpdateForm();
-
-        lectureUpdateComponent.scrollToSection('artemisApp.lecture.sections.title');
-
-        expect(document.activeElement?.id).toBe('artemisApp.lecture.sections.title');
     });
 
     it('should disable saving when the timeline is invalid', async () => {
@@ -758,15 +785,15 @@ describe('LectureUpdateComponent', () => {
         lectureUpdateComponent.isChangeMadeToTitleOrPeriodSection.set(true);
         lectureUpdateComponentFixture.detectChanges();
 
-        expect(lectureUpdateComponent.saveBlockedReason()).toBeUndefined();
+        expect(lectureUpdateComponent.saveBlockedReasons()).toEqual([]);
         const saveButton = lectureUpdateComponentFixture.debugElement.query(By.css('#save-entity')).nativeElement as HTMLButtonElement;
         expect(saveButton.getAttribute('aria-disabled')).toBe('false');
 
-        lectureUpdateComponent.isPeriodValid.set(false);
+        lectureUpdateComponent.scheduleStatus.set(INVALID_SCHEDULE);
         lectureUpdateComponentFixture.detectChanges();
 
         expect(saveButton.getAttribute('aria-disabled')).toBe('true');
-        expect(lectureUpdateComponent.saveBlockedReason()).toBe('artemisApp.lecture.editFooter.periodInvalid');
+        expect(lectureUpdateComponent.saveBlockedReasons().map((reason) => reason.field?.elementId)).toEqual(['datepicker-1']);
         const saveSpy = vi.spyOn(lectureUpdateComponent, 'save');
         saveButton.click();
         expect(saveSpy).not.toHaveBeenCalled();
@@ -780,18 +807,18 @@ describe('LectureUpdateComponent', () => {
         editor.markdownChange.emit('a'.repeat(50_000));
         lectureUpdateComponentFixture.detectChanges();
 
-        expect(lectureUpdateComponent.saveBlockedReason()).toBeUndefined();
+        expect(lectureUpdateComponent.saveBlockedReasons()).toEqual([]);
         expect(saveButton.getAttribute('aria-disabled')).toBe('false');
         expect(lectureUpdateComponentFixture.debugElement.query(By.css('[data-testid="lecture-description-length-error"]'))).toBeNull();
 
         editor.markdownChange.emit('a'.repeat(50_001));
         lectureUpdateComponentFixture.detectChanges();
 
-        expect(lectureUpdateComponent.saveBlockedReason()).toBe('artemisApp.lecture.editFooter.descriptionTooLong');
+        expect(lectureUpdateComponent.saveBlockedReasons().map((reason) => reason.translateKey)).toEqual(['artemisApp.lecture.descriptionMaxLength']);
         expect(saveButton.getAttribute('aria-disabled')).toBe('true');
         expect(editor.ariaInvalid()).toBe(true);
         expect(lectureUpdateComponentFixture.debugElement.query(By.css('[data-testid="lecture-description-length-error"]'))).not.toBeNull();
-        expect(lectureUpdateComponent.formStatusSections()[0].valid).toBe(false);
+        expect(lectureUpdateComponent.formSections()[0].valid).toBe(false);
     });
 
     it('should flush and reject a buffered description over the limit before sending it', async () => {
@@ -803,7 +830,7 @@ describe('LectureUpdateComponent', () => {
         lectureUpdateComponent.save();
 
         expect(updateSpy).not.toHaveBeenCalled();
-        expect(lectureUpdateComponent.saveBlockedReason()).toBe('artemisApp.lecture.editFooter.descriptionTooLong');
+        expect(lectureUpdateComponent.saveBlockedReasons().map((reason) => reason.translateKey)).toEqual(['artemisApp.lecture.descriptionMaxLength']);
     });
 
     describe('isChangeMadeToTitleSection', () => {
@@ -837,19 +864,19 @@ describe('LectureUpdateComponent', () => {
     });
 
     describe('isChangeMadeToPeriodSection', () => {
-        it('should store the emitted period validity and update the period change state when dates change', async () => {
+        it('should store the emitted status of the schedule and update the period change state when dates change', async () => {
             await configureActiveRouteMockAndCompileComponents();
             lectureUpdateComponentFixture.detectChanges();
             lectureUpdateComponent.lectureOnInit = { startDate: dayjs(), endDate: dayjs().add(1, 'day') } as Lecture;
             lectureUpdateComponent.lecture.set({ startDate: dayjs().add(2, 'days'), endDate: dayjs().add(3, 'days') } as Lecture);
             const timeline = lectureUpdateComponentFixture.debugElement.query(By.directive(LectureTimelineComponent)).componentInstance as LectureTimelineComponent;
 
-            timeline.periodValidChange.emit(false);
+            timeline.timelineStatusChange.emit(INVALID_SCHEDULE);
             timeline.datesChanged.emit();
 
-            expect(lectureUpdateComponent.isPeriodValid()).toBe(false);
+            expect(lectureUpdateComponent.scheduleStatus()).toEqual(INVALID_SCHEDULE);
             expect(lectureUpdateComponent.isChangeMadeToTitleOrPeriodSection()).toBe(true);
-            expect(lectureUpdateComponent.changedSections()).toEqual(['artemisApp.lecture.sections.period']);
+            expect(lectureUpdateComponent.changedSections()).toEqual(['artemisApp.exercise.form.sections.schedule']);
         });
 
         it('should detect changes made to the period section', async () => {
@@ -879,53 +906,53 @@ describe('LectureUpdateComponent', () => {
         });
     });
 
-    describe('updateFormStatusBar', () => {
-        it('should update form status bar correctly in edit mode', async () => {
+    describe('formSections', () => {
+        it('should list the sections in edit mode', async () => {
             await configureActiveRouteMockAndCompileComponents();
             lectureUpdateComponent.isEditMode.set(true);
-            lectureUpdateComponent.titleSection = signal({ isValid: () => true } as any);
-            lectureUpdateComponent.isPeriodValid.set(true);
+            lectureUpdateComponent.titleSection = signal({ isValid: () => true, invalidReasons: () => [] } as any);
+            lectureUpdateComponent.scheduleStatus.set(VALID_SCHEDULE);
             lectureUpdateComponent.unitSection = signal({
                 isUnitConfigurationValid: () => true,
             } as any);
 
-            lectureUpdateComponent.updateFormStatusBar();
+            lectureUpdateComponent.updateFormSections();
 
-            expect(lectureUpdateComponent.formStatusSections()).toEqual([
-                { title: 'artemisApp.lecture.sections.title', valid: true },
-                { title: 'artemisApp.lecture.sections.period', valid: true },
+            expect(lectureUpdateComponent.formSections()).toEqual([
+                { title: 'artemisApp.exercise.form.sections.general', valid: true },
+                { title: 'artemisApp.exercise.form.sections.schedule', valid: true, empty: false },
                 { title: 'artemisApp.lecture.sections.units', valid: true },
             ]);
         });
 
-        it('should update form status bar correctly in create mode', async () => {
+        it('should list the sections in create mode', async () => {
             await configureActiveRouteMockAndCompileComponents();
             lectureUpdateComponent.isEditMode.set(false);
-            lectureUpdateComponent.titleSection = signal({ isValid: () => false } as any);
-            lectureUpdateComponent.isPeriodValid.set(true);
+            lectureUpdateComponent.titleSection = signal({ isValid: () => false, invalidReasons: () => [] } as any);
+            lectureUpdateComponent.scheduleStatus.set(VALID_SCHEDULE);
 
-            lectureUpdateComponent.updateFormStatusBar();
+            lectureUpdateComponent.updateFormSections();
 
-            expect(lectureUpdateComponent.formStatusSections()).toEqual([
-                { title: 'artemisApp.lecture.sections.title', valid: false },
-                { title: 'artemisApp.lecture.sections.period', valid: true },
+            expect(lectureUpdateComponent.formSections()).toEqual([
+                { title: 'artemisApp.exercise.form.sections.general', valid: false },
+                { title: 'artemisApp.exercise.form.sections.schedule', valid: true, empty: false },
             ]);
         });
 
         it('should handle invalid sections correctly', async () => {
             await configureActiveRouteMockAndCompileComponents();
             lectureUpdateComponent.isEditMode.set(true);
-            lectureUpdateComponent.titleSection = signal({ isValid: () => false } as any);
-            lectureUpdateComponent.isPeriodValid.set(false);
+            lectureUpdateComponent.titleSection = signal({ isValid: () => false, invalidReasons: () => [] } as any);
+            lectureUpdateComponent.scheduleStatus.set(INVALID_SCHEDULE);
             lectureUpdateComponent.unitSection = signal({
                 isUnitConfigurationValid: () => false,
             } as any);
 
-            lectureUpdateComponent.updateFormStatusBar();
+            lectureUpdateComponent.updateFormSections();
 
-            expect(lectureUpdateComponent.formStatusSections()).toEqual([
-                { title: 'artemisApp.lecture.sections.title', valid: false },
-                { title: 'artemisApp.lecture.sections.period', valid: false },
+            expect(lectureUpdateComponent.formSections()).toEqual([
+                { title: 'artemisApp.exercise.form.sections.general', valid: false },
+                { title: 'artemisApp.exercise.form.sections.schedule', valid: false, empty: false },
                 { title: 'artemisApp.lecture.sections.units', valid: false },
             ]);
         });
@@ -1114,7 +1141,7 @@ describe('LectureUpdateComponent', () => {
 
             expect(lectureUpdateComponentFixture.nativeElement.querySelector('[data-testid="pdf-upload-confirmation"]')).toBeFalsy();
             // The dismiss button is gone, so the keyboard focus continues at the details.
-            expect(document.activeElement?.id).toBe('artemisApp.lecture.sections.title');
+            expect(document.activeElement?.id).toBe('artemisApp.exercise.form.sections.general');
             // Reloading the page must not confirm the upload a second time.
             expect(location.getState()).toEqual({ navigationId: 2 });
         });

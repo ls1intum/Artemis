@@ -74,6 +74,9 @@ class ChannelNotificationVisibilityIntegrationTest extends AbstractConversationT
         super.setupTestScenario();
         userUtilService.addUsers(TEST_PREFIX, 1, 1, 0, 1);
         userUtilService.enrollPrefixedUsersInCourse(exampleCourse, TEST_PREFIX);
+        // an exam has to end within its course, and the postponed exams end several days from now
+        exampleCourse.setEndDate(ZonedDateTime.now().plusDays(30));
+        exampleCourse = courseRepository.save(exampleCourse);
     }
 
     @AfterEach

@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -40,7 +41,6 @@ import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.core.util.ExamExerciseStartPreparationStatus;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -48,13 +48,16 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.domain.event.ExamLiveEvent;
 import de.tum.cit.aet.artemis.exam.dto.AthenaFeedbackUsageDTO;
+import de.tum.cit.aet.artemis.exam.dto.CourseForStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamExerciseStartPreparationStatusDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamAttendanceCheckEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamLiveEventBaseDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.SubmitStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventHistoryRow;
 import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
@@ -67,6 +70,10 @@ import de.tum.cit.aet.artemis.exam.service.StudentExamAccessService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamAthenaFeedbackService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamLiveEventService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for student exam management and owner summaries.
@@ -173,10 +180,7 @@ public class StudentExamResource {
         log.debug("REST request to get all student exams for exam : {}", examId);
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        var studentExams = studentExamRepository.findByExamIdWithSessions(examId);
-        // reduce payload: the nested exam is intentionally omitted (see StudentExamDTO#of)
-        List<StudentExamDTO> studentExamDTOs = studentExams.stream().map(StudentExamDTO::of).toList();
-        return ResponseEntity.ok(studentExamDTOs);
+        return ResponseEntity.ok(studentExamRepository.findStudentExamSummariesByExamId(examId));
     }
 
     /**
@@ -229,7 +233,7 @@ public class StudentExamResource {
     /**
      * POST /courses/{courseId}/exams/{examId}/student-exams/submit : Submits the student exam
      * Updates all submissions and marks student exam as submitted. Only the student exam id and the last-second
-     * submission changes are read from the body; ownership, exam/course validation and the test-run/test-exam gating
+     * submission changes are read from the body; ownership, exam/course validation and the test-run/practice-exam gating
      * are derived from the authoritative student exam loaded from the database.
      *
      * @param courseId              the course to which the student exams belong to
@@ -253,7 +257,7 @@ public class StudentExamResource {
         String currentUserLogin = userRepository.getCurrentUserLogin();
 
         // 1. DB Call: read the authoritative student exam; all downstream truth (ownership, exam/course, submitted
-        // flag, test-run/test-exam gating) comes from this DB entity, not from the client body.
+        // flag, test-run/practice-exam gating) comes from this DB entity, not from the client body.
         StudentExam existingStudentExam = studentExamRepository.findByIdWithExercisesElseThrow(studentExamFromClient.id());
         // Ownership is checked against the persisted owner instead of a client-supplied user field. This is the
         // behavior-equivalent replacement for the previous anti-manipulation gate and closes the latent hole where the
@@ -273,9 +277,10 @@ public class StudentExamResource {
             return ResponseEntity.ok().build();
         }
 
-        // checks if student exam is live (after start date, before end date + grace period)
+        // checks if student exam is live (after start date, before end date + grace period). A practice exam attempt that was
+        // never started has no individual end date and cannot be submitted.
         if (!existingStudentExam.isTestRun() && (existingStudentExam.getExam().getStartDate() != null && !now().isAfter(existingStudentExam.getExam().getStartDate())
-                || existingStudentExam.getIndividualEndDate() != null && !now().isBefore(existingStudentExam.getIndividualEndDateWithGracePeriod()))) {
+                || existingStudentExam.getIndividualEndDate() == null || !now().isBefore(existingStudentExam.getIndividualEndDateWithGracePeriod()))) {
             throw new AccessForbiddenException("You can only submit between start and end of the exam.");
         }
 
@@ -293,7 +298,7 @@ public class StudentExamResource {
 
     /**
      * POST /courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/request-feedback : Request Athena AI
-     * feedback for all text and modeling exercises in the given submitted test exam or instructor test run.
+     * feedback for all text and modeling exercises in the given submitted practice exam or instructor test run.
      *
      * @param courseId      the course to which the exam belongs
      * @param examId        the exam to which the student exam belongs
@@ -319,7 +324,7 @@ public class StudentExamResource {
 
     /**
      * GET /courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/athena-feedback-usage : Return how many
-     * Athena AI feedback requests the current user has already used for this test exam (or test run) and the
+     * Athena AI feedback requests the current user has already used for this practice exam (or test run) and the
      * configured cap.
      *
      * @param courseId      the course to which the exam belongs
@@ -360,7 +365,7 @@ public class StudentExamResource {
     }
 
     /**
-     * Ensures that the owner of a student attempt (a real exam or a test exam, not a test run) is still a student of the course.
+     * Ensures that the owner of a student attempt (a real exam or a practice exam, not a test run) is still a student of the course.
      *
      * @param studentExam the student exam the request targets
      * @param currentUser the current user
@@ -372,23 +377,21 @@ public class StudentExamResource {
     }
 
     /**
-     * GET /courses/{courseId}/test-exams-per-user
-     * Retrieves all StudentExams for test exams of one Course for the current user
+     * GET /courses/{courseId}/practice-exams-per-user
+     * Retrieves all StudentExams for practice exams of one Course for the current user.
+     * The path {@code courses/{courseId}/test-exams-per-user} is the deprecated name of this endpoint. It still works and will be removed in a later release.
      *
      * @param courseId the course to which the student exam belongs to
-     * @return all StudentExams (each including its nested exam and course) for test exam for the specified course and user
+     * @return all StudentExams (each including its nested exam and course) for practice exams for the specified course and user
      */
     @FeatureUsage(UserFeature.EXAM_TEST_EXAMS)
-    @GetMapping("courses/{courseId}/test-exams-per-user")
+    @GetMapping({ "courses/{courseId}/practice-exams-per-user", "courses/{courseId}/test-exams-per-user" })
     @EnforceAtLeastStudent
     public ResponseEntity<List<StudentExamDTO>> getStudentExamsForCoursePerUser(@PathVariable Long courseId) {
         User user = userRepository.getUserWithAuthorities();
-        studentExamAccessService.checkCourseAccessForStudentElseThrow(courseId, user);
-
-        List<StudentExam> studentExamList = studentExamRepository.findStudentExamsForTestExamsByUserIdAndCourseId(user.getId(), courseId);
-        List<StudentExamDTO> studentExamDTOs = studentExamList.stream().map(StudentExamDTO::withExam).toList();
-
-        return ResponseEntity.ok(studentExamDTOs);
+        var course = CourseForStudentExamDTO.of(studentExamAccessService.checkCourseAccessForStudentElseThrow(courseId, user));
+        var attempts = studentExamRepository.findPracticeAttempts(user.getId(), courseId);
+        return ResponseEntity.ok(attempts.stream().map(attempt -> attempt.withCourse(course)).toList());
     }
 
     /**
@@ -414,24 +417,8 @@ public class StudentExamResource {
         // 1st: Get the studentExam from the database
         StudentExam studentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
 
-        // 2nd: Check equal users and access permissions
-        if (!user.equals(studentExam.getUser())) {
-            throw new AccessForbiddenException("Current user is not the user of the requested student exam");
-        }
-        studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, user, studentExam.isTestRun(), false);
-        studentExamAccessService.validateExamRequestParametersElseThrow(studentExam, examId, courseId);
-
-        // 3rd: check that the studentExam has been submitted, otherwise /student-exams/{studentExamId}/conduction should be used
-        if (!studentExam.isSubmitted()) {
-            throw new AccessForbiddenException("You are not allowed to access the summary of a student exam which was NOT submitted!");
-        }
-
-        // 3.5th: if the instructor configured a summary publication date, students may only access the summary (incl. exam questions and the PDF export)
-        // from that date onwards. Genuine test runs retain immediate access.
-        boolean summaryAccessAlwaysAllowed = studentExam.isTestRun();
-        if (!summaryAccessAlwaysAllowed && !studentExam.getExam().isExamSummaryPublished()) {
-            throw new AccessForbiddenException("The summary of this student exam is not available yet");
-        }
+        // 2nd: Check equal users, access permissions, that the exam was submitted and that its summary is published
+        studentExamAccessService.checkOwnerSummaryAccessElseThrow(courseId, examId, studentExam, user);
 
         // 4th: Reload the Quiz-Exercises
         examService.loadQuizExercisesForStudentExam(studentExam);
@@ -440,7 +427,7 @@ public class StudentExamResource {
         examService.fetchParticipationsSubmissionsAndResultsForExam(studentExam, ExamReadAudience.STUDENT);
 
         log.info("getStudentExamForSummary done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, studentExam.getExercises().size(), user.getLogin());
-        // Only a test exam or test run summary offers the AI feedback request - the client hides the button for anything else and
+        // Only a practice exam or test run summary offers the AI feedback request - the client hides the button for anything else and
         // StudentExamAthenaFeedbackService rejects it - so a real exam attempt does not read the (lazy) Athena configuration.
         // A test run is an attempt on a real exam, so it has to be named here separately rather than covered by the exam mode.
         if (!studentExam.getExam().getExamMode().isReal() || studentExam.isTestRun()) {
@@ -453,19 +440,21 @@ public class StudentExamResource {
      * GET /courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/grade-summary : Return student exam result, aggregate points, assessment result
      * for the authenticated owner's student exam and grade calculations if the exam is assessed.
      * <p>
-     * Does not return the student exam itself to save bandwidth.
+     * Grade refreshes can omit the student exam when it is already displayed.
      * <p>
      * See {@link StudentExamWithGradeDTO} for more explanation.
      *
-     * @param courseId      the course to which the student exam belongs to
-     * @param examId        the exam to which the student exam belongs to
-     * @param studentExamId the id of the student exam whose grade summary is requested
-     * @return the ResponseEntity with status 200 (OK) and with the StudentExamWithGradeDTO instance without the student exam as body
+     * @param courseId           the course to which the student exam belongs to
+     * @param examId             the exam to which the student exam belongs to
+     * @param studentExamId      the id of the student exam whose grade summary is requested
+     * @param includeStudentExam include exercise details for clients loading the complete summary
+     * @return the grade and optionally the student exam
      */
     @FeatureUsage(UserFeature.EXAM_RESULTS)
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/grade-summary")
     @EnforceAtLeastStudent
-    public ResponseEntity<StudentExamWithGradeDTO> getStudentExamGradesForSummary(@PathVariable long courseId, @PathVariable long examId, @PathVariable long studentExamId) {
+    public ResponseEntity<StudentExamWithGradeDTO> getStudentExamGradesForSummary(@PathVariable long courseId, @PathVariable long examId, @PathVariable long studentExamId,
+            @RequestParam(defaultValue = "true") boolean includeStudentExam) {
         User currentUser = userRepository.getUserWithAuthorities();
         StudentExam studentExam = studentExamRepository.findByIdWithExercisesElseThrow(studentExamId);
         if (!currentUser.equals(studentExam.getUser())) {
@@ -473,38 +462,57 @@ public class StudentExamResource {
         }
         studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, currentUser, studentExam.isTestRun(), false);
         studentExamAccessService.validateExamRequestParametersElseThrow(studentExam, examId, courseId);
-        return ResponseEntity.ok(examService.getStudentExamGradesForOwnerSummary(studentExam));
+        return ResponseEntity.ok(examService.getStudentExamGradesForOwnerSummary(studentExam, includeStudentExam));
     }
 
     /**
      * GET /courses/{courseId}/exams/{examId}/student-exams/live-events : Get all exam live events for the student exam of the requesting student.
      * This will include all global events for the exam and all events for the specific student exam.
+     * The X-Artemis-Student-Exam-Id header identifies the attempt. For a started, unsubmitted attempt with a known deadline,
+     * X-Artemis-Individual-End gives its individual end instant, excluding the grace period.
      *
-     * @param courseId the id of the course
-     * @param examId   the id of the exam
+     * @param courseId      the id of the course
+     * @param examId        the id of the exam
+     * @param studentExamId the attempt to read, or omit to read the requesting student's latest attempt
      * @return the list of exam live events
      */
     @FeatureUsage(UserFeature.EXAM_TAKE)
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/live-events")
+    @ApiResponse(responseCode = "200", headers = { @Header(name = "X-Artemis-Student-Exam-Id", schema = @Schema(type = "integer", format = "int64")),
+            @Header(name = "X-Artemis-Individual-End", schema = @Schema(type = "string", format = "date-time")) })
     @EnforceAtLeastStudent
-    public ResponseEntity<List<ExamLiveEventBaseDTO>> getExamLiveEvents(@PathVariable Long courseId, @PathVariable Long examId) {
+    public ResponseEntity<List<ExamLiveEventBaseDTO>> getExamLiveEvents(@PathVariable Long courseId, @PathVariable Long examId,
+            @RequestParam(required = false) Long studentExamId) {
         long start = System.currentTimeMillis();
         User currentUser = userRepository.getUserWithAuthorities();
         log.debug("REST request to get the exam live events for exam {} by user {}", examId, currentUser.getLogin());
 
-        StudentExam studentExam = studentExamRepository.findOneByExamIdAndUserIdElseThrow(examId, currentUser.getId());
+        StudentExam studentExam = studentExamId == null ? studentExamRepository.findOneByExamIdAndUserIdElseThrow(examId, currentUser.getId())
+                : studentExamRepository.findByIdElseThrow(studentExamId);
+        studentExamAccessService.checkStudentExamAccessElseThrow(courseId, examId, studentExam, currentUser);
 
         if (studentExam.isTestRun()) {
             throw new BadRequestAlertException("Test runs do not have live events", ENTITY_NAME, "testRunNoLiveEvents");
         }
 
-        studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, currentUser, studentExam.isTestRun(), false);
-
-        List<ExamLiveEventBaseDTO> examLiveEvents = examLiveEventRepository.findAllByStudentExamIdOrGlobalByExamId(examId, studentExam.getId()).stream().map(ExamLiveEvent::asDTO)
-                .toList();
-
+        var history = examLiveEventRepository.findHistoryWithTiming(studentExam.getId());
+        if (history.isEmpty()) {
+            throw new EntityNotFoundException("StudentExam", studentExam.getId());
+        }
+        var deadline = history.getFirst().individualEndDate();
+        // The history carries the working time as of its own query. An attempt that it reports as running is not withheld, so that the answer and the deadline it
+        // returns agree when the working time was extended after the attempt was loaded.
+        Integer gracePeriod = studentExam.getExam().getGracePeriod();
+        boolean runningInHistory = deadline != null && !ZonedDateTime.now().isAfter(deadline.plusSeconds(gracePeriod == null ? 0 : gracePeriod));
+        // The events repeat content of the exam, such as changed problem statements, so they follow the conduction: none while the content is withheld.
+        var examLiveEvents = studentExam.isContentWithheldUntilSummary() && !runningInHistory ? List.<ExamLiveEventBaseDTO>of()
+                : history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
+        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
+        if (deadline != null) {
+            response.header("X-Artemis-Individual-End", deadline.toInstant().toString());
+        }
         log.debug("getExamLiveEvents done in {}ms for user {}", System.currentTimeMillis() - start, currentUser.getLogin());
-        return ResponseEntity.ok(examLiveEvents);
+        return response.body(examLiveEvents);
     }
 
     /**
@@ -522,9 +530,7 @@ public class StudentExamResource {
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        List<StudentExam> testRuns = studentExamRepository.findAllTestRunsByExamId(examId);
-        List<StudentExamDTO> testRunDTOs = testRuns.stream().map(StudentExamDTO::withUser).toList();
-        return ResponseEntity.ok(testRunDTOs);
+        return ResponseEntity.ok(studentExamRepository.findTestRunSummariesByExamId(examId));
     }
 
     /**
@@ -554,7 +560,7 @@ public class StudentExamResource {
     /**
      * POST /courses/{courseId}/exams/{examId}/student-exams/assess-unsubmitted-and-empty-student-exams : Assess unsubmitted student exams and empty submissions.
      * <p>
-     * Finds student exams which the students did not submit on time i.e. {@link StudentExam#isSubmitted()} is false and assesses all exercises with 0 points in
+     * Finds student exams which the students did not submit on time i.e. {@link StudentExam#isSubmitted()} is false or null, and assesses all exercises with 0 points in
      * {@link StudentExamService#assessUnsubmittedStudentExams}.
      * Additionally assess all empty exercises with 0 points in {@link StudentExamService#assessEmptySubmissionsOfStudentExams}.
      * <p>
@@ -655,15 +661,19 @@ public class StudentExamResource {
      *
      * @param courseId the course to which the exam belongs to
      * @param examId   the exam to which the student exams belongs to
-     * @return ResponseEntity containing the status
+     * @return the ResponseEntity with status 200 (OK) and the status, or 204 (No Content) if no status is available, e.g. because no preparation has been
+     *         started
      */
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/start-exercises/status")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<ExamExerciseStartPreparationStatus> getExerciseStartStatus(@PathVariable Long courseId, @PathVariable Long examId) {
+    @ApiResponse(responseCode = "200", description = "The status of the latest preparation of the exercises.")
+    @ApiResponse(responseCode = "204", description = "No status is available, e.g. because no preparation of the exercises has been started.", content = @Content)
+    public ResponseEntity<ExamExerciseStartPreparationStatusDTO> getExerciseStartStatus(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        return ResponseEntity.ok(studentExamService.getExerciseStartStatusOfExam(examId).orElse(null));
+        return studentExamService.getExerciseStartStatusOfExam(examId).map(ExamExerciseStartPreparationStatusDTO::of).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /**
@@ -679,14 +689,14 @@ public class StudentExamResource {
     @PutMapping("courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/toggle-to-submitted")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<StudentExamDTO> submitStudentExam(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long studentExamId) {
+    public ResponseEntity<StudentExamDTO> toggleStudentExamToSubmitted(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long studentExamId) {
         // Only the login is used, for the audit event and the log line, and the login is already in the security
         // context. Loading the user read a row of roughly sixty columns to obtain a value we were holding already.
         String instructorLogin = userRepository.getCurrentUserLogin();
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (studentExam.isSubmitted()) {
+        if (Boolean.TRUE.equals(studentExam.isSubmitted())) {
             throw new BadRequestException();
         }
         ZonedDateTime submissionTime = now();
@@ -727,7 +737,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (!studentExam.isSubmitted()) {
+        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
             throw new BadRequestException();
         }
         if (studentExam.getIndividualEndDateWithGracePeriod().isAfter(now())) {

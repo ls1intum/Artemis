@@ -34,7 +34,7 @@ In EduIDE you do not clone anything, because the workspace already contains the 
 
 <Callout variant={CalloutVariant.info}>
 
-  The clone uses an access token for this one repository, so you never type your Artemis password into Git. See
+  The clone uses a Git token for this one repository, so you never type your Artemis password into Git. See
   [Integrated Code Lifecycle](/student/tools-reference/integrated-code-lifecycle) for what the token is and how to
   revoke it.
 
@@ -101,8 +101,8 @@ message. The mark moves with the line while you edit, and selecting it jumps to 
   It is there when the exercise's repository is your workspace. If your own changes touch the same files, or you have
   commits that are not on Artemis yet, it changes nothing and tells you what to do instead.
 - **Open Repository** shows the repository in the Explorer when it is your workspace.
-- **Copy Clone URL** copies the repository address, optionally with your access token in it. Do not share the
-  address with the token: it gives access to your repository.
+- **Copy Clone URL** copies the repository address, optionally with your Git token in it. Do not share the address
+  containing your token; it gives access to your repository.
 - **Open in browser** opens the exercise in Artemis.
 
 ## Submission Setup
@@ -117,7 +117,7 @@ order, as needing a fix, or as unknown, and the banner at the top summarizes the
 | **Git installed** | Git is installed and found | Install Git from git-scm.com, then reload the window |
 | **Your identity** | Git has a name and email to record on your commits | **Change** opens a form; the values apply to every repository on this computer |
 | **Exercise repository** | The open folder is the repository of an Artemis exercise | Open the exercise folder, or clone the exercise first |
-| **Artemis access** | Artemis accepts the access token in the repository | **Renew** gets a new token from Artemis and puts it into the repository |
+| **Artemis access** | Artemis accepts your Git token for the repository | **Renew** gets a new token from Artemis and puts it into the repository |
 
 **Recheck** runs the access check again, for example after you were offline. Under **Prefer the terminal?** you
 find the Git commands that set your name and email by hand.

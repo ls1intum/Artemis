@@ -23,7 +23,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -108,8 +107,6 @@ class ExamStartTest extends AbstractSpringIntegrationLocalCILocalVCTest {
         course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         exam = examUtilService.addExamWithExerciseGroup(course1, true);
 
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
-
         // registering users
         User student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         User student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
@@ -162,7 +159,7 @@ class ExamStartTest extends AbstractSpringIntegrationLocalCILocalVCTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testStartExercisesForSupervisedSessionExamWithTextExercise() throws Exception {
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         exam.setStartDate(ZonedDateTime.now().minusMinutes(5));
         examRepository.save(exam);
 

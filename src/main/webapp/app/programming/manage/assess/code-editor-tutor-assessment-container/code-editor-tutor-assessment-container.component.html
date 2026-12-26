@@ -40,6 +40,7 @@
             [nextSubmissionBusy]="nextSubmissionBusy()"
             [isTeamMode]="!!exercise()?.teamMode"
             [isAssessor]="isAssessor()"
+            [(lockLost)]="lockLost"
             [isTestRun]="isTestRun()"
             [exerciseDashboardLink]="exerciseDashboardLink()"
             [canOverride]="canOverride"
@@ -64,6 +65,10 @@
                 [isAssessor]="isAssessor()"
                 [resultCompletionDate]="manualResult()?.completionDate"
                 [isFeedbackSuggestionsEnabled]="isFeedbackSuggestionsEnabled()"
+                [requiresAiExperienceOptIn]="requiresAiExperienceOptIn()"
+                [hasChosenNoAi]="hasChosenNoAi()"
+                [canApplyFeedbackSuggestions]="isEligibleForFeedbackSuggestions()"
+                (optIn)="onOptInToAiFeedbackSuggestions()"
             />
             @if (submission()) {
                 <ng-container *ngTemplateOutlet="assessment" />
@@ -80,11 +85,13 @@
                 [editable]="false"
                 [participation]="participation()"
                 [referencedFeedback]="referencedFeedbackForBadges()"
+                [gradingCriteria]="exercise().gradingCriteria ?? []"
                 [showEditorInstructions]="showEditorInstructions"
                 [isTutorAssessment]="true"
+                [containWheelEvents]="true"
                 [commitId]="submission()?.commitHash"
                 [highlightFileChanges]="true"
-                [readOnlyManualFeedback]="readOnly()"
+                [readOnlyManualFeedback]="inlineFeedbackReadOnly()"
                 [highlightDifferences]="highlightDifferences"
                 [course]="getCourseFromExercise(exercise())"
                 (onUpdateFeedback)="onUpdateFeedback($event)"
@@ -149,7 +156,7 @@
             />
             @if (participation()) {
                 <jhi-result
-                    [result]="manualResult()"
+                    [result]="resultPreview()"
                     [showUngradedResults]="true"
                     [showBadge]="false"
                     [isBuilding]="false"
@@ -183,6 +190,7 @@
                         [allFeedbacks]="allAssessmentFeedbacks()"
                         [maxPoints]="getTotalMaxPoints(exercise())"
                         [capAutomaticTestSubtotal]="true"
+                        [course]="getCourseFromExercise(exercise())"
                     />
                 }
             </div>

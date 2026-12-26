@@ -1,4 +1,4 @@
-<div class="resizable-container" [style.display]="isBeingPrinted() ? 'block' : 'flex'">
+<div class="resizable-container flex">
     <!--region LEFT SIDE-->
     <div
         class="left rounded-[0.15rem] bg-surface-raised"
@@ -22,6 +22,7 @@
         @if (collapsed() && !expandProblemStatement()) {
             <div
                 class="collapsed right text-white bg-(--primary)"
+                data-button-size-reason="The header of a closed panel"
                 data-testid="resizeable-container-collapsed"
                 (click)="collapsed.set(!collapsed())"
                 [attr.aria-expanded]="!collapsed()"
@@ -39,17 +40,12 @@
                 <fa-icon [icon]="faChevronLeft" />
             </div>
         } @else {
-            <div
-                class="expanded right"
-                jhiResizable
-                [resizableEdges]="{ left: '.draggable-left' }"
-                [resizableConstraints]="{ minWidth: 215, maxWidth: 1500 }"
-                [style.width]="isBeingPrinted() ? 'fit-content' : '30vw'"
-            >
+            <div class="expanded right" jhiResizable [resizableEdges]="{ left: '.draggable-left' }" [resizableConstraints]="{ minWidth: 215, maxWidth: 1500 }" style="width: 30vw">
                 <div class="draggable-left panel-divider-x" data-testid="resizeable-container-divider"></div>
                 <div class="pane flex flex-col rounded-[0.15rem] border border-(--border-color) bg-surface-raised" data-testid="resizeable-container-right">
                     <div
                         class="pane-header text-white bg-(--primary)"
+                        data-button-size-reason="The header of a panel"
                         (click)="collapsed.set(!collapsed())"
                         [attr.aria-expanded]="!collapsed()"
                         #keyboardAction38

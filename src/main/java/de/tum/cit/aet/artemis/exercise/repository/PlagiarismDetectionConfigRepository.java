@@ -78,7 +78,7 @@ public interface PlagiarismDetectionConfigRepository extends ArtemisJpaRepositor
     @Query(value = """
             INSERT INTO plagiarism_detection_config (exercise_id, continuous_plagiarism_control_enabled, continuous_plagiarism_control_post_due_date_checks_enabled,
                 continuous_plagiarism_control_case_student_response_period, similarity_threshold, minimum_score, minimum_size)
-            VALUES (:exerciseId, FALSE, FALSE, 7, 90, 0, 50)
+                VALUES (:exerciseId, FALSE, FALSE, 7, 90, 0, 50)
             """, nativeQuery = true)
     void insertDefaultsFor(@Param("exerciseId") long exerciseId);
 

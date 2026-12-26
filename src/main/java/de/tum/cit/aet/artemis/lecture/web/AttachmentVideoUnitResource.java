@@ -3,8 +3,6 @@ package de.tum.cit.aet.artemis.lecture.web;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -39,7 +37,6 @@ import org.springframework.web.multipart.MultipartFile;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLearningObjectLink;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
-import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentDraftRules;
@@ -48,9 +45,9 @@ import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLecture.EnforceAtLeastEditorInLecture;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLectureUnit.EnforceAtLeastEditorInLectureUnit;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
@@ -117,19 +114,19 @@ public class AttachmentVideoUnitResource {
 
     private final SlideSplitterService slideSplitterService;
 
-    private final FileService fileService;
-
     private final LectureUnitService lectureUnitService;
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
     private final YouTubeUrlService youTubeUrlService;
 
+    private final FileUploadService fileUploadService;
+
     public AttachmentVideoUnitResource(AttachmentVideoUnitRepository attachmentVideoUnitRepository, LectureRepository lectureRepository,
             LectureUnitProcessingService lectureUnitProcessingService, AuthorizationCheckService authorizationCheckService, GroupNotificationService groupNotificationService,
             AttachmentVideoUnitService attachmentVideoUnitService, Optional<CompetencyProgressApi> competencyProgressApi, SlideSplitterService slideSplitterService,
-            FileService fileService, LectureUnitService lectureUnitService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
-            YouTubeUrlService youTubeUrlService) {
+            LectureUnitService lectureUnitService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, YouTubeUrlService youTubeUrlService,
+            FileUploadService fileUploadService) {
         this.attachmentVideoUnitRepository = attachmentVideoUnitRepository;
         this.lectureUnitProcessingService = lectureUnitProcessingService;
         this.lectureRepository = lectureRepository;
@@ -138,10 +135,10 @@ public class AttachmentVideoUnitResource {
         this.attachmentVideoUnitService = attachmentVideoUnitService;
         this.competencyProgressApi = competencyProgressApi;
         this.slideSplitterService = slideSplitterService;
-        this.fileService = fileService;
         this.lectureUnitService = lectureUnitService;
         this.searchableEntityWeaviateService = searchableEntityWeaviateServiceOptional;
         this.youTubeUrlService = youTubeUrlService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -316,7 +313,7 @@ public class AttachmentVideoUnitResource {
     @Operation(summary = "Add a unit with slides or a video to a lecture", description = """
             Adds an attachment video unit to a lecture. Send multipart/form-data with the part attachmentVideoUnit (JSON: name, \
             releaseDate, description, videoSource), and for slides the part attachment (JSON: name, attachmentType FILE, \
-            releaseDate) together with the part file (the PDF). A request with a personal access token must set releaseDate to a \
+            releaseDate) together with the part file (the PDF). A request with an agent token must set releaseDate to a \
             time in the future, on the unit and on the attachment. The material becomes visible automatically when its release dates \
             have passed, so the instructor must review it before those dates and can move them in the Artemis web interface. The unit is \
             returned at once; splitting the PDF into slides and indexing it for Iris continue in the background, and their progress \
@@ -414,7 +411,7 @@ public class AttachmentVideoUnitResource {
         }
         try {
             lectureUnitProcessingService.validatePdfElseThrow(file);
-            String filename = lectureUnitProcessingService.saveTempFileForProcessing(lectureId, file, minutesUntilDeletion);
+            String filename = fileUploadService.saveTemporaryLectureFile(lectureId, file, minutesUntilDeletion);
             // Explicitly set JSON content type to prevent XSS — the filename derives from user input
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(JsonObjectMapper.get().writeValueAsString(filename));
         }
@@ -439,11 +436,9 @@ public class AttachmentVideoUnitResource {
             @RequestBody LectureUnitSplitInformationDTO lectureUnitSplitInformationDTO, @PathVariable String filename) {
         log.debug("REST request to create AttachmentVideoUnits {} with lectureId {} for file {}", lectureUnitSplitInformationDTO, lectureId, filename);
         checkLectureElseThrow(lectureId);
-        Path filePath = lectureUnitProcessingService.getPathForTempFilename(lectureId, filename);
-        checkFile(filePath);
 
         try {
-            byte[] fileBytes = fileService.getFileForPath(filePath);
+            byte[] fileBytes = fileUploadService.readTemporaryLecturePdf(lectureId, filename);
             var lecture = lectureRepository.findByIdWithLectureUnitsElseThrow(lectureId);
             var savedUnits = lectureUnitProcessingService.splitAndSaveUnits(lectureUnitSplitInformationDTO, fileBytes, lecture);
             savedUnits.forEach(attachmentVideoUnitService::prepareAttachmentVideoUnitForClient);
@@ -478,11 +473,8 @@ public class AttachmentVideoUnitResource {
     public ResponseEntity<LectureUnitSplitInformationDTO> getAttachmentVideoUnitsData(@PathVariable Long lectureId, @PathVariable String filename) {
         log.debug("REST request to split lecture file : {}", filename);
 
-        Path filePath = lectureUnitProcessingService.getPathForTempFilename(lectureId, filename);
-        checkFile(filePath);
-
         try {
-            byte[] fileBytes = fileService.getFileForPath(filePath);
+            byte[] fileBytes = fileUploadService.readTemporaryLecturePdf(lectureId, filename);
             LectureUnitSplitInformationDTO attachmentVideoUnitsData = lectureUnitProcessingService.getSplitUnitData(fileBytes);
             return ResponseEntity.ok().body(attachmentVideoUnitsData);
         }
@@ -505,11 +497,9 @@ public class AttachmentVideoUnitResource {
     @EnforceAtLeastEditorInLecture
     public ResponseEntity<List<Integer>> getSlidesToRemove(@PathVariable Long lectureId, @PathVariable String filename, @RequestParam String commaSeparatedKeyPhrases) {
         log.debug("REST request to get slides to remove for lecture file : {} and keywords : {}", filename, commaSeparatedKeyPhrases);
-        Path filePath = lectureUnitProcessingService.getPathForTempFilename(lectureId, filename);
-        checkFile(filePath);
 
         try {
-            byte[] fileBytes = fileService.getFileForPath(filePath);
+            byte[] fileBytes = fileUploadService.readTemporaryLecturePdf(lectureId, filename);
             List<Integer> slidesToRemove = this.lectureUnitProcessingService.getSlidesToRemoveByKeyphrase(fileBytes, commaSeparatedKeyPhrases);
             return ResponseEntity.ok().body(slidesToRemove);
         }
@@ -595,20 +585,6 @@ public class AttachmentVideoUnitResource {
             throw new BadRequestAlertException("Specified lecture is not part of a course", ENTITY_NAME, "courseMissing");
         }
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, lecture.getCourse(), null);
-    }
-
-    /**
-     * Checks the file exists on the server and is a .pdf
-     *
-     * @param filePath the path of the file
-     */
-    private void checkFile(Path filePath) {
-        if (!Files.exists(filePath)) {
-            throw new EntityNotFoundException(ENTITY_NAME, filePath.toString());
-        }
-        if (!filePath.toString().endsWith(".pdf")) {
-            throw new BadRequestAlertException("The file must be a pdf", ENTITY_NAME, "wrongFileType");
-        }
     }
 
     /**

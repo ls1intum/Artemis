@@ -3,7 +3,6 @@ import { AbstractControl, AsyncValidatorFn, FormBuilder, FormGroup, Validators }
 import { of } from 'rxjs';
 import { catchError, delay, map, switchMap } from 'rxjs/operators';
 import { CompetencyTaxonomy, DEFAULT_MASTERY_THRESHOLD } from 'app/atlas/shared/entities/competency.model';
-import { faQuestionCircle, faTimes } from '@fortawesome/free-solid-svg-icons';
 import dayjs from 'dayjs/esm';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 
@@ -53,11 +52,9 @@ export abstract class CourseCompetencyFormComponent {
     abstract formData: InputSignal<CourseCompetencyFormData>;
 
     isEditMode = input<boolean>(false);
-    isInConnectMode = input<boolean>(false);
-    isInSingleLectureMode = input<boolean>(false);
+    isSaving = input<boolean>(false);
     courseId = input<number>(0);
     averageStudentScore = input<number>();
-    hasCancelButton = input<boolean>(false);
 
     onCancel = output<void>();
     formSubmitted = output<CourseCompetencyFormData>();
@@ -82,10 +79,6 @@ export abstract class CourseCompetencyFormComponent {
         });
     }
 
-    // Icons
-    protected readonly faTimes = faTimes;
-    protected readonly faQuestionCircle = faQuestionCircle;
-
     get titleControl() {
         return this.form.get('title');
     }
@@ -100,15 +93,6 @@ export abstract class CourseCompetencyFormComponent {
 
     get optionalControl() {
         return this.form.get('optional');
-    }
-
-    /**
-     * Updates description form on markdown change
-     * @param content markdown content
-     */
-    updateDescriptionControl(content: string) {
-        this.descriptionControl?.setValue(content);
-        this.descriptionControl?.markAsDirty();
     }
 
     protected initializeForm() {
@@ -134,13 +118,5 @@ export abstract class CourseCompetencyFormComponent {
         const excludeCompetencyId = this.isEditMode() ? this.formData()?.id : undefined;
         this.titleControl?.setAsyncValidators(titleUniqueValidator(this.courseCompetencyService, this.courseId(), excludeCompetencyId));
         this.titleControl?.updateValueAndValidity({ emitEvent: false });
-    }
-
-    cancelForm() {
-        this.onCancel.emit();
-    }
-
-    get isSubmitPossible() {
-        return !this.form.invalid;
     }
 }

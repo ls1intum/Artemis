@@ -20,25 +20,23 @@ import dayjs from 'dayjs/esm';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import {
-    faArrowLeft,
-    faArrowRight,
-    faBan,
-    faBookOpen,
-    faCheck,
-    faChevronDown,
-    faChevronRight,
-    faCircleCheck,
-    faEarthAmericas,
-    faGaugeHigh,
-    faGears,
-    faInfoCircle,
-    faLayerGroup,
-    faPenToSquare,
-    faRobot,
-    faTriangleExclamation,
-    faWandMagicSparkles,
-} from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
+import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
+import { faEarthAmericas } from '@fortawesome/free-solid-svg-icons/faEarthAmericas';
+import { faGaugeHigh } from '@fortawesome/free-solid-svg-icons/faGaugeHigh';
+import { faGears } from '@fortawesome/free-solid-svg-icons/faGears';
+import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
+import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
+import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
+import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
+import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
 import { EMPTY, Subject, Subscription, catchError, switchMap } from 'rxjs';
 
 import { TranslateService } from '@ngx-translate/core';
@@ -51,7 +49,8 @@ import { ExerciseVariantGroupDTO, ExerciseVariantGroupService } from 'app/course
 import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { ExerciseVariantGenerationService } from 'app/hyperion/services/exercise-variant-generation.service';
 import { VariantGenerationEvent, VariantJobPhase, isTerminalVariantPhase } from 'app/hyperion/services/exercise-variant-websocket.service';
-import { VariantGenerationRequest, VariantGenerationRequestNarrativeStyleEnum } from 'app/openapi/model/variant-generation-request';
+import { VariantGenerationRequest } from 'app/openapi/model/variant-generation-request';
+import { VariantNarrativeStyle } from 'app/openapi/model/variant-narrative-style';
 import { VariantPlacement } from 'app/openapi/model/variant-placement';
 import { StepOutput } from 'app/openapi/model/step-output';
 import { VariantJobDetail } from 'app/openapi/model/variant-job-detail';
@@ -78,8 +77,8 @@ const WIZARD_STEPS: ReadonlyArray<{ step: WizardStep; id: string; labelKey: stri
  * fully creative storytelling, in ascending order. The tooltip carries the description; not selecting the
  * Storytelling card at all means "stay consistent with the source exercise's narrative" (server-side default).
  */
-const NARRATIVE_STYLES: ReadonlyArray<{ value: VariantGenerationRequestNarrativeStyleEnum; labelKey: string; descriptionKey: string }> = (
-    ['TECHNICAL', 'REALISTIC', 'CREATIVE'] as VariantGenerationRequestNarrativeStyleEnum[]
+const NARRATIVE_STYLES: ReadonlyArray<{ value: VariantNarrativeStyle; labelKey: string; descriptionKey: string }> = (
+    ['TECHNICAL', 'REALISTIC', 'CREATIVE'] as VariantNarrativeStyle[]
 ).map((value) => ({ value, labelKey: narrativeStyleTranslationKey(value), descriptionKey: `${narrativeStyleTranslationKey(value)}_DESCRIPTION` }));
 
 /**
@@ -174,7 +173,7 @@ export class ExerciseVariantAiModalWizardComponent implements OnDestroy {
     readonly changeDomain = signal(false);
     readonly domainText = signal('');
     readonly changeNarrative = signal(false);
-    readonly narrativeStyle = signal<VariantGenerationRequestNarrativeStyleEnum>('TECHNICAL');
+    readonly narrativeStyle = signal<VariantNarrativeStyle>('TECHNICAL');
     readonly changeCustom = signal(false);
     readonly additionalInstructions = signal('');
 

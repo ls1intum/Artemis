@@ -10,9 +10,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * <p>
  * It carries only the id of the student exam and the last-second submission changes to persist. Everything else the
  * old full-entity {@code StudentExam} body used to carry ({@code user}, {@code exam}, {@code submitted}, dates,
- * {@code workingTime}, {@code examSessions}, {@code testRun}/{@code testExam}) is deliberately dropped: the server
+ * {@code workingTime}, {@code examSessions}, {@code testRun}/{@code practiceExam}) is deliberately dropped: the server
  * loads the authoritative student exam from the database by {@link #id()} and derives ownership, exam/course
- * validation, the submitted flag, the submission date and the test-run/test-exam gating from that DB truth rather than
+ * validation, the submitted flag, the submission date and the test-run/practice-exam gating from that DB truth rather than
  * from the client. Dropping the client-supplied {@code user} in particular removes the previous anti-manipulation
  * gate's reliance on a client claim: ownership is now checked against the persisted student exam's owner.
  * <p>

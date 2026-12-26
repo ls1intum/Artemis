@@ -492,12 +492,27 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @Test
     @WithMockUser(AUTHENTICATEDUSER)
     void getAccount() throws Exception {
-        userUtilService.createAndSaveUser(AUTHENTICATEDUSER);
+        User user = userUtilService.createAndSaveUser(AUTHENTICATEDUSER);
+        var decisionDate = ZonedDateTime.now().withNano(0);
+        userAiPreferenceService.recordDecision(user.getId(), AiSelectionDecision.NO_AI, decisionDate);
+        queryInterceptor.startQueryCount();
         UserDTO account = request.get("/api/core/public/account", HttpStatus.OK, UserDTO.class);
-        assertThat(account).isNotNull();
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from user_ai_preference ")).hasSize(1);
+        assertThat(account.getSelectedLLMUsage()).isEqualTo(AiSelectionDecision.NO_AI);
+        assertThat(account.getSelectedLLMUsageTimestamp()).isEqualTo(decisionDate);
         assertThat(account.getAskToSetupPasskey()).isTrue();
         assertThat(account.isLoggedInWithPasskey()).isFalse();
         assertThat(account.isPasskeySuperAdminApproved()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(AUTHENTICATEDUSER)
+    void getAccountWithoutAnAiDecision() throws Exception {
+        var user = userUtilService.createAndSaveUser(AUTHENTICATEDUSER);
+        userUtilService.clearAiSelectionDecision(user);
+        var account = request.get("/api/core/public/account", HttpStatus.OK, UserDTO.class);
+        assertThat(account.getSelectedLLMUsage()).isNull();
+        assertThat(account.getSelectedLLMUsageTimestamp()).isNull();
     }
 
     /**
@@ -1085,7 +1100,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
 
         Optional<User> updatedUser = userTestRepository.findOneByLogin(AUTHENTICATEDUSER);
         assertThat(updatedUser).isPresent();
-        assertThat(userAiPreferenceService.findDecisionDate(updatedUser.get().getId())).isNotNull();
+        assertThat(userAiPreferenceService.findRecordedDecision(updatedUser.get().getId()).recordedAt()).isNotNull();
     }
 
     @Test
@@ -1099,7 +1114,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
 
         Optional<User> updatedUser = userTestRepository.findOneByLogin(AUTHENTICATEDUSER);
         assertThat(updatedUser).isPresent();
-        assertThat(userAiPreferenceService.findDecisionDate(updatedUser.get().getId())).isNotNull();
+        assertThat(userAiPreferenceService.findRecordedDecision(updatedUser.get().getId()).recordedAt()).isNotNull();
     }
 
     @Test
@@ -1117,7 +1132,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
         Optional<User> unchangedUser = userTestRepository.findOneByLogin(AUTHENTICATEDUSER);
         assertThat(unchangedUser).isPresent();
 
-        ZonedDateTime actualTimestamp = userAiPreferenceService.findDecisionDate(unchangedUser.get().getId());
+        ZonedDateTime actualTimestamp = userAiPreferenceService.findRecordedDecision(unchangedUser.get().getId()).recordedAt();
         assertThat(actualTimestamp).isNotNull();
         assertThat(actualTimestamp.truncatedTo(ChronoUnit.MILLIS)).isEqualTo(originalTimestamp);
     }

@@ -39,6 +39,9 @@ public interface CourseHomeVisitRepository extends ArtemisJpaRepository<CourseHo
 
     @Transactional
     @Modifying
-    @Query("DELETE FROM CourseHomeVisit v WHERE v.courseId = :courseId")
+    @Query("""
+            DELETE FROM CourseHomeVisit v
+            WHERE v.courseId = :courseId
+            """)
     int deleteByCourseId(@Param("courseId") long courseId);
 }

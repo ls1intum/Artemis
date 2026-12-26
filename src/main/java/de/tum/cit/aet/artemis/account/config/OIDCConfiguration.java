@@ -19,7 +19,9 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -27,7 +29,9 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import de.tum.cit.aet.artemis.account.repository.oidc.DistributedOIDCAuthorizationRequestRepository;
 import de.tum.cit.aet.artemis.account.security.OIDCAuthenticationFailureHandler;
 import de.tum.cit.aet.artemis.account.security.OIDCAuthenticationSuccessHandler;
+import de.tum.cit.aet.artemis.account.security.OIDCRateLimitFilter;
 import de.tum.cit.aet.artemis.account.security.OIDCService;
+import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 
 /**
  * Describes the security configuration for OpenID Connect (OIDC) authentication.
@@ -54,6 +58,8 @@ public class OIDCConfiguration {
 
     private final DistributedOIDCAuthorizationRequestRepository authorizationRequestRepository;
 
+    private final RateLimitService rateLimitService;
+
     private final Environment environment;
 
     @Value("${spring.security.oauth2.client.registration.oidc.client-id:mock-id}")
@@ -77,16 +83,14 @@ public class OIDCConfiguration {
     @Value("${spring.security.oauth2.client.provider.oidc.jwk-set-uri:http://mock-jwk}")
     private String jwkSetUri;
 
-    @Value("${artemis.user-management.oidc.mappings.username:preferred_username}")
-    private String usernameClaimKey;
-
     public OIDCConfiguration(OIDCService oidcService, OIDCAuthenticationSuccessHandler oidcAuthenticationSuccessHandler,
             OIDCAuthenticationFailureHandler oidcAuthenticationFailureHandler, DistributedOIDCAuthorizationRequestRepository authorizationRequestRepository,
-            Environment environment) {
+            RateLimitService rateLimitService, Environment environment) {
         this.oidcService = oidcService;
         this.oidcAuthenticationSuccessHandler = oidcAuthenticationSuccessHandler;
         this.oidcAuthenticationFailureHandler = oidcAuthenticationFailureHandler;
         this.authorizationRequestRepository = authorizationRequestRepository;
+        this.rateLimitService = rateLimitService;
         this.environment = environment;
     }
 
@@ -102,8 +106,10 @@ public class OIDCConfiguration {
         log.info("OIDC login requests the scopes {}", configuredScopes);
         ClientRegistration oidcRegistration = ClientRegistration.withRegistrationId("oidc").clientId(clientId).clientSecret(clientSecret)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE).redirectUri("{baseUrl}/login/oauth2/code/{registrationId}").scope(configuredScopes)
-                .issuerUri(issuerUri).authorizationUri(authorizationUri).tokenUri(tokenUri).userInfoUri(userInfoUri).jwkSetUri(jwkSetUri).userNameAttributeName(usernameClaimKey)
-                .clientName("TUM Login").build();
+                .issuerUri(issuerUri).authorizationUri(authorizationUri).tokenUri(tokenUri).userInfoUri(userInfoUri).jwkSetUri(jwkSetUri)
+                // The subject is in every ID token and every answer of the user info endpoint. The login claim may be missing, and Spring rejects a missing name
+                // attribute with an exception that no authentication handler catches. OIDCService checks the login claim itself and rejects the login properly.
+                .userNameAttributeName(IdTokenClaimNames.SUB).clientName("TUM Login").build();
 
         return new InMemoryClientRegistrationRepository(oidcRegistration);
     }
@@ -158,6 +164,8 @@ public class OIDCConfiguration {
                 });
             }
         });
+
+        OIDCRateLimitFilter oidcRateLimitFilter = new OIDCRateLimitFilter(rateLimitService);
         // @formatter:off
         http
             // /oauth2/authorization/tum-login - user starts the authentication
@@ -170,6 +178,7 @@ public class OIDCConfiguration {
             .authorizeHttpRequests(auth -> auth
                 .anyRequest().authenticated()
             )
+            .addFilterBefore(oidcRateLimitFilter, OAuth2AuthorizationRequestRedirectFilter.class)
 
             // Activate Spring Security OAuth2 Login
             .oauth2Login(oauth2 -> oauth2

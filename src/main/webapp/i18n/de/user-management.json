@@ -145,7 +145,7 @@
             "langKey": "Sprache",
             "internal": "Intern",
             "passwordTooltip": "Du kannst diese Einstellung nur für neue Nutzer:innen ändern. Bitte beachte, dass du nur Passwörter für interne Nutzer:innen setzen oder ändern kannst.",
-            "revokeCredentials": "Passkeys, SSH-Schlüssel und VCS-Zugriffstoken widerrufen",
+            "revokeCredentials": "Passkeys, SSH-Schlüssel und Git-Tokens widerrufen",
             "createdBy": "Erstellt von",
             "createdDate": "Erstellt am",
             "lastModifiedBy": "Bearbeitet von",

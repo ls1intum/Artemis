@@ -8,29 +8,28 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
-import {
-    faArrowDown,
-    faArrowUp,
-    faBolt,
-    faCheckCircle,
-    faChevronDown,
-    faChevronRight,
-    faEquals,
-    faExclamationTriangle,
-    faInfoCircle,
-    faLink,
-    faMagic,
-    faQuestion,
-    faSpinner,
-    faSync,
-    faTrashCan,
-    faWrench,
-} from '@fortawesome/free-solid-svg-icons';
+import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
+import { faArrowUp } from '@fortawesome/free-solid-svg-icons/faArrowUp';
+import { faBolt } from '@fortawesome/free-solid-svg-icons/faBolt';
+import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faEquals } from '@fortawesome/free-solid-svg-icons/faEquals';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
+import { faMagic } from '@fortawesome/free-solid-svg-icons/faMagic';
+import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
+import { faTrashCan } from '@fortawesome/free-solid-svg-icons/faTrashCan';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { HyperionProblemStatementApi } from 'app/openapi/api/hyperion-problem-statement-api';
 import { ChecklistAnalysisResponse } from 'app/openapi/model/checklist-analysis-response';
 import { ChecklistActionRequest } from 'app/openapi/model/checklist-action-request';
-import { DifficultyAssessmentDeltaEnum, DifficultyAssessmentSuggestedEnum } from 'app/openapi/model/difficulty-assessment';
+import { SuggestedDifficulty } from 'app/openapi/model/suggested-difficulty';
+import { DifficultyDelta } from 'app/openapi/model/difficulty-delta';
 import { QualityIssue } from 'app/openapi/model/quality-issue';
 import { InferredCompetency } from 'app/openapi/model/inferred-competency';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -113,8 +112,11 @@ export class ChecklistPanelComponent {
     exercise = input.required<ProgrammingExercise>();
     courseId = input.required<number>();
     problemStatement = input.required<string>();
+    /** Whether a suggestion for the statement is under review. */
+    readonly suggestionOpen = input(false);
     /** Current declared difficulty of the exercise, passed as a primitive so the panel reacts even when the exercise object is mutated in-place. */
     declaredDifficulty = input<string | undefined>(undefined);
+    readonly showCompetencies = input(true);
     /** Authoritative list of competency links for this exercise, kept in sync by the parent. */
     competencyLinks = input<CompetencyExerciseLink[]>([]);
 
@@ -174,6 +176,13 @@ export class ChecklistPanelComponent {
             }
         });
 
+        // After the review the editor has the statement that counts, which is not the suggested one if the user discarded or changed it.
+        effect(() => {
+            if (!this.suggestionOpen()) {
+                this.latestProblemStatement.set(undefined);
+            }
+        });
+
         /**
          * Sync localDeclaredDifficulty from the dedicated declaredDifficulty input whenever
          * it changes. Because it is a primitive string, Angular always updates the signal by
@@ -210,7 +219,7 @@ export class ChecklistPanelComponent {
      * and the AI-suggested difficulty. Reacts immediately when the instructor adapts difficulty
      * via the checklist panel or when the exercise input changes reference.
      */
-    readonly effectiveDelta = computed((): DifficultyAssessmentDeltaEnum => {
+    readonly effectiveDelta = computed((): DifficultyDelta => {
         const suggested = this.analysisResult()?.difficultyAssessment?.suggested;
         const declared = this.localDeclaredDifficulty();
         const RANKS: Record<string, number> = { EASY: 1, MEDIUM: 2, HARD: 3 };
@@ -278,11 +287,10 @@ export class ChecklistPanelComponent {
                     this.analysisResult.set(res);
                     this.isLoading.set(false);
                     this.staleSections.set(new Set());
-                    // New analysis results invalidate previous linking state
+                    // Clear suggestion badges and selections for the new analysis. Exercise links survive reanalysis.
                     this.linkedCompetencyTitles.set(new Set());
                     this.createdCompetencyTitles.set(new Set());
                     this.selectedCompetencyIndices.set(new Set());
-                    this.competencyLinksChange.emit([]);
                 },
                 error: () => {
                     this.alertService.error('artemisApp.programmingExercise.instructorChecklist.actions.error');
@@ -311,10 +319,10 @@ export class ChecklistPanelComponent {
     /** The category chips use the colours of the matching radar axis. */
     private static readonly CATEGORY_COLOR_MAP: Record<string, string> = {
         CLARITY: 'bg-(--primary) text-white',
-        COHERENCE: 'bg-state-info text-white',
-        COMPLETENESS: 'bg-state-success text-white',
+        COHERENCE: 'bg-(--category-teal) text-white',
+        COMPLETENESS: 'bg-state-success text-(--module-bg)',
     };
-    private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--tumaet-ui-muted-color) text-white';
+    private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--category-slate) text-white';
     private static readonly DIFFICULTY_SEVERITY_MAP: Record<string, 'success' | 'warn' | 'danger'> = { EASY: 'success', MEDIUM: 'warn', HARD: 'danger' };
     private static readonly DELTA_CLASS_MAP: Record<string, string> = { HIGHER: 'text-state-danger', LOWER: 'text-state-warning', MATCH: 'text-state-success' };
     private static readonly DELTA_LABEL_KEYS: Record<string, string> = {
@@ -366,7 +374,7 @@ export class ChecklistPanelComponent {
     private readonly QUALITY_CATEGORIES = ['CLARITY', 'COHERENCE', 'COMPLETENESS'] as const;
     private readonly QUALITY_COLORS: Record<string, string> = {
         CLARITY: 'var(--primary)',
-        COHERENCE: 'var(--info)',
+        COHERENCE: 'var(--category-teal)',
         COMPLETENESS: 'var(--success)',
     };
 
@@ -532,7 +540,6 @@ export class ChecklistPanelComponent {
                         this.linkedCompetencyTitles.set(new Set());
                         this.createdCompetencyTitles.set(new Set());
                         this.selectedCompetencyIndices.set(new Set());
-                        this.competencyLinksChange.emit([]);
                     }
                     this.updateSet(this.staleSections, section, 'delete');
                     this.updateSet(this.sectionLoading, section, 'delete');
@@ -819,7 +826,7 @@ export class ChecklistPanelComponent {
         this.applyCompetenciesFromList(selectedInferred);
     }
 
-    adaptDifficulty(targetDifficulty: DifficultyAssessmentSuggestedEnum) {
+    adaptDifficulty(targetDifficulty: SuggestedDifficulty) {
         const current = this.exercise()?.difficulty || 'unknown';
         const assessment = this.analysisResult()?.difficultyAssessment;
         const reasoning = assessment?.reasoning || '';

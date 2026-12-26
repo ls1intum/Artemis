@@ -126,6 +126,7 @@ export interface CourseManagementDTO {
     learningPathsEnabled: boolean;
     presentationAssessmentsEnabled: boolean;
     trainingEnabled: boolean;
+    hasTeachingMaterial?: boolean;
     numberOfStudents?: number;
     numberOfTeachingAssistants?: number;
     numberOfEditors?: number;
