@@ -394,10 +394,10 @@ public class SubmissionService {
         Result result = new Result();
         result.setSubmission(submission);
         result.setExerciseId(exerciseId);
+        // addResult sets the correction round and the owning submission reference. The inverse collection
+        // does not need a merge, which would cascade to every previous correction round.
         submission.addResult(result);
-        result = resultRepository.save(result);
-        submissionRepository.save(submission);
-        return result;
+        return resultRepository.save(result);
     }
 
     private static void setExerciseIdFromSubmission(Submission submission, Result result) {
@@ -416,6 +416,9 @@ public class SubmissionService {
     public Set<Feedback> copyFeedbackToNewResult(Result newResult, Result oldResult) {
         Collection<Feedback> oldFeedback = oldResult.getFeedbacks();
         copyFeedbackToResult(newResult, oldFeedback);
+        if (oldFeedback != null) {
+            resultRepository.save(newResult);
+        }
         feedbackService.copyTypedFeedbackToResult(newResult, oldResult);
         return newResult.getFeedbacks();
     }
@@ -434,7 +437,6 @@ public class SubmissionService {
             Feedback newFeedback = feedbackService.copyFeedback(feedback);
             result.addFeedback(newFeedback);
         });
-        resultRepository.save(result);
     }
 
     /**
@@ -495,8 +497,6 @@ public class SubmissionService {
     public Result createResultAfterComplaintResponse(Submission submission, Result oldResult, List<Feedback> feedbacks, String assessmentNoteText) {
         Result newResult = new Result();
         setExerciseIdFromSubmission(submission, newResult);
-        // Set before the first save below: copyFeedbackToResult saves the result, and the result owns the foreign key
-        // to its submission, so leaving it for copyResultContentAndAddToSubmission would insert a result without one.
         newResult.setSubmission(submission);
         updateAssessmentNoteAfterComplaintResponse(newResult, assessmentNoteText, submission.getLatestResult().getAssessor());
         List<Feedback> feedbackToCopy = new ArrayList<>(feedbacks);
@@ -507,7 +507,11 @@ public class SubmissionService {
         }
         copyFeedbackToResult(newResult, feedbackToCopy);
         feedbackService.copyTypedFeedbackToResult(newResult, oldResult);
-        newResult = copyResultContentAndAddToSubmission(submission, newResult, oldResult);
+        newResult.setScore(oldResult.getScore());
+        newResult.setRated(oldResult.isRated());
+        newResult.copyProgrammingExerciseBuildOutcome(oldResult);
+        // Assign the next round before the caller persists the completed result and all its copies together.
+        submission.addResult(newResult);
         return newResult;
     }
 
@@ -519,62 +523,47 @@ public class SubmissionService {
     }
 
     /**
-     * Copies the content of one result to another, and adds the second result to the submission.
+     * Assess missing work without overwriting existing manual assessments. Bound the number of submissions
+     * locked by one transaction independently of the size of the exam.
      *
-     * @param submission the submission which both results belong to, the newResult comes after the oldResult in the result list
-     * @param newResult  the result where the content is set
-     * @param oldResult  the result from which the content is copied from
-     * @return the newResult
+     * @param participations the eligible exam participations
+     * @param assessor       the instructor running the assessment
+     * @param feedbackText   the explanation for the zero score
+     * @param rounds         number of correction rounds in the exam
      */
-    private Result copyResultContentAndAddToSubmission(Submission submission, Result newResult, Result oldResult) {
-        newResult.setScore(oldResult.getScore());
-        newResult.setRated(oldResult.isRated());
-        newResult.copyProgrammingExerciseBuildOutcome(oldResult);
-        newResult.setSubmission(submission);
-        var savedResult = resultRepository.save(newResult);
-        submission.addResult(savedResult);
-        submissionRepository.save(submission);
-        return savedResult;
-    }
-
-    /**
-     * Add a result to the last {@link Submission} of a {@link StudentParticipation} if it does not exist yet, see {@link StudentParticipation#findLatestSubmission()}, with a
-     * feedback of type {@link FeedbackType#AUTOMATIC}.
-     * The assessment is counted as {@link AssessmentType#SEMI_AUTOMATIC} to make sure it is not considered for manual assessment, see
-     * {@link StudentParticipationRepository#findByExerciseIdWithLatestSubmissionWithoutManualResultsAndIgnoreTestRunParticipation}.
-     * Sets the feedback text and result score.
-     *
-     * @param studentParticipation the studentParticipation containing the latest result
-     * @param assessor             the assessor
-     * @param score                the score which should be set
-     * @param feedbackText         the feedback text for the
-     * @param correctionRound      the zero-based correction round
-     */
-    // TODO: we should move this method into the resultService
-    public void addResultWithFeedbackByCorrectionRound(StudentParticipation studentParticipation, User assessor, double score, String feedbackText, int correctionRound) {
-        if (studentParticipation.getExercise().isExamExercise()) {
-            var latestSubmission = studentParticipation.findLatestSubmission();
-            if (latestSubmission.isPresent()) {
-                var submission = latestSubmission.get();
-                Result result = new Result();
-                result.setSubmission(submission);
-                result.setCorrectionRound(correctionRound);
-                setExerciseIdFromSubmission(submission, result);
-                result.setAssessor(assessor);
-                result.setCompletionDate(ZonedDateTime.now());
-                result.setScore(score, studentParticipation.getExercise().getCourseViaExerciseGroupOrCourseMember());
-                result.rated(true);
-                // we set the assessment type to semi-automatic so that it does not appear to the tutors for manual assessment
-                // if we would use AssessmentType.AUTOMATIC, it would be eligible for manual assessment
-                result.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
-                var feedback = new Feedback();
-                feedback.setCredits(0.0);
-                feedback.setDetailText(feedbackText);
-                feedback.setPositive(false);
-                feedback.setType(FeedbackType.AUTOMATIC);
-                result.addFeedback(feedback);
-                manualResultCreationRepository.saveExamResultIfCorrectionRoundIsFree(submission.getId(), correctionRound, result).ifPresent(submission::addResult);
+    public void assessMissingExamWork(List<StudentParticipation> participations, User assessor, String feedbackText, int rounds) {
+        final int batchSize = 100;
+        for (int offset = 0; offset < participations.size(); offset += batchSize) {
+            var batch = participations.subList(offset, Math.min(offset + batchSize, participations.size()));
+            var candidates = new ArrayList<Result>();
+            for (var studentParticipation : batch) {
+                if (!studentParticipation.getExercise().isExamExercise()) {
+                    continue;
+                }
+                var submission = studentParticipation.findLatestSubmission().orElseThrow();
+                for (int correctionRound = 0; correctionRound < rounds; correctionRound++) {
+                    Result result = new Result();
+                    result.setSubmission(submission);
+                    result.setCorrectionRound(correctionRound);
+                    setExerciseIdFromSubmission(submission, result);
+                    result.setAssessor(assessor);
+                    result.setCompletionDate(ZonedDateTime.now());
+                    result.setScore(0D, studentParticipation.getExercise().getCourseViaExerciseGroupOrCourseMember());
+                    result.rated(true);
+                    // Semi-automatic results occupy a manual correction round.
+                    result.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
+                    var feedback = new Feedback();
+                    feedback.setCredits(0.0);
+                    feedback.setDetailText(feedbackText);
+                    feedback.setPositive(false);
+                    feedback.setType(FeedbackType.AUTOMATIC);
+                    result.addFeedback(feedback);
+                    candidates.add(result);
+                }
             }
+            var saved = manualResultCreationRepository.saveExamResultsIfFree(candidates);
+            candidates.forEach(result -> result.getSubmission().submitted(true));
+            saved.forEach(result -> result.getSubmission().addResult(result));
         }
     }
 

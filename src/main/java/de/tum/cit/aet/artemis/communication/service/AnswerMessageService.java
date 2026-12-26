@@ -108,7 +108,7 @@ public class AnswerMessageService extends PostingService {
      * @return created answer message that was persisted
      */
     public AnswerPost createAnswerMessage(Long courseId, CreateAnswerPostDTO answerMessage) {
-        final User author = this.userRepository.getUserWithAuthorities();
+        final User author = this.userRepository.getUserWithCourseRolesAndAuthorities();
 
         var newAnswerMessage = new AnswerPost();
         newAnswerMessage.setContent(answerMessage.content());
@@ -123,10 +123,11 @@ public class AnswerMessageService extends PostingService {
         conversationService.isMemberOrCreateForCourseWideElseThrow(post.getConversation(), author, Optional.empty());
         var conversation = conversationService.loadParticipantsIfGroupChat(post.getConversation());
 
-        var course = preCheckUserAndCourseForMessaging(author, courseId);
+        var course = conversation.getCourse();
+        preCheckUserAndCourseForCommunicationOrMessaging(author, course);
 
         if (conversation instanceof Channel channel) {
-            channelAuthorizationService.isAllowedToCreateNewAnswerPostInChannel(channel, author);
+            channelAuthorizationService.checkRepliesAllowed(channel);
         }
 
         Set<User> mentionedUsers = parseUserMentions(course, answerMessage.content());
@@ -144,9 +145,8 @@ public class AnswerMessageService extends PostingService {
 
         boolean visibleToStudents = !(conversation instanceof Channel channel) || channel.isVisibleToStudents();
         // Only group chats support @all. In course-wide channels explicit mentions are resolved separately.
-        var candidates = conversation instanceof Channel channel && channel.getIsCourseWide()
-                ? userRepository.findThreadNotificationRecipients(conversationId, courseId, usersInvolved).stream()
-                : getNotificationRecipients(conversation);
+        boolean mentionAll = mentionsAllMembers(conversation, newAnswerMessage.getContent());
+        var candidates = mentionAll ? getNotificationRecipients(conversation) : getThreadRecipients(conversation, usersInvolved);
         var notificationRecipientsList = candidates.filter(recipient -> visibleToStudents || recipient.isAtLeastTutorInCourse()).toList();
         var unreadRecipients = replyRecipients(usersInvolved, notificationRecipientsList, author.getId());
         AnswerPost savedAnswerMessage = answerPostRepository.saveWithUnreadMessages(newAnswerMessage, unreadRecipients.stream().map(User::getId).collect(Collectors.toSet()));
@@ -161,8 +161,7 @@ public class AnswerMessageService extends PostingService {
         var explicitMentionRecipients = singleUserNotificationService.filterAllowedRecipientsInMentionedUsers(mentionedUsers, conversation)
                 .filter((mentionedUser) -> !Objects.equals(mentionedUser.getId(), newAnswerMessage.getAuthor().getId())).toList();
         // "@all" in a group chat adds all members who did not mute or hide it. They get the mention notification instead of the new answer notification.
-        var mentionedUserRecipients = resolveMentionRecipients(explicitMentionRecipients, mentionsAllMembers(conversation, newAnswerMessage.getContent()),
-                notificationRecipientsList, newAnswerMessage.getAuthor().getId());
+        var mentionedUserRecipients = resolveMentionRecipients(explicitMentionRecipients, mentionAll, notificationRecipientsList, newAnswerMessage.getAuthor().getId());
 
         // We only send notifications to users that are part of the conversation, did not mute or hide it and if they were not mentioned (since they get a separate notification
         // for that)
@@ -379,8 +378,19 @@ public class AnswerMessageService extends PostingService {
      * @return list of visible answer posts
      */
     public List<AnswerPost> findVisibleByIdIn(Long courseId, List<Long> answerMessageIds) {
+        return findVisibleByIdIn(authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId), answerMessageIds);
+    }
+
+    /**
+     * Filter unpublished Iris replies using the viewer's verified role in the requested course.
+     *
+     * @param staff            whether the viewer has at least tutor access
+     * @param answerMessageIds requested answer post IDs
+     * @return the replies visible to the viewer
+     */
+    public List<AnswerPost> findVisibleByIdIn(boolean staff, List<Long> answerMessageIds) {
         List<AnswerPost> answerPosts = answerPostRepository.findByIdIn(answerMessageIds);
-        if (authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId)) {
+        if (staff) {
             return answerPosts;
         }
         return answerPosts.stream().filter(answerPost -> !answerPost.isUnverifiedIrisReply()).toList();
@@ -423,7 +433,7 @@ public class AnswerMessageService extends PostingService {
         }
         // The acting tutor must belong to the conversation, mirroring mayUpdateOrDeleteAnswerMessageElseThrow:
         // any course member may verify in a course-wide channel, but a restricted channel requires membership.
-        conversationService.isMemberOrCreateForCourseWideElseThrow(existingAnswerMessage.getPost().getConversation().getId(), user, Optional.empty());
+        conversationService.isMemberOrCreateForCourseWideElseThrow(existingAnswerMessage.getPost().getConversation(), user, Optional.empty());
 
         Set<User> mentionedUsers = Set.of();
         String updatedContent = null;

@@ -127,6 +127,9 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
             """)
     Set<User> findMemberUsersWithRoles(long conversationId);
 
+    @EntityGraph(attributePaths = { "user.courseRoles", "user.authorities" })
+    Set<ConversationParticipant> findWithRolesByConversationIdAndUserIdIn(long conversationId, Set<Long> userIds);
+
     // The caller already has the conversation. Fetching it here also loads every channel subtype.
     @EntityGraph(attributePaths = { "user.courseRoles", "user.authorities" })
     Set<ConversationParticipant> findConversationParticipantsWithUserCourseRolesByConversationId(Long conversationId);
@@ -522,4 +525,34 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
             """)
     void decrementUnreadMessagesCountOfParticipants(@Param("conversationId") Long conversationId, @Param("authorId") Long authorId,
             @Param("creationDate") ZonedDateTime creationDate);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ConversationParticipant cp
+            SET cp.isFavorite = :enabled
+            WHERE cp.conversation.id = :conversationId
+                AND cp.user.id = :userId
+            """)
+    int updateFavorite(long conversationId, long userId, boolean enabled);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ConversationParticipant cp
+            SET cp.isHidden = :enabled
+            WHERE cp.conversation.id = :conversationId
+                AND cp.user.id = :userId
+            """)
+    int updateHidden(long conversationId, long userId, boolean enabled);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ConversationParticipant cp
+            SET cp.isMuted = :enabled
+            WHERE cp.conversation.id = :conversationId
+                AND cp.user.id = :userId
+            """)
+    int updateMuted(long conversationId, long userId, boolean enabled);
 }

@@ -760,7 +760,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
                 JOIN FETCH se.user
-                LEFT JOIN FETCH se.exercises
+                LEFT JOIN FETCH se.exercises e
+                LEFT JOIN FETCH e.exerciseGroup
             WHERE se.exam.id = :examId
                 AND se.submitted IS NOT TRUE
                 AND se.testRun IS NOT TRUE

@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastStudentInCourse;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -110,8 +109,9 @@ public class CourseHomeResource {
      * @return generated encouragement or the deterministic fallback marker
      */
     @PostMapping("courses/{courseId}/home/welcome")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<CourseHomeGeneratedWelcomeDTO> welcome(@PathVariable long courseId, @Valid @RequestBody CourseHomeWelcomeRequestDTO request) {
-        return ResponseEntity.ok(welcomes.generateBounded(courseId, users.getUserWithAuthorities(), request, Instant.now().truncatedTo(ChronoUnit.MILLIS)));
+        return ResponseEntity.ok(authorization.readWithCourseMembership(courseId,
+                () -> welcomes.generateBounded(courseId, users.getUserWithAuthorities(), request, Instant.now().truncatedTo(ChronoUnit.MILLIS))));
     }
 }

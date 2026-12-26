@@ -682,7 +682,10 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
 
     private void addAssessmentFeedbackAndCheckScore(ModelingSubmission submission, List<Feedback> feedbacks, Double pointsAwarded, Double expectedScore) throws Exception {
         feedbacks.add(new Feedback().credits(pointsAwarded).type(FeedbackType.MANUAL_UNREFERENCED).detailText("gj"));
+        queryInterceptor.startQueryCount();
         createAssessment(submission, feedbacks, "/assessment?submit=true", HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from feedback ") && sql.contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from assessment_note ")).hasSizeLessThanOrEqualTo(2);
         ModelingSubmission storedSubmission = modelingSubmissionRepo.findWithEagerResultById(submission.getId()).orElseThrow();
         Result storedResult = resultRepository.findByIdWithEagerFeedbacksAndAssessor(storedSubmission.getLatestResult().getId()).orElseThrow();
         assertThat(storedResult.getScore()).isEqualTo(expectedScore, Offset.offset(offsetByTenThousandth));
@@ -1263,7 +1266,10 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         ModelingAssessmentUpdateDTO body = new ModelingAssessmentUpdateDTO(toFeedbackDTOs(feedbacks),
                 new ComplaintResponseRequestDTO(complaintResponse.getId(), "rejected", new ComplaintResponseRequestDTO.ComplaintRequestDTO(complaint.getId(), false)), null);
 
+        queryInterceptor.startQueryCount();
         ResultDTO updatedResult = request.putWithResponseBody(API_MODELING_SUBMISSIONS + submission.getId() + "/assessment-after-complaint", body, ResultDTO.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text ") || sql.contains(" from feedback ") && sql.contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into result ")).hasSize(1);
 
         assertThat(updatedResult).as("updated result found").isNotNull();
         assertThat(updatedResult.id()).isNotNull();

@@ -70,7 +70,11 @@ class CourseHomeWelcomeResourceTest extends AbstractSpringIntegrationIndependent
         preferences.recordDecision(userUtilService.getUserByLogin(PREFIX + "student1").getId(), decision, ZonedDateTime.now());
         var snapshot = request.get(url(), HttpStatus.OK, CourseHomeDTO.class);
         assertThat(snapshot.welcome().aiEligible()).isTrue();
+        queryInterceptor.startQueryCount();
         var result = generate(snapshot.welcome().contextFingerprint());
+        var sql = queryInterceptor.getStatements().stream().filter(statement -> !statement.contains(" from lti_platform_configuration ")).toList();
+        assertThat(sql).hasSizeLessThanOrEqualTo(22);
+        assertThat(sql).filteredOn(statement -> statement.contains(" from jhi_user ") && statement.startsWith("select exists(")).hasSizeLessThanOrEqualTo(1);
         assertThat(result.source()).isEqualTo(CourseHomeWelcomeSource.AI);
         verify(courseHomeAiClient).generate(eq(preset), any());
         assertThat(result.contextFingerprint()).isEqualTo(snapshot.welcome().contextFingerprint());

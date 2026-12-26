@@ -192,6 +192,8 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentT
         AnswerPostResponseDTO createdAnswerPost = request.postWithResponseBody("/api/communication/courses/" + courseId + "/answer-messages", answerPostDTOToSave,
                 AnswerPostResponseDTO.class, HttpStatus.CREATED);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from conversation ") && sql.contains(".id=?")).hasSizeLessThanOrEqualTo(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from saved_post ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from user_course_role ") && sql.startsWith("select exists("));
         conversationUtilService.assertSensitiveInformationHidden(createdAnswerPost);
         // should not be automatically post resolving
         assertThat(createdAnswerPost.resolvesPost()).isFalse();

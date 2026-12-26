@@ -122,12 +122,13 @@ public class ConversationMessagingService extends PostingService {
         // the path courseId is authoritative: reject messages targeting a conversation that belongs to a different course.
         // this must happen before isMemberOrCreateForCourseWideElseThrow, which would otherwise persist a course-wide auto-join for a mismatching course.
         ensureConversationBelongsToCourseElseThrow(conversation, courseId);
-        conversationService.isMemberOrCreateForCourseWideElseThrow(conversationId, author, Optional.empty());
+        conversationService.isMemberOrCreateForCourseWideElseThrow(conversation, author, Optional.empty());
         log.debug("      createMessage:conversationService.isMemberOrCreateForCourseWideElseThrow DONE");
 
         newMessage.setConversation(conversation);
 
-        var course = preCheckUserAndCourseForMessaging(author, courseId);
+        var course = conversation.getCourse();
+        preCheckUserAndCourseForCommunicationOrMessaging(author, course);
 
         // extra checks for channels
         if (conversation instanceof Channel channel) {

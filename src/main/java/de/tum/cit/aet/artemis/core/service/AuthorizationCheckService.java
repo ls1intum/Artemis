@@ -559,8 +559,20 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastInstructorInCourse(@NonNull Course course, @Nullable User user) {
+        return isAtLeastInstructorInCourse(course.getId(), user);
+    }
+
+    /**
+     * Checks the instructor role using the viewer's loaded course roles when available.
+     *
+     * @param courseId the course
+     * @param user     the viewer, or null for the current user
+     * @return whether the viewer has instructor access
+     */
+    @CheckReturnValue
+    public boolean isAtLeastInstructorInCourse(long courseId, @Nullable User user) {
         user = loadUserIfNeeded(user);
-        return hasCourseRoleAtLeast(user, course, CourseRole.INSTRUCTOR) || hasAdminAccess(user);
+        return hasCourseRoleAtLeast(user, courseId, CourseRole.INSTRUCTOR) || hasAdminAccess(user);
     }
 
     /**

@@ -686,8 +686,14 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var score = (points / programmingExercise.getMaxPoints()) * 100.0;
         manualResult.score(score);
         manualResult.rated(true);
+        queryInterceptor.startQueryCount();
         Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
                 manualResult, Result.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from long_feedback_text ")).hasSizeLessThanOrEqualTo(1);
+        // One draft write and one completion update after the delivery read. No feedback graph is merged twice.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update result ")).hasSizeLessThanOrEqualTo(2);
+        assertThat(response.getCompletionDate()).isNotNull();
+        assertThat(resultRepository.findByIdElseThrow(response.getId()).getCompletionDate()).isNotNull();
         assertThat(response.getScore()).isEqualTo(expectedScore, Offset.offset(offsetByTenThousandth));
     }
 

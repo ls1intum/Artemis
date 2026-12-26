@@ -317,7 +317,7 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         // separately, keeping the message/authentication budget exact even when this request observes a cache miss.
         long platformOriginReads = statements.stream().filter(sql -> sql.contains(" from lti_platform_configuration ")).count();
         assertThat(platformOriginReads).as("LTI-origin cache reads").isBetween(0L, 1L);
-        assertThat(statements.size() - platformOriginReads).as("message and authentication queries").isEqualTo(11);
+        assertThat(statements.size() - platformOriginReads).as("message and authentication queries").isEqualTo(9);
     }
 
     @ParameterizedTest
@@ -1522,7 +1522,10 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         updateParticipant(groupChat, mutedMember, participant -> participant.setIsMuted(true));
         updateParticipant(groupChat, hiddenMember, participant -> participant.setIsHidden(true));
 
+        queryInterceptor.startQueryCount();
         var createdPost = postMessage(groupChat, "@all the exercise sheet is online");
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from jhi_user ") && sql.endsWith(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from conversation ")).hasSizeLessThanOrEqualTo(2);
 
         // the content is stored as typed, the token is not expanded into [user] tags
         assertThat(createdPost.content()).isEqualTo("@all the exercise sheet is online");

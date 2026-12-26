@@ -329,11 +329,7 @@ public class ResultService {
     }
 
     /**
-     * Store the given feedback to the passed result (by replacing all existing feedback) with a workaround for Hibernate exceptions.
-     * <p>
-     * With ordered collections (like result and feedback here), we have to be very careful with the way we persist the objects in the database.
-     * We must first persist the child object without a relation to the parent object. Then, we recreate the association and persist the parent object.
-     * <p>
+     * Store the given feedback in the result, replacing previous items.
      * If the result is not saved (shouldSave = false), the caller is responsible to save the result (which will persist the feedback changes as well)
      *
      * @param result       the result with should be saved with the given feedback
@@ -342,17 +338,13 @@ public class ResultService {
      * @return the updated (and potentially saved) result
      */
     public Result storeFeedbackInResult(@NonNull Result result, Collection<Feedback> feedbackList, boolean shouldSave) {
-        var savedFeedbacks = saveFeedbackWithHibernateWorkaround(result, new ArrayList<>(feedbackList));
+        var savedFeedbacks = prepareFeedback(result, new ArrayList<>(feedbackList), shouldSave);
         result.setFeedbacks(savedFeedbacks);
         return shouldSaveResult(result, shouldSave);
     }
 
     /**
-     * Add the feedback to the passed result with a workaround for Hibernate exceptions.
-     * <p>
-     * With ordered collections (like result and feedback here), we have to be very careful with the way we persist the objects in the database.
-     * We must first persist the child object without a relation to the parent object. Then, we recreate the association and persist the parent object.
-     * <p>
+     * Add the feedback to the result, retaining previous items.
      * If the result is not saved (shouldSave = false), the caller is responsible to save the result (which will persist the feedback changes as well)
      *
      * @param result       the result with should be saved with the given feedback
@@ -362,7 +354,7 @@ public class ResultService {
      */
     @NonNull
     public Result addFeedbackToResult(@NonNull Result result, @NonNull List<Feedback> feedbackList, boolean shouldSave) {
-        List<Feedback> savedFeedbacks = saveFeedbackWithHibernateWorkaround(result, feedbackList);
+        List<Feedback> savedFeedbacks = prepareFeedback(result, feedbackList, shouldSave);
         result.addFeedbacks(savedFeedbacks);
         return shouldSaveResult(result, shouldSave);
     }
@@ -599,51 +591,35 @@ public class ResultService {
     }
 
     @NonNull
-    private List<Feedback> saveFeedbackWithHibernateWorkaround(@NonNull Result result, @NonNull List<Feedback> feedbackList) {
+    private List<Feedback> prepareFeedback(Result result, List<Feedback> feedbackList, boolean saveResult) {
         validateGradingInstructions(feedbackList, result.getExerciseId());
-        List<Feedback> savedFeedbacks = new ArrayList<>();
-
-        // Fetch long feedback texts associated with the provided feedback list
-        Map<Long, LongFeedbackText> longFeedbackTextMap = longFeedbackTextRepository
-                .findByFeedbackIds(feedbackList.stream().filter(feedback -> feedback.getId() != null && feedback.getHasLongFeedbackText()).map(Feedback::getId).toList()).stream()
-                .collect(Collectors.toMap(longFeedbackText -> longFeedbackText.getFeedback().getId(), Function.identity()));
-
-        feedbackList.forEach(feedback -> {
-            handleFeedbackPersistence(feedback, result, longFeedbackTextMap);
-            savedFeedbacks.add(feedback);
-        });
-
-        return savedFeedbacks;
-    }
-
-    private void handleFeedbackPersistence(Feedback feedback, Result result, Map<Long, LongFeedbackText> longFeedbackTextMap) {
-        // The feedback owns the foreign key to its result, so it is saved together with it. This used to detach the
-        // feedback first, which was needed while a result held its feedback in an ordered list and which wrote a row
-        // without a parent for as long as the surrounding save took.
-        feedback.setResult(result);
-
-        // Connect old long feedback text to the feedback before saving, otherwise it would be deleted
-        if (feedback.getId() != null && feedback.getHasLongFeedbackText()) {
-
-            // If the long feedback is not empty, it means that changes have been made on the client, so we do not want
-            // to override the new long feedback with its previous version
-            if (feedback.getLongFeedback().isPresent()) {
-                // Delete the old long feedback so we don't get a duplicate key error
-                longFeedbackTextRepository.deleteByFeedbackId(feedback.getId());
-            }
-            else {
-                LongFeedbackText longFeedback = longFeedbackTextMap.get(feedback.getId());
-                if (longFeedback != null) {
-                    feedback.setLongFeedbackText(Set.of(longFeedback));
-                }
-                else {
-                    // the flag is stale: no long feedback text exists behind it
-                    feedback.setHasLongFeedbackText(false);
+        var withLongText = feedbackList.stream().filter(feedback -> feedback.getId() != null && feedback.getHasLongFeedbackText()).toList();
+        var retainedIds = withLongText.stream().filter(feedback -> feedback.getLongFeedback().isEmpty()).map(Feedback::getId).toList();
+        if (!retainedIds.isEmpty()) {
+            var stored = longFeedbackTextRepository.findByFeedbackIds(retainedIds).stream().collect(Collectors.toMap(text -> text.getFeedback().getId(), Function.identity()));
+            for (Feedback feedback : withLongText) {
+                if (feedback.getLongFeedback().isEmpty()) {
+                    LongFeedbackText text = stored.get(feedback.getId());
+                    if (text == null) {
+                        feedback.setHasLongFeedbackText(false);
+                    }
+                    else {
+                        feedback.setLongFeedbackText(Set.of(text));
+                    }
                 }
             }
         }
-
-        feedbackRepository.saveAndFlush(feedback);
+        feedbackList.forEach(feedback -> feedback.setResult(result));
+        // When the result is saved now, its cascade persists the complete feedback set in one transaction.
+        // Callers deferring the result save still need the generated feedback IDs immediately.
+        if (!saveResult && !feedbackList.isEmpty()) {
+            var replacedIds = withLongText.stream().map(Feedback::getId).filter(id -> !retainedIds.contains(id)).toList();
+            if (!replacedIds.isEmpty()) {
+                longFeedbackTextRepository.deleteByFeedbackIds(replacedIds);
+            }
+            feedbackRepository.saveAllAndFlush(feedbackList);
+        }
+        return feedbackList;
     }
 
     @NonNull
@@ -656,7 +632,7 @@ public class ResultService {
             // Set all long feedback IDs to null to make hibernate aware that the long feedback doesn't exist.
             result.getFeedbacks().forEach(feedback -> feedback.getLongFeedback().ifPresent(longFeedbackText -> longFeedbackText.setId(null)));
             // Note: This also saves the feedback objects in the database because of the 'cascade = CascadeType.ALL' option.
-            return resultRepository.save(result);
+            return resultRepository.saveAssessmentWithFeedback(result);
         }
         else {
             return result;
@@ -910,7 +886,9 @@ public class ResultService {
         // Use the persisted result state to still clean up the old LongFeedbackText row for that feedback id.
         result.getFeedbacks().stream().filter(feedback -> feedback.getId() != null && updatedFeedbackIds.contains(feedback.getId()) && feedback.getHasLongFeedbackText())
                 .map(Feedback::getId).forEach(feedbackIdsWithLongText::add);
-        longFeedbackTextRepository.deleteByFeedbackIds(new ArrayList<>(feedbackIdsWithLongText));
+        if (!feedbackIdsWithLongText.isEmpty()) {
+            longFeedbackTextRepository.deleteByFeedbackIds(new ArrayList<>(feedbackIdsWithLongText));
+        }
         List<Feedback> feedbacks = new ArrayList<>(feedbackList);
         result.updateAllFeedbackItems(feedbacks, true);
     }

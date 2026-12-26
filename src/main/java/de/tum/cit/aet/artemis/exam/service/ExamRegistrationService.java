@@ -316,9 +316,7 @@ public class ExamRegistrationService {
         // An unassigned attempt has no student whose participations we could look up.
         if (deleteParticipationsAndSubmission && studentExam.getUser() != null) {
             List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerSubmissions(studentExam);
-            for (var participation : participations) {
-                participationDeletionService.delete(participation.getId());
-            }
+            participationDeletionService.deleteExamParticipationsById(participations.stream().map(StudentParticipation::getId).toList());
         }
 
         // Delete the student exam

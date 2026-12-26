@@ -9,12 +9,13 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.dto.ChannelIdAndNameDTO;
+import de.tum.cit.aet.artemis.communication.dto.ChannelListEntryDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelSubTypeReferenceDatesDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -71,10 +72,6 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
             ORDER BY channel.name
             """)
     List<Channel> findChannelsByCourseId(@Param("courseId") Long courseId);
-
-    // Staff do not need the associated exercises, lectures or exams for student visibility checks.
-    @EntityGraph(attributePaths = { "creator", "course" })
-    List<Channel> findAllByCourseIdOrderByNameAsc(long courseId);
 
     @Query("""
             SELECT channel
@@ -142,29 +139,46 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
     Long findChannelIdByExamId(@Param("examId") Long examId);
 
     /**
-     * Find all course-wide channels and all other channels the user participates in, in a given course.
-     * <p>
-     * The participants are joined with the user in the {@code ON} clause, not with all participants of the channel: a join of all participants
-     * would repeat every course-wide channel once per participant, which needs a {@code DISTINCT} to undo and is the most expensive query
-     * of a busy course. A user has at most one participant row per conversation, so every channel is returned once.
+     * Join only this viewer's membership, even in course-wide channels. Student visibility is independent of
+     * membership. Lectures stay visible and the exam visibility date can precede its start.
      *
-     * @param courseId the ID of the course to search in
-     * @param userId   the ID of the user
-     * @return the channels of the user, ordered by name
+     * @param courseId          the course
+     * @param userId            the viewer
+     * @param joinedOnly        restrict the sidebar to joined and course-wide channels
+     * @param studentVisibility apply the release rules for students
+     * @param now               the visibility cutoff
+     * @return the channels in name order
      */
     @Query("""
-            SELECT channel
-            FROM Channel channel
-                LEFT JOIN ConversationParticipant conversationParticipant
-                    ON conversationParticipant.conversation.id = channel.id
-                AND conversationParticipant.user.id = :userId
-                LEFT JOIN FETCH channel.course
-                LEFT JOIN FETCH channel.creator
-            WHERE channel.course.id = :courseId
-                AND (channel.isCourseWide OR conversationParticipant.id IS NOT NULL)
-            ORDER BY channel.name
+            SELECT c.id, c.creationDate, c.lastMessageDate, creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
+                c.name, c.description, c.topic, c.isPublic, c.isAnnouncementChannel, c.isArchived, c.isCourseWide, e.id, l.id, exam.id,
+                COALESCE(e.releaseDate, l.startDate, exam.startDate), COALESCE(e.dueDate, l.endDate, exam.endDate)
+            FROM Channel c
+                LEFT JOIN c.conversationParticipants viewer ON viewer.user.id = :userId
+                LEFT JOIN c.creator creator
+                LEFT JOIN c.exercise e
+                LEFT JOIN c.lecture l
+                LEFT JOIN c.exam exam
+            WHERE c.course.id = :courseId
+                AND (:joinedOnly = FALSE OR c.isCourseWide = TRUE OR viewer.id IS NOT NULL)
+                AND (:studentVisibility = FALSE OR (e.exerciseGroup IS NULL AND (e.releaseDate IS NULL OR e.releaseDate < :now)
+                    AND (exam.id IS NULL OR exam.visibleDate < :now)))
+            ORDER BY c.name
             """)
-    List<Channel> findChannelsOfUser(@Param("courseId") Long courseId, @Param("userId") Long userId);
+    List<ChannelListEntryDTO> findChannelList(long courseId, long userId, boolean joinedOnly, boolean studentVisibility, ZonedDateTime now);
+
+    @Query("""
+            SELECT c.id, c.name
+            FROM Channel c
+                LEFT JOIN c.exercise e
+                LEFT JOIN c.exam exam
+            WHERE c.course.id = :courseId
+                AND (c.isCourseWide = TRUE OR c.isPublic = TRUE)
+                AND e.exerciseGroup IS NULL
+                AND (e.releaseDate IS NULL OR e.releaseDate < :now)
+                AND (exam.id IS NULL OR exam.visibleDate < :now)
+            """)
+    List<ChannelIdAndNameDTO> findPublicChannelNames(long courseId, ZonedDateTime now);
 
     @Query("""
             SELECT DISTINCT channel
