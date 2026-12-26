@@ -431,6 +431,220 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PlagiarismCaseVerdictResponse'}
+  /api/notification/global-notification-settings/{notificationType}:
+    put:
+      tags: [global-notification-setting]
+      summary: Update a global notification setting for the current user
+      operationId: GlobalNotificationSetting_updateGlobalNotificationSetting
+      parameters:
+      - name: notificationType
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/GlobalNotificationType'}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateGlobalNotificationSetting'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GlobalNotificationSetting'}
+  /api/notification/courses/{courseId}/status:
+    put:
+      tags: [user-course-notification-status]
+      operationId: UserCourseNotificationStatus_updateNotificationStatus
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserCourseNotificationStatusUpdateRequest'}
+        required: true
+      responses:
+        '200': {description: Notification state updated; empty response body}
+  /api/notification/courses/{courseId}/setting-specification:
+    put:
+      tags: [user-course-notification-setting]
+      description: Select custom preset 0 for the current course member and set the
+        given channel flags. Changing from another preset first stores the flags of
+        that preset. An omitted flag keeps its stored value; if nothing is stored
+        for the notification type, it is stored as false
+      operationId: UserCourseNotificationSetting_setUserCourseNotificationSpecification
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseNotificationSettingSpecificationRequest'}
+        required: true
+      responses:
+        '200': {description: Specifications applied; empty response body}
+  /api/notification/courses/{courseId}/setting-preset:
+    put:
+      tags: [user-course-notification-setting]
+      description: Apply the JSON numeric preset id for the current course member,
+        including custom preset 0
+      operationId: UserCourseNotificationSetting_setUserCourseNotificationPreset
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {type: integer, format: int32, maximum: 32767, minimum: -32768}
+        required: true
+      responses:
+        '200': {description: Preset applied; empty response body}
+        '400':
+          description: Missing or unknown preset id
+          content:
+            application/problem+json:
+              schema: {type: object}
+  /api/notification/courses/{courseId}/seen:
+    put:
+      tags: [user-course-notification-status]
+      operationId: UserCourseNotificationStatus_markDisplayedNotificationsAsSeen
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserCourseNotificationSeenRequest'}
+        required: true
+      responses:
+        '200': {description: Notification state updated; empty response body}
+  /api/notification/courses/{courseId}/archive-all:
+    put:
+      tags: [user-course-notification-status]
+      operationId: UserCourseNotificationStatus_archiveAll
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: Notification state updated; empty response body}
+  /api/notification/admin/system-notifications:
+    get:
+      tags: [admin-system-notification]
+      operationId: AdminSystemNotification_getAllSystemNotifications
+      parameters:
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema: {type: integer, default: 20, minimum: 1}
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default
+          sort order is ascending. Multiple sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+      responses:
+        '200':
+          description: System notifications for the requested page
+          headers:
+            X-Total-Count:
+              description: Total number of system notifications
+              style: simple
+              schema: {type: integer, format: int64}
+            Link:
+              description: Pagination links
+              style: simple
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SystemNotification'}
+    put:
+      tags: [admin-system-notification]
+      operationId: AdminSystemNotification_updateSystemNotification
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SystemNotificationUpdate'}
+        required: true
+      responses:
+        '200':
+          description: Updated system notification
+          headers:
+            X-artemisApp-params:
+              description: URL-encoded entity id (prefix configured by jhipster.clientApp.name)
+              style: simple
+              schema: {type: string}
+            X-artemisApp-alert:
+              description: Entity alert key (prefix configured by jhipster.clientApp.name)
+              style: simple
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemNotification'}
+        '400':
+          description: ID must identify an existing notification; both dates must
+            be present and the start must precede expiry
+          content:
+            application/problem+json:
+              schema: {type: object}
+    post:
+      tags: [admin-system-notification]
+      operationId: AdminSystemNotification_createSystemNotification
+      parameters:
+      - name: sendMaintenanceEmail
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SystemNotificationUpdate'}
+        required: true
+      responses:
+        '201':
+          description: Created system notification
+          headers:
+            X-artemisApp-params:
+              description: URL-encoded entity id (prefix configured by jhipster.clientApp.name)
+              style: simple
+              schema: {type: string}
+            X-artemisApp-alert:
+              description: Entity alert key (prefix configured by jhipster.clientApp.name)
+              style: simple
+              schema: {type: string}
+            Location:
+              description: 'Created notification URI: /api/notifications/{id}'
+              style: simple
+              schema: {type: string, format: uri-reference}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemNotification'}
+        '400':
+          description: ID must be absent; both dates must be present and the start
+            must precede expiry
+          content:
+            application/problem+json:
+              schema: {type: object}
   /api/metis/exercises/{exerciseId}/questions/{questionId}/text:
     put:
       tags: [metis-question-review]
@@ -2042,6 +2256,36 @@ paths:
         required: true
       responses:
         '200': {description: OK}
+  /api/notification/push_notification/register:
+    post:
+      tags: [push-notification]
+      summary: Register a native push device
+      operationId: PushNotification_registerPushNotificationDevice
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PushNotificationRegisterBody'}
+        required: true
+      responses:
+        '200':
+          description: Registration stored; the encryption key for this device, newly
+            generated or kept from an earlier registration, and its algorithm
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PushNotificationRegister'}
+        '401': {description: Authentication credentials could not be parsed or have
+            expired}
+        '400':
+          description: Malformed JSON or an unknown enum value
+          content:
+            application/problem+json:
+              schema: {type: object}
+        '500':
+          description: Invalid nonnull version format currently reaches the generic
+            server error handler
+          content:
+            application/problem+json:
+              schema: {type: object}
   /api/metis/exercises/{exerciseId}/questions/{questionId}/regenerate:
     post:
       tags: [metis-question-review]
@@ -4606,6 +4850,128 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/PlagiarismCaseOverview'}
+  /api/notification/public/system-notifications/active:
+    get:
+      tags: [public-system-notification]
+      operationId: PublicSystemNotification_getActiveAndFutureSystemNotifications
+      responses:
+        '200':
+          description: Active and future system notifications, accessible anonymously
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SystemNotification'}
+  /api/notification/global-notification-settings:
+    get:
+      tags: [global-notification-setting]
+      summary: Get the current user's global notification settings
+      operationId: GlobalNotificationSetting_getGlobalNotificationSettings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {type: boolean}
+  /api/notification/courses/{courseId}:
+    get:
+      tags: [course-notification]
+      description: Get a page of the non-archived notifications of the current course
+        member, always ordered by descending notification id
+      operationId: CourseNotification_getCourseNotifications
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        schema: {type: integer, default: 20, minimum: 1}
+      responses:
+        '200':
+          description: Non-archived notifications, with nullable reconstruction entries
+            and unchanged pagination totals
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseNotificationPage'}
+  /api/notification/courses/{courseId}/settings:
+    get:
+      tags: [user-course-notification-setting]
+      operationId: UserCourseNotificationSetting_getUserCourseNotificationSettings
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Effective notification settings for the current course member
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseNotificationSettingInfo'}
+  /api/notification/courses/info:
+    get:
+      tags: [course-notification]
+      operationId: CourseNotification_getCourseNotificationInfo
+      responses:
+        '200':
+          description: Notification types, delivery channels and setting presets
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseNotificationInfo'}
+  /api/notification/admin/system-notifications/{notificationId}:
+    get:
+      tags: [admin-system-notification]
+      operationId: AdminSystemNotification_getSystemNotification
+      parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The requested system notification
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemNotification'}
+        '404': {description: System notification not found}
+    delete:
+      tags: [admin-system-notification]
+      operationId: AdminSystemNotification_deleteSystemNotification
+      parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Deleted system notification; empty response body
+          headers:
+            X-artemisApp-params:
+              description: URL-encoded entity id (prefix configured by jhipster.clientApp.name)
+              style: simple
+              schema: {type: string}
+            X-artemisApp-alert:
+              description: Entity alert key (prefix configured by jhipster.clientApp.name)
+              style: simple
+              schema: {type: string}
+  /api/notification/admin/system-notifications/maintenance-recipients-count:
+    get:
+      tags: [admin-system-notification]
+      operationId: AdminSystemNotification_getMaintenanceRecipientsCount
+      responses:
+        '200':
+          description: Number of maintenance email recipients, including zero
+          content:
+            application/json:
+              schema: {type: integer, format: int64}
   /api/metis/exercises/{exerciseId}/status:
     get:
       tags: [metis-student-check]
@@ -7766,6 +8132,40 @@ paths:
         schema: {type: boolean}
       responses:
         '200': {description: OK}
+  /api/notification/push_notification/unregister:
+    delete:
+      tags: [push-notification]
+      summary: Unregister a native push device for the current user
+      operationId: PushNotification_unregisterPushNotificationDevice
+      parameters:
+      - name: token
+        in: query
+        description: Device token; a nonblank query value overrides the deprecated
+          body token
+        required: false
+        schema: {type: string}
+      - name: deviceType
+        in: query
+        description: Device transport; a supplied query value overrides the deprecated
+          body deviceType
+        required: false
+        schema: {$ref: '#/components/schemas/PushNotificationDeviceType'}
+      requestBody:
+        description: Deprecated compatibility body for older native clients; each
+          field independently supplies an absent query value, with blank query tokens
+          also falling back
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PushNotificationUnregisterRequest'}
+      responses:
+        '200': {description: Registration removed; empty response body}
+        '400':
+          description: Incomplete effective fields return an empty response; malformed
+            JSON or enums return problem details
+          content:
+            application/problem+json:
+              schema: {type: object}
+        '404': {description: No matching registration belongs to the current user}
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}:
     delete:
       tags: [lecture-unit]
@@ -9055,6 +9455,98 @@ components:
         verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
         verdictDate: {type: string, format: date-time}
       required: [verdict, verdictBy, verdictDate, verdictPointDeduction]
+    GlobalNotificationType:
+      type: string
+      enum: [NEW_LOGIN, NEW_PASSKEY_ADDED, VCS_TOKEN_EXPIRED, SSH_KEY_EXPIRED, MAINTENANCE,
+        MAVEN_CENTRAL_RATE_LIMIT, PASSWORD_CHANGED, CREDENTIALS_REVOKED]
+    UpdateGlobalNotificationSetting:
+      type: object
+      properties:
+        enabled:
+          type: [boolean, 'null']
+          default: false
+          description: Whether this notification is enabled. Omitted or null values
+            default to false.
+    GlobalNotificationSetting:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        userId: {type: integer, format: int64}
+        notificationType: {$ref: '#/components/schemas/GlobalNotificationType'}
+        enabled: {type: boolean}
+      required: [enabled, id, notificationType, userId]
+    UserCourseNotificationStatusType:
+      type: string
+      enum: [UNSEEN, SEEN, ARCHIVED]
+    UserCourseNotificationStatusUpdateRequest:
+      type: object
+      properties:
+        notificationIds:
+          type: array
+          items: {type: integer, format: int64}
+        statusType: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+      required: [notificationIds, statusType]
+    CourseNotificationSettingSpecificationRequest:
+      type: object
+      properties:
+        notificationTypeChannels:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            description: Channel flags to set. An omitted flag keeps its stored value;
+              if nothing is stored for the notification type, it is stored as false
+            properties:
+              WEBAPP: {type: boolean}
+              PUSH: {type: boolean}
+              EMAIL: {type: boolean}
+          description: Notification type ids (decimal Short values) as JSON object
+            keys
+      required: [notificationTypeChannels]
+    UserCourseNotificationSeenRequest:
+      type: object
+      properties:
+        notificationIds:
+          type: array
+          items: {type: integer, format: int64}
+      required: [notificationIds]
+    SystemNotificationType:
+      type: string
+      enum: [WARNING, INFO]
+    SystemNotificationUpdate:
+      type: object
+      properties:
+        id:
+          type: [integer, 'null']
+          format: int64
+          description: Omit on creation; required on update
+        title:
+          type: [string, 'null']
+          maxLength: 255
+          minLength: 0
+        text:
+          type: [string, 'null']
+          maxLength: 2000
+          minLength: 0
+        notificationDate: {type: string, format: date-time, description: Start instant;
+            must precede expireDate}
+        expireDate: {type: string, format: date-time, description: Expiry instant;
+            both dates are required for a successful write}
+        type:
+          oneOf:
+          - {$ref: '#/components/schemas/SystemNotificationType'}
+          - {type: 'null'}
+      required: [expireDate, notificationDate]
+    SystemNotification:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        text: {type: string}
+        notificationDate: {type: string, format: date-time}
+        expireDate: {type: string, format: date-time}
+        type: {$ref: '#/components/schemas/SystemNotificationType'}
+      required: [id]
     MetisQuestionTextRequest:
       type: object
       properties:
@@ -10388,6 +10880,35 @@ components:
         isNewSession: {type: boolean}
         id: {type: integer, format: int64}
       required: [quizQuestionWithSolutionDTO]
+    PushNotificationApiType:
+      type: string
+      enum: [DEFAULT, IOS_V2]
+    PushNotificationDeviceType:
+      type: string
+      enum: [FIREBASE, APNS]
+    PushNotificationRegisterBody:
+      type: object
+      properties:
+        token: {type: string}
+        deviceType: {$ref: '#/components/schemas/PushNotificationDeviceType'}
+        apiType:
+          default: DEFAULT
+          description: Omitted or null selects DEFAULT
+          oneOf:
+          - {$ref: '#/components/schemas/PushNotificationApiType'}
+          - {type: 'null'}
+        versionCode:
+          type: [string, 'null']
+          description: Optional native app version; invalid nonnull values currently
+            reach the generic server error handler
+          pattern: ^\d+\.\d+\.\d+$
+      required: [deviceType, token]
+    PushNotificationRegister:
+      type: object
+      properties:
+        secretKey: {type: string}
+        algorithm: {type: string}
+      required: [algorithm, secretKey]
     MetisQuestionApprovalRequest:
       type: object
       properties:
@@ -12434,6 +12955,367 @@ components:
         hasStudentAnswer: {type: boolean}
       required: [createdByContinuousPlagiarismControl, exercise, hasStudentAnswer,
         id, plagiarismSubmissionCount]
+    AddedToChannelPayload:
+      type: object
+      properties:
+        channelModerator: {type: string}
+        channelName: {type: string}
+        channelId: {type: integer, format: int64}
+    AtlasCompetencyUpdatePayload:
+      type: object
+      properties:
+        outcome: {type: string}
+        exerciseCount: {type: integer, format: int32}
+        appliedCount: {type: integer, format: int32}
+        createdCount: {type: integer, format: int32}
+        editedCount: {type: integer, format: int32}
+        deletedCount: {type: integer, format: int32}
+        assignedCount: {type: integer, format: int32}
+        unassignedCount: {type: integer, format: int32}
+        changesMarkdown: {type: string}
+        omittedCount: {type: integer, format: int32}
+      required: [appliedCount, assignedCount, createdCount, deletedCount, editedCount,
+        exerciseCount, omittedCount, unassignedCount]
+    AttachmentChangedPayload:
+      type: object
+      properties:
+        attachmentName: {type: string}
+        unitName: {type: string}
+        exerciseId: {type: integer, format: int64}
+        lectureId: {type: integer, format: int64}
+        notificationText: {type: string}
+    ChannelDeletedPayload:
+      type: object
+      properties:
+        deletingUser: {type: string}
+        channelName: {type: string}
+    CourseNotificationCategory:
+      type: string
+      enum: [GENERAL, COMMUNICATION, IRIS_REVIEW]
+    CourseNotification:
+      discriminator:
+        propertyName: notificationType
+        mapping: {newPostNotification: '#/components/schemas/NewPostCourseNotification',
+          newAnswerNotification: '#/components/schemas/NewAnswerCourseNotification',
+          newMentionNotification: '#/components/schemas/NewMentionCourseNotification',
+          newAnnouncementNotification: '#/components/schemas/NewAnnouncementCourseNotification',
+          newExerciseNotification: '#/components/schemas/NewExerciseCourseNotification',
+          exerciseOpenForPracticeNotification: '#/components/schemas/ExerciseOpenForPracticeCourseNotification',
+          exerciseAssessedNotification: '#/components/schemas/ExerciseAssessedCourseNotification',
+          exerciseUpdatedNotification: '#/components/schemas/ExerciseUpdatedCourseNotification',
+          quizExerciseStartedNotification: '#/components/schemas/QuizExerciseStartedCourseNotification',
+          attachmentChangedNotification: '#/components/schemas/AttachmentChangedCourseNotification',
+          newManualFeedbackRequestNotification: '#/components/schemas/NewManualFeedbackRequestCourseNotification',
+          duplicateTestCaseNotification: '#/components/schemas/DuplicateTestCaseCourseNotification',
+          newCpcPlagiarismCaseNotification: '#/components/schemas/NewCpcPlagiarismCaseCourseNotification',
+          newPlagiarismCaseNotification: '#/components/schemas/NewPlagiarismCaseCourseNotification',
+          programmingBuildRunUpdateNotification: '#/components/schemas/ProgrammingBuildRunUpdateCourseNotification',
+          programmingTestCasesChangedNotification: '#/components/schemas/ProgrammingTestCasesChangedCourseNotification',
+          plagiarismCaseVerdictNotification: '#/components/schemas/PlagiarismCaseVerdictCourseNotification',
+          channelDeletedNotification: '#/components/schemas/ChannelDeletedCourseNotification',
+          addedToChannelNotification: '#/components/schemas/AddedToChannelCourseNotification',
+          removedFromChannelNotification: '#/components/schemas/RemovedFromChannelCourseNotification',
+          tutorialGroupAssignedNotification: '#/components/schemas/TutorialGroupAssignedCourseNotification',
+          tutorialGroupDeletedNotification: '#/components/schemas/TutorialGroupDeletedCourseNotification',
+          registeredToTutorialGroupNotification: '#/components/schemas/RegisteredToTutorialGroupCourseNotification',
+          deregisteredFromTutorialGroupNotification: '#/components/schemas/DeregisteredFromTutorialGroupCourseNotification',
+          tutorialGroupUnassignedNotification: '#/components/schemas/TutorialGroupUnassignedCourseNotification',
+          irisResponseNeedsReviewNotification: '#/components/schemas/IrisResponseNeedsReviewCourseNotification',
+          atlasCompetencyUpdateNotification: '#/components/schemas/AtlasCompetencyUpdateCourseNotification',
+          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification'}
+      oneOf:
+      - {$ref: '#/components/schemas/NewPostCourseNotification'}
+      - {$ref: '#/components/schemas/NewAnswerCourseNotification'}
+      - {$ref: '#/components/schemas/NewMentionCourseNotification'}
+      - {$ref: '#/components/schemas/NewAnnouncementCourseNotification'}
+      - {$ref: '#/components/schemas/NewExerciseCourseNotification'}
+      - {$ref: '#/components/schemas/ExerciseOpenForPracticeCourseNotification'}
+      - {$ref: '#/components/schemas/ExerciseAssessedCourseNotification'}
+      - {$ref: '#/components/schemas/ExerciseUpdatedCourseNotification'}
+      - {$ref: '#/components/schemas/QuizExerciseStartedCourseNotification'}
+      - {$ref: '#/components/schemas/AttachmentChangedCourseNotification'}
+      - {$ref: '#/components/schemas/NewManualFeedbackRequestCourseNotification'}
+      - {$ref: '#/components/schemas/DuplicateTestCaseCourseNotification'}
+      - {$ref: '#/components/schemas/NewCpcPlagiarismCaseCourseNotification'}
+      - {$ref: '#/components/schemas/NewPlagiarismCaseCourseNotification'}
+      - {$ref: '#/components/schemas/ProgrammingBuildRunUpdateCourseNotification'}
+      - {$ref: '#/components/schemas/ProgrammingTestCasesChangedCourseNotification'}
+      - {$ref: '#/components/schemas/PlagiarismCaseVerdictCourseNotification'}
+      - {$ref: '#/components/schemas/ChannelDeletedCourseNotification'}
+      - {$ref: '#/components/schemas/AddedToChannelCourseNotification'}
+      - {$ref: '#/components/schemas/RemovedFromChannelCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupAssignedCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupDeletedCourseNotification'}
+      - {$ref: '#/components/schemas/RegisteredToTutorialGroupCourseNotification'}
+      - {$ref: '#/components/schemas/DeregisteredFromTutorialGroupCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupUnassignedCourseNotification'}
+      - {$ref: '#/components/schemas/IrisResponseNeedsReviewCourseNotification'}
+      - {$ref: '#/components/schemas/AtlasCompetencyUpdateCourseNotification'}
+      - {$ref: '#/components/schemas/IrisResponseCourseNotification'}
+    CourseNotificationPage:
+      type: object
+      properties:
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/NullableCourseNotification'}
+        pageNumber: {type: integer, format: int32}
+        pageSize: {type: integer, format: int32}
+        totalElements: {type: integer, format: int64}
+        totalPages: {type: integer, format: int32}
+      required: [pageNumber, pageSize, totalElements, totalPages]
+    DeregisteredFromTutorialGroupPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        moderatorName: {type: string}
+    DuplicateTestCasePayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        releaseDate: {type: string}
+        dueDate: {type: string}
+        examId: {type: integer, format: int64}
+        exerciseGroupId: {type: integer, format: int64}
+    ExerciseAssessedPayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        exerciseType: {type: string}
+        numberOfPoints: {type: integer, format: int64}
+        score: {type: integer, format: int64}
+        examId: {type: integer, format: int64}
+    ExerciseOpenForPracticePayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+    ExerciseUpdatedPayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        examId: {type: integer, format: int64}
+        exerciseGroupId: {type: integer, format: int64}
+        exerciseType: {type: string}
+        notificationText: {type: string}
+    IrisResponseNeedsReviewPayload:
+      type: object
+      properties:
+        postMarkdownContent: {type: string}
+        postCreationDate: {type: string}
+        postAuthorName: {type: string}
+        postId: {type: integer, format: int64}
+        replyMarkdownContent: {type: string}
+        replyCreationDate: {type: string}
+        replyId: {type: integer, format: int64}
+        replyConfidence: {type: number, format: double}
+        channelName: {type: string}
+        channelId: {type: integer, format: int64}
+    IrisResponsePayload:
+      type: object
+      properties:
+        sessionId: {type: integer, format: int64}
+        messagePreview: {type: string}
+        chatTitle: {type: string}
+    NewAnnouncementPayload:
+      type: object
+      properties:
+        postId: {type: integer, format: int64}
+        postTitle: {type: string}
+        postMarkdownContent: {type: string}
+        authorName: {type: string}
+        authorImageUrl: {type: string}
+        authorId: {type: integer, format: int64}
+        channelId: {type: integer, format: int64}
+    NewAnswerPayload:
+      type: object
+      properties:
+        postMarkdownContent: {type: string}
+        postCreationDate: {type: string}
+        postAuthorName: {type: string}
+        postId: {type: integer, format: int64}
+        replyMarkdownContent: {type: string}
+        replyCreationDate: {type: string}
+        replyAuthorName: {type: string}
+        replyAuthorId: {type: integer, format: int64}
+        replyImageUrl: {type: string}
+        replyId: {type: integer, format: int64}
+        channelName: {type: string}
+        channelId: {type: integer, format: int64}
+        replyIsBot: {type: boolean}
+      required: [replyIsBot]
+    NewCpcPlagiarismCasePayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        exerciseType: {type: string}
+        postMarkdownContent: {type: string}
+        examId: {type: integer, format: int64}
+    NewExercisePayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        difficulty: {type: string}
+        releaseDate: {type: string}
+        dueDate: {type: string}
+        numberOfPoints: {type: integer, format: int64}
+    NewManualFeedbackRequestPayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        examId: {type: integer, format: int64}
+    NewMentionPayload:
+      type: object
+      properties:
+        postMarkdownContent: {type: string}
+        postCreationDate: {type: string}
+        postAuthorName: {type: string}
+        postId: {type: integer, format: int64}
+        replyMarkdownContent: {type: string}
+        replyCreationDate: {type: string}
+        replyAuthorName: {type: string}
+        replyAuthorId: {type: integer, format: int64}
+        replyImageUrl: {type: string}
+        replyId: {type: integer, format: int64}
+        channelName: {type: string}
+        channelId: {type: integer, format: int64}
+        replyIsBot: {type: boolean}
+      required: [replyIsBot]
+    NewPlagiarismCasePayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        exerciseType: {type: string}
+        postMarkdownContent: {type: string}
+        examId: {type: integer, format: int64}
+    NewPostPayload:
+      type: object
+      properties:
+        postId: {type: integer, format: int64}
+        postMarkdownContent: {type: string}
+        channelId: {type: integer, format: int64}
+        channelName: {type: string}
+        channelType: {type: string}
+        authorName: {type: string}
+        authorImageUrl: {type: string}
+        authorId: {type: integer, format: int64}
+        authorIsBot: {type: boolean}
+      required: [authorIsBot]
+    PlagiarismCaseVerdictPayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        exerciseType: {type: string}
+        verdict: {type: string}
+        examId: {type: integer, format: int64}
+    ProgrammingBuildRunUpdatePayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        examId: {type: integer, format: int64}
+        exerciseGroupId: {type: integer, format: int64}
+    ProgrammingTestCasesChangedPayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        examId: {type: integer, format: int64}
+        exerciseGroupId: {type: integer, format: int64}
+    QuizExerciseStartedPayload:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+    RegisteredToTutorialGroupPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        moderatorName: {type: string}
+    RemovedFromChannelPayload:
+      type: object
+      properties:
+        channelModerator: {type: string}
+        channelName: {type: string}
+        channelId: {type: integer, format: int64}
+    TutorialGroupAssignedPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        moderatorName: {type: string}
+    TutorialGroupDeletedPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        moderatorName: {type: string}
+    TutorialGroupUnassignedPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        moderatorName: {type: string}
+    CourseNotificationSettingInfo:
+      type: object
+      properties:
+        selectedPreset: {type: integer, format: int32}
+        notificationTypeChannels:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            description: All effective channel flags
+            properties:
+              WEBAPP: {type: boolean}
+              PUSH: {type: boolean}
+              EMAIL: {type: boolean}
+            required: [EMAIL, PUSH, WEBAPP]
+          description: Notification type ids (decimal Short values) as JSON object
+            keys
+      required: [selectedPreset]
+    CourseNotificationInfo:
+      type: object
+      properties:
+        notificationTypes:
+          type: object
+          additionalProperties: {type: string}
+        channels:
+          type: array
+          items: {$ref: '#/components/schemas/NotificationChannelOption'}
+        presets:
+          type: array
+          items: {$ref: '#/components/schemas/UserCourseNotificationSettingPreset'}
+    NotificationChannelOption:
+      type: string
+      enum: [WEBAPP, PUSH, EMAIL]
+    UserCourseNotificationSettingPreset:
+      type: object
+      properties:
+        identifier: {type: string}
+        typeId: {type: integer, format: int32}
+        presetMap:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            description: All effective channel flags
+            properties:
+              WEBAPP: {type: boolean}
+              PUSH: {type: boolean}
+              EMAIL: {type: boolean}
+            required: [EMAIL, PUSH, WEBAPP]
+          description: Readable notification type names as JSON object keys
+      required: [identifier, typeId]
     MetisExerciseStatus:
       type: object
       properties:
@@ -14723,6 +15605,17 @@ components:
         workload: {type: string}
         version: {type: integer, format: int32}
         profile: {type: string}
+    PushNotificationUnregisterRequest:
+      type: object
+      description: Deprecated compatibility body; pass token and deviceType as query
+        parameters. Each field independently falls back to this body.
+      properties:
+        token:
+          type: [string, 'null']
+        deviceType:
+          oneOf:
+          - {$ref: '#/components/schemas/PushNotificationDeviceType'}
+          - {type: 'null'}
     QuizQuestionPoolDeletion:
       type: object
       description: The result of deleting quiz question pool items
@@ -14813,3 +15706,742 @@ components:
         numberOfPlagiarismComparisons: {type: integer, format: int64}
         numberOfBuilds: {type: integer, format: int64}
       x-parent: true
+    NewPostCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [newPostNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/NewPostPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    NewAnswerCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [newAnswerNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/NewAnswerPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    NewMentionCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [newMentionNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/NewMentionPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    NewAnnouncementCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [newAnnouncementNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/NewAnnouncementPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    NewExerciseCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [newExerciseNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/NewExercisePayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    ExerciseOpenForPracticeCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [exerciseOpenForPracticeNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/ExerciseOpenForPracticePayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    ExerciseAssessedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [exerciseAssessedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/ExerciseAssessedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    ExerciseUpdatedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [exerciseUpdatedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/ExerciseUpdatedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    QuizExerciseStartedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [quizExerciseStartedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/QuizExerciseStartedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    AttachmentChangedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [attachmentChangedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/AttachmentChangedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    NewManualFeedbackRequestCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [newManualFeedbackRequestNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/NewManualFeedbackRequestPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    DuplicateTestCaseCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [duplicateTestCaseNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/DuplicateTestCasePayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    NewCpcPlagiarismCaseCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [newCpcPlagiarismCaseNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/NewCpcPlagiarismCasePayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    NewPlagiarismCaseCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [newPlagiarismCaseNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/NewPlagiarismCasePayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    ProgrammingBuildRunUpdateCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [programmingBuildRunUpdateNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/ProgrammingBuildRunUpdatePayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    ProgrammingTestCasesChangedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [programmingTestCasesChangedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/ProgrammingTestCasesChangedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    PlagiarismCaseVerdictCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [plagiarismCaseVerdictNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/PlagiarismCaseVerdictPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    ChannelDeletedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [channelDeletedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/ChannelDeletedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    AddedToChannelCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [addedToChannelNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/AddedToChannelPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    RemovedFromChannelCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [removedFromChannelNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/RemovedFromChannelPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    TutorialGroupAssignedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [tutorialGroupAssignedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/TutorialGroupAssignedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    TutorialGroupDeletedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [tutorialGroupDeletedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/TutorialGroupDeletedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    RegisteredToTutorialGroupCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [registeredToTutorialGroupNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/RegisteredToTutorialGroupPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    DeregisteredFromTutorialGroupCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [deregisteredFromTutorialGroupNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/DeregisteredFromTutorialGroupPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    TutorialGroupUnassignedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [tutorialGroupUnassignedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/TutorialGroupUnassignedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    IrisResponseNeedsReviewCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [irisResponseNeedsReviewNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/IrisResponseNeedsReviewPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    AtlasCompetencyUpdateCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [atlasCompetencyUpdateNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/AtlasCompetencyUpdatePayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    IrisResponseCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [irisResponseNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/IrisResponsePayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    NullableCourseNotification:
+      discriminator:
+        propertyName: notificationType
+        mapping: {newPostNotification: '#/components/schemas/NewPostCourseNotification',
+          newAnswerNotification: '#/components/schemas/NewAnswerCourseNotification',
+          newMentionNotification: '#/components/schemas/NewMentionCourseNotification',
+          newAnnouncementNotification: '#/components/schemas/NewAnnouncementCourseNotification',
+          newExerciseNotification: '#/components/schemas/NewExerciseCourseNotification',
+          exerciseOpenForPracticeNotification: '#/components/schemas/ExerciseOpenForPracticeCourseNotification',
+          exerciseAssessedNotification: '#/components/schemas/ExerciseAssessedCourseNotification',
+          exerciseUpdatedNotification: '#/components/schemas/ExerciseUpdatedCourseNotification',
+          quizExerciseStartedNotification: '#/components/schemas/QuizExerciseStartedCourseNotification',
+          attachmentChangedNotification: '#/components/schemas/AttachmentChangedCourseNotification',
+          newManualFeedbackRequestNotification: '#/components/schemas/NewManualFeedbackRequestCourseNotification',
+          duplicateTestCaseNotification: '#/components/schemas/DuplicateTestCaseCourseNotification',
+          newCpcPlagiarismCaseNotification: '#/components/schemas/NewCpcPlagiarismCaseCourseNotification',
+          newPlagiarismCaseNotification: '#/components/schemas/NewPlagiarismCaseCourseNotification',
+          programmingBuildRunUpdateNotification: '#/components/schemas/ProgrammingBuildRunUpdateCourseNotification',
+          programmingTestCasesChangedNotification: '#/components/schemas/ProgrammingTestCasesChangedCourseNotification',
+          plagiarismCaseVerdictNotification: '#/components/schemas/PlagiarismCaseVerdictCourseNotification',
+          channelDeletedNotification: '#/components/schemas/ChannelDeletedCourseNotification',
+          addedToChannelNotification: '#/components/schemas/AddedToChannelCourseNotification',
+          removedFromChannelNotification: '#/components/schemas/RemovedFromChannelCourseNotification',
+          tutorialGroupAssignedNotification: '#/components/schemas/TutorialGroupAssignedCourseNotification',
+          tutorialGroupDeletedNotification: '#/components/schemas/TutorialGroupDeletedCourseNotification',
+          registeredToTutorialGroupNotification: '#/components/schemas/RegisteredToTutorialGroupCourseNotification',
+          deregisteredFromTutorialGroupNotification: '#/components/schemas/DeregisteredFromTutorialGroupCourseNotification',
+          tutorialGroupUnassignedNotification: '#/components/schemas/TutorialGroupUnassignedCourseNotification',
+          irisResponseNeedsReviewNotification: '#/components/schemas/IrisResponseNeedsReviewCourseNotification',
+          atlasCompetencyUpdateNotification: '#/components/schemas/AtlasCompetencyUpdateCourseNotification',
+          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification'}
+      oneOf:
+      - {$ref: '#/components/schemas/NewPostCourseNotification'}
+      - {$ref: '#/components/schemas/NewAnswerCourseNotification'}
+      - {$ref: '#/components/schemas/NewMentionCourseNotification'}
+      - {$ref: '#/components/schemas/NewAnnouncementCourseNotification'}
+      - {$ref: '#/components/schemas/NewExerciseCourseNotification'}
+      - {$ref: '#/components/schemas/ExerciseOpenForPracticeCourseNotification'}
+      - {$ref: '#/components/schemas/ExerciseAssessedCourseNotification'}
+      - {$ref: '#/components/schemas/ExerciseUpdatedCourseNotification'}
+      - {$ref: '#/components/schemas/QuizExerciseStartedCourseNotification'}
+      - {$ref: '#/components/schemas/AttachmentChangedCourseNotification'}
+      - {$ref: '#/components/schemas/NewManualFeedbackRequestCourseNotification'}
+      - {$ref: '#/components/schemas/DuplicateTestCaseCourseNotification'}
+      - {$ref: '#/components/schemas/NewCpcPlagiarismCaseCourseNotification'}
+      - {$ref: '#/components/schemas/NewPlagiarismCaseCourseNotification'}
+      - {$ref: '#/components/schemas/ProgrammingBuildRunUpdateCourseNotification'}
+      - {$ref: '#/components/schemas/ProgrammingTestCasesChangedCourseNotification'}
+      - {$ref: '#/components/schemas/PlagiarismCaseVerdictCourseNotification'}
+      - {$ref: '#/components/schemas/ChannelDeletedCourseNotification'}
+      - {$ref: '#/components/schemas/AddedToChannelCourseNotification'}
+      - {$ref: '#/components/schemas/RemovedFromChannelCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupAssignedCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupDeletedCourseNotification'}
+      - {$ref: '#/components/schemas/RegisteredToTutorialGroupCourseNotification'}
+      - {$ref: '#/components/schemas/DeregisteredFromTutorialGroupCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupUnassignedCourseNotification'}
+      - {$ref: '#/components/schemas/IrisResponseNeedsReviewCourseNotification'}
+      - {$ref: '#/components/schemas/AtlasCompetencyUpdateCourseNotification'}
+      - {$ref: '#/components/schemas/IrisResponseCourseNotification'}
+      - {type: 'null'}
+    CourseNotificationParameter:
+      oneOf:
+      - {type: string}
+      - {type: number}
+      - {type: boolean}
+      - {type: 'null'}

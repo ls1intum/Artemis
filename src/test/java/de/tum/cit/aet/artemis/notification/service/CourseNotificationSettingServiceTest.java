@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyShort;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -30,6 +32,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.notification.domain.NotificationChannelOption;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingPreset;
+import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingSpecification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNotificationCategory;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNotificationDeliveryPolicy;
@@ -167,6 +170,30 @@ class CourseNotificationSettingServiceTest {
 
         verify(userCourseNotificationSettingPresetRepository, never()).save(any());
         verify(userCourseNotificationSettingSpecificationRepository).applyChannelChanges(userId, courseId, change);
+    }
+
+    @Test
+    void shouldKeepOmittedAndNullFlagsWhileApplyingExplicitFalseToAnExistingSpecification() {
+        var existingPreset = new UserCourseNotificationSettingPreset();
+        existingPreset.setSettingPreset(customPresetId);
+        when(userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(userId, courseId)).thenReturn(existingPreset);
+        var existing = new UserCourseNotificationSettingSpecification();
+        existing.setCourseNotificationType(notificationTypeId);
+        existing.setEmail(true);
+        existing.setPush(true);
+        existing.setWebapp(true);
+        when(userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseIdAndCourseNotificationTypeIn(eq(userId), eq(courseId), any()))
+                .thenReturn(List.of(existing));
+        doCallRealMethod().when(userCourseNotificationSettingSpecificationRepository).applyChannelChanges(anyLong(), anyLong(), any());
+        doReturn(NewPostNotification.class).when(courseNotificationRegistryService).getNotificationClass(notificationTypeId);
+        Map<NotificationChannelOption, Boolean> partial = new HashMap<>();
+        partial.put(NotificationChannelOption.EMAIL, false);
+        partial.put(NotificationChannelOption.PUSH, null);
+        courseNotificationSettingService.applySpecification(Map.of(notificationTypeId, partial), userId, false, courseId);
+        assertThat(existing.isEmail()).isFalse();
+        assertThat(existing.isPush()).isTrue();
+        assertThat(existing.isWebapp()).isTrue();
+        verify(userCourseNotificationSettingSpecificationRepository, never()).save(any());
     }
 
     @Test
