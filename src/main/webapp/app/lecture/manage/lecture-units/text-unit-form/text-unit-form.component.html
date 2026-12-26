@@ -56,12 +56,10 @@
                 <button tumAetUiButton id="submitButton" type="submit" [disabled]="!isFormValid()">
                     <span jhiTranslate="entity.action.submit"></span>
                 </button>
-                @if (hasCancelButton()) {
-                    <button tumAetUiButton type="button" severity="secondary" (click)="cancelForm()">
-                        <fa-icon [icon]="faTimes" />
-                        <span jhiTranslate="entity.action.cancel"></span>
-                    </button>
-                }
+                <button tumAetUiButton type="button" severity="secondary" (click)="cancelForm()">
+                    <fa-icon [icon]="faTimes" />
+                    <span jhiTranslate="entity.action.cancel"></span>
+                </button>
             </div>
         }
     </form>

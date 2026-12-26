@@ -1,7 +1,4 @@
 <div class="flex flex-col gap-3.5">
-    @if (shouldNavigateOnSubmit()) {
-        <h2 class="m-0" jhiTranslate="artemisApp.exerciseUnit.createExerciseUnit.headline"></h2>
-    }
     <p class="create-exercise-unit-hint m-0 text-sm" jhiTranslate="artemisApp.exerciseUnit.createExerciseUnit.description"></p>
     <tumaet-ui-table-layout
         class="[--table-layout-offset:20rem] max-md:[--table-layout-offset:28rem]"
@@ -56,11 +53,9 @@
         <button tumAetUiButton id="createButton" type="button" [disabled]="exercisesToCreateUnitFor().length === 0" (click)="createExerciseUnits()">
             <span jhiTranslate="entity.action.submit"></span>
         </button>
-        @if (hasCancelButton()) {
-            <button tumAetUiButton type="button" severity="secondary" (click)="cancelForm()">
-                <fa-icon [icon]="faTimes" />
-                <span jhiTranslate="entity.action.cancel"></span>
-            </button>
-        }
+        <button tumAetUiButton type="button" severity="secondary" (click)="cancelForm()">
+            <fa-icon [icon]="faTimes" />
+            <span jhiTranslate="entity.action.cancel"></span>
+        </button>
     </div>
 </div>

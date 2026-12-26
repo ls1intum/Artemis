@@ -67,7 +67,6 @@ export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective i
     isEditMode = input<boolean>(false);
     formSubmitted = output<TextUnitFormData>();
 
-    hasCancelButton = input<boolean>(false);
     onCancel = output<void>();
 
     /** Reports every change instead of offering Submit, for an item that is edited in place and saved automatically. */

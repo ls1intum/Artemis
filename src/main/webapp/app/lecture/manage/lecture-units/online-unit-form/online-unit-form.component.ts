@@ -66,7 +66,6 @@ export class OnlineUnitFormComponent extends LectureUnitReleaseDateFormDirective
 
     formSubmitted = output<OnlineUnitFormData>();
 
-    hasCancelButton = input<boolean>(false);
     onCancel = output<void>();
 
     /** Reports every change instead of offering Submit, for an item that is edited in place and saved automatically. */

@@ -58,7 +58,6 @@ class PdfDropZoneStubComponent {
 class TextUnitFormStubComponent {
     formData = input<TextUnitFormData>();
     isEditMode = input<boolean>(false);
-    hasCancelButton = input<boolean>(false);
     formSubmitted = output<TextUnitFormData>();
     autosave = input<boolean>(false);
     formChanged = output<UnitFormChange<TextUnitFormData>>();
@@ -70,7 +69,6 @@ class OnlineUnitFormStubComponent {
     formData = input<OnlineUnitFormData>();
     courseId = input<number>();
     isEditMode = input<boolean>(false);
-    hasCancelButton = input<boolean>(false);
     formSubmitted = output<OnlineUnitFormData>();
     autosave = input<boolean>(false);
     formChanged = output<UnitFormChange<OnlineUnitFormData>>();
@@ -100,13 +98,14 @@ describe('LectureUpdateUnitsComponent', () => {
     let wizardUnitComponentFixture: ComponentFixture<LectureUpdateUnitsComponent>;
     let wizardUnitComponent: LectureUpdateUnitsComponent;
     let attachmentVideoUnitService: AttachmentVideoUnitService;
-    let unitManagementComponentMock: Pick<LectureUnitManagementComponent, 'loadData' | 'replaceLectureUnit' | 'focusEditButton'>;
+    let unitManagementComponentMock: Pick<LectureUnitManagementComponent, 'loadData' | 'replaceLectureUnit' | 'focusEditButton' | 'lecture'>;
 
     const mockUnitManagementComponent = () => {
         unitManagementComponentMock = {
             loadData: vi.fn(),
             replaceLectureUnit: vi.fn(),
             focusEditButton: vi.fn(),
+            lecture: signal<Lecture | undefined>(undefined),
         };
 
         wizardUnitComponent.unitManagementComponent = signal(unitManagementComponentMock as LectureUnitManagementComponent).asReadonly() as Signal<
@@ -138,9 +137,8 @@ describe('LectureUpdateUnitsComponent', () => {
                 {
                     provide: ActivatedRoute,
                     useValue: {
-                        queryParams: of({}),
                         paramMap: of(new Map()),
-                        snapshot: { paramMap: { get: () => null } },
+                        snapshot: { paramMap: { get: () => null }, queryParams: {} },
                         parent: {
                             snapshot: { paramMap: { get: () => null } },
                             parent: {
@@ -803,15 +801,34 @@ describe('LectureUpdateUnitsComponent', () => {
         expect(wizardUnitComponent.isTextUnitFormOpen()).toBe(true);
     });
 
-    it('should open exercise form upon init when requested', async () => {
-        const route = TestBed.inject(ActivatedRoute);
-        route.queryParams = of({ shouldOpenCreateExercise: true });
-
+    it('should open the form of a new item that the link asks for, once the list is loaded', () => {
+        TestBed.inject(ActivatedRoute).snapshot.queryParams = { createUnit: LectureUnitType.EXERCISE };
         wizardUnitComponentFixture.detectChanges();
-        await wizardUnitComponentFixture.whenStable();
 
-        expect(wizardUnitComponent).not.toBeNull();
+        wizardUnitComponent.onLectureUnitsChange([]);
+        expect(wizardUnitComponent.isExerciseUnitFormOpen()).toBe(false);
+
+        unitManagementComponentMock.lecture.set(new Lecture());
+        wizardUnitComponent.onLectureUnitsChange([]);
         expect(wizardUnitComponent.isExerciseUnitFormOpen()).toBe(true);
+
+        // Later changes of the list do not open it again.
+        wizardUnitComponent.onCloseLectureUnitForms();
+        wizardUnitComponent.onLectureUnitsChange([]);
+        expect(wizardUnitComponent.isExerciseUnitFormOpen()).toBe(false);
+    });
+
+    it('should open the item that the link asks for', () => {
+        TestBed.inject(ActivatedRoute).snapshot.queryParams = { editUnit: '7' };
+        unitManagementComponentMock.lecture.set(new Lecture());
+        wizardUnitComponentFixture.detectChanges();
+        const textUnit = new TextUnit();
+        textUnit.id = 7;
+
+        wizardUnitComponent.onLectureUnitsChange([textUnit]);
+
+        expect(wizardUnitComponent['editingUnitId']()).toBe(7);
+        expect(wizardUnitComponent.isTextUnitFormOpen()).toBe(true);
     });
 
     it('takes an attached TUM.Live video into the edited unit, its form and the list, but not into another unit', () => {

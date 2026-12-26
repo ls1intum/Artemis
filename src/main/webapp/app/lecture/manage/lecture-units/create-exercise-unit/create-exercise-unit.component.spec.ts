@@ -1,8 +1,6 @@
 import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockPipe, MockProvider } from 'ng-mocks';
-import { ActivatedRoute, Router } from '@angular/router';
-import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { Observable, Subject, defer, finalize, of } from 'rxjs';
 import { CreateExerciseUnitComponent } from 'app/lecture/manage/lecture-units/create-exercise-unit/create-exercise-unit.component';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -44,42 +42,14 @@ describe('CreateExerciseUnitComponent', () => {
                 MockProvider(AlertService),
                 MockProvider(SortService),
                 MockProvider(ExerciseUnitApi),
-                { provide: Router, useClass: MockRouter },
-                {
-                    provide: ActivatedRoute,
-                    useValue: {
-                        parent: {
-                            parent: {
-                                paramMap: of({
-                                    get: (key: string) => {
-                                        switch (key) {
-                                            case 'lectureId':
-                                                return 1;
-                                        }
-                                        return null;
-                                    },
-                                }),
-                                parent: {
-                                    paramMap: of({
-                                        get: (key: string) => {
-                                            switch (key) {
-                                                case 'courseId':
-                                                    return 1;
-                                            }
-                                            return null;
-                                        },
-                                    }),
-                                },
-                            },
-                        },
-                    },
-                },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
         }).compileComponents();
 
         createExerciseUnitComponentFixture = TestBed.createComponent(CreateExerciseUnitComponent);
         createExerciseUnitComponent = createExerciseUnitComponentFixture.componentInstance;
+        createExerciseUnitComponentFixture.componentRef.setInput('lectureId', 1);
+        createExerciseUnitComponentFixture.componentRef.setInput('courseId', 1);
         courseManagementService = TestBed.inject(CourseManagementService);
         findWithExercisesStub = vi.spyOn(courseManagementService, 'findWithExercises');
         exerciseUnitApi = TestBed.inject(ExerciseUnitApi);
@@ -89,11 +59,6 @@ describe('CreateExerciseUnitComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('should initialize', () => {
-        createExerciseUnitComponentFixture.detectChanges();
-        expect(createExerciseUnitComponent).not.toBeNull();
     });
 
     it('should send POST requests for selected course exercises', async () => {
@@ -165,8 +130,6 @@ describe('CreateExerciseUnitComponent', () => {
             }),
         );
         createExerciseUnitComponent.onExerciseUnitCreated.subscribe(createdSpy);
-        createExerciseUnitComponentFixture.componentRef.setInput('shouldNavigateOnSubmit', false);
-        createExerciseUnitComponentFixture.componentRef.setInput('lectureId', 1);
         createExerciseUnitComponentFixture.componentRef.setInput('trackRequest', trackRequest);
         createExerciseUnitComponent.exercisesToCreateUnitFor.set([exercise]);
 
@@ -188,8 +151,6 @@ describe('CreateExerciseUnitComponent', () => {
         createStub.mockReturnValue(response);
         // Angular drops the listeners of a destroyed output, so only the emit itself shows whether the form still reports the items.
         const emitSpy = vi.spyOn(createExerciseUnitComponent.onExerciseUnitCreated, 'emit');
-        createExerciseUnitComponentFixture.componentRef.setInput('shouldNavigateOnSubmit', false);
-        createExerciseUnitComponentFixture.componentRef.setInput('lectureId', 1);
         createExerciseUnitComponent.exercisesToCreateUnitFor.set([exercise]);
 
         createExerciseUnitComponent.createExerciseUnits();

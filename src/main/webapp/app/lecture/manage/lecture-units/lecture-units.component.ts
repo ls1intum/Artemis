@@ -42,7 +42,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { AttachmentVideoUnitService, withFileName } from 'app/lecture/manage/lecture-units/services/attachment-video-unit.service';
 import dayjs from 'dayjs/esm';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { UnitCreationCardComponent } from 'app/lecture/manage/lecture-units/unit-creation-card/unit-creation-card.component';
 import { CreateExerciseUnitComponent } from 'app/lecture/manage/lecture-units/create-exercise-unit/create-exercise-unit.component';
@@ -315,6 +315,9 @@ export class LectureUpdateUnitsComponent implements OnInit {
     /** The newest details of the file item that can be saved, which a confirmed file or video link is sent with. */
     private latestAttachmentDetails?: AttachmentVideoUnitFormData;
     private autosaveTimer?: ReturnType<typeof setTimeout>;
+    /** The query parameters of the link to this page: `createUnit` names the kind of a new item, `editUnit` the id of an item to edit. */
+    private requestedForm?: Params;
+
     /** Runs once the item is saved, such as closing its form after Done. */
     private afterAutosave?: () => void;
 
@@ -330,12 +333,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
     }
 
     ngOnInit() {
-        this.activatedRoute.queryParams.subscribe((params) => {
-            // Checks if the exercise unit form should be opened initially, i.e. coming back from the exercise creation
-            if (params.shouldOpenCreateExercise) {
-                this.onCreateLectureUnit(LectureUnitType.EXERCISE);
-            }
-        });
+        this.requestedForm = this.activatedRoute.snapshot.queryParams;
         const { id: lectureId, course } = this.lecture();
         if (course?.id !== undefined && lectureId !== undefined) {
             const recovery = this.recordingRedirect.recoverPendingSave(course.id, lectureId);
@@ -357,6 +355,24 @@ export class LectureUpdateUnitsComponent implements OnInit {
         this.lectureUnits.set(lectureUnits);
         if (wasListed && !lectureUnits.some((unit) => unit.id === editingUnitId)) {
             this.closeEditor();
+        }
+        this.openRequestedForm();
+    }
+
+    /** Opens the form the link to this page asks for, once the list is loaded, so the form keeps its place on the page. */
+    private openRequestedForm(): void {
+        if (!this.requestedForm || !this.unitManagementComponent()?.lecture()) {
+            return;
+        }
+        const { createUnit, editUnit } = this.requestedForm;
+        this.requestedForm = undefined;
+        const unitToEdit = this.lectureUnits().find((unit) => unit.id === Number(editUnit));
+        if (unitToEdit) {
+            this.startEditLectureUnit(unitToEdit);
+        } else if (createUnit) {
+            this.onCreateLectureUnit(createUnit);
+            // The form starts at the top of the page, since the list of exercises grows once it is loaded.
+            setTimeout(() => this.editFormContainer()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
         }
     }
 
