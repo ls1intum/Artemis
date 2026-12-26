@@ -141,6 +141,7 @@ model/compatibility-verdict.ts
 model/competency-exercise-link.ts
 model/competency-link.ts
 model/competency-progress-confidence-reason.ts
+model/competency-progress.ts
 model/competency-taxonomy.ts
 model/competency.ts
 model/complaint-action.ts

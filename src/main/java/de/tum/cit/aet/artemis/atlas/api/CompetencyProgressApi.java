@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.CompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserCompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
@@ -39,13 +41,18 @@ public class CompetencyProgressApi extends AbstractAtlasApi {
     }
 
     /**
-     * Refresh the learner's progress for competencies linked to the lecture unit after a completion change.
+     * Return fresh progress for the open competency and refresh the remaining links asynchronously.
      *
+     * @param courseId      the lecture's course
      * @param lectureUnitId the changed lecture unit
-     * @param userId        the affected learner
+     * @param userId        the learner who changed the completion
+     * @param competencyId  the open competency, if any
+     * @return the learner's progress when the competency is linked to this unit
      */
-    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId) {
-        competencyProgressService.updateProgressForLectureUnitAsync(lectureUnitId, userId);
+    public Optional<CompetencyProgressDTO> updateProgressForLectureUnit(long courseId, long lectureUnitId, long userId, @Nullable Long competencyId) {
+        boolean refreshed = competencyId != null && competencyProgressService.refreshDisplayedCompetency(courseId, lectureUnitId, competencyId, userId);
+        competencyProgressService.updateProgressForLectureUnitAsync(lectureUnitId, userId, refreshed ? competencyId : null);
+        return refreshed ? competencyProgressRepository.findStudentProgress(competencyId, userId) : Optional.empty();
     }
 
     public void updateProgressByLearningObjectForUsersAsync(LearningObject learningObject, Set<User> users) {

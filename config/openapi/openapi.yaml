@@ -2430,8 +2430,16 @@ paths:
         in: query
         required: true
         schema: {type: boolean}
+      - name: competencyId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
       responses:
-        '200': {description: OK}
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyProgress'}
   /api/lecture/lectures/{lectureId}/exercise-units:
     get:
       tags: [exercise-unit]
@@ -10966,6 +10974,16 @@ components:
     TranscriptionStatus:
       type: string
       enum: [PENDING, COMPLETED, FAILED]
+    CompetencyProgressConfidenceReason:
+      type: string
+      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
+        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
+    CompetencyProgress:
+      type: object
+      properties:
+        progress: {type: number, format: double}
+        confidence: {type: number, format: double}
+        confidenceReason: {$ref: '#/components/schemas/CompetencyProgressConfidenceReason'}
     LectureUnitSplit:
       type: object
       properties:
@@ -12350,10 +12368,6 @@ components:
         channelId: {type: integer, format: int64}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
-    CompetencyProgressConfidenceReason:
-      type: string
-      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
-        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
     ConversationUser:
       type: object
       properties:

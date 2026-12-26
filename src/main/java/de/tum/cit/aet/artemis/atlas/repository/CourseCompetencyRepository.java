@@ -229,6 +229,14 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             """)
     Set<Long> findAllIdsByLectureUnitId(long lectureUnitId);
 
+    @Query("""
+            SELECT EXISTS (
+                SELECT 1 FROM CourseCompetency c JOIN c.lectureUnitLinks link
+                WHERE c.id = :competencyId AND c.course.id = :courseId AND link.lectureUnit.id = :lectureUnitId
+            )
+            """)
+    boolean isLinkedToLectureUnit(long competencyId, long courseId, long lectureUnitId);
+
     /**
      * Returns the title of the course competency with the given id.
      *

@@ -101,15 +101,34 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Refresh the learner's progress for competencies linked to the lecture unit after a completion change.
+     * Refresh the displayed competency only when the unit contributes to it in this course.
      *
-     * @param lectureUnitId the changed lecture unit
-     * @param userId        the affected learner
+     * @param courseId      the course containing the lecture
+     * @param lectureUnitId the unit whose completion changed
+     * @param competencyId  the displayed competency
+     * @param userId        the learner whose progress changed
+     * @return whether the competency was linked and refreshed
+     */
+    public boolean refreshDisplayedCompetency(long courseId, long lectureUnitId, long competencyId, long userId) {
+        if (!courseCompetencyRepository.isLinkedToLectureUnit(competencyId, courseId, lectureUnitId)) {
+            return false;
+        }
+        refreshForUserIds(Set.of(competencyId), Set.of(userId));
+        return true;
+    }
+
+    /**
+     * Refresh all other linked competencies after completion or undo.
+     *
+     * @param lectureUnitId the unit whose completion changed
+     * @param userId        the learner whose progress changed
+     * @param refreshedId   competency already refreshed for the response, or null to update all of them
      */
     @Async
-    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId) {
+    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId, @Nullable Long refreshedId) {
         SecurityUtils.setAuthorizationObject();
-        refreshForUserIds(courseCompetencyRepository.findAllIdsByLectureUnitId(lectureUnitId), Set.of(userId));
+        var ids = courseCompetencyRepository.findAllIdsByLectureUnitId(lectureUnitId);
+        refreshForUserIds(ids.stream().filter(id -> !id.equals(refreshedId)).collect(Collectors.toSet()), Set.of(userId));
     }
 
     /**
@@ -469,15 +488,15 @@ public class CompetencyProgressService {
     /**
      * Recalculate a single learner's competency on request.
      *
-     * @param competencyId competency being refreshed
-     * @param user         learner whose progress is requested
+     * @param competency competency being refreshed
+     * @param user       learner whose progress is requested
      * @return the current progress, or null if the competency or learner is missing
      */
-    public CompetencyProgress updateCompetencyProgress(Long competencyId, User user) {
+    public CompetencyProgress updateCompetencyProgress(CourseCompetency competency, User user) {
         if (user == null) {
             return null;
         }
-        return courseCompetencyRepository.findById(competencyId).map(competency -> updateProgressForLearningPath(Set.of(competency), user).get(competencyId)).orElse(null);
+        return updateProgressForLearningPath(Set.of(competency), user).get(competency.getId());
     }
 
     private record ProgressBatch(Map<Long, CompetencyProgress> values, Map<Long, CompetencyProgress> inserts, Set<Long> conflicts, Set<Long> committed, Set<Long> changed) {
