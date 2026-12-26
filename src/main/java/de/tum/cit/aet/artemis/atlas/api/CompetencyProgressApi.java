@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.atlas.dto.export.UserCompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
@@ -37,11 +38,14 @@ public class CompetencyProgressApi extends AbstractAtlasApi {
 
     private final CompetencyProgressRepository competencyProgressRepository;
 
+    private final CourseCompetencyRepository courseCompetencyRepository;
+
     public CompetencyProgressApi(CompetencyProgressService competencyProgressService, CompetencyRepository competencyRepository,
-            CompetencyProgressRepository competencyProgressRepository) {
+            CompetencyProgressRepository competencyProgressRepository, CourseCompetencyRepository courseCompetencyRepository) {
         this.competencyProgressService = competencyProgressService;
         this.competencyRepository = competencyRepository;
         this.competencyProgressRepository = competencyProgressRepository;
+        this.courseCompetencyRepository = courseCompetencyRepository;
     }
 
     /**
@@ -57,7 +61,8 @@ public class CompetencyProgressApi extends AbstractAtlasApi {
         Long refreshedId = null;
         Optional<CompetencyProgressDTO> progress = Optional.empty();
         try {
-            if (competencyId != null && competencyProgressService.refreshDisplayedCompetency(courseId, lectureUnitId, competencyId, userId)) {
+            if (competencyId != null && courseCompetencyRepository.isLinkedToLectureUnit(competencyId, courseId, lectureUnitId)) {
+                competencyProgressService.refreshForUserIds(Set.of(competencyId), Set.of(userId));
                 refreshedId = competencyId;
                 progress = competencyProgressRepository.findStudentProgress(competencyId, userId);
             }

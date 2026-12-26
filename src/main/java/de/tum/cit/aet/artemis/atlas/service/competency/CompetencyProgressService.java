@@ -101,23 +101,6 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Refresh the displayed competency only when the unit contributes to it in this course.
-     *
-     * @param courseId      the course containing the lecture
-     * @param lectureUnitId the unit whose completion changed
-     * @param competencyId  the displayed competency
-     * @param userId        the learner whose progress changed
-     * @return whether the competency was linked and refreshed
-     */
-    public boolean refreshDisplayedCompetency(long courseId, long lectureUnitId, long competencyId, long userId) {
-        if (!courseCompetencyRepository.isLinkedToLectureUnit(competencyId, courseId, lectureUnitId)) {
-            return false;
-        }
-        refreshForUserIds(Set.of(competencyId), Set.of(userId));
-        return true;
-    }
-
-    /**
      * Refresh all other linked competencies after completion or undo.
      *
      * @param lectureUnitId the unit whose completion changed
@@ -266,7 +249,13 @@ public class CompetencyProgressService {
         refreshForUserIds(competencyIds, users.stream().map(User::getId).collect(Collectors.toSet()));
     }
 
-    private void refreshForUserIds(Set<Long> competencyIds, Set<Long> userIds) {
+    /**
+     * Refresh the specified learners, including those without existing progress.
+     *
+     * @param competencyIds competencies to update
+     * @param userIds       learners to update
+     */
+    public void refreshForUserIds(Set<Long> competencyIds, Set<Long> userIds) {
         if (competencyIds.isEmpty() || userIds.isEmpty()) {
             return;
         }
