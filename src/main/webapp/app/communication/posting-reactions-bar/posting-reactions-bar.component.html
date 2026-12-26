@@ -1,4 +1,4 @@
-<div class="text-[0.625rem] flex flex-wrap items-center gap-2" [style.width]="getPostingType() === 'post' ? 'max-content' : ''">
+<div class="text-xs flex flex-wrap items-center gap-2" [style.width]="getPostingType() === 'post' ? 'max-content' : ''">
     @if (getPostingType() === 'post') {
         @if (hoverBar() && sortedAnswerPosts()?.length === 0) {
             <div>
@@ -82,7 +82,7 @@
             <ng-container>
                 <button
                     type="button"
-                    class="reaction-button clickable cursor-pointer px-2 text-[0.875rem]"
+                    class="reaction-button clickable cursor-pointer px-2 text-sm"
                     (click)="showReactionSelector.set(!showReactionSelector())"
                     cdkOverlayOrigin
                     #trigger="cdkOverlayOrigin"
@@ -131,7 +131,7 @@
         <jhi-post-create-edit-modal #createEditModal [posting]="posting()!" [isCommunicationPage]="isCommunicationPage()!" (isModalOpen)="isModalOpen.emit()" />
         <!-- Delete button -->
         @if (!isEmojiCount() && mayDelete()) {
-            <div class="reaction-button clickable cursor-pointer text-[0.875rem]" data-testid="posting-reaction-delete">
+            <div class="reaction-button clickable cursor-pointer text-sm" data-testid="posting-reaction-delete">
                 <jhi-confirm-icon
                     iconSize="1x"
                     [fillParent]="true"
@@ -147,7 +147,7 @@
             @if (!isAnswerOfAnnouncement() && (isAtLeastTutorInCourse() || isAuthorOfOriginalPost())) {
                 <button
                     type="button"
-                    class="reaction-button clickable cursor-pointer px-2 text-[0.875rem] resolve"
+                    class="reaction-button clickable cursor-pointer px-2 text-sm resolve"
                     id="toggleElement"
                     [ngClass]="isAtLeastTutorInCourse() || isAuthorOfOriginalPost() ? 'clickable cursor-pointer' : ''"
                     (click)="toggleResolvesPost()"
@@ -175,13 +175,13 @@
         @if (getPostingType() === 'post' && !isEmojiCount() && (displayPriority() === DisplayPriority.PINNED || canPin())) {
             <button
                 type="button"
-                class="reaction-button pin clickable cursor-pointer text-[0.875rem]"
+                class="reaction-button pin clickable cursor-pointer text-sm"
                 [class.reaction-button--not-hoverable]="!canPin()"
                 [class.reaction-button--reacted]="displayPriority() === DisplayPriority.PINNED && canPin()"
                 [disabled]="!canPin() || isReadOnlyMode()"
                 (click)="canPin() && togglePin()"
             >
-                <jhi-emoji class="text-[0.75rem]" [emoji]="pinEmojiId" [tumAetUiTooltip]="pinTooltip() | artemisTranslate" />
+                <jhi-emoji class="text-xs" [emoji]="pinEmojiId" [tumAetUiTooltip]="pinTooltip() | artemisTranslate" />
             </button>
         }
 
@@ -189,7 +189,7 @@
             <!-- Save button -->
             <button
                 type="button"
-                class="reaction-button clickable cursor-pointer px-2! text-[0.875rem] bookmark"
+                class="reaction-button clickable cursor-pointer px-2! text-sm bookmark"
                 (click)="bookmarkPosting()"
                 [tumAetUiTooltip]="(getSaved() ? 'artemisApp.communication.post.removeBookmarkPost' : 'artemisApp.communication.post.bookmarkPost') | artemisTranslate"
             >
@@ -198,7 +198,7 @@
             <!-- Forward button -->
             <button
                 type="button"
-                class="reaction-button clickable cursor-pointer px-2! text-[0.875rem] forward"
+                class="reaction-button clickable cursor-pointer px-2! text-sm forward"
                 data-testid="posting-reaction-forward"
                 [disabled]="isReadOnlyMode()"
                 (click)="forwardMessage()"
@@ -211,7 +211,7 @@
         @if (canMarkAsUnread() && !isEmojiCount()) {
             <button
                 type="button"
-                class="reaction-button clickable cursor-pointer px-2! text-[0.875rem]"
+                class="reaction-button clickable cursor-pointer px-2! text-sm"
                 [disabled]="isReadOnlyMode()"
                 (click)="markMessageAsUnread()"
                 [tumAetUiTooltip]="'artemisApp.communication.post.markAsUnread' | artemisTranslate"

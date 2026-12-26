@@ -10,7 +10,7 @@
                     [showBorder]="showProgressBarBorder()"
                 />
             } @else {
-                <span class="text-primary leading-tight">
+                <span class="text-accent leading-tight">
                     <fa-icon [icon]="faCircleNotch" size="lg" animation="spin" class="me-2" />
                     <span id="test-queued" jhiTranslate="artemisApp.editor.queued"></span>
                     @if (estimatedRemaining()) {
@@ -29,7 +29,7 @@
                     [showBorder]="showProgressBarBorder()"
                 />
             } @else {
-                <span class="text-primary leading-tight">
+                <span class="text-accent leading-tight">
                     <fa-icon [icon]="faCircleNotch" size="lg" animation="spin" class="me-2" />
                     <span id="test-building" jhiTranslate="artemisApp.editor.building"></span>
                     @if (estimatedRemaining()) {
@@ -51,7 +51,7 @@
             }
         }
         @case (ResultTemplateStatus.IS_GENERATING_FEEDBACK) {
-            <span class="text-primary leading-tight">
+            <span class="text-accent leading-tight">
                 <fa-icon [icon]="faCircleNotch" size="lg" animation="spin" class="me-2" />
                 <span id="preliminary-feedback-generating" jhiTranslate="artemisApp.result.resultString.automaticAIFeedbackInProgressTooltip"></span>
             </span>

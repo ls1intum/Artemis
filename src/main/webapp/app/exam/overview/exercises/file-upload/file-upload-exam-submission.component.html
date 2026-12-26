@@ -20,6 +20,7 @@
                         type="button"
                         tumAetUiButton
                         variant="outlined"
+                        data-button-size-reason="A drop zone for files, not a usual button"
                         class="flex! min-h-40 w-full min-w-0 flex-col gap-2 border-2 border-dashed p-3! text-center whitespace-normal sm:p-6!"
                         data-testid="file-upload-field"
                         [attr.aria-controls]="'fileUploadInput-' + exercise().id"
@@ -29,7 +30,7 @@
                         (dragover)="$event.preventDefault()"
                         (drop)="onDrop($event)"
                     >
-                        <fa-icon [icon]="uploading() ? faSpinner : faCloudArrowUp" [animation]="uploading() ? 'spin' : undefined" class="text-3xl" />
+                        <fa-icon size="2x" [icon]="uploading() ? faSpinner : faCloudArrowUp" [animation]="uploading() ? 'spin' : undefined" />
                         <span
                             class="max-w-full [overflow-wrap:anywhere]"
                             [jhiTranslate]="uploading() ? 'artemisApp.fileUploadSubmission.examUploading' : 'artemisApp.fileUploadSubmission.examSelectOrDrop'"
@@ -69,7 +70,7 @@
                             decoding="async"
                         />
                     } @else {
-                        <fa-icon [icon]="faFile" class="mb-2 inline-block text-3xl" />
+                        <fa-icon size="2x" [icon]="faFile" class="mb-2 inline-block" />
                     }
                     <output class="mb-2 font-semibold" aria-live="polite">{{
                         'artemisApp.fileUploadSubmission.submittedFile' | artemisTranslate: { filename: submittedFileName() }
@@ -80,7 +81,8 @@
                         severity="secondary"
                         variant="text"
                         size="small"
-                        class="p-0!"
+                        data-button-size-reason="A link inside a line of text"
+                        class="min-h-0 p-0!"
                         (click)="downloadFile(submittedFileUrl()!)"
                         jhiTranslate="artemisApp.fileUploadSubmission.download"
                     ></button>

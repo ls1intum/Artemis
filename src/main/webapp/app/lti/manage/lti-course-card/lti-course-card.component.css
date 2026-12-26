@@ -20,7 +20,7 @@
 
 .lti-course-card:hover {
     transform: scale(1.012);
-    background-color: var(--hover-slightly-darker-body-bg);
+    background-color: var(--raised-bg);
 }
 
 /* Stretches over the whole card, so that a click anywhere opens the course. */

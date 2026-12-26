@@ -129,7 +129,7 @@
 
 <ng-template #detailTemplate>
     @if (selectedCompetency(); as competency) {
-        <div class="rounded-lg border border-(--border-color) bg-surface-0 p-4 dark:bg-surface-900" data-testid="competency-detail">
+        <div class="rounded-lg border border-(--border-color) bg-surface-raised p-4" data-testid="competency-detail">
             <jhi-standardized-competency-edit
                 [competency]="competency"
                 [knowledgeAreas]="knowledgeAreasForSelect"
@@ -143,7 +143,7 @@
             />
         </div>
     } @else if (selectedKnowledgeArea(); as knowledgeArea) {
-        <div class="rounded-lg border border-(--border-color) bg-surface-0 p-4 dark:bg-surface-900" data-testid="knowledge-area-detail">
+        <div class="rounded-lg border border-(--border-color) bg-surface-raised p-4" data-testid="knowledge-area-detail">
             <jhi-knowledge-area-edit
                 [knowledgeArea]="knowledgeArea"
                 [knowledgeAreas]="knowledgeAreasForSelect"

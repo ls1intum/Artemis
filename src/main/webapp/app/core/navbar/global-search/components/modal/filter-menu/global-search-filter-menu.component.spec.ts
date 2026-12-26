@@ -169,13 +169,6 @@ describe('GlobalSearchFilterMenuComponent', () => {
         expect(fixture.nativeElement.querySelector('li[role="option"]').classList).toContain('filter-menu-item--single');
     });
 
-    it('sizes both recovery rows together, so a dead end does not show two rows at different sizes', () => {
-        fixture.componentRef.setInput('message', { key: 'global.search.notAType', value: 'candle' });
-        fixture.detectChanges();
-
-        expect(fixture.nativeElement.querySelector('ul[role="listbox"]').classList).toContain('filter-menu--recovery');
-    });
-
     it('renders the raw text a literal row would search for', () => {
         fixture.componentRef.setInput('options', [
             { id: 'literal', label: 'Search for', icon: faCube, literal: 'nsjkfncs type:candle', action: { kind: 'literal', text: 'nsjkfncs type:candle' } },

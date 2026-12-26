@@ -10,7 +10,8 @@
                     [disabled]="
                         !!programmingExercise().buildConfig?.sequentialTestRuns || (!programmingExerciseCreationConfig().isImportFromExistingExercise && !!programmingExercise().id)
                     "
-                    [(ngModel)]="programmingExercise().staticCodeAnalysisEnabled"
+                    [ngModel]="programmingExercise().staticCodeAnalysisEnabled"
+                    (ngModelChange)="programmingExercise().staticCodeAnalysisEnabled = $event; programmingExerciseChange.emit(programmingExercise())"
                     (changed)="programmingExerciseCreationConfig().onStaticCodeAnalysisChanged()"
                 />
                 <label class="mb-0" for="field_staticCodeAnalysisEnabled" jhiTranslate="artemisApp.programmingExercise.enableStaticCodeAnalysis.title"></label>
@@ -33,7 +34,8 @@
                         programmingExerciseCreationConfig().isExternalImport ||
                         !!programmingExercise().staticCodeAnalysisEnabled
                     "
-                    [(ngModel)]="programmingExercise().buildConfig!.sequentialTestRuns"
+                    [ngModel]="programmingExercise().buildConfig!.sequentialTestRuns"
+                    (ngModelChange)="programmingExercise().buildConfig!.sequentialTestRuns = $event; programmingExerciseChange.emit(programmingExercise())"
                 />
                 <label class="mb-0" for="field_sequentialTestRuns" jhiTranslate="artemisApp.programmingExercise.sequentialTestRuns.title"></label>
                 <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.sequentialTestRuns.description" />
@@ -45,7 +47,8 @@
             <tumaet-ui-checkbox
                 name="checkoutSolutionRepository"
                 inputId="field_checkoutSolutionRepository"
-                [(ngModel)]="programmingExercise().buildConfig!.checkoutSolutionRepository"
+                [ngModel]="programmingExercise().buildConfig!.checkoutSolutionRepository"
+                (ngModelChange)="programmingExercise().buildConfig!.checkoutSolutionRepository = $event; programmingExerciseChange.emit(programmingExercise())"
                 (changed)="programmingExerciseCreationConfig().onCheckoutSolutionRepositoryChanged()"
             />
             <label class="mb-0" for="field_checkoutSolutionRepository" jhiTranslate="artemisApp.programmingExercise.checkoutSolutionRepository.title"></label>
@@ -74,6 +77,7 @@
                 data-testid="repositories-fold"
             >
                 <jhi-programming-exercise-repositories
+                    (programmingExerciseChange)="programmingExerciseChange.emit($event)"
                     [programmingExercise]="programmingExercise()"
                     [programmingExerciseCreationConfig]="programmingExerciseCreationConfig()"
                     [isImport]="isImport()"
@@ -88,6 +92,7 @@
         <!-- Closed until a window is wanted. The simple mode shows it only for a window that a date change there invalidated, which blocks saving -->
         @if (showBuildTimeWindow()) {
             <jhi-programming-exercise-build-time-window
+                (programmingExerciseChange)="programmingExerciseChange.emit($event)"
                 [programmingExercise]="programmingExercise()"
                 [buildTimeWindow]="programmingExercise().buildConfig?.advancedSettings?.buildTimeWindow"
                 [error]="buildTimeWindowError()"

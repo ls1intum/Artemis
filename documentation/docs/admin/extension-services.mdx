@@ -21,7 +21,7 @@ Artemis therefore distinguishes two kinds of components on `/management/health` 
 | Component                                                                                                                                                          | Status when it fails | HTTP status of `/management/health` |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- | ----------------------------------- |
 | Critical components: database, distributed data store (when Redis is configured), websocket broker, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
-| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, PlantUML, exam PDF renderer, Weaviate, the sharing platform, Hyperion workers, JPlag workers     | `DEGRADED`           | 200                                 |
+| Optional external systems: Athena, Iris (Pyris), Logos, Hermes, Apollon, PlantUML, exam PDF renderer, Weaviate, sharing platform, Hyperion workers, JPlag workers  | `DEGRADED`           | 200                                 |
 
 The status of the whole instance is the most severe status of its components: `DOWN` before `OUT_OF_SERVICE` before `DEGRADED` before `UP`.
 An instance with a failing optional system reports `DEGRADED` and keeps answering with HTTP 200, so a container health check, a load balancer or a deployment check that only looks at the HTTP status does not restart or remove an instance because a service it does not need is in maintenance.
@@ -59,9 +59,14 @@ The page shows a version only when the component reports one. Artemis reads the 
 | Jenkins           | the `X-Jenkins` response header                                                                 |
 | Hermes            | `versionNumber` in the health response                                                          |
 | Athena, Pyris     | a top-level `version` (or `versionNumber`) in the health response                               |
+| Logos             | `version` in the orchestrator's `/health` response                                              |
 | Apollon converter | `version` in the status response of the converter, reported by Apollon servers newer than 5.6.0 |
 | Exam PDF renderer | `version` in the health response (the version of the Typst compiler)                           |
 | Weaviate          | the `version` of the instance metadata (`/v1/meta`)                                             |
+
+Artemis shows Logos when you configure an LLM endpoint named `logos` under `artemis.llm.endpoints`.
+It requests `/health` on the same host and port as the configured base URL, without sending model credentials or making an inference request.
+For example, a base URL of `https://logos.example.org/v1` leads to a health check at `https://logos.example.org/health`.
 
 An extension service that should appear with its version only needs to add a top-level `version` string to the JSON of its health endpoint, for example `{"status": "ok", "version": "2.1.0"}`.
 Artemis ignores empty values and values longer than 64 characters. A component that reports nothing is shown without a version.
@@ -101,7 +106,7 @@ The [Pyris deployment guide](https://ls1intum.github.io/Pyris/docs/admin/deploym
 
 ### Global search (Weaviate)
 
-Artemis's keyword and semantic search feature (global search) uses Weaviate independently of Iris. For full setup instructions — deploying Weaviate, choosing an embedding strategy, configuring Artemis, and operating the instance — see the [Global Search & Weaviate Setup](./global-search-weaviate) admin page.
+Artemis's keyword and semantic search feature (global search) uses Weaviate independently of Iris. For full setup instructions — deploying Weaviate, choosing an embedding strategy, configuring Artemis, and operating the instance — see the [Global Search & Weaviate Setup](/admin/global-search-weaviate) admin page.
 
 ## Athena Service
 

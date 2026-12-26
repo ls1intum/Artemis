@@ -2,9 +2,9 @@
     <div class="mb-2">
         <div class="flex justify-between">
             @if (competency().id !== undefined) {
-                <h4 [jhiTranslate]="'artemisApp.standardizedCompetency.details.title' + (isEditing() ? 'Edit' : '')"></h4>
+                <h4 class="text-lg" [jhiTranslate]="'artemisApp.standardizedCompetency.details.title' + (isEditing() ? 'Edit' : '')"></h4>
             } @else {
-                <h4 jhiTranslate="artemisApp.standardizedCompetency.details.titleCreate"></h4>
+                <h4 class="text-lg" jhiTranslate="artemisApp.standardizedCompetency.details.titleCreate"></h4>
             }
             <tumaet-ui-button
                 severity="secondary"

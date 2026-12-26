@@ -23,11 +23,11 @@ export const MONACO_DARK_THEME_DEFINITION: MonacoThemeDefinition = {
     ],
     editorColors: {
         // Tracks --module-bg (the dark slate panel surface) so the editor blends into its container.
-        // Monaco themes require literal hex (no CSS vars), so keep this in sync with $neutral-dark.
+        // Monaco themes require literal hex (no CSS vars), so keep this in sync with dark.css.
         backgroundColor: '#16191d',
         lineHighlight: {
             borderColor: '#00000000',
-            backgroundColor: '#262b31', // active-line highlight: the slate "raised" step (surface-800)
+            backgroundColor: '#262b31', // the active line: between --module-bg and --raised-bg of dark.css
         },
         lineNumbers: {
             foregroundColor: '#ffffff',

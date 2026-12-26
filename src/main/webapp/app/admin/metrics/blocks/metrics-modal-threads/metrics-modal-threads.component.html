@@ -1,6 +1,6 @@
 <tumaet-ui-dialog [(visible)]="visible" [closable]="true" [dismissableMask]="true" size="large" header="">
     <ng-template #header>
-        <h4 jhiTranslate="metrics.jvm.threads.dump.title"></h4>
+        <h4 class="text-lg" jhiTranslate="metrics.jvm.threads.dump.title"></h4>
     </ng-template>
     <tumaet-ui-select-button
         class="mb-4"
@@ -21,11 +21,11 @@
     <div class="mt-2 mb-1 text-muted-color">{{ 'metrics.filter' | artemisTranslate }}: {{ filteredThreads().length }} {{ 'metrics.matches' | artemisTranslate }}</div>
     <input [attr.aria-label]="'accessibility.threadFilter' | artemisTranslate" type="text" [(ngModel)]="threadFilter" tumAetUiInput class="w-full mb-4" />
     @for (thread of filteredThreads(); track thread) {
-        <div class="py-2 border-b border-surface-200 dark:border-surface-700">
+        <div class="py-2 border-b border-border">
             <h6 class="flex items-center gap-2 flex-wrap">
                 <tumaet-ui-tag [severity]="getBadgeSeverity(thread.threadState)" [value]="thread.threadState" data-testid="thread-state-tag" />
                 {{ thread.threadName }} (ID {{ thread.threadId }})
-                <a (click)="thread.showThreadDump = !thread.showThreadDump" href="javascript:void(0);" class="text-primary">
+                <a (click)="thread.showThreadDump = !thread.showThreadDump" href="javascript:void(0);">
                     <span [hidden]="thread.showThreadDump" jhiTranslate="metrics.jvm.threads.dump.show"></span>
                     <span [hidden]="!thread.showThreadDump" jhiTranslate="metrics.jvm.threads.dump.hide"></span>
                 </a>
@@ -63,7 +63,9 @@
                         <td>{{ thread.waitedTime }}</td>
                         <td>{{ thread.waitedCount }}</td>
                         <td class="max-w-xs truncate" [title]="thread.lockName">
-                            <code>{{ thread.lockName }}</code>
+                            @if (thread.lockName) {
+                                <code>{{ thread.lockName }}</code>
+                            }
                         </td>
                     </tr>
                 </tbody>

@@ -26,7 +26,8 @@
                     [previousValue]="originalExercise()?.maxPoints"
                     name="points"
                     inputId="field_points"
-                    [(ngModel)]="programmingExercise().maxPoints"
+                    [ngModel]="programmingExercise().maxPoints"
+                    (ngModelChange)="programmingExercise().maxPoints = $event; programmingExerciseChange.emit(programmingExercise())"
                     #maxScore="ngModel"
                 />
                 @if (maxScore?.hasError('scorePrecision')) {
@@ -53,7 +54,8 @@
                     [previousValue]="originalExercise()?.bonusPoints"
                     name="bonusPoints"
                     inputId="field_bonusPoints"
-                    [(ngModel)]="programmingExercise().bonusPoints"
+                    [ngModel]="programmingExercise().bonusPoints"
+                    (ngModelChange)="programmingExercise().bonusPoints = $event; programmingExerciseChange.emit(programmingExercise())"
                     #bonusPoints="ngModel"
                 />
                 @if (bonusPoints?.hasError('scorePrecision')) {
@@ -85,7 +87,8 @@
                         name="maxPenalty"
                         id="field_maxPenalty"
                         tumAetUiInputId="field_maxPenalty"
-                        [(ngModel)]="programmingExercise().maxStaticCodeAnalysisPenalty"
+                        [ngModel]="programmingExercise().maxStaticCodeAnalysisPenalty"
+                        (ngModelChange)="programmingExercise().maxStaticCodeAnalysisPenalty = $event; programmingExerciseChange.emit(programmingExercise())"
                         #maxPenalty="ngModel"
                         [tumAetUiInputInvalid]="(maxPenalty.invalid && (maxPenalty.dirty || maxPenalty.touched)) ?? false"
                     />
@@ -110,8 +113,10 @@
         [complaintsInCourseEnabled]="exercise.course?.complaintsEnabled ?? false"
         [canChangeTestCaseVisibility]="programmingExerciseCreationConfig().isImportFromExistingExercise"
         [isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord]="isEditFieldDisplayedRecord()"
-        [(allowComplaintsForAutomaticAssessments)]="exercise.allowComplaintsForAutomaticAssessments"
-        [(showTestNamesToStudents)]="exercise.showTestNamesToStudents"
+        [allowComplaintsForAutomaticAssessments]="exercise.allowComplaintsForAutomaticAssessments"
+        (allowComplaintsForAutomaticAssessmentsChange)="exercise.allowComplaintsForAutomaticAssessments = $event; programmingExerciseChange.emit(programmingExercise())"
+        [showTestNamesToStudents]="exercise.showTestNamesToStudents"
+        (showTestNamesToStudentsChange)="exercise.showTestNamesToStudents = $event; programmingExerciseChange.emit(programmingExercise())"
         [(setTestCaseVisibilityToAfterDueDate)]="importOptions().setTestCaseVisibilityToAfterDueDate"
     />
     @if (isEditFieldDisplayedRecord().submissionPolicy) {
@@ -125,7 +130,7 @@
                 #policyUpdate
                 [editable]="!programmingExerciseCreationConfig().isEdit"
                 [programmingExercise]="programmingExercise()"
-                (submissionPolicyTypeChange)="calculateFormStatus()"
+                (submissionPolicyChange)="programmingExerciseChange.emit(programmingExercise())"
             />
             @if (programmingExerciseCreationConfig().isEdit) {
                 <tumaet-ui-message severity="info" class="mt-1">
@@ -144,7 +149,13 @@
             [invalid]="gradingInstructionsInvalid()"
             data-testid="assessment-instructions-fold"
         >
-            <jhi-grading-instructions-details id="gradingInstructions" [exercise]="exercise" [editable]="editable()" (criteriaGenerated)="criteriaGenerated.emit()" />
+            <jhi-grading-instructions-details
+                (gradingChange)="programmingExerciseChange.emit(programmingExercise())"
+                id="gradingInstructions"
+                [exercise]="exercise"
+                [editable]="editable()"
+                (criteriaGenerated)="criteriaGenerated.emit()"
+            />
         </jhi-form-fold>
     }
     @if (isEditFieldDisplayedRecord().plagiarismControl && !programmingExerciseCreationConfig().isExamMode) {
@@ -158,7 +169,7 @@
             data-testid="plagiarism-fold"
         >
             <jhi-feature-overlay [enabled]="plagiarismEnabled()" placement="right">
-                <jhi-exercise-update-plagiarism [teamMode]="teamMode()" [exercise]="exercise" />
+                <jhi-exercise-update-plagiarism (exerciseChange)="programmingExerciseChange.emit(programmingExercise())" [teamMode]="teamMode()" [exercise]="exercise" />
             </jhi-feature-overlay>
         </jhi-form-fold>
     }
@@ -170,7 +181,7 @@
             [hidden]="!presentationScore.showPresentationScoreCheckbox()"
             data-testid="presentation-fold"
         >
-            <jhi-presentation-score-checkbox #presentationScore [exercise]="exercise" />
+            <jhi-presentation-score-checkbox (exerciseChange)="programmingExerciseChange.emit(programmingExercise())" #presentationScore [exercise]="exercise" />
         </jhi-form-fold>
     }
 </jhi-form-section>

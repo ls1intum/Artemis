@@ -3,7 +3,7 @@
     position: fixed;
     left: 0;
     bottom: 0;
-    background-color: var(--footer-bg);
+    background-color: var(--module-bg);
     padding: 0.25rem 1rem;
     width: 100%;
     z-index: 20;
@@ -11,11 +11,11 @@
 
 :host .footer-text {
     font-weight: normal;
-    font-size: small;
+    font-size: var(--text-xs);
 }
 
 :host .footer-git {
-    font-size: 10px;
+    font-size: var(--text-xs);
     margin-right: 5px;
     margin-bottom: 5px;
 }

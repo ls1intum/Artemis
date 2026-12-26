@@ -8,7 +8,7 @@
 }
 
 .message {
-    font-size: smaller;
+    font-size: var(--text-xs);
 }
 
 .scroll-courses {
