@@ -7,7 +7,7 @@
     data-testid="sandbox-policy-panel"
 >
     <div tumAetUiPanelHeader class="flex w-full flex-wrap items-center justify-between gap-3">
-        <span class="inline-flex flex-wrap items-center gap-2 text-base font-semibold">
+        <span class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
             <span class="font-mono" data-testid="sandbox-policy-file">{{ fileName() || (prefix + 'unnamed' | artemisTranslate) }}</span>
             @if (summary().isNew) {
                 <tumaet-ui-tag severity="warn" size="sm" [tumAetUiTooltip]="prefix + 'newHelp' | artemisTranslate" tabindex="0" data-testid="sandbox-policy-new">
@@ -88,7 +88,7 @@
                 [toggleAriaLabel]="prefix + 'box.resources' | artemisTranslate"
                 data-testid="sandbox-policy-resources"
             >
-                <span tumAetUiPanelHeader class="inline-flex flex-wrap items-center gap-2 text-base font-semibold">
+                <span tumAetUiPanelHeader class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
                     <span [jhiTranslate]="prefix + 'box.resources'"></span>
                     @if (summary().restrictions) {
                         <tumaet-ui-tag
@@ -110,7 +110,7 @@
                 [toggleAriaLabel]="prefix + 'box.tests' | artemisTranslate"
                 data-testid="sandbox-policy-tests"
             >
-                <span tumAetUiPanelHeader class="inline-flex flex-wrap items-center gap-2 text-base font-semibold">
+                <span tumAetUiPanelHeader class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
                     <span [jhiTranslate]="prefix + 'box.tests'"></span>
                     @if (summary().testCases + summary().testClasses) {
                         <tumaet-ui-tag
