@@ -105,7 +105,7 @@
             "unverifiedSuffix": "(compatibility not verified)",
             "versionIncompatible": "Version {{ version }} cannot be pinned, because it does not accept these parts of the policy: {{ details }}",
             "versionsUnchecked": "Which versions accept the policy can only be checked once the policy file exists and is readable.",
-            "versionLockedByPolicyDraft": "Save or discard the unsaved policy changes before you change the Ares version.",
+            "versionLockedByPolicyDraft": "Save or discard the unsaved policy changes before you change the Ares version or switch the Security Framework off.",
             "lockedByPolicyDraft": "Save or discard the unsaved policy changes first.",
             "editor": {
                 "loading": "Loading…",
@@ -388,18 +388,10 @@
                     "saveChanges": "Save Changes",
                     "problem": {
                         "pathRequired": "Enter a path.",
-                        "pathCharacters": "A path cannot contain a line break or a NUL character.",
-                        "pathParent": "A path cannot contain a .. part, which leads out of its directory.",
-                        "pathPattern": "A path can only be * as a whole, and the only placeholders it can name are ${PROJECT_ROOT}, ${java.home}, ${user.home} and ${java.io.tmpdir}.",
-                        "tooLong": "An entry can be at most 1024 characters long.",
-                        "hostRequired": "Enter a host name or IP address without spaces.",
-                        "hostFormat": "Enter *, localhost, an IP address or a DNS name such as example.org.",
+                        "hostRequired": "Enter a host name or IP address.",
                         "portRange": "Enter a port between 0 and 65535.",
                         "commandRequired": "Enter a command.",
-                        "commandCharacters": "A command and its arguments cannot contain a line break or a NUL character.",
                         "argumentsQuote": "Close the double quote of the arguments.",
-                        "argumentBlank": "An argument must not be empty. Remove the empty quotes.",
-                        "listQuote": "Close the double quote of the entry.",
                         "className": "Enter a fully qualified class name, e.g. java.lang.Thread.",
                         "threadCount": "Enter a whole number of at least 0.",
                         "packageName": "Enter a package name such as org.apache.commons.lang3, or * for every package.",
@@ -418,7 +410,7 @@
                         "other": "{{ count }} test cases"
                     },
                     "declared": "Declared test classes ({{ count }})",
-                    "declaredHelp": "Ares2 treats code in these classes as test code, not as student code. Classes of assigned test cases are always included. Add helper classes without test annotations here.",
+                    "declaredHelp": "Ares2 treats code in these classes as test code, not as student code. Classes of assigned test cases are always included.",
                     "declaredIn": "Test classes declared in {{ policy }}",
                     "noClasses": "No test classes are declared yet.",
                     "fromTests": "From test cases",
@@ -494,18 +486,12 @@
                     "savingText": "Editing is paused until the push to the tests repository is processed.",
                     "saved": "Saved",
                     "savedText": "Saved as commit {{ hash }}. The build it started shows whether Ares2 accepts the new policy.",
-                    "failed": "Saving failed — nothing was changed",
-                    "failedKept": "Your changes stay unsaved.",
+                    "failed": "Saving failed",
                     "failedGeneric": "The tests repository could not be changed.",
                     "processingFailed": "Saved, but the builds did not start",
-                    "processingFailedText": "Saved, so the policies show the change, but Artemis could not start the builds of the template and solution. Retry to start them.",
-                    "outcomeUnknown": "Unknown whether the save went through",
-                    "outcomeUnknownText": "The answer of the server was lost, so the save may have been committed. Editing is paused until Retry sends the same save again, which completes it or confirms it.",
-                    "unknownRefused": "The server refused to send your save again: {{ reason }} Your changes stay in the editor, and they may already be saved. Discard them to load the current policies and check whether these contain your changes.",
-                    "unknownConflict": "The policies changed since your save, so it was not sent again. Your changes stay in the editor, and they may already be saved. Discard them to load the current policies and check whether these contain your changes.",
-                    "retryConflict": "The policies changed since your save, so it was not sent again. The editor shows the current policies. Check in the build overview whether the builds of your save ran; push a commit to start them if not.",
-                    "savedButNotRead": "Saved, but the saved policies could not be read back, so the editor loads them again.",
                     "retry": "Retry",
+                    "reload": "Discard and Reload",
+                    "resumed": "The builds were started.",
                     "readOnly": "Shown read-only",
                     "openRepository": "Open Repository",
                     "discarded": "All unsaved changes were discarded."
@@ -517,7 +503,8 @@
                         "other": "Are you sure you want to discard all {{ count }} unsaved changes?"
                     },
                     "warning": "The editor returns to the version saved as commit {{ commit }}. Discarded changes cannot be restored.",
-                    "confirm": "Discard Changes"
+                    "confirm": "Discard Changes",
+                    "reloadWarning": "The editor loads the current policies from the tests repository. Discarded changes cannot be restored."
                 },
                 "deletePolicy": {
                     "title": "Delete Security Policy",
@@ -532,9 +519,7 @@
                 },
                 "securitySettings": "security settings",
                 "leaveWarning": "The security policies have unsaved changes, which are lost if you leave this page. Leave anyway?"
-            },
-            "policyDraftKept": "The sandbox is no longer configured, so the policies can no longer be saved. Your unsaved changes are kept until you discard them.",
-            "discardPolicyDraft": "Discard changes"
+            }
         }
     }
 }

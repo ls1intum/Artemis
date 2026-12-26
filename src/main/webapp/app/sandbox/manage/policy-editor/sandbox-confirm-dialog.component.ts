@@ -28,7 +28,7 @@ export interface SandboxConfirmDetail {
 @Component({
     selector: 'jhi-sandbox-confirm-dialog',
     templateUrl: './sandbox-confirm-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.css',
+    host: { class: 'block' },
     imports: [TumAetUiDialogComponent, TumAetUiButtonDirective, TumAetUiMessageComponent, FaIconComponent, TranslateDirective, ArtemisTranslatePipe],
 })
 export class SandboxConfirmDialogComponent {

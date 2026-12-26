@@ -1,16 +1,19 @@
 <tumaet-ui-dialog [header]="header().key | artemisTranslate: header().params" [(visible)]="visible" size="small" data-testid="sandbox-confirm-dialog">
-    <div class="sp-stack-3">
+    <div class="flex flex-col gap-3">
         <p class="m-0">{{ question().key | artemisTranslate: question().params }}</p>
         @if (details().length) {
-            <dl class="sp-kv" data-testid="sandbox-confirm-details">
+            <dl
+                class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-md border border-(--tumaet-ui-border-color) p-3 text-sm"
+                data-testid="sandbox-confirm-details"
+            >
                 @for (detail of details(); track detail.labelKey) {
                     <dt [jhiTranslate]="detail.labelKey"></dt>
-                    <dd class="sp-mono">{{ detail.value }}</dd>
+                    <dd class="font-mono">{{ detail.value }}</dd>
                 }
             </dl>
         }
         @if (entry(); as affected) {
-            <div class="sp-mono sp-boxed" data-testid="sandbox-confirm-entry">{{ affected }}</div>
+            <div class="font-mono rounded-md border border-(--tumaet-ui-border-color) px-3 py-2 text-sm wrap-anywhere" data-testid="sandbox-confirm-entry">{{ affected }}</div>
         }
         @if (warning(); as warningText) {
             <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-confirm-warning">
@@ -18,7 +21,7 @@
             </tumaet-ui-message>
         }
         @if (note(); as noteText) {
-            <p class="sp-mut m-0 text-xs">{{ noteText.key | artemisTranslate: noteText.params }}</p>
+            <p class="text-muted-color m-0 text-xs">{{ noteText.key | artemisTranslate: noteText.params }}</p>
         }
     </div>
     <ng-template #footer>

@@ -105,7 +105,7 @@
             "unverifiedSuffix": "(Kompatibilität nicht geprüft)",
             "versionIncompatible": "Version {{ version }} kann nicht festgelegt werden, weil sie diese Teile der Richtlinie nicht akzeptiert: {{ details }}",
             "versionsUnchecked": "Die Kompatibilität der Versionen lässt sich erst prüfen, wenn die Richtliniendatei vorhanden und lesbar ist.",
-            "versionLockedByPolicyDraft": "Speichere oder verwirf die ungespeicherten Änderungen der Richtlinien, bevor du die Ares-Version änderst.",
+            "versionLockedByPolicyDraft": "Speichere oder verwirf die ungespeicherten Änderungen der Richtlinien, bevor du die Ares-Version änderst oder das Security Framework ausschaltest.",
             "lockedByPolicyDraft": "Speichere oder verwirf zuerst die ungespeicherten Änderungen der Richtlinien.",
             "editor": {
                 "loading": "Wird geladen…",
@@ -388,18 +388,10 @@
                     "saveChanges": "Änderungen speichern",
                     "problem": {
                         "pathRequired": "Gib einen Pfad ein.",
-                        "pathCharacters": "Ein Pfad darf keinen Zeilenumbruch und kein NUL-Zeichen enthalten.",
-                        "pathParent": "Ein Pfad darf keinen ..-Teil enthalten, der aus seinem Verzeichnis führt.",
-                        "pathPattern": "Ein Pfad kann nur als Ganzes * sein, und die einzigen Platzhalter, die er nennen kann, sind ${PROJECT_ROOT}, ${java.home}, ${user.home} und ${java.io.tmpdir}.",
-                        "tooLong": "Ein Eintrag kann höchstens 1024 Zeichen lang sein.",
-                        "hostRequired": "Gib einen Hostnamen oder eine IP-Adresse ohne Leerzeichen ein.",
-                        "hostFormat": "Gib *, localhost, eine IP-Adresse oder einen DNS-Namen wie example.org ein.",
+                        "hostRequired": "Gib einen Hostnamen oder eine IP-Adresse ein.",
                         "portRange": "Gib einen Port zwischen 0 und 65535 ein.",
                         "commandRequired": "Gib einen Befehl ein.",
-                        "commandCharacters": "Ein Befehl und seine Argumente dürfen keinen Zeilenumbruch und kein NUL-Zeichen enthalten.",
                         "argumentsQuote": "Schließe das doppelte Anführungszeichen der Argumente.",
-                        "argumentBlank": "Ein Argument darf nicht leer sein. Entferne die leeren Anführungszeichen.",
-                        "listQuote": "Schließe das doppelte Anführungszeichen des Eintrags.",
                         "className": "Gib einen vollqualifizierten Klassennamen ein, z. B. java.lang.Thread.",
                         "threadCount": "Gib eine ganze Zahl von mindestens 0 ein.",
                         "packageName": "Gib einen Paketnamen wie org.apache.commons.lang3 ein, oder * für alle Pakete.",
@@ -418,7 +410,7 @@
                         "other": "{{ count }} Testfälle"
                     },
                     "declared": "Deklarierte Testklassen ({{ count }})",
-                    "declaredHelp": "Ares2 behandelt Code in diesen Klassen als Testcode, nicht als Code der Studierenden. Klassen zugeordneter Testfälle gehören immer dazu. Füge hier Hilfsklassen ohne Testannotationen hinzu.",
+                    "declaredHelp": "Ares2 behandelt Code in diesen Klassen als Testcode, nicht als Code der Studierenden. Klassen zugeordneter Testfälle gehören immer dazu.",
                     "declaredIn": "In {{ policy }} deklarierte Testklassen",
                     "noClasses": "Noch keine Testklassen deklariert.",
                     "fromTests": "Aus Testfällen",
@@ -494,18 +486,12 @@
                     "savingText": "Das Bearbeiten ist pausiert, bis der Push in das Test-Repository verarbeitet ist.",
                     "saved": "Gespeichert",
                     "savedText": "Als Commit {{ hash }} gespeichert. Der gestartete Build zeigt, ob Ares2 die neue Richtlinie akzeptiert.",
-                    "failed": "Speichern fehlgeschlagen — nichts wurde geändert",
-                    "failedKept": "Deine Änderungen bleiben ungespeichert.",
+                    "failed": "Speichern fehlgeschlagen",
                     "failedGeneric": "Das Test-Repository konnte nicht geändert werden.",
                     "processingFailed": "Gespeichert, aber die Builds wurden nicht gestartet",
-                    "processingFailedText": "Gespeichert und die Richtlinien zeigen die Änderung, aber Artemis konnte die Builds der Vorlage und der Lösung nicht starten. Versuche es erneut, um sie zu starten.",
-                    "outcomeUnknown": "Unklar, ob das Speichern durchging",
-                    "outcomeUnknownText": "Die Antwort des Servers ging verloren, daher wurde das Speichern möglicherweise schon committet. Die Bearbeitung ist pausiert, bis „Erneut versuchen“ dasselbe Speichern noch einmal sendet, das es abschließt oder bestätigt.",
-                    "unknownRefused": "Der Server hat das erneute Senden deines Speicherns abgelehnt: {{ reason }} Deine Änderungen bleiben im Editor und sind möglicherweise bereits gespeichert. Verwirf sie, um die aktuellen Richtlinien zu laden, und prüfe, ob diese deine Änderungen enthalten.",
-                    "unknownConflict": "Die Richtlinien haben sich seit deinem Speichern geändert, daher wurde es nicht erneut gesendet. Deine Änderungen bleiben im Editor und sind möglicherweise bereits gespeichert. Verwirf sie, um die aktuellen Richtlinien zu laden, und prüfe, ob diese deine Änderungen enthalten.",
-                    "retryConflict": "Die Richtlinien haben sich seit deinem Speichern geändert, daher wurde es nicht erneut gesendet. Der Editor zeigt die aktuellen Richtlinien. Prüfe in der Build-Übersicht, ob die Builds deines Speicherns liefen; pushe sonst einen Commit, um sie zu starten.",
-                    "savedButNotRead": "Gespeichert, aber die gespeicherten Richtlinien konnten nicht zurückgelesen werden, daher lädt der Editor sie erneut.",
                     "retry": "Erneut versuchen",
+                    "reload": "Verwerfen und neu laden",
+                    "resumed": "Die Builds wurden gestartet.",
                     "readOnly": "Schreibgeschützt angezeigt",
                     "openRepository": "Repository öffnen",
                     "discarded": "Alle ungespeicherten Änderungen wurden verworfen."
@@ -517,7 +503,8 @@
                         "other": "Möchtest du wirklich alle {{ count }} ungespeicherten Änderungen verwerfen?"
                     },
                     "warning": "Der Editor kehrt zur als Commit {{ commit }} gespeicherten Fassung zurück. Verworfene Änderungen können nicht wiederhergestellt werden.",
-                    "confirm": "Änderungen verwerfen"
+                    "confirm": "Änderungen verwerfen",
+                    "reloadWarning": "Der Editor lädt die aktuellen Richtlinien aus dem Test-Repository. Verworfene Änderungen können nicht wiederhergestellt werden."
                 },
                 "deletePolicy": {
                     "title": "Sicherheitsrichtlinie löschen",
@@ -532,9 +519,7 @@
                 },
                 "securitySettings": "security settings",
                 "leaveWarning": "Die Sicherheitsrichtlinien haben ungespeicherte Änderungen, die beim Verlassen dieser Seite verloren gehen. Trotzdem verlassen?"
-            },
-            "policyDraftKept": "Die Sandbox ist nicht mehr konfiguriert, daher können die Richtlinien nicht mehr gespeichert werden. Deine ungespeicherten Änderungen bleiben erhalten, bis du sie verwirfst.",
-            "discardPolicyDraft": "Änderungen verwerfen"
+            }
         }
     }
 }

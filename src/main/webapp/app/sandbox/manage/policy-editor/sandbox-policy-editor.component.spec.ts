@@ -12,6 +12,7 @@ import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interce
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
+import { SandboxApi } from 'app/openapi/api/sandbox-api';
 import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { PolicyReadOnlyReason } from 'app/openapi/model/policy-read-only-reason';
@@ -58,7 +59,6 @@ type Handlers = {
     deletePolicy(): void;
     discard(): void;
     save(): void;
-    retrySave(): void;
     retryLoad(): void;
     requestStructure(): void;
     dismissBanner(): void;
@@ -69,6 +69,7 @@ describe('SandboxPolicyEditorComponent', () => {
     let comp: SandboxPolicyEditorComponent;
     let handlers: Handlers;
     let api: { getPolicies: ReturnType<typeof vi.fn>; getTestStructure: ReturnType<typeof vi.fn>; savePolicies: ReturnType<typeof vi.fn> };
+    let sandboxApi: { resumeProcessing: ReturnType<typeof vi.fn> };
     let editor: boolean;
 
     beforeEach(() => {
@@ -78,12 +79,14 @@ describe('SandboxPolicyEditorComponent', () => {
             getTestStructure: vi.fn().mockReturnValue(of({ testClasses: [] })),
             savePolicies: vi.fn(),
         };
+        sandboxApi = { resumeProcessing: vi.fn() };
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
                 provideRouter([]),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: SandboxPolicyApi, useValue: api },
+                { provide: SandboxApi, useValue: sandboxApi },
                 { provide: AccountService, useValue: { isAtLeastEditorForExercise: () => editor } },
             ],
         });
@@ -449,44 +452,101 @@ describe('SandboxPolicyEditorComponent', () => {
 
         api.savePolicies.mockReturnValueOnce(refusal({ message: 'error.sandboxPolicyStale', title: 'Stale' }));
         handlers.save();
-        expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyStale' });
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyStale', action: 'retry' });
         expect(comp.totalChanges()).toBeGreaterThan(0);
 
         // A key without a translation falls back to the English title of the server.
         vi.spyOn(translate, 'instant').mockImplementation((key: string | string[]) => (key === 'error.unknownKey' ? 'translation-not-found[error.unknownKey]' : String(key)));
         api.savePolicies.mockReturnValueOnce(refusal({ message: 'error.unknownKey', title: 'Refused', params: null }));
-        handlers.retrySave();
-        expect(comp.banner()).toEqual({ kind: 'failed', message: 'Refused' });
+        handlers.save();
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'Refused', action: 'retry' });
 
         api.savePolicies.mockReturnValueOnce(refusal({ detail: 'Details' }));
-        handlers.retrySave();
-        expect(comp.banner()).toEqual({ kind: 'failed', message: 'Details' });
+        handlers.save();
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'Details', action: 'retry' });
 
         api.savePolicies.mockReturnValueOnce(refusal(undefined));
-        handlers.retrySave();
-        expect(comp.banner()).toEqual({ kind: 'failed', message: 'artemisApp.sandbox.editor.banner.failedGeneric' });
+        handlers.save();
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'artemisApp.sandbox.editor.banner.failedGeneric', action: 'retry' });
 
         answerSaves();
-        handlers.retrySave();
+        handlers.save();
         expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
     });
 
-    it('reads the policies again when the save is pushed but could not be read back', () => {
+    it('keeps the unsaved changes of a save whose answer was lost and offers to save them again', () => {
         create();
         editFirstPolicy();
-        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
-        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
-
-        const stale: boolean[] = [];
-        comp.configurationStale.subscribe((processed) => stale.push(processed));
+        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
 
         handlers.save();
+        fixture.detectChanges();
 
-        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.savedButNotRead' });
-        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+        expect(comp.banner()?.kind).toBe('failed');
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+        expect(comp.editingDisabled()).toBe(false);
+        answerSaves();
+        element('sandbox-banner-retry')!.click();
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+    });
+
+    it.each(['error.sandboxPolicyChanged', 'error.sandboxConcurrentChange'])(
+        'keeps the unsaved changes after the conflict %s until they are discarded, then reads the policies again',
+        (message) => {
+            create();
+            editFirstPolicy();
+            let reloads = 0;
+            comp.reloadRequested.subscribe(() => reloads++);
+            api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { message } })));
+
+            handlers.save();
+            fixture.detectChanges();
+
+            expect(comp.banner()).toEqual({ kind: 'failed', message, action: 'reload' });
+            expect(comp.totalChanges()).toBeGreaterThan(0);
+            expect(reloads).toBe(0);
+
+            element('sandbox-banner-reload')!.click();
+            expect(comp.discardOpen()).toBe(true);
+            expect(comp.discardWarning().key).toBe('artemisApp.sandbox.editor.discard.reloadWarning');
+            handlers.discard();
+            expect(comp.totalChanges()).toBe(0);
+            expect(reloads).toBe(1);
+            // Discarding later changes returns to the policies as loaded.
+            handlers.discard();
+            expect(reloads).toBe(1);
+        },
+    );
+
+    it('starts the builds of a saved change whose processing failed without saving it again', () => {
+        create();
+        editFirstPolicy();
+        let reloads = 0;
+        comp.reloadRequested.subscribe(() => reloads++);
+        const configurations: SandboxConfiguration[] = [];
+        comp.configurationChange.subscribe((configuration) => configurations.push(configuration));
+        const failure = () => throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } }));
+        api.savePolicies.mockReturnValue(failure());
+
+        handlers.save();
+        fixture.detectChanges();
+
+        // The change is saved, so there is nothing left to save, and the policies are read again.
         expect(comp.totalChanges()).toBe(0);
-        // The answer did not bring the configuration the save committed, so the card reads it again; the save was processed.
-        expect(stale).toEqual([true]);
+        expect(reloads).toBe(1);
+        const failed = { kind: 'failed', message: 'error.sandboxProcessingFailed', action: 'resume' };
+        expect(comp.banner()).toEqual(failed);
+
+        sandboxApi.resumeProcessing.mockReturnValueOnce(failure());
+        element('sandbox-banner-retry')!.click();
+        expect(comp.banner()).toEqual(failed);
+
+        const resumed = configured('3.3.0');
+        sandboxApi.resumeProcessing.mockReturnValueOnce(of(resumed));
+        element('sandbox-banner-retry')!.click();
+        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.resumed' });
+        expect(configurations).toEqual([resumed]);
+        expect(api.savePolicies).toHaveBeenCalledOnce();
     });
 
     it('translates the save bar and the problems again when the language changes', () => {
@@ -502,248 +562,6 @@ describe('SandboxPolicyEditorComponent', () => {
 
         expect(comp.changeText()).toContain('de:');
         expect(comp.changeText()).not.toContain('en:');
-    });
-
-    it('asks the card to read the configuration once reading the saved policies succeeds, also after a failed first read', () => {
-        create();
-        editFirstPolicy();
-        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
-        api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
-        let stale = 0;
-        comp.configurationStale.subscribe(() => stale++);
-
-        handlers.save();
-        expect(comp.loadFailed()).toBe(true);
-        expect(stale).toBe(0);
-
-        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
-        (comp as unknown as { retryLoad(): void }).retryLoad();
-
-        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
-        expect(stale).toBe(1);
-    });
-
-    it('resumes the processing of a pushed save with the same request, also after discarding', () => {
-        create();
-        editFirstPolicy();
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
-        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
-        comp.sectionCollapsed.set(false);
-
-        handlers.save();
-        fixture.detectChanges();
-        const first = sent();
-        expect(comp.banner()).toEqual({ kind: 'processingFailed' });
-        expect(element('sandbox-banner-processing-failed')).not.toBeNull();
-        // The push succeeded, so the editor shows the pushed policies.
-        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
-
-        // Neither discarding nor dismissing hides that the processing still has to be resumed.
-        handlers.discard();
-        expect(comp.banner()).toEqual({ kind: 'processingFailed' });
-        handlers.dismissBanner();
-        expect(comp.banner()).toEqual({ kind: 'processingFailed' });
-
-        // A Retry that fails, e.g. without a connection, keeps the pushed change for the next Retry, which stays available while editing waits for it.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
-        element('sandbox-banner-retry')!.click();
-        fixture.detectChanges();
-        expect(sent()).toBe(first);
-        // The change stays committed, so the banner keeps saying so and shows why the Retry failed, not that nothing was saved.
-        expect(element('sandbox-banner-failed')).toBeNull();
-        expect(element('sandbox-banner-processing-failed')).not.toBeNull();
-        expect(element('sandbox-banner-retry-error')).not.toBeNull();
-        expect(comp.editingDisabled()).toBe(true);
-        expect(comp.retryDisabled()).toBe(false);
-        expect((element('sandbox-banner-retry') as HTMLButtonElement).disabled).toBe(false);
-
-        answerSaves();
-        element('sandbox-banner-retry')!.click();
-        expect(sent()).toBe(first);
-        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
-        handlers.dismissBanner();
-        expect(comp.banner()).toBeUndefined();
-    });
-
-    it('stops offering Retry for a save whose processing failed once the policies changed since, and reads the current policies', () => {
-        create();
-        editFirstPolicy();
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
-        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
-        comp.sectionCollapsed.set(false);
-        handlers.save();
-        fixture.detectChanges();
-        expect(comp.banner()).toEqual({ kind: 'processingFailed' });
-
-        // Someone pushed on top of the save, so the server refuses its request.
-        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
-        element('sandbox-banner-retry')!.click();
-        fixture.detectChanges();
-
-        expect(element('sandbox-banner-processing-failed')).toBeNull();
-        // A notice without Retry, since nothing is left to send again.
-        expect(comp.banner()?.kind).toBe('info');
-        expect(element('sandbox-banner-retry')).toBeNull();
-        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
-        expect(comp.editingDisabled()).toBe(false);
-    });
-
-    it('keeps offering Retry for a save whose processing failed when a conflict only refuses the retry for now', () => {
-        create();
-        editFirstPolicy();
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
-        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
-        comp.sectionCollapsed.set(false);
-        handlers.save();
-        fixture.detectChanges();
-        const first = sent();
-
-        // A save of the exercise runs at the same time, so the server refuses the retry before it processes anything.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
-        element('sandbox-banner-retry')!.click();
-        fixture.detectChanges();
-
-        expect(comp.banner()?.kind).toBe('processingFailed');
-        expect(element('sandbox-banner-retry-error')).not.toBeNull();
-        expect((element('sandbox-banner-retry') as HTMLButtonElement).disabled).toBe(false);
-        expect(comp.editingDisabled()).toBe(true);
-
-        answerSaves();
-        element('sandbox-banner-retry')!.click();
-        expect(sent()).toBe(first);
-        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
-    });
-
-    it('keeps the exact request of a save whose answer was lost and pauses editing until Retry settles it', () => {
-        create();
-        editFirstPolicy();
-        comp.sectionCollapsed.set(false);
-        // The server may have committed the save, but its answer never arrived.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
-        handlers.save();
-        fixture.detectChanges();
-        const first = sent();
-
-        expect(comp.banner()).toEqual({ kind: 'outcomeUnknown', retryError: undefined });
-        expect(element('sandbox-banner-outcome-unknown')).not.toBeNull();
-        expect(element('sandbox-banner-failed')).toBeNull();
-        expect(comp.totalChanges()).toBeGreaterThan(0);
-        // Another change based on the same commit would conflict with the save if it was committed, so editing and saving pause.
-        expect(comp.editingDisabled()).toBe(true);
-        expect(comp.retryDisabled()).toBe(false);
-        handlers.save();
-        expect(api.savePolicies).toHaveBeenCalledOnce();
-        handlers.dismissBanner();
-        expect(comp.banner()).toEqual({ kind: 'outcomeUnknown' });
-
-        // A gateway failure without an error of Artemis leaves the outcome open again; Retry sends the same request.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
-        element('sandbox-banner-retry')!.click();
-        fixture.detectChanges();
-        expect(sent()).toBe(first);
-        expect(comp.banner()?.kind).toBe('outcomeUnknown');
-        expect(element('sandbox-banner-retry-error')).not.toBeNull();
-
-        // A conflict that only refuses the request for now keeps it as well.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
-        element('sandbox-banner-retry')!.click();
-        expect(sent()).toBe(first);
-        expect(comp.banner()?.kind).toBe('outcomeUnknown');
-        expect(comp.editingDisabled()).toBe(true);
-
-        // A server failure with an error of Artemis, e.g. a push that failed before the server compared the request with the saved one, settles nothing either.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPushFailed' } })));
-        element('sandbox-banner-retry')!.click();
-        expect(sent()).toBe(first);
-        expect(comp.banner()?.kind).toBe('outcomeUnknown');
-        expect(comp.editingDisabled()).toBe(true);
-
-        // Neither does a refusal before that comparison, e.g. because the course ended.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'error.courseEnded' } })));
-        element('sandbox-banner-retry')!.click();
-        expect(sent()).toBe(first);
-        expect(comp.banner()?.kind).toBe('outcomeUnknown');
-        expect(comp.editingDisabled()).toBe(true);
-
-        // The server answers the repeat of a committed save with its commit.
-        answerSaves();
-        element('sandbox-banner-retry')!.click();
-        expect(sent()).toBe(first);
-        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
-        expect(comp.editingDisabled()).toBe(false);
-    });
-
-    it('keeps the request of a save whose push failed in a way that leaves open whether it landed', () => {
-        create();
-        editFirstPolicy();
-        // The remote may have accepted the push although its acknowledgment was lost.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPushFailed' } })));
-        handlers.save();
-        const first = sent();
-        expect(comp.banner()).toEqual({ kind: 'outcomeUnknown', retryError: undefined });
-        expect(comp.editingDisabled()).toBe(true);
-
-        answerSaves();
-        handlers.retrySave();
-        expect(sent()).toBe(first);
-        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
-        expect(comp.editingDisabled()).toBe(false);
-    });
-
-    it('keeps the changes of a save whose answer was lost when the policies changed since or the server refuses its repeat, until they are discarded', () => {
-        api.getPolicies.mockReturnValue(
-            of(loaded(HASH, [{ policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] }])),
-        );
-        create();
-        const stale: boolean[] = [];
-        comp.configurationStale.subscribe((processed) => stale.push(processed));
-        editFirstPolicy();
-        handlers.askDeletePolicy(comp.policies()[1]);
-        handlers.deletePolicy();
-        // The save never reaches the server, and then someone else pushes, so the server can neither repeat nor confirm it.
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
-        handlers.save();
-        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
-        handlers.retrySave();
-        fixture.detectChanges();
-
-        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownConflict' });
-        // The changes may never have been committed, so the editor keeps them, also the deleted policy, instead of replacing them with the current policies.
-        expect(api.getPolicies).toHaveBeenCalledOnce();
-        expect(comp.loaded()?.baseCommitHash).toBe(HASH);
-        expect(comp.policies()[0].working?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
-        expect(comp.deletedPolicies().map((policy) => policy.file?.policyPath)).toEqual(['test/Second.yaml']);
-        expect(comp.editingDisabled()).toBe(false);
-        // Someone else changed the repository, e.g. the Ares version, so the card reads its configuration again; the builds of the save are not known to have started.
-        expect(stale).toEqual([false]);
-
-        // Discarding them, which the dialog confirms, reads the current policies, which contain the save if it was committed.
-        handlers.discard();
-        fixture.detectChanges();
-        expect(api.getPolicies).toHaveBeenCalledTimes(2);
-        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
-        expect(comp.deletedPolicies()).toEqual([]);
-
-        // A repeat that the server refuses as invalid can never settle the save either, so the editor keeps the changes the same way.
-        editFirstPolicy();
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
-        handlers.save();
-        api.getPolicies.mockReturnValue(of(loaded('e'.repeat(40))));
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'error.sandboxPolicyStale' } })));
-        handlers.retrySave();
-        fixture.detectChanges();
-
-        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownRefused' });
-        expect(api.getPolicies).toHaveBeenCalledTimes(2);
-        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
-        expect(comp.policies()[0].working?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
-        expect(comp.editingDisabled()).toBe(false);
-        expect(stale).toEqual([false, false]);
-        handlers.discard();
-        fixture.detectChanges();
-        expect(comp.loaded()?.baseCommitHash).toBe('e'.repeat(40));
     });
 
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
@@ -967,39 +785,6 @@ describe('SandboxPolicyEditorComponent', () => {
         fixture.componentRef.setInput('programmingExercise', withoutCourse);
 
         expect(comp.repositoryLink()).toBeUndefined();
-    });
-
-    it('pauses editing while it reads the policies of a pushed save and while their processing waits for Retry', () => {
-        create();
-        editFirstPolicy();
-        const reading = new Subject<SandboxPolicies>();
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
-        api.getPolicies.mockReturnValue(reading);
-
-        handlers.save();
-        expect(comp.isSaving()).toBe(false);
-        // An edit made now would be replaced by the policies the save pushed.
-        expect(comp.editingDisabled()).toBe(true);
-        reading.next(loaded('c'.repeat(40)));
-        expect(comp.editingDisabled()).toBe(false);
-
-        editFirstPolicy();
-        const failedRead = new Subject<SandboxPolicies>();
-        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
-        api.getPolicies.mockReturnValue(failedRead);
-        handlers.save();
-        expect(comp.editingDisabled()).toBe(true);
-        failedRead.error(new HttpErrorResponse({ status: 500 }));
-        expect(comp.loadFailed()).toBe(true);
-
-        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
-        handlers.retryLoad();
-        // Retry of the processing sends the pushed change again and replaces the policies, so editing stays paused until it succeeds.
-        expect(comp.editingDisabled()).toBe(true);
-        answerSaves();
-        handlers.retrySave();
-        expect(comp.editingDisabled()).toBe(false);
-        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
     });
 
     it('lets a policy that no test used before keep having none while it keeps its file', () => {

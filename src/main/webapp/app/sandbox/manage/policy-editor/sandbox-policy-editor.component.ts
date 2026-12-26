@@ -26,6 +26,7 @@ import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interce
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { SandboxApi } from 'app/openapi/api/sandbox-api';
 import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
@@ -55,11 +56,9 @@ const PREFIX = 'artemisApp.sandbox.editor';
 type Banner =
     | { kind: 'saving' }
     | { kind: 'saved'; hash: string }
-    | { kind: 'failed'; message: string }
+    /** A failed save keeps the unsaved changes; the action is what the instructor can do about it. */
+    | { kind: 'failed'; message: string; action: 'retry' | 'reload' | 'resume' }
     /** The change is pushed, but the builds it should start did not; Retry resumes them. */
-    | { kind: 'processingFailed'; retryError?: string }
-    /** The answer to a save was lost, so the server may have saved it or not; Retry sends the same request, which settles it. */
-    | { kind: 'outcomeUnknown'; retryError?: string }
     | { kind: 'info'; text: string };
 
 /** The unsaved changes of all policies, by kind, as the save bar lists them. */
@@ -87,7 +86,7 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
 @Component({
     selector: 'jhi-sandbox-policy-editor',
     templateUrl: './sandbox-policy-editor.component.html',
-    styleUrl: './sandbox-policy-editor.css',
+    host: { class: 'block' },
     imports: [
         RouterLink,
         TumAetUiButtonDirective,
@@ -105,6 +104,7 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
 })
 export class SandboxPolicyEditorComponent {
     private readonly policyApi = inject(SandboxPolicyApi);
+    private readonly sandboxApi = inject(SandboxApi);
     private readonly accountService = inject(AccountService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
@@ -134,9 +134,11 @@ export class SandboxPolicyEditorComponent {
 
     /** Emits the configuration of the sandbox after a save, which the card shows. */
     readonly configurationChange = output<SandboxConfiguration>();
-    /** A save changed the tests repository, but its answer did not tell the configuration, so the card reads it again. */
-    /** Emits whether the save that changed the configuration was processed, i.e. its builds started, once the editor read the saved policies. */
-    readonly configurationStale = output<boolean>();
+    /**
+     * The policies in the tests repository are others than the ones shown: a save arrived although it failed, or someone else changed them. The card reads
+     * its configuration again, after which the editor reads the policies.
+     */
+    readonly reloadRequested = output<void>();
     /** Emits whether a save waits for its answer; the card must not change the tests repository meanwhile. */
     readonly savingChange = output<boolean>();
 
@@ -162,58 +164,21 @@ export class SandboxPolicyEditorComponent {
     /** The commit the test structure was requested for, and the number of requests, so only the answer to the latest one applies. */
     private structureCommit: string | undefined;
     private structureRequests = 0;
-    /**
-     * The save whose push succeeded although its processing failed; Retry sends it again, and the server resumes the processing. Editing is paused until
-     * then, because the answer to Retry replaces the policies.
-     */
-    private readonly unprocessed = signal<SandboxPolicyChange | undefined>(undefined);
-    /**
-     * The save whose answer was lost, e.g. to a network error, so it may be committed or not. Editing is paused until Retry sends exactly this request again:
-     * the server answers the repeat of a saved change with its commit and saves one that was not, whereas a different change based on the same commit would
-     * conflict with this save if it was committed.
-     */
-    private readonly undetermined = signal<SandboxPolicyChange | undefined>(undefined);
-    /** Whether the editor reads the policies a save pushed; editing is paused until they replace the policies shown. */
-    private readonly recovering = signal(false);
+    /** Whether the server refused a save because the tests repository changed since the policies were loaded; discarding the changes reads them again. */
+    private readonly outdated = signal(false);
     /** The configuration of the last save, which the card settles on; the editor read the policies of that commit already. */
     private savedConfiguration: SandboxConfiguration | undefined;
     /** Whether a change of the card was not read because of unsaved changes; the policies are read once those are discarded or undone. */
     private reloadDeferred = false;
-    /**
-     * Whether a pushed save changed the configuration without bringing it, so the card has to read it again once the saved policies are read; it stays set
-     * while reading them fails, until a read succeeds or a save brings the configuration.
-     */
-    private configurationRefreshPending = false;
-    /** Whether the save whose configuration is to be read again was processed; one whose processing failed still has to be resumed. */
-    private refreshedSaveProcessed = false;
-
     readonly exerciseId = computed(() => this.programmingExercise().id);
     /** Saving needs an editor or instructor of the course, like the server requires; the card shows the editor only to them, and anyone else sees it read-only. */
     readonly canSave = computed(() => this.accountService.isAtLeastEditorForExercise(this.programmingExercise()));
     readonly isSaving = computed(() => this.saving());
     /**
-     * Editing is paused while a save or a change of the card runs, while the policies load or are not loaded, since a load replaces them, while a pushed
-     * save is read or waits for Retry, and for users who may not save.
+     * Editing is paused while a save or a change of the card runs, while the policies load or are not loaded, since a load replaces them, and for users who
+     * may not save.
      */
-    readonly editingDisabled = computed(
-        () =>
-            this.isSaving() ||
-            this.locked() ||
-            !this.canSave() ||
-            this.loading() ||
-            this.loadFailed() ||
-            !this.loaded() ||
-            this.recovering() ||
-            this.unprocessed() !== undefined ||
-            this.undetermined() !== undefined,
-    );
-    /**
-     * Whether Retry of a failed save is unavailable. A save whose processing failed or whose answer was lost is repeated as it was, so its Retry stays
-     * available while editing waits for it, also after Retry itself failed.
-     */
-    readonly retryDisabled = computed(() =>
-        this.unprocessed() || this.undetermined() ? this.isSaving() || this.locked() || this.loading() || !this.canSave() : this.editingDisabled(),
-    );
+    readonly editingDisabled = computed(() => this.isSaving() || this.locked() || !this.canSave() || this.loading() || this.loadFailed() || !this.loaded());
     readonly shortBaseCommit = computed(() => this.loaded()?.baseCommitHash?.substring(0, 7));
 
     /** The route to the tests repository, where a read-only policy can be fixed; an exam exercise has its course through its exam. */
@@ -359,7 +324,9 @@ export class SandboxPolicyEditorComponent {
     });
     readonly discardHeader: SandboxTranslatable = { key: `${PREFIX}.discard.title` };
     readonly discardQuestion = computed<SandboxTranslatable>(() => ({ key: countKey(`${PREFIX}.discard.question`, this.totalChanges()), params: { count: this.totalChanges() } }));
-    readonly discardWarning = computed<SandboxTranslatable>(() => ({ key: `${PREFIX}.discard.warning`, params: { commit: this.shortBaseCommit() ?? '' } }));
+    readonly discardWarning = computed<SandboxTranslatable>(() =>
+        this.outdated() ? { key: `${PREFIX}.discard.reloadWarning` } : { key: `${PREFIX}.discard.warning`, params: { commit: this.shortBaseCommit() ?? '' } },
+    );
 
     constructor() {
         // The card settles on a new configuration after each of its changes, which may have changed the policies, so they are read again; unsaved changes stay.
@@ -409,19 +376,12 @@ export class SandboxPolicyEditorComponent {
                     if (request === this.loadRequests) {
                         this.apply(toLoadedPolicies(policies));
                         this.loading.set(false);
-                        this.recovering.set(false);
-                        if (this.configurationRefreshPending) {
-                            // The save changed the configuration, too, e.g. the test classes a policy lists, but its answer did not bring it.
-                            this.configurationRefreshPending = false;
-                            this.configurationStale.emit(this.refreshedSaveProcessed);
-                        }
                     }
                 },
                 error: () => {
                     if (request === this.loadRequests) {
                         this.loading.set(false);
                         this.loadFailed.set(true);
-                        this.recovering.set(false);
                     }
                 },
             });
@@ -436,6 +396,7 @@ export class SandboxPolicyEditorComponent {
 
     private apply(loaded: LoadedPolicies): void {
         this.loaded.set(loaded);
+        this.outdated.set(false);
         this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
         this.deletedPolicies.set([]);
         // The test cases of another commit may differ, so the structure is read again when a dialog needs it.
@@ -540,14 +501,19 @@ export class SandboxPolicyEditorComponent {
         this.clearSettledBanner();
     }
 
-    /** Drops every unsaved change and returns to the policies as loaded. */
+    /** Drops every unsaved change and returns to the policies as loaded, or reads them again if they changed in the tests repository. */
     protected discard(): void {
-        const loaded = this.loaded();
-        if (loaded) {
-            this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
+        this.dropChanges();
+        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.discarded`) });
+        if (this.outdated()) {
+            this.outdated.set(false);
+            this.reloadRequested.emit();
         }
+    }
+
+    private dropChanges(): void {
+        this.policies.set((this.loaded()?.policies ?? []).map(editorPolicyOf));
         this.deletedPolicies.set([]);
-        this.banner.set(this.unprocessed() ? { kind: 'processingFailed' } : { kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.discarded`) });
     }
 
     /** The change a save makes: every policy with unsaved changes, and the deleted ones. */
@@ -572,7 +538,6 @@ export class SandboxPolicyEditorComponent {
     }
 
     protected save(): void {
-        // While editing is paused, e.g. while a save whose answer was lost waits for Retry, a different change must not be sent.
         if (!this.totalChanges() || this.problems().length || this.editingDisabled()) {
             return;
         }
@@ -599,14 +564,10 @@ export class SandboxPolicyEditorComponent {
                     this.loadRequests++;
                     this.loading.set(false);
                     this.loadFailed.set(false);
-                    this.recovering.set(false);
-                    this.unprocessed.set(undefined);
-                    this.undetermined.set(undefined);
                     if (result.policies) {
                         this.apply(toLoadedPolicies(result.policies));
                     }
                     if (result.configuration) {
-                        this.configurationRefreshPending = false;
                         this.savedConfiguration = result.configuration;
                         this.configurationChange.emit(result.configuration);
                     }
@@ -615,93 +576,43 @@ export class SandboxPolicyEditorComponent {
                 error: (error: HttpErrorResponse) => {
                     this.setSaving(false);
                     const errorKey = errorKeyOf(error);
-                    const undetermined = this.undetermined();
-                    if (errorKey === 'error.sandboxPolicySavedButNotRead') {
-                        // The change is pushed and processed; only reading it back failed, so the editor reads the saved policies instead of offering to save again.
-                        this.unprocessed.set(undefined);
-                        this.undetermined.set(undefined);
-                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
-                        this.recovering.set(true);
-                        this.configurationRefreshPending = true;
-                        this.refreshedSaveProcessed = true;
-                        this.retryLoad();
-                    } else if (errorKey === 'error.sandboxProcessingFailed') {
-                        // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
-                        // instead of applying the change twice.
-                        this.undetermined.set(undefined);
-                        this.unprocessed.set(change);
-                        this.banner.set({ kind: 'processingFailed' });
-                        this.recovering.set(true);
-                        this.configurationRefreshPending = true;
-                        this.refreshedSaveProcessed = false;
-                        this.retryLoad();
-                    } else if (this.unprocessed() && errorKey === 'error.sandboxPolicyChanged') {
-                        // The policies changed since the save, so its request can no longer be sent again. The editor reads the current policies, so editing
-                        // goes on from them; the builds of the earlier save may still not have started, which the banner says. Another conflict, e.g. a
-                        // save of the exercise that runs at the same time, only refuses the request for now, so the editor keeps it and offers Retry.
-                        this.unprocessed.set(undefined);
-                        this.recovering.set(false);
-                        // A notice, not a failed save: there is nothing left to retry, so it offers no Retry.
-                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.retryConflict`) });
-                        this.reloadAfterAbandonedRetry();
-                    } else if (!this.unprocessed() && isOutcomeUnknown(error, errorKey)) {
-                        // No answer of the server, so the save may be committed. Another change based on the same commit would conflict with it, so the editor
-                        // keeps exactly this request and pauses editing until Retry settles it.
-                        this.undetermined.set(change);
-                        this.banner.set({ kind: 'outcomeUnknown', retryError: undetermined ? this.errorMessage(error) : undefined });
-                    } else if (undetermined && errorKey === 'error.sandboxPolicyChanged') {
-                        // The policies changed since the save, so the server cannot tell whether it holds the lost save, and the request cannot be sent again.
-                        this.undetermined.set(undefined);
-                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownConflict`) });
-                        this.keepDraftAfterAbandonedRetry();
-                    } else if (undetermined && error.status === 400) {
-                        // The server refused the repeated request as invalid, so it can never settle the lost save.
-                        this.undetermined.set(undefined);
-                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownRefused`, { reason: this.errorMessage(error) }) });
-                        this.keepDraftAfterAbandonedRetry();
-                    } else if (undetermined) {
-                        // Any other failure, e.g. a conflict with a save of the exercise, a failed push or a course that ended, may happen before the server compares
-                        // the request with the saved one, so it settles nothing: the editor keeps the request and the editing lock for the next Retry.
-                        this.banner.set({ kind: 'outcomeUnknown', retryError: this.errorMessage(error) });
-                    } else if (this.unprocessed()) {
-                        // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.
-                        this.banner.set({ kind: 'processingFailed', retryError: this.errorMessage(error) });
+                    if (errorKey === 'error.sandboxProcessingFailed') {
+                        // The change is saved, only its builds did not start, so the saved policies replace the unsaved changes.
+                        this.dropChanges();
+                        this.reloadRequested.emit();
+                        this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'resume' });
+                    } else if (error.status === 409 && errorKey?.startsWith('error.sandbox')) {
+                        // The tests repository changed since the policies were loaded, also if an earlier save arrived although its answer was lost.
+                        this.outdated.set(true);
+                        this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'reload' });
                     } else {
-                        this.banner.set({ kind: 'failed', message: this.errorMessage(error) });
+                        this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'retry' });
                     }
                 },
             });
     }
 
-    /**
-     * Reads the current policies after the editor gave up a retained save, and then has the card read its configuration again: someone else changed the
-     * repository meanwhile, e.g. the Ares version or the activation of the sandbox. The builds of the given-up save are not known to have started.
-     */
-    private reloadAfterAbandonedRetry(): void {
-        this.configurationRefreshPending = true;
-        this.refreshedSaveProcessed = false;
-        this.retryLoad();
-    }
-
-    /**
-     * Keeps the unsaved changes after the editor gave up a save whose answer was lost: the save may never have reached the server, so the changes in the
-     * editor may be their only copy. The current policies, which contain the save if it was committed, are read once the changes are discarded, which the
-     * discard dialog confirms. The card reads its configuration again right away, because someone else changed the repository meanwhile, e.g. the Ares
-     * version.
-     */
-    private keepDraftAfterAbandonedRetry(): void {
-        this.reloadDeferred = true;
-        this.configurationStale.emit(false);
-    }
-
-    /** Repeats a failed save: the request whose processing failed or whose answer was lost, or the current unsaved changes. */
-    protected retrySave(): void {
-        const pending = this.unprocessed() ?? this.undetermined();
-        if (pending) {
-            this.runSave(pending);
-        } else {
-            this.save();
+    /** Starts the builds of a saved change whose processing failed. */
+    protected resumeProcessing(): void {
+        const exerciseId = this.exerciseId();
+        if (exerciseId === undefined || this.editingDisabled()) {
+            return;
         }
+        this.setSaving(true);
+        this.sandboxApi
+            .resumeProcessing(exerciseId, ownErrors())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (configuration) => {
+                    this.setSaving(false);
+                    this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.resumed`) });
+                    this.configurationChange.emit(configuration);
+                },
+                error: (error: HttpErrorResponse) => {
+                    this.setSaving(false);
+                    this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'resume' });
+                },
+            });
     }
 
     /** Records whether a save waits for its answer and tells the card when that changes. */
@@ -713,19 +624,13 @@ export class SandboxPolicyEditorComponent {
     }
 
     protected dismissBanner(): void {
-        if (this.unprocessed()) {
-            this.banner.set({ kind: 'processingFailed' });
-        } else if (this.undetermined()) {
-            this.banner.set({ kind: 'outcomeUnknown' });
-        } else {
-            this.banner.set(undefined);
-        }
+        this.banner.set(undefined);
     }
 
-    /** A message about the last save no longer applies once the policies change again. */
+    /** A message about the last save no longer applies once the policies change again, unless it still offers something to do. */
     private clearSettledBanner(): void {
-        const kind = this.banner()?.kind;
-        if (kind === 'saved' || kind === 'failed' || kind === 'info') {
+        const banner = this.banner();
+        if (banner?.kind === 'saved' || banner?.kind === 'info' || (banner?.kind === 'failed' && banner.action === 'retry')) {
             this.dismissBanner();
         }
     }
@@ -746,15 +651,6 @@ export class SandboxPolicyEditorComponent {
 
 function errorKeyOf(error: HttpErrorResponse): string | undefined {
     return (error.error as { message?: string } | null | undefined)?.message;
-}
-
-/**
- * Whether a failed request leaves open what the server did: no answer reached the client, a gateway or server failure answered without an error of
- * Artemis, or the push failed in a way that may follow a push the remote accepted, e.g. when its acknowledgment was lost. Any other refusal of Artemis
- * names its error key, and a save it refuses that way changes nothing.
- */
-function isOutcomeUnknown(error: HttpErrorResponse, errorKey: string | undefined): boolean {
-    return error.status === 0 || errorKey === 'error.sandboxPushFailed' || (error.status >= 500 && !errorKey?.startsWith('error.'));
 }
 
 /** The options of a request whose failure the editor shows itself, in its banner or next to what failed, so no error alert pops up for it as well. */

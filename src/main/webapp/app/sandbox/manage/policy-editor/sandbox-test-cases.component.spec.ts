@@ -70,7 +70,7 @@ describe('SandboxTestCasesComponent', () => {
             ['de.b', ['StressTest']],
         ]);
         const rows: HTMLElement[] = [...fixture.nativeElement.querySelectorAll('[data-testid="sandbox-test-classes-row"]')];
-        expect(rows.map((row) => row.closest('ul')?.parentElement?.querySelector('.sp-strong')?.textContent?.trim())).toEqual(['de.a', 'de.a', 'de.a', 'de.b']);
+        expect(rows.map((row) => row.closest('ul')?.parentElement?.querySelector('.font-semibold')?.textContent?.trim())).toEqual(['de.a', 'de.a', 'de.a', 'de.b']);
     });
 
     it('asks about the whole class when the assignment of a class is removed', () => {
