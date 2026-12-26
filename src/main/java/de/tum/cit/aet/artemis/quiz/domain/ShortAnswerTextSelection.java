@@ -59,14 +59,19 @@ public class ShortAnswerTextSelection {
         this.isCorrect = isCorrect;
     }
 
+    // NON_EMPTY omits an empty string from the stored JSON. It reads back as null on the next autosave.
+    private String storedText() {
+        return Objects.toString(text, "");
+    }
+
     @Override
     public boolean equals(Object other) {
-        return other instanceof ShortAnswerTextSelection that && Objects.equals(spotId, that.spotId) && Objects.equals(text, that.text)
+        return other instanceof ShortAnswerTextSelection that && Objects.equals(spotId, that.spotId) && storedText().equals(that.storedText())
                 && Objects.equals(isCorrect, that.isCorrect);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(spotId, text, isCorrect);
+        return Objects.hash(spotId, storedText(), isCorrect);
     }
 }

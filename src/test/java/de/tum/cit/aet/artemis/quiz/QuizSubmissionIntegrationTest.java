@@ -2208,18 +2208,20 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         /**
          * An autosave without changes writes no answers, but it is still a save: it updates the submission date and adds a version.
          */
-        @Test
+        @ParameterizedTest
+        @ValueSource(booleans = { false, true })
         @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-        void testQuizExamModeSave_unchangedAnswersAreNotWritten() throws Throwable {
+        void testQuizExamModeSave_unchangedAnswersAreNotWritten(boolean blank) throws Throwable {
             QuizExercise quizExercise = startQuiz(createActiveQuiz());
             User student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
             QuizSubmission submission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null);
+            var payload = blank ? withOneBlankShortAnswerText(livePayload(submission)) : livePayload(submission);
             long submissionId = storedSubmission(quizExercise).getId();
-            saveForExam(quizExercise, submission, submissionId, student);
+            saveForExam(quizExercise, payload, submissionId, student);
             await().untilAsserted(() -> assertThat(submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasSize(1));
             ZonedDateTime firstSubmissionDate = storedSubmission(quizExercise).getSubmissionDate();
 
-            RowUpdates updates = countUpdates(() -> saveForExam(quizExercise, submission, submissionId, student));
+            RowUpdates updates = countUpdates(() -> saveForExam(quizExercise, payload, submissionId, student));
 
             assertThat(updates).isEqualTo(new RowUpdates(0, 1));
             assertThat(storedSubmission(quizExercise).getSubmissionDate().toInstant()).isAfter(firstSubmissionDate.toInstant());
@@ -2312,8 +2314,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             return new QuizSubmissionFromLiveClientDTO(payload.id(), answers);
         }
 
-        private void saveForExam(QuizExercise quizExercise, QuizSubmission submission, long submissionId, User student) {
-            QuizSubmission submissionFromClient = quizSubmissionService.buildSubmissionFromLiveClientDTO(livePayload(submission), quizExercise);
+        private void saveForExam(QuizExercise quizExercise, QuizSubmissionFromLiveClientDTO payload, long submissionId, User student) {
+            QuizSubmission submissionFromClient = quizSubmissionService.buildSubmissionFromLiveClientDTO(payload, quizExercise);
             submissionFromClient.setId(submissionId);
             quizSubmissionService.saveSubmissionForExamMode(quizExercise, submissionFromClient, student, null);
         }
