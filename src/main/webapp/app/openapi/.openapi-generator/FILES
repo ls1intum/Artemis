@@ -3,6 +3,7 @@ api/admin-exam-api.ts
 api/admin-exam-room-management-api.ts
 api/admin-hyperion-generation-api.ts
 api/admin-hyperion-generation-monitoring-api.ts
+api/admin-lti-configuration-api.ts
 api/assessment-upload-api.ts
 api/athena-api.ts
 api/attachment-video-unit-api.ts
@@ -38,6 +39,7 @@ api/lecture-api.ts
 api/lecture-transcription-api.ts
 api/lecture-unit-api.ts
 api/long-feedback-text-api.ts
+api/lti-api.ts
 api/metis-dashboard-api.ts
 api/metis-exercise-config-api.ts
 api/metis-question-review-api.ts
@@ -172,6 +174,8 @@ model/create-exercise-variant-group.ts
 model/create-or-update-tutorial-group-request.ts
 model/create-or-update-tutorial-group-session-request.ts
 model/create-test-run.ts
+model/deep-linking-target.ts
+model/deep-linking-type.ts
 model/diagram-type.ts
 model/difficulty-assessment.ts
 model/difficulty-delta.ts
@@ -403,6 +407,8 @@ model/locked-submission-exercise-group.ts
 model/locked-submission-exercise.ts
 model/locked-submission-participation.ts
 model/locked-submission-result.ts
+model/lti-platform-configuration-update.ts
+model/lti-platform-configuration.ts
 model/metis-answer-request.ts
 model/metis-check-status.ts
 model/metis-check.ts
@@ -435,6 +441,8 @@ model/multiple-choice-submitted-answer-after-evaluation.ts
 model/multiple-choice-submitted-answer-before-evaluation.ts
 model/multiple-choice-submitted-answer-from-live-client.ts
 model/multiple-choice-submitted-answer-from-student.ts
+model/online-course-configuration.ts
+model/online-course.ts
 model/online-resource.ts
 model/online-unit.ts
 model/own-student-exam.ts
