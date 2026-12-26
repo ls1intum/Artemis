@@ -273,7 +273,7 @@ export function countRowChanges(kind: ResourceKind, base: PolicyDocument | undef
 }
 
 /** @returns the entries that were added to and removed from a list */
-function listChanges(before: readonly string[], after: readonly string[]): { added: string[]; removed: string[] } {
+export function listChanges(before: readonly string[], after: readonly string[]): { added: string[]; removed: string[] } {
     return { added: after.filter((entry) => !before.includes(entry)), removed: before.filter((entry) => !after.includes(entry)) };
 }
 
@@ -368,6 +368,12 @@ export function editorPolicyOf(file: PolicyFile): EditorPolicy {
     };
 }
 
+/** @returns whether a policy file holds the same content and is used by the same tests, so unsaved changes made to the one also apply to the other */
+export function isSamePolicyFile(first: PolicyFile, second: PolicyFile | undefined): boolean {
+    const tests = listChanges(first.assignedTests ?? [], second?.assignedTests ?? []);
+    return second !== undefined && first.content !== undefined && first.content === second.content && !tests.added.length && !tests.removed.length;
+}
+
 /** @returns the file name of a new policy: its name in PascalCase with the YAML extension, e.g. {@code StressTests.yaml} for "Stress tests" */
 export function policyFileName(name: string): string {
     const words = name
@@ -379,6 +385,14 @@ export function policyFileName(name: string): string {
         return '';
     }
     return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join('') + POLICY_EXTENSION;
+}
+
+/** @returns a repository path without {@code .} parts and repeated separators, e.g. {@code test/A.yaml} for {@code ./test//A.yaml}, as the server names files */
+export function normalizedPolicyPath(path: string): string {
+    return path
+        .split('/')
+        .filter((part) => part !== '' && part !== '.')
+        .join('/');
 }
 
 /**

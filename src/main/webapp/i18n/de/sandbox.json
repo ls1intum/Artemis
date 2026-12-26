@@ -152,7 +152,8 @@
                     "nothing": "Alles ist gespeichert.",
                     "editorsOnly": "Nur Editor:innen und Lehrende des Kurses können die Sicherheitsrichtlinien ändern.",
                     "discard": "Verwerfen",
-                    "save": "Richtlinien speichern"
+                    "save": "Richtlinien speichern",
+                    "review": "Prüfen und speichern"
                 },
                 "policy": {
                     "defaultName": "Sicherheitsrichtlinie {{ number }}",
@@ -192,7 +193,8 @@
                         "YAML_ERROR": "{{ path }} hat einen YAML-Fehler in Zeile {{ line }} und kann hier nicht bearbeitet werden, ohne ihn zu überschreiben.",
                         "UNSUPPORTED_CONTENT": "{{ path }} verwendet Felder oder Werte, die der Editor nicht anzeigen kann, und kann daher hier nicht bearbeitet werden, ohne sie zu ändern.",
                         "DUPLICATE_RESOURCE": "{{ path }} führt eine Ressource mehrfach auf, z. B. einen Pfad oder ein Paket, und kann daher hier nicht bearbeitet werden, ohne diese Einträge zusammenzuführen."
-                    }
+                    },
+                    "viewYaml": "YAML anzeigen"
                 },
                 "resources": {
                     "tabsLabel": "Ressourcenkategorie",
@@ -489,11 +491,16 @@
                     "failedGeneric": "Das Test-Repository konnte nicht geändert werden.",
                     "processingFailed": "Gespeichert, aber die Builds wurden nicht gestartet",
                     "retry": "Erneut versuchen",
-                    "reload": "Verwerfen und neu laden",
+                    "reload": "Neu laden",
                     "resumed": "Die Builds wurden gestartet.",
                     "readOnly": "Schreibgeschützt angezeigt",
                     "openRepository": "Repository öffnen",
-                    "discarded": "Alle ungespeicherten Änderungen wurden verworfen."
+                    "discarded": "Alle ungespeicherten Änderungen wurden verworfen.",
+                    "conflict": "Das Test-Repository wurde geändert",
+                    "reloadFailed": "Die neuere Version konnte nicht geladen werden. Deine ungespeicherten Änderungen bleiben erhalten; lade erneut.",
+                    "reloaded": "Die als Commit {{ hash }} gespeicherte Fassung wurde neu geladen. Deine ungespeicherten Änderungen bleiben erhalten — speichere erneut, wenn du so weit bist.",
+                    "conflictText": "{{ author }} hat nach dem Öffnen des Editors den Commit {{ hash }} im Test-Repository gespeichert. Lade neu, um darauf aufzubauen.",
+                    "conflictTextUnknown": "Nach dem Öffnen des Editors wurde eine neuere Version im Test-Repository gespeichert. Lade neu, um darauf aufzubauen."
                 },
                 "discard": {
                     "title": "Ungespeicherte Änderungen verwerfen",
@@ -517,7 +524,80 @@
                     "other": "Update {{ subject }} ({{ count }} changes)"
                 },
                 "securitySettings": "security settings",
-                "leaveWarning": "Die Sicherheitsrichtlinien haben ungespeicherte Änderungen, die beim Verlassen dieser Seite verloren gehen. Trotzdem verlassen?"
+                "leaveWarning": "Die Sicherheitsrichtlinien haben ungespeicherte Änderungen, die beim Verlassen dieser Seite verloren gehen. Trotzdem verlassen?",
+                "review": {
+                    "title": "Änderungen prüfen und speichern",
+                    "changed": {
+                        "restrictions": {
+                            "one": "1 erlaubter Ressourcenzugriff geändert",
+                            "other": "{{ count }} erlaubte Ressourcenzugriffe geändert"
+                        },
+                        "testCases": {
+                            "one": "1 Testfallzuordnung geändert",
+                            "other": "{{ count }} Testfallzuordnungen geändert"
+                        },
+                        "testClasses": {
+                            "one": "1 deklarierte Testklasse geändert",
+                            "other": "{{ count }} deklarierte Testklassen geändert"
+                        },
+                        "added": {
+                            "one": "1 Sicherheitsrichtlinie hinzugefügt",
+                            "other": "{{ count }} Sicherheitsrichtlinien hinzugefügt"
+                        },
+                        "deleted": {
+                            "one": "1 Sicherheitsrichtlinie gelöscht",
+                            "other": "{{ count }} Sicherheitsrichtlinien gelöscht"
+                        },
+                        "renamed": {
+                            "one": "1 Sicherheitsrichtlinie umbenannt",
+                            "other": "{{ count }} Sicherheitsrichtlinien umbenannt"
+                        }
+                    },
+                    "basedOn": "basierend auf Commit {{ commit }}",
+                    "explanation": "Ares2 liest deine Einstellungen aus Richtliniendateien (YAML) im Test-Repository, daher bearbeitest du diese Dateien nicht selbst. Der Vergleich unten zeigt genau, was das Speichern darin ändert; YAML anzeigen erklärt die Feldnamen.",
+                    "rendering": "Die geänderten Dateien werden erzeugt…",
+                    "newFile": "neue Datei",
+                    "renamedFrom": "umbenannt von {{ file }}",
+                    "deleted": "gelöscht",
+                    "testAnnotations": "Testklasse · @Policy-Annotationen",
+                    "loadingTestCases": "Die Testfälle, die die Änderung freigibt, werden geladen…",
+                    "testCasesFailed": "Die Testfälle der aufgeteilten Testklassen konnten nicht geladen werden, daher kann die Überprüfung nicht zeigen, welche ihre Richtlinie verlieren.",
+                    "retry": "Erneut versuchen",
+                    "assignments": "Testfallzuordnungen",
+                    "assignmentsWhere": "in den @Policy-Annotationen der Testklassen gespeichert, nicht in den YAML-Dateien",
+                    "assigned": "Zugeordnet:",
+                    "released": "Freigegeben:",
+                    "to": "zu {{ file }}",
+                    "from": "aus {{ file }}",
+                    "releasedCases": {
+                        "one": "Keine Richtlinie ordnet {{ testCases }} mehr zu, daher läuft er unter der restriktiven Standardrichtlinie von Ares2.",
+                        "other": "Keine Richtlinie ordnet {{ testCases }} mehr zu, daher laufen sie unter der restriktiven Standardrichtlinie von Ares2."
+                    },
+                    "splitCases": "Seine Testfälle bleiben zugeordnet, jetzt einzeln.",
+                    "fixFirst": "Behebe diese Punkte vor dem Speichern",
+                    "incompatible": "Version {{ version }} akzeptiert diese Teile der Richtlinien nicht, daher würde jeder Test fehlschlagen. Entferne sie oder wähle oben in den Sandbox-Einstellungen eine neuere Version:",
+                    "commitMessage": "Beschreibung der Änderung",
+                    "createsCommit": "Das Speichern erstellt einen Commit mit dieser Beschreibung im Test-Repository und startet einen neuen Build von Vorlage und Lösung.",
+                    "compatible": "Gegen die festgelegte Version {{ version }} geprüft: Jedes Feld in diesen Dateien wird unterstützt.",
+                    "incompatibleShort": "Die festgelegte Version {{ version }} unterstützt nicht jedes Feld in diesen Dateien.",
+                    "unverified": "Version {{ version }} steht nicht im Kompatibilitätsverzeichnis, daher kann Artemis nicht prüfen, ob sie jedes Feld akzeptiert.",
+                    "versionUnchecked": "Artemis prüft, ob Version {{ version }} die Richtlinien akzeptiert, sobald die Probleme oben behoben sind.",
+                    "back": "Zurück zum Bearbeiten",
+                    "save": "Änderungen speichern"
+                },
+                "yaml": {
+                    "readOnly": "schreibgeschützt",
+                    "keysExplained": "Diese Datei liest Ares2. Ihre Abschnitte enthalten dieselben Einstellungen wie diese Bereiche des Editors:",
+                    "keyResources": "Ressourcenzugriff erlauben",
+                    "keyClasses": "Testfälle zuordnen (deklarierte Testklassen)",
+                    "viewLabel": "Version",
+                    "committed": "Gespeichert",
+                    "unsaved": "Mit ungespeicherten Änderungen",
+                    "notCommitted": "Diese Richtlinie wurde noch nicht gespeichert.",
+                    "renderFailed": "Die Richtlinie mit deinen ungespeicherten Änderungen kann noch nicht erzeugt werden. Behebe die unter den Richtlinien genannten Probleme und öffne das YAML dann erneut.",
+                    "rendering": "Die Richtlinie wird erzeugt…",
+                    "source": "YAML-Quelltext"
+                }
             }
         }
     }

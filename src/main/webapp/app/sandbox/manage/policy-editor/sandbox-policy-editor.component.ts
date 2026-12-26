@@ -12,6 +12,7 @@ import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
@@ -31,6 +32,7 @@ import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
 import { SandboxPolicyChangeEntry } from 'app/openapi/model/sandbox-policy-change-entry';
+import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
@@ -39,25 +41,38 @@ import { LoadedPolicies, toLoadedPolicies } from 'app/sandbox/manage/policy-edit
 import {
     EditorPolicy,
     PolicyChangeSummary,
+    TEST_CASE_SEPARATOR,
     countKey,
     editorPolicyOf,
     fileNameOf,
     isNewPolicy,
+    isSamePolicyFile,
+    listChanges,
+    nameFromPath,
     newPolicyDocument,
+    normalizedPolicyPath,
     policyPathFor,
     summarizeChanges,
+    testClassOf,
     withAssignment,
 } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { SandboxPolicyPanelComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-panel.component';
+import { AssignmentChange, ReviewAssignmentsState, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
+import { SandboxYamlDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-yaml-dialog.component';
 
 const PREFIX = 'artemisApp.sandbox.editor';
+
+/** Separates the parts of a file's description in the review. */
+const REVIEW_SEPARATOR = ' · ';
 
 /** The message below the editor that reports a save. */
 type Banner =
     | { kind: 'saving' }
     | { kind: 'saved'; hash: string }
     /** A failed save keeps the unsaved changes; the action is what the instructor can do about it. */
-    | { kind: 'failed'; message: string; action: 'retry' | 'reload' | 'resume' }
+    | { kind: 'failed'; message: string; action: 'retry' | 'resume' }
+    /** The tests repository changed since the policies were loaded; the names tell who changed it, once they are read. */
+    | { kind: 'conflict'; authorName?: string; hash?: string; reloadFailed?: boolean }
     /** The change is pushed, but the builds it should start did not; Retry resumes them. */
     | { kind: 'info'; text: string };
 
@@ -81,7 +96,7 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
 /**
  * The policy editor of the sandbox card (Objective 2): the security policies of the exercise, which resources each of them permits and which test cases use
  * it. It loads the policies from the tests repository, keeps every change as an unsaved change of a working copy, and saves all of them at once in one commit
- * of the tests repository. The sandbox card around it shows it to editors and instructors of the course, who may save.
+ * of the tests repository after a review of the diff. The sandbox card around it shows it to editors and instructors of the course, who may save.
  */
 @Component({
     selector: 'jhi-sandbox-policy-editor',
@@ -100,6 +115,8 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
         ArtemisTranslatePipe,
         SandboxPolicyPanelComponent,
         SandboxConfirmDialogComponent,
+        SandboxReviewDialogComponent,
+        SandboxYamlDialogComponent,
     ],
 })
 export class SandboxPolicyEditorComponent {
@@ -121,6 +138,7 @@ export class SandboxPolicyEditorComponent {
     protected readonly faPlus = faPlus;
     protected readonly faRotateRight = faRotateRight;
     protected readonly faSpinner = faSpinner;
+    protected readonly faTriangleExclamation = faTriangleExclamation;
 
     /** The exercise whose policies the editor shows; it must have been saved. */
     readonly programmingExercise = input.required<ProgrammingExercise>();
@@ -157,7 +175,19 @@ export class SandboxPolicyEditorComponent {
     readonly deleteOpen = signal(false);
     readonly deletingPolicyId = signal<string | undefined>(undefined);
 
+    readonly reviewOpen = signal(false);
+    /** The rendered files of the change the review shows; undefined while they render. */
+    readonly reviewPreview = signal<SandboxPolicyPreview | undefined>(undefined);
+    readonly yamlOpen = signal(false);
+    readonly yamlPolicyId = signal<string | undefined>(undefined);
+    /** The YAML of the policy of the dialog with the unsaved changes, rendered by the server; undefined until it is rendered. */
+    readonly yamlUnsaved = signal<string | undefined>(undefined);
+    readonly yamlUnsavedFailed = signal(false);
+
     private readonly saving = signal(false);
+    /** The numbers of review previews and of renderings of the unsaved YAML requested, so only the answer to the latest one applies. */
+    private reviewRequests = 0;
+    private yamlRequests = 0;
     private newPolicyCounter = 0;
     /** The number of loads of the policies started, so only the latest one applies. */
     private loadRequests = 0;
@@ -313,6 +343,87 @@ export class SandboxPolicyEditorComponent {
         return this.translateService.instant(countKey(`${PREFIX}.commitMessage`, this.totalChanges()), { subject, count: this.totalChanges() });
     });
 
+    /** What each changed file of the review is. */
+    readonly reviewDescriptions = computed(() => {
+        const descriptions = new Map<string, string>();
+        for (const policy of this.policies()) {
+            const path = this.paths().get(policy.id) ?? '';
+            let description = policy.name;
+            if (isNewPolicy(policy)) {
+                description += REVIEW_SEPARATOR + this.translateService.instant(`${PREFIX}.review.newFile`);
+            } else if (policy.file?.policyPath !== path) {
+                description += REVIEW_SEPARATOR + this.translateService.instant(`${PREFIX}.review.renamedFrom`, { file: fileNameOf(policy.file?.policyPath ?? '') });
+            }
+            descriptions.set(path, description);
+        }
+        const deleted = this.translateService.instant(`${PREFIX}.review.deleted`);
+        this.deletedPolicies().forEach((policy) => {
+            const path = policy.file?.policyPath ?? '';
+            descriptions.set(path, nameFromPath(path) + REVIEW_SEPARATOR + deleted);
+        });
+        const testAnnotations = this.translateService.instant(`${PREFIX}.review.testAnnotations`);
+        (this.reviewPreview()?.files ?? []).filter((file) => file.path?.endsWith('.java')).forEach((file) => descriptions.set(file.path ?? '', testAnnotations));
+        return descriptions;
+    });
+
+    /** The entries of every policy after the change. */
+    private readonly assignedAfterChange = computed(() => this.policies().flatMap((policy) => policy.tests));
+
+    /**
+     * Whether the change assigns some test cases of a class that a committed policy, also one staged for deletion, assigns as a whole, which releases the
+     * others, whichever policies the test cases move to.
+     */
+    readonly splitsClass = computed(() => {
+        const committed = [...this.policies(), ...this.deletedPolicies()].flatMap((policy) => policy.baseTests);
+        const committedClasses = new Set(committed.filter((entry) => !entry.includes(TEST_CASE_SEPARATOR)));
+        return this.assignedAfterChange().some((entry) => entry.includes(TEST_CASE_SEPARATOR) && committedClasses.has(testClassOf(entry)));
+    });
+
+    /**
+     * Whether the review lists every test case the change releases: a split lists them from the test structure of the commit the change is based on, so the
+     * review waits for it, and a failed load is no complete review.
+     */
+    readonly reviewAssignmentsState = computed<ReviewAssignmentsState>(() => {
+        if (!this.splitsClass()) {
+            return 'ready';
+        }
+        if (this.structureFailed()) {
+            return 'failed';
+        }
+        return this.structure() === undefined ? 'loading' : 'ready';
+    });
+
+    /** The test case assignments the save changes: one for each entry a policy assigns or no longer assigns, as the save bar counts them. */
+    readonly reviewAssignments = computed<AssignmentChange[]>(() => {
+        const changes: AssignmentChange[] = [];
+        const structure = this.structure();
+        // A test case that any policy keeps after the change is not released, also when it moves from one policy to another.
+        const assigned = this.assignedAfterChange();
+        for (const policy of this.policies()) {
+            const file = fileNameOf(this.paths().get(policy.id) ?? '');
+            const { added, removed } = listChanges(policy.baseTests, policy.tests);
+            added.forEach((entry) => changes.push({ sign: '+', entry, file }));
+            removed.forEach((entry) => changes.push(removal(entry, file, assigned, structure)));
+        }
+        for (const policy of this.deletedPolicies()) {
+            const file = fileNameOf(policy.file?.policyPath ?? '');
+            policy.baseTests.forEach((entry) => changes.push(removal(entry, file, assigned, structure)));
+        }
+        return changes;
+    });
+
+    /** The summary of the review, e.g. "2 allowed resource accesses changed · based on commit abc1234". */
+    readonly reviewSummary = computed(() => {
+        const parts = this.changeParts();
+        const texts = CHANGE_KINDS.filter((kind) => parts[kind] > 0).map(
+            (kind) => this.translateService.instant(countKey(`${PREFIX}.review.changed.${kind}`, parts[kind]), { count: parts[kind] }) as string,
+        );
+        texts.push(this.translateService.instant(`${PREFIX}.review.basedOn`, { commit: this.shortBaseCommit() ?? '' }));
+        return texts.join(REVIEW_SEPARATOR);
+    });
+
+    readonly yamlPolicy = computed(() => this.policies().find((policy) => policy.id === this.yamlPolicyId()));
+
     readonly deleteHeader: SandboxTranslatable = { key: `${PREFIX}.deletePolicy.title` };
     readonly deleteQuestion = computed<SandboxTranslatable>(() => ({ key: `${PREFIX}.deletePolicy.question`, params: { policy: this.deletingPolicy()?.name ?? '' } }));
     readonly deleteWarning = computed<SandboxTranslatable>(() => {
@@ -395,10 +506,16 @@ export class SandboxPolicyEditorComponent {
     }
 
     private apply(loaded: LoadedPolicies): void {
-        this.loaded.set(loaded);
-        this.outdated.set(false);
+        this.showLoaded(loaded);
         this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
         this.deletedPolicies.set([]);
+        this.closeDialogsOfOlderPolicies();
+    }
+
+    /** Takes the policies of a commit as the committed state. */
+    private showLoaded(loaded: LoadedPolicies): void {
+        this.loaded.set(loaded);
+        this.outdated.set(false);
         // The test cases of another commit may differ, so the structure is read again when a dialog needs it.
         if (this.structureCommit !== loaded.baseCommitHash) {
             // A request for the structure of the previous commit that is still under way no longer applies.
@@ -407,6 +524,65 @@ export class SandboxPolicyEditorComponent {
             this.structureFailed.set(false);
             this.structureCommit = undefined;
         }
+    }
+
+    /** The review and the YAML of a policy show the draft as it was before, so they are opened again to see it as it is now. */
+    private closeDialogsOfOlderPolicies(): void {
+        this.reviewOpen.set(false);
+        this.yamlOpen.set(false);
+    }
+
+    /**
+     * Reads the newer policies after a conflict. The unsaved changes stay if the policies they change are the same in the newer commit, e.g. after a commit
+     * that changed something else; otherwise the instructor confirms that they are discarded.
+     */
+    protected reload(): void {
+        const exerciseId = this.exerciseId();
+        if (exerciseId === undefined || this.editingDisabled()) {
+            return;
+        }
+        const request = ++this.loadRequests;
+        this.loading.set(true);
+        this.policyApi
+            .getPolicies(exerciseId, ownErrors())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (policies) => {
+                    if (request !== this.loadRequests) {
+                        return;
+                    }
+                    this.loading.set(false);
+                    const latest = toLoadedPolicies(policies);
+                    if (this.keepsChangesOn(latest)) {
+                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.reloaded`, { hash: latest.baseCommitHash?.substring(0, 7) }) });
+                    } else {
+                        this.discardOpen.set(true);
+                    }
+                },
+                error: () => {
+                    if (request === this.loadRequests) {
+                        this.loading.set(false);
+                        this.banner.set({ kind: 'conflict', reloadFailed: true });
+                    }
+                },
+            });
+    }
+
+    /** Bases the unsaved changes on a newer commit if it leaves the policies they change as they were. @returns whether it does */
+    private keepsChangesOn(latest: LoadedPolicies): boolean {
+        const files = new Map((latest.policies ?? []).map((file) => [file.policyPath, file]));
+        const changed = this.policies().filter((policy) => (this.summaries().get(policy.id)?.total ?? 0) > 0);
+        const deleted = this.deletedPolicies();
+        if (![...changed, ...deleted].every((policy) => !policy.file || isSamePolicyFile(policy.file, files.get(policy.file.policyPath)))) {
+            return false;
+        }
+        const deletedPaths = new Set(deleted.map((policy) => policy.file?.policyPath));
+        const committed = [...files.values()]
+            .filter((file) => !deletedPaths.has(file.policyPath))
+            .map((file) => changed.find((policy) => policy.file?.policyPath === file.policyPath) ?? editorPolicyOf(file));
+        this.showLoaded(latest);
+        this.policies.set([...committed, ...changed.filter(isNewPolicy)]);
+        return true;
     }
 
     /** Loads the test structure of the commit the policies are based on, once per commit; only the answer to the latest request applies. */
@@ -521,7 +697,7 @@ export class SandboxPolicyEditorComponent {
     }
 
     /** The change a save makes: every policy with unsaved changes, and the deleted ones. */
-    private buildChange(): SandboxPolicyChange {
+    private buildChange(commitMessage = this.commitMessage()): SandboxPolicyChange {
         const entries: SandboxPolicyChangeEntry[] = this.policies().flatMap((policy) =>
             policy.working && (this.summaries().get(policy.id)?.total ?? 0) > 0
                 ? [
@@ -535,17 +711,62 @@ export class SandboxPolicyEditorComponent {
         );
         return {
             baseCommitHash: this.loaded()?.baseCommitHash,
-            commitMessage: this.commitMessage(),
+            commitMessage,
             policies: entries,
             removedPolicyPaths: this.deletedPolicies().map((policy) => policy.file?.policyPath ?? ''),
         };
     }
 
-    protected save(): void {
-        if (!this.totalChanges() || this.problems().length || this.editingDisabled()) {
+    /** Opens the review of the unsaved changes; only it saves them. */
+    protected openReview(): void {
+        if (!this.totalChanges() || this.editingDisabled()) {
             return;
         }
-        this.runSave(this.buildChange());
+        // A class assigned as a whole that is split is listed with each test case it releases, so the review reads them as they are now.
+        if (this.splitsClass()) {
+            this.requestStructure();
+        }
+        this.reviewOpen.set(true);
+        this.previewReview();
+    }
+
+    /** Shows the diff of the change as it is now; an older preview answering late is ignored, so the diff shown is always the one saved. */
+    private previewReview(): void {
+        const exerciseId = this.exerciseId();
+        const request = ++this.reviewRequests;
+        const isCurrent = () => request === this.reviewRequests && this.reviewOpen();
+        this.reviewPreview.set(undefined);
+        if (exerciseId === undefined || this.problems().length) {
+            // The problems show in the review; the server would refuse the preview of an incomplete change anyway.
+            this.reviewPreview.set({ files: [], frameworkVersion: this.loaded()?.frameworkVersion });
+            return;
+        }
+        this.policyApi
+            .previewPolicies(exerciseId, this.buildChange(), ownErrors())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (preview) => {
+                    if (isCurrent()) {
+                        this.reviewPreview.set(preview);
+                    }
+                },
+                error: (error: HttpErrorResponse) => {
+                    if (!isCurrent()) {
+                        return;
+                    }
+                    this.reviewOpen.set(false);
+                    this.showFailure(exerciseId, error);
+                },
+            });
+    }
+
+    /** Saves the reviewed changes with the commit message of the review. */
+    protected saveReviewed(commitMessage: string): void {
+        // The review of a split saves only once it lists the test cases the split releases.
+        if (!this.totalChanges() || this.problems().length || this.reviewAssignmentsState() !== 'ready' || this.editingDisabled()) {
+            return;
+        }
+        this.runSave(this.buildChange(commitMessage));
     }
 
     /** Saves a change; the policies of the new commit replace the unsaved changes. */
@@ -556,6 +777,7 @@ export class SandboxPolicyEditorComponent {
             return;
         }
         this.banner.set({ kind: 'saving' });
+        this.reviewOpen.set(false);
         this.setSaving(true);
         // An answer after the editor is gone, e.g. after leaving the page, has no editor or card left to show it in.
         this.policyApi
@@ -585,14 +807,33 @@ export class SandboxPolicyEditorComponent {
                         this.dropChanges();
                         this.reloadRequested.emit();
                         this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'resume' });
-                    } else if (error.status === 409 && errorKey?.startsWith('error.sandbox')) {
-                        // The tests repository changed since the policies were loaded, also if an earlier save arrived although its answer was lost.
-                        this.outdated.set(true);
-                        this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'reload' });
                     } else {
-                        this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'retry' });
+                        this.showFailure(exerciseId, error);
                     }
                 },
+            });
+    }
+
+    /** Reports a refused save or preview; the unsaved changes stay. */
+    private showFailure(exerciseId: number, error: HttpErrorResponse): void {
+        if (error.status !== 409 || !errorKeyOf(error)?.startsWith('error.sandbox')) {
+            this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'retry' });
+            return;
+        }
+        // The tests repository changed since the policies were loaded, also if an earlier save arrived although its answer was lost.
+        this.outdated.set(true);
+        const conflict: Banner = { kind: 'conflict' };
+        this.banner.set(conflict);
+        this.policyApi
+            .getPolicies(exerciseId, ownErrors())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (latest) => {
+                    if (this.banner() === conflict) {
+                        this.banner.set({ kind: 'conflict', authorName: latest.lastCommit?.authorName, hash: latest.lastCommit?.hash?.substring(0, 7) });
+                    }
+                },
+                error: () => undefined,
             });
     }
 
@@ -615,6 +856,56 @@ export class SandboxPolicyEditorComponent {
                 error: (error: HttpErrorResponse) => {
                     this.setSaving(false);
                     this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'resume' });
+                },
+            });
+    }
+
+    /** Opens the YAML file of a policy, as committed and with the unsaved changes. */
+    protected openYaml(policy: EditorPolicy): void {
+        this.yamlPolicyId.set(policy.id);
+        this.yamlRequests++;
+        this.yamlUnsaved.set(undefined);
+        this.yamlUnsavedFailed.set(false);
+        this.yamlOpen.set(true);
+    }
+
+    /** Renders the YAML of the policy of the dialog with the unsaved changes; a policy without changes is shown as committed. */
+    protected renderYamlUnsaved(): void {
+        const policy = this.yamlPolicy();
+        const exerciseId = this.exerciseId();
+        if (!policy || exerciseId === undefined) {
+            return;
+        }
+        const request = ++this.yamlRequests;
+        // A retry shows that it renders again, not the failure of the previous attempt.
+        this.yamlUnsavedFailed.set(false);
+        if (!policy.working || ((this.summaries().get(policy.id)?.total ?? 0) === 0 && policy.file?.content !== undefined)) {
+            this.yamlUnsaved.set(policy.file?.content);
+            // A read-only policy whose file could not be read, e.g. because it was deleted meanwhile, has no text to show; it does not render either.
+            this.yamlUnsavedFailed.set(policy.file?.content === undefined);
+            return;
+        }
+        if (this.problems().length) {
+            // The server renders only a change it could save, so the problems in the save bar have to be fixed first.
+            this.yamlUnsavedFailed.set(true);
+            return;
+        }
+        const path = this.paths().get(policy.id) ?? '';
+        this.policyApi
+            .previewPolicies(exerciseId, this.buildChange(), ownErrors())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (preview) => {
+                    if (request === this.yamlRequests) {
+                        // The server names the files by their normalized path, which differs from the requested one if a policy is referenced as ./test/A.yaml.
+                        const file = preview.files?.find((candidate) => normalizedPolicyPath(candidate.path ?? '') === normalizedPolicyPath(path));
+                        this.yamlUnsaved.set(file?.after ?? policy.file?.content);
+                    }
+                },
+                error: () => {
+                    if (request === this.yamlRequests) {
+                        this.yamlUnsavedFailed.set(true);
+                    }
                 },
             });
     }
@@ -655,6 +946,27 @@ export class SandboxPolicyEditorComponent {
 
 function errorKeyOf(error: HttpErrorResponse): string | undefined {
     return (error.error as { message?: string } | null | undefined)?.message;
+}
+
+/**
+ * @param tests the entries of every policy after the change
+ * @returns the change of an entry that a policy no longer assigns; for a test class that the change splits, i.e. some of whose test cases an entry still
+ *          assigns, also the test cases that no entry assigns any more, which then run under the default policy of Ares
+ */
+function removal(entry: string, file: string, tests: readonly string[], structure: SandboxTestStructure | undefined): AssignmentChange {
+    if (entry.includes(TEST_CASE_SEPARATOR) || !tests.some((test) => test.includes(TEST_CASE_SEPARATOR) && testClassOf(test) === entry)) {
+        return { sign: '−', entry, file };
+    }
+    const testClass = structure?.testClasses?.find((candidate) => candidate.qualifiedName === entry);
+    if (!testClass) {
+        // Without the test structure, e.g. while it loads, the review does not know which test cases the split releases.
+        return { sign: '−', entry, file };
+    }
+    // A test case whose own annotation switches the sandbox off keeps it, so the split does not release it.
+    const released = [...(testClass.testCases ?? []), ...(testClass.inheritedCases ?? [])]
+        .filter((testCase) => !testClass.fixedCases?.includes(testCase))
+        .filter((testCase) => !tests.includes(entry + TEST_CASE_SEPARATOR + testCase));
+    return { sign: '−', entry, file, released };
 }
 
 /** The options of a request whose failure the editor shows itself, in its banner or next to what failed, so no error alert pops up for it as well. */
