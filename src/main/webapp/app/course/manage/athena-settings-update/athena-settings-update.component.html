@@ -12,7 +12,7 @@
     } @else {
         @for (feature of features; track feature.key) {
             @let featureKey = 'artemisApp.course.athenaConfig.' + feature.key;
-            <div class="rounded-lg border border-(--border-color) bg-(--hover-slightly-darker-body-bg) px-4 py-5 sm:px-6">
+            <div class="rounded-lg border border-(--border-color) bg-(--raised-bg) px-4 py-5 sm:px-6">
                 <div class="flex items-start gap-3">
                     <tumaet-ui-toggle-switch
                         class="shrink-0"
@@ -107,10 +107,7 @@
                                          description Athena returns, so the selected level's effect is concrete. Boxed on a tinted
                                          surface like the example conversation on Iris's settings page. On a phone the nested boxes keep
                                          less padding, so the example feedback keeps room for its title. -->
-                                    <div
-                                        class="mt-[1rem] rounded-lg bg-(--hover-slightly-darker-body-bg) p-2 sm:p-[1rem]"
-                                        [attr.data-testid]="'athena-settings-' + style.testId + '-example-box'"
-                                    >
+                                    <div class="mt-[1rem] rounded-lg bg-(--raised-bg) p-2 sm:p-[1rem]" [attr.data-testid]="'athena-settings-' + style.testId + '-example-box'">
                                         <small class="mb-2 block text-(--text-body-secondary)" jhiTranslate="artemisApp.course.athenaConfig.exampleFeedbackLabel"></small>
                                         <jhi-text-result [attr.data-testid]="'athena-settings-' + style.testId + '-example'" [result]="style.example()" />
                                     </div>

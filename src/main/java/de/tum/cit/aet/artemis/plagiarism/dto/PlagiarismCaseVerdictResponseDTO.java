@@ -25,7 +25,7 @@ public record PlagiarismCaseVerdictResponseDTO(@Schema(requiredMode = Schema.Req
         if (plagiarismCase == null) {
             return null;
         }
-        return new PlagiarismCaseVerdictResponseDTO(plagiarismCase.getVerdict(), plagiarismCase.getVerdictMessage(), plagiarismCase.getVerdictPointDeduction(),
+        return new PlagiarismCaseVerdictResponseDTO(plagiarismCase.getVerdict(), plagiarismCase.getVerdictMessage(), plagiarismCase.pointDeductionOfVerdict(),
                 PlagiarismCaseUserDTO.fromUser(plagiarismCase.getVerdictBy()), plagiarismCase.getVerdictDate());
     }
 }

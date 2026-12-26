@@ -9,7 +9,7 @@
         <ng-content select="[jhiBannerSlot]" />
     </div>
     @if (hasAssessmentDueDatePassed() && !result()?.completionDate) {
-        <tumaet-ui-message severity="warn" [style]="{ fontSize: '65%' }">
+        <tumaet-ui-message severity="warn">
             <span jhiTranslate="artemisApp.assessment.assessmentDueDateIsOver"></span>
             <button
                 type="button"
@@ -26,15 +26,14 @@
     @if (!isLoading()) {
         <div class="row-container flex-wrap">
             @if (lockLost()) {
-                <tumaet-ui-message severity="error" data-testid="assessmentLockLost" [style]="{ fontSize: '65%' }">
+                <tumaet-ui-message severity="error" data-testid="assessmentLockLost">
                     <span jhiTranslate="artemisApp.assessment.assessmentLockLost"></span>
                 </tumaet-ui-message>
             }
             @if (!isAssessor() && !hasComplaint()) {
                 <span
                     id="assessmentLocked"
-                    class="text-state-danger m-2"
-                    style="font-size: 65%"
+                    class="text-state-danger m-2 text-sm font-normal"
                     jhiTranslate="artemisApp.assessment.assessmentLocked"
                     [translateValues]="{ otherUser: result()?.assessor?.name + ' (' + result()?.assessor?.login + ')' }"
                 ></span>
@@ -48,7 +47,7 @@
                     !complaintHandled() &&
                     exercise.assessmentType !== AssessmentType.AUTOMATIC
                 ) {
-                    <span id="moreFeedbackRequest" class="m-2" style="font-size: 65%" jhiTranslate="artemisApp.assessment.moreFeedbackRequest"></span>
+                    <span id="moreFeedbackRequest" class="m-2 text-sm font-normal" jhiTranslate="artemisApp.assessment.moreFeedbackRequest"></span>
                 }
                 @if (
                     isAssessor() &&
@@ -59,10 +58,10 @@
                     !complaintHandled() &&
                     !exercise.teamMode
                 ) {
-                    <span id="automaticAssessmentFeedbackRequest" class="m-2" style="font-size: 65%" jhiTranslate="artemisApp.assessment.automaticAssessmentFeedbackRequest"></span>
+                    <span id="automaticAssessmentFeedbackRequest" class="m-2 text-sm font-normal" jhiTranslate="artemisApp.assessment.automaticAssessmentFeedbackRequest"></span>
                 }
                 @if (isAssessor() && !exercise.isAtLeastInstructor && hasComplaint() && complaintType() === ComplaintType.COMPLAINT && !complaintHandled() && exercise.teamMode) {
-                    <span id="teamComplaint" class="m-2" style="font-size: 65%" jhiTranslate="artemisApp.assessment.teamComplaint"></span>
+                    <span id="teamComplaint" class="m-2 text-sm font-normal" jhiTranslate="artemisApp.assessment.teamComplaint"></span>
                 }
                 @if (
                     isAssessor() &&
@@ -73,7 +72,7 @@
                     !complaintHandled() &&
                     !exercise.teamMode
                 ) {
-                    <span id="automaticAssessmentComplaint" class="m-2" style="font-size: 65%" jhiTranslate="artemisApp.assessment.automaticAssessmentComplaint"></span>
+                    <span id="automaticAssessmentComplaint" class="m-2 text-sm font-normal" jhiTranslate="artemisApp.assessment.automaticAssessmentComplaint"></span>
                 }
                 @if (
                     isAssessor() &&
@@ -86,20 +85,18 @@
                 ) {
                     <span
                         id="assessmentReadOnlyUnhandledComplaint"
-                        class="m-2"
-                        style="font-size: 65%"
+                        class="m-2 text-sm font-normal"
                         jhiTranslate="artemisApp.assessment.assessmentReadOnlyUnhandledComplaint"
                     ></span>
                 }
                 @if (isAssessor() && !exercise.isAtLeastInstructor && hasComplaint() && complaintHandled() && !exercise.teamMode) {
-                    <span id="assessmentReadOnlyHandled" class="m-2" style="font-size: 65%" jhiTranslate="artemisApp.assessment.assessmentReadOnlyHandledComplaint"></span>
+                    <span id="assessmentReadOnlyHandled" class="m-2 text-sm font-normal" jhiTranslate="artemisApp.assessment.assessmentReadOnlyHandledComplaint"></span>
                 }
             }
             @if (isAssessor() && !lockLost() && (!hasComplaint() || exercise()?.isAtLeastInstructor)) {
                 <span
                     data-testid="assessmentLockedCurrentUser"
-                    class="text-state-danger m-2"
-                    style="font-size: 65%"
+                    class="text-state-danger m-2 text-sm font-normal"
                     jhiTranslate="artemisApp.assessment.assessmentLockedCurrentUser"
                 ></span>
             }

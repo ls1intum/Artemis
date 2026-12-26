@@ -177,7 +177,7 @@ public class ProgrammingExerciseCodeReviewFeedbackService {
             automaticResult.setSuccessful(true);
             automaticResult.setCompletionDate(ZonedDateTime.now());
 
-            this.resultService.storeFeedbackInResult(automaticResult, feedbacks, true);
+            automaticResult = this.resultService.storeFeedbackInResult(automaticResult, feedbacks, true);
         }
         catch (Exception e) {
             log.error("Could not generate feedback", e);

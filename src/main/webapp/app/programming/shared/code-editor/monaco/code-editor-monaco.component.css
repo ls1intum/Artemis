@@ -23,6 +23,7 @@
     cursor: pointer;
     content: '\ea60'; /* codicon-plus */
     font-family: codicon, monospace;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.1em;
     background-color: var(--monaco-editor-add-feedback-button-background);
     color: var(--monaco-editor-add-feedback-button-text);

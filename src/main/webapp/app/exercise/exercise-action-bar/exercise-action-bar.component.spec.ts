@@ -174,11 +174,11 @@ describe('ExerciseActionBarComponent', () => {
             fixture.detectChanges();
 
             expect(component.hasOverflow()).toBe(true);
-            expect(reported.at(-1)).toBe(34 + 8);
+            expect(reported.at(-1)).toBe(32 + 8);
 
             component['reservedWidth'].set(25);
             fixture.detectChanges();
-            expect(reported.at(-1)).toBe(25 + 4 + 34 + 8);
+            expect(reported.at(-1)).toBe(25 + 4 + 32 + 8);
         });
 
         it('clears the measured width when the last menu actions disappear', () => {
@@ -189,7 +189,7 @@ describe('ExerciseActionBarComponent', () => {
             fixture.componentRef.setInput('items', []);
             fixture.detectChanges();
 
-            expect(reported).toEqual([34 + 8, 0]);
+            expect(reported).toEqual([32 + 8, 0]);
         });
 
         it('replaces the measured button width with the menu width when the last inline action disappears', () => {
@@ -204,16 +204,16 @@ describe('ExerciseActionBarComponent', () => {
             const entry: ResizeObserverEntry = { target, contentRect: new DOMRect(), borderBoxSize: [], contentBoxSize: [], devicePixelContentBoxSize: [] };
             component['onButtonsResized']([entry]);
             fixture.detectChanges();
-            expect(reported.at(-1)).toBe(Math.ceil(115.25 + 4 + 34) + 8);
+            expect(reported.at(-1)).toBe(Math.ceil(115.25 + 4 + 32) + 8);
 
             measure.mockReturnValue(new DOMRect());
             component['onButtonsResized']([entry]);
             fixture.detectChanges();
-            expect(reported.at(-1)).toBe(Math.ceil(115.25 + 4 + 34) + 8);
+            expect(reported.at(-1)).toBe(Math.ceil(115.25 + 4 + 32) + 8);
 
             fixture.componentRef.setInput('items', buildActions(['preview', 'solution']));
             fixture.detectChanges();
-            expect(reported.at(-1)).toBe(34 + 8);
+            expect(reported.at(-1)).toBe(32 + 8);
         });
 
         it('reports the width that shows every action once all buttons are measured', () => {

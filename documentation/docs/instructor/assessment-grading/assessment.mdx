@@ -2,7 +2,7 @@
 id: assessment
 title: Assessment and Grading
 sidebar_label: Assessment and Grading
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -19,7 +19,10 @@ import trainingInstructions from './assets/assessment/training-instructions.png'
 import complaintReview from './assets/assessment/complaint-review.png';
 import leaderboard from './assets/assessment/leaderboard.png';
 
-Artemis assesses an exercise in one of three ways, chosen per exercise when it is created.
+To mark a submission, follow [Your First Assessment as a Tutor](/instructor/assessment-grading/first-assessment).
+To assess an exam, see [exam grading and correction rounds](/instructor/exams/assess-an-exam).
+
+Choose the assessment method when creating the exercise.
 
 - **Automatic** — Artemis marks the work itself, from test cases for a programming exercise or from the correct
   answers of a quiz.
@@ -31,10 +34,10 @@ automatically and cannot be marked by hand.
 
 ## How a Manual Assessment Runs
 
-A reviewer does not pick a submission; they ask for the next one. Opening an assessment **locks** that submission, so
-two reviewers never mark the same work, and the lock is what creates the result the marks are written to. The reviewer
-then applies feedback and points and submits the assessment, or cancels it — which deletes the draft result and
-returns the submission to the queue.
+For individual course work, **Start new assessment** assigns a submission and locks it
+for that reviewer. **Save** keeps a draft. **Submit** completes the assessment.
+Canceling an unfinished assessment deletes its draft and returns the submission to the queue.
+[Team exercises](#assessment-dashboard) have a separate row for each team.
 
 While grading a modeling submission, you can see the total even if every feedback item is attached to the diagram.
 
@@ -43,7 +46,7 @@ While grading a modeling submission, you can see the total even if every feedbac
 For a semi-automatic programming assessment, the preview counts the tests in the feedback details and updates the
 points as you apply manual grading instructions.
 
-<Image src={programmingScorePreview} alt="Programming assessment showing one of seven tests passed and three points after applying a two-point instruction" size={ImageSize.medium} />
+<Image src={programmingScorePreview} alt="Programming assessment showing 5 of 13 tests passed and 5.8 points after applying a two-point instruction" size={ImageSize.medium} />
 
 Points typed into a feedback item are rounded to the number of decimal places that the course sets under **Decimal
 Places for Score Calculations**, which defaults to 1, so with the default 0.4 stays 0.4 and 0.26 becomes 0.3. The
@@ -68,9 +71,10 @@ read-only. Reload the page to see the current assessment.
 Opening an older programming submission link reopens the existing assessment for that correction round. Complaint
 locks last 24 hours, and the complaint panel shows when the lock expires.
 
-Nothing reaches the student until the exercise's assessment due date has passed. Until then marks can be revised
-freely; afterwards the results are published together, and students can
-[rate the feedback](/student/assessment-grades/assessment#rating-feedback-quality) they received.
+For course exercises, an **Assessment Due Date** holds back completed manual assessments
+until that date. A manual assessment submitted later can appear immediately. Automatic test
+results can be available while students are still working. [Exam results](/instructor/exams/grade-and-publish#publication-of-results)
+have their own release date.
 
 ## Assessment Dashboard
 
@@ -84,7 +88,7 @@ contribution to it.
 **Exercise Dashboard** on any row opens that exercise on its own. This is where a reviewer works: it holds the
 training material, the queue, and **Start new assessment**, which locks the next submission and opens it.
 
-<Image src={exerciseDashboard} alt="Exercise assessment dashboard with the queue and the training material" size={ImageSize.large} caption="A single exercise, as its reviewers see it" />
+<Image src={exerciseDashboard} alt="Exercise assessment dashboard with the progress, the instructions and the queue of submissions" size={ImageSize.large} caption="A single exercise, as its reviewers see it" />
 
 The dashboard of a [team exercise](/instructor/exercises/team-exercise) lists one row per team instead of picking the
 next submission: a tutor sees the teams they are the tutor of, an instructor sees all teams. A team whose assessment has
@@ -100,7 +104,7 @@ A criterion is a piece of feedback with a point value attached, defined once on 
 they sit beside the submission under **Structured Assessment Criteria**, grouped by what they judge, and a reviewer
 applies one by dragging it onto the passage or the element it concerns rather than typing the comment again.
 
-<Image src={gradingCriteria} alt="Assessment editor with the structured assessment criteria beside the submission" size={ImageSize.large} caption="Applying a criterion to a submission" />
+<Image src={gradingCriteria} alt="Text assessment with a six-point criterion applied to a passage and the criteria beside the submission" size={ImageSize.large} caption="Applying a criterion to a submission" />
 
 When you edit feedback on a text, file upload or programming submission, the card shows the linked criterion
 and its grading scale, if one is set. The instruction fixes the points. To assign different points, select
@@ -127,39 +131,45 @@ An example submission is created on the exercise, and **Assessment Training** on
 An existing student submission can be imported as an example, which is both more realistic than an invented one and
 less work.
 
-Whether or not there are example submissions, a reviewer starts at the exercise's own instructions: the problem
-statement, the example solution and the assessment instructions, one after another, ending in **I have read and
-understood the instructions**. Until that is clicked the queue is not shown at all, so the instructions cannot be
-skipped past.
+Before the examples, reviewers read the problem statement, example solution and any assessment
+instructions. With written grading instructions the action is **I have read and understood the instructions**.
+Otherwise it is **Start manual assessment**.
 
-<Image src={trainingInstructions} alt="Assessment instructions a reviewer confirms before marking" size={ImageSize.large} caption="The instructions a reviewer confirms" />
+<Image src={trainingInstructions} alt="Problem statement, example solution and assessment instructions with the button to confirm them" size={ImageSize.large} caption="The instructions a reviewer confirms" />
 
-## Double-Blind Assessment
+## Who can see names during assessment {/* #double-blind-assessment */}
 
-Manual assessment is double-blind. A reviewer does not see whose work they are marking, and a student does not see who
-marked theirs. Neither side can act on the other's identity, which is the point.
+Artemis hides the author's identity from tutors marking individual submissions and hides the
+reviewer's name from students. Instructors can identify participants. A team tutor also knows
+which team they are assessing. A name in a submitted document or in a feedback comment may
+identify its author, so keep names out of the work and feedback where anonymity matters.
 
 ## Complaints
 
-Where the course allows it, a student who thinks a mark is wrong can file a **complaint** on it. See
-[Course Configuration](/instructor/course-management/course-configuration#complaints) for the settings that switch
-complaints on and set their limits.
+For course exercises, [configure the time limits and allowances](/instructor/course-management/course-configuration#complaints)
+for individual students and teams. Open and rejected complaints count towards the allowance.
+Accepted complaints and requests for more feedback do not.
 
-A student may have only a limited number of complaints that are **open or were rejected** at any one time — three by
-default. An accepted complaint stops counting against that limit, so a student whose complaints keep being upheld is
-never blocked, while one who files unfounded complaints runs out.
+During [exam review](/instructor/exams/review-and-complaints), the exam's review window applies.
+A programming exercise can allow [complaints about automatic results](#automatic-assessment).
+Quiz results and preliminary AI feedback have no complaint option.
 
-<Callout variant={CalloutVariant.info}>
+### Who can respond
 
-  A quiz can never be complained about. An exercise marked automatically can, but only if it carries **Complaint on
-  Automatic Assessment** — an option Artemis offers only where manual assessment is off and a due date is set, because
-  the complaint is what brings a tutor to the submission. Athena's preliminary AI feedback is refused outright, and in
-  an exam a complaint is only possible during the student review period.
+| Result | Complaint about the score | Request for an explanation |
+| --- | --- | --- |
+| Individual work marked by a tutor | A different tutor | The original tutor |
+| Individual work with no assigned assessor | Any tutor in the course | Any tutor in the course |
+| Team work | The team's assigned tutor | The team's assigned tutor |
 
-</Callout>
+Instructors can respond in all three cases, including to a complaint about their own assessment.
+The queue for a tutor can omit complaints about their own marking. If a team complaint is missing,
+ask an instructor to check it.
 
-A complaint arrives on the exercise dashboard. The reviewer who takes it reads the student's justification beside the
-original assessment and decides.
+### Review a complaint
+
+On the exercise dashboard, open **Complaints** and select **Evaluate the complaint**.
+Read the student's explanation alongside the original feedback and the grading criteria.
 
 <Image src={complaintReview} alt="Complaint review with the student justification and the accept and reject actions" size={ImageSize.large} caption="Answering a complaint" />
 
@@ -181,13 +191,12 @@ untouched.
 
 ## More Feedback Requests
 
-A student who wants their marks explained rather than changed can send a **more feedback request** instead. It costs
-nothing against the complaint limit, and the reviewer answers it with a single **Provide more feedback** response —
-there is no accept or reject, because nothing is in dispute.
+On the exercise dashboard, find **More Feedback Requests** and select **Evaluate the request**.
+Explain how the criteria applied to the submission. Select **Provide more feedback** to send the
+response. The score stays the same.
 
-Artemis stores at most one of the two per result, so a student who asks for more feedback has spent the slot and can
-no longer complain about that result. That trade is worth making clear to students; the
-[student page](/student/assessment-grades/assessment#more-feedback-requests) states it.
+Students can submit only one complaint or request per result. Point them to
+[the two options](/student/assessment-grades/assessment#choose-how-to-follow-up) before they send a request.
 
 ## Grading Leaderboard
 
@@ -197,19 +206,20 @@ have answered, the average mark they give, and the average rating students gave 
 
 <Image src={leaderboard} alt="Grading leaderboard with the per-reviewer counts" size={ImageSize.large} caption="The grading leaderboard" />
 
-Every reviewer sees it, which is the intent: the numbers are a shared standard rather than a private report. A
-reviewer whose figures sit far from the rest — many accepted complaints, or an average mark well away from everyone
-else's — is worth a conversation before the course ends rather than after.
+Use the figures to identify topics for a grading discussion. Before comparing averages,
+check how many submissions each tutor assessed and which exercises they marked.
 
 ## Automatic Assessment
 
-A quiz is marked automatically as soon as it is over, and this is the only mode it has. A programming exercise is
-marked by its test cases, either while the exercise is running or once it has closed, and can be marked
-semi-automatically by having a reviewer correct the result afterwards.
+Artemis grades course quizzes automatically. For a programming exercise, tests can run
+on each submission or after the deadline. In a semi-automatic assessment, a reviewer checks
+the result and can adjust it.
 
-**Students can complain about automatic assessments**, in the **Grading** section of the programming exercise form (advanced mode), lets students dispute what the tests
-concluded. Turning it on is what puts a tutor in front of a submission that no tutor would otherwise have seen, so
-budget for the work before enabling it on a large course.
+In advanced mode, open **Grading** on the programming exercise form. **Students can complain about
+automatic assessments** lets a student dispute a test result even when manual assessment is off.
+For a course exercise, enable course complaints and set a due date first. For an exam, use the
+[exam programming settings](/instructor/exams/add-exercises#programming-exercises).
+Plan time for a tutor to review these complaints.
 
 ## Exercise-Specific Assessment
 

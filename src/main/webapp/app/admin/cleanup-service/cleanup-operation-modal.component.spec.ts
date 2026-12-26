@@ -41,8 +41,6 @@ describe('CleanupOperationModalComponent', () => {
     let dataCleanupService: DataCleanupService;
 
     const mockOrphanCounts: OrphanCleanupCountDTO = {
-        orphanStudentScore: 20,
-        orphanTeamScore: 10,
         orphanFeedbackForOrphanResults: 5,
         orphanLongFeedbackTextForOrphanResults: 3,
         orphanTextBlockForOrphanResults: 7,
@@ -568,7 +566,6 @@ describe('CleanupOperationModalComponent', () => {
 
             const keys = component.cleanupKeys();
             expect(keys).toContain('orphanRating');
-            expect(keys).toContain('orphanStudentScore');
         });
 
         it('should return hasAffectedEntities true when there are entries to delete', () => {
@@ -581,8 +578,6 @@ describe('CleanupOperationModalComponent', () => {
 
         it('should return hasAffectedEntities false when all counts are zero', () => {
             const zeroCounts: OrphanCleanupCountDTO = {
-                orphanStudentScore: 0,
-                orphanTeamScore: 0,
                 orphanFeedbackForOrphanResults: 0,
                 orphanLongFeedbackTextForOrphanResults: 0,
                 orphanTextBlockForOrphanResults: 0,

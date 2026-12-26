@@ -181,10 +181,14 @@ export class StudentExamApi {
      * @param courseId
      * @param examId
      * @param studentExamId
+     * @param includeStudentExam
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getStudentExamGradesForSummary(courseId: number, examId: number, studentExamId: number, options?: import('./request-options').RequestOptions): Observable<StudentExamWithGrade> {
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/${studentExamId}/grade-summary`;
+    getStudentExamGradesForSummary(courseId: number, examId: number, studentExamId: number, includeStudentExam?: boolean, options?: import('./request-options').RequestOptions): Observable<StudentExamWithGrade> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'includeStudentExam', includeStudentExam);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/${studentExamId}/grade-summary${queryString ? `?${queryString}` : ''}`;
         return this.http.get<StudentExamWithGrade>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

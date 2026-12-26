@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
@@ -101,23 +100,7 @@ public class ChannelService {
      * @param usersToGrant the users to grant the channel moderator role
      */
     public void grantChannelModeratorRole(Channel channel, Set<User> usersToGrant) {
-        var matchingParticipants = conversationParticipantRepository.findConversationParticipantsByConversationIdAndUserIds(channel.getId(),
-                usersToGrant.stream().map(User::getId).collect(Collectors.toSet()));
-        for (ConversationParticipant conversationParticipant : matchingParticipants) {
-            conversationParticipant.setIsModerator(true);
-        }
-        // If the channel is course-wide, there might not be a participant entry for
-        // some users yet. They are created here.
-        if (channel.getIsCourseWide()) {
-            var matchingParticipantIds = matchingParticipants.stream().map(participant -> participant.getUser().getId()).collect(Collectors.toSet());
-            var missingUsers = usersToGrant.stream().filter(user -> !matchingParticipantIds.contains(user.getId()));
-            missingUsers.forEach(user -> {
-                ConversationParticipant conversationParticipant = ConversationParticipant.createWithDefaultValues(user, channel);
-                conversationParticipant.setIsModerator(true);
-                matchingParticipants.add(conversationParticipant);
-            });
-        }
-        conversationParticipantRepository.saveAll(matchingParticipants);
+        conversationParticipantRepository.grantModeration(channel, usersToGrant);
         conversationService.notifyAllConversationMembersAboutUpdate(channel);
     }
 
@@ -128,12 +111,9 @@ public class ChannelService {
      * @param usersToRevoke the users to revoke channel moderator role from
      */
     public void revokeChannelModeratorRole(Channel channel, Set<User> usersToRevoke) {
-        var matchingParticipants = conversationParticipantRepository.findConversationParticipantsByConversationIdAndUserIds(channel.getId(),
-                usersToRevoke.stream().map(User::getId).collect(Collectors.toSet()));
-        for (ConversationParticipant conversationParticipant : matchingParticipants) {
-            conversationParticipant.setIsModerator(false);
+        if (!usersToRevoke.isEmpty()) {
+            conversationParticipantRepository.setModeratorStatus(channel.getId(), usersToRevoke.stream().map(User::getId).toList(), false);
         }
-        conversationParticipantRepository.saveAll(matchingParticipants);
         conversationService.notifyAllConversationMembersAboutUpdate(channel);
     }
 

@@ -1,0 +1,336 @@
+---
+id: writing-test-cases
+title: Write Test Cases for Programming Exercises
+sidebar_label: Write Test Cases
+last_reviewed: 2026-12-24
+---
+
+import Callout from "../../../../src/components/Callout/Callout";
+import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
+
+Start with a requirement in the [problem statement](/instructor/exercises/programming-exercise/write-code-and-tests#write-the-interactive-problem-statement).
+Write a test that fails when the requirement is missing and gives the student a useful next step.
+[Choose a testing framework](/instructor/exercises/programming-exercise/testing-frameworks) before adapting the examples.
+
+## Best Practices for Writing Test Cases
+
+Test the required behavior with several valid solutions and typical mistakes. These examples use Java, JUnit and Ares.
+
+### General Best Practices
+
+<details>
+<summary><strong>Write Meaningful Comments for Tests</strong></summary>
+
+Comments should contain:
+- What is tested specifically
+- Which task from problem statement is addressed
+- How many points the test is worth
+- Additional necessary information
+
+Keep information consistent with Artemis settings like test case weights.
+
+```java
+/**
+ * Tests that borrow() in Book successfully sets the available attribute to false
+ * Problem Statement Task 2.1
+ * Worth 1.5 Points (Weight: 1)
+ */
+@Test
+public void testBorrowInBook() {
+    // Test Code
+}
+```
+
+Better yet, use comments in display names for manual correction:
+
+```java
+@DisplayName("1.5 P | Books can be borrowed successfully")
+@Test
+public void testBorrowInBook() {
+    // Test Code
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Use Appropriate and Descriptive Names for Test Cases</strong></summary>
+
+Test names are used for statistics. Avoid generic names like test1, test2, test3.
+
+```java
+@Test
+public void testBorrowInBook() {
+    // Test Code
+}
+```
+
+If tests are in different (nested) classes, add class name to avoid duplicates:
+
+```java
+@Test
+public void test_LinkedList_add() {
+    // Test Code
+}
+```
+
+<Callout variant={CalloutVariant.info}>
+
+  For Java: If all test methods are in a single class, this is unnecessary (compiler won't allow duplicate methods).
+
+</Callout>
+
+</details>
+
+<details>
+<summary><strong>Use Appropriate Timeouts for Test Cases</strong></summary>
+
+For regular tests, `@StrictTimeout(1)` (1 second) is usually sufficient. For shorter timeouts:
+
+```java
+@Test
+@StrictTimeout(value = 500, unit = TimeUnit.MILLISECONDS)
+public void testBorrowInBook() {
+    // Test Code
+}
+```
+
+Can also be applied to entire test class.
+
+<Callout variant={CalloutVariant.warning}>
+
+  Remember tests run on CI servers (build agents). Tests execute slower than on local machines.
+
+</Callout>
+
+</details>
+
+<details>
+<summary><strong>Avoid Assert Statements</strong></summary>
+
+Use conditional `fail()` calls instead to hide confusing information from students.
+
+❌ **Not recommended:**
+
+```java
+@Test
+public void testBorrowInBook() {
+    Object book = newInstance("Book", 0, "Some title");
+    invokeMethod(book, "borrow");
+    assertFalse((Boolean) invokeMethod(book, "isAvailable"),
+                "A borrowed book must be unavailable!");
+}
+```
+
+Shows: `org.opentest4j.AssertionFailedError: A borrowed book must be unavailable! ==> Expected <false> but was <true>`
+
+✅ **Recommended:**
+
+```java
+@Test
+public void testBorrowInBook() {
+    Object book = newInstance("Book", 0, "Some title");
+    invokeMethod(book, "borrow");
+    if ((Boolean) invokeMethod(book, "isAvailable")) {
+        fail("A borrowed book is not available anymore!");
+    }
+}
+```
+
+Shows: `org.opentest4j.AssertionFailedError: A borrowed book is not available anymore!`
+
+</details>
+
+<details>
+<summary><strong>Write Tests Independent of Student Code</strong></summary>
+
+Students can break anything. Use reflective operations instead of direct code references.
+
+❌ **Not recommended (causes build errors):**
+
+```java
+@Test
+public void testBorrowInBook() {
+    Book book = new Book(0, "Some title");
+    book.borrow();
+    if (book.isAvailable()) {
+        fail("A borrowed book must be unavailable!");
+    }
+}
+```
+
+✅ **Recommended (provides meaningful errors):**
+
+```java
+@Test
+public void testBorrowInBook() {
+    Object book = newInstance("Book", 0, "Some title");
+    invokeMethod(book, "borrow");
+    if ((Boolean) invokeMethod(book, "isAvailable")) {
+        fail("A borrowed book must be unavailable!");
+    }
+}
+```
+
+Error message: `The class 'Book' was not found within the submission. Make sure to implement it properly.`
+
+</details>
+
+<details>
+<summary><strong>Check for Hard-Coded Student Solutions</strong></summary>
+
+Students may hardcode values to pass specific tests. Verify solutions fulfill actual requirements, especially in exams.
+
+</details>
+
+<details>
+<summary><strong>Avoid Relying on Specific Task Order</strong></summary>
+
+Tests should cover one aspect without requiring different parts to be implemented.
+
+Example: Testing `translate` and `runService` methods where `runService` calls `translate`.
+
+❌ **Not recommended (assumes translate is implemented):**
+
+```java
+@Test
+public void testRunServiceInTranslationServer() {
+    String result = translationServer.runService("French", "Dog");
+    assertEquals("Dog:French", result);
+}
+```
+
+✅ **Recommended (overrides translate to test runService independently):**
+
+```java
+@Test
+public void testRunServiceInTranslationServer() {
+    TranslationServer testServer = new TranslationServer() {
+        public String translate(String word, String language) {
+            return word + ":" + language;
+        }
+    };
+    String expected = "Dog:French";
+    String actual = testServer.runService("French", "Dog");
+    if(!expected.equals(actual)) fail("Descriptive fail message");
+}
+```
+
+<Callout variant={CalloutVariant.warning}>
+
+  Handle students making classes/methods final via problem statement or tests to avoid compilation errors.
+
+</Callout>
+
+</details>
+
+<details>
+<summary><strong>Catch Possible Student Errors</strong></summary>
+
+Handle student mistakes appropriately. For example, null returns can cause `NullPointerException`.
+
+```java
+@Test
+public void testBorrowInBook() {
+    Object book = newInstance("Book", 0, "Some title");
+    Object result = invokeMethod(book, "getTitle");
+    if (result == null) {
+        fail("getTitle() returned null!");
+    }
+    // Continue with test
+}
+```
+
+</details>
+
+### Java Best Practices
+
+<details>
+<summary><strong>Use Constant String Attributes for Base Package</strong></summary>
+
+Avoid repeating long package identifiers:
+
+```java
+private static final String BASE_PACKAGE = "de.tum.in.ase.pse.";
+
+@Test
+public void testBorrowInBook() {
+    Object book = newInstance(BASE_PACKAGE + "Book", 0, "Some title");
+    // Test Code
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Use JUnit and Ares features</strong></summary>
+
+See the [JUnit user guide](https://junit.org/junit5/docs/current/user-guide/#writing-tests) and [Testing with Ares](/instructor/exercises/programming-exercise/testing-frameworks#testing-with-ares).
+
+Useful features:
+
+- [Nested Tests](https://junit.org/junit5/docs/current/user-guide/#writing-tests-nested) to group tests
+- `@Order` to define custom test execution order
+- `assertDoesNotThrow` for exception handling with custom messages
+- `assertAll` to aggregate multiple assertion failures
+- [Dynamic Tests](https://junit.org/junit5/docs/current/user-guide/#writing-tests-dynamic-tests) for special needs
+- Custom [extensions](https://junit.org/junit5/docs/current/user-guide/#extensions)
+- [JUnit Platform Test Kit](https://junit.org/junit5/docs/current/user-guide/#testkit) for testing tests
+
+</details>
+
+<details>
+<summary><strong>Define Custom Annotations</strong></summary>
+
+Combine annotations for better readability:
+
+```java
+@Test
+@StrictTimeout(10)
+@Retention(RetentionPolicy.RUNTIME)
+@Target({ElementType.METHOD})
+public @interface LongTest {
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Consider Using jqwik for Property-Based Testing</strong></summary>
+
+[jqwik](https://jqwik.net) allows testing with arbitrary inputs and shrinks errors to excellent counter-examples (usually edge cases).
+
+</details>
+
+<details>
+<summary><strong>Eclipse Compiler and Best-Effort Compilation</strong></summary>
+
+Use Eclipse Java Compiler for partial, best-effort compilation. Useful for exam exercises and complicated generics.
+
+Compilation errors are transformed into errors thrown where code doesn't compile (method/class level). The body is replaced with `throw new Error("Unresolved compilation problems: ...")`.
+
+<Callout variant={CalloutVariant.warning}>
+
+  <strong>Important:</strong> Only method/class bodies should fail to compile, not complete test classes. Anything outside method/nested class bodies must compile, including method signatures, return types, parameter types, and lambdas. Use nested classes for fields/methods with student class types that might not compile.
+
+</Callout>
+
+<Callout variant={CalloutVariant.info}>
+
+  The Eclipse Compiler may not support the latest Java version. You can compile student code with the latest Java and test code with the previous version.
+
+</Callout>
+
+Configure it yourself by pointing the Maven compiler plugin at the Eclipse compiler, which is published as
+`org.eclipse.jdt:ecj`, via the plugin's `compilerId`. No Artemis template ships this configuration — the Java test
+templates use the standard `maven-compiler-plugin` — so this is a change you make in the test repository's `pom.xml`.
+
+</details>
+
+<details>
+<summary><strong>Common Pitfalls / Problems</strong></summary>
+
+- **Reflection API limitation**: Constant attributes (static final primitives/Strings) are inlined at compile-time, making them impossible to change at runtime
+- **Long output**: Arrays or Strings with long output may be unreadable or truncated after 5000 characters
+
+</details>

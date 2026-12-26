@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.UserCourseAccessDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -70,6 +71,45 @@ class AuthorizationCheckServiceAdminElevationTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void readOnlyMembershipIsSpecificToTheCurrentLoginCourseAndStudentRole() {
+        authenticate("student", Role.STUDENT);
+        when(userRepository.isAtLeastStudentInCourse("student", 2L)).thenReturn(true, false);
+        boolean otherUserAllowed = authorizationCheckService.readWithCourseMembership(2L, () -> {
+            assertThat(authorizationCheckService.isAtLeastStudentInCourse(2L)).isTrue();
+            assertThat(authorizationCheckService.isAtLeastStudentInCourse(3L)).isFalse();
+            assertThat(authorizationCheckService.isAtLeastTeachingAssistantInCourse(2L)).isFalse();
+            authenticate("other", Role.STUDENT);
+            return authorizationCheckService.isAtLeastStudentInCourse(2L);
+        });
+        assertThat(otherUserAllowed).isFalse();
+        authenticate("student", Role.STUDENT);
+        assertThat(authorizationCheckService.isAtLeastStudentInCourse(2L)).isFalse();
+        verify(userRepository, times(2)).isAtLeastStudentInCourse("student", 2L);
+    }
+
+    @Test
+    void failedReadReleasesMembershipAndDeniedReadDoesNotRun() {
+        authenticate("student", Role.STUDENT);
+        when(userRepository.isAtLeastStudentInCourse("student", 2L)).thenReturn(true, false);
+        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> authorizationCheckService.readWithCourseMembership(2L, () -> {
+            throw new IllegalStateException();
+        }));
+        assertThat(authorizationCheckService.isAtLeastStudentInCourse(2L)).isFalse();
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> authorizationCheckService.readWithCourseMembership(2L, () -> {
+            throw new AssertionError("Denied reads must not run");
+        }));
+    }
+
+    @Test
+    void elevatedAdministratorAccessDoesNotCountAsMembership() {
+        authenticate("admin", Role.ADMIN);
+        when(userRepository.isAdmin("admin")).thenReturn(true, false);
+        boolean stillAllowed = authorizationCheckService.readWithCourseMembership(2L, () -> authorizationCheckService.isAtLeastStudentInCourse(2L));
+        assertThat(stillAllowed).isFalse();
+        verify(userRepository, times(2)).isAdmin("admin");
     }
 
     @Test
@@ -274,5 +314,19 @@ class AuthorizationCheckServiceAdminElevationTest {
     private static UsernamePasswordAuthenticationToken tokenFor(String login, Role... roles) {
         var authorities = Set.of(roles).stream().map(role -> new SimpleGrantedAuthority(role.getAuthority())).toList();
         return new UsernamePasswordAuthenticationToken(login, "password", authorities);
+    }
+
+    @Test
+    void unreadMessagesRequireElevationAndAnActiveAdministratorWhenMembershipIsMissing() {
+        when(userRepository.getCurrentUserLogin()).thenReturn("admin");
+        when(userRepository.findCourseViewer("admin", 2L, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))).thenReturn(Optional.of(new CourseViewerDTO(1L, false, false)));
+
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> authorizationCheckService.getCurrentCourseViewerElseThrow(2L));
+        verify(userRepository, never()).isAdmin("admin");
+
+        authenticate("admin", Role.ADMIN);
+        when(userRepository.isAdmin("admin")).thenReturn(false, true);
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> authorizationCheckService.getCurrentCourseViewerElseThrow(2L));
+        assertThat(authorizationCheckService.getCurrentCourseViewerElseThrow(2L)).isEqualTo(new CourseViewerDTO(1L, false, true));
     }
 }

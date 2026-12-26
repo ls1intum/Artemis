@@ -169,7 +169,7 @@ describe('ExamParticipationService', () => {
     it('should load a student exam grade info for summary', () => {
         let received: StudentExamWithGradeDTO | undefined;
         service.loadStudentExamGradeInfoForSummary(1, 2, 3).subscribe((value) => (received = value));
-        const req = httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/2/student-exams/3/grade-summary' });
+        const req = httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/2/student-exams/3/grade-summary?includeStudentExam=false' });
         req.flush({ maxPoints: 100, maxBonusPoints: 10, gradeType: 'GRADE', achievedPointsPerExercise: { '1': 20, '2': 10 }, pendingExerciseIds: [4] });
 
         expect(received).toBeInstanceOf(StudentExamWithGradeDTO);
