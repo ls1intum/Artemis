@@ -51,7 +51,7 @@ export const organizationMgmtRoute: Route[] = [
                         loadComponent: () =>
                             import('app/admin/organization-management/organization-management-update.component').then((m) => m.OrganizationManagementUpdateComponent),
                         data: {
-                            pageTitle: 'artemisApp.organizationManagement.addOrEditLabel',
+                            pageTitle: 'artemisApp.organizationManagement.editLabel',
                             breadcrumbLabelVariable: 'organization.id',
                         },
                     },

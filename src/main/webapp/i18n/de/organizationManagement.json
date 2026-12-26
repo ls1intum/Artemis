@@ -14,7 +14,7 @@
                 "question": "Soll die Organisation <strong>{{ title }}</strong> wirklich gelöscht werden?"
             },
             "addLabel": "Organisation hinzufügen",
-            "addOrEditLabel": "Organisation hinzufügen oder bearbeiten",
+            "editLabel": "Organisation bearbeiten",
             "detail": {
                 "title": "Organisation"
             },

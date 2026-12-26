@@ -1,101 +1,89 @@
-<div class="flex justify-center">
-    <div class="w-full md:max-w-2xl">
-        <h5 *adminTitleBarTitle id="organization-update-heading" class="mb-0" jhiTranslate="artemisApp.organizationManagement.addOrEditLabel"></h5>
-        <form name="editForm" role="form" novalidate (ngSubmit)="save()" #editForm="ngForm">
-            <div class="flex flex-col gap-6">
-                <div class="flex flex-col gap-2">
-                    <label for="name" class="font-semibold" jhiTranslate="artemisApp.organizationManagement.name"></label>
-                    <input id="name" type="text" tumAetUiInput name="name" #nameInput="ngModel" [(ngModel)]="organization().name" required minlength="1" maxlength="100" />
-                    @if (nameInput.dirty && nameInput.invalid) {
-                        <div>
-                            @if (nameInput.errors?.['required']) {
-                                <small class="text-state-danger" jhiTranslate="entity.validation.required"></small>
+<h5
+    *adminTitleBarTitle
+    id="organization-update-heading"
+    class="mb-0 truncate"
+    [jhiTranslate]="organization().id ? 'artemisApp.organizationManagement.editLabel' : 'artemisApp.organizationManagement.addLabel'"
+></h5>
+<form class="page-scroll-layout" name="editForm" novalidate [formGroup]="form">
+    <div class="form-page">
+        <div class="page-scroll-layout__content" cdkScrollable>
+            <jhi-form-section [titleKey]="generalSectionKey">
+                <div class="form-fields">
+                    <tumaet-ui-form-field
+                        controlId="name"
+                        [label]="'artemisApp.organizationManagement.name' | artemisTranslate"
+                        [required]="true"
+                        [invalid]="form.controls.name.dirty && form.controls.name.invalid"
+                    >
+                        <input id="name" type="text" tumAetUiInput class="w-full" formControlName="name" />
+                        <ng-container tumAetUiFormFieldError>
+                            @if (form.controls.name.errors?.required) {
+                                <span jhiTranslate="entity.validation.required"></span>
                             }
-                            @if (nameInput.errors?.['maxlength']) {
-                                <small class="text-state-danger" jhiTranslate="entity.validation.maxlength" [translateValues]="{ max: 100 }"></small>
+                            @if (form.controls.name.errors?.maxlength) {
+                                <span jhiTranslate="entity.validation.maxlength" [translateValues]="{ max: NAME_MAX_LENGTH }"></span>
                             }
-                            @if (nameInput.errors?.['pattern']) {
-                                <small class="text-state-danger" jhiTranslate="entity.validation.patternLogin"></small>
+                        </ng-container>
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field
+                        controlId="shortName"
+                        [label]="'artemisApp.organizationManagement.shortName' | artemisTranslate"
+                        [required]="true"
+                        [invalid]="form.controls.shortName.dirty && form.controls.shortName.invalid"
+                    >
+                        <input id="shortName" type="text" tumAetUiInput class="w-full" formControlName="shortName" />
+                        <ng-container tumAetUiFormFieldError>
+                            @if (form.controls.shortName.errors?.required) {
+                                <span jhiTranslate="entity.validation.required"></span>
                             }
-                        </div>
-                    }
-                </div>
-                <div class="flex flex-col gap-2">
-                    <label for="shortName" class="font-semibold" jhiTranslate="artemisApp.organizationManagement.shortName"></label>
-                    <input
-                        id="shortName"
-                        type="text"
-                        tumAetUiInput
-                        name="shortName"
-                        #shortNameInput="ngModel"
-                        [(ngModel)]="organization().shortName"
-                        required
-                        minlength="1"
-                        maxlength="50"
-                        pattern="^[A-Za-z0-9]*$"
-                    />
-                    @if (shortNameInput.dirty && shortNameInput.invalid) {
-                        <div>
-                            @if (shortNameInput.errors?.['required']) {
-                                <small class="text-state-danger" jhiTranslate="entity.validation.required"></small>
+                            @if (form.controls.shortName.errors?.maxlength) {
+                                <span jhiTranslate="entity.validation.maxlength" [translateValues]="{ max: SHORT_NAME_MAX_LENGTH }"></span>
                             }
-                            @if (shortNameInput.errors?.['maxlength']) {
-                                <small class="text-state-danger" jhiTranslate="entity.validation.maxlength" [translateValues]="{ max: 50 }"></small>
+                            @if (form.controls.shortName.errors?.pattern) {
+                                <span jhiTranslate="entity.validation.patternLogin"></span>
                             }
-                            @if (shortNameInput.errors?.['pattern']) {
-                                <small class="text-state-danger" jhiTranslate="entity.validation.patternLogin"></small>
+                        </ng-container>
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field controlId="url" [label]="'artemisApp.organizationManagement.url' | artemisTranslate">
+                        <input id="url" type="text" tumAetUiInput class="w-full" formControlName="url" />
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field controlId="logoUrl" [label]="'artemisApp.organizationManagement.logoUrl' | artemisTranslate">
+                        <input id="logoUrl" type="text" tumAetUiInput class="w-full" formControlName="logoUrl" />
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field class="col-span-full" controlId="description" [label]="'artemisApp.organizationManagement.description' | artemisTranslate">
+                        <input id="description" type="text" tumAetUiInput class="w-full" formControlName="description" />
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field
+                        controlId="emailPattern"
+                        [label]="'artemisApp.organizationManagement.emailPattern' | artemisTranslate"
+                        [required]="true"
+                        [invalid]="form.controls.emailPattern.dirty && form.controls.emailPattern.invalid"
+                    >
+                        <input id="emailPattern" type="text" tumAetUiInput class="w-full" formControlName="emailPattern" validPattern />
+                        <ng-container tumAetUiFormFieldError>
+                            @if (form.controls.emailPattern.errors?.required) {
+                                <span jhiTranslate="entity.validation.required"></span>
                             }
-                        </div>
-                    }
-                </div>
-                <div class="flex flex-col gap-2">
-                    <label for="url" class="font-semibold" jhiTranslate="artemisApp.organizationManagement.url"></label>
-                    <input id="url" type="text" tumAetUiInput name="url" #urlInput="ngModel" [(ngModel)]="organization().url" />
-                </div>
-                <div class="flex flex-col gap-2">
-                    <label for="description" class="font-semibold" jhiTranslate="artemisApp.organizationManagement.description"></label>
-                    <input id="description" type="text" tumAetUiInput name="description" #descriptionInput="ngModel" [(ngModel)]="organization().description" />
-                </div>
-                <div class="flex flex-col gap-2">
-                    <label for="logoUrl" class="font-semibold" jhiTranslate="artemisApp.organizationManagement.logoUrl"></label>
-                    <input id="logoUrl" type="text" tumAetUiInput name="logoUrl" #logoUrlInput="ngModel" [(ngModel)]="organization().logoUrl" />
-                </div>
-                <div class="flex flex-col gap-2">
-                    <tumaet-ui-message severity="warn">
-                        <span jhiTranslate="artemisApp.organizationManagement.patternChangeWarning"
-                            >Changing the email pattern will trigger a re-assignment of all users to this organization</span
-                        >
+                            @if (form.controls.emailPattern.errors?.validPattern) {
+                                <span jhiTranslate="entity.validation.invalidPattern"></span>
+                            }
+                        </ng-container>
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-message class="col-span-full" severity="warn">
+                        <span jhiTranslate="artemisApp.organizationManagement.patternChangeWarning"></span>
                     </tumaet-ui-message>
-                    <label for="emailPattern" class="font-semibold" jhiTranslate="artemisApp.organizationManagement.emailPattern"></label>
-                    <input
-                        id="emailPattern"
-                        type="text"
-                        required
-                        tumAetUiInput
-                        name="emailPattern"
-                        validPattern
-                        #emailPattern="ngModel"
-                        [(ngModel)]="organization().emailPattern"
-                    />
-                    @if (emailPattern?.dirty && emailPattern?.invalid) {
-                        <div>
-                            @if (emailPattern.errors?.['validPattern']) {
-                                <small class="text-state-danger" jhiTranslate="entity.validation.invalidPattern"></small>
-                            }
-                        </div>
-                    }
                 </div>
-            </div>
-            <div class="flex items-center justify-end gap-2 mt-6">
-                <button id="cancelButton" type="button" tumAetUiButton size="small" severity="secondary" (click)="previousState()" data-testid="cancel-btn">
-                    <fa-icon [icon]="faBan" />
-                    <span jhiTranslate="entity.action.cancel"></span>
-                </button>
-                <button id="saveButton" type="submit" tumAetUiButton size="small" [disabled]="editForm.form.invalid || isSaving()" data-testid="save-btn">
-                    <fa-icon [icon]="faSave" />
-                    <span jhiTranslate="entity.action.save"></span>
-                </button>
-            </div>
-        </form>
+            </jhi-form-section>
+        </div>
     </div>
-</div>
+    <jhi-form-footer
+        [hasNotification]="false"
+        [submitsWithEnter]="true"
+        [isCreation]="!organization().id"
+        createKey="global.generic.create"
+        [isSaving]="isSaving()"
+        [invalidReasons]="invalidReasons()"
+        (save)="save()"
+        (onCancel)="previousState()"
+    />
+</form>

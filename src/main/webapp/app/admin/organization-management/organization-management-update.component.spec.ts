@@ -59,18 +59,19 @@ describe('OrganizationManagementUpdateComponent', () => {
             component.ngOnInit();
 
             expect(component.organization().id).toEqual(organization1.id);
+            expect(component.form.value).toEqual(expect.objectContaining({ name: 'orgOne', shortName: 'oO1', emailPattern: '.*1' }));
         });
     });
 
     describe('Save', () => {
         it('should update the current edited organization', () => {
-            organization1.name = 'updatedName';
             component.organization.set(organization1);
+            component.form.patchValue({ name: 'updatedName', shortName: 'oO1', emailPattern: '.*1' });
             vi.spyOn(organizationService, 'update').mockReturnValue(of(new HttpResponse<Organization>({ body: organization1 })));
 
             component.save();
 
-            expect(organizationService.update).toHaveBeenCalledWith(organization1);
+            expect(organizationService.update).toHaveBeenCalledWith(expect.objectContaining({ id: 5, name: 'updatedName', shortName: 'oO1', emailPattern: '.*1' }));
             expect(component.isSaving()).toBe(false);
         });
 
@@ -80,13 +81,23 @@ describe('OrganizationManagementUpdateComponent', () => {
             newOrganization.shortName = 'newO';
             newOrganization.emailPattern = '.*';
 
-            component.organization.set(newOrganization);
+            component.form.patchValue(newOrganization);
             vi.spyOn(organizationService, 'add').mockReturnValue(of(new HttpResponse<Organization>({ body: newOrganization })));
 
             component.save();
 
             expect(organizationService.add).toHaveBeenCalledWith(newOrganization);
             expect(component.isSaving()).toBe(false);
+        });
+
+        it('should name the fields that are missing', () => {
+            component.form.patchValue({ name: 'Technical University of Munich', shortName: 'T U M' });
+
+            expect(component['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['shortName', 'emailPattern']);
+
+            component.form.patchValue({ shortName: 'TUM', emailPattern: '.*@tum\\.de' });
+
+            expect(component['invalidReasons']()).toEqual([]);
         });
     });
 });

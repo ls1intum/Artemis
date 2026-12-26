@@ -37,7 +37,7 @@
             "expired": "Abgelaufen",
             "scheduled": "Geplant",
             "createLabel": "Neue Systemmitteilung erstellen",
-            "createOrEditLabel": "Systemmitteilung erstellen oder bearbeiten",
+            "editLabel": "Systemmitteilung bearbeiten",
             "delete": {
                 "question": "Bist du sicher, dass du die Systemmitteilung <strong>{{ title }}</strong> löschen möchtest?"
             },

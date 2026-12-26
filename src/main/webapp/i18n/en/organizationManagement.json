@@ -14,7 +14,7 @@
                 "question": "Are you sure you want to delete the <strong>{{ title }}</strong> organization?"
             },
             "addLabel": "Add organization",
-            "addOrEditLabel": "Add or Edit organization",
+            "editLabel": "Edit organization",
             "detail": {
                 "title": "Organization"
             },

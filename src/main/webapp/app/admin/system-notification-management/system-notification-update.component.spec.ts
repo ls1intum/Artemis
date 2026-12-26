@@ -8,23 +8,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { MockPipe, MockProvider } from 'ng-mocks';
+import { MockProvider } from 'ng-mocks';
 import dayjs from 'dayjs/esm';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
-import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
-import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { SystemNotificationManagementUpdateComponent } from 'app/admin/system-notification-management/system-notification-management-update.component';
 import { SystemNotification, SystemNotificationType } from 'app/admin/system-notification-management/system-notification.model';
-import { DatePickerControlDirective } from 'app/shared-ui/date-picker-control/date-picker-control.directive';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
@@ -51,10 +40,16 @@ describe('SystemNotificationManagementUpdateComponent', () => {
         },
     } as unknown as ActivatedRoute;
 
+    /** The error the form field shows below its input. */
+    const errorOf = (id: string): string | undefined => {
+        const error = fixture.nativeElement.querySelector(`#${id}`).closest('tumaet-ui-form-field').querySelector('.tumaet-ui-form-field-error');
+        return error.hidden ? undefined : error.textContent;
+    };
+
     beforeEach(async () => {
         mockRoute.parent!.data = of({ notification: testNotification });
         await TestBed.configureTestingModule({
-            imports: [ReactiveFormsModule, SystemNotificationManagementUpdateComponent, FontAwesomeTestingModule],
+            imports: [SystemNotificationManagementUpdateComponent],
             providers: [
                 { provide: ActivatedRoute, useValue: mockRoute },
                 MockProvider(ArtemisNavigationUtilService),
@@ -63,25 +58,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
-        })
-            .overrideComponent(SystemNotificationManagementUpdateComponent, {
-                set: {
-                    imports: [
-                        ReactiveFormsModule,
-                        FormsModule,
-                        FaIconComponent,
-                        MockPipe(ArtemisTranslatePipe),
-                        TumAetUiDatePickerComponent,
-                        DatePickerControlDirective,
-                        TumAetUiSelectComponent,
-                        TumAetUiCheckboxComponent,
-                        TumAetUiInputDirective,
-                        TumAetUiButtonDirective,
-                        TumAetUiMessageComponent,
-                    ],
-                },
-            })
-            .compileComponents();
+        }).compileComponents();
 
         fixture = TestBed.createComponent(SystemNotificationManagementUpdateComponent);
         component = fixture.componentInstance;
@@ -148,7 +125,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
         const goToOverviewSpy = vi.spyOn(component, 'goToOverview');
         fixture.detectChanges();
 
-        const cancelButton = fixture.debugElement.nativeElement.querySelector('#cancelButton');
+        const cancelButton = fixture.debugElement.nativeElement.querySelector('#cancel-save');
         cancelButton.click();
 
         await vi.waitFor(() => {
@@ -161,7 +138,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
         vi.spyOn(adminService, 'update').mockReturnValue(of(new HttpResponse<SystemNotification>()));
         fixture.detectChanges();
 
-        const saveButton = fixture.debugElement.nativeElement.querySelector('#saveButton');
+        const saveButton = fixture.debugElement.nativeElement.querySelector('#save-entity');
         saveButton.click();
 
         await vi.waitFor(() => {
@@ -199,7 +176,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
         component.form.get('expireDate')?.setValue(dayjs().subtract(1, 'hour'));
         fixture.detectChanges();
 
-        const saveButton = fixture.debugElement.nativeElement.querySelector('#saveButton');
+        const saveButton = fixture.debugElement.nativeElement.querySelector('#save-entity');
         saveButton.click();
 
         await vi.waitFor(
@@ -232,7 +209,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             fixture.detectChanges();
 
             expect(control?.hasError('maxlength')).toBe(false);
-            expect(fixture.nativeElement.querySelector('#text-maxlength-error')).toBeNull();
+            expect(errorOf('text')).toBeUndefined();
         });
 
         it('should have a maxlength error when text exceeds 2000 characters', () => {
@@ -242,7 +219,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             fixture.detectChanges();
 
             expect(control?.hasError('maxlength')).toBe(true);
-            expect(fixture.nativeElement.querySelector('#text-maxlength-error')).not.toBeNull();
+            expect(errorOf('text')).toContain('textMaxlength');
         });
 
         it('should disable the save button when text exceeds 2000 characters', () => {
@@ -250,8 +227,8 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             control?.setValue('a'.repeat(2001));
             fixture.detectChanges();
 
-            const saveButton = fixture.nativeElement.querySelector('#saveButton') as HTMLButtonElement;
-            expect(saveButton.disabled).toBe(true);
+            const saveButton = fixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
+            expect(saveButton.getAttribute('aria-disabled')).toBe('true');
         });
 
         it('should show the maxlength error even on an untouched field', () => {
@@ -259,18 +236,14 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             control?.setValue('a'.repeat(2001));
             fixture.detectChanges();
 
-            expect(fixture.nativeElement.querySelector('#text-maxlength-error')).not.toBeNull();
-            expect(fixture.nativeElement.querySelector('#text')?.getAttribute('aria-describedby')).toBe('text-maxlength-error');
+            expect(errorOf('text')).toContain('textMaxlength');
         });
 
-        it('should set aria-invalid and aria-describedby when text exceeds 2000 characters', () => {
-            const control = component.form.get('text');
-            control?.setValue('a'.repeat(2001));
+        it('should mark the text as invalid when it is too long', () => {
+            component.form.get('text')?.setValue('a'.repeat(2001));
             fixture.detectChanges();
 
-            const input = fixture.nativeElement.querySelector('#text') as HTMLInputElement;
-            expect(input.getAttribute('aria-invalid')).toBe('true');
-            expect(input.getAttribute('aria-describedby')).toBe('text-maxlength-error');
+            expect(fixture.nativeElement.querySelector('#text').getAttribute('aria-invalid')).toBe('true');
         });
     });
 
@@ -285,7 +258,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             fixture.detectChanges();
 
             expect(control?.hasError('maxlength')).toBe(false);
-            expect(fixture.nativeElement.querySelector('#title-maxlength-error')).toBeNull();
+            expect(errorOf('title')).toBeUndefined();
         });
 
         it('should have a maxlength error when title exceeds 255 characters', () => {
@@ -294,7 +267,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             fixture.detectChanges();
 
             expect(control?.hasError('maxlength')).toBe(true);
-            expect(fixture.nativeElement.querySelector('#title-maxlength-error')).not.toBeNull();
+            expect(errorOf('title')).toContain('titleMaxlength');
         });
 
         it('should disable the save button when title exceeds 255 characters', () => {
@@ -302,8 +275,8 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             control?.setValue('a'.repeat(256));
             fixture.detectChanges();
 
-            const saveButton = fixture.nativeElement.querySelector('#saveButton') as HTMLButtonElement;
-            expect(saveButton.disabled).toBe(true);
+            const saveButton = fixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
+            expect(saveButton.getAttribute('aria-disabled')).toBe('true');
         });
 
         it('should show the maxlength error even on an untouched title field', () => {
@@ -311,18 +284,14 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             control?.setValue('a'.repeat(256));
             fixture.detectChanges();
 
-            expect(fixture.nativeElement.querySelector('#title-maxlength-error')).not.toBeNull();
-            expect(fixture.nativeElement.querySelector('#title')?.getAttribute('aria-describedby')).toBe('title-maxlength-error');
+            expect(errorOf('title')).toContain('titleMaxlength');
         });
 
-        it('should set aria-invalid and aria-describedby when title exceeds 255 characters', () => {
-            const control = component.form.get('title');
-            control?.setValue('a'.repeat(256));
+        it('should mark the title as invalid when it is too long', () => {
+            component.form.get('title')?.setValue('a'.repeat(256));
             fixture.detectChanges();
 
-            const input = fixture.nativeElement.querySelector('#title') as HTMLInputElement;
-            expect(input.getAttribute('aria-invalid')).toBe('true');
-            expect(input.getAttribute('aria-describedby')).toBe('title-maxlength-error');
+            expect(fixture.nativeElement.querySelector('#title').getAttribute('aria-invalid')).toBe('true');
         });
     });
 
@@ -334,7 +303,7 @@ describe('SystemNotificationManagementUpdateComponent', () => {
             input.dispatchEvent(new Event('input'));
             fixture.detectChanges();
         };
-        const saveButton = () => fixture.nativeElement.querySelector('#saveButton') as HTMLButtonElement;
+        const saveButton = () => fixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
 
         it('should show the dates of the loaded notification', () => {
             fixture.detectChanges();
@@ -362,30 +331,30 @@ describe('SystemNotificationManagementUpdateComponent', () => {
 
         it('should block saving while a date field holds text that is not a date', () => {
             fixture.detectChanges();
-            expect(saveButton().disabled).toBe(false);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('false');
 
             type('expireDate', '13.06.');
 
             expect(component.form.get('expireDate')?.hasError('invalidDate')).toBe(true);
-            expect(saveButton().disabled).toBe(true);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
 
             type('expireDate', '01.02.2099 10:15');
 
-            expect(saveButton().disabled).toBe(false);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('false');
         });
 
         it('should explain and mark the expire date when it is not after the notification date', () => {
             fixture.detectChanges();
-            expect(fixture.nativeElement.querySelector('#expireDate-order-error')).toBeNull();
+            expect(errorOf('expireDate')).toBeUndefined();
 
             component.form.get('notificationDate')?.setValue(dayjs());
             component.form.get('expireDate')?.setValue(dayjs().subtract(1, 'hour'));
             fixture.detectChanges();
 
-            expect(fixture.nativeElement.querySelector('#expireDate-order-error')).not.toBeNull();
+            expect(errorOf('expireDate')).toContain('systemNotificationNeedsNotificationBeforeExpiration');
+            expect(component['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['expireDate']);
             expect(pickerInput('expireDate').getAttribute('aria-invalid')).toBe('true');
-            expect(pickerInput('expireDate').getAttribute('aria-describedby')).toBe('expireDate-order-error');
-            expect(saveButton().disabled).toBe(true);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
         });
     });
 });
