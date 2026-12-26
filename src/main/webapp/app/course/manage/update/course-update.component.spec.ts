@@ -2036,7 +2036,7 @@ describe('Course Management Update Component', () => {
             expect(saveLinks).toHaveBeenCalledOnce();
             expect(navigate).not.toHaveBeenCalled();
             // The settings themselves are saved, so the rest of the application learns about them whatever happens to the link
-            expect(updateStoredCourse).toHaveBeenCalledOnce();
+            expect(updateStoredCourse).toHaveBeenCalledExactlyOnceWith(course);
 
             // The server refuses the choice: the page stays open and can be saved again
             saveLinks.mock.calls[0][0]!(false);
