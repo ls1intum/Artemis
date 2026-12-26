@@ -33,6 +33,16 @@ class OpenApiSpecificationTest {
     }
 
     /**
+     * Only the three standardized competency reads of Atlas use the generated client so far, so {@code springdoc.paths-to-match} in
+     * {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
+     */
+    @Test
+    void applicationSpecificationExposesOnlyTheThreeStandardizedCompetencyReadsInAtlas() {
+        assertThat(operationsWithPrefix("/api/atlas/")).containsExactlyInAnyOrder("get /api/atlas/standardized-competencies/{competencyId}",
+                "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources");
+    }
+
+    /**
      * The plagiarism posts and answer posts share the scanned {@code plagiarism.web} package but stay on the handwritten communication client until the
      * Communication migration, so {@code gradle/openapi.gradle} keeps their paths out of the application specification.
      */
