@@ -623,8 +623,8 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
         User deleted = userRepository.findById(user.getId()).orElseThrow();
         assertThat(deleted.isDeleted()).isTrue();
         assertThat(scienceCourseConsentRepository.findByUserIdAndCourseId(user.getId(), course.getId())).isEmpty();
-        assertThat(scienceEventRepository.findAllByIdentity(originalLogin)).isEmpty();
-        assertThat(scienceEventRepository.findAllByIdentity(deleted.getLogin())).isEmpty();
+        assertThat(scienceEventRepository.findAllForExportByIdentity(originalLogin)).isEmpty();
+        assertThat(scienceEventRepository.findAllForExportByIdentity(deleted.getLogin())).isEmpty();
         assertAllCredentialsRevoked(deleted);
     }
 

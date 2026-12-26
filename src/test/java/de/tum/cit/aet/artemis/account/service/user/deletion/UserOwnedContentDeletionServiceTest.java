@@ -160,7 +160,7 @@ class UserOwnedContentDeletionServiceTest extends AbstractSpringIntegrationIndep
         userOwnedContentDeletionService.deleteScienceData(user.getLogin(), user.getId());
         userOwnedContentDeletionService.deleteScienceData(user.getLogin(), user.getId());
 
-        assertThat(scienceEventRepository.findAllByIdentity(user.getLogin())).isEmpty();
+        assertThat(scienceEventRepository.findAllForExportByIdentity(user.getLogin())).isEmpty();
         assertThat(scienceCourseConsentRepository.findByUserIdAndCourseId(user.getId(), course.getId())).isEmpty();
         assertThat(scienceCourseConsentRepository.findByUserIdAndCourseId(other.getId(), course.getId()))
                 .hasValueSatisfying(remaining -> assertThat(remaining.isActive()).isTrue());

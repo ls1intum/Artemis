@@ -845,8 +845,8 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         long historicalCourseId = leftCourse.getId();
         assertThat(scienceCourseService.getConsentsForCurrentUser()).anyMatch(consent -> historicalCourseId == consent.courseId());
         scienceCourseService.deleteScienceDataForCurrentUser(leftCourse.getId());
-        assertThat(scienceEventRepository.findAllByIdentity(TEST_PREFIX + "student1"))
-                .noneMatch(event -> Long.valueOf(historicalCourseId).equals(event.getCourseId()) && event.getType() == ScienceEventType.EXERCISE__OPEN);
+        assertThat(scienceEventRepository.findAllForExportByIdentity(TEST_PREFIX + "student1"))
+                .noneMatch(event -> Long.valueOf(historicalCourseId).equals(event.courseId()) && event.type() == ScienceEventType.EXERCISE__OPEN);
     }
 
     @Test
