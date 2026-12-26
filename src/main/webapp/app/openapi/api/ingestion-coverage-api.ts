@@ -51,7 +51,8 @@ export class IngestionCoverageApi {
         appendQueryParam(queryParams, 'size', size);
         appendQueryParam(queryParams, 'sort', sort);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/global-search/admin/coverage/page${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/global-search/admin/coverage/page${query}`;
         return this.http.get<Array<IngestionCoverage>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
@@ -75,7 +76,8 @@ export class IngestionCoverageApi {
         appendQueryParam(queryParams, 'size', size);
         appendQueryParam(queryParams, 'sort', sort);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/global-search/admin/coverage${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/global-search/admin/coverage${query}`;
         return this.http.get<Array<IngestionCoverage>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 

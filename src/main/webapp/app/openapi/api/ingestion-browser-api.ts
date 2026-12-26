@@ -47,7 +47,8 @@ export class IngestionBrowserApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'type', type);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/global-search/admin/courses/${courseId}/entities${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/global-search/admin/courses/${courseId}/entities${query}`;
         return this.http.get<Array<IndexedEntityRecord>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -63,7 +64,8 @@ export class IngestionBrowserApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'key', key);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/global-search/admin/courses/${courseId}/units/${unitId}/content${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/global-search/admin/courses/${courseId}/units/${unitId}/content${query}`;
         return this.http.get<Array<IndexedContentObject>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

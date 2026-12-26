@@ -42,7 +42,8 @@ export class AttachmentVideoUnitApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'keepFilename', keepFilename);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/attachment-video-units${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/attachment-video-units${query}`;
         const formData = new FormData();
         appendJson(formData, 'attachmentVideoUnit', attachmentVideoUnit);
         appendJson(formData, 'attachment', attachment);
@@ -102,7 +103,8 @@ export class AttachmentVideoUnitApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'commaSeparatedKeyPhrases', commaSeparatedKeyPhrases);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/attachment-video-units/slides-to-remove/${filenamePath}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/attachment-video-units/slides-to-remove/${filenamePath}${query}`;
         return this.http.get<Array<number>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -126,7 +128,8 @@ export class AttachmentVideoUnitApi {
         appendQueryParam(queryParams, 'keepFilename', keepFilename);
         appendQueryParam(queryParams, 'notificationText', notificationText);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/attachment-video-units/${attachmentVideoUnitId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/attachment-video-units/${attachmentVideoUnitId}${query}`;
         const formData = new FormData();
         appendJson(formData, 'attachmentVideoUnit', attachmentVideoUnit);
         appendJson(formData, 'attachment', attachment);

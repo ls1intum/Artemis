@@ -61,7 +61,8 @@ export class GradeStepApi {
         appendQueryParam(queryParams, 'gradePercentage', gradePercentage);
         appendQueryParam(queryParams, 'bonusPercentage', bonusPercentage);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/grading-scale/match-grade-step${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/grading-scale/match-grade-step${query}`;
         return this.http.get<Grade>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -77,7 +78,8 @@ export class GradeStepApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'gradePercentage', gradePercentage);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/grading-scale/match-grade-step${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/grading-scale/match-grade-step${query}`;
         return this.http.get<Grade>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

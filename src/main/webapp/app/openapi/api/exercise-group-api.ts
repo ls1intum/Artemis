@@ -55,7 +55,8 @@ export class ExerciseGroupApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'deleteBaseReposBuildPlans', deleteBaseReposBuildPlans);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/exercise-groups/${exerciseGroupId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/exercise-groups/${exerciseGroupId}${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -110,7 +111,8 @@ export class ExerciseGroupApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'importId', importId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/import-exercise-group${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/import-exercise-group${query}`;
         return this.http.post<ExerciseGroupImportResult>(url, exerciseGroupImport, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

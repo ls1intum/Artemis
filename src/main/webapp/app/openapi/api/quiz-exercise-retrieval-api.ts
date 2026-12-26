@@ -49,7 +49,8 @@ export class QuizExerciseRetrievalApi {
         appendQueryParam(queryParams, 'isCourseFilter', isCourseFilter);
         appendQueryParam(queryParams, 'isExamFilter', isExamFilter);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/quiz/quiz-exercises${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/quiz/quiz-exercises${query}`;
         return this.http.get<SearchResultPageDTOQuizExerciseForSearch>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

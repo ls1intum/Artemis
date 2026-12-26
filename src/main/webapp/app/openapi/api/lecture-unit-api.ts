@@ -39,7 +39,8 @@ export class LectureUnitApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'completed', completed);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}/completion${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}/completion${query}`;
         return this.http.post<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -55,7 +56,8 @@ export class LectureUnitApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'deleteTumLiveRecordings', deleteTumLiveRecordings);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

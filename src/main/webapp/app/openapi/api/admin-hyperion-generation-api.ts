@@ -47,7 +47,8 @@ export class AdminHyperionGenerationApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'reason', reason);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/admin/exercises/${exerciseId}/wedged-slot/${tokenPath}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/hyperion/admin/exercises/${exerciseId}/wedged-slot/${tokenPath}${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

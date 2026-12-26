@@ -58,7 +58,8 @@ export class HyperionAuthoringRunApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'beforeId', beforeId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/authoring-runs${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/hyperion/authoring-runs${query}`;
         return this.http.get<AuthoringRunPage>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

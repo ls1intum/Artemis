@@ -69,7 +69,8 @@ export class ExampleSubmissionApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'sourceSubmissionId', sourceSubmissionId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/example-submissions/import${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/example-submissions/import${query}`;
         return this.http.post<ExampleSubmissionDetail>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

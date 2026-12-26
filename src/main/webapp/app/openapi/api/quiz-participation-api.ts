@@ -35,7 +35,8 @@ export class QuizParticipationApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submissionId', submissionId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/quiz/quiz-exercises/${exerciseId}/participations/${participationId}/result${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/quiz/quiz-exercises/${exerciseId}/participations/${participationId}/result${query}`;
         return this.http.get<StudentQuizParticipation>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
