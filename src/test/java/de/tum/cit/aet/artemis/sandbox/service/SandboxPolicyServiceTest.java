@@ -1754,6 +1754,31 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void aRetryDoesNotTrustACommitWhoseClassPolicyADefaultOverrideHides() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded,
+                edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest")));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String trailer;
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            trailer = revWalk.parseCommit(repository.resolve("refs/heads/main")).getFullMessage().lines().filter(line -> line.startsWith("Sandbox-Policy-Change: ")).findFirst()
+                    .orElseThrow();
+        }
+        // A later commit with the copied trailer gives the policy to the class and the strict default one to the other test case: the entries stay the same,
+        // but a test case added to the class would use the policy.
+        String hidden = SORTING_TEST.replaceFirst("    @Test\n(    void testBubbleSort)", "    @de.tum.cit.ase.ares.api.Policy\n    @Test\n$1");
+        assertThat(hidden).isNotEqualTo(SORTING_TEST);
+        pushToTests(Map.of(SORTING_TEST_PATH, hidden), "Assign the class\n\n" + trailer + "\n");
+        String later = pushedHead();
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(later);
+    }
+
+    @Test
     void aRetryConflictsIfALaterCommitRevertedTheChange() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));

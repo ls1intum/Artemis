@@ -18,6 +18,7 @@ import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
     selector: 'jhi-enabled-toggle',
     imports: [TranslateDirective, FaIconComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
+    host: { '[class.compact]': 'compact()' },
     template: `
         <div class="enabled-toggle-group" role="group" [attr.aria-label]="ariaLabel()">
             <button
@@ -110,6 +111,23 @@ import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
                 font-weight: 600;
             }
 
+            /* As wide as its labels and as high as the other controls of a page. */
+            :host(.compact) {
+                width: auto;
+                container-type: normal;
+            }
+
+            :host(.compact) .enabled-toggle-group {
+                height: 32px;
+                border-radius: var(--tumaet-ui-radius-md);
+            }
+
+            :host(.compact) .enabled-toggle-btn {
+                flex-wrap: nowrap;
+                padding: 0 0.625rem;
+                font-size: 0.875rem;
+            }
+
             @container (max-width: 240px) {
                 .enabled-toggle-btn {
                     padding-inline: 0.5rem;
@@ -129,6 +147,9 @@ export class EnabledToggleComponent {
     readonly testId = input<string>();
     /** Blocks both buttons, e.g. while the state they would switch is still loading. */
     readonly disabled = input(false);
+
+    /** Whether the control takes only the space it needs, instead of the whole width around it. */
+    readonly compact = input(false);
 
     readonly enabledChange = output<boolean>();
 }

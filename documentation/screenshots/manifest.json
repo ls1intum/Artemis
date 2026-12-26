@@ -29,6 +29,25 @@
             "source": ["src/main/webapp/app/calendar", "src/main/webapp/i18n/en/calendar.json"]
         },
         {
+            "id": "student-course-enrollment",
+            "image": "student/assets/courses/course-enrollment.png",
+            "pages": ["student/getting-started/courses.mdx"],
+            "user": "student",
+            "route": "/courses/enroll",
+            "viewport": {
+                "width": 1250,
+                "height": 840
+            },
+            "selector": "jhi-course-registration-selector",
+            "waitFor": "jhi-course-registration-button button",
+            "source": [
+                "src/main/webapp/app/course/overview/course-registration",
+                "src/main/webapp/i18n/en/student-dashboard.json",
+                "src/main/webapp/i18n/en/course.json"
+            ],
+            "note": "The screenshot runner creates three courses with open enrollment in its disposable database."
+        },
+        {
             "id": "student-faq",
             "image": "student/assets/faq/student-view.png",
             "pages": ["student/communication-support/faq.mdx"],
@@ -2394,6 +2413,27 @@
             "source": ["src/main/webapp/app/course/overview/course-statistics"]
         },
         {
+            "id": "student-point-breakdown",
+            "image": "student/assets/grading/point-breakdown.png",
+            "pages": ["student/assessment-grades/grading.mdx"],
+            "user": "student",
+            "route": "/courses/{courseId}/statistics",
+            "viewport": {
+                "width": 1180,
+                "height": 940
+            },
+            "steps": [
+                {
+                    "click": "jhi-course-statistics summary:has-text('Point breakdown')"
+                },
+                {
+                    "waitFor": "#reachable-course-score"
+                }
+            ],
+            "selector": "jhi-course-statistics details:has(#reachable-course-score)",
+            "source": ["src/main/webapp/app/course/overview/course-statistics", "src/main/webapp/i18n/en/student-dashboard.json"]
+        },
+        {
             "id": "student-statistics-results",
             "image": "student/assets/learning-analytics/student-statistics-results.png",
             "pages": ["student/progress-analytics/learning-analytics.mdx"],
@@ -2508,7 +2548,7 @@
             "user": "student",
             "route": "/courses/{courseId}/exercises/{exercise:Essay: The Value of Code Reviews}",
             "viewport": {
-                "width": 1440,
+                "width": 2080,
                 "height": 1400
             },
             "steps": [
@@ -2532,7 +2572,7 @@
             "user": "student",
             "route": "/courses/{courseId}/exercises/{exercise:Essay: The Value of Code Reviews}",
             "viewport": {
-                "width": 1440,
+                "width": 2080,
                 "height": 1400
             },
             "steps": [

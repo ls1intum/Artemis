@@ -59,6 +59,7 @@ import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
@@ -2038,18 +2039,18 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         AtomicReference<Set<Long>> updatedCompetencyIds = new AtomicReference<>();
         doAnswer(invocation -> {
             @SuppressWarnings("unchecked")
-            Set<Long> capturedOriginalIds = invocation.getArgument(0);
+            Set<Long> capturedOriginalIds = invocation.getArgument(0, ExerciseProgressSnapshotDTO.class).weights().keySet();
             LearningObject updatedLearningObject = invocation.getArgument(1);
 
             originalCompetencyIds.set(capturedOriginalIds);
             updatedCompetencyIds.set(updatedLearningObject.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet()));
             return null;
-        }).when(competencyProgressApi).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(any(), any());
+        }).when(competencyProgressApi).updateProgressForUpdatedExerciseAsync(any(), any());
 
         quizExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(replacementCompetency, quizExercise, 0.5)));
         updateQuizExerciseWithFiles(quizExercise, List.of(), OK);
 
-        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(any(), any());
+        verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedExerciseAsync(any(), any());
         assertThat(originalCompetencyIds.get()).containsExactly(originalCompetency.getId());
         assertThat(updatedCompetencyIds.get()).containsExactly(replacementCompetency.getId());
     }

@@ -16,9 +16,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
-import de.tum.cit.aet.artemis.assessment.repository.StudentScoreRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -49,15 +46,9 @@ public class ParticipationDeletionService {
 
     private final StudentParticipationRepository studentParticipationRepository;
 
-    private final ParticipantScoreRepository participantScoreRepository;
-
     private final ParticipationRepository participationRepository;
 
-    private final TeamScoreRepository teamScoreRepository;
-
     private final SubmissionRepository submissionRepository;
-
-    private final StudentScoreRepository studentScoreRepository;
 
     private final ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository;
 
@@ -77,20 +68,16 @@ public class ParticipationDeletionService {
 
     private final Optional<SharedQueueManagementService> localCISharedBuildJobQueueService;
 
-    public ParticipationDeletionService(StudentParticipationRepository studentParticipationRepository, ParticipantScoreRepository participantScoreRepository,
-            SubmissionRepository submissionRepository, Optional<CompetencyProgressApi> competencyProgressApi, ParticipationRepository participationRepository,
-            TeamScoreRepository teamScoreRepository, ResultService resultService, StudentScoreRepository studentScoreRepository,
+    public ParticipationDeletionService(StudentParticipationRepository studentParticipationRepository, SubmissionRepository submissionRepository,
+            Optional<CompetencyProgressApi> competencyProgressApi, ParticipationRepository participationRepository, ResultService resultService,
             ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             Optional<ContinuousIntegrationService> continuousIntegrationService, Optional<VersionControlService> versionControlService, GitService gitService,
             BuildLogEntryService buildLogEntryService, StudentGitTokenService studentGitTokenService, Optional<SharedQueueManagementService> localCISharedBuildJobQueueService) {
         this.studentParticipationRepository = studentParticipationRepository;
-        this.participantScoreRepository = participantScoreRepository;
         this.submissionRepository = submissionRepository;
         this.competencyProgressApi = competencyProgressApi;
         this.participationRepository = participationRepository;
-        this.teamScoreRepository = teamScoreRepository;
         this.resultService = resultService;
-        this.studentScoreRepository = studentScoreRepository;
         this.programmingExerciseStudentParticipationRepository = programmingExerciseStudentParticipationRepository;
         this.continuousIntegrationService = continuousIntegrationService;
         this.versionControlService = versionControlService;
@@ -121,23 +108,11 @@ public class ParticipationDeletionService {
         var participationsToDelete = studentParticipationRepository.findByExerciseId(exercise.getId());
         log.info("Request to delete all {} participations of exercise with id : {}", participationsToDelete.size(), exercise.getId());
 
-        // First remove all participant scores, as we are deleting all participations for the exercise
-        participantScoreRepository.deleteAllByExerciseId(exercise.getId());
-
         int deleted = 0;
         for (StudentParticipation participation : participationsToDelete) {
-            delete(participation.getId(), false);
+            delete(participation.getId());
             progressListener.itemsProcessed(++deleted, participationsToDelete.size());
         }
-
-        // The async ParticipantScoreScheduleService (on the scheduling node) may re-create a participant score
-        // from a still-pending task while the results above are being deleted. The participant_score -> result
-        // foreign keys are ON DELETE SET NULL, so those result deletes never fail; and once all results of the
-        // exercise are gone the scheduler can no longer create a score (it computes an empty score and deletes it
-        // instead). A final bulk delete therefore removes any score that slipped in during the loop, so the
-        // subsequent exercise deletion does not hit the participant_score -> exercise RESTRICT constraint. This
-        // closes the race cluster-wide without any transaction or cross-node coordination.
-        participantScoreRepository.deleteAllByExerciseId(exercise.getId());
 
         if (recalculateCompetencyProgress) {
             competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(exercise));
@@ -152,22 +127,18 @@ public class ParticipationDeletionService {
     public void deleteAllByTeamId(Long teamId) {
         log.info("Request to delete all participations of Team with id : {}", teamId);
 
-        // First remove all participant scores, as we are deleting all participations for the team
-        teamScoreRepository.deleteAllByTeamId(teamId);
-
         List<StudentParticipation> participationsToDelete = studentParticipationRepository.findByTeamId(teamId);
         for (StudentParticipation participation : participationsToDelete) {
-            delete(participation.getId(), false);
+            delete(participation.getId());
         }
     }
 
     /**
      * Delete the participation by participationId.
      *
-     * @param participationId         the participationId of the entity
-     * @param deleteParticipantScores false if the participant scores have already been bulk deleted, true by default otherwise
+     * @param participationId the participationId of the entity
      */
-    public void delete(long participationId, boolean deleteParticipantScores) {
+    public void delete(long participationId) {
         StudentParticipation participation = studentParticipationRepository.findByIdElseThrow(participationId);
         log.info("Request to delete Participation : {}", participation);
 
@@ -198,34 +169,25 @@ public class ParticipationDeletionService {
         // If local CI is active, remove all queued jobs for participation
         localCISharedBuildJobQueueService.ifPresent(service -> service.cancelAllJobsForParticipation(participationId));
 
-        deleteResultsAndSubmissionsOfParticipation(participationId, deleteParticipantScores);
+        deleteResultsAndSubmissionsOfParticipation(participationId);
         studentParticipationRepository.delete(participation);
     }
 
     /**
      * Remove all results and submissions of the given participation. Will do nothing if invoked with a participation without results/submissions.
      *
-     * @param participationId         the id of the participation to delete results/submissions from.
-     * @param deleteParticipantScores false if the participant scores have already been bulk deleted, true by default otherwise
+     * @param participationId the id of the participation to delete results/submissions from.
      */
-    public void deleteResultsAndSubmissionsOfParticipation(Long participationId, boolean deleteParticipantScores) {
+    public void deleteResultsAndSubmissionsOfParticipation(Long participationId) {
         log.debug("Request to delete all results and submissions of participation with id : {}", participationId);
         var participation = participationRepository.findByIdWithSubmissionsResults(participationId)
                 .orElseThrow(() -> new EntityNotFoundException("Participation", participationId));
-
-        // delete the participant score with the combination (exerciseId, studentId) or (exerciseId, teamId)
-        if (deleteParticipantScores && participation instanceof StudentParticipation studentParticipation) {
-            studentParticipation.getStudent().ifPresent(student -> studentScoreRepository.deleteByExerciseAndUser(participation.getExercise(), student));
-            studentParticipation.getTeam().ifPresent(team -> teamScoreRepository.deleteByExerciseAndTeam(participation.getExercise(), team));
-        }
 
         Set<Submission> submissions = participation.getSubmissions();
         // Delete all results for this participation.
         // submission.getResults() can contain null entries (see Submission#removeNullResults), so filter those out to avoid an NPE below.
         Set<Result> resultsToBeDeleted = submissions.stream().flatMap(submission -> submission.getResults().stream()).filter(Objects::nonNull).collect(Collectors.toSet());
-        // By removing the participation, the ResultListener will ignore this result instead of scheduling a participant score update
-        // This is okay here, because we delete the whole participation (no older results will exist for the score)
-        resultsToBeDeleted.forEach(result -> resultService.deleteResult(result, false));
+        resultService.deleteResultsOfParticipation(resultsToBeDeleted);
         // Delete all submissions for this participation
         submissions.forEach(submission -> {
             // We have to set the results to an empty list because otherwise clearing the build log entries does not work correctly

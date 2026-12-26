@@ -123,9 +123,7 @@ public class AssessmentUploadResultService {
      * Stores the manual results of one upload — newly created ones and existing ones that were edited in place — while loading the current assessor and the websocket payload
      * graph only once for the whole upload.
      * <p>
-     * Existing assessments are edited rather than deleted and re-created, so everything that references them (ratings, participant scores, complaints) stays valid and the
-     * {@code @PostUpdate} {@link de.tum.cit.aet.artemis.assessment.ResultListener} recomputes the participant scores just as it does for an assessment edited in the assessment
-     * editor.
+     * Existing assessments are edited rather than deleted and re-created, so everything that references them (ratings and complaints) stays valid.
      * <p>
      * <b>Preconditions:</b> both collections are non-{@code null} and contain no {@code null} elements; every result in {@code newResults} is transient and already attached to
      * its submission's {@code results} collection (via {@link Submission#addResult}) with the submission reference set; every result in {@code updatedResults} is a persisted
