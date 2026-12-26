@@ -67,7 +67,8 @@
                 (exerciseChange)="programmingExercise = $event"
             />
             <jhi-programming-exercise-info
-                [(programmingExercise)]="programmingExercise"
+                [programmingExercise]="programmingExercise"
+                (programmingExerciseChange)="onInformationChange($event)"
                 [difficulty]="programmingExercise.difficulty"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isExamMode]="isExamMode()"
@@ -83,7 +84,7 @@
                 [programmingExercise]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                (programmingExerciseChange)="onInformationChange($event)"
+                (programmingExerciseChange)="programmingExercise = $event"
             />
             <jhi-programming-exercise-language
                 [isImport]="importing()"
