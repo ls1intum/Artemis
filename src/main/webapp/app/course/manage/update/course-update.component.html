@@ -79,6 +79,7 @@
                                 id="no-image-placeholder"
                                 type="button"
                                 class="course-icon course-icon-placeholder"
+                                data-button-size-reason="The place of the course picture"
                                 data-testid="course-icon-placeholder"
                                 (click)="triggerFileInput()"
                             >
@@ -122,6 +123,7 @@
                                     id="field_color"
                                     type="button"
                                     class="course-color-swatch"
+                                    data-button-size-reason="Shows the color of the course, as high as the other fields"
                                     aria-labelledby="course-color-label"
                                     [style.background-color]="courseForm.get('color')!.value || ARTEMIS_DEFAULT_COLOR"
                                     (click)="openColorSelector($event)"

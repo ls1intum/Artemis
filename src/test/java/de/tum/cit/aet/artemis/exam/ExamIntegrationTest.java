@@ -126,6 +126,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseForPlagiarismCasesOverviewDTO
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseGroupWithIdAndExamDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -140,10 +141,12 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchab
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.util.WeaviateTestUtil;
+import de.tum.cit.aet.artemis.jenkins.exception.JenkinsException;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
+import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
@@ -156,6 +159,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -168,6 +172,15 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Autowired
     private QuizExerciseTestRepository quizExerciseRepository;
+
+    @Autowired
+    private ExerciseDeletionService exerciseDeletionService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
+
+    @Autowired
+    private PlagiarismResultRepository plagiarismResultRepository;
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
@@ -387,10 +400,36 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void failedExamRegenerationPreservesPlagiarismResultsForUntouchedExercises() throws Exception {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam1, true, true);
+        var programming = ExerciseUtilService.getFirstExerciseWithType(exam, ProgrammingExercise.class);
+        var text = ExerciseUtilService.getFirstExerciseWithType(exam, TextExercise.class);
+        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programming, student1.getLogin());
+        var evidence = textExerciseUtilService.createPlagiarismResultForExercise(text);
+
+        // Jenkins rejects deletion of the first build plan before cleanup reaches the text exercise.
+        jenkinsRequestMockProvider.enableMockingOfRequests();
+        try {
+            jenkinsRequestMockProvider.mockDeleteBuildPlanFailWithException(programming.getProjectKey(), participation.getBuildPlanId());
+            assertThatExceptionOfType(JenkinsException.class).isThrownBy(() -> exerciseDeletionService.deletePlagiarismResultsAndParticipations(List.of(programming, text)));
+        }
+        finally {
+            jenkinsRequestMockProvider.reset();
+        }
+
+        assertThat(studentParticipationRepository.existsById(participation.getId())).isTrue();
+        assertThat(plagiarismResultRepository.existsById(evidence.getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGenerateStudentExams() throws Exception {
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, 2);
 
+        queryInterceptor.startQueryCount();
         generateStudentExams(exam);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from plagiarism_result ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("exercise_id")).hasSize(1);
 
         verifyStudentsExamAndExercises(exam);
     }
@@ -2095,7 +2134,13 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // 2. with exercise groups -> ExamWithExerciseGroupsDTO
         var params = new LinkedMultiValueMap<String, String>();
         params.add("withExerciseGroups", "true");
+        queryInterceptor.startQueryCount();
         var exam2 = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.OK, ExamWithExerciseGroupsDTO.class, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("test_run") && sql.contains("group by")).hasSize(1);
+        var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ")).toList();
+        assertThat(reads).filteredOn(sql -> sql.contains(" from result ")).hasSize(1);
+        assertThat(reads).filteredOn(sql -> sql.contains(" from course ")).hasSizeLessThanOrEqualTo(2);
+        assertThat(reads).noneMatch(sql -> sql.contains(" from exercise ") && sql.contains("discriminator='Q'"));
         assertThat(exam2.exerciseGroups()).hasSize(exam.getExerciseGroups().size());
 
         // Per-group exercise membership: each group must carry exactly its source exercises (by id) with matching types,
@@ -4325,8 +4370,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         params.add("sameStudentExamDifferentBrowserFingerprints", "true");
         params.add("ipOutsideOfRange", "true");
         params.add("ipSubnet", "192.168.1.0/28");
+        queryInterceptor.startQueryCount();
         var suspiciousSessions = request.getSet("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/suspicious-sessions", HttpStatus.OK,
                 SuspiciousExamSessionsDTO.class, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from exam_session ")).hasSize(1);
         assertThat(suspiciousSessions).hasSize(3);
         List<ExamSessionDTO> outsideOfRangeSessions = suspiciousSessions.stream().flatMap(suspiciousExamSessionsDTO -> suspiciousExamSessionsDTO.examSessions().stream())
                 .filter(suspiciousSessionDTO -> suspiciousSessionDTO.suspiciousReasons().contains(SuspiciousSessionReason.IP_ADDRESS_OUTSIDE_OF_RANGE)).toList();

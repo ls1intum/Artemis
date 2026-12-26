@@ -51,9 +51,9 @@ general question.
 Type the question and send it. Iris answers in the panel, and you can keep going: it remembers the conversation, so
 a follow-up like "why does that matter here?" works.
 
-<Image src={irisConversation} alt="A question about the Observer pattern and Iris's reply" size={ImageSize.medium} caption="A question and its answer" />
+<Image src={irisConversation} alt="A question about bubble sort and the reply of Iris, which gives a hint and asks a question instead of showing the solution" size={ImageSize.medium} caption="A question and its answer" />
 
-Under each answer are three controls: one copies the text, and the thumbs up and down rate it. Those ratings feed an
+Under the latest answer are three controls: one copies the text, and the thumbs up and down rate it. Those ratings feed an
 aggregate that administrators can see, so they are how the people running Artemis find out that Iris is unhelpful.
 They are worth using for that reason, and they do not reach your instructors as individual conversations.
 
@@ -76,7 +76,7 @@ back the same sentence, their chips sit together as a group, and the arrows besi
 Clicking a lecture citation opens its unit, with the slides at the cited page or the video at the cited moment. That
 lets you check an answer against the material: the chip shows where Iris found support, not whether its answer is right.
 
-<Image src={irisCitation} alt="A source chip labelled Multithreading with its tooltip open, showing the summary above the unit Concurrency and the lecture Parallel Computing" size={ImageSize.medium} caption="A source chip with its tooltip open" />
+<Image src={irisCitation} alt="A source chip labelled Layered Architecture with its tooltip open, showing the summary above the unit and the lecture, both named Software Architecture" size={ImageSize.medium} caption="A source chip with its tooltip open" />
 
 ### When a Citation Cannot Open the Exact Place
 
@@ -110,13 +110,13 @@ viewer may follow. The topic selector is hidden in this view; your next message 
 open unit.
 
 When Artemis saves an acknowledged move, a chip appears in the conversation, reading *Navigated to page 5 and
-timestamp 0:56 in lecture unit Concurrency*. The chip stays, so the place is one click away later on, and clicking it
+timestamp 0:56 in lecture unit Software Architecture*. The chip stays, so the place is one click away later on, and clicking it
 reopens the view if you have closed it. A point-out that was checked against the material opens at one position only,
 the page or the moment that check covered. Where an older saved point-out still names both a page and a video moment
 that cannot stay synchronized, **Synchronize slides and video** switches off so the next movement does not undo it,
 and Artemis names the page and the moment it is keeping.
 
-<Image src={irisPointOut} alt="A question in the Iris chat, followed by a chip reading Navigated to page 5 and timestamp 0:56 in lecture unit Concurrency" size={ImageSize.medium} caption="The chip Artemis leaves after Iris moved the material" />
+<Image src={irisPointOut} alt="A question in the Iris chat, followed by a chip reading Navigated to page 5 and timestamp 0:56 in lecture unit Software Architecture" size={ImageSize.medium} caption="The chip Artemis leaves after Iris moved the material" />
 
 Iris can move the material only while that combined view / fullscreen is open. If you click a saved point-out after
 the material has changed, the unit still opens, but the old position is withheld just as it is for a citation.

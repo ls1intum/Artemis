@@ -4,6 +4,8 @@
  * stylesheet, so these rules have to be global.
  */
 
+/* stylelint-disable declaration-property-value-allowed-list -- a document that a user wrote has headings and text of its own sizes, relative to the text of the page */
+
 /* GitHub-style markdown alerts and markdown callouts */
 
 /*

@@ -12,6 +12,8 @@
     padding: 1rem 0.5rem;
 }
 
+/* stylelint-disable rule-selector-property-disallowed-list -- icons in a narrow bar and in the rows of a tree */
+
 /* Flat icon buttons that sit inside the bar instead of overflowing it. */
 .file-browser .editor-panel-second-header button {
     width: auto;
@@ -121,6 +123,8 @@
     padding: 0.1rem;
     pointer-events: auto;
 }
+
+/* stylelint-enable rule-selector-property-disallowed-list */
 
 .file-browser ::ng-deep .treeview-container .file-icons button fa-icon {
     cursor: pointer;

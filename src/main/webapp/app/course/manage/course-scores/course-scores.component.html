@@ -313,6 +313,6 @@
 @if (table.failed()) {
     <tumaet-ui-message severity="error">
         <span jhiTranslate="artemisApp.scoreTable.error"></span>
-        <button type="button" class="ml-2 underline" (click)="table.changePage(table.page())" jhiTranslate="entity.action.retry"></button>
+        <button type="button" class="ml-2 border-0 bg-transparent p-0 text-inherit underline" (click)="table.changePage(table.page())" jhiTranslate="entity.action.retry"></button>
     </tumaet-ui-message>
 }

@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 @Repository
 public interface SubmittedAnswerRepository extends ArtemisJpaRepository<SubmittedAnswer, Long> {
 
+    @EntityGraph(attributePaths = { "quizQuestion", "submission" })
     Set<SubmittedAnswer> findBySubmissionIdIn(Collection<Long> submissionIds);
 
     /**
