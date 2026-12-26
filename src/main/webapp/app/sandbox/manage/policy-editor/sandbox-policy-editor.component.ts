@@ -504,7 +504,11 @@ export class SandboxPolicyEditorComponent {
     /** Drops every unsaved change and returns to the policies as loaded, or reads them again if they changed in the tests repository. */
     protected discard(): void {
         this.dropChanges();
-        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.discarded`) });
+        // The builds of a saved change that did not start still need Retry, whatever happens to later changes.
+        const banner = this.banner();
+        if (banner?.kind !== 'failed' || banner.action !== 'resume') {
+            this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.discarded`) });
+        }
         if (this.outdated()) {
             this.outdated.set(false);
             this.reloadRequested.emit();

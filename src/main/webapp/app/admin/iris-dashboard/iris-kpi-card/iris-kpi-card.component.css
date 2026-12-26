@@ -1,6 +1,6 @@
 .iris-kpi-card {
     height: 100%;
-    background: var(--card-cap-bg, var(--card-bg));
+    background: var(--raised-bg);
     border: 1px solid var(--border-color);
     border-radius: 8px;
 }
@@ -15,5 +15,5 @@
 
 .iris-kpi-card__title {
     font-weight: 600;
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
 }

@@ -1,0 +1,17 @@
+// Standalone builds do not inherit Artemis's repositories. Keep the same repository
+// URLs during offline execution because Gradle keys its cache by repository.
+def mirror = 'https://reposilite.aet.cit.tum.de/releases'
+
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = mirror }
+        gradlePluginPortal()
+    }
+}
+
+allprojects {
+    repositories {
+        maven { url = mirror }
+        mavenCentral()
+    }
+}

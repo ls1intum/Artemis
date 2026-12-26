@@ -13,7 +13,6 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import org.apache.commons.lang3.function.TriConsumer;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripperByArea;
@@ -42,7 +41,6 @@ import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
@@ -207,18 +205,14 @@ public class ExamUserService {
      * Sets the transient room and seat fields for all {@link ExamUser}s.
      * The exam users must all belong to the same exam.
      *
-     * @param examUsers                  All exam users for which the transient fields should be set.
-     * @param roomGetter                 The getter function to get the room string from the exam user.
-     * @param seatGetter                 The getter function to get the seat string from the exam user.
-     * @param transientRoomAndSeatSetter The setter function to set the transient room and seat fields of the exam user.
+     * @param examUsers All exam users for which the transient fields should be set.
      */
-    private void setRoomAndSeatTransientForExamUsers(Set<ExamUser> examUsers, Function<ExamUser, String> roomGetter, Function<ExamUser, String> seatGetter,
-            TriConsumer<ExamUser, ExamRoom, ExamSeatDTO> transientRoomAndSeatSetter) {
-        List<Exam> usedExams = examUsers.stream().map(ExamUser::getExam).distinct().toList();
+    public void setPlannedRoomAndSeatTransientForExamUsers(Set<ExamUser> examUsers) {
+        List<Long> usedExams = examUsers.stream().map(user -> user.getExam().getId()).distinct().toList();
         if (usedExams.size() != 1) {
             throw new BadRequestAlertException("All exam users must belong to the same exam", ENTITY_NAME, "examUserService.multipleExams", Map.of("foundExams", usedExams.size()));
         }
-        long examId = usedExams.getFirst().getId();
+        long examId = usedExams.getFirst();
         Set<ExamRoom> examRoomsUsedInExam = examRoomRepository.findAllByExamId(examId);
 
         if (examRoomsUsedInExam.isEmpty()) {
@@ -227,8 +221,8 @@ public class ExamUserService {
         }
 
         for (ExamUser examUser : examUsers) {
-            final String roomNumber = roomGetter.apply(examUser);
-            final String seatName = seatGetter.apply(examUser);
+            final String roomNumber = examUser.getPlannedRoom();
+            final String seatName = examUser.getPlannedSeat();
 
             if (!StringUtils.hasText(roomNumber) || !StringUtils.hasText(seatName)) {
                 // examUser does not have this location data
@@ -249,29 +243,14 @@ public class ExamUserService {
                 continue;
             }
 
-            transientRoomAndSeatSetter.accept(examUser, matchingRoomEntity.get(), matchingSeatEntity.get());
+            examUser.setTransientPlannedRoomAndSeat(matchingRoomEntity.get(), matchingSeatEntity.get());
         }
     }
 
-    /**
-     * @param examUsers All exam users for which the transient fields should be set.
-     * @see #setRoomAndSeatTransientForExamUsers
-     */
-    public void setPlannedRoomAndSeatTransientForExamUsers(Set<ExamUser> examUsers) {
-        setRoomAndSeatTransientForExamUsers(examUsers, ExamUser::getPlannedRoom, ExamUser::getPlannedSeat, ExamUser::setTransientPlannedRoomAndSeat);
-    }
-
-    /**
-     * @param examUsers All exam users for which the transient fields should be set.
-     * @see #setRoomAndSeatTransientForExamUsers
-     */
-    public void setActualRoomAndSeatTransientForExamUsers(Set<ExamUser> examUsers) {
-        setRoomAndSeatTransientForExamUsers(examUsers, ExamUser::getActualRoom, ExamUser::getActualSeat, ExamUser::setTransientActualRoomAndSeat);
-    }
-
     public void checkExamUserExistsAndBelongsToExamElseThrow(long examUserId, long examId) {
-        examUserRepository.findWithExamById(examUserId).filter(examUser -> examUser.getExam().getId() == examId)
-                .orElseThrow(() -> new EntityNotFoundException("Exam user with id: " + examUserId + " does not exist in exam with id: " + examId));
+        if (!examUserRepository.existsByIdAndExamId(examUserId, examId)) {
+            throw new EntityNotFoundException("Exam user with id: " + examUserId + " does not exist in exam with id: " + examId);
+        }
     }
 
     /**

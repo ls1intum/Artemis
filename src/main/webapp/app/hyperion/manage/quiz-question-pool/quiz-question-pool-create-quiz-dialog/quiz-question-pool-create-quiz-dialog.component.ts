@@ -31,7 +31,7 @@ const QUESTION_TYPE_ORDER: GeneratedQuestionType[] = ['single-choice', 'multiple
 @Component({
     selector: 'jhi-quiz-question-pool-create-quiz-dialog',
     templateUrl: './quiz-question-pool-create-quiz-dialog.component.html',
-    styleUrl: './quiz-question-pool-create-quiz-dialog.component.scss',
+    styleUrl: './quiz-question-pool-create-quiz-dialog.component.css',
     imports: [FormsModule, TumAetUiButtonDirective, TumAetUiDialogComponent, TumAetUiInputNumberComponent, TumAetUiMultiSelectComponent, TranslateDirective, ArtemisTranslatePipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })

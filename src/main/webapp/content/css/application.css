@@ -38,6 +38,9 @@
 @import './github-alerts.css';
 @import './rendered-content.css';
 @import './layout.css';
+
+/* The one size of buttons, inputs and selects. */
+@import './controls.css';
 @import './shared-classes.css';
 @import './print.css';
 @import './themes/dark-rules.css';

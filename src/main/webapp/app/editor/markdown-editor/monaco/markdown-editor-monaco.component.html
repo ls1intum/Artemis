@@ -32,7 +32,7 @@
                                 <span [jhiTranslate]="headerActions()?.translationKey ?? ''"></span>
                             </button>
                             <tumaet-ui-popover #headerPopover padding="none" [ariaLabel]="headerActions()?.translationKey ?? '' | artemisTranslate">
-                                <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
+                                <div class="md-action-popover">
                                     @for (action of toolbarActions().header; track action.id) {
                                         <button type="button" class="md-dropdown-item" (click)="runFromPopover(headerPopover, () => action.executeInCurrentEditor())">
                                             <span [jhiTranslate]="action.translationKey"></span>
@@ -52,7 +52,8 @@
                                     @for (tagColor of colors; track tagColor) {
                                         <button
                                             type="button"
-                                            class="w-[2.625rem] h-[2.625rem] p-0 cursor-pointer border border-(--border-color) hover:outline-2 hover:outline-[var(--color-selector-border)]"
+                                            class="w-[2.625rem] h-[2.625rem] p-0 cursor-pointer border border-(--border-color) hover:outline-2 hover:outline-[var(--border-color)]"
+                                            data-button-size-reason="A color to choose"
                                             [style.background-color]="tagColor"
                                             (click)="runFromPopover(colorPopover, () => onSelectColor(tagColor))"
                                         ></button>
@@ -72,7 +73,7 @@
                                 <span [jhiTranslate]="action.translationKey"></span>
                             </button>
                             <tumaet-ui-popover #domainPopover padding="none" [ariaLabel]="action.translationKey | artemisTranslate">
-                                <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
+                                <div class="md-action-popover">
                                     @if (action.values.length) {
                                         @for (value of action.values; track value.id) {
                                             <button
@@ -107,7 +108,7 @@
                                     <fa-icon [icon]="facArtemisIntelligence" />
                                 </button>
                                 <tumaet-ui-popover #aiPopover padding="none" [ariaLabel]="'artemisApp.markdownEditor.artemisIntelligence.tooltip' | artemisTranslate">
-                                    <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
+                                    <div class="md-action-popover">
                                         @for (action of toolbarActions().artemisIntelligence; track action.id) {
                                             <button type="button" class="md-dropdown-item" (click)="runFromPopover(aiPopover, () => action.executeInCurrentEditor())">
                                                 <span [jhiTranslate]="action.translationKey"></span>
@@ -167,7 +168,7 @@
                     <!-- Inline/unified diff: single explanatory row -->
                     <div #diffHeader class="flex items-center gap-2 px-2 py-1 border-b bg-surface-raised">
                         <tumaet-ui-tag severity="danger" [value]="diffOriginalLabel()" />
-                        <span class="text-muted-color" [class]="framed() ? 'text-sm' : 'text-[0.78rem]'">{{ diffUnifiedHint() }}</span>
+                        <span class="text-muted-color" [class]="framed() ? 'text-sm' : 'text-xs'">{{ diffUnifiedHint() }}</span>
                         <tumaet-ui-tag severity="success" [value]="diffSuggestionLabel()" />
                     </div>
                 }
@@ -269,7 +270,7 @@
     <tumaet-ui-tabs [value]="activeTab()" (valueChange)="onTabChange($event)" class="shrink-0 w-auto">
         <tumaet-ui-tab-list class="border-b-0">
             @if (showEditButton()) {
-                <tumaet-ui-tab [value]="TAB_EDIT" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                <tumaet-ui-tab [value]="TAB_EDIT" class="py-[0.1rem] px-[0.5rem] text-sm font-normal">
                     @if (compactToolbar()) {
                         <fa-icon [icon]="faPen" />
                     }
@@ -277,7 +278,7 @@
                 </tumaet-ui-tab>
             }
             @if (showVisualButton()) {
-                <tumaet-ui-tab [value]="TAB_VISUAL" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                <tumaet-ui-tab [value]="TAB_VISUAL" class="py-[0.1rem] px-[0.5rem] text-sm font-normal">
                     @if (compactToolbar()) {
                         <fa-icon [icon]="faObjectGroup" />
                     }
@@ -285,7 +286,7 @@
                 </tumaet-ui-tab>
             }
             @if (showPreviewButton()) {
-                <tumaet-ui-tab [value]="TAB_PREVIEW" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                <tumaet-ui-tab [value]="TAB_PREVIEW" class="py-[0.1rem] px-[0.5rem] text-sm font-normal">
                     @if (compactToolbar()) {
                         <fa-icon [icon]="faEye" />
                     }

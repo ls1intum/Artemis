@@ -1,6 +1,6 @@
 @if (show()) {
     <div>
-        <div class="flex w-full flex-wrap justify-center border-b border-(--border-color) bg-(--hover-slightly-darker-body-bg) px-4 py-2">
+        <div class="flex w-full flex-wrap justify-center border-b border-(--border-color) bg-(--raised-bg) px-4 py-2">
             <div class="flex flex-wrap gap-2">
                 @for (state of State | keyvalue; track state; let i = $index) {
                     <button

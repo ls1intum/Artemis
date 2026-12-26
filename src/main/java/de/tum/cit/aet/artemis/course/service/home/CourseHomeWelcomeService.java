@@ -17,7 +17,6 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeSource;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeGeneratedWelcomeDTO;
-import de.tum.cit.aet.artemis.course.dto.home.CourseHomeQueryDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeWelcomeRequestDTO;
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -69,7 +68,7 @@ public class CourseHomeWelcomeService {
             return CompletableFuture.completedFuture(fallback(request, "ineligible"));
         }
         // Authorization is intentionally outside the provider-failure boundary.
-        var current = home.load(courseId, user, new CourseHomeQueryDTO(null), asOf);
+        var current = home.loadWelcome(courseId, user, asOf, request.contextFingerprint());
         if (!current.welcome().aiEligible() || !current.welcome().contextFingerprint().equals(request.contextFingerprint())) {
             return CompletableFuture.completedFuture(fallback(request, "changed_context"));
         }

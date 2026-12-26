@@ -439,19 +439,21 @@ public class StudentExamResource {
      * GET /courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/grade-summary : Return student exam result, aggregate points, assessment result
      * for the authenticated owner's student exam and grade calculations if the exam is assessed.
      * <p>
-     * Does not return the student exam itself to save bandwidth.
+     * Grade refreshes can omit the student exam when it is already displayed.
      * <p>
      * See {@link StudentExamWithGradeDTO} for more explanation.
      *
-     * @param courseId      the course to which the student exam belongs to
-     * @param examId        the exam to which the student exam belongs to
-     * @param studentExamId the id of the student exam whose grade summary is requested
-     * @return the ResponseEntity with status 200 (OK) and with the StudentExamWithGradeDTO instance without the student exam as body
+     * @param courseId           the course to which the student exam belongs to
+     * @param examId             the exam to which the student exam belongs to
+     * @param studentExamId      the id of the student exam whose grade summary is requested
+     * @param includeStudentExam include exercise details for clients loading the complete summary
+     * @return the grade and optionally the student exam
      */
     @FeatureUsage(UserFeature.EXAM_RESULTS)
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/grade-summary")
     @EnforceAtLeastStudent
-    public ResponseEntity<StudentExamWithGradeDTO> getStudentExamGradesForSummary(@PathVariable long courseId, @PathVariable long examId, @PathVariable long studentExamId) {
+    public ResponseEntity<StudentExamWithGradeDTO> getStudentExamGradesForSummary(@PathVariable long courseId, @PathVariable long examId, @PathVariable long studentExamId,
+            @RequestParam(defaultValue = "true") boolean includeStudentExam) {
         User currentUser = userRepository.getUserWithAuthorities();
         StudentExam studentExam = studentExamRepository.findByIdWithExercisesElseThrow(studentExamId);
         if (!currentUser.equals(studentExam.getUser())) {
@@ -459,7 +461,7 @@ public class StudentExamResource {
         }
         studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, currentUser, studentExam.isTestRun(), false);
         studentExamAccessService.validateExamRequestParametersElseThrow(studentExam, examId, courseId);
-        return ResponseEntity.ok(examService.getStudentExamGradesForOwnerSummary(studentExam));
+        return ResponseEntity.ok(examService.getStudentExamGradesForOwnerSummary(studentExam, includeStudentExam));
     }
 
     /**

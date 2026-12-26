@@ -108,7 +108,7 @@ artemis:
 | Property | Required | Description |
 | --- | --- | --- |
 | `artemis.deimos.enabled` | yes | Loads the Deimos beans. When `false`, no Deimos endpoint or bean exists. |
-| `artemis.deimos.llm-preset` | yes | The LLM preset that classifies participations. Endpoint, model, temperature and timeout are set on the preset, see [LLM configuration](./llm-configuration). |
+| `artemis.deimos.llm-preset` | yes | The LLM preset that classifies participations. Endpoint, model, temperature and timeout are set on the preset, see [LLM configuration](/admin/llm-configuration). |
 | `artemis.deimos.executor.*` | no | Sizing of the dedicated batch executor. |
 | `artemis.deimos.payload.max-file-input-bytes` | no | Files larger than this are not diffed at all. Defaults to `262144` (256 KiB). |
 | `artemis.deimos.payload.max-file-diff-bytes` | no | Larger per-file diffs are truncated. Must not exceed `max-payload-bytes`. Defaults to `32768` (32 KiB). |

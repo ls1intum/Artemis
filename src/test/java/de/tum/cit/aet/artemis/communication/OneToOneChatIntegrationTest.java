@@ -97,12 +97,16 @@ class OneToOneChatIntegrationTest extends AbstractConversationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldUseExistingOneToOneChatWhenChatAlreadyExists() throws Exception {
+        queryInterceptor.startQueryCount();
         var chat = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/one-to-one-chats", new OneToOneChatCreationDTO(null, testPrefix + "student2"),
                 OneToOneChatDTO.class, HttpStatus.CREATED);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ") && sql.contains(".login=?")).hasSize(1);
 
         userUtilService.changeUser(TEST_PREFIX + "student2");
+        queryInterceptor.startQueryCount();
         var sameChat = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/one-to-one-chats",
                 new OneToOneChatCreationDTO(null, testPrefix + "student1"), OneToOneChatDTO.class, HttpStatus.CREATED);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ") && sql.contains(".login=?")).hasSize(1);
 
         assertThat(chat.getId()).isNotNull();
         assertThat(chat.getId()).isEqualTo(sameChat.getId());

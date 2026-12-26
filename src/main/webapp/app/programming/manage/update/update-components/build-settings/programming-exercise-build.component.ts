@@ -1,4 +1,4 @@
-import { Component, computed, input, viewChild } from '@angular/core';
+import { Component, computed, input, output, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -38,6 +38,7 @@ const BASE_REPOSITORY_COUNT = 3;
 })
 export class ProgrammingExerciseBuildComponent {
     readonly programmingExercise = input.required<ProgrammingExercise>();
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
     readonly programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
     readonly importOptions = input.required<ImportOptions>();
     readonly isImport = input.required<boolean>();
