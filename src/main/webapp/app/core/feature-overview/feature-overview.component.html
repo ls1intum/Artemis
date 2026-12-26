@@ -35,6 +35,7 @@
                     <button
                         type="button"
                         class="feature-overview__card flex h-full w-full flex-col gap-2 text-left"
+                        data-button-size-reason="A card"
                         (click)="scrollToFeature(feature.key)"
                         [attr.data-testid]="'feature-card-' + feature.key"
                     >

@@ -23,7 +23,7 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
 import { TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExternalSubmissionStudentSearchComponent } from 'app/exercise/external-submission/external-submission-student-search.component';
-import { ExternalSubmissionCandidate } from 'app/exercise/external-submission/external-submission-candidate.model';
+import type { ExternalSubmissionCandidate } from 'app/openapi/model/external-submission-candidate';
 
 @Component({
     selector: 'jhi-external-submission-dialog',

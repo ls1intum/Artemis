@@ -1,3 +1,4 @@
+import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { createExerciseMetadataHandlers } from 'app/exercise/synchronization/metadata/exercise-metadata-handlers';
 import { isEqual } from 'lodash-es';
@@ -9,7 +10,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { isTemplateOrEmpty } from 'app/hyperion/problem-statement/problem-statement.utils';
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
 import { ActivatedRoute, Params } from '@angular/router';
-import { ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, afterEveryRender, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
@@ -146,7 +147,6 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
     ],
 })
 export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
-    private readonly changeDetector = inject(ChangeDetectorRef);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
@@ -198,20 +198,19 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     readonly isSimpleMode = computed(() => !this.importing() && this.preferredSimpleMode());
 
     /** What the form does. The title bar reads it before {@link ngOnInit} has set the exercise, because the shell renders before the page. */
-    protected get formType(): 'create' | 'edit' | 'import' {
+    protected readonly formType = computed<'create' | 'edit' | 'import'>(() => {
         if (this.importing()) {
             return 'import';
         }
         return this.programmingExercise?.id ? 'edit' : 'create';
-    }
+    });
 
     /**
      * Settings with a value that blocks saving. The simple mode shows them although it normally hides them, so that they can be corrected. Once shown for that reason,
      * they stay until the mode is switched, so that they do not disappear while the user corrects them.
      */
     private readonly settingsKeptVisible = signal<ReadonlySet<ProgrammingExerciseInputField>>(new Set());
-    protected readonly shortNameValid = signal(false);
-    private displayedBuildSettings?: DisplayedBuildSettings;
+    protected readonly shortNameValid = computed(() => this.exerciseInfoComponent()?.isShortNameFieldValid() ?? false);
 
     isEditFieldDisplayedRecord = computed(() => {
         const simple = this.isSimpleMode();
@@ -278,28 +277,24 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private loadedTemplate = '';
     /** Whether the user chose a language or a project type. The default of the course does not replace that choice. */
     private languageChosen = false;
-    // programmingExercise is deeply template-bound (directly via [programmingExercise]/[(exercise)] and through the
-    // recomputed getProgrammingExerciseCreationConfig()) and populated asynchronously from the route resolver, so it
-    // is backed by a signal to schedule change detection under zoneless. The getter/setter facade keeps the existing
-    // synchronous reads/writes (this.programmingExercise = ... assignments, template bindings) unchanged.
-    private readonly _programmingExercise = signal<ProgrammingExercise>(undefined!);
+    readonly exerciseState = new ExerciseFormState<ProgrammingExercise>();
 
     get programmingExercise(): ProgrammingExercise {
-        return this._programmingExercise();
+        return this.exerciseState.exercise();
     }
 
     set programmingExercise(value: ProgrammingExercise) {
         value.id = value.id ?? undefined;
-        this._programmingExercise.set(value);
+        this.exerciseState.set(value);
     }
 
     private readonly settingsMetadataFields = createExerciseMetadataHandlers(ExerciseType.PROGRAMMING);
 
     /** Compare editable metadata, not hydrated course, participation, result or presentation state. */
-    get variantSourceHasUnsavedChanges(): boolean {
+    readonly variantSourceHasUnsavedChanges = computed(() => {
         if (!this.backupExercise) return true;
         return this.editableSettingsDiffer(this.programmingExercise, this.backupExercise);
-    }
+    });
 
     private editableSettingsDiffer(current: ProgrammingExercise, baseline: ProgrammingExercise): boolean {
         if (current.problemStatement !== baseline.problemStatement) return true;
@@ -357,21 +352,17 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     readonly courseId = signal<number>(undefined!);
 
     rerenderSubject = new Subject<void>();
-    // Created once rather than per `asObservable()` call, because getProgrammingExerciseCreationConfig() hands this to
-    // the child components on every change-detection pass and a new wrapper each pass is a new input identity.
+    // The child subscriptions must survive changes to the creation config.
     private readonly rerenderObservable = this.rerenderSubject.asObservable();
     // This is used to revert the select if the user cancels to override the new selected programming language.
     private selectedProgrammingLanguageValue!: ProgrammingLanguage; // set in ngOnInit() from the loaded exercise before the selectedProgrammingLanguage getter is read
     // This is used to revert the select if the user cancels to override the new selected project type.
     private selectedProjectTypeValue?: ProjectType;
 
-    // Initialised here rather than left undefined, because getProgrammingExerciseCreationConfig() must hand the child
-    // components a stable array identity. See the comment on that getter.
+    // The category selector keeps its selection while the array identity is stable.
     exerciseCategories: ExerciseCategory[] = [];
-    existingCategories: ExerciseCategory[] = [];
+    private readonly existingCategories = signal<ExerciseCategory[]>([]);
 
-    private formSections: FormSectionStatus[] = [];
-    private invalidReasons: ValidationReason[] = [];
     readonly timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
 
     private templateSubscription?: Subscription;
@@ -411,7 +402,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     public modePickerOptions?: ModePickerOption<ProjectType>[] = [];
 
     constructor() {
-        afterEveryRender(() => this.revealInvalidSettings());
+        afterRenderEffect(() => {
+            if (this.programmingExercise) {
+                this.revealInvalidSettings();
+            }
+        });
         this.generationActivity.connect({ exerciseId: this.generationExerciseId, refreshingEditor: this.generationReloading });
         this.generationActivity.generationCompleted.pipe(takeUntilDestroyed()).subscribe((event) => {
             if (event.liveExerciseChanged !== false) this.refreshAfterGeneration();
@@ -479,6 +474,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
         // Combining auxiliary variables to one to keep the template readable
         this.auxiliaryRepositoriesValid.set(this.auxiliaryRepositoryNamedCorrectly && !this.auxiliaryRepositoryDuplicateNames && !this.auxiliaryRepositoryDuplicateDirectories);
+        this.exerciseState.set(this.programmingExercise);
     }
 
     /**
@@ -529,7 +525,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             this.programmingExercise.buildConfig!.sequentialTestRuns = false;
         }
 
-        if ((languageChanged || this.formType === 'create') && (language === ProgrammingLanguage.HASKELL || language === ProgrammingLanguage.OCAML)) {
+        if ((languageChanged || this.formType() === 'create') && (language === ProgrammingLanguage.HASKELL || language === ProgrammingLanguage.OCAML)) {
             // Instructors typically test against the example solution for Haskell and OCAML exercises.
             // If supported by the current CI configuration, this line activates the option per default. An existing exercise keeps its own choice.
             this.programmingExercise.buildConfig!.checkoutSolutionRepository = this.checkoutSolutionRepositoryAllowed;
@@ -544,6 +540,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             // Rerender the instructions as the template has changed.
             this.rerenderSubject.next();
         }
+        this.exerciseState.set(this.programmingExercise);
     }
 
     get selectedProgrammingLanguage() {
@@ -565,6 +562,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             // Rerender the instructions as the template has changed.
             this.rerenderSubject.next();
         }
+        this.exerciseState.set(this.programmingExercise);
     }
 
     get selectedProjectType(): ProjectType | undefined {
@@ -685,9 +683,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                         if (params['courseId'] && params['examId'] && params['exerciseGroupId']) {
                             this.isExamMode.set(true);
                             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((exerciseGroup) => {
-                                this.programmingExercise.exerciseGroup = exerciseGroup;
-                                this.changeDetector.markForCheck();
-                                this.selectDefaultLanguage(this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage);
+                                this.exerciseState.patch('exerciseGroup', exerciseGroup);
+                                this.selectDefaultLanguage(exerciseGroup.exam?.course?.defaultProgrammingLanguage);
                                 this.showCourseInSections();
                             });
                             // we need the course id  to make the request to the server if it's an import from file
@@ -699,13 +696,12 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                             this.courseId.set(Number(params['courseId']));
                             this.isExamMode.set(false);
                             this.courseService.findForManagement(this.courseId()).subscribe((res) => {
-                                this.programmingExercise.course = res.body!;
-                                this.changeDetector.markForCheck();
-                                this.selectDefaultLanguage(this.programmingExercise.course.defaultProgrammingLanguage);
+                                this.exerciseState.patch('course', res.body!);
+                                this.selectDefaultLanguage(res.body!.defaultProgrammingLanguage);
                                 this.showCourseInSections();
                                 this.exerciseCategories = this.programmingExercise.categories || [];
 
-                                this.loadCourseExerciseCategories(this.programmingExercise.course.id);
+                                this.loadCourseExerciseCategories(res.body!.id);
                             });
                         }
                     }
@@ -722,6 +718,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             .subscribe(() => {
                 this.setupMetadataSync();
                 this.updateSandboxCardAvailability();
+                this.exerciseState.set(this.programmingExercise);
             });
 
         // If an exercise is created, load our readme template so the problemStatement is not empty
@@ -750,7 +747,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private updateSandboxCardAvailability(): void {
         this.sandboxCardAvailable.set(
             this.isEdit &&
-                this.formType === 'edit' &&
+                this.formType() === 'edit' &&
                 this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) &&
                 this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
         );
@@ -765,7 +762,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                 ? this.backupExercise.id
                 : undefined,
         );
-        if (!this.isEdit || this.formType !== 'edit' || !this.programmingExercise.id) {
+        if (!this.isEdit || this.formType() !== 'edit' || !this.programmingExercise.id) {
             return;
         }
         this.ensureExerciseCategoriesReference();
@@ -793,9 +790,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
      * shown when editing, not when creating or importing (an import would otherwise write the source exercise's
      * configuration). Team exercises never get a check, so the server refuses to enable it for them.
      */
-    isMetisSectionDisplayed(): boolean {
-        return this.isEditFieldDisplayedRecord().metisCheck && !this.isExamMode() && this.metisEnabled() && this.isEdit && this.programmingExercise.mode !== ExerciseMode.TEAM;
-    }
+    readonly isMetisSectionDisplayed = computed(
+        () => this.isEditFieldDisplayedRecord().metisCheck && !this.isExamMode() && this.metisEnabled() && this.isEdit && this.programmingExercise.mode !== ExerciseMode.TEAM,
+    );
 
     /**
      * Depending on the build environment not all project types might be supported. Per default the project type is currently set to {@link ProjectType.GRADLE_GRADLE}.
@@ -812,9 +809,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             const isInvalidProjectTypeSelected = selectedProjectType === undefined || !supportedProjectTypes?.includes(selectedProjectType);
             if (isInvalidProjectTypeSelected) {
                 if (this.projectTypes.includes(ProjectType.PLAIN_GRADLE)) {
-                    this.programmingExercise.projectType = ProjectType.PLAIN_GRADLE;
+                    this.exerciseState.patch('projectType', ProjectType.PLAIN_GRADLE);
                 } else if (this.projectTypes.includes(ProjectType.PLAIN_MAVEN)) {
-                    this.programmingExercise.projectType = ProjectType.PLAIN_MAVEN;
+                    this.exerciseState.patch('projectType', ProjectType.PLAIN_MAVEN);
                 } else {
                     this.alertService.addErrorAlert('Could not automatically determine project type', 'artemisApp.exercise.errors.projectTypeCouldNotBeDetermined');
                 }
@@ -834,7 +831,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     private loadCourseExerciseCategories(courseId?: number) {
         loadCourseExerciseCategories(courseId, this.courseService, this.exerciseService, this.alertService).subscribe((existingCategories) => {
-            this.existingCategories = existingCategories;
+            this.existingCategories.set(existingCategories);
         });
     }
 
@@ -862,8 +859,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.courseId.set(courseId);
         if (courseId && params['examId'] && params['exerciseGroupId']) {
             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((exerciseGroup) => {
-                this.programmingExercise.exerciseGroup = exerciseGroup;
-                this.changeDetector.markForCheck();
+                this.exerciseState.patch('exerciseGroup', exerciseGroup);
                 // Set course to undefined if a normal exercise is imported
                 this.programmingExercise.course = undefined;
                 this.showCourseInSections();
@@ -872,8 +868,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             this.importOptions.setTestCaseVisibilityToAfterDueDate = true;
         } else if (courseId) {
             this.courseService.findForManagement(courseId).subscribe((res) => {
-                this.programmingExercise.course = res.body!;
-                this.changeDetector.markForCheck();
+                this.exerciseState.patch('course', res.body!);
                 // Set exerciseGroup to undefined if an exam exercise is imported
                 this.programmingExercise.exerciseGroup = undefined;
                 this.showCourseInSections();
@@ -906,7 +901,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
      * @param categories which should be set
      */
     updateCategories(categories: ExerciseCategory[]) {
-        this.programmingExercise.categories = categories;
+        this.exerciseState.patch('categories', categories);
         this.exerciseCategories = categories;
     }
 
@@ -957,16 +952,15 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     private persistExercise() {
-        if (this.programmingExercise.buildConfig?.timeoutSeconds && this.programmingExercise.buildConfig?.timeoutSeconds < 1) {
-            this.programmingExercise.buildConfig.timeoutSeconds = 0;
-        }
-
-        // If the programming exercise has a submission policy with a NONE type, the policy is removed altogether
-        if (this.programmingExercise.submissionPolicy && this.programmingExercise.submissionPolicy.type === SubmissionPolicyType.NONE) {
-            this.programmingExercise.submissionPolicy = undefined;
-        }
-
-        Exercise.sanitize(this.programmingExercise);
+        this.exerciseState.update((exercise) => {
+            if (exercise.buildConfig?.timeoutSeconds && exercise.buildConfig.timeoutSeconds < 1) {
+                exercise.buildConfig.timeoutSeconds = 0;
+            }
+            if (exercise.submissionPolicy?.type === SubmissionPolicyType.NONE) {
+                exercise.submissionPolicy = undefined;
+            }
+            Exercise.sanitize(exercise);
+        });
 
         this.isSaving.set(true);
 
@@ -1236,14 +1230,14 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
      * It is set on the same exercise object, which the sections would not notice. An imported exercise has the id of its source.
      */
     private showCourseInSections() {
-        if (this.formType !== 'edit') {
+        if (this.formType() !== 'edit') {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
     }
 
     /** Selects the default language of the course for a new exercise, unless the user already started to work. An imported exercise keeps its language. */
     private selectDefaultLanguage(language: ProgrammingLanguage | undefined) {
-        if (this.formType === 'create' && language && language !== this.selectedProgrammingLanguage && !this.languageChosen && !this.hasStatementWork()) {
+        if (this.formType() === 'create' && language && language !== this.selectedProgrammingLanguage && !this.languageChosen && !this.hasStatementWork()) {
             this.setPackageNamePattern(language);
             this.selectedProgrammingLanguage = language;
         }
@@ -1300,10 +1294,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             this.programmingExercise.projectType = withDependencies ? ProjectType.MAVEN_MAVEN : ProjectType.PLAIN_MAVEN;
         }
         // The template describes the project type. It only replaces a statement that nobody has edited.
-        if (this.formType === 'create' && !this.hasStatementWork()) {
+        if (this.formType() === 'create' && !this.hasStatementWork()) {
             this.loadProgrammingLanguageTemplate(this.programmingExercise.programmingLanguage!);
         }
 
+        this.exerciseState.set(this.programmingExercise);
         return withDependencies;
     }
 
@@ -1316,6 +1311,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!this.programmingExercise.staticCodeAnalysisEnabled) {
             this.programmingExercise.maxStaticCodeAnalysisPenalty = undefined;
         }
+        this.exerciseState.set(this.programmingExercise);
     }
 
     /**
@@ -1327,6 +1323,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         buildConfig.assignmentCheckoutPath = undefined;
         buildConfig.testCheckoutPath = undefined;
         buildConfig.solutionCheckoutPath = undefined;
+        this.exerciseState.set(this.programmingExercise);
     }
 
     onRecreateBuildPlanChange() {
@@ -1337,10 +1334,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!this.programmingExercise.staticCodeAnalysisEnabled) {
             this.programmingExercise.maxStaticCodeAnalysisPenalty = undefined;
         }
+        this.exerciseState.set(this.programmingExercise);
     }
 
     selectMode(simple: boolean): void {
-        this.settingsKeptVisible.set(new Set(this.getInvalidSettings(this.getProblems())));
+        this.settingsKeptVisible.set(new Set(this.getInvalidSettings(this.problems())));
         if (simple !== this.preferredSimpleMode()) {
             this.preferredSimpleMode.set(simple);
             this.localStorageService.store(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, simple);
@@ -1352,8 +1350,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!this.isSimpleMode()) {
             return;
         }
-        // Until the fields of the Grading section have their first values, the form reports an entry of the policy that no named check knows. A hidden policy has no entry.
-        const problems = this.getProblems().filter(({ setting, reason }) => setting !== ProgrammingExerciseInputField.SUBMISSION_POLICY || !!reason.field);
+        const problems = this.problems();
         const hiddenSettings = this.getInvalidSettings(problems).filter((setting) => !this.isEditFieldDisplayedRecord()[setting]);
         if (hiddenSettings.length) {
             this.settingsKeptVisible.update((settings) => new Set([...settings, ...hiddenSettings]));
@@ -1372,9 +1369,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         });
     }
 
-    /** Lets the form footer check the form again when the reasons it displays block a click. */
-    readonly revalidate = (): ValidationReason[] => this.getInvalidReasons();
-
     /**
      * Sets the programming language of the exercise and replaces the problem statement with the template of the language.
      *
@@ -1382,8 +1376,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
      */
     private loadProgrammingLanguageTemplate(language: ProgrammingLanguage) {
         this.problemStatementLoaded.set(false);
-        this.programmingExercise.programmingLanguage = language;
-        if (this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) && this.formType === 'create') {
+        this.exerciseState.patch('programmingLanguage', language);
+        if (this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) && this.formType() === 'create') {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
         // A slower response for the previous selection must not replace the template of the current one.
@@ -1391,12 +1385,12 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.templateSubscription = this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
             next: (file) => {
                 this.loadedTemplate = file;
-                this.programmingExercise.problemStatement = file;
+                this.exerciseState.patch('problemStatement', file);
                 this.problemStatementLoaded.set(true);
             },
             error: () => {
                 this.loadedTemplate = '';
-                this.programmingExercise.problemStatement = '';
+                this.exerciseState.patch('problemStatement', '');
                 this.problemStatementLoaded.set(true);
             },
         });
@@ -1427,6 +1421,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     /** Everything that blocks saving, in the order of the page. The footer leads to the first problem. */
+    readonly problems = computed(() => this.getProblems());
+
     getProblems(): ProgrammingFormProblem[] {
         const timelineProblems = (section: 'schedule' | 'grading') =>
             assignReasons(section, ProgrammingExerciseInputField.TIMELINE, getTimelineInvalidReasons(this.timelineStatus()));
@@ -1436,8 +1432,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             ...this.validateExerciseChannelName(),
             ...this.validateProblemStatementLength(),
             ...this.validateExercisePackageName(),
-            ...this.validateCheckoutPaths(),
-            ...this.validateExerciseAuxiliaryRepositories(),
+            ...this.repositoryProblems(),
             ...this.validateBuildTimeWindow(),
             ...this.validateTimeout(),
             ...this.validateTeamSize(),
@@ -1447,57 +1442,43 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             ...this.validateScores(),
             // Exams have no schedule. Its options are between the scores and the submission policy.
             ...(this.isExamMode() ? timelineProblems('grading') : []),
-            ...this.validateSubmissionPolicy(),
+            ...this.submissionPolicyProblems(),
             ...assignReasons('grading', ProgrammingExerciseInputField.PLAGIARISM_CONTROL, getPlagiarismInvalidReasons(this.exercisePlagiarismComponent())),
             ...this.validateMetisSettings(),
         ];
     }
 
-    /** The reasons of {@link getProblems}. Returns the same array while nothing changed, because the template binds it. */
-    getInvalidReasons(): ValidationReason[] {
-        const invalidReasons = this.getProblems().map((problem) => problem.reason);
-        if (!isEqual(invalidReasons, this.invalidReasons)) {
-            this.invalidReasons = invalidReasons;
-        }
-        return this.invalidReasons;
-    }
+    readonly invalidReasons = computed<ValidationReason[]>(() => this.problems().map((problem) => problem.reason), { equal: isEqual });
 
-    /** The sections whose heading is in the page, in the order of the page. Returns the same array while nothing changed, because the template binds it. */
-    getFormSections(): FormSectionStatus[] {
-        const invalidSections = new Set(this.getProblems().map((problem) => problem.section));
-        // Not one of the problems, because those block the save button. The user saves again to have the corrected instructions checked.
-        if (this.exerciseGradingComponent()?.gradingInstructionsInvalid()) {
-            invalidSections.add('grading');
-        }
-        const displayedSections: { section: ProgrammingFormSection; empty?: boolean }[] = [
-            { section: 'general' },
-            { section: 'problem', empty: !this.programmingExercise.problemStatement },
-            { section: 'language' },
-            ...(this.buildComponent()?.isDisplayed() ? [{ section: 'build' } as const] : []),
-            ...(this.participationComponent()?.isDisplayed() ? [{ section: 'participation' } as const] : []),
-            ...(this.isExamMode() ? [] : [{ section: 'schedule', empty: this.timelineStatus().empty } as const]),
-            { section: 'grading', empty: this.isExamMode() ? this.timelineStatus().empty : undefined },
-            ...(this.isMetisSectionDisplayed() ? [{ section: 'comprehension', empty: !this.metisComponent()?.isCheckEnabled() } as const] : []),
-        ];
-        const formSections = displayedSections.map(({ section, empty }) => ({ title: formSectionKey(section), valid: !invalidSections.has(section), empty }));
-        if (!isEqual(formSections, this.formSections)) {
-            this.formSections = formSections;
-        }
-        return this.formSections;
-    }
+    readonly formSections = computed<FormSectionStatus[]>(
+        () => {
+            const invalidSections = new Set(this.problems().map((problem) => problem.section));
+            // Not one of the problems, because those block the save button. The user saves again to have the corrected instructions checked.
+            if (this.exerciseGradingComponent()?.gradingInstructionsInvalid()) {
+                invalidSections.add('grading');
+            }
+            const displayedSections: { section: ProgrammingFormSection; empty?: boolean }[] = [
+                { section: 'general' },
+                { section: 'problem', empty: !this.programmingExercise.problemStatement },
+                { section: 'language' },
+                ...(this.buildComponent()?.isDisplayed() ? [{ section: 'build' } as const] : []),
+                ...(this.participationComponent()?.isDisplayed() ? [{ section: 'participation' } as const] : []),
+                ...(this.isExamMode() ? [] : [{ section: 'schedule', empty: this.timelineStatus().empty } as const]),
+                { section: 'grading', empty: this.isExamMode() ? this.timelineStatus().empty : undefined },
+                ...(this.isMetisSectionDisplayed() ? [{ section: 'comprehension', empty: !this.metisComponent()?.isCheckEnabled() } as const] : []),
+            ];
+            return displayedSections.map(({ section, empty }) => ({ title: formSectionKey(section), valid: !invalidSections.has(section), empty }));
+        },
+        { equal: isEqual },
+    );
 
-    /** Returns the same object while nothing changed, because the template binds it. */
-    protected getDisplayedBuildSettings(): DisplayedBuildSettings {
-        const settings = getDisplayedBuildSettings(this.programmingExercise, this.getProgrammingExerciseCreationConfig(), this.isEditFieldDisplayedRecord(), this.shortNameValid());
-        if (!this.displayedBuildSettings || !isEqual(settings, this.displayedBuildSettings)) {
-            this.displayedBuildSettings = settings;
-        }
-        return this.displayedBuildSettings;
-    }
+    protected readonly getDisplayedBuildSettings = computed<DisplayedBuildSettings>(
+        () => getDisplayedBuildSettings(this.programmingExercise, this.getProgrammingExerciseCreationConfig(), this.isEditFieldDisplayedRecord(), this.shortNameValid()),
+        { equal: isEqual },
+    );
 
-    protected areRepositoriesInvalid(): boolean {
-        return this.validateCheckoutPaths().length > 0 || this.validateExerciseAuxiliaryRepositories().length > 0;
-    }
+    private readonly repositoryProblems = computed(() => [...this.validateCheckoutPaths(), ...this.validateExerciseAuxiliaryRepositories()]);
+    protected readonly areRepositoriesInvalid = computed(() => this.repositoryProblems().length > 0);
 
     private validateTeamSize(): ProgrammingFormProblem[] {
         // Exam exercises are always solved individually.
@@ -1513,30 +1494,20 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return [...this.validateExercisePoints(), ...this.validateExerciseBonusPoints(), ...this.validateExerciseSCAMaxPenalty()];
     }
 
-    /** An entry of the Grading section that none of the named checks reports still blocks saving, such as a policy value that is not a number. */
-    private validateSubmissionPolicy(): ProgrammingFormProblem[] {
-        const problems = this.validateExerciseSubmissionLimit();
-        if (this.exerciseGradingComponent()?.formValid === false && !problems.length && !this.validateScores().length) {
-            return [createProblem(PROGRAMMING_FORM_INPUTS.otherGradingEntry, 'artemisApp.programmingExercise.gradingSection.invalidReason')];
-        }
-        return problems;
-    }
+    private readonly submissionPolicyProblems = computed(() => this.validateExerciseSubmissionLimit());
+    protected readonly submissionPolicyInvalid = computed(() => this.submissionPolicyProblems().length > 0);
 
     /**
      * Whether the build time window is edited in the form. It is a setting of the advanced mode, because it is needed rarely, and the simple mode does not show it. The only
      * exception is a window that a date change in the simple mode invalidates, see {@link revealInvalidSettings}.
      */
-    isBuildTimeWindowDisplayed(): boolean {
-        return !this.isExamMode() && !!this.isEditFieldDisplayedRecord().buildTimeWindow;
-    }
+    readonly isBuildTimeWindowDisplayed = computed(() => !this.isExamMode() && !!this.isEditFieldDisplayedRecord().buildTimeWindow);
 
     /**
      * The problem with the build time window, which depends on the dates of the exercise. Exam exercises have no window.
      * The form passes this to the build time window component, which cannot observe the dates edited elsewhere in the form.
      */
-    getBuildTimeWindowError(): BuildTimeWindowError | undefined {
-        return this.isExamMode() ? undefined : getBuildTimeWindowError(this.programmingExercise);
-    }
+    readonly getBuildTimeWindowError = computed(() => (this.isExamMode() ? undefined : getBuildTimeWindowError(this.programmingExercise)));
 
     private validateBuildTimeWindow(): ProgrammingFormProblem[] {
         const { buildTimeWindowStart, buildTimeWindowEnd } = PROGRAMMING_FORM_INPUTS;
@@ -1557,8 +1528,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     private validateExerciseTitle(): ProgrammingFormProblem[] {
         const titleChannelName = this.exerciseInfoComponent()?.exerciseTitleChannelComponent().titleChannelNameComponent();
-        // The titles that are taken arrive later. The errors of the control are no signal, so this makes the template follow them.
-        titleChannelName?.isValid();
         const title = this.programmingExercise.title;
         if (!title) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.title, 'artemisApp.exercise.form.title.undefined')];
@@ -1572,7 +1541,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (title.length > this.maxNameLength) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.title, 'artemisApp.exercise.form.title.maxlength', { max: this.maxNameLength })];
         }
-        if (titleChannelName?.field_title?.control?.errors?.disallowedValue) {
+        if (titleChannelName?.isTitleDisallowed()) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.title, 'artemisApp.exercise.form.title.disallowedValue')];
         }
         return [];
@@ -1592,7 +1561,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!shortName) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.shortName, 'artemisApp.exercise.form.shortName.undefined')];
         }
-        if (this.exerciseInfoComponent()?.shortNameField()?.control?.errors?.disallowedValue) {
+        if (this.exerciseInfoComponent()?.shortNameField() && this.exerciseInfoComponent()?.isShortNameDisallowed()) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.shortName, 'artemisApp.exercise.form.title.disallowedValue')];
         }
         const problems: ProgrammingFormProblem[] = [];
@@ -1605,9 +1574,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return problems;
     }
 
-    protected get scoreAccuracy(): number {
-        return getCourseFromExercise(this.programmingExercise)?.accuracyOfScores ?? 1;
-    }
+    protected readonly scoreAccuracy = computed(() => getCourseFromExercise(this.programmingExercise)?.accuracyOfScores ?? 1);
 
     private validateExercisePoints(): ProgrammingFormProblem[] {
         const points = this.programmingExercise.maxPoints;
@@ -1620,8 +1587,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (points > 9999) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.points, 'artemisApp.exercise.form.points.customMax')];
         }
-        if (exceedsScorePrecision(points, this.scoreAccuracy, this.isEdit ? this.backupExercise?.maxPoints : undefined)) {
-            return [createProblem(PROGRAMMING_FORM_INPUTS.points, 'artemisApp.exercise.form.points.precision', { accuracy: this.scoreAccuracy })];
+        if (exceedsScorePrecision(points, this.scoreAccuracy(), this.isEdit ? this.backupExercise?.maxPoints : undefined)) {
+            return [createProblem(PROGRAMMING_FORM_INPUTS.points, 'artemisApp.exercise.form.points.precision', { accuracy: this.scoreAccuracy() })];
         }
         return [];
     }
@@ -1641,8 +1608,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (bonusPoints > 9999) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.bonusPoints, 'artemisApp.exercise.form.bonusPoints.customMax')];
         }
-        if (exceedsScorePrecision(bonusPoints, this.scoreAccuracy, this.isEdit ? this.backupExercise?.bonusPoints : undefined)) {
-            return [createProblem(PROGRAMMING_FORM_INPUTS.bonusPoints, 'artemisApp.exercise.form.bonusPoints.precision', { accuracy: this.scoreAccuracy })];
+        if (exceedsScorePrecision(bonusPoints, this.scoreAccuracy(), this.isEdit ? this.backupExercise?.bonusPoints : undefined)) {
+            return [createProblem(PROGRAMMING_FORM_INPUTS.bonusPoints, 'artemisApp.exercise.form.bonusPoints.precision', { accuracy: this.scoreAccuracy() })];
         }
         return [];
     }
@@ -1661,7 +1628,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     private validateExercisePackageName(): ProgrammingFormProblem[] {
         // The package name of a saved exercise is read-only. Do not let a name that was valid when the exercise was created, but is not any more, block saving other changes.
-        if (this.isEdit && this.formType === 'edit') {
+        if (this.isEdit && this.formType() === 'edit') {
             return [];
         }
         const { programmingLanguage, projectType, packageName } = this.programmingExercise;
@@ -1717,7 +1684,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             const exceedingPenalty = policy.exceedingPenalty;
             if (typeof exceedingPenalty !== 'number') {
                 problems.push(createProblem(PROGRAMMING_FORM_INPUTS.submissionPenalty, `${warningKey}.required`));
-            } else if (exceedingPenalty <= 0) {
+            } else if (!Number.isFinite(exceedingPenalty) || exceedingPenalty <= 0) {
                 problems.push(createProblem(PROGRAMMING_FORM_INPUTS.submissionPenalty, `${warningKey}.pattern`));
             }
         }
@@ -1796,70 +1763,52 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.selectedProjectType = importedProjectType!;
     }
 
-    /**
-     * Cached creation-config object. It is mutated in place and the same reference is returned on every
-     * call so the value bound to the child components' {@link ProgrammingExerciseCreationConfig} input keeps
-     * a stable identity. Returning a fresh object on every change-detection pass (as the template binding
-     * does) would, under zoneless change detection, repeatedly notify the children's input signals; a child
-     * effect that both reads the config and writes back a two-way model() (e.g. isShortNameFieldValid)
-     * then re-dirties the parent every pass, producing an infinite change-detection loop (NG0103).
-     */
-    private readonly programmingExerciseCreationConfig: Partial<ProgrammingExerciseCreationConfig> = {};
-
-    getProgrammingExerciseCreationConfig(): ProgrammingExerciseCreationConfig {
-        // The fields are assigned onto the cached object one by one, deliberately by reference. A copy helper is
-        // wrong here: this getter runs on every change-detection pass (five template bindings use it), and handing
-        // out detached copies of the live component state would give `modePickerOptions`, `exerciseCategories`, the
-        // validation RegExps and `rerenderSubject` a fresh identity every pass — which re-creates the `track`-by-identity
-        // mode picker (NG0956), re-seeds the category selector's local working copy, and disconnects the Subject.
-        const config = this.programmingExerciseCreationConfig;
-        config.isImportFromFile = this.isImportFromFile;
-        config.isExternalImport = this.isExternalImport;
-        config.isImportFromExistingExercise = this.isImportFromExistingExercise;
-        config.isEdit = this.isEdit;
-        config.isExamMode = this.isExamMode();
-        config.auxiliaryRepositoriesSupported = this.auxiliaryRepositoriesSupported;
-        config.auxiliaryRepositoryDuplicateDirectories = this.auxiliaryRepositoryDuplicateDirectories;
-        config.auxiliaryRepositoryDuplicateNames = this.auxiliaryRepositoryDuplicateNames;
-        config.checkoutSolutionRepositoryAllowed = this.checkoutSolutionRepositoryAllowed;
-        config.invalidDirectoryNamePattern = this.invalidDirectoryNamePattern;
-        config.invalidRepositoryNamePattern = this.invalidRepositoryNamePattern;
-        config.titleNamePattern = EXERCISE_TITLE_NAME_REGEX;
-        config.shortNamePattern = this.shortNamePattern;
-        config.updateRepositoryName = this.repositoryNameUpdater;
-        config.updateCheckoutDirectory = this.checkoutDirectoryUpdater;
-        config.refreshAuxiliaryRepositoryChecks = this.auxiliaryRepositoryChecksRefresher;
-        // Assigned directly, never with a `?? []` fallback: this getter runs on every change-detection pass, so a
-        // fallback would hand the category selector a new array identity each pass. On a creation page, where the
-        // categories start out empty, that re-seeds the selector on every pass, which re-dirties this component and
-        // loops. A production build has no dev-mode guard to break that loop, so the page stops responding entirely.
-        // The field is initialised at its declaration, which is what makes the direct assignment safe.
-        config.exerciseCategories = this.exerciseCategories;
-        config.existingCategories = this.existingCategories;
-        config.updateCategories = this.categoriesChanged;
-        config.modePickerOptions = this.modePickerOptions;
-        config.withDependencies = this.withDependencies;
-        config.onWithDependenciesChanged = this.withDependenciesChanged;
-        config.packageNameRequired = this.packageNameRequired;
-        config.packageNamePattern = this.packageNamePattern;
-        config.supportedLanguages = this.supportedLanguages;
-        config.selectedProgrammingLanguage = this.selectedProgrammingLanguage;
-        config.onProgrammingLanguageChange = this.programmingLanguageChanged;
-        config.projectTypes = this.projectTypes;
-        config.selectedProjectType = this.selectedProjectType;
-        config.onProjectTypeChange = this.projectTypeChanged;
-        config.sequentialTestRunsAllowed = this.sequentialTestRunsAllowed;
-        config.staticCodeAnalysisAllowed = this.staticCodeAnalysisAllowed;
-        config.onStaticCodeAnalysisChanged = this.staticCodeAnalysisChanged;
-        config.onCheckoutSolutionRepositoryChanged = this.checkoutSolutionRepositoryChanged;
-        config.maxPenaltyPattern = this.maxPenaltyPattern;
-        config.templateParticipationResultLoaded = this.templateParticipationResultLoaded;
-        config.rerenderSubject = this.rerenderObservable;
-        config.validIdeSelection = this.validIdeSelection;
-        config.validOnlineIdeSelection = this.validOnlineIdeSelection;
-        config.inProductionEnvironment = this.inProductionEnvironment;
-        config.recreateBuildPlans = this.importOptions.recreateBuildPlans;
-        config.recreateBuildPlanChange = this.recreateBuildPlanChanged;
-        return config as ProgrammingExerciseCreationConfig;
-    }
+    readonly getProgrammingExerciseCreationConfig = computed<ProgrammingExerciseCreationConfig>(() => {
+        // Language options and repository settings change together with the edited exercise.
+        this.exerciseState.exercise();
+        return {
+            isImportFromFile: this.isImportFromFile,
+            isExternalImport: this.isExternalImport,
+            isImportFromExistingExercise: this.isImportFromExistingExercise,
+            isEdit: this.isEdit,
+            isExamMode: this.isExamMode(),
+            auxiliaryRepositoriesSupported: this.auxiliaryRepositoriesSupported,
+            auxiliaryRepositoryDuplicateDirectories: this.auxiliaryRepositoryDuplicateDirectories,
+            auxiliaryRepositoryDuplicateNames: this.auxiliaryRepositoryDuplicateNames,
+            checkoutSolutionRepositoryAllowed: this.checkoutSolutionRepositoryAllowed,
+            invalidDirectoryNamePattern: this.invalidDirectoryNamePattern,
+            invalidRepositoryNamePattern: this.invalidRepositoryNamePattern,
+            titleNamePattern: EXERCISE_TITLE_NAME_REGEX,
+            shortNamePattern: this.shortNamePattern,
+            updateRepositoryName: this.repositoryNameUpdater,
+            updateCheckoutDirectory: this.checkoutDirectoryUpdater,
+            refreshAuxiliaryRepositoryChecks: this.auxiliaryRepositoryChecksRefresher,
+            exerciseCategories: this.exerciseCategories,
+            existingCategories: this.existingCategories(),
+            updateCategories: this.categoriesChanged,
+            modePickerOptions: this.modePickerOptions,
+            withDependencies: this.withDependencies,
+            onWithDependenciesChanged: this.withDependenciesChanged,
+            packageNameRequired: this.packageNameRequired,
+            packageNamePattern: this.packageNamePattern,
+            supportedLanguages: this.supportedLanguages,
+            selectedProgrammingLanguage: this.selectedProgrammingLanguage,
+            onProgrammingLanguageChange: this.programmingLanguageChanged,
+            projectTypes: this.projectTypes,
+            selectedProjectType: this.selectedProjectType,
+            onProjectTypeChange: this.projectTypeChanged,
+            sequentialTestRunsAllowed: this.sequentialTestRunsAllowed,
+            staticCodeAnalysisAllowed: this.staticCodeAnalysisAllowed,
+            onStaticCodeAnalysisChanged: this.staticCodeAnalysisChanged,
+            onCheckoutSolutionRepositoryChanged: this.checkoutSolutionRepositoryChanged,
+            maxPenaltyPattern: this.maxPenaltyPattern,
+            templateParticipationResultLoaded: this.templateParticipationResultLoaded,
+            rerenderSubject: this.rerenderObservable,
+            validIdeSelection: this.validIdeSelection,
+            validOnlineIdeSelection: this.validOnlineIdeSelection,
+            inProductionEnvironment: this.inProductionEnvironment,
+            recreateBuildPlans: this.importOptions.recreateBuildPlans,
+            recreateBuildPlanChange: this.recreateBuildPlanChanged,
+        };
+    });
 }

@@ -60,10 +60,10 @@
                             </dd>
                         }
                         @if (exampleSolutionInfo()?.exampleSolution) {
-                            <dd class="max-w-max bg-(--editor-outline-background)" [innerHTML]="exampleSolutionInfo()?.exampleSolution"></dd>
+                            <dd class="max-w-max bg-(--raised-bg)" [innerHTML]="exampleSolutionInfo()?.exampleSolution"></dd>
                         }
                         @if (exercise().type === ExerciseType.PROGRAMMING) {
-                            <dd class="max-w-max bg-(--editor-outline-background)">
+                            <dd class="max-w-max bg-(--raised-bg)">
                                 <jhi-programming-exercise-example-solution-repo-download
                                     class="ms-2"
                                     [exerciseId]="exercise().id!"
@@ -72,7 +72,7 @@
                                 />
                             </dd>
                             @if (exampleSolutionInfo()?.programmingExercise?.releaseTestsWithExampleSolution) {
-                                <dd class="max-w-max bg-(--editor-outline-background)">
+                                <dd class="max-w-max bg-(--raised-bg)">
                                     <jhi-programming-exercise-example-solution-repo-download
                                         class="ms-2"
                                         [exerciseId]="exercise().id!"

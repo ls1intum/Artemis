@@ -65,7 +65,7 @@ export class GradingKeyTableComponent implements OnInit {
         this.findGradeSteps(this.courseId, this.examId).subscribe((gradeSteps) => {
             if (gradeSteps) {
                 this.title.set(gradeSteps.title);
-                this.gradeType.set(gradeSteps.gradeType);
+                this.gradeType.set(gradeSteps.gradeType ?? GradeType.NONE);
                 this.gradeSteps.set(this.gradingService.sortGradeSteps(gradeSteps.gradeSteps));
                 this.plagiarismGrade.set(gradeSteps.plagiarismGrade);
                 this.noParticipationGrade.set(gradeSteps.noParticipationGrade);

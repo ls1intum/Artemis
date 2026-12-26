@@ -45,7 +45,7 @@ const STATUS_CLASS: Record<IngestionCoverageStatus, string> = {
 };
 
 /** The left divider drawn before each column group. */
-const GROUP_DIVIDER = 'border-l border-surface-200 dark:border-surface-700';
+const GROUP_DIVIDER = 'border-l border-border';
 
 /** Debounce for the title search, so typing does not fire a request on every keystroke. */
 const SEARCH_DEBOUNCE_MS = 300;

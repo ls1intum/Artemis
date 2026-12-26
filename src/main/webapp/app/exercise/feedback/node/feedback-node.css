@@ -1,7 +1,7 @@
 .feedback-item__code-reference {
     --feedback-code-reference-bg: color-mix(in srgb, var(--tumaet-ui-text-color) 6%, transparent);
     --feedback-code-reference-chrome-bg: color-mix(in srgb, var(--tumaet-ui-text-color) 12%, transparent);
-    --feedback-code-reference-border-color: var(--surface-border);
+    --feedback-code-reference-border-color: var(--border-color);
     --feedback-code-reference-muted-color: var(--tumaet-ui-muted-color);
     --feedback-code-reference-highlight-bg: color-mix(in srgb, var(--tumaet-ui-primary-color) 18%, transparent);
     --feedback-code-reference-highlight-chrome-bg: color-mix(in srgb, var(--tumaet-ui-primary-color) 14%, var(--feedback-code-reference-chrome-bg));
@@ -17,7 +17,7 @@
     padding: 0.375rem 0.75rem;
     overflow-wrap: anywhere;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--feedback-code-reference-muted-color);
     border-bottom: 1px solid var(--feedback-code-reference-border-color);
@@ -39,7 +39,7 @@
     align-items: stretch;
     min-height: 2rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .feedback-item__code-reference-line--referenced {

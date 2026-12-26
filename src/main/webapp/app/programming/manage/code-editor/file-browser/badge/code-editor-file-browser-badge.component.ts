@@ -17,8 +17,6 @@ export class CodeEditorFileBrowserBadgeComponent {
     private translateService = inject(TranslateService);
 
     badge = input.required<FileBadge>();
-    onColoredBackground = input<boolean>(false);
-    // Only slightly darken the background and use white text
 
     get tooltip(): string | undefined {
         switch (this.badge().type) {

@@ -26,6 +26,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
+import { GradingScaleApi } from 'app/openapi/api/grading-scale-api';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { declareExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { mean, median, standardDeviation } from 'app/foundation/util/statistics.util';
@@ -79,7 +80,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { CommonModule } from '@angular/common';
-import { toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
+import { gradeTypeByResponse, toGradingScale } from 'app/assessment/shared/util/grading-scale-response.util';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 
@@ -129,6 +130,7 @@ export class ExamScoresComponent implements OnInit {
     private alertService = inject(AlertService);
     private localeConversionService = inject(LocaleConversionService);
     private gradingService = inject(GradingService);
+    private gradingScaleApi = inject(GradingScaleApi);
     private courseManagementService = inject(CourseManagementService);
     private readonly translateService = inject(TranslateService);
 
@@ -231,13 +233,13 @@ export class ExamScoresComponent implements OnInit {
     }
 
     private loadScoreSettings(courseId: number, examId: number) {
-        return forkJoin([this.gradingService.findGradingScaleForExam(courseId, examId), this.courseManagementService.findForInstructor(courseId)]);
+        return forkJoin([this.gradingScaleApi.getGradingScaleForExam(courseId, examId), this.courseManagementService.findForInstructor(courseId)]);
     }
 
     private refreshScoreSettings(courseId: number, examId: number) {
         return this.loadScoreSettings(courseId, examId).pipe(
             tap(([grading, course]) => {
-                const scale = grading.body ? toEntity(grading.body, course.body!) : undefined;
+                const scale = grading ? toGradingScale(grading, course.body!) : undefined;
                 if (scale) {
                     scale.gradeSteps = this.gradingService.sortGradeSteps(scale.gradeSteps);
                 }
@@ -601,7 +603,7 @@ export class ExamScoresComponent implements OnInit {
                 // An assessment or a verdict may have changed since the table was opened.
                 const columns: ExamExportColumns = {
                     exerciseGroups: this.uniqueGroupTitles(scores.exerciseGroups ?? []),
-                    gradeType: scale.body?.gradeSteps.gradeType,
+                    gradeType: scale?.gradeSteps.gradeType && gradeTypeByResponse[scale.gradeSteps.gradeType],
                     accuracyOfScores: course.body?.accuracyOfScores,
                     perAttemptMaxima: students.some((row) => row.maxPoints != null),
                     bonusStrategy: students.find((row) => row.gradeWithBonus?.bonusStrategy)?.gradeWithBonus?.bonusStrategy,

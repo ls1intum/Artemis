@@ -101,6 +101,18 @@ public class CompetencyProgressService {
     }
 
     /**
+     * Refresh the learner's progress for competencies linked to the lecture unit after a completion change.
+     *
+     * @param lectureUnitId the changed lecture unit
+     * @param userId        the affected learner
+     */
+    @Async
+    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId) {
+        SecurityUtils.setAuthorizationObject();
+        refreshForUserIds(courseCompetencyRepository.findAllIdsByLectureUnitId(lectureUnitId), Set.of(userId));
+    }
+
+    /**
      * Asynchronously update the progress for competencies linked to the given learning object (for the specified learners)
      *
      * @param learningObject The learning object for which to fetch the competencies
@@ -232,11 +244,14 @@ public class CompetencyProgressService {
 
     /** Refresh exactly the specified learners, including those with no previous progress. */
     void refreshForUsers(Set<Long> competencyIds, Collection<User> users) {
-        if (competencyIds.isEmpty() || users.isEmpty()) {
+        refreshForUserIds(competencyIds, users.stream().map(User::getId).collect(Collectors.toSet()));
+    }
+
+    private void refreshForUserIds(Set<Long> competencyIds, Set<Long> userIds) {
+        if (competencyIds.isEmpty() || userIds.isEmpty()) {
             return;
         }
-        var ids = users.stream().map(User::getId).collect(Collectors.toSet());
-        refreshCompetencies(competencyIds.stream().collect(Collectors.toMap(Function.identity(), ignored -> ids)), false);
+        refreshCompetencies(competencyIds.stream().collect(Collectors.toMap(Function.identity(), ignored -> userIds)), false);
     }
 
     void refreshCompetencies(Map<Long, Set<Long>> targets, boolean includeExisting) {

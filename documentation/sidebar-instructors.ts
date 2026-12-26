@@ -34,8 +34,11 @@ const sidebars: SidebarsConfig = {
                         id: 'exercises/programming-exercise/index',
                     },
                     items: [
+                        'exercises/programming-exercise/first-programming-exercise',
                         'exercises/programming-exercise/create-an-exercise',
+                        'exercises/programming-exercise/reuse-an-exercise',
                         'exercises/programming-exercise/write-code-and-tests',
+                        'exercises/programming-exercise/problem-statements',
                         'exercises/programming-exercise/testing-frameworks',
                         'exercises/programming-exercise/writing-test-cases',
                         'exercises/programming-exercise/maven-mirror',
@@ -81,10 +84,12 @@ const sidebars: SidebarsConfig = {
                 id: 'exams/intro',
             },
             items: [
+                'exams/first-exam',
                 'exams/create-an-exam',
                 'exams/add-exercises',
                 'exams/prepare-and-test',
                 'exams/conduct-an-exam',
+                'exams/exam-incidents',
                 'exams/assess-an-exam',
                 'exams/grade-and-publish',
                 'exams/review-and-complaints',
@@ -115,6 +120,7 @@ const sidebars: SidebarsConfig = {
             items: [
                 'assessment-grading/first-assessment',
                 'assessment-grading/assessment',
+                'assessment-grading/course-scores',
                 'assessment-grading/grading',
                 'assessment-grading/ai-feedback',
                 'assessment-grading/plagiarism-check',
