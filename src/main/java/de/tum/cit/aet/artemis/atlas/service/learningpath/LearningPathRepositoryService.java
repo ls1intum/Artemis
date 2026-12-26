@@ -58,7 +58,11 @@ public class LearningPathRepositoryService {
         // Competencies and prerequisites share a table. Load both together, keeping the sibling collections separate.
         var competencies = courseCompetencyRepository.findLearningPathCompetenciesByCourseId(learningPath.getCourse().getId());
         var byId = competencies.stream().collect(Collectors.toMap(CourseCompetency::getId, Function.identity()));
-        competencies.forEach(competency -> competency.setLectureUnitLinks(new HashSet<>()));
+        competencies.forEach(competency -> {
+            // Score rounding needs the course settings after the repository session has closed.
+            competency.setCourse(learningPath.getCourse());
+            competency.setLectureUnitLinks(new HashSet<>());
+        });
         if (!byId.isEmpty()) {
             for (var link : lectureUnitLinkRepository.findLearningPathLinksByCompetencyIdIn(byId.keySet())) {
                 var competency = byId.get(link.getCompetency().getId());
