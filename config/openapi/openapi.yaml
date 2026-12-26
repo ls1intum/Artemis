@@ -5117,6 +5117,99 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/LectureLearningStatistics'}
+  /api/iris/admin/dashboard/time-series:
+    get:
+      tags: [iris-admin-dashboard]
+      operationId: IrisAdminDashboard_getTimeSeries
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: to
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: span
+        in: query
+        required: true
+        schema: {type: string}
+      - name: metric
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/IrisDashboardMetric'}
+      - name: aiSelection
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/IrisDashboardAiSelection', default: ALL}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisDashboardTimeSeries'}
+  /api/iris/admin/dashboard/overview:
+    get:
+      tags: [iris-admin-dashboard]
+      operationId: IrisAdminDashboard_getOverview
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: to
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: aiSelection
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/IrisDashboardAiSelection', default: ALL}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisDashboardOverview'}
+  /api/iris/admin/dashboard/config:
+    get:
+      tags: [iris-admin-dashboard]
+      operationId: IrisAdminDashboard_getConfig
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IrisDashboardConfig'}
+  /api/iris/admin/dashboard/breakdown:
+    get:
+      tags: [iris-admin-dashboard]
+      operationId: IrisAdminDashboard_getBreakdown
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: to
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: dimension
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/IrisDashboardBreakdownDimension'}
+      - name: aiSelection
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/IrisDashboardAiSelection', default: ALL}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IrisDashboardBreakdownEntry'}
   /api/hyperion/variant-jobs:
     get:
       tags: [hyperion-exercise-variant]
@@ -12854,6 +12947,86 @@ components:
         type: {type: string}
         total: {type: integer, format: int64}
         completed: {type: integer, format: int64}
+    IrisDashboardMetric:
+      type: string
+      enum: [SESSIONS, MESSAGES, NO_RESPONSE_RATE, RESPONSE_TIME, RATINGS, TOKEN_COST,
+        ENGAGEMENT]
+    IrisDashboardAiSelection:
+      type: string
+      enum: [ALL, CLOUD, LOCAL]
+    IrisDashboardTimeSeries:
+      type: object
+      properties:
+        metric: {$ref: '#/components/schemas/IrisDashboardMetric'}
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/IrisDashboardTimeSeriesEntry'}
+      required: [entries, metric]
+    IrisDashboardTimeSeriesEntry:
+      type: object
+      properties:
+        bucketStart: {type: string, format: date-time}
+        series:
+          type: object
+          additionalProperties: {type: number, format: double}
+      required: [bucketStart, series]
+    IrisDashboardOverview:
+      type: object
+      properties:
+        totalSessions: {type: integer, format: int64}
+        activeSessions: {type: integer, format: int64}
+        engagementRate: {type: number, format: double}
+        totalMessages: {type: integer, format: int64}
+        uniqueUsers: {type: integer, format: int64}
+        noResponseRate: {type: number, format: double}
+        noResponseMessageCount: {type: integer, format: int64}
+        noResponseSessionCount: {type: integer, format: int64}
+        thumbsUpRatio: {type: number, format: double}
+        thumbsDownRatio: {type: number, format: double}
+        thumbsUpAbsoluteRate: {type: number, format: double}
+        thumbsDownAbsoluteRate: {type: number, format: double}
+        sessionsWithThumbsUp: {type: integer, format: int64}
+        sessionsWithThumbsDown: {type: integer, format: int64}
+        thumbsUpCount: {type: integer, format: int64}
+        thumbsDownCount: {type: integer, format: int64}
+        avgResponseTimeSeconds: {type: number, format: double}
+        p50ResponseTimeSeconds: {type: number, format: double}
+        p95ResponseTimeSeconds: {type: number, format: double}
+        totalTokenCostUsd: {type: number, format: double}
+        unpricedTokenCostRequests: {type: integer, format: int64}
+      required: [activeSessions, avgResponseTimeSeconds, engagementRate, noResponseMessageCount,
+        noResponseRate, noResponseSessionCount, p50ResponseTimeSeconds, p95ResponseTimeSeconds,
+        sessionsWithThumbsDown, sessionsWithThumbsUp, thumbsDownAbsoluteRate, thumbsDownCount,
+        thumbsDownRatio, thumbsUpAbsoluteRate, thumbsUpCount, thumbsUpRatio, totalMessages,
+        totalSessions, totalTokenCostUsd, uniqueUsers, unpricedTokenCostRequests]
+    IrisDashboardConfig:
+      type: object
+      properties:
+        maxQueryWindowDays: {type: integer, format: int32}
+        staleThresholdMinutes: {type: integer, format: int32}
+        digestEnabled: {type: boolean}
+        digestCron: {type: string}
+        alertEnabled: {type: boolean}
+        alertNoResponseRateThreshold: {type: number, format: double}
+        alertCheckIntervalMinutes: {type: integer, format: int32}
+        alertCooldownMinutes: {type: integer, format: int32}
+        alertLookbackMinutes: {type: integer, format: int32}
+        alertMinimumEligibleSessions: {type: integer, format: int32}
+        alertMinimumUserMessages: {type: integer, format: int32}
+      required: [alertCheckIntervalMinutes, alertCooldownMinutes, alertEnabled, alertLookbackMinutes,
+        alertMinimumEligibleSessions, alertMinimumUserMessages, alertNoResponseRateThreshold,
+        digestEnabled, maxQueryWindowDays, staleThresholdMinutes]
+    IrisDashboardBreakdownDimension:
+      type: string
+      enum: [CHAT_MODE, COURSE, MODEL]
+    IrisDashboardBreakdownEntry:
+      type: object
+      properties:
+        label: {type: string}
+        values:
+          type: object
+          additionalProperties: {type: number, format: double}
+      required: [values]
     VariantJob:
       type: object
       properties:
