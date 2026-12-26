@@ -2,144 +2,66 @@
 id: e2e-testing-iris
 title: E2E Testing Iris (Real Pyris)
 sidebar_label: E2E Testing Iris (Real Pyris)
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-23
 ---
-
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
-import Image, {ImageSize} from "../../src/components/Image/Image";
-
-import irisE2eDeployment from './assets/iris_e2e_deployment.png';
-import irisE2eSequence from './assets/iris_e2e_sequence.png';
 
 ## Background
 
-Iris is Artemis's AI tutor. It runs on [Pyris](https://github.com/ls1intum/Pyris), which has
-its own repository. A change to a REST endpoint, DTO, or callback in either repository can
-break the integration.
+The [Iris specs](https://github.com/ls1intum/Artemis/tree/develop/src/test/playwright/e2e/iris) exercise course chat,
+lecture chat and the activity feed with [Pyris](https://github.com/ls1intum/Pyris) and Weaviate.
+A local model stub makes the answers predictable. The tests still exercise authentication, tool calls, streaming and the callbacks to Artemis.
 
-An earlier test approach stubbed out Pyris itself, which meant it only ever verified
-Artemis's side of a *fake* contract. The current setup instead runs a **real Pyris** build
-against a real Weaviate, with **only the LLM replaced** by a deterministic, OpenAI-compatible
-mock server. This exercises the genuine Artemis ↔ Pyris wire contract end to end — endpoint
-paths, DTO field mapping, the async accepted-then-callback flow, authentication, run-state
-transitions — without ever calling a real model.
-
-This is exercised in two places:
-
-- **Locally**, via `RUN_IRIS=true ./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --filter "Iris"` (see
-  [Set up Playwright locally](./e2e-testing-playwright.mdx#fast-local-runner-recommended-for-development)
-  for the base runner).
-- **Nightly in CI**, via the [`Nightly Iris E2E`](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/nightly-iris-e2e.yml)
-  workflow, which runs Artemis `develop` against the current Pyris `main` commit.
-
-<Callout variant={CalloutVariant.info}>
-
-    The nightly workflow is a **non-blocking monitor**, not a PR gate. A failure means the
-    Artemis ↔ Pyris contract may have drifted; the root cause can live in *either* repository.
-    It opens (and updates) a tracking GitHub issue on failure rather than blocking any merge.
-
-</Callout>
+- To reproduce a failure, [prepare the local stack](#running-locally) with the same Artemis and Pyris revisions.
+- To investigate a [nightly run](#ci-the-nightly-workflow), start with the workflow log and test report.
+- To change a tool interaction or a reply, check [how the mock model works](#how-the-mock-llm-works).
 
 ## Architecture overview
 
-<Image src={irisE2eDeployment} alt="UML deployment diagram of the Iris real-Pyris e2e stack: Playwright, Artemis client and server, PostgreSQL, and a Docker network containing pyris-app, weaviate, and mock-llm" size={ImageSize.large} caption="Deployment overview: Playwright drives the Artemis client/server as usual; the Docker network adds a real Pyris, a real Weaviate, and the mock LLM — the only faked component." />
+Playwright drives the Angular client on port `9000`. The Artemis server on `8080` calls Pyris at
+`POST /api/v1/pipelines/chat/run`. Acceptance only confirms that Pyris received the request.
+Look for updates on `POST /api/iris/internal/pipelines/chat/runs/{runId}/status` and the WebSocket messages to the browser.
 
-| Component | What it is | Purpose |
-|-----------|-----------|---------|
-| `pyris-app` | Real Pyris, built from `ls1intum/Pyris` | Runs the actual chat pipeline (LangChain agent, tool calling, activity tracking, streaming) |
-| `weaviate` | Real [Weaviate](./weaviate-setup.mdx) vector database | Required for retrieval and for Pyris's `/health` endpoint to report healthy |
-| `mock-llm` | `src/test/playwright/support/iris-mock-llm/mock_llm.py` (this repo) | The **only** mocked component — a deterministic, OpenAI-compatible HTTP stub |
-| Artemis server/client | The regular fast-runner setup | Unmodified; Iris is turned on via server properties (see below) |
+The [Iris Compose stack](https://github.com/ls1intum/Artemis/blob/develop/src/test/playwright/support/iris-stack/docker-compose.yml)
+adds three containers to the [single-node setup](/developer/e2e-testing-playwright#set-up-playwright-locally).
 
-Artemis and Pyris talk over the **genuine wire contract**: Artemis POSTs a pipeline execution
-request to Pyris (`/api/v1/pipelines/chat/run`), gets back an immediate `202 Accepted`, and
-Pyris later POSTs one or more asynchronous status callbacks back to Artemis
-(`/api/iris/internal/pipelines/chat/runs/{token}/status`, authenticated with a shared bearer
-token). Artemis relays these to the browser over WebSocket. None of this plumbing is faked;
-only the LLM behind Pyris is.
+| Component | What to check |
+| --- | --- |
+| Pyris | Port `8000` serves the chat pipeline. Check `/api/v1/health/` before testing chat. |
+| [Weaviate](/developer/weaviate-setup) | Pyris needs the vector database for retrieval and readiness. Compose publishes `8001` and `50051`. |
+| Model stub | Pyris calls the stub on `8081` inside Docker. Compose publishes it on host port `8091` by default. |
 
 ## How the mock LLM works
 
-`mock_llm.py` is a dependency-free Python stdlib HTTP server (see the file's own docstring
-for the exact endpoint list) that implements just enough of the OpenAI Chat Completions API
-for Pyris's `openai_chat` / `openai_embedding` model clients:
+[The mock server](https://github.com/ls1intum/Artemis/blob/develop/src/test/playwright/support/iris-mock-llm/mock_llm.py)
+implements chat completions and embeddings. Try these cases when reviewing a change to the conversation.
 
-- **`POST /v1/chat/completions`** → a canned assistant message containing the marker
-  substring `mock-llm`, which the e2e assertions check for.
-- **`POST /v1/embeddings`** → a deterministic, constant-dimension embedding vector.
-- **`GET /v1/models`**, **`GET /health`**, **`GET /`** → liveness/model listing.
+| Latest user message | Expected behavior when Pyris offers tools |
+| --- | --- |
+| Ordinary question | The answer contains `mock-llm`. |
+| Includes `[e2e-tool]` | The model requests one tool, preferring course details. Check the live activity and the trail on the final answer. |
+| Includes `[e2e-two-tool-rounds]` | The model makes two successive tool calls. Check each step between its surrounding messages, then reload. |
 
-These behaviors make it possible to exercise more than "the model replies once":
+For a streaming request, `POST /v1/chat/completions` returns server-sent events, including tool call deltas.
+A plain JSON response to that request can leave the chat on “Thinking…” with an empty stream.
+Check the response format before increasing the test timeout.
 
-- **One tool-call round.** If the latest user message contains the marker `[e2e-tool]`
-  *and* the request offers tools, the mock first answers with a `tool_calls` response
-  (asking the agent to run `get_course_details` with no arguments) before its canned final
-  reply. This lets tests exercise the real activity-visibility pipeline — LangChain tool
-  hooks → Pyris's `ActivityTracker` → activity snapshots → Artemis relay → the activity feed
-  component — with a deterministic tool round, instead of asserting on hardcoded fake
-  "progress" text.
-- **Two tool-call rounds.** With the marker `[e2e-two-tool-rounds]` instead, the mock asks
-  for a tool twice, each time with its own preamble text, before the canned reply. Pyris then
-  sends two interim messages, and a test can check that each step shows between the message
-  before it and the message after it, live and after a reload.
-- **Server-Sent Events streaming.** Pyris streams chat answers to the browser as they
-  generate: every course/lecture chat completion is requested with `"stream": true` so Pyris
-  can forward partial deltas to Artemis while the model is still "typing" (see
-  [#13099](https://github.com/ls1intum/Artemis/pull/13099) /
-  [#13134](https://github.com/ls1intum/Artemis/pull/13134)). When the mock sees `stream:
-  true`, it re-shapes the same canned response into a sequence of `chat.completion.chunk`
-  Server-Sent Events instead of a single JSON body — content deltas, a tool-call delta when
-  applicable, a finish chunk, and a trailing usage chunk — so the `openai-python` streaming
-  client parses it correctly.
+The stub reads these optional environment variables inside its container.
 
-<Callout variant={CalloutVariant.warning}>
-
-    Before [#13149](https://github.com/ls1intum/Artemis/pull/13149), the mock ignored
-    `"stream": true` and always returned a plain non-streaming JSON body. The
-    `openai-python` client silently parses that mismatch as an **empty stream** — no
-    exception, no content — so the chat pipeline forwarded an empty answer to Artemis. In the
-    UI this looked like the chat staying on "Thinking…" forever and the tool activity chip
-    never appearing. If a future Pyris change requests streaming somewhere the mock
-    doesn't yet handle, expect the exact same silent-empty-stream failure mode.
-
-</Callout>
-
-The sequence diagram below traces one full chat turn through the tool-call round, showing
-where streaming and the callback protocol fit together:
-
-<Image src={irisE2eSequence} alt="UML sequence diagram of an Iris chat message flowing from Playwright through Artemis, Pyris, and the mock LLM, including the tool-call round and the streaming SSE responses" size={ImageSize.large} caption="Wire flow for one chat message with a tool-call round: Pyris calls the mock LLM twice (once for the tool decision, once for the final answer), streaming both, and posts two status callbacks back to Artemis (the answer, then the terminal run-state)." />
-
-Configuration (all optional, see the top of `mock_llm.py`):
-
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `MOCK_LLM_HOST` / `MOCK_LLM_PORT` | `0.0.0.0` / `8081` | Bind address |
-| `MOCK_LLM_REPLY` | a canned sentence containing `mock-llm` | The final answer text asserted on by e2e tests |
-| `MOCK_LLM_EMBED_DIM` | `1536` | Embedding vector dimension |
-| `MOCK_LLM_TOOL_MARKER` | `[e2e-tool]` | Marker in the user message that triggers the tool-call round |
-| `MOCK_LLM_TWO_ROUND_TOOL_MARKER` | `[e2e-two-tool-rounds]` | Marker in the user message that triggers two tool-call rounds |
-| `MOCK_LLM_TOOL_FOLLOWUP_DELAY_S` | `4.0` | Delay before the post-tool answer, so the UI assertion has time to see the finished tool chip |
+- `MOCK_LLM_HOST` and `MOCK_LLM_PORT` default to `0.0.0.0` and `8081`.
+- `MOCK_LLM_REPLY` controls the final answer. Keep the `mock-llm` marker used by the assertions.
+- `MOCK_LLM_EMBED_DIM` sets the embedding dimension, which defaults to `1536`.
+- `MOCK_LLM_TOOL_MARKER` and `MOCK_LLM_TWO_ROUND_TOOL_MARKER` set the two triggers above.
+- `MOCK_LLM_TOOL_FOLLOWUP_DELAY_S` defaults to four seconds, keeping the completed tool visible before the final answer.
 
 ## Running locally
 
-```bash
-RUN_IRIS=true ./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --filter "Iris"
-```
+[Check the Docker context, database volume and port owners](/developer/e2e-testing-playwright#set-up-playwright-locally)
+first. Use a disposable stack. The runner can delete the development database in `artemis-postgres-data` and
+terminate a process on port `8000` even before it checks for the Pyris image.
 
-This is the same [fast local runner](./e2e-testing-playwright.mdx#fast-local-runner-recommended-for-development)
-used for every other Playwright suite, with `RUN_IRIS=true` adding:
+### Prepare the Pyris image
 
-1. A check that the `pyris-e2e:local` Docker image exists, then `docker compose up -d` for
-   the stack in `src/test/playwright/support/iris-stack/` (`pyris-app`, `weaviate`,
-   `mock-llm`), waiting for Pyris's `/api/v1/health/` to report healthy.
-2. Server properties that turn Iris on: `ARTEMIS_IRIS_ENABLED=true`, `ARTEMIS_IRIS_URL` (→
-   Pyris), `ARTEMIS_IRIS_SECRETTOKEN` (the shared bearer token both sides must agree on).
-3. `server.url` overridden to `http://host.docker.internal:8080` so Pyris's container can
-   reach Artemis on the host for status callbacks.
-
-The runner looks for the `pyris-e2e:local` image. From your [Pyris checkout](https://github.com/ls1intum/Pyris),
-pull the image tagged for the commit you want to test, then give it the local tag.
+From the **Pyris checkout** at the revision you want to test, pull the image for that commit.
 
 ```bash
 pyris_sha=$(git rev-parse --verify HEAD)
@@ -147,45 +69,48 @@ pyris_image="ghcr.io/ls1intum/pyris:pyris-main-${pyris_sha}"
 docker pull "$pyris_image" && docker tag "$pyris_image" pyris-e2e:local
 ```
 
-If the image is unavailable, build it from that checkout's root with
-`docker build -f Dockerfile -t pyris-e2e:local .`. The [Iris test stack README](https://github.com/ls1intum/Artemis/blob/develop/src/test/playwright/support/iris-stack/README.md)
-also covers manual Compose commands, networking, and rebuilding the mock image after editing `mock_llm.py`.
+If the image is unavailable, build it from that checkout with `docker build -f Dockerfile -t pyris-e2e:local .`
+Record the commit. The runner uses `pyris-e2e:local` by default.
 
-`./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --stop` tears the whole stack down, including Postgres, the
-server, and the client.
+### Choose the scope
 
-**Debugging a failure:**
+From the **Artemis repository root**, use the nightly filter to reproduce the scheduled job.
 
-- `.e2e-local/server.log` / `.e2e-local/client.log` — Artemis server/client logs.
-- `docker logs iris-e2e-pyris` — Pyris's own logs (pipeline execution, tool calls, callback
-  attempts).
-- `docker logs iris-e2e-mock-llm` — every request the mock received, including whether it
-  detected a tool round or a streaming request (`chat.completions model=... tools=...
-  tool_round=... stream=...`).
-- The Playwright HTML report / trace, same as any other suite.
+```bash
+RUN_IRIS=true ./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --filter "Iris"
+```
 
-## CI: the nightly workflow
+The title filter also matches tests outside the Iris directory, including course home tests.
+For just the integration specs, replace `--filter "Iris"` with `--specs "e2e/iris/"`.
+Use [test discovery](/developer/e2e-testing-playwright#functionalities-covered) to check the scope before running.
+Verify that the Iris specs executed. They can skip when the server does not advertise Iris.
 
-The [`Nightly Iris E2E`](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/nightly-iris-e2e.yml)
-workflow runs daily and supports manual dispatch. The `pyris_ref` input accepts a branch,
-tag, or commit SHA from `ls1intum/Pyris`. The default is `refs/heads/main`.
+### Diagnose a failure
 
-For each run, the workflow checks out the selected ref and pulls the image tagged
-`pyris-main-<full SHA>`. It checks that the image's revision label matches the checkout.
-If the pull fails, the workflow builds the root Dockerfile from the same checkout.
+- **Startup fails.** Check `.e2e-local/server.log`, `.e2e-local/client.log` and `docker logs iris-e2e-pyris`.
+  The runner waits for `/api/v1/health/` and sets `ARTEMIS_IRIS_ENABLED`, `ARTEMIS_IRIS_URL` and `ARTEMIS_IRIS_SECRETTOKEN`.
+  Confirm the shared token matches the Pyris configuration without printing it.
+- **The chat never answers.** Verify that the Pyris container can reach Artemis at `host.docker.internal:8080`
+  for callbacks. Check `docker logs iris-e2e-mock-llm`.
+  Look for `stream=True` and compare `tool_rounds` with `tool_results` for the latest turn.
+- **A mock change has no effect.** Check the image running in Docker. The [stack README](https://github.com/ls1intum/Artemis/blob/develop/src/test/playwright/support/iris-stack/README.md)
+  covers rebuilding the mock image and debugging networking.
+- **The browser assertion fails.** Inspect the [Playwright trace and results](/developer/e2e-testing-playwright#diagnose-a-failed-run)
+  before rerunning.
 
-The test job uses a mock LLM and uploads the Playwright report and service logs. If it fails,
-a separate job opens or updates the "Nightly Iris e2e failed" tracking issue.
+Use `./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --stop` only if this run owns the stack.
+It stops the server, client and Iris containers and can remove the PostgreSQL volume.
+
+## CI and the nightly workflow {/* #ci-the-nightly-workflow */}
+
+The [nightly monitor](/developer/nightly-ci#iris-e2e) uses Pyris `main` by default.
+For manual runs, `pyris_ref` accepts a branch, tag or commit.
+The [workflow](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/nightly-iris-e2e.yml)
+checks the image revision label against the Pyris checkout or builds from that checkout if the pull fails.
+Look for `nightly-iris-playwright-report` and the “Nightly Iris e2e failed” tracking issue.
 
 ## Wire-contract coordination
 
-Because the contract spans two repositories, a change to it is usually a **coordinated pair
-of PRs** — one in each repo, merged close together (see
-[Artemis #13099](https://github.com/ls1intum/Artemis/pull/13099)/[#13134](https://github.com/ls1intum/Artemis/pull/13134)
-and the matching
-[edutelligence #658](https://github.com/ls1intum/edutelligence/pull/658)/[#660](https://github.com/ls1intum/edutelligence/pull/660)
-that introduced streaming and the run-state/activity protocol). When investigating a nightly
-failure, check both repositories' recent history around the failure time — the root cause,
-and the fix, can live in either one. [#13149](https://github.com/ls1intum/Artemis/pull/13149)
-is a worked example: the wire contract itself was fine, but the e2e mock LLM hadn't been
-updated for one new assumption (`stream: true`) the coordinated change introduced.
+Compare both commits with the last passing run. If a change affects the request, callback or event format,
+coordinate the Artemis and Pyris changes and test the pair together.
+Include both revisions, the failed step and any skipped specs in the [test report](/developer/work-with-ai#report-what-ran).

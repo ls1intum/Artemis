@@ -24,6 +24,20 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface PrerequisiteRepository extends ArtemisJpaRepository<Prerequisite, Long> {
 
+    /**
+     * Load the owning course in the same query when resolving exercise links.
+     *
+     * @param ids the requested IDs
+     * @return matching prerequisites with their courses
+     */
+    @Query("""
+            SELECT c
+            FROM Prerequisite c
+                JOIN FETCH c.course
+            WHERE c.id IN :ids
+            """)
+    List<Prerequisite> findAllWithCourseByIdIn(Set<Long> ids);
+
     @Query("""
             SELECT p
             FROM Prerequisite p

@@ -56,11 +56,7 @@
             <div class="selection-bar" animate.enter="selection-entering" animate.leave="selection-leaving">
                 <div class="flex items-center flex-wrap gap-4">
                     <div class="flex items-center gap-2">
-                        <span
-                            class="text-muted-color text-[0.875em]"
-                            jhiTranslate="artemisApp.exerciseManagement.selection.count"
-                            [translateValues]="{ count: selectedCount() }"
-                        ></span>
+                        <span class="text-muted-color text-xs" jhiTranslate="artemisApp.exerciseManagement.selection.count" [translateValues]="{ count: selectedCount() }"></span>
                         <button tumAetUiButton type="button" severity="secondary" variant="outlined" size="small" (click)="clearSelection()">
                             <span jhiTranslate="artemisApp.exerciseManagement.selection.deselectAll"></span>
                         </button>
@@ -206,7 +202,7 @@
                     <!-- Group footer: shared group meta info on the left, group-level actions on the right -->
                     @if (isGroup() && card.group) {
                         <div class="flex items-center justify-between flex-wrap gap-4 mt-4">
-                            <div class="flex flex-wrap gap-4 text-[0.875em] text-muted-color">
+                            <div class="flex flex-wrap gap-4 text-xs text-muted-color">
                                 <span>
                                     <span class="font-semibold"><span jhiTranslate="artemisApp.exercise.release"></span>:</span>
                                     @if (card.group.releaseDate) {

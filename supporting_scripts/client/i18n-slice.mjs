@@ -35,6 +35,7 @@ export const LANDING_NAMESPACES = [
     'artemisApp.lti.ltiSuccessLoginRequired',
     'artemisApp.outdatedAction',
     'artemisApp.outdatedAlert',
+    'artemisApp.sessionEndedAlert',
     'artemisApp.theme',
     'artemisApp.userSettings.passkeySettingsPage.error',
     'artemisApp.userSettings.setupPasskeyModal',

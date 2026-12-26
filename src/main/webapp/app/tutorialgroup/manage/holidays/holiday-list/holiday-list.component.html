@@ -30,7 +30,7 @@
             >
                 <!-- Fixed width so the date blocks line up however wide the localized month abbreviation is. -->
                 <div class="flex w-10 flex-none flex-col items-center" aria-hidden="true">
-                    <span class="text-[0.6875rem] tracking-wide uppercase opacity-60">{{ entry.monthLabel }}</span>
+                    <span class="text-xs tracking-wide uppercase opacity-60">{{ entry.monthLabel }}</span>
                     <span class="text-lg leading-tight font-bold">{{ entry.dayOfMonth }}</span>
                 </div>
 
@@ -38,7 +38,7 @@
                 <div class="flex min-w-0 flex-1 flex-col">
                     <span class="font-semibold break-words">{{ entry.holiday.reason }}</span>
                     <span class="sr-only" data-testid="holiday-list-accessible-date">{{ entry.accessibleDate }}</span>
-                    <span class="text-[0.8125rem] opacity-70" aria-hidden="true">{{ entry.whenLabel }} · {{ entry.timeLabel }}</span>
+                    <span class="text-sm opacity-70" aria-hidden="true">{{ entry.whenLabel }} · {{ entry.timeLabel }}</span>
                     <span class="sr-only">{{ entry.timeLabel }}</span>
                 </div>
 
@@ -86,7 +86,7 @@
 }
 
 @if (filter() === 'upcoming' && pastCount() > 0) {
-    <p class="m-0 border-t border-(--tumaet-ui-border-color) px-6 py-4 text-[0.8125rem] opacity-70" data-testid="holiday-list-past-note">
+    <p class="m-0 border-t border-(--tumaet-ui-border-color) px-6 py-4 text-sm opacity-70" data-testid="holiday-list-past-note">
         {{ 'artemisApp.pages.tutorialFreePeriodsManagement.pastHidden' | artemisTranslate: { count: pastCount() } }}
     </p>
 }

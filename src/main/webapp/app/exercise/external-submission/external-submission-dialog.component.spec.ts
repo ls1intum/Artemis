@@ -10,7 +10,7 @@ import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { By } from '@angular/platform-browser';
 import { ExternalSubmissionStudentSearchComponent } from 'app/exercise/external-submission/external-submission-student-search.component';
-import { ExternalSubmissionCandidate } from 'app/exercise/external-submission/external-submission-candidate.model';
+import type { ExternalSubmissionCandidate } from 'app/openapi/model/external-submission-candidate';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { MockProvider } from 'ng-mocks';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';

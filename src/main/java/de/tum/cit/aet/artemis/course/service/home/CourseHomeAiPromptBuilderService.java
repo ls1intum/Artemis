@@ -18,8 +18,6 @@ import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
-
 /** Explicit allowlist: private activity affects deterministic selection but never enters this prompt. */
 @Service
 @Lazy
@@ -42,7 +40,7 @@ public class CourseHomeAiPromptBuilderService {
      * @param locale the requested message language
      * @return the bounded system and user prompt strings
      */
-    public CourseHomeAiClient.Input build(CourseHomeDTO home, String locale) {
+    public CourseHomeAiClient.Input build(CourseHomeService.WelcomeContext home, String locale) {
         var next = home.nextStep();
         String step = "Choose a manageable learning step";
         if (next != null) {

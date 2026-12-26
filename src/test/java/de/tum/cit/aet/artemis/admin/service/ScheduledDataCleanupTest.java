@@ -345,7 +345,7 @@ class ScheduledDataCleanupTest extends AbstractSpringIntegrationIndependentTest 
         courseRepository.save(course);
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         exerciseUtilService.createPlagiarismCaseForUserForExercise(exercise, student, TEST_PREFIX, PlagiarismVerdict.PLAGIARISM);
-        return plagiarismCaseRepository.findByCourseId(course.getId()).stream().map(PlagiarismCase::getId).findFirst().orElseThrow();
+        return plagiarismCaseRepository.findByCourseIdAndStudentId(course.getId(), student.getId()).stream().map(PlagiarismCase::getId).findFirst().orElseThrow();
     }
 
     private Result oldCourseNonLatestRatedResultWithFeedback() {

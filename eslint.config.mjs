@@ -58,6 +58,11 @@ export default defineConfig(
         rules: { 'localRules/enforce-button-intent': 'error' },
     },
     {
+        // This pass over an inline template does not know the rules of the other one, so their exceptions look unused here.
+        files: ['src/main/webapp/app/**/*.button-intent'],
+        linterOptions: { reportUnusedDisableDirectives: 'off' },
+    },
+    {
         files: ['src/main/webapp/app/**/*.ts'],
         ignores: ['**/*.spec.ts'],
         processor: buttonInlineTemplates,
@@ -76,6 +81,7 @@ export default defineConfig(
         },
         rules: {
             'localRules/no-raw-tailwind-color-palette': 'error',
+            'localRules/enforce-text-and-button-sizes': 'error',
             'localRules/no-primeng-component-classes': 'error',
             'localRules/require-chart-accessible-name': 'error',
             // A property binding is re-evaluated on every change-detection pass, so `.bind()` there hands the
@@ -138,6 +144,12 @@ export default defineConfig(
             'localRules/no-bootstrap-classes': 'error',
             'localRules/no-primeng-component-classes': 'error',
             'localRules/no-raw-tailwind-color-palette': 'error',
+            'localRules/enforce-text-and-button-sizes': 'error',
         },
+    },
+    {
+        // The landing page has its own sizes. oxlint.config.mts leaves out its stylesheets in the same way.
+        files: ['src/main/webapp/app/core/landing/**'],
+        rules: { 'localRules/enforce-text-and-button-sizes': 'off' },
     },
 );

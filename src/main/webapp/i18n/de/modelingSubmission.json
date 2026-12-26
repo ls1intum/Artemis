@@ -18,7 +18,7 @@
             "model": "Modell",
             "explanationText": "Erklärung",
             "resizeExplanation": "Erklärung in der Größe ändern",
-            "explanationPlaceholder": "Füge Kontext hinzu, der dein Modell erklärt …",
+            "explanationPlaceholder": "Erkläre dein Modell …",
             "problemStatement": "Problemstellung",
             "resizePanel": "Größe von {{ panel }} ändern",
             "maxScore": "<strong>Max. Punktzahl: {{maxScore}}</strong>",

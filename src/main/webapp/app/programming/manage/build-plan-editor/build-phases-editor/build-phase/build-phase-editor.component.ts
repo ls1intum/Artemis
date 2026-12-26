@@ -68,8 +68,8 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
             padding: 0 0.5rem;
             border-radius: 9999px;
             background: var(--primary);
-            color: var(--white);
-            font-size: 0.75rem;
+            color: var(--text-on-dark);
+            font-size: var(--text-xs);
             font-weight: 700;
         }
     `,

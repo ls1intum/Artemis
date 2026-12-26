@@ -1,24 +1,13 @@
 /* Rules that only apply in the dark theme. Prefer a token in dark.css; add a rule here only if a token cannot express it. */
 
-/*
- * The dark theme shows `text-primary` lighter than the brand colour. The rule is in the layer of the Tailwind
- * utilities and has a higher specificity, so it also applies to the important form of the utility (`text-primary!`).
- */
-@layer utilities {
-    html[data-theme='dark'] .text-primary,
-    html[data-theme='dark'] .text-primary\! {
-        color: #b7d3ec !important;
-    }
-}
-
 [data-theme='dark'] input:-webkit-autofill,
 [data-theme='dark'] input:-webkit-autofill:hover,
 [data-theme='dark'] input:-webkit-autofill:focus,
 [data-theme='dark'] input:-webkit-autofill:active {
     -webkit-background-clip: text;
-    -webkit-text-fill-color: var(--white);
+    -webkit-text-fill-color: var(--body-color);
     transition: background-color 5000s ease-in-out 0s;
-    box-shadow: inset 0 0 20px 20px var(--input-color);
+    box-shadow: inset 0 0 20px 20px var(--module-bg);
 }
 
 /*
