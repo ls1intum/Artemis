@@ -797,6 +797,7 @@ describe('PresentationAssessmentManagementComponent', () => {
         const savedAssessment: PresentationAssessment = { ...presentationAssessment, id: 43, title: 'New presentation' };
         presentationAssessmentService.create.mockReturnValue(of(new HttpResponse({ body: savedAssessment })));
         component.startCreate();
+        navigateSpy.mockClear();
 
         component.handlePresentationDialogSave({
             presentationAssessment: { title: 'New presentation', description: 'Description', maxPoints: 25, courseId },
@@ -815,6 +816,7 @@ describe('PresentationAssessmentManagementComponent', () => {
         expect(presentationAssessmentService.findAllByCourseId).toHaveBeenCalledTimes(1);
         expect(component.presentationAssessments()).toEqual([presentationAssessment, savedAssessment]);
         expect(component.presentationDialogVisible()).toBe(false);
+        expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/course-management', courseId, 'presentations', 43], { replaceUrl: false });
     });
 
     it('should update parent presentation data after dialog save', async () => {
@@ -823,6 +825,7 @@ describe('PresentationAssessmentManagementComponent', () => {
         component.startEdit(presentationAssessment);
         await fixture.whenStable();
         presentationAssessmentService.findStudentRows.mockClear();
+        navigateSpy.mockClear();
 
         component.handlePresentationDialogSave({
             presentationAssessment: { ...presentationAssessment, title: 'Updated presentation' },
@@ -836,6 +839,7 @@ describe('PresentationAssessmentManagementComponent', () => {
             }),
         );
         expect(alertService.success).toHaveBeenCalledWith('artemisApp.presentationAssessment.updated');
+        expect(navigateSpy).not.toHaveBeenCalled();
         expect(component.presentationDialogVisible()).toBe(false);
         expect(component.presentationAssessments()).toEqual([savedAssessment]);
         expect(presentationAssessmentService.findAllByCourseId).toHaveBeenCalledTimes(1);
@@ -1467,12 +1471,14 @@ describe('PresentationAssessmentManagementComponent', () => {
     it('should open an empty grading dialog for the presentation from the enter grade button', () => {
         routeParamMap.next(convertToParamMap({ courseId, presentationId: presentationAssessment.id }));
         fixture.detectChanges();
+        const translate = vi.spyOn(translateService, 'instant');
 
         clickByTestId('create-instance-button');
 
         expect(component.instanceDialogVisible()).toBe(true);
         expect(instanceDialog().instance()).toBeUndefined();
         expect(instanceDialog().presentationAssessment()).toEqual(presentationAssessment);
+        expect(translate).toHaveBeenCalledWith('artemisApp.presentationAssessment.instance.createLabel', { title: 'Final presentation' });
     });
 
     it('should delete an instance only after the deletion was confirmed', () => {

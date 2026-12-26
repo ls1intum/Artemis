@@ -1,7 +1,14 @@
 <div class="presentation-page flex flex-col">
     <div *titleBarActions class="flex items-center justify-end">
         @if (isAtLeastEditor()) {
-            <tumaet-ui-button id="create-presentation-assessment" data-testid="create-presentation-button" size="small" [icon]="faPlus" (clicked)="startCreate()">
+            <tumaet-ui-button
+                id="create-presentation-assessment"
+                data-testid="create-presentation-button"
+                size="small"
+                [icon]="faPlus"
+                [disabled]="!presentationAssessmentsLoaded()"
+                (clicked)="startCreate()"
+            >
                 <span jhiTranslate="artemisApp.presentationAssessment.home.createLabel"></span>
             </tumaet-ui-button>
         }
@@ -287,7 +294,10 @@
         [closable]="!isSaving()"
         [closeOnEscape]="!isSaving()"
         [dismissableMask]="false"
-        [header]="(dialogInstance() ? 'artemisApp.presentationAssessment.instance.editLabel' : 'artemisApp.presentationAssessment.instance.createLabel') | artemisTranslate"
+        [header]="
+            (dialogInstance() ? 'artemisApp.presentationAssessment.instance.editLabel' : 'artemisApp.presentationAssessment.instance.createLabel')
+                | artemisTranslate: { title: dialogInstancePresentationAssessment()?.title }
+        "
         [closeButtonAriaLabel]="'entity.action.close' | artemisTranslate"
     >
         @if (instanceDialogVisible() && dialogInstancePresentationAssessment(); as presentationAssessment) {

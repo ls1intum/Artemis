@@ -125,7 +125,7 @@
                 "type": "Typ filtern"
             },
             "instance": {
-                "createLabel": "Präsentationsinstanz hinzufügen",
+                "createLabel": "Note für {{ title }} eintragen",
                 "editLabel": "Präsentationsinstanz bearbeiten"
             },
             "noExisting": "Für diesen Kurs gibt es noch keine Präsentationsbewertungen.",
