@@ -1520,4 +1520,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         return getValueElseThrow(findWithTemplateParticipationAndLatestSubmissionById(exerciseId), exerciseId);
     }
 
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "auxiliaryRepositories", "submissionPolicy",
+            "exerciseGroup.exam.course" })
+    List<ProgrammingExercise> findForExamPreparationByIdIn(Collection<Long> exerciseIds);
 }

@@ -27,7 +27,6 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeTargetKind;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeCase;
-import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeLearningDTO;
@@ -37,6 +36,7 @@ import de.tum.cit.aet.artemis.course.dto.home.CourseHomeTeachingTeamDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseHomeRepository;
 import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
+import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeSessionsDTO;
 import de.tum.cit.aet.artemis.lecture.api.LectureCourseHomeApi;
 
@@ -70,7 +70,7 @@ class CourseHomeServiceTest {
         var header = mock(CourseHomeRepository.Header.class);
         when(header.getId()).thenReturn(COURSE);
         when(header.getTitle()).thenReturn("Course");
-        when(header.getCourseInformationSharingConfiguration()).thenReturn(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
+        user.setLogin("student");
         when(courses.findHeaderById(COURSE)).thenReturn(Optional.of(header));
         when(authorization.isAtLeastStudentInCourse(COURSE)).thenReturn(true);
         when(configurations.findStudentWelcomeContextByCourseId(COURSE)).thenReturn(Optional.empty());
@@ -79,8 +79,7 @@ class CourseHomeServiceTest {
         when(team.load(COURSE, 0, 3)).thenReturn(new CourseHomeTeachingTeamDTO(List.of(), false, 0));
         when(communication.load(anyLong(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
-        when(tabs.getAvailableTabs(COURSE, user, CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING, false))
-                .thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false));
+        when(tabs.getAvailableTabs(COURSE, user.getLogin(), false)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false));
     }
 
     @Test
@@ -132,7 +131,8 @@ class CourseHomeServiceTest {
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
         var history = new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE,
                 List.of(new IrisCourseHomeSessionsDTO.ItemDTO(10L, "Weather question", "COURSE", COURSE, "Course", NOW.minusSeconds(3600))));
-        when(sections.chats(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(history);
+        when(sections.chats(anyLong(), any(), any(), any())).thenReturn(new IrisCourseHomeDTO(true, history));
+        when(tabs.getAvailableTabs(COURSE, user.getLogin(), true)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, true, false, false, true, false, false));
         var home = new CourseHomeService(courses, configurations, visits, learning, team, tabs, new CourseHomeContextService(), authorization, sections,
                 mock(CourseHomeAiPolicyService.class));
 

@@ -87,6 +87,31 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @EntityGraph(type = LOAD, attributePaths = { "exercises", "exercises.exerciseGroup", "exercises.exerciseGroup.exam", "studentParticipations" })
     Optional<StudentExam> findWithExercisesAndStudentParticipationsById(Long studentExamId);
 
+    @EntityGraph(attributePaths = "studentParticipations")
+    Optional<StudentExam> findWithStudentParticipationsById(long studentExamId);
+
+    /**
+     * Append the already persisted attempts in exercise order. Managing the owning collection is enough to
+     * write the join rows without merging the detached exam, exercises and participations.
+     *
+     * @param studentExamId the practice exam attempt
+     * @param generated     newly initialized participations
+     * @return all participations linked to this attempt
+     */
+    @Transactional // ok because the ordered association must be updated on the managed student exam
+    default List<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+        var studentExam = getValueElseThrow(findWithStudentParticipationsById(studentExamId), studentExamId);
+        var linked = studentExam.getStudentParticipations();
+        if (!linked.isEmpty()) {
+            // Replace superseded links on this attempt only. Other attempts keep their own history.
+            Set<Long> replaced = new HashSet<>();
+            generated.forEach(participation -> replaced.add(participation.getExercise().getId()));
+            linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
+        }
+        linked.addAll(generated);
+        return new ArrayList<>(linked);
+    }
+
     @Query("""
             SELECT se
             FROM StudentExam se
@@ -232,16 +257,6 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 AND (se.submitted IS NULL OR se.submitted = FALSE)
             """)
     long countOtherUnsubmittedTestRuns(@Param("examId") long examId, @Param("userId") long userId, @Param("studentExamId") long studentExamId);
-
-    @Query("""
-            SELECT se
-            FROM StudentExam se
-                JOIN FETCH se.user
-                LEFT JOIN FETCH se.examSessions
-            WHERE se.exam.id = :examId
-                AND se.testRun IS NOT TRUE
-            """)
-    Set<StudentExam> findByExamIdWithSessions(@Param("examId") long examId);
 
     @Query("""
             SELECT se.id, se.workingTime, se.started, se.startedDate, se.submitted, se.submissionDate
@@ -698,6 +713,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 AND se.user.id = :userId
             """)
     Optional<StudentExam> findByExerciseIdAndUserId(@Param("exerciseId") Long exerciseId, @Param("userId") Long userId);
+
+    @Query("""
+            SELECT se.submitted, se.testRun, se.started, se.startedDate, se.workingTime
+            FROM StudentExam se
+                JOIN se.exercises e
+            WHERE (se.testRun = FALSE OR (se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
+                AND e.id = :exerciseId AND se.user.id = :userId
+            """)
+    Optional<StudentExamWorkingPeriodDTO> findWorkingPeriodByExerciseIdAndUserId(long exerciseId, long userId);
 
     @Query("""
             SELECT MAX(se.workingTime)

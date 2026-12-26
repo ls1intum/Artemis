@@ -23,7 +23,8 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
 
-    record Overview(long channelId, Long participantId, Boolean moderator, Boolean favorite, Boolean hidden, Boolean muted, ZonedDateTime lastRead, Long unread, long members) {
+    record Overview(long channelId, long userId, Long participantId, Boolean moderator, Boolean favorite, Boolean hidden, Boolean muted, ZonedDateTime lastRead, Long unread,
+            long members) {
     }
 
     /**
@@ -34,7 +35,7 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
      * @return one row per channel with nullable settings for non-members
      */
     @Query("""
-            SELECT c.id, viewer.id, viewer.isModerator, viewer.isFavorite, viewer.isHidden, viewer.isMuted, viewer.lastRead, viewer.unreadMessagesCount, COUNT(participant.id)
+            SELECT c.id, :userId, viewer.id, viewer.isModerator, viewer.isFavorite, viewer.isHidden, viewer.isMuted, viewer.lastRead, viewer.unreadMessagesCount, COUNT(participant.id)
             FROM Channel c
                 LEFT JOIN c.conversationParticipants viewer ON viewer.user.id = :userId
                 LEFT JOIN c.conversationParticipants participant ON c.isCourseWide = FALSE
@@ -42,6 +43,24 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
             GROUP BY c.id, viewer.id, viewer.isModerator, viewer.isFavorite, viewer.isHidden, viewer.isMuted, viewer.lastRead, viewer.unreadMessagesCount
             """)
     List<Overview> findOverview(@Param("channelIds") Set<Long> channelIds, @Param("userId") long userId);
+
+    /**
+     * Fetch personalized settings for a membership update. A removed recipient still needs a row, with no membership.
+     * The uncorrelated count is shared across recipients, avoiding a join of every viewer to every participant.
+     *
+     * @param channelId the updated channel
+     * @param userIds   the recipients
+     * @return one overview per viewer
+     */
+    @Query("""
+            SELECT c.id, u.id, viewer.id, viewer.isModerator, viewer.isFavorite, viewer.isHidden, viewer.isMuted, viewer.lastRead, viewer.unreadMessagesCount,
+                (SELECT COUNT(p.id) FROM ConversationParticipant p WHERE p.conversation.id = :channelId)
+            FROM Channel c
+                JOIN User u ON u.id IN :userIds
+                LEFT JOIN c.conversationParticipants viewer ON viewer.user = u
+            WHERE c.id = :channelId
+            """)
+    List<Overview> findMembershipOverviews(long channelId, Set<Long> userIds);
 
     @Query("""
             SELECT DISTINCT channel

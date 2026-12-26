@@ -3,7 +3,9 @@ package de.tum.cit.aet.artemis.exercise.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -139,7 +142,11 @@ public class ParticipationDeletionService {
      * @param participationId the participationId of the entity
      */
     public void delete(long participationId) {
-        StudentParticipation participation = studentParticipationRepository.findByIdElseThrow(participationId);
+        deleteParticipation(studentParticipationRepository.findByIdElseThrow(participationId));
+    }
+
+    private void deleteParticipation(StudentParticipation participation) {
+        long participationId = participation.getId();
         log.info("Request to delete Participation : {}", participation);
 
         if (participation instanceof ProgrammingExerciseStudentParticipation programmingExerciseParticipation) {
@@ -147,8 +154,11 @@ public class ParticipationDeletionService {
             String buildPlanId = programmingExerciseParticipation.getBuildPlanId();
 
             if (buildPlanId != null) {
-                final var projectKey = programmingExerciseParticipation.getProgrammingExercise().getProjectKey();
-                continuousIntegrationService.orElseThrow().deleteBuildPlan(projectKey, buildPlanId);
+                var exercise = programmingExerciseParticipation.getProgrammingExercise();
+                if (exercise == null) {
+                    throw new IllegalStateException("Cannot delete the build plan for participation " + participationId + " without a programming exercise");
+                }
+                continuousIntegrationService.orElseThrow().deleteBuildPlan(exercise.getProjectKey(), buildPlanId);
             }
             if (programmingExerciseParticipation.getRepositoryUri() != null) {
                 try {
@@ -241,4 +251,35 @@ public class ParticipationDeletionService {
         }
     }
 
+    /** Group all participations for the reset, including test runs, in a single read. */
+    Map<Long, List<Long>> findExamParticipationIdsByExercise(List<Long> exerciseIds) {
+        return studentParticipationRepository.findIdsForExamReset(exerciseIds).stream().collect(
+                Collectors.groupingBy(ExerciseAttemptIdDTO::exerciseId, Collectors.mapping(ExerciseAttemptIdDTO::participationId, Collectors.toCollection(ArrayList::new))));
+    }
+
+    /**
+     * Preparation can create attempts while slow repository or build-plan cleanup runs. Recheck all
+     * exercises together before replacing the old student exams.
+     *
+     * @param exercises exercises of the exam being regenerated
+     */
+    public void deleteLateExamParticipations(List<Exercise> exercises) {
+        if (exercises.isEmpty()) {
+            return;
+        }
+        var lateAttempts = findExamParticipationIdsByExercise(exercises.stream().map(Exercise::getId).toList());
+        for (var exercise : exercises) {
+            var ids = lateAttempts.get(exercise.getId());
+            if (ids != null) {
+                deleteExamParticipations(exercise, ids);
+            }
+        }
+    }
+
+    /** Delete one exercise's participations through the normal cleanup of repositories, build plans and assessment data. */
+    void deleteExamParticipations(Exercise exercise, List<Long> participationIds) {
+        // A test run using this exercise may have been removed since the batch lookup.
+        participationIds.forEach(id -> studentParticipationRepository.findById(id).ifPresent(this::deleteParticipation));
+        competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(exercise));
+    }
 }

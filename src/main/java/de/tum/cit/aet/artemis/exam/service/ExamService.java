@@ -253,8 +253,20 @@ public class ExamService {
      * @return true if the student should see the result, false otherwise
      */
     public static boolean shouldStudentSeeResult(StudentExam studentExam, StudentParticipation participation) {
-        return (studentExam.getExam().isStarted() && Boolean.FALSE.equals(studentExam.isEnded()) && participation instanceof ProgrammingExerciseStudentParticipation)
-                || studentExam.areResultsPublishedYet();
+        return shouldStudentSeeResult(studentExam.getExam(), studentExam.isEnded(), studentExam.areResultsPublishedYet(), participation);
+    }
+
+    /**
+     * Shared result visibility for loaded exams and the working-period projection.
+     *
+     * @param exam          the exam containing the exercise
+     * @param ended         whether the individual attempt has ended, or null when its end is unknown
+     * @param published     whether results have been published for this attempt
+     * @param participation the student's participation
+     * @return whether the student may see the result
+     */
+    public static boolean shouldStudentSeeResult(Exam exam, Boolean ended, boolean published, StudentParticipation participation) {
+        return published || (exam.isStarted() && Boolean.FALSE.equals(ended) && participation instanceof ProgrammingExerciseStudentParticipation);
     }
 
     /**
@@ -311,31 +323,13 @@ public class ExamService {
             return examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
         }
         else {
-            return findWithExerciseGroupsAndExercisesAndDetailsByIdElseThrow(examId);
+            return examRepository.findWithExerciseDetails(examId, this::populateExerciseDetails);
         }
     }
 
-    /**
-     * Loads an {@link Exam} with its exercise groups, exercises, and exercise-specific details.
-     * <p>
-     * For quiz exercises, this also loads and attaches their {@link QuizQuestion}s.
-     * For programming exercises, this loads and attaches template/solution participations along with
-     * the latest {@link Result} for each participation's latest submission.
-     *
-     * @param examId the id of the exam
-     * @return the fully populated exam
-     * @throws EntityNotFoundException if the exam does not exist
-     */
-    private Exam findWithExerciseGroupsAndExercisesAndDetailsByIdElseThrow(long examId) {
-        Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
-
-        Set<QuizExercise> quizExercises = getAllExercisesForExamByType(exam, QuizExercise.class);
-        Set<ProgrammingExercise> programmingExercises = getAllExercisesForExamByType(exam, ProgrammingExercise.class);
-
-        populateQuizQuestions(quizExercises);
-        populateProgrammingExerciseParticipationsAndResults(programmingExercises);
-
-        return exam;
+    private void populateExerciseDetails(Exam exam) {
+        populateQuizQuestions(getAllExercisesForExamByType(exam, QuizExercise.class));
+        populateProgrammingExerciseParticipationsAndResults(getAllExercisesForExamByType(exam, ProgrammingExercise.class));
     }
 
     /**
@@ -383,10 +377,17 @@ public class ExamService {
 
         attachParticipationsToExercises(programmingExercises, templateParticipations, solutionParticipations);
 
-        Map<Long, Result> latestTemplateResults = loadLatestResultsBySubmissionIdForParticipations(templateParticipations);
-        Map<Long, Result> latestSolutionResults = loadLatestResultsBySubmissionIdForParticipations(solutionParticipations);
-
-        attachResultsToSubmissions(programmingExercises, latestTemplateResults, latestSolutionResults);
+        Set<Participation> participations = new HashSet<>(templateParticipations);
+        participations.addAll(solutionParticipations);
+        var results = loadLatestResultsBySubmissionIdForParticipations(participations);
+        for (var participation : participations) {
+            for (var submission : participation.getSubmissions()) {
+                var result = results.get(submission.getId());
+                if (result != null) {
+                    submission.setResults(Set.of(result));
+                }
+            }
+        }
     }
 
     /**
@@ -412,30 +413,6 @@ public class ExamService {
             }
             if (solutionByExerciseId.containsKey(exercise.getId())) {
                 exercise.setSolutionParticipation(solutionByExerciseId.get(exercise.getId()));
-            }
-        });
-    }
-
-    /**
-     * Attaches the latest results to submissions of both template and solution participations.
-     */
-    private void attachResultsToSubmissions(Set<ProgrammingExercise> programmingExercises, Map<Long, Result> latestTemplateResults, Map<Long, Result> latestSolutionResults) {
-        programmingExercises.forEach(ex -> {
-            if (ex.getSolutionParticipation() != null && ex.getSolutionParticipation().getSubmissions() != null) {
-                ex.getSolutionParticipation().getSubmissions().forEach(sub -> {
-                    Result result = latestSolutionResults.get(sub.getId());
-                    if (result != null) {
-                        sub.setResults(Set.of(result));
-                    }
-                });
-            }
-            if (ex.getTemplateParticipation() != null && ex.getTemplateParticipation().getSubmissions() != null) {
-                ex.getTemplateParticipation().getSubmissions().forEach(sub -> {
-                    Result result = latestTemplateResults.get(sub.getId());
-                    if (result != null) {
-                        sub.setResults(Set.of(result));
-                    }
-                });
             }
         });
     }
@@ -1449,16 +1426,19 @@ public class ExamService {
      * @param exam - the exam for which we set the properties
      */
     public void setExamProperties(Exam exam) {
-        exam.getExerciseGroups().forEach(exerciseGroup -> {
-            exerciseGroup.getExercises().forEach(exercise -> {
-                // Set transient property for quiz exam exercise if test runs exist
-                if (exercise instanceof QuizExercise) {
-                    studentParticipationRepository.checkTestRunsExist(exercise);
+        var exercises = exam.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).collect(Collectors.toMap(Exercise::getId, Function.identity()));
+        exercises.values().forEach(exercise -> exercise.setNumberOfParticipations(0L));
+        if (!exercises.isEmpty()) {
+            for (var row : studentParticipationRepository.countExamParticipations(exercises.keySet())) {
+                var exercise = exercises.get(row.exerciseId());
+                if (!row.testRun()) {
+                    exercise.setNumberOfParticipations(row.count());
                 }
-            });
-            // set transient number of participations for each exercise
-            studentParticipationRepository.addNumberOfExamExerciseParticipations(exerciseGroup);
-        });
+                else if (exercise instanceof QuizExercise) {
+                    exercise.setTestRunParticipationsExist(true);
+                }
+            }
+        }
         // set transient number of registered users
         examRepository.setNumberOfExamUsersForExams(List.of(exam));
     }

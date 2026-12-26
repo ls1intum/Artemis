@@ -16,6 +16,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,7 +25,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.RequestBody;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRep
 import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -136,7 +137,19 @@ public class ConversationService {
      * @return an optional conversation
      */
     public Optional<Conversation> isMemberOrCreateForCourseWideElseThrow(Long conversationId, User user, Optional<ZonedDateTime> lastReadDate) {
-        Conversation conversation = getConversationById(conversationId);
+        return isMemberOrCreateForCourseWideElseThrow(getConversationById(conversationId), user, lastReadDate);
+    }
+
+    /**
+     * Check visibility and membership using the conversation loaded with a post.
+     *
+     * @param conversation the persisted conversation
+     * @param user         the requesting user
+     * @param lastReadDate optional initial read timestamp
+     * @return the conversation if a course-wide join was needed
+     */
+    public Optional<Conversation> isMemberOrCreateForCourseWideElseThrow(Conversation conversation, User user, Optional<ZonedDateTime> lastReadDate) {
+        var conversationId = conversation.getId();
         checkConversationVisibilityElseThrow(conversation, user);
         if (isMember(conversationId, user.getId())) {
             return Optional.empty();
@@ -165,9 +178,16 @@ public class ConversationService {
      * @return the conversation that has been loaded
      */
     public Conversation loadConversationWithParticipantsIfGroupChat(Long conversationId) {
-        var conversation = conversationRepository.findByIdElseThrow(conversationId);
+        return loadParticipantsIfGroupChat(getConversationById(conversationId));
+    }
+
+    /**
+     * @param conversation the conversation loaded by the caller
+     * @return the conversation with members loaded if its display name needs them
+     */
+    public Conversation loadParticipantsIfGroupChat(Conversation conversation) {
         if (conversation instanceof GroupChat) {
-            return conversationRepository.findWithParticipantsById(conversationId).orElseThrow();
+            return conversationRepository.findWithParticipantsById(conversation.getId()).orElseThrow();
         }
         return conversation;
     }
@@ -195,6 +215,9 @@ public class ConversationService {
         var filteredChannels = isOnlyStudent ? filterVisibleChannelsForStudents(channelsOfUser.stream()).toList() : channelsOfUser;
 
         var conversationIds = Stream.concat(chatsById.keySet().stream(), filteredChannels.stream().map(Channel::getId)).toList();
+        if (conversationIds.isEmpty()) {
+            return List.of();
+        }
         var userConversationInfos = conversationRepository.getUserInformationForConversations(conversationIds, requestingUser.getId()).stream()
                 .collect(Collectors.toMap(UserConversationInfo::getConversationId, Function.identity()));
         // Every course member takes part in a course-wide channel, so its participants are not counted row by row but taken from the course member count below
@@ -218,8 +241,7 @@ public class ConversationService {
 
         var chatDTOs = chatsById.entrySet().stream().map(entry -> conversationDTOService.convertChatToDto(entry.getValue(), requestingUser.getId(),
                 userConversationInfos.get(entry.getKey()), generalConversationInfos.get(entry.getKey())));
-        var channelDTOs = filteredChannels.stream().map(channel -> conversationDTOService.convertChannelToDTO(requestingUser, channel, userConversationInfos.get(channel.getId()),
-                generalConversationInfos.get(channel.getId())));
+        var channelDTOs = conversationDTOService.convertChannelsForConversationList(requestingUser, filteredChannels, userConversationInfos, generalConversationInfos);
 
         List<ConversationDTO> conversationDTOs = Stream.concat(chatDTOs, channelDTOs).toList();
         conversationDTOService.fillSubTypeReferenceDates(conversationDTOs);
@@ -230,15 +252,14 @@ public class ConversationService {
      * Determines if the user has unread messages in that course: new messages of other users since they last read a conversation, or
      * replies that raised the unread count of a conversation, which are no new messages
      *
-     * @param courseId       the id of the course
-     * @param requestingUser the user for which the conversations should be checked
+     * @param courseId the id of the course
+     * @param viewer   the authorized viewer and their staff visibility
      * @return true if the user has unread messages in that course, false otherwise
      */
-    public boolean userHasUnreadMessages(Long courseId, User requestingUser) {
-        boolean isTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, requestingUser);
+    public boolean userHasUnreadMessages(Long courseId, CourseViewerDTO viewer) {
         ZonedDateTime now = ZonedDateTime.now();
-        return conversationRepository.userHasUnreadMessageInCourse(courseId, requestingUser.getId(), isTutor, now)
-                || conversationParticipantRepository.userHasConversationWithUnreadCountInCourse(courseId, requestingUser.getId(), isTutor, now);
+        return conversationRepository.userHasUnreadMessageInCourse(courseId, viewer.userId(), viewer.staff(), now)
+                || conversationParticipantRepository.userHasConversationWithUnreadCountInCourse(courseId, viewer.userId(), viewer.staff(), now);
     }
 
     public void markAsRead(Long conversationId, Long userId) {
@@ -287,8 +308,7 @@ public class ConversationService {
      * @param memberLimit  the maximum number of members in the conversation
      */
     public void registerUsersToConversation(Course course, Set<User> users, Conversation conversation, Optional<Integer> memberLimit) {
-        var existingUsers = conversationParticipantRepository.findConversationParticipantsByConversationId(conversation.getId()).stream().map(ConversationParticipant::getUser)
-                .collect(Collectors.toSet());
+        var existingUsers = conversationParticipantRepository.findMemberUsers(conversation.getId());
         var usersToBeRegistered = users.stream().filter(user -> !existingUsers.contains(user)).collect(Collectors.toSet());
 
         if (memberLimit.isPresent()) {
@@ -304,8 +324,7 @@ public class ConversationService {
         }
         if (!newConversationParticipants.isEmpty()) {
             conversationParticipantRepository.saveAll(newConversationParticipants);
-            broadcastOnConversationMembershipChannel(course, CommunicationCrudAction.CREATE, conversation, usersToBeRegistered);
-            broadcastOnConversationMembershipChannel(course, CommunicationCrudAction.UPDATE, conversation, existingUsers);
+            broadcastMembershipChanges(course, conversation, CommunicationCrudAction.CREATE, usersToBeRegistered, existingUsers);
         }
     }
 
@@ -315,8 +334,8 @@ public class ConversationService {
      * @param conversation conversation which members to notify
      */
     public void notifyAllConversationMembersAboutUpdate(Conversation conversation) {
-        var usersToContact = conversationParticipantRepository.findConversationParticipantsByConversationId(conversation.getId()).stream().map(ConversationParticipant::getUser)
-                .collect(Collectors.toSet());
+        var usersToContact = conversation instanceof Channel ? conversationParticipantRepository.findMemberUsersWithRoles(conversation.getId())
+                : conversationParticipantRepository.findMemberUsers(conversation.getId());
         broadcastOnConversationMembershipChannel(conversation.getCourse(), CommunicationCrudAction.UPDATE, conversation, usersToContact);
     }
 
@@ -336,8 +355,7 @@ public class ConversationService {
             usersToContact = userRepository.findAllWithCourseRolesAndAuthoritiesByDeletedIsFalseAndLoginIn(logins);
         }
         else {
-            usersToContact = conversationParticipantRepository.findConversationParticipantsWithUserCourseRolesByConversationId(channel.getId()).stream()
-                    .map(ConversationParticipant::getUser).collect(Collectors.toSet());
+            usersToContact = conversationParticipantRepository.findMemberUsersWithRoles(channel.getId());
         }
         broadcastOnConversationMembershipChannel(channel.getCourse(), CommunicationCrudAction.UPDATE, channel, usersToContact);
     }
@@ -351,16 +369,12 @@ public class ConversationService {
      * @return the users that were participants of the conversation and have been removed; the other given users are ignored
      */
     public Set<User> deregisterUsersFromAConversation(Course course, Set<User> users, Conversation conversation) {
-        var existingUsers = conversationParticipantRepository.findConversationParticipantsByConversationId(conversation.getId()).stream().map(ConversationParticipant::getUser)
-                .collect(Collectors.toSet());
+        var existingUsers = conversationParticipantRepository.findMemberUsers(conversation.getId());
         var usersToBeDeregistered = users.stream().filter(existingUsers::contains).collect(Collectors.toSet());
         var remainingUsers = existingUsers.stream().filter(user -> !usersToBeDeregistered.contains(user)).collect(Collectors.toSet());
-        var participantsToRemove = conversationParticipantRepository.findConversationParticipantsByConversationIdAndUserIds(conversation.getId(),
-                usersToBeDeregistered.stream().map(User::getId).collect(Collectors.toSet()));
-        if (!participantsToRemove.isEmpty()) {
-            conversationParticipantRepository.deleteAll(participantsToRemove);
-            broadcastOnConversationMembershipChannel(course, CommunicationCrudAction.DELETE, conversation, usersToBeDeregistered);
-            broadcastOnConversationMembershipChannel(course, CommunicationCrudAction.UPDATE, conversation, remainingUsers);
+        var ids = usersToBeDeregistered.stream().map(User::getId).toList();
+        if (!ids.isEmpty() && conversationParticipantRepository.removeMembers(conversation.getId(), ids) > 0) {
+            broadcastMembershipChanges(course, conversation, CommunicationCrudAction.DELETE, usersToBeDeregistered, remainingUsers);
         }
         return usersToBeDeregistered;
     }
@@ -386,32 +400,63 @@ public class ConversationService {
      */
     // TODO: this should be Async
     public void broadcastOnConversationMembershipChannel(Course course, CommunicationCrudAction crudAction, Conversation conversation, Set<User> recipients) {
-        recipients.forEach(user -> sendToConversationMembershipChannel(crudAction, conversation, user, course.getId()));
+        broadcastMembershipChanges(course, conversation, crudAction, recipients, Set.of());
     }
 
-    private void sendToConversationMembershipChannel(CommunicationCrudAction crudAction, Conversation conversation, User user, long courseId) {
-        if (!isConversationVisibleToUser(conversation, user)) {
-            // Remove a previously visible channel from the student's cache after its date is postponed, without
-            // disclosing its current name, description or linked item through the membership update.
-            var hiddenChannel = new ChannelDTO();
-            hiddenChannel.setId(conversation.getId());
-            websocketMessagingService.sendMessageToUser(user.getLogin(), CONVERSATION_MEMBERSHIP.at(courseId, user.getId()),
-                    new ConversationWebsocketDTO(hiddenChannel, CommunicationCrudAction.DELETE));
+    // Load the same post-change membership state once for both the affected users and the remaining members.
+    private void broadcastMembershipChanges(Course course, Conversation conversation, CommunicationCrudAction action, Set<User> affected, Set<User> remaining) {
+        if (affected.isEmpty() && remaining.isEmpty()) {
             return;
         }
-        ConversationDTO dto;
-        if (crudAction.equals(CommunicationCrudAction.NEW_MESSAGE)) {
-            // we do not want to recalculate the whole dto for a new message, just the information needed for updating the unread messages
-            dto = conversationDTOService.convertToDTOWithNoExtraDBCalls(conversation);
+        Set<User> recipients = affected;
+        if (!remaining.isEmpty()) {
+            recipients = new HashSet<>(affected);
+            recipients.addAll(remaining);
         }
-        else {
-            dto = conversationDTOService.convertToDTO(conversation, user);
-            // Without these the updated channel would replace the sidebar's copy and silently lose its current marker
-            conversationDTOService.fillSubTypeReferenceDates(List.of(dto));
+        boolean newMessage = action == CommunicationCrudAction.NEW_MESSAGE;
+        if (!newMessage && conversation instanceof Channel && recipients.size() > 1) {
+            recipients = loadChannelRecipients(recipients);
         }
+        Set<User> visible = new HashSet<>();
+        for (var user : recipients) {
+            if (isConversationVisibleToUser(conversation, user)) {
+                visible.add(user);
+            }
+            else {
+                // Invalidate a previously visible channel without disclosing its name, dates or linked item.
+                var hidden = new ChannelDTO();
+                hidden.setId(conversation.getId());
+                sendMembershipUpdate(course, user, hidden, CommunicationCrudAction.DELETE);
+            }
+        }
+        if (visible.isEmpty()) {
+            return;
+        }
+        if (newMessage) {
+            // Unread events do not need personalized membership data.
+            for (var user : visible) {
+                sendMembershipUpdate(course, user, conversationDTOService.convertToDTOWithNoExtraDBCalls(conversation), action);
+            }
+            return;
+        }
+        var updates = conversationDTOService.membershipUpdates(conversation, visible);
+        for (var user : visible) {
+            sendMembershipUpdate(course, user, updates.apply(user), affected.contains(user) ? action : CommunicationCrudAction.UPDATE);
+        }
+    }
 
-        var websocketDTO = new ConversationWebsocketDTO(dto, crudAction);
-        websocketMessagingService.sendMessageToUser(user.getLogin(), CONVERSATION_MEMBERSHIP.at(courseId, user.getId()), websocketDTO);
+    private Set<User> loadChannelRecipients(Set<User> recipients) {
+        var missing = recipients.stream().filter(user -> !user.isCourseRolesLoaded() || !Hibernate.isInitialized(user.getAuthorities())).map(User::getLogin)
+                .collect(Collectors.toSet());
+        if (missing.isEmpty()) {
+            return recipients;
+        }
+        var loaded = userRepository.findAllWithCourseRolesAndAuthoritiesByDeletedIsFalseAndLoginIn(missing).stream().collect(Collectors.toMap(User::getId, Function.identity()));
+        return recipients.stream().map(user -> loaded.getOrDefault(user.getId(), user)).collect(Collectors.toSet());
+    }
+
+    private void sendMembershipUpdate(Course course, User user, ConversationDTO dto, CommunicationCrudAction action) {
+        websocketMessagingService.sendMessageToUser(user.getLogin(), CONVERSATION_MEMBERSHIP.at(course.getId(), user.getId()), new ConversationWebsocketDTO(dto, action));
     }
 
     /**
@@ -599,16 +644,9 @@ public class ConversationService {
      * @param userLogins the logins to search users by
      * @return set of users with the given logins
      */
-    public Set<User> findUsersInDatabase(@RequestBody List<String> userLogins) {
-        Set<User> users = new HashSet<>();
-        for (String userLogin : userLogins) {
-            if (userLogin == null || userLogin.isEmpty()) {
-                continue;
-            }
-            var userToRegister = userRepository.findOneWithAuthoritiesByLogin(userLogin);
-            userToRegister.ifPresent(users::add);
-        }
-        return users;
+    public Set<User> findUsersInDatabase(List<String> userLogins) {
+        var logins = userLogins.stream().filter(login -> login != null && !login.isEmpty()).collect(Collectors.toSet());
+        return logins.isEmpty() ? new HashSet<>() : userRepository.findAllWithAuthoritiesByLoginIn(logins);
     }
 
     /**

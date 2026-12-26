@@ -419,7 +419,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         List<PlagiarismCase> oldCasesBefore = plagiarismCaseRepository.findByCourseId(oldCourseId);
         assertThat(oldCasesBefore).hasSize(1);
         long oldCaseId = oldCasesBefore.getFirst().getId();
-        long oldPostId = plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPost(student.getId(), oldExercise.getId()).orElseThrow().getPost().getId();
+        long oldPostId = plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPostAndAnswerPost(student.getId(), oldExercise.getId()).orElseThrow().getPost().getId();
         assertThat(postRepository.findById(oldPostId)).isPresent();
 
         // Attach a plagiarism submission whose plagiarism_case_id FK is RESTRICT. The delete must null this FK (via the
@@ -466,7 +466,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         courseRepository.save(examCourse);
         exerciseUtilService.createPlagiarismCaseForUserForExercise(examExercise, student, TEST_PREFIX, PlagiarismVerdict.PLAGIARISM);
 
-        long examCaseId = plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPost(student.getId(), examExercise.getId()).orElseThrow().getId();
+        long examCaseId = plagiarismCaseRepository.findNotifiedCaseInfo(student.getId(), examExercise.getId()).orElseThrow().id();
         assertThat(dataCleanupService.countPlagiarismCasesOfOldCourses().plagiarismCases()).isGreaterThanOrEqualTo(1);
 
         dataCleanupService.deletePlagiarismCasesOfOldCourses();

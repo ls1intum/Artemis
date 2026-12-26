@@ -1061,32 +1061,4 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                )
             """)
     Set<Result> findLatestResultsWithAssessmentNoteBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
-
-    @Query("""
-            SELECT r
-            FROM Submission s
-                JOIN s.results r
-                LEFT JOIN FETCH r.feedbacks f
-            WHERE s.id = :submissionId
-                AND r.id IN (
-                    SELECT MAX(r2.id)
-                    FROM Submission s2
-                        JOIN s2.results r2
-                    WHERE s2.id = :submissionId
-                        AND (
-                            (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
-                            OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
-                            OR (
-                                r2.completionDate IS NOT NULL
-                                AND (
-                                    s2.participation.exercise.assessmentDueDate IS NULL
-                                    OR s2.participation.exercise.assessmentDueDate < :dateTime
-                                )
-                            )
-                        )
-                    GROUP BY CASE WHEN r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
-                )
-            ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
-            """)
-    List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(@Param("submissionId") long submissionId, @Param("dateTime") ZonedDateTime dateTime);
 }

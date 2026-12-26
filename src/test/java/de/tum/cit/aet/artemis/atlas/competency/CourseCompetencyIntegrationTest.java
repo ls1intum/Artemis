@@ -255,6 +255,23 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void lectureCompletionAndUndoRefreshOnlyTheCurrentStudent() throws Exception {
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var competency = competencyUtilService.createCompetency(course);
+        competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(competency, textUnitOfLectureOne, 1));
+        var url = "/api/lecture/lectures/" + textUnitOfLectureOne.getLecture().getId() + "/lecture-units/" + textUnitOfLectureOne.getId() + "/completion?completed=";
+
+        request.postWithoutLocation(url + "true", null, HttpStatus.OK, null);
+        await().untilAsserted(() -> assertThat(competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), student.getId()))
+                .hasValueSatisfying(progress -> assertThat(progress.getProgress()).isEqualTo(100)));
+
+        request.postWithoutLocation(url + "false", null, HttpStatus.OK, null);
+        await().untilAsserted(() -> assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId()).getProgress()).isZero());
+        assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(competency.getId())).containsExactly(student.getId());
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void completedLectureUnitCountsOnceWhenOtherStudentsAlsoCompletedIt() {
         var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
@@ -262,8 +279,8 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         var competency = competencyUtilService.createCompetency(course);
         competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(competency, textUnitOfLectureOne, 1));
         var unit = textUnitRepository.findById(textUnitOfLectureOne.getId()).orElseThrow();
-        lectureUnitService.setLectureUnitCompletion(unit, student, true);
-        lectureUnitService.setLectureUnitCompletion(unit, other, true);
+        lectureUnitService.setLectureUnitCompletion(unit.getId(), student.getId(), true);
+        lectureUnitService.setLectureUnitCompletion(unit.getId(), other.getId(), true);
 
         competencyProgressService.updateProgressByLearningObjectSync(unit, Set.of(student, other));
 
@@ -673,7 +690,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void getCompetencyStudentProgressShouldReturnProgress() throws Exception {
             User student1 = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
-            lectureUnitService.setLectureUnitCompletion(textUnitRepository.findById(textUnitOfLectureOne.getId()).orElseThrow(), student1, true);
+            lectureUnitService.setLectureUnitCompletion(textUnitOfLectureOne.getId(), student1.getId(), true);
 
             createTextExerciseParticipationSubmissionAndResult(textExercise, student1, 10.0, 0.0, 90, true);
             createTextExerciseParticipationSubmissionAndResult(textExercise, student1, 10.0, 0.0, 85, false);
@@ -685,7 +702,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             assertThat(studentCompetencyProgress1.getProgress()).isEqualTo(22);
             assertThat(studentCompetencyProgress1.getConfidence()).isEqualTo(0.75);
 
-            lectureUnitService.setLectureUnitCompletion(attachmentVideoUnitRepository.findById(attachmentVideoUnitOfLectureOne.getId()).orElseThrow(), student1, true);
+            lectureUnitService.setLectureUnitCompletion(attachmentVideoUnitOfLectureOne.getId(), student1.getId(), true);
 
             CompetencyProgress studentCompetencyProgress2 = request.get(
                     "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress?refresh=false", HttpStatus.OK,

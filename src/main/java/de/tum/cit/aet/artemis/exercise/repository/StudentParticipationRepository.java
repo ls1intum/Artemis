@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -40,7 +41,6 @@ import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -53,7 +53,9 @@ import de.tum.cit.aet.artemis.exercise.dto.AssessmentPublicationRecipientDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StartedExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 
@@ -946,48 +948,84 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<StudentParticipation> findByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
 
-    /**
-     * Whether the student already has a participation in one of the given states for an exercise, on the given side of
-     * the test run divide.
-     * <p>
-     * A test run and a graded attempt keep separate participations for the same exercise and student, and only the
-     * matching ones are ever read back. Preparing one must therefore not treat the other's participation as the work
-     * being already set up. Pass {@link InitializationState#statesThatCompleted} to ask for a state having been reached
-     * rather than matched exactly.
-     *
-     * @param exerciseId           the id of the exercise
-     * @param studentId            the id of the student
-     * @param testRun              whether to look at the test run participations or at the graded ones
-     * @param initializationStates the states that count
-     * @return true if the student has such a participation
-     */
-    boolean existsByExerciseIdAndStudentIdAndTestRunAndInitializationStateIn(long exerciseId, long studentId, boolean testRun,
-            Collection<InitializationState> initializationStates);
+    @Query("""
+            SELECT p.exercise.id, p.id
+            FROM StudentParticipation p
+            WHERE p.exercise.id IN :exerciseIds
+                AND p.student.id = :studentId
+            ORDER BY p.initializationDate DESC, p.id DESC
+            """)
+    List<ExerciseAttemptIdDTO> findPracticeExamAttemptIds(Collection<Long> exerciseIds, long studentId);
 
     /**
-     * Reads which students already have a participation in one of the given states for an exercise, as ids only.
-     * <p>
-     * Answers for a whole cohort at once what
-     * {@link #existsByExerciseIdAndStudentIdAndTestRunAndInitializationStateIn} answers for one student, so that
-     * preparing an exam does not need one query and one full participation row per student and exercise. Pass
-     * {@link InitializationState#statesThatCompleted} to ask for a state having been reached rather than matched
-     * exactly.
+     * Only the links of the current attempt can satisfy a retry of partially completed practice setup.
      *
-     * @param exerciseId           the id of the exercise
-     * @param testRun              whether to look at the test run participations or at the graded ones
-     * @param initializationStates the states that count
-     * @return the ids of the students with such a participation, empty for team exercises
+     * @param studentExamId the attempt being started
+     * @param states        states that have completed initialization
+     * @param latestIds     the current submission target for each exercise
+     * @return the exercise IDs already initialized for this attempt
      */
     @Query("""
-            SELECT participation.student.id
-            FROM StudentParticipation participation
-            WHERE participation.exercise.id = :exerciseId
-                AND participation.student.id IS NOT NULL
-                AND participation.testRun = :testRun
-                AND participation.initializationState IN :initializationStates
+            SELECT p.exercise.id
+            FROM StudentExam se
+                JOIN se.studentParticipations p
+            WHERE se.id = :studentExamId
+                AND p.initializationState IN :states
+                AND p.id IN :latestIds
             """)
-    Set<Long> findStudentIdsWithParticipationInStateByExerciseIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("testRun") boolean testRun,
-            @Param("initializationStates") Collection<InitializationState> initializationStates);
+    Set<Long> findInitializedExerciseIdsForAttempt(long studentExamId, Collection<InitializationState> states, Collection<Long> latestIds);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE StudentParticipation p
+            SET p.initializationState = FINISHED
+            WHERE p.id IN :previousIds
+                AND p.student.id = :studentId
+                AND p.exercise.id = :exerciseId
+                AND (p.initializationState IS NULL OR p.initializationState <> FINISHED)
+            """)
+    void finishPreviousAttempts(List<Long> previousIds, long studentId, long exerciseId);
+
+    /**
+     * Number the new practice attempt from all previous participations, including test runs. Finish only the
+     * registrations seen before the insert, so a concurrent start cannot be finished by this update.
+     *
+     * @param participation       new participation, with the test run flag already set
+     * @param previousIds         the learner's prior participation ids for this exercise
+     * @param provisionCredential store the Git token for a programming attempt
+     * @return the newly inserted participation
+     */
+    @Transactional // ok because the insert and the transition of the previous attempts must succeed together
+    default StudentParticipation insertPracticeExamAttempt(StudentParticipation participation, List<Long> previousIds, Consumer<StudentParticipation> provisionCredential) {
+        participation.setAttempt(previousIds.size());
+        var inserted = saveAndFlush(participation);
+        provisionCredential.accept(inserted);
+        if (!previousIds.isEmpty()) {
+            finishPreviousAttempts(previousIds, getArbitraryValueElseThrow(participation.getStudent()).getId(), participation.getExercise().getId());
+        }
+        return inserted;
+    }
+
+    @Query("""
+            SELECT DISTINCT p.exercise.id
+            FROM StudentParticipation p
+            WHERE p.exercise.id IN :exerciseIds
+                AND p.student.id = :studentId
+                AND p.testRun = :testRun
+                AND p.initializationState IN :states
+            """)
+    Set<Long> findInitializedExerciseIds(Collection<Long> exerciseIds, long studentId, boolean testRun, Collection<InitializationState> states);
+
+    @Query("""
+            SELECT p.exercise.id, p.student.id
+            FROM StudentParticipation p
+            WHERE p.exercise.id IN :exerciseIds
+                AND p.student.id IS NOT NULL
+                AND p.testRun = FALSE
+                AND p.initializationState IN :states
+            """)
+    List<StartedExerciseDTO> findStartedStudents(Collection<Long> exerciseIds, Collection<InitializationState> states);
 
     /**
      * The student's participations in an exercise, with their submissions and results.
@@ -1470,6 +1508,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             FROM StudentExam se
                 JOIN se.exam e
                 JOIN se.studentParticipations p
+                LEFT JOIN FETCH p.exercise exercise
+                LEFT JOIN FETCH exercise.exerciseGroup exerciseGroup
+                LEFT JOIN FETCH exerciseGroup.exam
                 LEFT JOIN FETCH p.submissions s
                 LEFT JOIN FETCH s.results r
                 LEFT JOIN FETCH r.assessor
@@ -1486,6 +1527,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             FROM StudentExam se
                 JOIN se.exam e
                 JOIN se.studentParticipations p
+                LEFT JOIN FETCH p.exercise exercise
+                LEFT JOIN FETCH exercise.exerciseGroup exerciseGroup
+                LEFT JOIN FETCH exerciseGroup.exam
                 LEFT JOIN FETCH p.submissions s
                 LEFT JOIN FETCH s.results r
             WHERE p.testRun = FALSE
@@ -1831,19 +1875,22 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Long countParticipationsByExerciseIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("testRun") boolean testRun);
 
-    /**
-     * Adds the transient property numberOfParticipations for each exercise to
-     * let instructors know which exercise has how many participations
-     *
-     * @param exerciseGroup exercise group for which to add transient property
-     */
-    default void addNumberOfExamExerciseParticipations(ExerciseGroup exerciseGroup) {
-        exerciseGroup.getExercises().forEach(exercise -> {
-            Long numberOfParticipations = countParticipationsByExerciseIdAndTestRun(exercise.getId(), false);
-            // avoid setting to null in case not participations exist
-            exercise.setNumberOfParticipations((numberOfParticipations != null) ? numberOfParticipations : 0);
-        });
+    record ExamParticipationCount(long exerciseId, boolean testRun, long count) {
     }
+
+    /**
+     * Keep graded participations separate from the test runs that restrict quiz editing.
+     *
+     * @param exerciseIds the exercises of this exam
+     * @return counts by exercise and test-run flag for the groups with at least one participation
+     */
+    @Query("""
+            SELECT p.exercise.id, p.testRun, COUNT(p)
+            FROM StudentParticipation p
+            WHERE p.exercise.id IN :exerciseIds AND p.testRun IS NOT NULL
+            GROUP BY p.exercise.id, p.testRun
+            """)
+    List<ExamParticipationCount> countExamParticipations(Set<Long> exerciseIds);
 
     /**
      * Gets all the participations of the user in the given exercises
@@ -2427,4 +2474,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     OR p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.FINISHED)
             """)
     long countInitializedParticipationsForExamIgnoreTestRuns(@Param("examId") long examId);
+
+    @Query("""
+            SELECT p.exercise.id, p.id
+            FROM StudentParticipation p
+            WHERE p.exercise.id IN :exerciseIds
+            """)
+    List<ExerciseAttemptIdDTO> findIdsForExamReset(List<Long> exerciseIds);
 }

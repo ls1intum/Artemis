@@ -172,9 +172,8 @@ public class ConversationResource extends ConversationManagementResource {
     public ResponseEntity<Boolean> hasUnreadMessages(@PathVariable Long courseId) {
         checkCommunicationEnabledElseThrow(courseId);
 
-        var requestingUser = userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        return ResponseEntity.ok(conversationService.userHasUnreadMessages(courseId, requestingUser));
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
+        return ResponseEntity.ok(conversationService.userHasUnreadMessages(courseId, viewer));
     }
 
     /**

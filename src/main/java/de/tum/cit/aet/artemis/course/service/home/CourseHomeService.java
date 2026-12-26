@@ -76,8 +76,15 @@ public class CourseHomeService {
         this.optionalSections = optionalSections;
     }
 
-    public void checkAccess(long courseId) {
-        header(courseId);
+    /**
+     * Check existence after authorization without loading the course description. Elevated admins can have access without a course role.
+     *
+     * @param courseId the authorized course
+     */
+    public void requireExistingCourse(long courseId) {
+        if (!courses.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
     }
 
     private CourseHomeRepository.Header header(long courseId) {
@@ -108,13 +115,14 @@ public class CourseHomeService {
         var info = new CourseHomeDTO.CourseInfoDTO(header.getId(), header.getTitle(), header.getDescription(),
                 header.getLanguage() == null ? null : header.getLanguage().getShortName(), instant(header.getStartDate()), instant(header.getEndDate()),
                 configurations.findStudentWelcomeContextByCourseId(courseId).orElse(null));
-        var capabilities = tabs.getAvailableTabs(courseId, user, header.getCourseInformationSharingConfiguration(), header.getLearningPathsEnabled());
         var work = learning.load(courseId, user, snapshot, since);
         var staff = team.load(courseId, 0, 3);
         var lectures = optionalSections.lectures(courseId, user, snapshot, since);
         var exams = optionalSections.exams(courseId, user, snapshot, since);
         var discussions = optionalSections.discussions(courseId, user, snapshot, since);
-        var chats = optionalSections.chats(courseId, user, snapshot, since, capabilities.iris());
+        var iris = optionalSections.chats(courseId, user, snapshot, since);
+        var chats = iris.sessions();
+        var capabilities = tabs.getAvailableTabs(courseId, user.getLogin(), iris.enabledForCourse());
         List<CourseHomeContext.Candidate> candidates = new ArrayList<>();
         work.candidates().forEach(c -> candidates.add(candidate(c.welcomeCase(), c.item(), c.actionable())));
         lectures.items().forEach(i -> candidates.add(candidate(CourseHomeWelcomeCase.NEW_LECTURE, i, "NEW_LECTURE".equals(i.reason()))));

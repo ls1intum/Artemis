@@ -224,11 +224,10 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     @Query("""
             SELECT c.id
             FROM CourseCompetency c
-                LEFT JOIN c.lectureUnitLinks lul
-                LEFT JOIN lul.lectureUnit lu
-            WHERE :lectureUnit = lu
+                JOIN c.lectureUnitLinks link
+            WHERE link.lectureUnit.id = :lectureUnitId
             """)
-    Set<Long> findAllIdsByLectureUnit(@Param("lectureUnit") LectureUnit lectureUnit);
+    Set<Long> findAllIdsByLectureUnitId(long lectureUnitId);
 
     /**
      * Returns the title of the course competency with the given id.
@@ -341,7 +340,7 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
      */
     default Set<Long> findAllIdsByLearningObject(LearningObject learningObject) {
         return switch (learningObject) {
-            case LectureUnit lectureUnit -> findAllIdsByLectureUnit(lectureUnit);
+            case LectureUnit lectureUnit -> findAllIdsByLectureUnitId(lectureUnit.getId());
             case Exercise exercise -> findAllIdsByExercise(exercise);
             default -> throw new IllegalArgumentException("Unknown LearningObject type: " + learningObject.getClass());
         };

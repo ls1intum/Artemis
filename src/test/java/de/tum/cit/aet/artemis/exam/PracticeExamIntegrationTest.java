@@ -27,7 +27,10 @@ import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
+import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -56,6 +59,12 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Autowired
     private ParticipationUtilService participationUtilService;
 
+    @Autowired
+    private ParticipationService participationService;
+
+    @Autowired
+    private StudentParticipationTestRepository participationRepository;
+
     private Course course1;
 
     private Course course2;
@@ -80,6 +89,29 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam1 = examUtilService.addPracticeExam(course1);
         examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void restartingPracticeExerciseFinishesOnlyPreviousAttemptsAndReturnsTheNewSubmission() {
+        var exam = examUtilService.addExerciseGroupsAndExercisesToExam(practiceExam1, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var first = participationService.startExercise(exercise, student1, true, false);
+        var second = participationService.startExercise(exercise, student1, true, false);
+        var testRun = participationService.startExercise(exercise, student1, true, true);
+
+        assertThat(first.getAttempt()).isZero();
+        assertThat(second.getAttempt()).isOne();
+        assertThat(testRun.getAttempt()).isEqualTo(2);
+        assertThat(second.getSubmissions()).singleElement().satisfies(submission -> {
+            assertThat(submission.getId()).isNotNull();
+            assertThat(submission.getParticipation().getId()).isEqualTo(second.getId());
+        });
+        assertThat(participationRepository.findByIdElseThrow(first.getId()).getInitializationState()).isEqualTo(InitializationState.FINISHED);
+        assertThat(participationRepository.findByIdElseThrow(second.getId()).getInitializationState()).isEqualTo(InitializationState.FINISHED);
+        var savedTestRun = participationRepository.findByIdElseThrow(testRun.getId());
+        assertThat(savedTestRun.isTestRun()).isTrue();
+        assertThat(savedTestRun.getInitializationState()).isEqualTo(InitializationState.INITIALIZED);
     }
 
     @Test

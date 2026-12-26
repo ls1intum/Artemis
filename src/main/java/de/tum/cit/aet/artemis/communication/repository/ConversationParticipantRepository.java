@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -22,7 +23,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
+import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.dto.ConversationMentionCandidateDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationParticipationExportDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -108,14 +111,25 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
     Set<ConversationParticipant> findConversationParticipantsByConversationId(@Param("conversationId") Long conversationId);
 
     @Query("""
-            SELECT DISTINCT conversationParticipant
-            FROM ConversationParticipant conversationParticipant
-                LEFT JOIN FETCH conversationParticipant.user user
-                LEFT JOIN FETCH user.courseRoles
-                LEFT JOIN FETCH user.authorities
-            WHERE conversationParticipant.conversation.id = :conversationId
+            SELECT participant.user
+            FROM ConversationParticipant participant
+            WHERE participant.conversation.id = :conversationId
             """)
-    Set<ConversationParticipant> findConversationParticipantsWithUserCourseRolesByConversationId(@Param("conversationId") Long conversationId);
+    Set<User> findMemberUsers(long conversationId);
+
+    @Query("""
+            SELECT u
+            FROM ConversationParticipant participant
+                JOIN participant.user u
+                LEFT JOIN FETCH u.courseRoles
+                LEFT JOIN FETCH u.authorities
+            WHERE participant.conversation.id = :conversationId
+            """)
+    Set<User> findMemberUsersWithRoles(long conversationId);
+
+    // The caller already has the conversation. Fetching it here also loads every channel subtype.
+    @EntityGraph(attributePaths = { "user.courseRoles", "user.authorities" })
+    Set<ConversationParticipant> findConversationParticipantsWithUserCourseRolesByConversationId(Long conversationId);
 
     // Complete this transaction before returning read success: clients immediately reload authoritative counts.
     @Transactional // ok because of modifying query
@@ -380,14 +394,63 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
             """)
     List<ConversationParticipationExportDTO> findParticipationsForExportByUserId(@Param("userId") long userId);
 
+    boolean existsByConversationIdAndUserIdAndIsModeratorTrue(long conversationId, long userId);
+
+    @Modifying
+    @Transactional // ok because of modifying query
     @Query("""
-            SELECT DISTINCT conversationParticipant
-            FROM ConversationParticipant conversationParticipant
-            WHERE conversationParticipant.conversation.id = :conversationId
-                AND conversationParticipant.user.id = :userId
-                AND conversationParticipant.isModerator = TRUE
+            UPDATE ConversationParticipant cp
+            SET cp.isModerator = :moderator
+            WHERE cp.conversation.id = :channelId
+                AND cp.user.id IN :userIds
             """)
-    Optional<ConversationParticipant> findModeratorConversationParticipantByConversationIdAndUserId(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
+    void setModeratorStatus(long channelId, Collection<Long> userIds, boolean moderator);
+
+    @Query("""
+            SELECT cp.user.id
+            FROM ConversationParticipant cp
+            WHERE cp.conversation.id = :channelId
+                AND cp.user.id IN :userIds
+            """)
+    Set<Long> findExistingMemberIds(long channelId, Collection<Long> userIds);
+
+    /**
+     * Grant moderation without overwriting read state or preferences. Course-wide members may have no participant row yet.
+     *
+     * @param channel the channel being moderated
+     * @param users   authorized course members
+     */
+    @Transactional // ok because grants and creation of missing course-wide memberships must succeed together
+    default void grantModeration(Channel channel, Set<User> users) {
+        if (users.isEmpty()) {
+            return;
+        }
+        var ids = users.stream().map(User::getId).toList();
+        if (!channel.getIsCourseWide()) {
+            setModeratorStatus(channel.getId(), ids, true);
+            return;
+        }
+
+        var existing = findExistingMemberIds(channel.getId(), ids);
+        if (!existing.isEmpty()) {
+            setModeratorStatus(channel.getId(), existing, true);
+        }
+        var missing = users.stream().filter(user -> !existing.contains(user.getId())).map(user -> {
+            var participant = ConversationParticipant.createWithDefaultValues(user, channel);
+            participant.setIsModerator(true);
+            return participant;
+        }).toList();
+        saveAll(missing);
+    }
+
+    @Modifying
+    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM ConversationParticipant cp
+            WHERE cp.conversation.id = :conversationId
+                AND cp.user.id IN :userIds
+            """)
+    int removeMembers(long conversationId, Collection<Long> userIds);
 
     Integer countByConversationId(Long conversationId);
 

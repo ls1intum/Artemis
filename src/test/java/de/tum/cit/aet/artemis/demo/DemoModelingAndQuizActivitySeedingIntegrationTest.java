@@ -176,7 +176,8 @@ class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIn
 
         Course course = demoCourse();
         var demoStudent = userTestRepository.findOneByLogin(UserDemoService.DEMO_STUDENT_LOGIN).orElseThrow();
-        assertThat(courseAvailableTabsService.getAvailableTabs(course, demoStudent).training()).as("the questions of the ended quiz fill the Training tab of the course").isTrue();
+        assertThat(courseAvailableTabsService.getAvailableTabs(course.getId(), demoStudent.getLogin()).training())
+                .as("the questions of the ended quiz fill the Training tab of the course").isTrue();
     }
 
     @Test

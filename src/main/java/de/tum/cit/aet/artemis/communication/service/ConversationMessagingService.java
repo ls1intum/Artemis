@@ -287,7 +287,7 @@ public class ConversationMessagingService extends PostingService {
         setAuthorRoleOfPostings(conversationPosts.getContent(), courseId);
 
         // students must never see unverified Iris replies, even if a previous fetch included them in the in-memory answers
-        hidePendingIrisRepliesFromStudents(conversationPosts.getContent(), courseId);
+        hidePendingIrisRepliesFromStudents(conversationPosts.getContent(), requesterIsAtLeastTutor);
 
         // This check is needed to avoid resetting the unread count when searching
         if (postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
@@ -408,7 +408,7 @@ public class ConversationMessagingService extends PostingService {
         Conversation conversation = conversationService.isMemberOrCreateForCourseWideElseThrow(message.getConversation().getId(), user, Optional.empty())
                 .orElse(message.getConversation());
 
-        if (conversation instanceof Channel && !channelAuthorizationService.hasChannelModerationRights(conversation.getId(), user)
+        if (conversation instanceof Channel channel && !channelAuthorizationService.hasChannelModerationRights(channel, user)
                 || conversation instanceof GroupChat && !user.getId().equals(conversation.getCreator().getId())) {
             throw new AccessForbiddenException("You are not allowed to change the display priority of messages in this conversation");
         }
