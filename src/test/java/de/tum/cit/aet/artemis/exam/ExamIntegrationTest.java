@@ -1957,7 +1957,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         var assigned = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 5400);
         examUtilService.addStudentExamWithUserAndWorkingTime(practiceExam, student1, 8100);
         var exams = assertThatDb(() -> request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(2);
+                .hasBeenCalledAtMostTimes(2);
         var sidebar = request.getSet("/api/exam/courses/" + course.getId() + "/real-exams-sidebar-data", HttpStatus.OK, ExamSidebarDataDTO.class);
 
         assertThat(exams).hasSize(3);

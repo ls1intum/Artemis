@@ -989,7 +989,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         // then
         userUtilService.changeUser(testPrefix + "instructor2");
         var channels = assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+                .hasBeenCalledAtMostTimes(7);
         assertThat(channels).allMatch(ChannelDTO::getHasChannelModerationRights).noneMatch(ChannelDTO::getIsChannelModerator);
         assertThat(channels).filteredOn(channel -> channel.getId().equals(privateChannelWhereMember.getId())).singleElement()
                 .satisfies(channel -> assertThat(channel.getNumberOfMembers()).isEqualTo(2));
@@ -1069,7 +1069,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         var group = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, "Tutorial A", "Overview", 10, false, "Garching", Language.ENGLISH.name(), tutor, Set.of());
         var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(group.getId()),
                 true);
-        var channels = assertThatDb(() -> request.getList(path, HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+        var channels = assertThatDb(() -> request.getList(path, HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimes(7);
         assertThat(channels).singleElement().satisfies(dto -> {
             assertThat(dto.getId()).isEqualTo(channel.getId());
             assertThat(dto.getTutorialGroupId()).isEqualTo(group.getId());
@@ -1093,8 +1093,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         String base = "/api/communication/courses/" + exampleCourseId + "/channels/overview";
         assertThat(request.getList(base, HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
         assertThat(request.getList(base + "/for-staff", HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
-        var instructorChannels = assertThatDb(() -> request.getList(base + "/for-instructor", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        var instructorChannels = assertThatDb(() -> request.getList(base + "/for-instructor", HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimes(8);
         assertThat(instructorChannels).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId(), exerciseChannel.getId());
         assertThat(instructorChannels).filteredOn(channel -> channel.getSubType() == ChannelSubType.EXERCISE).singleElement().satisfies(channel -> {
             assertThat(channel.getSubTypeReferenceId()).isEqualTo(exercise.getId());
@@ -1146,7 +1145,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         ChannelDTO exerciseChannel = assertThatDb(
                 () -> request.get("/api/communication/courses/" + exampleCourseId + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(8);
         assertThat(exerciseChannel.getId()).isEqualTo(publicExerciseChannel.getId());
         assertThat(exerciseChannel.getSubTypeReferenceId()).isEqualTo(exercise.getId());
         assertThat(exerciseChannel.getSubType()).isEqualTo(ChannelSubType.EXERCISE);
@@ -1175,7 +1174,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/mark-as-read", null, HttpStatus.OK);
         var openedChannel = assertThatDb(
                 () -> request.get("/api/communication/courses/" + exampleCourseId + "/lectures/" + lecture.id() + "/channel", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(8);
         assertThat(openedChannel.getId()).isEqualTo(channel.getId());
         assertThat(openedChannel.getIsMember()).isTrue();
     }
