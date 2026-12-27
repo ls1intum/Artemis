@@ -79,7 +79,8 @@ test.describe('Exam management', { tag: '@fast' }, () => {
                 await exerciseForm.switchMode('Advanced');
                 await programmingExerciseCreation.setTitle(programmingExerciseTitle);
                 await programmingExerciseCreation.setShortName(programmingExerciseShortName);
-                await programmingExerciseCreation.setPackageName('de.test');
+                // The server sends the course of the exam with the exercise group, and the generated package name contains its short name
+                await expect(programmingExerciseCreation.getPackageName()).toHaveValue(`de.tum.cit.aet.${course.shortName.toLowerCase()}.${programmingExerciseShortName}`);
                 await programmingExerciseCreation.setPoints(10);
                 const response = await programmingExerciseCreation.generate();
                 expect(response.status()).toBe(201);
