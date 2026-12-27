@@ -7,7 +7,7 @@ import { admin, instructor } from '../../../support/users';
 import { SEED_COURSES } from '../../../support/seedData';
 import { GitCloneMethod } from '../../../support/pageobjects/exercises/programming/ProgrammingExerciseOverviewPage';
 
-const course = { id: SEED_COURSES.programmingParticipation.id } as any;
+const course = SEED_COURSES.programmingParticipation;
 
 // Verifies that course staff get a repository-scoped VCS access token in the clone dialog of every base repository
 // (template, solution, tests, auxiliary), instead of having to fall back to their account password.

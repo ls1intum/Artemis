@@ -13,7 +13,7 @@ test('Conversation notifications leave Send accessible, preserve the draft and o
     courseManagementAPIRequests,
     communicationAPIRequests,
     page,
-}, testInfo) => {
+}) => {
     await login(admin);
     const course = await courseManagementAPIRequests.createCourse();
     const studentContext = await browser.newContext({ baseURL, serviceWorkers: 'block', viewport: { width: 1280, height: 800 } });
@@ -77,7 +77,6 @@ test('Conversation notifications leave Send accessible, preserve the draft and o
         await expect(input).toHaveText(draft);
         await expect(input).toBeFocused();
         expect(await input.evaluate(() => window.getSelection()?.anchorOffset)).toBe(selectionBefore);
-        await studentPage.screenshot({ path: testInfo.outputPath('conversation-notification-layout.png') });
 
         const cards = studentPage.getByTestId('notification-popup-card');
         let latestContent = 'Reply notification layout regression';

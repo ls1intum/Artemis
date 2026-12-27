@@ -7,9 +7,8 @@ import { instructor, studentOne } from '../../support/users';
 import { test } from '../../support/fixtures';
 import { SEED_COURSES } from '../../support/seedData';
 import { newBrowserPage, prepareEndedExam, waitForExamBuildAndTestAfterDueDate } from '../../support/utils';
-import { EXAM_DASHBOARD_TIMEOUT } from '../../support/timeouts';
 
-const course = { id: SEED_COURSES.examAssessment.id } as any;
+const course = SEED_COURSES.examAssessment;
 const complaintText = 'The tests are wrong!';
 
 // An exam programming exercise that is graded automatically, with one correction round and complaints allowed. A complaint about the automatic result
@@ -48,8 +47,8 @@ test.describe('Exam complaint about an automatic result', { tag: '@slow' }, () =
         await examAssessment.checkComplaintMessage('Your complaint has been submitted');
 
         await login(instructor, `/course-management/${course.id}/exams`);
-        await examManagement.openAssessmentDashboard(course.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT);
-        await courseAssessment.clickExerciseDashboardButton(0, EXAM_DASHBOARD_TIMEOUT);
+        await examManagement.openAssessmentDashboard(course.id!, exam.id!);
+        await courseAssessment.clickExerciseDashboardButton(0);
         await exerciseAssessment.clickHaveReadInstructionsButton();
         // Preserve the first state-changing lock GET in Node before the browser can evict its body.
         // Re-reading the endpoint could create a result and hide the missing-result regression below.
@@ -86,12 +85,12 @@ test.describe('Exam complaint about an automatic result', { tag: '@slow' }, () =
         expect(originalLockBody?.results).toHaveLength(1);
 
         // The assessment page is complete: the code editor, and the complaint form to answer the complaint with
-        await expect(page.locator('[data-testid="programming-toolbar"]')).toBeVisible();
+        await expect(page.getByTestId('programming-toolbar')).toBeVisible();
         await exerciseAssessment.checkComplaintText(complaintText);
         await expect(page.locator('#responseTextArea')).toBeEnabled();
         await expect(page.locator('#acceptComplaintButton')).toBeVisible();
         await expect(page.locator('#rejectComplaintButton')).toBeVisible();
-        await expect(page.locator('[data-testid="assessment-result-not-found"]')).toHaveCount(0);
+        await expect(page.getByTestId('assessment-result-not-found')).toHaveCount(0);
     });
 
     test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));

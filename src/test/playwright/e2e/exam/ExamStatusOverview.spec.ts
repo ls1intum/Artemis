@@ -5,7 +5,7 @@ import { admin, instructor, studentOne, studentTwo } from '../../support/users';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * The exam list shows a status for each exam that guides the instructor through it: the preparation (exercises, registered students, generated

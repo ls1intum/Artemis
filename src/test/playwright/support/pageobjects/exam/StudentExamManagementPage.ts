@@ -11,7 +11,7 @@ export class StudentExamManagementPage {
     async clickGenerateStudentExams() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/generate-student-exams`);
         await this.openManageStudentExamsMenu();
-        await this.page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Generate individual exams' }).last().click();
+        await this.chooseMenuItem('Generate individual exams');
         const response = await responsePromise;
         await this.page.keyboard.press('Escape');
         return response;
@@ -20,13 +20,13 @@ export class StudentExamManagementPage {
     async clickRegisterCourseStudents() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/register-course-students`);
         await this.page.getByRole('button', { name: 'Students' }).click();
-        await this.page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Register course students' }).last().click();
+        await this.chooseMenuItem('Register course students');
         return await responsePromise;
     }
 
     async clickPrepareExerciseStart() {
         await this.openManageStudentExamsMenu();
-        await this.page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Prepare exercise start' }).last().click();
+        await this.chooseMenuItem('Prepare exercise start');
     }
 
     async openManageStudentExamsMenu() {
@@ -76,7 +76,10 @@ export class StudentExamManagementPage {
         // The search field's own test id is the contract: the role and accessible name of its inner control are
         // implementation details of the field. The page applies the term after a short debounce.
         const searchTextField = this.page.getByTestId('exam-students-search').locator('input');
-        await searchTextField.clear();
         await searchTextField.fill(text);
+    }
+
+    private async chooseMenuItem(name: string) {
+        await this.page.getByTestId('exam-students-menu-item').filter({ hasText: name }).last().click();
     }
 }

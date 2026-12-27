@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { Page, expect } from '@playwright/test';
+import { Page } from '@playwright/test';
 
 import type { Course } from 'app/course/shared/entities/course.model';
 import type { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -28,7 +28,6 @@ import {
     UPLOAD_EXERCISE_BASE,
 } from '../constants';
 import { asModelDate, dayjsToString, generateUUID, titleLowercase } from '../utils';
-import { API_POLLING_INTERVAL, BUILD_FINISH_TIMEOUT } from '../timeouts';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -39,6 +38,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { leanBuildPlan } from '../leanBuildPlan';
+import { readUntil } from '../polling';
 import { ProgrammingExerciseSubmission } from '../pageobjects/exercises/programming/OnlineEditorPage';
 import { Fixtures } from '../../fixtures/fixtures';
 import { ProgrammingExerciseTestCase, Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
@@ -51,10 +51,6 @@ type PatchProgrammingExerciseTestVisibilityDto = {
     bonusMultiplier: number;
     visibility: Visibility;
 }[];
-
-const RETRY_DELAY: number = API_POLLING_INTERVAL;
-// Align with BUILD_FINISH_TIMEOUT so solution builds have enough time to complete even under CI load
-const MAX_RETRIES: number = Math.ceil(BUILD_FINISH_TIMEOUT / RETRY_DELAY);
 
 /** Formats the given dates for the server and leaves out the ones that are not set. */
 function toDateStrings(dates: Record<string, dayjs.Dayjs | undefined>): Record<string, string> {
@@ -193,12 +189,7 @@ export class ExerciseAPIRequests {
         exercise.mode = mode;
         exercise.teamAssignmentConfig = teamAssignmentConfig;
 
-        const response = await this.page.request.post(`${PROGRAMMING_EXERCISE_BASE}/setup`, { data: exercise });
-        // Asserted so a rejected setup throws loudly here, instead of cascading into an undefined exercise id and a
-        // test that waits three minutes for a page it was never going to reach
-        if (!response.ok()) {
-            throw new Error(`Failed to create programming exercise: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`${PROGRAMMING_EXERCISE_BASE}/setup`, { data: exercise, failOnStatusCode: true });
         return this.withKnownExerciseGroup(await response.json(), exerciseGroup);
     }
 
@@ -232,10 +223,7 @@ export class ExerciseAPIRequests {
                 };
             }),
         );
-        const response = await this.page.request.put(`api/programming/participations/${participationId}/repository/files?commit=yes`, { data });
-        if (!response.ok()) {
-            throw new Error(`Failed to submit to participation ${participationId}: ${response.status()} ${await response.text()}`);
-        }
+        await this.page.request.put(`api/programming/participations/${participationId}/repository/files?commit=yes`, { data, failOnStatusCode: true });
     }
 
     async createProgrammingExerciseFile(participationId: number, filename: string) {
@@ -304,10 +292,7 @@ export class ExerciseAPIRequests {
      */
     async updateTextExerciseDates(exercise: TextExercise, dates: { dueDate?: dayjs.Dayjs; assessmentDueDate?: dayjs.Dayjs }): Promise<TextExercise> {
         const data = { ...exercise, courseId: exercise.course!.id, ...toDateStrings(dates) };
-        const response = await this.page.request.put(TEXT_EXERCISE_BASE, { data });
-        if (!response.ok()) {
-            throw new Error(`Failed to update the dates of text exercise ${exercise.id}: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.put(TEXT_EXERCISE_BASE, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -322,10 +307,7 @@ export class ExerciseAPIRequests {
         // The endpoint clears a date that is missing from the request, so the current ones are sent along.
         const { id, releaseDate, startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate, buildAndTestStudentSubmissionsAfterDueDate } = exercise;
         const current = { id, releaseDate, startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate, buildAndTestStudentSubmissionsAfterDueDate };
-        const response = await this.page.request.put(`${PROGRAMMING_EXERCISE_BASE}/timeline`, { data: { ...current, ...toDateStrings(dates) } });
-        if (!response.ok()) {
-            throw new Error(`Failed to update the dates of programming exercise ${exercise.id}: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.put(`${PROGRAMMING_EXERCISE_BASE}/timeline`, { data: { ...current, ...toDateStrings(dates) }, failOnStatusCode: true });
         return response.json();
     }
 
@@ -363,10 +345,7 @@ export class ExerciseAPIRequests {
      * failed setup throws loudly instead of cascading into undefined exercise ids.
      */
     private async postTextExercise(textExercise: Record<string, unknown>): Promise<TextExercise> {
-        const response = await this.page.request.post(TEXT_EXERCISE_BASE, { data: textExercise });
-        if (!response.ok()) {
-            throw new Error(`Failed to create text exercise: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.post(TEXT_EXERCISE_BASE, { data: textExercise, failOnStatusCode: true });
         return response.json();
     }
 
@@ -382,9 +361,9 @@ export class ExerciseAPIRequests {
         const data = { submissionExerciseType: 'text', text };
 
         if (createNewSubmission) {
-            await this.page.request.post(url, { data });
+            await this.page.request.post(url, { data, failOnStatusCode: true });
         } else {
-            await this.page.request.put(url, { data });
+            await this.page.request.put(url, { data, failOnStatusCode: true });
         }
     }
 
@@ -403,10 +382,7 @@ export class ExerciseAPIRequests {
             ...this.toExerciseReference(body),
         };
         const exerciseGroup = 'exerciseGroup' in body ? body.exerciseGroup : undefined;
-        const response = await this.page.request.post(UPLOAD_EXERCISE_BASE, { data: uploadExercise });
-        if (!response.ok()) {
-            throw new Error(`Failed to create file upload exercise: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.post(UPLOAD_EXERCISE_BASE, { data: uploadExercise, failOnStatusCode: true });
         return this.withKnownExerciseGroup((await response.json()) as FileUploadExercise, exerciseGroup);
     }
 
@@ -451,10 +427,7 @@ export class ExerciseAPIRequests {
                 weight: link.weight ?? 1,
             })),
         };
-        const response = await this.page.request.put(`${UPLOAD_EXERCISE_BASE}/${exercise.id}`, { data: updateDto });
-        if (!response.ok()) {
-            throw new Error(`Failed to update file upload exercise assessment due date: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.put(`${UPLOAD_EXERCISE_BASE}/${exercise.id}`, { data: updateDto, failOnStatusCode: true });
         return response;
     }
 
@@ -508,7 +481,7 @@ export class ExerciseAPIRequests {
         } else {
             createDto.exerciseGroupId = (body as { exerciseGroup: ExerciseGroup }).exerciseGroup.id;
         }
-        const response = await this.page.request.post(MODELING_EXERCISE_BASE, { data: createDto });
+        const response = await this.page.request.post(MODELING_EXERCISE_BASE, { data: createDto, failOnStatusCode: true });
         return this.withKnownExerciseGroup(await response.json(), 'exerciseGroup' in body ? body.exerciseGroup : undefined);
     }
 
@@ -551,10 +524,7 @@ export class ExerciseAPIRequests {
             courseId: exercise.course?.id,
             includedInOverallScore: exercise.includedInOverallScore,
         };
-        const response = await this.page.request.put(MODELING_EXERCISE_BASE, { data: updateDto });
-        if (!response.ok()) {
-            throw new Error(`Failed to update modeling exercise assessment due date: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.put(MODELING_EXERCISE_BASE, { data: updateDto, failOnStatusCode: true });
         return response;
     }
 
@@ -576,6 +546,7 @@ export class ExerciseAPIRequests {
                 participation,
                 ...overrides,
             },
+            failOnStatusCode: true,
         });
     }
 
@@ -612,10 +583,7 @@ export class ExerciseAPIRequests {
             courseId: exercise.course?.id,
             includedInOverallScore: exercise.includedInOverallScore,
         };
-        const response = await this.page.request.put(MODELING_EXERCISE_BASE, { data: updateDto });
-        if (!response.ok()) {
-            throw new Error(`Failed to update modeling exercise due date: ${response.status()} ${await response.text()}`);
-        }
+        await this.page.request.put(MODELING_EXERCISE_BASE, { data: updateDto, failOnStatusCode: true });
     }
 
     /**
@@ -702,6 +670,7 @@ export class ExerciseAPIRequests {
 
         const response = await this.page.request.post(url, {
             multipart: multipartData,
+            failOnStatusCode: true,
         });
         return this.withKnownExerciseGroup(await response.json(), 'exerciseGroup' in body ? body.exerciseGroup : undefined);
     }
@@ -712,7 +681,7 @@ export class ExerciseAPIRequests {
      * @param quizId - The ID of the quiz exercise to be set as visible.
      */
     async setQuizVisible(quizId: number) {
-        await this.page.request.put(`${QUIZ_EXERCISE_BASE}/${quizId}/set-visible`);
+        await this.page.request.put(`${QUIZ_EXERCISE_BASE}/${quizId}/set-visible`, { failOnStatusCode: true });
     }
 
     /**
@@ -721,7 +690,7 @@ export class ExerciseAPIRequests {
      * @param quizId - The ID of the quiz exercise to be started immediately.
      */
     async startQuizNow(quizId: number) {
-        await this.page.request.put(`${QUIZ_EXERCISE_BASE}/${quizId}/start-now`);
+        await this.page.request.put(`${QUIZ_EXERCISE_BASE}/${quizId}/start-now`, { failOnStatusCode: true });
     }
 
     /**
@@ -732,7 +701,7 @@ export class ExerciseAPIRequests {
      * @param quizId - The ID of the quiz exercise to end.
      */
     async endQuizNow(quizId: number) {
-        await this.page.request.put(`${QUIZ_EXERCISE_BASE}/${quizId}/end-now`);
+        await this.page.request.put(`${QUIZ_EXERCISE_BASE}/${quizId}/end-now`, { failOnStatusCode: true });
     }
 
     /**
@@ -741,10 +710,7 @@ export class ExerciseAPIRequests {
      * @param exam - The exam for which to evaluate the quiz exercises.
      */
     async evaluateExamQuizzes(exam: Exam) {
-        const response = await this.page.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/evaluate-quiz-exercises`);
-        if (!response.ok()) {
-            throw new Error(`Failed to evaluate quiz exercises of exam ${exam.id}: ${response.status()} ${await response.text()}`);
-        }
+        await this.page.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/evaluate-quiz-exercises`, { failOnStatusCode: true });
     }
 
     /**
@@ -801,11 +767,8 @@ export class ExerciseAPIRequests {
     }
 
     private async submitLiveQuiz(quizId: number, submission: object) {
-        const response = await this.page.request.post(`api/quiz/exercises/${quizId}/submissions/live?submit=true`, { data: submission });
         // The server refuses a submission after the end of the quiz.
-        if (!response.ok()) {
-            throw new Error(`Failed to submit to quiz ${quizId}: ${response.status()} ${await response.text()}`);
-        }
+        await this.page.request.post(`api/quiz/exercises/${quizId}/submissions/live?submit=true`, { data: submission, failOnStatusCode: true });
     }
 
     /**
@@ -815,10 +778,7 @@ export class ExerciseAPIRequests {
      * Must be called after the (individual) due date by a user with at least instructor rights.
      */
     async triggerInstructorBuildForAll(exerciseId: number) {
-        const response = await this.page.request.post(`api/programming/programming-exercises/${exerciseId}/trigger-instructor-build-all`);
-        if (!response.ok()) {
-            throw new Error(`Failed to trigger instructor build for exercise ${exerciseId}: ${response.status()}`);
-        }
+        await this.page.request.post(`api/programming/programming-exercises/${exerciseId}/trigger-instructor-build-all`, { failOnStatusCode: true });
     }
 
     /**
@@ -831,10 +791,8 @@ export class ExerciseAPIRequests {
     ): Promise<{ participationId: number; studentLogin?: string; submissionCount: number }[]> {
         const response = await this.page.request.get(
             `api/exercise/exercises/${exerciseId}/participations/page${kind === 'exam' ? '/for-exam' : ''}?page=0&pageSize=100&sortingOrder=ASCENDING&sortedColumn=participantName&searchTerm=&filterProp=`,
+            { failOnStatusCode: true },
         );
-        if (!response.ok()) {
-            throw new Error(`Failed to get the participations of exercise ${exerciseId}: ${response.status()}`);
-        }
         return await response.json();
     }
 
@@ -850,10 +808,8 @@ export class ExerciseAPIRequests {
     async getProgrammingExerciseParticipation(exerciseId: number, kind: 'course' | 'exam' = 'course'): Promise<StudentParticipationDTO> {
         const pageResponse = await this.page.request.get(
             `api/exercise/exercises/${exerciseId}/participations/page${kind === 'exam' ? '/for-exam' : ''}?page=0&pageSize=1&sortingOrder=ASCENDING&sortedColumn=participantName&searchTerm=&filterProp=`,
+            { failOnStatusCode: true },
         );
-        if (!pageResponse.ok()) {
-            throw new Error(`Failed to get participations page for exercise ${exerciseId}: ${pageResponse.status()}`);
-        }
         const participations = (await pageResponse.json()) as Array<{ participationId: number }>;
         if (!Array.isArray(participations) || participations.length === 0) {
             throw new Error(`No participations found for exercise ${exerciseId}`);
@@ -869,10 +825,7 @@ export class ExerciseAPIRequests {
      * @returns A Promise<StudentParticipationDTO> representing the student participation with latest results.
      */
     async getParticipationWithLatestResult(participationId: number): Promise<StudentParticipationDTO> {
-        const response = await this.page.request.get(`api/exercise/participations/${participationId}/with-latest-result`);
-        if (!response.ok()) {
-            throw new Error(`Failed to get participation ${participationId}: ${response.status()}`);
-        }
+        const response = await this.page.request.get(`api/exercise/participations/${participationId}/with-latest-result`, { failOnStatusCode: true });
         return (await response.json()) as StudentParticipationDTO;
     }
 
@@ -883,10 +836,7 @@ export class ExerciseAPIRequests {
      * @returns the participation of the logged-in user
      */
     async startExerciseParticipation(exerciseId: number): Promise<Participation & { id: number }> {
-        const response = await this.page.request.post(`api/exercise/exercises/${exerciseId}/participations`);
-        if (!response.ok()) {
-            throw new Error(`Failed to start exercise ${exerciseId}: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`api/exercise/exercises/${exerciseId}/participations`, { failOnStatusCode: true });
         return await response.json();
     }
 
@@ -907,7 +857,7 @@ export class ExerciseAPIRequests {
             });
         }
 
-        return await this.page.request.patch(`${PROGRAMMING_EXERCISE_BASE}/${programmingExerciseId}/update-test-cases`, { data: updatedTestCaseSettings });
+        await this.page.request.patch(`${PROGRAMMING_EXERCISE_BASE}/${programmingExerciseId}/update-test-cases`, { data: updatedTestCaseSettings, failOnStatusCode: true });
     }
 
     /**
@@ -915,24 +865,13 @@ export class ExerciseAPIRequests {
      * This is faster than configuring through the UI.
      */
     async configureScaCategoriesViaApi(exerciseId: number) {
-        const MAX_SCA_RETRIES = 60;
-
-        for (let attempt = 0; attempt < MAX_SCA_RETRIES; attempt++) {
-            const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/static-code-analysis-categories`);
-            const categories = await response.json();
-
-            if (categories.length > 0) {
-                const updatedCategories = categories.map((cat: any) => ({
-                    ...cat,
-                    state: 'GRADED',
-                }));
-                await this.page.request.patch(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/static-code-analysis-categories`, { data: updatedCategories });
-                return;
-            }
-
-            await this.page.waitForTimeout(RETRY_DELAY);
-        }
-        throw new Error(`SCA categories not found after ${MAX_SCA_RETRIES} retries`);
+        const url = `${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/static-code-analysis-categories`;
+        const categories = await readUntil<object[]>(
+            `static code analysis categories of exercise ${exerciseId}`,
+            async () => (await this.page.request.get(url, { failOnStatusCode: true })).json(),
+            (found) => found.length > 0,
+        );
+        await this.page.request.patch(url, { data: categories.map((category) => ({ ...category, state: 'GRADED' })), failOnStatusCode: true });
     }
 
     /**
@@ -942,17 +881,16 @@ export class ExerciseAPIRequests {
      * completes before the solution build, resulting in score=0.
      */
     async waitForSolutionBuild(exerciseId: number): Promise<ProgrammingExerciseTestCase[]> {
-        for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-            const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/test-cases`);
-            const testCases = await response.json();
+        return await readUntil(
+            `test cases of exercise ${exerciseId}, which the solution build registers`,
+            () => this.getTestCases(exerciseId),
+            (testCases) => testCases.length > 0,
+        );
+    }
 
-            if (Array.isArray(testCases) && testCases.length > 0) {
-                return testCases;
-            }
-
-            await this.page.waitForTimeout(RETRY_DELAY);
-        }
-        throw new Error(`Test cases not found after ${MAX_RETRIES} retries — solution build may not have completed`);
+    private async getTestCases(exerciseId: number): Promise<ProgrammingExerciseTestCase[]> {
+        const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/test-cases`, { failOnStatusCode: true });
+        return await response.json();
     }
 
     /**
@@ -960,16 +898,11 @@ export class ExerciseAPIRequests {
      * participation that already has a build in the queue, so a test that needs a new build has to wait for the earlier one first.
      */
     async waitForPendingSubmissions(exerciseId: number) {
-        for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-            const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/latest-pending-submissions`);
-            expect(response.status(), `the pending submissions of exercise ${exerciseId} are readable`).toBe(200);
-            const participations: { submission?: unknown }[] = await response.json();
-            if (participations.every((participation) => !participation.submission)) {
-                return;
-            }
-            await this.page.waitForTimeout(RETRY_DELAY);
-        }
-        throw new Error(`Exercise ${exerciseId} still has submissions without a result after ${MAX_RETRIES} retries`);
+        await readUntil<{ submission?: unknown }[]>(
+            `no submission of exercise ${exerciseId} waits for its build result`,
+            async () => (await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/latest-pending-submissions`, { failOnStatusCode: true })).json(),
+            (participations) => participations.every((participation) => !participation.submission),
+        );
     }
 
     /**
@@ -977,13 +910,11 @@ export class ExerciseAPIRequests {
      * Useful for tests that fail on certain architectures (e.g., LeakSanitizer on ARM64).
      */
     async deactivateTestCases(exerciseId: number, testCaseNames: string[]) {
-        const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/test-cases`);
-        const testCases = await response.json();
-        const updates = testCases
-            .filter((tc: any) => testCaseNames.includes(tc.testName))
-            .map((tc: any) => ({ id: tc.id, weight: 0, bonusMultiplier: tc.bonusMultiplier, bonusPoints: tc.bonusPoints, visibility: tc.visibility }));
+        const updates = (await this.getTestCases(exerciseId))
+            .filter((testCase) => testCaseNames.includes(testCase.testName!))
+            .map(({ id, bonusMultiplier, bonusPoints, visibility }) => ({ id, weight: 0, bonusMultiplier, bonusPoints, visibility }));
         if (updates.length > 0) {
-            await this.page.request.patch(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/update-test-cases`, { data: updates });
+            await this.page.request.patch(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/update-test-cases`, { data: updates, failOnStatusCode: true });
         }
     }
 
@@ -1004,6 +935,6 @@ export class ExerciseAPIRequests {
             students: students.map((s: any) => s.id),
             ownerId: tutor.id,
         };
-        return await this.page.request.post(`api/exercise/exercises/${exerciseId}/teams`, { data: teamDTO });
+        return await this.page.request.post(`api/exercise/exercises/${exerciseId}/teams`, { data: teamDTO, failOnStatusCode: true });
     }
 }

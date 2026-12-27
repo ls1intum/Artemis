@@ -10,7 +10,7 @@ import { ExamStartEndPage } from '../../support/pageobjects/exam/ExamStartEndPag
 import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * An exam supervisor (a tutor or above) can trigger the attendance check of a single student who is taking the exam. The student is

@@ -28,7 +28,7 @@ test.describe('Personal data export', { tag: '@slow' }, () => {
     let exercise: ProgrammingExercise;
     let student: UserCredentials;
 
-    test.beforeEach('Creates a programming participation to export', async ({ page, login, courseManagementAPIRequests, exerciseAPIRequests, userManagementAPIRequests }) => {
+    test.beforeEach('Creates a programming participation to export', async ({ login, courseManagementAPIRequests, exerciseAPIRequests, userManagementAPIRequests }) => {
         await login(admin);
 
         // A student of this test's own, rather than one of the shared fixtures. A personal data export covers every

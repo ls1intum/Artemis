@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { RELOAD_RENDER_TIMEOUT } from '../../support/timeouts';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const textFixture = 'loremIpsum-short.txt';
 // The text of the example solution of the exercise template.
 const exampleSolution = 'Example Solution';
@@ -48,7 +48,7 @@ test.describe('Exam example solution', { tag: '@slow' }, () => {
         expect(early.status()).toBe(403);
 
         // The publication date arrives.
-        const publishedAt = await asAdmin(browser, (adminExamRequests) => adminExamRequests.publishExampleSolutionIn(exam, 8));
+        const publishedAt = await asAdmin(browser, (adminExamRequests) => adminExamRequests.publishExampleSolutionIn(exam, 5));
         await asAdmin(browser, (adminExamRequests) => adminExamRequests.waitUntilServerClockIsAfter(exam, publishedAt));
         // The summary resets what is shown when the grades arrive, so the page is only used once they are there.
         const gradesLoaded = page.waitForResponse((response) => response.url().includes('/grade-summary'));

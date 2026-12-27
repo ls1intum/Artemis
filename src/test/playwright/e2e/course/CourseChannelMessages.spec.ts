@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { Locator, expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne } from '../../support/users';
 import { generateUUID, titleLowercase } from '../../support/utils';
@@ -12,10 +12,11 @@ import { Commands } from '../../support/commands';
 import { Course } from 'app/course/shared/entities/course.model';
 import { CourseManagementAPIRequests } from '../../support/requests/CourseManagementAPIRequests';
 import { CommunicationAPIRequests } from '../../support/requests/CommunicationAPIRequests';
+import { readUntil } from '../../support/polling';
 
 // Use pre-seeded courses — no course creation needed
-const readOnlyCourse = { id: SEED_COURSES.channel1.id };
-const writeCourse = { id: SEED_COURSES.channel2.id };
+const readOnlyCourse = SEED_COURSES.channel1;
+const writeCourse = SEED_COURSES.channel2;
 
 test.describe('Channel messages', { tag: '@fast' }, () => {
     test.describe('Create channel', () => {
@@ -108,7 +109,7 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test('Check that channel is created when a lecture is created', async ({ login, courseMessages, courseManagementAPIRequests }) => {
             await login(admin);
             const uid = generateUUID().slice(0, 6);
-            await courseManagementAPIRequests.createLecture({ id: writeCourse.id } as any, uid);
+            await courseManagementAPIRequests.createLecture(writeCourse, uid);
             await login(instructor, `/courses/${writeCourse.id}/communication`);
             await courseMessages.browseChannelsButton();
             await courseMessages.checkChannelsExists('lecture-' + uid);
@@ -117,7 +118,7 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test('Check that channel is created when an exercise is created', async ({ login, courseMessages, exerciseAPIRequests }) => {
             await login(admin);
             const uid = generateUUID().slice(0, 6);
-            await exerciseAPIRequests.createTextExercise({ course: { id: writeCourse.id } as any }, uid);
+            await exerciseAPIRequests.createTextExercise({ course: writeCourse }, uid);
             await login(instructor, `/courses/${writeCourse.id}/communication`);
             await courseMessages.browseChannelsButton();
             await courseMessages.checkChannelsExists('exercise-' + uid);
@@ -126,7 +127,7 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test('Check that channel is created when an exam is created', async ({ login, courseMessages, examAPIRequests }) => {
             await login(admin);
             const examTitle = 'exam' + generateUUID();
-            await examAPIRequests.createExam({ course: { id: writeCourse.id } as any, title: examTitle });
+            await examAPIRequests.createExam({ course: writeCourse, title: examTitle });
             await login(instructor, `/courses/${writeCourse.id}/communication`);
             await courseMessages.browseChannelsButton();
             await courseMessages.checkChannelsExists(titleLowercase(examTitle));
@@ -139,8 +140,8 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test.beforeEach('Create channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
             const channelName = 'edit-ch-' + generateUUID().slice(0, 8);
-            channel = await communicationAPIRequests.createCourseMessageChannel({ id: writeCourse.id } as any, channelName, 'Test Channel', true, true);
-            await communicationAPIRequests.joinUserIntoChannel({ id: writeCourse.id } as any, channel.id!, instructor);
+            channel = await communicationAPIRequests.createCourseMessageChannel(writeCourse, channelName, 'Test Channel', true, true);
+            await communicationAPIRequests.joinUserIntoChannel(writeCourse, channel.id!, instructor);
         });
 
         test('Instructor should be able to edit a channel', async ({ login, courseMessages, page, communicationAPIRequests }) => {
@@ -185,7 +186,7 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test.beforeEach('Create channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
             const channelName = 'join-ch-' + generateUUID().slice(0, 8);
-            channel = await communicationAPIRequests.createCourseMessageChannel({ id: readOnlyCourse.id } as any, channelName, 'Test Channel', true, true);
+            channel = await communicationAPIRequests.createCourseMessageChannel(readOnlyCourse, channelName, 'Test Channel', true, true);
         });
 
         test('Student should be joined into pre-created channels automatically', async ({ login, courseMessages }) => {
@@ -223,7 +224,7 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
 
         test('Student should be able to leave a public channel', async ({ login, courseMessages, communicationAPIRequests }) => {
             await login(studentOne, `/courses/${readOnlyCourse.id}/communication`);
-            await communicationAPIRequests.joinUserIntoChannel({ id: readOnlyCourse.id } as any, channel.id!, studentOne);
+            await communicationAPIRequests.joinUserIntoChannel(readOnlyCourse, channel.id!, studentOne);
             await courseMessages.browseChannelsButton();
             await courseMessages.leaveChannel(channel.id!);
             await expect(courseMessages.getJoinedBadge(channel.id!)).toBeHidden();
@@ -236,8 +237,8 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test.beforeEach('Create channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
             const channelName = 'msg-ch-' + generateUUID().slice(0, 8);
-            channel = await communicationAPIRequests.createCourseMessageChannel({ id: writeCourse.id } as any, channelName, 'Test Channel', false, true);
-            await communicationAPIRequests.joinUserIntoChannel({ id: writeCourse.id } as any, channel.id!, studentOne);
+            channel = await communicationAPIRequests.createCourseMessageChannel(writeCourse, channelName, 'Test Channel', false, true);
+            await communicationAPIRequests.joinUserIntoChannel(writeCourse, channel.id!, studentOne);
         });
 
         test('Student should be able to write message in channel', async ({ login, courseMessages }) => {
@@ -251,7 +252,7 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test('Student should be able to edit message in channel', async ({ login, courseMessages, communicationAPIRequests }) => {
             await login(studentOne, `/courses/${writeCourse.id}/communication?conversationId=${channel.id!}`);
             const messageText = 'Student Edit Test Message';
-            const message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', messageText);
+            const message = await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', messageText);
             const newMessage = 'Edited Text';
             await courseMessages.editMessage(message.id!, newMessage);
             await courseMessages.checkMessage(message.id!, newMessage);
@@ -261,7 +262,7 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test('Student should be able to delete message in channel', async ({ login, courseMessages, communicationAPIRequests }) => {
             await login(studentOne, `/courses/${writeCourse.id}/communication?conversationId=${channel.id}`);
             const messageText = 'Student Edit Test Message';
-            const message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', messageText);
+            const message = await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', messageText);
             await courseMessages.checkMessage(message.id!, messageText);
             await courseMessages.deleteMessage(message.id!);
             await expect(courseMessages.getSinglePost(message.id!)).not.toBeVisible();
@@ -275,7 +276,7 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         }) => {
             await login(studentOne, `/courses/${writeCourse.id}/communication?conversationId=${channel.id}`);
             const messageText = 'Student Toolbar Click Message';
-            const message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', messageText);
+            const message = await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', messageText);
             await courseMessages.checkMessage(message.id!, messageText);
             const post = courseMessages.getSinglePost(message.id!);
             await post.hover();
@@ -380,12 +381,9 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
                 const unreadLine = page.locator('#unread-post-line');
                 await expect(unreadLine).toBeVisible();
                 // The line belongs immediately before the unread post, not the older read post.
-                const followingPost = unreadLine.locator('..').locator('xpath=following-sibling::*[1]');
+                const followingPost = unreadLine.locator('..').locator('+ *');
                 await expect(followingPost.locator(`#item-${unreadPost.id}`)).toHaveCount(1);
                 await expect(followingPost.locator(`#item-${oldPost.id}`)).toHaveCount(0);
-                if (process.env.ARTEMIS_PR_SCREENSHOTS && test.info().project.name === 'chromium') {
-                    await page.screenshot({ path: `${process.env.ARTEMIS_PR_SCREENSHOTS}/00-first-unread-marker.png`, fullPage: true });
-                }
             } finally {
                 await authorContext.close();
             }
@@ -406,8 +404,8 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test.beforeEach('Create channel with three pages of messages', async ({ login, communicationAPIRequests }) => {
             await login(admin);
             const channelName = 'inf-scroll-' + generateUUID().slice(0, 8);
-            channel = await communicationAPIRequests.createCourseMessageChannel({ id: writeCourse.id } as any, channelName, 'Infinite scroll channel', false, true);
-            await communicationAPIRequests.joinUserIntoChannel({ id: writeCourse.id } as any, channel.id!, studentOne);
+            channel = await communicationAPIRequests.createCourseMessageChannel(writeCourse, channelName, 'Infinite scroll channel', false, true);
+            await communicationAPIRequests.joinUserIntoChannel(writeCourse, channel.id!, studentOne);
 
             // Seed the messages as the student who will view them: a user's own messages are not "unread", so the
             // conversation deterministically scrolls to the bottom on open (the newest page) instead of jumping to
@@ -415,24 +413,19 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
             await login(studentOne);
 
             // Posted (and awaited) first, so it is guaranteed to be the oldest post and land on the last page.
-            oldestPost = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', 'Oldest infinite scroll message');
+            oldestPost = await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', 'Oldest infinite scroll message');
             // Filler messages in between, posted in small parallel batches; their relative order is irrelevant
             // as long as they are newer than the oldest and older than the newest.
             const fillerCount = messagesToSeed - 2;
             for (let batchStart = 0; batchStart < fillerCount; batchStart += 20) {
                 await Promise.all(
                     Array.from({ length: Math.min(20, fillerCount - batchStart) }, (_, index) =>
-                        communicationAPIRequests.createCourseMessage(
-                            { id: writeCourse.id } as any,
-                            channel.id!,
-                            'channel',
-                            `Infinite scroll filler message ${batchStart + index + 1}`,
-                        ),
+                        communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', `Infinite scroll filler message ${batchStart + index + 1}`),
                     ),
                 );
             }
             // Posted (and awaited) last, so it is guaranteed to be the newest post and land on the first page.
-            newestPost = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', 'Newest infinite scroll message');
+            newestPost = await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', 'Newest infinite scroll message');
 
             // Mark the conversation as read so it has no unread messages: otherwise the conversation may jump to
             // the first unread post on open and auto-load earlier pages, making "oldest absent initially" flaky.
@@ -445,24 +438,12 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
             // The conversation loads the newest page and scrolls to the bottom, so the newest post is shown.
             await courseMessages.checkMessage(newestPost.id!, 'Newest infinite scroll message');
 
-            // The oldest post sits on the earliest page, several pages above the newest. Scroll to the top
-            // repeatedly to chain-load earlier pages until it is rendered: each scroll-to-top must load one more
-            // page. The pre-fix directive stalled after the first older page (the post-load scroll nudge left the
-            // sentinel inside the prefetch zone, so no further IntersectionObserver callback fired), and the oldest
-            // post never appeared — this loop would then run out of attempts. We do not assert the exact initial page count
-            // because the conversation's initial load is not deterministic, but reaching the oldest post still
-            // requires the directive to keep paging across successive scroll-ups.
-            // Each scroll-up has to bring in another page, and that is what the loop waits for: more posts on screen
-            // than before it scrolled. A fixed overall budget measured how fast the machine is instead, and ran out
-            // under a loaded suite while the paging itself was working.
-            const oldestMessage = courseMessages.getSinglePost(oldestPost.id!);
-            for (let attempt = 0; attempt < 8 && (await oldestMessage.count()) === 0; attempt++) {
-                const renderedBefore = await courseMessages.getRenderedPostCount();
-                await courseMessages.scrollMessagesToTop();
-                await becomesTrue(async () => (await courseMessages.getRenderedPostCount()) > renderedBefore || (await oldestMessage.count()) === 1);
-            }
-            await expect(oldestMessage).toHaveCount(1);
-
+            // The oldest post sits on the earliest page, several pages above the newest.
+            await scrollUpUntilShown(
+                courseMessages.getSinglePost(oldestPost.id!),
+                () => courseMessages.getRenderedPostCount(),
+                () => courseMessages.scrollMessagesToTop(),
+            );
             await courseMessages.checkMessage(oldestPost.id!, 'Oldest infinite scroll message');
         });
     });
@@ -479,32 +460,31 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
             await login(admin);
             // Keep the title short: the auto-created exercise channel is named `exercise-<title>` and channel
             // names are capped at 20 characters, so a long title would prevent the channel from being created.
-            exercise = await exerciseAPIRequests.createTextExercise({ course: { id: writeCourse.id } as any }, generateUUID().slice(0, 8));
-            // The exercise's channel is created asynchronously, so under load it may not exist the instant the
-            // exercise POST returns. Poll until it is available before posting messages to it.
-            let channel = await communicationAPIRequests.getExerciseChannel(writeCourse.id, exercise.id!);
-            for (let attempt = 0; attempt < 20 && !channel?.id; attempt++) {
-                await page.waitForTimeout(500);
-                channel = await communicationAPIRequests.getExerciseChannel(writeCourse.id, exercise.id!);
-            }
-            expect(channel?.id, 'exercise channel should be created').toBeTruthy();
-            await communicationAPIRequests.joinUserIntoChannel({ id: writeCourse.id } as any, channel.id!, studentOne);
+            exercise = await exerciseAPIRequests.createTextExercise({ course: writeCourse }, generateUUID().slice(0, 8));
+            // The server creates the channel of the exercise after it has answered the request.
+            const channel = await readUntil(
+                'the channel of the exercise',
+                () => communicationAPIRequests.getExerciseChannel(writeCourse.id, exercise.id!),
+                (exerciseChannel) => !!exerciseChannel?.id,
+                { interval: 500, timeout: 15_000 },
+            );
+            await communicationAPIRequests.joinUserIntoChannel(writeCourse, channel.id!, studentOne);
 
             // Seeded as the student who will view them, as the channel setup does: a user's own messages are not
             // "unread", so the discussion opens at the newest page instead of jumping to the first unread post and
             // auto-loading earlier pages, which would let this test pass without ever chain-loading anything.
             await login(studentOne);
 
-            oldestPost = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', 'Oldest discussion infinite scroll message');
+            oldestPost = await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', 'Oldest discussion infinite scroll message');
             const fillerCount = messagesToSeed - 2;
             for (let batchStart = 0; batchStart < fillerCount; batchStart += 20) {
                 await Promise.all(
                     Array.from({ length: Math.min(20, fillerCount - batchStart) }, (_, index) =>
-                        communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', `Discussion filler message ${batchStart + index + 1}`),
+                        communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', `Discussion filler message ${batchStart + index + 1}`),
                     ),
                 );
             }
-            newestPost = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', 'Newest discussion infinite scroll message');
+            newestPost = await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', 'Newest discussion infinite scroll message');
             await communicationAPIRequests.markConversationAsRead(writeCourse.id, channel.id!);
         });
 
@@ -514,20 +494,12 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
             // The discussion section loads the newest page and scrolls to the bottom, so the newest post is shown.
             await courseCommunication.checkDiscussionPost(newestPost.id!, 'Newest discussion infinite scroll message');
 
-            // The oldest post sits on the earliest page. Scroll to the top repeatedly to chain-load earlier pages
-            // until it is rendered: the pre-fix directive stalled after the first older page and never reached it,
-            // so this loop would run out of attempts. We do not assert the exact initial page count because the discussion
-            // section's initial load is not deterministic (it differs in a multi-node setup), but reaching the
-            // oldest post still requires the directive to keep paging across successive scroll-ups.
-            // Waits for each scroll-up to add posts rather than for a fixed budget, see the channel test above.
-            const oldestDiscussionPost = courseCommunication.getDiscussionPost(oldestPost.id!);
-            for (let attempt = 0; attempt < 8 && (await oldestDiscussionPost.count()) === 0; attempt++) {
-                const renderedBefore = await courseCommunication.getRenderedDiscussionPostCount();
-                await courseCommunication.scrollDiscussionToTop();
-                await becomesTrue(async () => (await courseCommunication.getRenderedDiscussionPostCount()) > renderedBefore || (await oldestDiscussionPost.count()) === 1);
-            }
-            await expect(oldestDiscussionPost).toHaveCount(1);
-
+            // The oldest post sits on the earliest page.
+            await scrollUpUntilShown(
+                courseCommunication.getDiscussionPost(oldestPost.id!),
+                () => courseCommunication.getRenderedDiscussionPostCount(),
+                () => courseCommunication.scrollDiscussionToTop(),
+            );
             await courseCommunication.checkDiscussionPost(oldestPost.id!, 'Oldest discussion infinite scroll message');
         });
     });
@@ -541,26 +513,21 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
         test.beforeEach('Create a channel with three pages of searchable messages', async ({ login, communicationAPIRequests }) => {
             await login(admin);
             const channelName = 'cws-' + generateUUID().slice(0, 8);
-            const channel = await communicationAPIRequests.createCourseMessageChannel({ id: writeCourse.id } as any, channelName, 'Course-wide search channel', false, true);
-            await communicationAPIRequests.joinUserIntoChannel({ id: writeCourse.id } as any, channel.id!, studentOne);
+            const channel = await communicationAPIRequests.createCourseMessageChannel(writeCourse, channelName, 'Course-wide search channel', false, true);
+            await communicationAPIRequests.joinUserIntoChannel(writeCourse, channel.id!, studentOne);
 
             // Seed as the student who will search, so the messages are part of their conversations and already read.
             await login(studentOne);
-            oldestPost = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', `${searchToken} oldest message`);
+            oldestPost = await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', `${searchToken} oldest message`);
             const fillerCount = messagesToSeed - 2;
             for (let batchStart = 0; batchStart < fillerCount; batchStart += 20) {
                 await Promise.all(
                     Array.from({ length: Math.min(20, fillerCount - batchStart) }, (_, index) =>
-                        communicationAPIRequests.createCourseMessage(
-                            { id: writeCourse.id } as any,
-                            channel.id!,
-                            'channel',
-                            `${searchToken} filler message ${batchStart + index + 1}`,
-                        ),
+                        communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', `${searchToken} filler message ${batchStart + index + 1}`),
                     ),
                 );
             }
-            await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, channel.id!, 'channel', `${searchToken} newest message`);
+            await communicationAPIRequests.createCourseMessage(writeCourse, channel.id!, 'channel', `${searchToken} newest message`);
             await communicationAPIRequests.markConversationAsRead(writeCourse.id, channel.id!);
         });
 
@@ -572,35 +539,28 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
             await courseMessages.searchCourseWide(searchToken);
             await expect.poll(() => courseMessages.getRenderedSearchResultCount(), { timeout: 30000 }).toBeGreaterThan(0);
 
-            // The oldest match sits on the last result page. Scroll to the top repeatedly to chain-load earlier
-            // pages until it is rendered. Before this fix the results container was not the scroll container and
-            // was recreated on every fetch, so course-wide search never loaded a second page.
-            // Waits for each scroll-up to add results rather than for a fixed budget, see the channel test above.
-            const oldestResult = courseMessages.getSinglePost(oldestPost.id!);
-            for (let attempt = 0; attempt < 8 && (await oldestResult.count()) === 0; attempt++) {
-                const renderedBefore = await courseMessages.getRenderedSearchResultCount();
-                await courseMessages.scrollMessagesToTop();
-                await becomesTrue(async () => (await courseMessages.getRenderedSearchResultCount()) > renderedBefore || (await oldestResult.count()) === 1);
-            }
-            await expect(oldestResult).toHaveCount(1);
-
+            // The oldest match sits on the last result page.
+            await scrollUpUntilShown(
+                courseMessages.getSinglePost(oldestPost.id!),
+                () => courseMessages.getRenderedSearchResultCount(),
+                () => courseMessages.scrollMessagesToTop(),
+            );
             await courseMessages.checkMessage(oldestPost.id!, `${searchToken} oldest message`);
         });
     });
 });
 
 /**
- * Polls until the condition holds, reporting whether it did instead of failing. Used by the chain-loading loops: a
- * single scroll that brings nothing in is not a failure on its own, the loop simply scrolls again, and the assertion
- * after the loop is what decides whether the paging ever got there.
+ * Scrolls to the top until the oldest posting is rendered. Every scroll has to load one more page, which shows as more postings: the paging once
+ * stopped after the first older page. How many pages the view loads by itself at the start differs, so their number is not checked.
  */
-async function becomesTrue(condition: () => Promise<boolean>, timeout = 10000): Promise<boolean> {
-    const deadline = Date.now() + timeout;
-    while (Date.now() < deadline) {
-        if (await condition()) {
-            return true;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 250));
+async function scrollUpUntilShown(oldest: Locator, countRendered: () => Promise<number>, scrollToTop: () => Promise<void>) {
+    while ((await oldest.count()) === 0) {
+        const renderedBefore = await countRendered();
+        await expect(async () => {
+            await scrollToTop();
+            await expect.poll(async () => (await countRendered()) > renderedBefore || (await oldest.count()) > 0, { timeout: 5_000 }).toBe(true);
+        }).toPass({ timeout: 20_000 });
     }
-    return false;
+    await expect(oldest).toHaveCount(1);
 }

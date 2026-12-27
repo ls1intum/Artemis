@@ -7,7 +7,7 @@ import { expect } from '@playwright/test';
 import { ExerciseType } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.general.id } as any;
+const course = SEED_COURSES.general;
 
 test.describe('Course exercise', { tag: '@fast' }, () => {
     test.describe('Search Exercise', () => {
@@ -30,15 +30,13 @@ test.describe('Course exercise', { tag: '@fast' }, () => {
         test('Filters exercises based on title', async ({ page, courseOverview }) => {
             // An explicit, accessible exercise keeps automatic selection from redirecting to an unstarted quiz.
             await page.goto(`/courses/${course.id}/exercises/${anchorExercise!.id}`);
-            await page.waitForLoadState('domcontentloaded');
             // Automatic exercise selection can open an accordion during navigation. Establish a broad search first
             // so narrowing the query tests filtering independently of that transient collapse state.
-            const searchInput = page.locator('jhi-sidebar jhi-search-filter input');
-            await searchInput.fill('Course Exercise');
+            await courseOverview.searchExercise('Course Exercise');
             await expect(courseOverview.getExercise(exercise1!.title!)).toBeVisible();
             await expect(courseOverview.getExercise(exercise2!.title!)).toBeVisible();
             await expect(courseOverview.getExercise(exercise3!.title!)).toBeVisible();
-            await searchInput.fill('Course Exercise Quiz');
+            await courseOverview.searchExercise('Course Exercise Quiz');
             await expect(courseOverview.getExercise(exercise1!.title!)).toBeVisible();
             await expect(courseOverview.getExercise(exercise2!.title!)).toBeVisible();
             await expect(courseOverview.getExercise(exercise3!.title!)).toBeHidden();

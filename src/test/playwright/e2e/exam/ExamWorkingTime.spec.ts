@@ -10,7 +10,7 @@ import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 import { ExamStartEndPage } from '../../support/pageobjects/exam/ExamStartEndPage';
 import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * The running exam of createRunningExam started two minutes ago and lasts 62 minutes, so every student has a working time of

@@ -8,7 +8,7 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { UserCredentials } from '../../support/users';
 import { Page } from '@playwright/test';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /** Two students hand in the same text in an exam: the plagiarism check finds the pair, a confirmed pair becomes one case per student, and a verdict is recorded. */
 test.describe('Exam plagiarism', { tag: '@slow' }, () => {

@@ -9,7 +9,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 type Call = { method: 'get' | 'post' | 'put' | 'patch' | 'delete'; path: string; data?: unknown; multipart?: Record<string, { name: string; mimeType: string; buffer: Buffer }> };
 

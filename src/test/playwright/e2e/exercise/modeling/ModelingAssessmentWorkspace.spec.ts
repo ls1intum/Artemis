@@ -10,7 +10,7 @@ import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIReques
 import { newBrowserPage } from '../../../support/utils';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.exerciseAssessment.id } as any;
+const course = SEED_COURSES.exerciseAssessment;
 
 test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
     test.use({ viewport: { width: 1440, height: 1000 } });
@@ -50,7 +50,7 @@ test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
 
         const horizontalSplitter = workspace.locator('.assessment-workspace__primary-split > [role="separator"]');
         const verticalSplitter = workspace.locator('.assessment-workspace__support-split > [role="separator"]');
-        const instructionsSection = workspace.locator('.assessment-workspace__section').first();
+        const instructionsSection = workspace.getByTestId('assessment-workspace-instructions');
         const assessmentWidthBeforeDrag = (await assessment.boundingBox())!.width;
         const horizontalSplitterBox = await horizontalSplitter.boundingBox();
         expect(horizontalSplitterBox).not.toBeNull();

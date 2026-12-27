@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, studentOne } from '../../support/users';
+import { expectToStay } from '../../support/polling';
 
 /**
  * Entering a course must load the course shell and its tab availability exactly once each.
@@ -18,38 +19,26 @@ test.describe('Course overview navigation', { tag: '@fast' }, () => {
         const course = await courseManagementAPIRequests.createCourse();
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
 
-        const forOverview = `courses/${course.id}/for-overview`;
-        const availableTabs = `courses/${course.id}/available-tabs`;
-        const exercisesForOverview = `courses/${course.id}/exercises-for-overview`;
-
-        const seen: Record<string, string[]> = { forOverview: [], availableTabs: [], exercisesForOverview: [] };
-        const canceled: string[] = [];
-        const track = (url: string, collect: (key: string) => void) => {
-            if (url.includes(exercisesForOverview)) collect('exercisesForOverview');
-            else if (url.includes(forOverview)) collect('forOverview');
-            else if (url.includes(availableTabs)) collect('availableTabs');
-        };
-        page.on('request', (request) => track(request.url(), (key) => seen[key].push(request.url())));
-        page.on('requestfailed', (request) => track(request.url(), () => canceled.push(request.failure()?.errorText ?? 'failed')));
+        const requests = { forOverview: 0, availableTabs: 0 };
+        page.on('request', (request) => {
+            if (request.url().includes(`courses/${course.id}/for-overview`)) {
+                requests.forOverview++;
+            } else if (request.url().includes(`courses/${course.id}/available-tabs`)) {
+                requests.availableTabs++;
+            }
+        });
 
         await login(studentOne, '/courses');
 
         // Enter the course via the card (SPA navigation), mirroring how a student opens a course
         const courseCard = page.locator(`#course-${course.id}-header`);
-        await courseCard.waitFor({ state: 'visible' });
         await courseCard.click();
         await page.waitForURL(`**/courses/${course.id}/**`);
 
-        // Wait for the shell to have loaded rather than sleeping a fixed amount, which is what made this flaky under
-        // parallel load, then settle briefly so a duplicate would have arrived before the counts are read
-        await expect.poll(() => seen.forOverview.length, { timeout: 15_000 }).toBeGreaterThan(0);
-        await expect.poll(() => seen.availableTabs.length, { timeout: 15_000 }).toBeGreaterThan(0);
-        await page.waitForTimeout(1500);
-
-        // The regression this guards is a duplicate request, so the count is the contract. A request the browser aborts
-        // mid-redirect is separately recorded and reported here, but only a re-issue shows up as a second entry.
-        expect(seen.forOverview, `for-overview requests: ${JSON.stringify(seen.forOverview)}, canceled: ${JSON.stringify(canceled)}`).toHaveLength(1);
-        expect(seen.availableTabs, `available-tabs requests: ${JSON.stringify(seen.availableTabs)}, canceled: ${JSON.stringify(canceled)}`).toHaveLength(1);
+        // The regression this guards is a duplicate request, which may arrive a little later than the first one.
+        const once = { forOverview: 1, availableTabs: 1 };
+        await expect.poll(() => requests, { timeout: 15_000 }).toEqual(once);
+        await expectToStay(page, 'each request is sent once', () => requests, once);
     });
 
     test('loads exercises only when the exercises tab is opened, and reloads them when it is selected again', async ({ page, login, courseManagementAPIRequests }) => {
@@ -79,7 +68,6 @@ test.describe('Course overview navigation', { tag: '@fast' }, () => {
         await expect.poll(() => exerciseRequests.length, { timeout: 15_000 }).toBe(2);
 
         // And it stays at two: the refresh is one request, not a loop
-        await page.waitForTimeout(1500);
-        expect(exerciseRequests, `after re-selecting the tab: ${JSON.stringify(exerciseRequests)}`).toHaveLength(2);
+        await expectToStay(page, 'the refresh sends one request', () => exerciseRequests.length, 2);
     });
 });

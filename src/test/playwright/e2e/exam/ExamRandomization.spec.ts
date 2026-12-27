@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const students = [studentOne, studentTwo, studentThree, studentFour];
 
 /**

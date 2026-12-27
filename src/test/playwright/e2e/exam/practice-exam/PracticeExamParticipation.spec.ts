@@ -15,7 +15,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 // Common primitives
 const textFixture = 'loremIpsum-short.txt';
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 test.describe('Test exam participation', { tag: '@slow' }, () => {
     let exerciseArray: Array<Exercise> = [];
@@ -133,7 +133,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             await asAdmin(browser, async (adminExamRequests) => {
                 const studentExams = await adminExamRequests.getAllStudentExams(exam);
                 expect(studentExams, 'the student started exactly one attempt').toHaveLength(1);
-                await adminExamRequests.endStudentExamIn(exam, studentExams[0].id, 20);
+                await adminExamRequests.endStudentExamIn(exam, studentExams[0].id, 8);
             });
             await expect(new ModalDialogBox(page).getModalDialogContent()).toBeVisible({ timeout: 30_000 });
             await new ModalDialogBox(page).closeDialog();

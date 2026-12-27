@@ -7,7 +7,7 @@ import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * A student can already confirm and get ready for an exam in the last five minutes before it starts: the student then waits on a screen that
@@ -50,8 +50,8 @@ test.describe('Exam start window', { tag: '@slow' }, () => {
         await examStartEnd.enterFirstnameLastname();
         await expect(page.getByTestId('start-exam')).toBeDisabled();
 
-        // The exam is moved to start in a minute: from now on the student is inside the five minutes before the start.
-        await asAdmin(browser, (adminExamRequests) => adminExamRequests.rescheduleExam(exam, 60, 2 * 60 * 60));
+        // The exam is moved to start in 45 seconds: from now on the student is inside the five minutes before the start.
+        await asAdmin(browser, (adminExamRequests) => adminExamRequests.rescheduleExam(exam, 45, 2 * 60 * 60));
         await page.reload();
         await expect(page.getByTestId('start-exam')).toBeDisabled();
         await page.locator('#confirmBox').check();

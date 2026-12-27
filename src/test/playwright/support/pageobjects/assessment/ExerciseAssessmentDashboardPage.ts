@@ -9,19 +9,19 @@ export class ExerciseAssessmentDashboardPage {
     }
 
     async clickHaveReadInstructionsButton() {
-        const participateButton = this.page.locator('[data-testid="participate-in-assessment"]');
+        const participateButton = this.page.getByTestId('participate-in-assessment');
         await Commands.reloadUntilFound(this.page, participateButton);
         await participateButton.click();
     }
 
     async clickStartNewAssessment(assessmentRound: number = 1) {
-        const startAssessingButton = this.page.locator('[data-testid="start-new-assessment"]').nth(assessmentRound - 1);
+        const startAssessingButton = this.page.getByTestId('start-new-assessment').nth(assessmentRound - 1);
         await Commands.reloadUntilFound(this.page, startAssessingButton);
         await startAssessingButton.click();
     }
 
     async clickEvaluateComplaint() {
-        await this.page.locator('[data-testid="evaluate-complaint"]').click();
+        await this.page.getByTestId('evaluate-complaint').click();
     }
 
     getComplaintText() {
@@ -29,7 +29,7 @@ export class ExerciseAssessmentDashboardPage {
     }
 
     getLockedMessage() {
-        return this.page.locator('[data-testid="assessmentLockedCurrentUser"]');
+        return this.page.getByTestId('assessmentLockedCurrentUser');
     }
 
     async checkComplaintText(complaintText: string) {

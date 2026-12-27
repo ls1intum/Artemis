@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamAPIRequests } from '../../requests/ExamAPIRequests';
 import { ExerciseAPIRequests } from '../../requests/ExerciseAPIRequests';
@@ -23,7 +23,6 @@ export class ExamExerciseGroupCreationPage {
 
     async typeTitle(title: string) {
         const titleField = this.page.locator('#exam-group-edit-title');
-        await titleField.clear();
         await titleField.fill(title);
     }
 
@@ -35,8 +34,8 @@ export class ExamExerciseGroupCreationPage {
         }
     }
 
-    async isMandatoryBoxShouldBeChecked() {
-        await this.getMandatoryBoxLocator().isChecked();
+    async shouldBeMandatory() {
+        await expect(this.getMandatoryBoxLocator()).toBeChecked();
     }
 
     private getMandatoryBoxLocator() {
@@ -45,14 +44,14 @@ export class ExamExerciseGroupCreationPage {
 
     async clickSave(): Promise<ExerciseGroup> {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/exercise-groups`);
-        await this.page.locator('[data-testid="save-group"]').click();
+        await this.page.getByTestId('save-group').click();
         const response = await responsePromise;
         return readResponseJson(response);
     }
 
     async update() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/exercise-groups`);
-        await this.page.locator('[data-testid="save-group"]').click();
+        await this.page.getByTestId('save-group').click();
         await responsePromise;
     }
 

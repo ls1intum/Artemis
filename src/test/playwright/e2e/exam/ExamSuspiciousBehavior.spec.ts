@@ -7,7 +7,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Commands } from '../../support/commands';
 import { ExamStartEndPage } from '../../support/pageobjects/exam/ExamStartEndPage';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * The suspicious behavior analysis of an exam compares the sessions that were recorded while the students took it. Two students who take

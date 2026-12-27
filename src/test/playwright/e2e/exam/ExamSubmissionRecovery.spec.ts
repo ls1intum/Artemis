@@ -18,7 +18,7 @@ import { Commands } from '../../support/commands';
  * This test ticks a multiple-choice answer, forces the save to fail, reloads the page, and verifies that the answer is
  * both restored in the UI and successfully re-sent to the server.
  */
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 // Chrome DevTools Fetch interception is used instead of Playwright routing below. Playwright routing disables the HTTP
 // cache for the page, which makes the production client reload unnecessarily expensive and can starve under parallel CI.
 

@@ -25,7 +25,7 @@ import { ExerciseType } from '../../support/constants';
  * isolation without provisioning two programming exercises across courses.
  */
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam import validation messages', { tag: '@fast' }, () => {
     let exam: Exam;
@@ -86,8 +86,8 @@ test.describe('Exam import validation messages', { tag: '@fast' }, () => {
  * loads, before any submit. After renaming to unique values the messages clear, and the import then runs to completion
  * (including the real programming-repository copy), which proves the import works end to end.
  */
-const sourceCourse = { id: SEED_COURSES.exerciseManagement.id } as any;
-const targetCourse = { id: SEED_COURSES.import.id } as any;
+const sourceCourse = SEED_COURSES.exerciseManagement;
+const targetCourse = SEED_COURSES.import;
 
 test.describe('Exam import with a clashing programming exercise', { tag: '@slow' }, () => {
     let sourceExam: Exam;
@@ -160,7 +160,7 @@ test.describe('Exam import with a clashing programming exercise', { tag: '@slow'
         expect(importResponse.ok()).toBeTruthy();
 
         // The progress dialog shows the success summary and must be dismissed before navigating on.
-        const dismissButton = page.locator('[data-testid="exam-import-progress-dismiss"]');
+        const dismissButton = page.getByTestId('exam-import-progress-dismiss');
         await expect(dismissButton).toBeVisible({ timeout: 60000 });
         await expect(page.getByText(/imported successfully/i)).toBeVisible();
         await dismissButton.click();

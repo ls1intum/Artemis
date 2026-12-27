@@ -14,7 +14,8 @@ import { Commands } from '../../commands';
 import { Fixtures } from '../../../fixtures/fixtures';
 import { ExamParticipationActions } from './ExamParticipationActions';
 import { BUILD_RESULT_TIMEOUT, RELOAD_RENDER_TIMEOUT } from '../../timeouts';
-import { annotateRecovery, getExercise } from '../../utils';
+import { getExercise } from '../../utils';
+import { annotateRecovery } from '../../recovery';
 
 export class ExamParticipationPage extends ExamParticipationActions {
     private readonly examNavigation: ExamNavigationBar;

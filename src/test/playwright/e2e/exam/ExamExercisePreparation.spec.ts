@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 type PreparationStatus = { finished: number; failed: number; overall: number; participationCount: number } | null;
 
@@ -65,7 +65,7 @@ test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
         // The instructor prepares the exercises; the server counts the individual exams it has finished and ends with all of them.
         await page.getByRole('button', { name: 'Individual exams', exact: true }).click();
         const started = page.waitForResponse((response) => response.url().includes('start-exercises') && response.request().method() === 'POST');
-        await page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Prepare exercise start' }).last().click();
+        await page.getByTestId('exam-students-menu-item').filter({ hasText: 'Prepare exercise start' }).last().click();
         expect((await started).status()).toBeLessThan(300);
         await expect.poll(async () => (await status(page))?.finished, { message: 'all three individual exams are prepared', timeout: 60_000 }).toBe(3);
         const done = (await status(page))!;

@@ -10,7 +10,7 @@ import dayjs from 'dayjs';
 import { QuizMode } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.quizParticipation.id } as any;
+const course = SEED_COURSES.quizParticipation;
 
 /**
  * The answer options of a multiple choice question. `QuizExercise.quizQuestions` is typed as the abstract question,
@@ -178,7 +178,7 @@ test.describe('Quiz Exercise Submission Paths', { tag: '@fast' }, () => {
             // Create a second quiz on the OTHER seed course (quizAssessment) so we have a question id that genuinely
             // does not belong to the course we will pass in the training path below.
             await login(admin);
-            const courseOther = { id: SEED_COURSES.quizAssessment.id } as any;
+            const courseOther = SEED_COURSES.quizAssessment;
             const quizInOtherCourse = await exerciseAPIRequests.createQuizExercise({
                 body: { course: courseOther },
                 quizQuestions: [multipleChoiceQuizTemplate],

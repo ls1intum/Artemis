@@ -14,7 +14,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 import { getExercise, newBrowserPage } from '../../../support/utils';
 import { BUILD_RESULT_TIMEOUT } from '../../../support/timeouts';
 
-const course = { id: SEED_COURSES.programmingParticipation.id } as any;
+const course = SEED_COURSES.programmingParticipation;
 
 function modeButton(page: Page, mode: 'practice' | 'graded') {
     return page.getByTestId(`${mode}-mode-button`);

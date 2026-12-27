@@ -7,7 +7,7 @@ import { Commands } from '../../../support/commands';
 import { BUILD_RESULT_TIMEOUT } from 'src/test/playwright/support/timeouts';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 test.describe('Static code analysis tests', { tag: '@slow' }, () => {
     let exercise: ProgrammingExercise;
@@ -40,7 +40,7 @@ test.describe('Static code analysis tests', { tag: '@slow' }, () => {
         // the student build — all of which can take several minutes under CI load.
         test.setTimeout(300000);
         await login(studentOne, `/courses/${course.id}/exercises/${exercise.id}`);
-        const resultScore = page.locator('[data-testid="exercise-status"]').locator('#result-score');
+        const resultScore = page.getByTestId('exercise-status').locator('#result-score');
         const expectedScore = resultScore.getByText(cScaSubmission.expectedResult);
         // Build is already confirmed complete via API. Use reloadUntilFound as a fallback
         // in case the page needs a moment to render the result.

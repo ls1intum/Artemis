@@ -6,7 +6,7 @@ import { GitExerciseParticipation } from '../../support/pageobjects/exercises/pr
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import cAllSuccessful from '../../fixtures/exercise/programming/c/all_successful/submission.json';
 
-const course = { id: SEED_COURSES.programmingParticipation.id } as any;
+const course = SEED_COURSES.programmingParticipation;
 
 /**
  * End-to-end coverage of the one part of the feature usage analysis that no unit test can reach: git.

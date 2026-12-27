@@ -9,9 +9,9 @@ import { EXAM_DASHBOARD_TIMEOUT } from '../../support/timeouts';
 
 const SUB_PIXEL_TOLERANCE = 1;
 
-const course = { id: SEED_COURSES.exerciseAssessment.id } as any;
+const course = SEED_COURSES.exerciseAssessment;
 
-test.describe.serial('Exam modeling summary', { tag: '@slow' }, () => {
+test.describe('Exam modeling summary', { tag: '@slow' }, () => {
     let exam: Exam;
 
     test.beforeAll('Prepare and submit an exam', async ({ browser }) => {
@@ -53,11 +53,10 @@ test.describe.serial('Exam modeling summary', { tag: '@slow' }, () => {
 
         const panel = page.locator('jhi-modeling-exam-summary .apollon-rail-disclosure');
         await expect(panel).toBeVisible();
-        await expect(panel.locator('.feedback-row').first()).toBeVisible();
+        await expect(panel.getByTestId('modeling-feedback-row').first()).toBeVisible();
         await expect(panel).toContainText('Good');
 
         const nodes = page.locator('jhi-modeling-exam-summary .react-flow__node');
-        expect(await nodes.count()).toBeGreaterThan(0);
         await expect
             .poll(
                 async () => {

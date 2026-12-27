@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 import { admin, instructor } from '../../../support/users';
 import { ExerciseType } from '../../../support/constants';
 
-const course = { id: SEED_COURSES.programmingManagement.id } as any;
+const course = SEED_COURSES.programmingManagement;
 
 /** what only matters with several containers, which a plain build plan with one container does not show */
 const CONTAINER_SETTINGS = ['container-name-input', 'container-timeout-input', 'container-scoping-checkbox', 'container-docker-flags-checkbox'];

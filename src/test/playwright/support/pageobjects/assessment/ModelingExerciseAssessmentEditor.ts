@@ -80,21 +80,7 @@ export class ModelingExerciseAssessmentEditor extends AbstractExerciseAssessment
     }
 
     override async submit() {
-        // Retry transient assessment errors on multi-node runs.
-        for (let attempt = 0; attempt < 3; attempt++) {
-            const responsePromise = this.page.waitForResponse(`${BASE_API}/modeling/modeling-submissions/*/results/*/assessment*`);
-            await super.submitWithoutInterception();
-            const response = await responsePromise;
-            if (response.status() < 400) {
-                return response;
-            }
-            if (attempt === 2) {
-                expect(response.status()).toBe(200);
-                return response;
-            }
-            await this.page.waitForTimeout(1500);
-        }
-        throw new Error('ModelingExerciseAssessmentEditor.submit exhausted retries');
+        return await this.submitAndRetryServerError(`${BASE_API}/modeling/modeling-submissions/*/results/*/assessment*`, () => this.submitWithoutInterception());
     }
 
     /**

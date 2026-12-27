@@ -76,11 +76,11 @@ import { AccountManagementAPIRequests } from './requests/AccountManagementAPIReq
 import { ProgrammingExerciseSubmissionsPage } from './pageobjects/exercises/programming/ProgrammingExercisesSubmissionsPage';
 import { ProgrammingExerciseExportDialog } from './pageobjects/exercises/programming/ProgrammingExerciseExportDialog';
 import type { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import { annotateRecovery } from './recovery';
 
 // Define custom types for fixtures
 export type ArtemisCommands = {
     login: (credentials: UserCredentials, url?: string) => Promise<void>;
-    waitForExerciseBuildToFinish: (exerciseId: number, interval?: number, timeout?: number, minResults?: number) => Promise<void>;
     waitForParticipationBuildToFinish: (participationId: number, interval?: number, timeout?: number, initialResultId?: number | null) => Promise<StudentParticipationDTO>;
     toggleSidebar: () => Promise<void>;
     createCompetency: (
@@ -258,6 +258,7 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
                     // Catch a throwing reload (a transient navigation abort / "frame was detached" can
                     // make reload() itself reject) so it counts as a failed attempt and the loop keeps
                     // retrying, instead of escaping to the outer catch and skipping the remaining tries.
+                    annotateRecovery(`page.goto: the navigation bar did not appear at ${urlAfterWait}; reloading`);
                     await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => undefined);
                     attached = await page
                         .locator('#account-menu')
@@ -270,6 +271,7 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
                 // this; we re-issue the original goto so the caller actually lands on the
                 // URL they asked for. Reuses the single drift heuristic from `Commands`.
                 if (typeof url === 'string' && Commands.driftedToCoursesFallback(url, page.url())) {
+                    annotateRecovery(`page.goto: landed on /courses instead of ${url}; navigating again`);
                     await originalGoto(url, options);
                 }
             } catch {
@@ -292,11 +294,6 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
     toggleSidebar: async ({ page }, use) => {
         await use(async () => {
             await Commands.toggleSidebar(page);
-        });
-    },
-    waitForExerciseBuildToFinish: async ({ page, exerciseAPIRequests }, use) => {
-        await use(async (exerciseId: number, interval?, timeout?, minResults?) => {
-            await Commands.waitForExerciseBuildToFinish(page, exerciseAPIRequests, exerciseId, interval, timeout, minResults);
         });
     },
     waitForParticipationBuildToFinish: async ({ exerciseAPIRequests }, use) => {

@@ -14,7 +14,7 @@ import { ExamAssessmentPage } from '../../support/pageobjects/assessment/ExamAss
 import { EXAM_DASHBOARD_TIMEOUT, RELOAD_RENDER_TIMEOUT } from '../../support/timeouts';
 import { Page } from '@playwright/test';
 
-const course = { id: SEED_COURSES.examResults.id } as any;
+const course = SEED_COURSES.examResults;
 
 /** Grades from 5.0 (failed) to 1.0 (best), as a German grading scale: below 50 percent 5.0, from 50 percent 3.0, from 80 percent 1.0. */
 const GRADE_STEPS = [

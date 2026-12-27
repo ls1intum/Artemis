@@ -52,7 +52,6 @@ test.describe('Announcement dialog layout', { tag: '@fast' }, () => {
             await page.setViewportSize(viewport);
             await checkLayout();
         }
-        await page.screenshot({ path: test.info().outputPath('announcement-short-viewport.png'), fullPage: true });
         await send.click();
         await expect(dialog).not.toBeVisible();
         await expect(page.getByText('A lecture announcement', { exact: true })).toBeVisible();

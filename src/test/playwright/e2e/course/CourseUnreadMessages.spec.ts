@@ -1,5 +1,4 @@
-import { BrowserContext, Page, TestInfo, expect } from '@playwright/test';
-import path from 'node:path';
+import { BrowserContext, Page, expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne, studentTwo, studentThree, UserCredentials } from '../../support/users';
 import { Commands } from '../../support/commands';
@@ -76,13 +75,6 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         return page.getByTestId(`conversation-link-${id}`).first();
     }
 
-    async function screenshot(page: Page, info: TestInfo, name: string) {
-        const directory = process.env.ARTEMIS_PR_SCREENSHOTS;
-        if (directory && info.project.name === 'chromium') {
-            await page.screenshot({ path: path.join(directory, `${name}.png`), fullPage: true });
-        }
-    }
-
     test.beforeEach(async ({ browser, page, login, courseManagementAPIRequests, communicationAPIRequests }) => {
         await login(admin);
         course = await courseManagementAPIRequests.createCourse({ courseName: 'Software Construction' });
@@ -120,7 +112,7 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
     });
 
     for (const kind of ['channel', 'groupChat', 'oneToOneChat'] as const) {
-        test(`delivers a ${kind} reply badge live and clears it only when the recipient opens that conversation`, async ({ page, courseMessages }, info) => {
+        test(`delivers a ${kind} reply badge live and clears it only when the recipient opens that conversation`, async ({ page, courseMessages }) => {
             let id = channel.id!;
             if (kind === 'groupChat') {
                 const group = await api(page).createCourseMessageGroupChat(course!, [instructor.username, studentTwo.username, studentThree.username]);
@@ -154,7 +146,6 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
             const courseUnread = await page.request.get(`api/communication/courses/${course!.id}/unread-messages`);
             expect(courseUnread.ok()).toBe(true);
             expect(await courseUnread.json()).toBe(true);
-            await screenshot(page, info, `01-${kind}-live-reply-badge`);
             await link.click();
             await expect(page).toHaveURL(new RegExp(`conversationId=${id}$`));
             await expect(courseMessages.getSinglePost(root.id!)).toContainText(root.content!);
@@ -211,7 +202,7 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         });
     }
 
-    test('preserves muted and manually unread conversations while replies arrive', async ({ page, courseMessages }, info) => {
+    test('preserves muted and manually unread conversations while replies arrive', async ({ page, courseMessages }) => {
         const root = await api(staff).createCourseMessage(course!, channel.id!, 'channel', 'Which invariants must remain true while another thread is executing?');
         await api(page).createCourseMessageReply(course!, root, 'The object should preserve its representation invariant at the synchronization boundary.');
         await markRead(page, channel.id!);
@@ -238,7 +229,6 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         await api(staff).createCourseMessageReply(course!, root, 'Try expressing the locking policy in the class documentation.');
         await expect(link.getByTestId('conversation-unread-count')).toHaveText('2');
         expect(await unread(page, channel.id!)).toBe(2);
-        await screenshot(page, info, '02-manually-unread-open-conversation');
 
         // Navigate through the router so the course service survives while the conversation view is recreated.
         await page.locator(`a[href="/courses/${course!.id}/exercises"]`).click();
@@ -256,7 +246,7 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         await expect(link.getByTestId('conversation-unread-count')).toHaveCount(0);
     });
 
-    test('deleting a read post preserves unread replies and moderator deletion excludes the actual author', async ({ page }, info) => {
+    test('deleting a read post preserves unread replies and moderator deletion excludes the actual author', async ({ page }) => {
         const root = await api(staff).createCourseMessage(course!, channel.id!, 'channel', 'Can a representation invariant span several fields?');
         await api(page).createCourseMessageReply(course!, root, 'Yes, for example the collection size and a cached count.');
         await api(previousReplier).createCourseMessageReply(course!, root, 'Both fields must be updated atomically with respect to readers.');
@@ -289,7 +279,6 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         await expect.poll(() => unread(page, channel.id!)).toBe(1);
         expect(await unread(previousReplier, channel.id!)).toBe(1);
         await expect(badge).toHaveText('1');
-        await screenshot(page, info, '03-unread-reply-preserved-after-deletion');
     });
 
     test('rapid navigation waits for post-read metadata and does not reuse the previous New divider', async ({ page, courseMessages }) => {
@@ -358,7 +347,7 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         }
     });
 
-    test('reopens a fully read channel at the newest message after the reader saved an older scroll position', async ({ page, courseMessages }, info) => {
+    test('reopens a fully read channel at the newest message after the reader saved an older scroll position', async ({ page, courseMessages }) => {
         const oldest = await api(staff).createCourseMessage(course!, channel.id!, 'channel', 'Lecture preparation: distinguish a class invariant from a method precondition.');
         // Serialize writes to the same conversation: concurrent setup posts contend for its optimistic lock.
         for (let index = 0; index < 24; index++) {
@@ -405,10 +394,9 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         await expect(courseMessages.getSinglePost(oldest.id!)).not.toBeInViewport();
         await expect.poll(() => list.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(2);
         await expect(page.locator('#unread-post-line')).toHaveCount(0);
-        await screenshot(page, info, '05-read-channel-reopens-at-latest');
     });
 
-    test('All Messages initially shows the newest page rather than the oldest course posts', async ({ page, courseMessages }, info) => {
+    test('All Messages initially shows the newest page rather than the oldest course posts', async ({ page, courseMessages }) => {
         const oldest = await api(staff).createCourseMessage(course!, channel.id!, 'channel', 'First lecture: specifications describe what a program must do.');
         const createdIds = [oldest.id!];
         for (let index = 0; index < 60; index++) {
@@ -448,6 +436,5 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         await expect(courseMessages.getSinglePost(newest.id!)).toContainText(newest.content!);
         // Infinite scrolling may prefetch the older page while layout settles. It must not replace the newest view.
         await expect(courseMessages.getSinglePost(oldest.id!)).not.toBeInViewport();
-        await screenshot(page, info, '04-all-messages-newest-page');
     });
 });

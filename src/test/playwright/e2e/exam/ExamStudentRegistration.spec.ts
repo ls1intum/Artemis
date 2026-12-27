@@ -8,7 +8,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * Registering students and taking them off an exam again. Removing a student takes their access and their individual exam; the work they handed in

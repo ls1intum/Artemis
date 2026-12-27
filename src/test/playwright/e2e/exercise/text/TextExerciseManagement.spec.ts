@@ -11,7 +11,7 @@ import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAss
 import { expectInside, expectNoHorizontalOverflow, expectNoOverlap, measure } from '../../../support/layout';
 import { ExerciseType } from '../../../support/constants';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 const responsiveWidths = [1516, 1200, 1079, 812, 756, 390];
 
@@ -51,8 +51,6 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
         test('Creates a text exercise in the UI', async ({
             login,
             page,
-            navigationBar,
-            courseManagement,
             courseManagementExercises,
             exerciseForm,
             textExerciseCreation,
@@ -64,9 +62,7 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
             // exceeds the 90s @slow budget under multi-node CI load. Lift the per-test
             // timeout to 270s via test.slow() — observed worst case ~200s.
             test.slow();
-            await login(admin, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+            await login(admin, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.createTextExercise();
             await exerciseForm.switchMode('Advanced');
 
@@ -109,30 +105,9 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
             expect(submissionCreationResponse.status()).toBe(200);
             expect(textSubmission.text).toBe(submission);
 
-            // Make sure text exercise is shown in exercises list. Under heavy parallel CI
-            // load the exercises-list response occasionally lags behind the create response,
-            // so the freshly created card isn't in the first render. Reload up to three
-            // times before failing — each reload re-fetches the list, and the server-side
-            // commit reliably propagates within a few seconds.
-            const exerciseUrl = `/course-management/${course.id}/exercises`;
-            const card = courseManagementExercises.getExercise(exercise.id!);
-            const visibleWithin = async (timeout: number): Promise<boolean> =>
-                card
-                    .waitFor({ state: 'visible', timeout })
-                    .then(() => true)
-                    .catch(() => false);
-            await page.goto(exerciseUrl);
-            await page.waitForLoadState('load');
-            for (let attempt = 0; attempt < 3; attempt++) {
-                if (await visibleWithin(20_000)) {
-                    break;
-                }
-                if (attempt === 2) {
-                    throw new Error(`Newly created text exercise card #exercise-card-${exercise.id!} did not appear after 3 reloads`);
-                }
-                await page.reload();
-                await page.waitForLoadState('load');
-            }
+            // Make sure text exercise is shown in exercises list.
+            await page.goto(`/course-management/${course.id}/exercises`);
+            await expect(courseManagementExercises.getExercise(exercise.id!)).toBeVisible();
         });
 
         test.afterEach('Delete created exercise', ({ cleanup }) => {
@@ -152,14 +127,12 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
         let exercise: TextExercise;
 
         test.beforeEach('Create text exercise', async ({ login, exerciseAPIRequests }) => {
-            await login(admin, '/');
+            await login(admin);
             exercise = await exerciseAPIRequests.createTextExercise({ course });
         });
 
-        test('Deletes an existing text exercise', async ({ login, navigationBar, courseManagement, courseManagementExercises }) => {
-            await login(admin, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+        test('Deletes an existing text exercise', async ({ login, courseManagementExercises }) => {
+            await login(admin, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.deleteTextExercise(exercise);
             await expect(courseManagementExercises.getExercise(exercise.id!)).not.toBeAttached();
         });
@@ -169,14 +142,14 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
         let exercise: TextExercise;
 
         test.beforeEach(async ({ login, exerciseAPIRequests }) => {
-            await login(admin, '/');
+            await login(admin);
             exercise = await exerciseAPIRequests.createTextExercise({ course });
         });
 
         test.afterEach(({ cleanup }) => cleanup.deleteExercise(ExerciseType.TEXT, exercise?.id));
 
         for (const language of ['en', 'de'] as const) {
-            test(`keeps the complete plagiarism response label, help and input usable in ${language}`, async ({ page, exerciseForm }, testInfo) => {
+            test(`keeps the complete plagiarism response label, help and input usable in ${language}`, async ({ page, exerciseForm }) => {
                 await usePageLanguage(page, language);
                 await page.goto(`/course-management/${course.id}/text-exercises/${exercise.id}/edit`);
                 await expect(page.locator('html')).toHaveAttribute('lang', language);
@@ -224,18 +197,14 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
                 await input.fill('32');
                 expect(await input.evaluate((node: HTMLInputElement) => node.validity.rangeOverflow)).toBe(true);
                 await input.fill('14');
-                await input.blur();
-                await page.setViewportSize({ width: 1516, height: 900 });
-                await input.scrollIntoViewIfNeeded();
-                await page.screenshot({ path: testInfo.outputPath(`plagiarism-response-period-${language}.png`) });
             });
 
-            test(`keeps exercise statistics headings and rings inside their columns in ${language}`, async ({ page }, testInfo) => {
+            test(`keeps exercise statistics headings and rings inside their columns in ${language}`, async ({ page }) => {
                 await usePageLanguage(page, language);
                 await page.goto(`/course-management/${course.id}/text-exercises/${exercise.id}/exercise-statistics`);
                 await expect(page.getByRole('heading', { name: language === 'en' ? 'Average Score' : 'Durchschnittspunktzahl', exact: true })).toBeVisible();
                 const cards = page.getByTestId('exercise-statistic-card');
-                expect(await cards.count()).toBeGreaterThanOrEqual(2);
+                await expect(cards.nth(1)).toBeVisible();
 
                 for (const width of responsiveWidths) {
                     await test.step(`Statistics columns at ${width}px`, async () => {
@@ -258,9 +227,6 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
                         await expectNoHorizontalOverflow(page, [page.getByTestId('exercise-statistics-summary'), ...(await cards.all())], { name: 'exercise statistics summary' });
                     });
                 }
-                await page.setViewportSize({ width: 812, height: 900 });
-                await cards.first().getByTestId('exercise-statistic-heading').scrollIntoViewIfNeeded();
-                await page.screenshot({ path: testInfo.outputPath(`exercise-statistics-${language}.png`) });
             });
         }
     });

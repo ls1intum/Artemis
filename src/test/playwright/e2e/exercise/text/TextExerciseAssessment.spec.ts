@@ -9,6 +9,7 @@ import { Commands } from '../../../support/commands';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 import { newBrowserPage, readResponseJson } from '../../../support/utils';
 import { SEED_COURSES } from '../../../support/seedData';
+import { expectToStay } from '../../../support/polling';
 
 // Common primitives
 const tutorFeedback = 'Try to use some newlines next time!';
@@ -17,7 +18,7 @@ const tutorTextFeedback = 'Nice ending of the sentence!';
 const tutorTextFeedbackPoints = 2;
 const complaint = "That feedback wasn't very useful!";
 
-const course = { id: SEED_COURSES.textAssessment.id } as any;
+const course = SEED_COURSES.textAssessment;
 
 test.describe('Text exercise assessment', { tag: '@slow' }, () => {
     let exercise: TextExercise;
@@ -140,7 +141,7 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             const totalPoints = tutorFeedbackPoints + tutorTextFeedbackPoints;
             const percentage = totalPoints * 10;
             await login(instructor, `/course-management/${course.id}/text-exercises/${exercise.id}/example-submissions`);
-            await page.locator('[data-testid="import-example-submission"]').click();
+            await page.getByTestId('import-example-submission').click();
             const modal = page.locator('jhi-example-submission-import');
             await modal.getByRole('searchbox').waitFor({ state: 'visible' });
             // The student-name search is exercise-scoped, so the only participant ("Student One") yields one row.
@@ -184,20 +185,18 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             await expect(badge).toBeVisible({ timeout: 20000 });
             await expect(badge.locator('.clickable-result')).toHaveCount(0);
 
-            let navigated = false;
+            const navigations: string[] = [];
             page.on('framenavigated', (frame) => {
                 if (frame === page.mainFrame()) {
-                    navigated = true;
+                    navigations.push(frame.url());
                 }
             });
             await badge.click();
-            // Give a navigation the click must not start the time to commit before asserting it did not happen.
-            await page.waitForTimeout(1000);
-            expect(navigated).toBeFalsy();
+            await expectToStay(page, 'the click on the badge does not navigate', () => navigations.length, 0, 1000);
             await expect(page).toHaveURL(new RegExp(`${dashboard}$`));
         });
 
-        test('Student sees feedback after assessment due date and complains', async ({ login, page, courseManagementAPIRequests, exerciseResult, textExerciseFeedback }) => {
+        test('Student sees feedback after assessment due date and complains', async ({ login, courseManagementAPIRequests, exerciseResult, textExerciseFeedback }) => {
             // Reset complaint limit to avoid "complaint limit reached" on shared seed courses
             await login(admin);
             await courseManagementAPIRequests.updateCourseMaxComplaints(course.id, 999);

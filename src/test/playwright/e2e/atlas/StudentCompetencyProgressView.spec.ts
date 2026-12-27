@@ -6,9 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { generateUUID } from '../../support/utils';
 import multipleChoiceQuizTemplate from '../../fixtures/exercise/quiz/multiple_choice/template.json';
 
-const WAIT_STATE = 'domcontentloaded';
-
-const course = { id: SEED_COURSES.atlas2.id } as any;
+const course = SEED_COURSES.atlas2;
 const uid = generateUUID();
 
 test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
@@ -18,11 +16,7 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
     test.beforeEach('Setup lecture and learning paths', async ({ login, courseManagementAPIRequests }) => {
         await login(admin);
         lecture = await courseManagementAPIRequests.createLecture(course, 'Test Lecture ' + uid);
-        try {
-            await courseManagementAPIRequests.enableLearningPaths(course);
-        } catch {
-            // Already enabled from a previous run
-        }
+        await courseManagementAPIRequests.enableLearningPaths(course);
     });
 
     // Seed courses are persistent — no cleanup needed
@@ -42,7 +36,6 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
 
             // Navigate to competencies view
             await page.goto(`/courses/${course.id}/competencies`);
-            await page.waitForLoadState(WAIT_STATE);
 
             // Assert: A grid/list of competencies is visible
             await expect(page.getByText('CompA ' + uid)).toBeVisible();
@@ -50,8 +43,7 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
 
             // Assert: Each competency shows competency cards with progress rings (at least 2, may have more from previous runs)
             const competencyCards = page.locator('jhi-competency-card');
-            await expect(competencyCards.first()).toBeVisible();
-            expect(await competencyCards.count()).toBeGreaterThanOrEqual(2);
+            await expect(competencyCards.nth(1)).toBeVisible();
 
             // Assert: Progress rings are visible (initial state)
             const progressRings = page.locator('jhi-competency-rings');
@@ -78,14 +70,13 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
 
             // Navigate to competency detail view
             await page.goto(`/courses/${course.id}/competencies/${competency.id}`);
-            await page.waitForLoadState(WAIT_STATE);
-
-            // Assert: Initial state - No mastery badge
-            await expect(page.getByTestId('competency-mastered-badge')).not.toBeVisible();
 
             // Navigate to the lecture unit in the competency detail view and mark it as completed
             const textUnitCard = page.locator('jhi-text-unit');
             await expect(textUnitCard).toBeVisible();
+
+            // Assert: Initial state - No mastery badge
+            await expect(page.getByTestId('competency-mastered-badge')).toBeHidden();
 
             // Click on the lecture unit to expand it
             await textUnitCard.locator('#lecture-unit-toggle-button').click();
@@ -112,7 +103,6 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
 
             // Refresh the page to see updated progress
             await page.reload();
-            await page.waitForLoadState(WAIT_STATE);
 
             // After reload, the text unit is collapsed — expand it before checking the checkbox
             const textUnitToggleAfterReload = page.locator('jhi-text-unit #lecture-unit-toggle-button');
@@ -131,7 +121,6 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
 
             // Navigate to competencies overview to verify global state
             await page.goto(`/courses/${course.id}/competencies`);
-            await page.waitForLoadState(WAIT_STATE);
 
             // Assert: Check that the mastered count is visible in the overview
             const masteredCount = page.getByTestId('competencies-mastered-count');
@@ -193,7 +182,6 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
 
             // Navigate to competencies overview to check updated progress
             await page.goto(`/courses/${nestedCourse.id}/competencies`);
-            await page.waitForLoadState('domcontentloaded');
 
             // Verify competency is visible with progress rings showing update
             await expect(page.getByText('Progress Test Competency')).toBeVisible();
@@ -201,7 +189,6 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
 
             // Navigate to competency detail to verify progress has increased
             await page.goto(`/courses/${nestedCourse.id}/competencies/${competency.id}`);
-            await page.waitForLoadState('domcontentloaded');
 
             // Check that the exercise shows in the competency detail
             await expect(page.getByRole('heading', { name: 'Progress Test Quiz' })).toBeVisible();

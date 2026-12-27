@@ -1,6 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { BASE_API } from '../../../constants';
-import { getExercise, setMonacoEditorContentByLocator } from '../../../utils';
+import { getExercise, setMonacoEditorContent } from '../../../utils';
 import { Fixtures } from '../../../../fixtures/fixtures';
 
 export class OnlineEditorPage {
@@ -25,7 +25,7 @@ export class OnlineEditorPage {
     }
 
     findFileBrowser(exerciseID: number) {
-        return getExercise(this.page, exerciseID).locator('[data-testid="cardFiles"]');
+        return getExercise(this.page, exerciseID).getByTestId('cardFiles');
     }
 
     async typeSubmission(exerciseID: number, submission: ProgrammingExerciseSubmission): Promise<WrittenFile[]> {
@@ -38,33 +38,24 @@ export class OnlineEditorPage {
                 repositoryPath = await this.createFileInRootPackage(exerciseID, newFile.name, submission.packageName!);
             }
             const fileContent = await Fixtures.get(newFile.path);
-            // Set the file content through the Monaco API (with a verify-and-retry check)
-            // rather than dispatching a synthetic ClipboardEvent paste. Monaco's paste handler
-            // lives on a hidden textarea, so a synthetic paste on `.view-lines` is occasionally dropped
-            // — most often when the JS main thread is saturated under heavy multi-node load. A dropped
-            // paste committed an empty file on submit, producing a spurious 0% build result (the
-            // "Re-renders the sidebar card" test failed exactly this way). setMonacoEditorContentByLocator
-            // confirms Monaco actually holds the content before we submit.
             await this.awaitFileOpened(exerciseID, repositoryPath);
-            const editorContainer = getExercise(this.page, exerciseID).locator('jhi-code-editor-monaco');
-            await setMonacoEditorContentByLocator(this.page, editorContainer, fileContent!, { formMayStillLoad: false });
+            await setMonacoEditorContent(getExercise(this.page, exerciseID).locator('jhi-code-editor-monaco'), fileContent!);
             written.push({ repositoryPath, content: fileContent! });
         }
-        await this.awaitChangeReported();
         return written;
     }
 
     async deleteFile(exerciseID: number, name: string) {
         const responsePromise = this.page.waitForResponse(`${BASE_API}/programming/participations/*/repository/**`);
-        await this.findFile(exerciseID, name).locator('[data-testid="file-browser-file-delete"]').click();
-        await this.page.locator('[data-testid="delete-file"]').click();
+        await this.findFile(exerciseID, name).getByTestId('file-browser-file-delete').click();
+        await this.page.getByTestId('delete-file').click();
         const response = await responsePromise;
         expect(response.status()).toBe(200);
         await expect(this.findFile(exerciseID, name)).not.toBeVisible();
     }
 
     private findFile(exerciseID: number, name: string) {
-        return this.findFileBrowser(exerciseID).locator('[data-testid="file-browser-file"]', { hasText: name });
+        return this.findFileBrowser(exerciseID).getByTestId('file-browser-file').filter({ hasText: name });
     }
 
     async openFileWithName(exerciseID: number, name: string) {
@@ -92,14 +83,6 @@ export class OnlineEditorPage {
                 )
                 .catch(() => undefined);
         await expect.poll(async () => (await openedPath())?.endsWith(`/${path}`) ?? false, { message: `the editor should open ${path}`, timeout: 30_000 }).toBe(true);
-    }
-
-    /**
-     * The editor reports a change only after 200 ms without a further one, and only a reported change is part of the next save or submit.
-     * A timer that is started later in the same page and runs longer ends after that report; the next frame shows it to the submit button.
-     */
-    private async awaitChangeReported() {
-        await this.page.evaluate(() => new Promise<void>((resolve) => setTimeout(() => requestAnimationFrame(() => setTimeout(resolve)), 250)));
     }
 
     /**
@@ -142,8 +125,8 @@ export class OnlineEditorPage {
     async createFileInRootFolder(exerciseID: number, fileName: string): Promise<string> {
         await getExercise(this.page, exerciseID).locator('[id="create_file_root"]').click();
         const responsePromise = this.page.waitForResponse(`${BASE_API}/programming/participations/*/repository/file?file=${fileName}`);
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-create-node"]').pressSequentially(fileName);
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-create-node"]').press('Enter');
+        await getExercise(this.page, exerciseID).getByTestId('file-browser-create-node').pressSequentially(fileName);
+        await getExercise(this.page, exerciseID).getByTestId('file-browser-create-node').press('Enter');
         const response = await responsePromise;
         expect(response.status()).toBe(200);
         this.rememberParticipationId(response.url());
@@ -154,10 +137,10 @@ export class OnlineEditorPage {
     async createFileInRootPackage(exerciseID: number, fileName: string, packageName: string): Promise<string> {
         const packagePath = packageName.replace(/\./g, '/');
         const filePath = `src/${packagePath}/${fileName}`;
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-folder-create-file"]').nth(2).click();
+        await getExercise(this.page, exerciseID).getByTestId('file-browser-folder-create-file').nth(2).click();
         const responsePromise = this.page.waitForResponse(`${BASE_API}/programming/participations/*/repository/file?file=${filePath}`);
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-create-node"]').pressSequentially(fileName);
-        await getExercise(this.page, exerciseID).locator('[data-testid="file-browser-create-node"]').press('Enter');
+        await getExercise(this.page, exerciseID).getByTestId('file-browser-create-node').pressSequentially(fileName);
+        await getExercise(this.page, exerciseID).getByTestId('file-browser-create-node').press('Enter');
         const response = await responsePromise;
         expect(response.status()).toBe(200);
         this.rememberParticipationId(response.url());

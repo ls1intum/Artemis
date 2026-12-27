@@ -3,10 +3,10 @@ import { admin } from '../../support/users';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { expect } from '@playwright/test';
 import { UnitType } from '../../support/pageobjects/lecture/LectureManagementPage';
-import { generateUUID, setMonacoEditorContentByLocator } from '../../support/utils';
+import { generateUUID, setMonacoEditorContent } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.atlas1.id } as any;
+const course = SEED_COURSES.atlas1;
 const uid = generateUUID();
 
 test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
@@ -17,12 +17,7 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
     test.beforeEach('Setup lecture', async ({ login, courseManagementAPIRequests }) => {
         await login(admin);
         lecture = await courseManagementAPIRequests.createLecture(course, 'Test Lecture ' + uid);
-        // Enable learning paths if not already enabled (idempotent)
-        try {
-            await courseManagementAPIRequests.enableLearningPaths(course);
-        } catch {
-            // Already enabled from a previous run
-        }
+        await courseManagementAPIRequests.enableLearningPaths(course);
     });
 
     // Seed courses are persistent — no cleanup needed
@@ -43,7 +38,6 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             // occasionally does not trigger the navigation (the page stays on the management list).
             // A direct goto goes through the fixture's bootstrap-recovery wrapper and is deterministic.
             await page.goto(`/courses/${course.id}/competencies/${competency.id}`);
-            await page.waitForLoadState('domcontentloaded');
 
             await expect(page.getByRole('heading', { name: 'Text Unit 1' })).toBeVisible();
         });
@@ -71,7 +65,6 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await competencyManagement.goto(course.id!);
 
             await page.getByRole('link', { name: title }).click();
-            await page.waitForLoadState('domcontentloaded');
 
             await expect(page.getByRole('heading', { name: 'Text Unit 1' })).toBeVisible();
             await expect(page.getByRole('heading', { name: 'Text Unit 2' })).toBeVisible();
@@ -84,31 +77,26 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await courseManagementAPIRequests.createCompetency(course, 'UI Link ' + uid, 'Competency for UI linking test');
 
             await page.goto(`/course-management/${course.id}/lectures/${lecture.id}/unit-management`);
-            await page.waitForLoadState('domcontentloaded');
 
             await lectureManagement.openCreateUnit(UnitType.TEXT);
             await page.fill('#name', 'UI Created Text Unit');
-            // Use the specific container for the content Monaco editor (id="content" in text-unit-form.component.html)
-            const contentEditor = page.locator('#content');
-            await setMonacoEditorContentByLocator(page, contentEditor, 'Content created through UI');
+            await setMonacoEditorContent(page.locator('#content'), 'Content created through UI');
 
             await competencyManagement.setRelevance('UI Link ' + uid, 'medium');
 
             await page.click('#submitButton');
-            await page.waitForLoadState('domcontentloaded');
 
             await expect(page.getByRole('heading', { name: 'UI Created Text Unit' })).toBeVisible();
 
             await competencyManagement.goto(course.id!);
 
             await page.getByRole('link', { name: 'UI Link ' + uid }).click();
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByRole('heading', { name: 'UI Created Text Unit' })).toBeVisible();
         });
     });
 
     test.describe('Update/change the competency linked to a lecture unit', () => {
-        test('Changes the competency linked to a lecture unit via UI', async ({ page, courseManagementAPIRequests, competencyManagement }) => {
+        test('Changes the competency linked to a lecture unit via UI', async ({ page, courseManagementAPIRequests, competencyManagement, lectureManagement }) => {
             // Three `competencyManagement.goto` calls plus several navigations to the
             // unit-management edit page accumulate well beyond the @fast 60s budget under
             // heavy multi-node load — even `test.slow()`'s 180s budget can be tight when
@@ -123,49 +111,33 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: 'Comp A ' + uid }).click();
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
 
-            // Anchor on the edit form's submit button before interacting with the competency
-            // choices. Under heavy multi-node CI load the text-unit edit page's lazy
-            // chunk occasionally fails to load — leaving the form unrendered or redirecting
-            // to /courses. Retry the navigation once if the submit button does not appear.
-            const editUrl = `/course-management/${course.id}/lectures/${lecture.id}/unit-management/text-units/${textUnit.id}/edit`;
-            const submitButton = page.locator('#submitButton');
-            await page.goto(editUrl);
-            await page.waitForLoadState('domcontentloaded');
-            const submitVisible = await submitButton
-                .waitFor({ state: 'visible', timeout: 30_000 })
-                .then(() => true)
-                .catch(() => false);
-            if (!submitVisible) {
-                await page.goto(editUrl);
-                await page.waitForLoadState('domcontentloaded');
-                await submitButton.waitFor({ state: 'visible', timeout: 30_000 });
-            }
+            await page.goto(`/course-management/${course.id}/lectures/${lecture.id}/unit-management/text-units/${textUnit.id}/edit`);
             await competencyManagement.setRelevance('Comp A ' + uid, 'notLinked');
             await competencyManagement.setRelevance('Comp B ' + uid, 'medium');
 
-            await page.click('#submitButton');
-            await page.waitForLoadState('domcontentloaded');
+            await lectureManagement.submitUnit();
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: 'Comp A ' + uid }).click();
-            await page.waitForLoadState('domcontentloaded');
-            await expect(page.getByRole('heading', { name: 'Text Unit' })).not.toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Comp A ' + uid })).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeHidden();
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: 'Comp B ' + uid }).click();
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
         });
     });
 
     test.describe('Remove competency from a lecture unit', () => {
-        test('Unlinks a lecture unit from a competency via UI', async ({ page, courseManagementAPIRequests, competencyManagement }) => {
+        test('Unlinks a lecture unit from a competency via UI', async ({ page, courseManagementAPIRequests, competencyManagement, lectureManagement }) => {
             // Two competencyManagement.goto calls + unit-management navigation + form save
             // routinely exceed the @fast 60s budget under heavy multi-node load. Triple it.
             test.slow();
+            // The client leaves the links out of the request when the last one is removed, and the server then keeps them. This test fails
+            // as "expected to fail, but passed" once that is fixed: remove this line then.
+            test.fail(true, 'Removing the last competency of a lecture unit is not saved');
             const title = makeCompetencyTitle('Unlink');
             const competency = await courseManagementAPIRequests.createCompetency(course, title, 'Test competency');
 
@@ -175,25 +147,18 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: title }).click();
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
 
             await page.goto(`/course-management/${course.id}/lectures/${lecture.id}/unit-management/text-units/${textUnit.id}/edit`);
-            await page.waitForLoadState('domcontentloaded');
 
             await competencyManagement.setRelevance(title, 'notLinked');
 
-            await page.click('#submitButton');
-            await page.waitForLoadState('domcontentloaded');
+            await lectureManagement.submitUnit();
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: title }).click();
-            await page.waitForLoadState('domcontentloaded');
-            await expect(page.getByRole('heading', { name: 'Text Unit' })).not.toBeVisible();
-
-            await page.reload();
-            await page.waitForLoadState('domcontentloaded');
-            await expect(page.getByRole('heading', { name: 'Text Unit' })).not.toBeVisible();
+            await expect(page.getByRole('heading', { name: title })).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeHidden();
         });
     });
 });

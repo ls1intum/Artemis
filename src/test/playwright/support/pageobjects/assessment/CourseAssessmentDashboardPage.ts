@@ -19,14 +19,14 @@ export class CourseAssessmentDashboardPage {
      */
     async showTheComplaint(exerciseTitle?: string) {
         const showComplaintButton = exerciseTitle
-            ? this.page.locator('tr', { hasText: exerciseTitle }).locator('[data-testid="show-complaint"]')
-            : this.page.locator('[data-testid="show-complaint"]').first();
+            ? this.page.locator('tr', { hasText: exerciseTitle }).getByTestId('show-complaint')
+            : this.page.getByTestId('show-complaint').first();
         await showComplaintButton.click();
     }
 
     async clickExerciseDashboardButton(exerciseIndex: number = 0, timeout?: number) {
         // Sometimes the page does not load properly, so we reload it if the button is not found
-        const openExerciseDashboardLocator = this.page.locator('[data-testid="open-exercise-dashboard"]').nth(exerciseIndex);
+        const openExerciseDashboardLocator = this.page.getByTestId('open-exercise-dashboard').nth(exerciseIndex);
         await Commands.reloadUntilFound(this.page, openExerciseDashboardLocator, 5000, timeout);
         await openExerciseDashboardLocator.click();
     }

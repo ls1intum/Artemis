@@ -1,14 +1,12 @@
-import fs from 'fs';
-import path from 'path';
 import { expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne } from '../../support/users';
 import { drag, getExercise } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
+import { dragAndDropBackground, dragAndDropQuestion } from '../../support/quizQuestions';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
-const background = fs.readFileSync(path.resolve(__dirname, '../../fixtures/exercise/quiz/drag_and_drop/background.jpg'));
+const course = SEED_COURSES.examManagement;
 
 /**
  * A drag and drop question in a live exam: two items belong to two drop locations on a background image. The student puts the first item where it
@@ -35,30 +33,8 @@ test.describe('Exam quiz with a drag and drop question', { tag: '@slow' }, () =>
         const exerciseGroup = await examAPIRequests.addExerciseGroupForExam(exam);
         const quiz = await exerciseAPIRequests.createQuizExercise({
             body: { exerciseGroup },
-            quizQuestions: [
-                {
-                    type: 'drag-and-drop',
-                    title: 'Where do the items belong?',
-                    text: 'Put each item where it belongs.',
-                    points: 10,
-                    scoringType: 'PROPORTIONAL_WITHOUT_PENALTY',
-                    randomizeOrder: false,
-                    backgroundFilePath: 'background.jpg',
-                    dropLocations: [
-                        { tempID: 1, posX: 10, posY: 10, width: 60, height: 60 },
-                        { tempID: 2, posX: 120, posY: 10, width: 60, height: 60 },
-                    ],
-                    dragItems: [
-                        { tempID: 11, text: 'Item A' },
-                        { tempID: 12, text: 'Item B' },
-                    ],
-                    correctMappings: [
-                        { dragItem: { tempID: 11 }, dropLocation: { tempID: 1 } },
-                        { dragItem: { tempID: 12 }, dropLocation: { tempID: 2 } },
-                    ],
-                },
-            ],
-            backgroundFile: { name: 'background.jpg', mimeType: 'image/jpeg', buffer: background },
+            quizQuestions: [dragAndDropQuestion(['Item A', 'Item B'], 2, 10)],
+            backgroundFile: dragAndDropBackground,
         });
         const question = quiz.quizQuestions![0] as unknown as { id: number; dragItems: { id: number; text: string }[]; dropLocations: { id: number }[] };
         expect(question.dragItems, 'both drag items were stored').toHaveLength(2);
@@ -95,7 +71,7 @@ test.describe('Exam quiz with a drag and drop question', { tag: '@slow' }, () =>
         await examAPIRequests.concludeExam(exam);
         await login(instructor, `/course-management/${course.id}/exams/${exam.id}/assessment-dashboard`);
         expect((await courseAssessment.clickEvaluateQuizzes()).status()).toBe(200);
-        await login(studentOne, `/courses/${course.id}/exams/${exam.id}`);
+        await login(studentOne);
         const studentExamId = await examAPIRequests.getOwnStudentExamId(exam);
         const gradeSummary = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/student-exams/${studentExamId}/grade-summary`);
         expect(gradeSummary.status()).toBe(200);

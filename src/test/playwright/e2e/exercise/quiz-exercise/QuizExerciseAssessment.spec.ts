@@ -8,7 +8,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 import { asAdmin } from '../../../support/utils';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 
-const course = { id: SEED_COURSES.quizAssessment.id } as any;
+const course = SEED_COURSES.quizAssessment;
 
 test.describe('Quiz Exercise Assessment', { tag: '@fast' }, () => {
     const quizzes: QuizExercise[] = [];

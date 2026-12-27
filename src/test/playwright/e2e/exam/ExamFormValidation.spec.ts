@@ -7,7 +7,7 @@ import { ExamMode } from '../../support/constants';
 import { instructor } from '../../support/users';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * The exam form only lets an instructor save an exam whose configuration is consistent. Each rule is checked on the same form: the form is

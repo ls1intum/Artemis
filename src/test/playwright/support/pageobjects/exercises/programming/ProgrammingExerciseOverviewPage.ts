@@ -2,6 +2,7 @@ import { expect, Locator, Page } from '@playwright/test';
 import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
 import { UserCredentials } from '../../../users';
 import { Commands } from '../../../commands';
+import { RELOAD_RENDER_TIMEOUT } from '../../../timeouts';
 import { CourseOverviewPage } from '../../course/CourseOverviewPage';
 import { readResponseJson } from '../../../utils';
 
@@ -17,34 +18,13 @@ export class ProgrammingExerciseOverviewPage {
     }
 
     /**
-     * Checks the result score after the build has been confirmed complete via API.
-     * Repeatedly navigates to the exercise page (full page.goto, not just reload)
-     * to ensure the Angular component re-initializes with fresh data each time.
-     * This is more reliable than page.reload() which can preserve stale component state.
+     * Opens the exercise and checks the score in its header. Call it once the build has finished, see `waitForParticipationBuildToFinish`.
      */
-    async checkResultScoreAfterBuild(courseId: number, exerciseId: number, expectedResult: string) {
-        const url = `/courses/${courseId}/exercises/${exerciseId}`;
-        const resultScore = this.page.locator('[data-testid="exercise-status"]').locator('#result-score');
-        // Use > semantics: accept any non-zero score rather than an exact string match,
-        // consistent with verifyResultScore. A '0%' expectation is matched literally.
+    async checkResultScore(courseId: number, exerciseId: number, expectedResult: string) {
+        await this.page.goto(`/courses/${courseId}/exercises/${exerciseId}`);
+        // Accept any non-zero score rather than an exact string match, consistent with verifyResultScore. A '0%' expectation is matched literally.
         const textPattern = ProgrammingExerciseOverviewPage.buildResultScorePattern(expectedResult);
-
-        // Try up to 6 full navigations over ~90s (each with 15s wait for score to appear)
-        for (let attempt = 0; attempt < 6; attempt++) {
-            await this.page.goto(url);
-            await this.page.waitForLoadState('domcontentloaded');
-            try {
-                await expect(resultScore).toContainText(textPattern, { timeout: 15000 });
-                return; // Success
-            } catch {
-                console.log(`[checkResultScoreAfterBuild] Attempt ${attempt + 1}/6: score not found, retrying with fresh navigation...`);
-            }
-        }
-
-        // Final attempt with longer timeout
-        await this.page.goto(url);
-        await this.page.waitForLoadState('domcontentloaded');
-        await expect(resultScore).toContainText(textPattern, { timeout: 30000 });
+        await expect(this.page.getByTestId('exercise-status').locator('#result-score')).toContainText(textPattern, { timeout: RELOAD_RENDER_TIMEOUT });
     }
 
     static buildResultScorePattern(expectedResult: string): string | RegExp {
@@ -136,25 +116,12 @@ export class ProgrammingExerciseOverviewPage {
         const codeButtonLocator = codeButton ?? this.getCodeButton();
         await this.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
         const popover = this.getRepositoryActionsDialog();
-        const button = this.getCloneUrlButton();
         if (!(await popover.isVisible())) {
             await codeButtonLocator.click();
-            await popover.waitFor({ state: 'visible' });
         }
-        try {
-            await expect(button).toBeEnabled({ timeout: 30000 });
-        } catch {
-            if (await popover.isVisible()) {
-                await this.closeCloneMenu();
-            }
-            await codeButtonLocator.click();
-            await popover.waitFor({ state: 'visible' });
-            await expect(button).toBeEnabled({ timeout: 15000 });
-        }
-        await button.click();
-        return await this.page.evaluate(async () => {
-            return await navigator.clipboard.readText();
-        });
+        // The button is enabled once the token is part of the URL.
+        await this.getCloneUrlButton().click({ timeout: 30_000 });
+        return await this.page.evaluate(() => navigator.clipboard.readText());
     }
 
     getCodeButton() {
@@ -181,24 +148,13 @@ export class ProgrammingExerciseOverviewPage {
      * sanitizer test behavior (e.g., TestOutputLSan fails on ARM64 Docker).
      */
     static verifyResultScore(participation: StudentParticipationDTO, expectedResult: string) {
-        const submissions = participation.submissions ?? [];
-        const allResults = submissions.flatMap((submission) => submission.results ?? []).sort((a, b) => b.id - a.id);
-        const latestResult = allResults[0];
-        if (!latestResult) {
-            throw new Error(`No result found in participation ${participation.id}`);
+        const results = (participation.submissions ?? []).flatMap((submission) => submission.results ?? []).sort((a, b) => b.id - a.id);
+        const score = results[0]?.score;
+        if (expectedResult === '0%' || expectedResult === '0') {
+            expect(score, `score of participation ${participation.id}, whose build fails`).toBe(0);
+        } else {
+            expect(score, `score of participation ${participation.id}`).toBeGreaterThan(0);
         }
-        const score = latestResult.score;
-        if (score === undefined || score === null) {
-            throw new Error(`Result score is ${score} for participation ${participation.id}`);
-        }
-        const expectedZero = expectedResult === '0%' || expectedResult === '0';
-        if (expectedZero && score !== 0) {
-            throw new Error(`Expected build failure (0%) but got score ${score}% for participation ${participation.id}`);
-        }
-        if (!expectedZero && score === 0) {
-            throw new Error(`Expected non-zero score but got 0% for participation ${participation.id}. Build may have failed.`);
-        }
-        console.log(`[verifyResultScore] Score verified: ${score}% (expected pattern: "${expectedResult}") for participation ${participation.id}`);
     }
 }
 

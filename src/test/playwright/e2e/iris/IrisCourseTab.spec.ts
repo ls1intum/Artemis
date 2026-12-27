@@ -1,5 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
+import { probeActiveModuleFeatures } from '../../support/moduleFeatures';
 import { test } from '../../support/fixtures';
 import { admin, studentOne } from '../../support/users';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -53,11 +54,7 @@ test.describe('Iris course tab (real Pyris)', { tag: '@slow' }, () => {
     let exercise: TextExercise;
 
     test.beforeAll(async ({ browser }) => {
-        const probeContext = await browser.newContext();
-        const info = await probeContext.request.get('management/info');
-        const features: string[] = info.ok() ? ((await info.json())?.activeModuleFeatures ?? []) : [];
-        await probeContext.close();
-        test.skip(!features.includes('iris'), 'Iris module feature is not active on the server (run with RUN_IRIS=true)');
+        test.skip(!(await probeActiveModuleFeatures(browser)).includes('iris'), 'Iris module feature is not active on the server (run with RUN_IRIS=true)');
     });
 
     test.beforeEach('Create a course with Iris enabled, one lecture and one exercise', async ({ login, page, courseManagementAPIRequests, exerciseAPIRequests }) => {

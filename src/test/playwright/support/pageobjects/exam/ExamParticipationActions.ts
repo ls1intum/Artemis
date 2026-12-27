@@ -1,7 +1,8 @@
 import { Page, expect } from '@playwright/test';
 import { Fixtures } from '../../../fixtures/fixtures';
-import { annotateRecovery, getExercise } from '../../utils';
+import { getExercise } from '../../utils';
 import { RELOAD_RENDER_TIMEOUT } from '../../timeouts';
+import { annotateRecovery } from '../../recovery';
 
 export class ExamParticipationActions {
     protected readonly page: Page;
@@ -36,7 +37,7 @@ export class ExamParticipationActions {
     }
 
     async checkExamTitle(title: string) {
-        await expect(this.page.locator('[data-testid="exam-title"]')).toContainText(title);
+        await expect(this.page.getByTestId('exam-title')).toContainText(title);
     }
 
     /**
@@ -66,7 +67,7 @@ export class ExamParticipationActions {
     }
 
     async checkExamFinishedTitle(title: string) {
-        await expect(this.page.locator('[data-testid="exam-finished-title"]')).toContainText(title, { timeout: 40000 });
+        await expect(this.page.getByTestId('exam-finished-title')).toContainText(title, { timeout: 40000 });
     }
 
     async checkExamFullnameInputExists() {

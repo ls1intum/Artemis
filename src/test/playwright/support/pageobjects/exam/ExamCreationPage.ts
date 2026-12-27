@@ -18,7 +18,6 @@ export class ExamCreationPage {
      * @param title the exam title
      */
     async setTitle(title: string) {
-        await this.page.locator('#field_title').clear();
         await this.page.locator('#field_title').fill(title);
     }
 
@@ -79,7 +78,6 @@ export class ExamCreationPage {
      * @param time the exam working time
      */
     async setWorkingTime(time: number) {
-        await this.page.locator('#workingTimeInMinutes').clear();
         await this.page.locator('#workingTimeInMinutes').fill(time.toString());
     }
 
@@ -88,7 +86,6 @@ export class ExamCreationPage {
      * @param amount the amount of exercises
      */
     async setNumberOfExercises(amount: number) {
-        await this.page.locator('#numberOfExercisesInExam').clear();
         await this.page.locator('#numberOfExercisesInExam').fill(amount.toString());
     }
 
@@ -97,7 +94,6 @@ export class ExamCreationPage {
      * @param examMaxPoints the max points
      */
     async setExamMaxPoints(examMaxPoints: number) {
-        await this.page.locator('#examMaxPoints').clear();
         await this.page.locator('#examMaxPoints').fill(examMaxPoints.toString());
     }
 
@@ -169,6 +165,6 @@ export class ExamCreationPage {
     }
 
     private async enterText(selector: string, text: string) {
-        await setMonacoEditorContent(this.page, selector, text);
+        await setMonacoEditorContent(this.page.locator(selector), text);
     }
 }

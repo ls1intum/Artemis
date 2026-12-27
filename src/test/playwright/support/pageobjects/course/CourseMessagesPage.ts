@@ -6,6 +6,7 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { UserCredentials } from '../../users';
 import { CommunicationAPIRequests } from '../../requests/CommunicationAPIRequests';
 import { readResponseJson } from '../../utils';
+import { RELOAD_RENDER_TIMEOUT } from '../../timeouts';
 
 /**
  * A class which encapsulates UI selectors and actions for the Course Messages page.
@@ -23,7 +24,6 @@ export class CourseMessagesPage {
     async createChannelButton() {
         await this.page.getByTestId('sidebar-create-menu-button').click();
         const createBtn = this.page.locator('button', { hasText: 'Create channel' });
-        await createBtn.waitFor({ state: 'visible', timeout: 5000 });
         await createBtn.click();
     }
 
@@ -33,7 +33,6 @@ export class CourseMessagesPage {
     async browseChannelsButton() {
         await this.page.getByTestId('sidebar-create-menu-button').click();
         const browseBtn = this.page.locator('button', { hasText: 'Browse channels' });
-        await browseBtn.waitFor({ state: 'visible', timeout: 5000 });
         await browseBtn.click();
         // Wait for the channels overview to load
         await this.page.getByTestId('channels-overview-dialog').waitFor({ state: 'visible', timeout: 10000 });
@@ -63,7 +62,7 @@ export class CourseMessagesPage {
      */
     async joinChannel(channelID: number) {
         const responsePromise = this.page.waitForResponse(`api/communication/courses/*/channels/*/register`);
-        await this.page.locator(`[data-channel-id="${channelID}"]`).locator(`#register${channelID}`).click({ force: true });
+        await this.page.locator(`[data-channel-id="${channelID}"]`).locator(`#register${channelID}`).click();
         await responsePromise;
     }
 
@@ -73,7 +72,7 @@ export class CourseMessagesPage {
      */
     async leaveChannel(channelID: number) {
         const responsePromise = this.page.waitForResponse(`api/communication/courses/*/channels/*/deregister`);
-        await this.page.locator(`[data-channel-id="${channelID}"]`).locator(`#deregister${channelID}`).click({ force: true });
+        await this.page.locator(`[data-channel-id="${channelID}"]`).locator(`#deregister${channelID}`).click();
         await responsePromise;
     }
 
@@ -92,7 +91,6 @@ export class CourseMessagesPage {
      */
     async setName(name: string) {
         const locator = this.page.getByRole('dialog').locator('#name');
-        await locator.clear();
         await locator.fill(name);
     }
 
@@ -102,7 +100,6 @@ export class CourseMessagesPage {
      */
     async setDescription(description: string) {
         const locator = this.page.getByRole('dialog').locator('#description');
-        await locator.clear();
         await locator.fill(description);
     }
 
@@ -179,7 +176,7 @@ export class CourseMessagesPage {
      * @returns The locator for the topic element.
      */
     getTopic() {
-        return this.page.locator('[data-testid="conversation-topic"]');
+        return this.page.getByTestId('conversation-topic');
     }
 
     /**
@@ -190,7 +187,6 @@ export class CourseMessagesPage {
     async editName(newName: string) {
         await this.getName().click();
         const nameInput = this.page.locator('#name-input');
-        await nameInput.waitFor({ state: 'visible', timeout: 5000 });
         await nameInput.clear();
         // Register response listener before triggering the auto-save to avoid race conditions
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/channels/') && resp.request().method() === 'PUT');
@@ -206,7 +202,6 @@ export class CourseMessagesPage {
     async editTopic(newTopic: string) {
         await this.getName().click();
         const topicInput = this.page.locator('#topic-input');
-        await topicInput.waitFor({ state: 'visible', timeout: 5000 });
         await topicInput.clear();
         // Register response listener before triggering the auto-save to avoid race conditions
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/channels/') && resp.request().method() === 'PUT');
@@ -222,7 +217,6 @@ export class CourseMessagesPage {
     async editDescription(newDescription: string) {
         await this.getName().click();
         const descInput = this.page.locator('#description-input');
-        await descInput.waitFor({ state: 'visible', timeout: 5000 });
         await descInput.clear();
         // Register response listener before triggering the auto-save to avoid race conditions
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/channels/') && resp.request().method() === 'PUT');
@@ -302,7 +296,6 @@ export class CourseMessagesPage {
     /** Replaces plain message text through the native rich editor. */
     private async setMessageContent(container: Locator, message: string) {
         const editor = this.getActiveMessageEditor(container);
-        await editor.waitFor({ state: 'visible', timeout: 10000 });
         await editor.fill(message);
     }
 
@@ -325,7 +318,6 @@ export class CourseMessagesPage {
      */
     async typeInMessageEditor(text: string) {
         const editor = this.getMessageEditor();
-        await editor.waitFor({ state: 'visible', timeout: 10000 });
         await editor.click();
         await this.page.keyboard.type(text);
     }
@@ -390,18 +382,7 @@ export class CourseMessagesPage {
      */
     async editMessage(messageId: number, message: string) {
         const postLocator = this.getSinglePost(messageId);
-        await postLocator.scrollIntoViewIfNeeded();
-
-        // Right-click to open context menu, with retry if the menu doesn't appear
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await postLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
+        await this.openContextMenu(postLocator);
 
         const editButton = postLocator.getByTestId('posting-menu-edit');
         if (await editButton.isVisible()) {
@@ -423,18 +404,7 @@ export class CourseMessagesPage {
      */
     async deleteMessage(messageId: number) {
         const postLocator = this.getSinglePost(messageId);
-        await postLocator.scrollIntoViewIfNeeded();
-
-        // Right-click to open context menu, with retry if the menu doesn't appear
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await postLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
+        await this.openContextMenu(postLocator);
 
         const responsePromise = this.page.waitForResponse(`api/communication/courses/*/messages/*`);
         const deleteButton = postLocator.getByTestId('posting-menu-delete');
@@ -478,7 +448,6 @@ export class CourseMessagesPage {
     async createGroupChatButton() {
         await this.page.getByTestId('sidebar-create-menu-button').click();
         const createBtn = this.page.locator('button', { hasText: 'Create group chat' });
-        await createBtn.waitFor({ state: 'visible', timeout: 5000 });
         await createBtn.click();
     }
 
@@ -491,22 +460,7 @@ export class CourseMessagesPage {
         await this.page.locator('#submitButton').click();
         const response = await responsePromise;
         const groupChat: GroupChat = await readResponseJson(response);
-        // Wait for Angular to navigate to the new conversation. Under heavy parallel multi-node
-        // load the SPA's internal navigation to the new conversation URL occasionally races a
-        // late page reload and the query-param update gets dropped — fall back to navigating
-        // directly when the implicit navigation does not happen within 10s.
-        const targetUrlPattern = `**/communication?conversationId=${groupChat.id}`;
-        try {
-            await this.page.waitForURL(targetUrlPattern, { timeout: 10_000 });
-        } catch {
-            const courseIdMatch = this.page.url().match(/\/courses\/(\d+)\//);
-            if (courseIdMatch) {
-                await this.page.goto(`/courses/${courseIdMatch[1]}/communication?conversationId=${groupChat.id}`);
-                await this.page.waitForURL(targetUrlPattern, { timeout: 10_000 });
-            } else {
-                throw new Error(`Group chat created (id=${groupChat.id}) but URL did not update and current URL has no course id: ${this.page.url()}`);
-            }
-        }
+        await this.page.waitForURL(`**/communication?conversationId=${groupChat.id}`);
         return groupChat;
     }
 
@@ -520,8 +474,6 @@ export class CourseMessagesPage {
         await submitButton.click();
         const response = await responsePromise;
         expect(response.status()).toBeLessThan(300);
-        // Wait for Angular to process the response and update the conversation header
-        await this.page.waitForTimeout(500);
     }
 
     /**
@@ -532,17 +484,8 @@ export class CourseMessagesPage {
         // Use a flexible selector that matches any users-selector search input (the ID suffix is a global counter)
         const searchInput = this.page.locator('input[id$="-search-input"][id^="users-selector"]');
         const dropdownItem = this.page.getByTestId('user-search-result').filter({ hasText: `(${user})` });
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await searchInput.clear();
-            await searchInput.fill(user);
-            try {
-                await dropdownItem.waitFor({ state: 'visible', timeout: 8000 });
-                await dropdownItem.click();
-                return;
-            } catch {
-                if (attempt === 2) throw new Error(`User search dropdown did not appear after 3 attempts for '${user}'`);
-            }
-        }
+        await searchInput.fill(user);
+        await dropdownItem.click();
     }
 
     /**
@@ -550,7 +493,6 @@ export class CourseMessagesPage {
      */
     async addUserToGroupChatButton() {
         const addUsersBtn = this.page.locator('.addUsers');
-        await addUsersBtn.waitFor({ state: 'visible', timeout: 10000 });
         await addUsersBtn.click();
         // Wait for the add-users modal form to render (use flexible selector for the search input ID)
         await this.page.locator('input[id$="-search-input"][id^="users-selector"]').waitFor({ state: 'visible', timeout: 10000 });
@@ -569,7 +511,12 @@ export class CourseMessagesPage {
      */
     async openConversation(courseID: number, conversationID: number) {
         await this.page.goto(`/courses/${courseID}/communication?conversationId=${conversationID}`);
-        await this.page.locator('.members').waitFor({ state: 'visible' });
+        await this.getMembersButton().waitFor({ state: 'visible' });
+    }
+
+    /** The button in the header of the open conversation that shows the number of members and opens the list of them. */
+    getMembersButton() {
+        return this.page.locator('button.members');
     }
 
     /**
@@ -588,16 +535,9 @@ export class CourseMessagesPage {
         await this.getSinglePost(postID).waitFor({ state: 'visible' });
     }
 
-    async listMembersButton(courseID: number, conversationID: number) {
-        const membersButton = this.page.locator('.members');
-        try {
-            await membersButton.waitFor({ state: 'visible', timeout: 10000 });
-        } catch {
-            await this.openConversation(courseID, conversationID);
-        }
-        await membersButton.click();
-        // Wait for the members dialog to render
-        await this.page.locator('jhi-conversation-members').waitFor({ state: 'visible', timeout: 10000 });
+    async listMembersButton() {
+        await this.getMembersButton().click();
+        await expect(this.page.locator('jhi-conversation-members')).toBeVisible();
     }
 
     /**
@@ -608,12 +548,15 @@ export class CourseMessagesPage {
         await expect(this.page.getByTestId('conversation-name')).toContainText(name, { timeout: 10000 });
     }
 
+    async checkConversationIsNotOpen(name: string) {
+        await expect(this.page.getByTestId('conversation-name').filter({ hasText: name })).toHaveCount(0);
+    }
+
     /**
      * Opens the settings tab within the conversation details.
      */
     async openSettingsTab() {
         const settingsTab = this.page.getByTestId('conversation-settings-tab');
-        await settingsTab.waitFor({ state: 'visible', timeout: 10000 });
         await settingsTab.click();
     }
 
@@ -621,10 +564,8 @@ export class CourseMessagesPage {
      * Leaves the current group chat.
      */
     async leaveGroupChat() {
-        const leaveButton = this.page.locator('.leave-conversation');
-        await leaveButton.waitFor({ state: 'visible', timeout: 10000 });
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/group-chats/') && resp.url().includes('/deregister') && resp.status() === 200);
-        await leaveButton.click();
+        await this.page.getByRole('button', { name: 'Leave Conversation' }).click();
         await responsePromise;
     }
 
@@ -634,18 +575,7 @@ export class CourseMessagesPage {
      */
     async bookmarkMessage(messageId: number) {
         const postLocator = this.getSinglePost(messageId);
-        await postLocator.scrollIntoViewIfNeeded();
-
-        // Right-click to open context menu with bookmark option
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await postLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
+        await this.openContextMenu(postLocator);
 
         const responsePromise = this.page.waitForResponse(
             (resp) => resp.url().includes('/saved-posts') && (resp.request().method() === 'POST' || resp.request().method() === 'DELETE'),
@@ -668,6 +598,14 @@ export class CourseMessagesPage {
         }
     }
 
+    /** Opens the context menu of a message or reply. The click is repeated, because the list may still render and close the menu again. */
+    async openContextMenu(posting: Locator) {
+        await expect(async () => {
+            await posting.locator('.message-container').click({ button: 'right' });
+            await expect(this.page.getByTestId('posting-context-menu')).toBeVisible({ timeout: 3000 });
+        }).toPass({ timeout: 15_000 });
+    }
+
     /**
      * Adds an emoji reaction to a message via the reaction bar.
      * @param messageId - The ID of the message to react to.
@@ -675,23 +613,11 @@ export class CourseMessagesPage {
      */
     async addReactionToMessage(messageId: number, emoji: string) {
         const postLocator = this.getSinglePost(messageId);
-        await postLocator.scrollIntoViewIfNeeded();
-
-        // Right-click to open context menu which has "Add reaction"
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await postLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
+        await this.openContextMenu(postLocator);
 
         // Click the "Add reaction" item — this opens the emoji picker at the click location
         await this.page.getByTestId('posting-menu-react').click();
         // Search for the emoji and click it
-        await this.page.locator('.emoji-mart').waitFor({ state: 'visible', timeout: 5000 });
         await this.page.locator('.emoji-mart').locator('.emoji-mart-search input').fill(emoji);
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/postings/reactions') && resp.request().method() === 'POST');
         await this.page.locator('.emoji-mart').locator('.emoji-mart-scroll').locator('ngx-emoji').first().click();
@@ -699,13 +625,18 @@ export class CourseMessagesPage {
     }
 
     /**
-     * Checks that a reaction badge exists on a message.
-     * @param messageId - The ID of the message to check.
+     * The reactions below a message: one button per emoji, with the number of users who reacted with it.
+     * @param messageId - The ID of the message.
      */
-    async checkReactionOnMessage(messageId: number) {
-        const postLocator = this.getSinglePost(messageId);
-        // Reactions are displayed inside .emoji-container within the emoji-count reaction bar
-        await expect(postLocator.locator('.emoji-container').first()).toBeVisible({ timeout: 10000 });
+    getReactions(messageId: number) {
+        return this.getSinglePost(messageId)
+            .getByRole('button')
+            .filter({ has: this.page.locator('jhi-emoji') });
+    }
+
+    /** The sidebar that shows a message together with its replies. */
+    getThread() {
+        return this.page.getByTestId('conversation-thread-card');
     }
 
     /**
@@ -714,22 +645,11 @@ export class CourseMessagesPage {
      */
     async openThreadForMessage(messageId: number) {
         const postLocator = this.getSinglePost(messageId);
-        await postLocator.scrollIntoViewIfNeeded();
-
-        // Right-click to open context menu with reply option
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await postLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
+        await this.openContextMenu(postLocator);
 
         await postLocator.getByTestId('posting-menu-reply').click();
         // Wait for the thread sidebar to become visible
-        await this.page.locator('.expanded-thread').waitFor({ state: 'visible', timeout: 10000 });
+        await this.getThread().waitFor({ state: 'visible', timeout: 10000 });
     }
 
     /**
@@ -738,8 +658,7 @@ export class CourseMessagesPage {
      * @returns Promise<Post> representing the created reply.
      */
     async replyInThread(content: string): Promise<Post> {
-        const threadSidebar = this.page.locator('.expanded-thread');
-        const replyContainer = threadSidebar.locator('jhi-message-reply-inline-input');
+        const replyContainer = this.getThread().locator('jhi-message-reply-inline-input');
         await this.setMessageContent(replyContainer, content);
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/answer-messages') && resp.request().method() === 'POST');
         await this.getSendButton(replyContainer).click();
@@ -753,7 +672,7 @@ export class CourseMessagesPage {
      * @param content - The expected content of the reply.
      */
     async checkThreadReply(replyId: number, content: string) {
-        const replyLocator = this.page.locator(`.expanded-thread #item-${replyId}`);
+        const replyLocator = this.getThread().locator(`#item-${replyId}`);
         await expect(replyLocator).toBeVisible({ timeout: 10000 });
         await expect(replyLocator.locator('.markdown-preview')).toContainText(content);
     }
@@ -764,18 +683,7 @@ export class CourseMessagesPage {
      */
     async forwardMessage(messageId: number) {
         const postLocator = this.getSinglePost(messageId);
-        await postLocator.scrollIntoViewIfNeeded();
-
-        // Right-click to open context menu with forward option
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await postLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
+        await this.openContextMenu(postLocator);
 
         await postLocator.getByTestId('posting-menu-forward').click();
         // Wait for the forward dialog to appear
@@ -792,22 +700,13 @@ export class CourseMessagesPage {
         const input = dialog.locator('input.tag-input');
         // the dialog selects on (mousedown) so the option is chosen before the input blur closes the dropdown
         const option = dialog.getByTestId('forward-destination-option').filter({ hasText: destinationName }).first();
-        // The autocomplete dropdown re-renders as the debounced search resolves, so the matched option can detach between
-        // becoming visible and the mousedown — an unbounded dispatchEvent then hangs until the test timeout. Re-type and
-        // re-select as a unit with a bounded mousedown so a detach retries quickly instead of hanging.
-        for (let attempt = 0; attempt < 3; attempt++) {
+        // The list of matches is rendered again when the search answers, which may replace the option before it is chosen.
+        await expect(async () => {
             await input.fill('');
             await input.fill(destinationName);
-            try {
-                await option.waitFor({ state: 'visible', timeout: 5000 });
-                await option.dispatchEvent('mousedown', { timeout: 5000 });
-                break;
-            } catch (error) {
-                if (attempt === 2) {
-                    throw error;
-                }
-            }
-        }
+            await option.dispatchEvent('mousedown', { timeout: 5000 });
+            await expect(option).toBeHidden({ timeout: 5000 });
+        }).toPass({ timeout: 30_000 });
         if (extraContent) {
             await dialog.getByTestId('formatted-message-input').fill(extraContent);
         }
@@ -838,17 +737,8 @@ export class CourseMessagesPage {
      */
     async forwardReplyToChannel(parentMessageId: number, replyId: number, destinationName: string, extraContent?: string) {
         await this.openThreadForMessage(parentMessageId);
-        const replyLocator = this.page.locator(`.expanded-thread #item-${replyId}`);
-        await replyLocator.scrollIntoViewIfNeeded();
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await replyLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
+        const replyLocator = this.getThread().locator(`#item-${replyId}`);
+        await this.openContextMenu(replyLocator);
         // jhi-answer-post renders its context dropdown as a sibling of the #item-<id> div (not inside it),
         // so scope the click to the surrounding jhi-answer-post host instead of the #item-<id> element
         await this.page.locator(`jhi-answer-post:has(#item-${replyId})`).getByTestId('posting-menu-forward').click();
@@ -856,37 +746,16 @@ export class CourseMessagesPage {
     }
 
     /**
-     * Opens a conversation and waits until a forwarded-message preview containing the given source content has rendered,
-     * reloading between attempts.
-     *
-     * The forwarded preview is only populated after the conversation's forwarded-messages fetch AND the (access-checked)
-     * source-post / source-answer fetch both succeed. Under heavy multi-node load the just-created forward can briefly be
-     * invisible to the node that serves the destination conversation, so {@link openConversation} (which only waits for the
-     * conversation to *activate*) returns before the forwarded-messages fetch sees it — and the source fetch then never
-     * fires. A reload re-issues those fetches against the shared database, which by then has the persisted forward. This is
-     * the same load-induced rendering-race mitigation {@link openConversationAndWaitForPost} uses for plain posts. A visible
-     * preview proves the whole chain — including the access-checked source fetch — succeeded for an accessible source.
+     * Opens a conversation and checks that it shows the preview of a forwarded message. The preview needs the source of the message, which the
+     * server only returns to a user who may see it.
      *
      * @param courseID - The ID of the course the conversation belongs to.
      * @param conversationID - The ID of the destination conversation to open.
      * @param expectedSourceContent - The content of the original (forwarded) posting that must appear in the preview.
      */
     async openConversationAndWaitForForwardedPreview(courseID: number, conversationID: number, expectedSourceContent: string) {
-        const forwarded = this.page.locator('.forwarded-message-container', { hasText: expectedSourceContent });
-        for (let attempt = 0; attempt < 3; attempt++) {
-            if (attempt === 0) {
-                await this.openConversation(courseID, conversationID);
-            } else {
-                await this.page.reload({ waitUntil: 'domcontentloaded' });
-            }
-            try {
-                await expect(forwarded.first()).toBeVisible({ timeout: 12000 });
-                return;
-            } catch {
-                // Forwarded message not yet propagated/rendered — fall through to a reload, which re-fetches it.
-            }
-        }
-        throw new Error(`Forwarded preview containing "${expectedSourceContent}" did not render in conversation ${conversationID} after opening and reloading`);
+        await this.openConversation(courseID, conversationID);
+        await expect(this.page.locator('.forwarded-message-container', { hasText: expectedSourceContent }).first()).toBeVisible({ timeout: RELOAD_RENDER_TIMEOUT });
     }
 
     /**
@@ -895,17 +764,7 @@ export class CourseMessagesPage {
      */
     async pinMessage(messageId: number) {
         const postLocator = this.getSinglePost(messageId);
-        await postLocator.scrollIntoViewIfNeeded();
-
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await postLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
+        await this.openContextMenu(postLocator);
 
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/messages/') && resp.request().method() === 'PUT');
         await postLocator.getByTestId('posting-menu-pin').click();
@@ -917,13 +776,9 @@ export class CourseMessagesPage {
      * If the user has already accepted the code of conduct, the button won't be present.
      */
     async acceptCodeOfConductButton() {
-        const button = this.page.locator('[data-testid="acceptCodeOfConductButton"]');
-        // Wait a short time for the page to load and determine if the button should be shown
-        await this.page.waitForLoadState('domcontentloaded');
+        const button = this.page.getByTestId('acceptCodeOfConductButton');
         if (await button.isVisible()) {
             await button.click();
-            // Wait for the acceptance to be processed
-            await this.page.waitForLoadState('domcontentloaded');
         }
     }
 
@@ -940,7 +795,6 @@ export class CourseMessagesPage {
      */
     async scrollMessagesToTop() {
         const container = this.getScrollableMessagesContainer();
-        await container.waitFor({ state: 'visible', timeout: 30000 });
         await container.evaluate((element) => element.scrollTo({ top: 0 }));
     }
 

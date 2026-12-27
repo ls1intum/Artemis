@@ -26,7 +26,7 @@ interface DeletionResult {
 }
 
 test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
-    test.describe.configure({ mode: 'serial' });
+    test.describe.configure({ mode: 'default' });
 
     const createdUsers = new Set<string>();
     const createdCourses = new Set<Course>();
@@ -92,7 +92,7 @@ test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
     }
 
     function userRow(page: Page, login: string): Locator {
-        return page.locator('[data-testid="user-row"]', { has: page.locator(`a[href="/admin/user-management/${login}"]`) });
+        return page.getByTestId('user-row').filter({ has: page.locator(`a[href="/admin/user-management/${login}"]`) });
     }
 
     async function openDeletionDialog(page: Page, login: string): Promise<Locator> {

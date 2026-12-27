@@ -9,7 +9,7 @@ import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 const signature = path.resolve(__dirname, '../../../../test/resources/test-data/exam-users/examUserSigningImage.png');
 
 /**

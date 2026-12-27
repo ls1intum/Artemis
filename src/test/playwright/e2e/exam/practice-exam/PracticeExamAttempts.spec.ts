@@ -8,7 +8,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { expectStoredAnswers } from '../../../support/examAnswerAssertions';
 import { asAdmin } from '../../../support/utils';
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 /**
  * A test exam can be taken as often as a student wants while it is open: every attempt is a student exam of its own, a student registers

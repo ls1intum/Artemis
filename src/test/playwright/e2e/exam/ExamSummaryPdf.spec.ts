@@ -2,13 +2,14 @@ import fs from 'fs';
 import path from 'path';
 import { expect } from '@playwright/test';
 import { Exam } from 'app/exam/shared/entities/exam.model';
+import { activeModuleFeatures } from '../../support/moduleFeatures';
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne, studentTwo } from '../../support/users';
 import { ExerciseType } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 import { downloadArchive, readArchiveEntries, readArchiveEntry } from '../../support/ArchiveInspector';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const textFixture = 'loremIpsum.txt';
 
 /**
@@ -22,8 +23,7 @@ test.describe('Exam summary PDF', { tag: '@slow' }, () => {
         'Create an exam that the student hands in',
         async ({ page, login, examAPIRequests, examExerciseGroupCreation, examParticipation, examNavigation, examStartEnd }) => {
             await login(admin);
-            const info = await (await page.request.get('management/info')).json();
-            expect(info.activeModuleFeatures, 'the test environment runs the exam PDF renderer').toContain('examPdf');
+            expect(await activeModuleFeatures(page.request), 'the test environment runs the exam PDF renderer').toContain('examPdf');
 
             exam = await examAPIRequests.createRunningExam({ course, examMaxPoints: 10, numberOfExercisesInExam: 1 });
             const exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture });

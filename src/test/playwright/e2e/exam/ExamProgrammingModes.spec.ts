@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * How a student may work on a programming exercise of an exam is configured per exercise: in the online editor only, in the online editor

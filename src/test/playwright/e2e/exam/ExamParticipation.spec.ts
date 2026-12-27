@@ -2,7 +2,7 @@ import { test } from '../../support/fixtures';
 import { Commands } from '../../support/commands';
 import { Exercise, ExerciseType, ProgrammingExerciseAssessmentType } from '../../support/constants';
 import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, UserCredentials } from '../../support/users';
-import { addE2EInitScript, addExercisesToSubmit, asAdmin, generateUUID, getExercise, prepareRunningTextExam } from '../../support/utils';
+import { addExercisesToSubmit, asAdmin, generateUUID, getExercise, newBrowserPage, prepareRunningTextExam } from '../../support/utils';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests';
 import { ExamExerciseGroupCreationPage } from '../../support/pageobjects/exam/ExamExerciseGroupCreationPage';
@@ -11,7 +11,7 @@ import cAllSuccessfulSubmission from '../../fixtures/exercise/programming/c/all_
 import dayjs from 'dayjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { expectStoredAnswers } from '../../support/examAnswerAssertions';
-import { Browser, expect } from '@playwright/test';
+import { Browser, Page, expect } from '@playwright/test';
 import { ExamStartEndPage } from '../../support/pageobjects/exam/ExamStartEndPage';
 import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 import { ExamParticipationActions, TextDifferenceType } from '../../support/pageobjects/exam/ExamParticipationActions';
@@ -26,7 +26,7 @@ import { BUILD_RESULT_TIMEOUT, RELOAD_RENDER_TIMEOUT } from '../../support/timeo
 // Common primitives
 const textFixture = 'loremIpsum.txt';
 const textFixtureShort = 'loremIpsum-short.txt';
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /** Registers the students for the exam and starts their exercises, so that they only have to open the exam. */
 async function prepareStudentExams(examAPIRequests: ExamAPIRequests, exam: Exam, students: UserCredentials[]) {
@@ -43,6 +43,18 @@ async function createTextExam(browser: Browser, title: string, students: UserCre
         const { exam, exerciseGroup, exercise } = await prepareRunningTextExam(examAPIRequests, new ExerciseAPIRequests(page), { course, students, examOptions: { title } });
         return { exam, textExercise: { ...exercise, exerciseGroup, additionalData: { textFixture } } as Exercise };
     });
+}
+
+/** Starts the exam as each of the students, everyone in a browser context of their own. */
+async function startExamAs(browser: Browser, students: UserCredentials[], exam: Exam): Promise<Page[]> {
+    return await Promise.all(
+        students.map(async (student) => {
+            const studentPage = await newBrowserPage(browser);
+            await Commands.login(studentPage, student, `/courses/${course.id}/exams/${exam.id}`);
+            await new ExamStartEndPage(studentPage).startExam(false);
+            return studentPage;
+        }),
+    );
 }
 
 test.describe('Exam participation', () => {
@@ -350,7 +362,7 @@ test.describe('Exam participation', () => {
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
 
             // The student works until the exam runs out: its deadline is set now that the student is working, so a slow setup cannot cut it short.
-            await adminExamAPIRequests.endExamIn(exam, 20);
+            await adminExamAPIRequests.endExamIn(exam, 8);
             const workingTimeDialog = new ModalDialogBox(page);
             await workingTimeDialog.checkDialogMessage('The working time of the exam has been changed.');
             await workingTimeDialog.closeDialog();
@@ -358,7 +370,7 @@ test.describe('Exam participation', () => {
             await examParticipation.checkYourFullname(studentFour.displayName!);
             const response = await examStartEnd.finishExam();
             expect(response.status()).toBe(200);
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textFixture);
             await examParticipation.checkExamTitle(examTitle);
 
@@ -453,42 +465,20 @@ test.describe('Exam participation', () => {
         let exam: Exam;
         const students = [studentOne, studentTwo];
         let exercise: Exercise;
+        let studentPages: Page[] = [];
 
         test.beforeEach('Create exam', async ({ login, adminExamAPIRequests: examAPIRequests, examExerciseGroupCreation }) => {
             await login(admin);
             exam = await examAPIRequests.createRunningExam({ course });
             exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture });
-            for (const student of students) {
-                await examAPIRequests.registerStudentForExam(exam, student);
-            }
-
-            await examAPIRequests.generateMissingIndividualExams(exam);
-            await examAPIRequests.prepareExerciseStartForExam(exam);
+            await prepareStudentExams(examAPIRequests, exam, students);
         });
 
         test('Instructor sends an announcement message and all participants receive it', { tag: '@slow' }, async ({ browser, login, page, examManagement }) => {
             await login(instructor);
             await page.goto(`/course-management/${course.id}/exams/${exam.id!}`);
-            await page.waitForLoadState('domcontentloaded');
 
-            const studentPages = [];
-
-            for (const student of [studentOne, studentTwo]) {
-                const studentContext = await browser.newContext();
-                const studentPage = await studentContext.newPage();
-                await addE2EInitScript(studentPage);
-                studentPages.push(studentPage);
-
-                await Commands.login(studentPage, student);
-                await studentPage.goto(`/courses/${course.id!}/exams/${exam.id!}`);
-                const examStartEnd = new ExamStartEndPage(studentPage);
-                await examStartEnd.startExam(false);
-            }
-
-            // Wait for WebSocket connections to be established on student pages
-            for (const studentPage of studentPages) {
-                await studentPage.waitForLoadState('domcontentloaded');
-            }
+            studentPages = await startExamAs(browser, students, exam);
 
             const announcement = 'Important announcement!';
             await examManagement.openAnnouncementDialog();
@@ -508,21 +498,8 @@ test.describe('Exam participation', () => {
         test('Instructor changes working time and all participants are informed', { tag: '@slow' }, async ({ browser, login, page, examManagement }) => {
             await login(instructor);
             await page.goto(`/course-management/${course.id}/exams/${exam.id!}`);
-            await page.waitForLoadState('domcontentloaded');
 
-            const studentPages = [];
-
-            for (const student of students) {
-                const studentContext = await browser.newContext();
-                const studentPage = await studentContext.newPage();
-                await addE2EInitScript(studentPage);
-                studentPages.push(studentPage);
-
-                await Commands.login(studentPage, student);
-                await studentPage.goto(`/courses/${course.id!}/exams/${exam.id!}`);
-                const examStartEnd = new ExamStartEndPage(studentPage);
-                await examStartEnd.startExam(false);
-            }
+            studentPages = await startExamAs(browser, students, exam);
 
             await examManagement.openEditWorkingTimeDialog();
             await examManagement.changeExamWorkingTime({ minutes: -30 });
@@ -538,7 +515,7 @@ test.describe('Exam participation', () => {
                 await modalDialog.checkDialogMessage(timeChangeMessage);
                 await modalDialog.closeDialog();
                 // After reducing working time by 30min (from 1h2min to 32min), verify timer shows ~25-31min remaining
-                await expect(studentPage.locator('[data-testid="displayTime"]')).toContainText(/2[5-9]|3[0-1]/);
+                await expect(studentPage.getByTestId('displayTime')).toContainText(/2[5-9]|3[0-1]/);
             }
         });
 
@@ -548,22 +525,10 @@ test.describe('Exam participation', () => {
             async ({ browser, login, page, examExerciseGroups, examDetails, textExerciseCreation }) => {
                 await login(instructor);
                 await page.goto(`/course-management/${course.id}/exams/${exam.id!}`);
-                await page.waitForLoadState('domcontentloaded');
 
-                const studentPages = [];
-
-                for (const student of students) {
-                    const studentContext = await browser.newContext();
-                    const studentPage = await studentContext.newPage();
-                    await addE2EInitScript(studentPage);
-                    studentPages.push(studentPage);
-
-                    await Commands.login(studentPage, student);
-                    await studentPage.goto(`/courses/${course.id!}/exams/${exam.id!}`);
-                    const examStartEnd = new ExamStartEndPage(studentPage);
-                    await examStartEnd.startExam(false);
-                    const examNavigation = new ExamNavigationBar(studentPage);
-                    await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
+                studentPages = await startExamAs(browser, students, exam);
+                for (const studentPage of studentPages) {
+                    await new ExamNavigationBar(studentPage).openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
                 }
 
                 await examDetails.openExerciseGroups();
@@ -574,7 +539,7 @@ test.describe('Exam participation', () => {
                 const removedText = problemStatementText.slice(startOfChangesIndex);
                 const unchangedText = problemStatementText.slice(0, startOfChangesIndex);
                 const addedText = 'Changed';
-                await textExerciseCreation.clearProblemStatement();
+                await expect(page.locator('#field_title'), 'the form has loaded the exercise').toHaveValue(exercise.title!);
                 await textExerciseCreation.typeProblemStatement(unchangedText + addedText);
                 await textExerciseCreation.create();
 
@@ -596,6 +561,10 @@ test.describe('Exam participation', () => {
             },
         );
 
-        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
+        test.afterEach('Close the pages of the students and delete the exam', async ({ cleanup }) => {
+            await Promise.all(studentPages.map((studentPage) => studentPage.context().close()));
+            studentPages = [];
+            cleanup.deleteExam(exam);
+        });
     });
 });

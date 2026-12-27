@@ -2,29 +2,17 @@ import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import multipleChoiceTemplate from '../../../fixtures/exercise/quiz/multiple_choice/template.json';
 import refinementSuccess from '../../../fixtures/exercise/quiz/ai-refinement-success-response.json';
 import bulkRefinementSuccess from '../../../fixtures/exercise/quiz/ai-bulk-refinement-response.json';
+import { showModuleFeatures } from '../../../support/moduleFeatures';
 import { test } from '../../../support/fixtures';
-import { expect } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 import { admin } from '../../../support/users';
 import { SEED_COURSES } from '../../../support/seedData';
 import { ExerciseType } from '../../../support/constants';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 const REFINE_ENDPOINT = `**/api/hyperion/courses/${course.id}/quiz-exercises/refine-question`;
 const BULK_REFINE_ENDPOINT = `**/api/hyperion/courses/${course.id}/quiz-exercises/refine-all-questions`;
-
-/**
- * Intercepts management/info and injects 'hyperion' into activeModuleFeatures so the
- * AI refinement panel is rendered in the quiz editor during tests.
- */
-async function enableHyperion(page: import('@playwright/test').Page) {
-    await page.route('**/management/info', async (route) => {
-        const response = await route.fetch();
-        const json = await response.json();
-        json.activeModuleFeatures = [...(json.activeModuleFeatures ?? []), 'hyperion'];
-        await route.fulfill({ json });
-    });
-}
 
 test.describe('Quiz Exercise AI Refinement', { tag: '@fast' }, () => {
     // Block the Angular service worker: the production WAR registers ngsw-worker.js, which handles fetches before
@@ -35,225 +23,120 @@ test.describe('Quiz Exercise AI Refinement', { tag: '@fast' }, () => {
     let quizExercise: QuizExercise;
 
     test.beforeEach('Create quiz with two MC questions and navigate to editor', async ({ page, login, exerciseAPIRequests }) => {
-        await enableHyperion(page);
+        await showModuleFeatures(page, 'hyperion');
         await login(admin);
         quizExercise = await exerciseAPIRequests.createQuizExercise({
             body: { course },
             quizQuestions: [multipleChoiceTemplate, { ...multipleChoiceTemplate, title: '<Some title> 2' }],
         });
         await page.goto(`/course-management/${course.id}/quiz-exercises/${quizExercise.id}/edit`);
-        await page.waitForLoadState('domcontentloaded');
     });
 
     test.afterEach('Delete quiz exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.QUIZ, quizExercise?.id));
 
-    test('AI refine button is visible on MC questions', async ({ page }) => {
-        const refineButton = page.locator('.question-action-btn--refine').first();
-        await expect(refineButton).toBeVisible({ timeout: 15000 });
-    });
+    const firstQuestionTitle = (page: Page) => page.getByTestId('mc-question-title').first();
 
-    test('Opens inline refinement panel on MC question', async ({ page }) => {
-        await page.locator('.question-action-btn--refine').first().click();
-
+    /** Opens the refinement panel of the first question. */
+    const openPanel = async (page: Page) => {
+        await page.getByTestId('quiz-question-refine').first().click();
         const panel = page.locator('jhi-quiz-ai-question-refinement-panel').first();
-        await expect(panel.getByTestId('refinement-textarea')).toBeVisible({ timeout: 5000 });
-    });
+        await expect(panel.getByTestId('refinement-textarea')).toBeVisible();
+        return panel;
+    };
 
-    test('Submit per-question refinement updates question and shows reasoning', async ({ page }) => {
-        await page.route(REFINE_ENDPOINT, async (route) => {
-            await route.fulfill({ json: refinementSuccess });
-        });
+    const refineFirstQuestion = async (page: Page) => {
+        const panel = await openPanel(page);
+        await panel.getByTestId('refinement-textarea').fill('Make this question harder');
+        await panel.getByTestId('refinement-submit-button').click();
+        return panel;
+    };
 
-        await page.locator('.question-action-btn--refine').first().click();
-        const panel = page.locator('jhi-quiz-ai-question-refinement-panel').first();
-
+    test('The refinement panel submits only with an instruction and is empty when it is opened again', async ({ page }) => {
+        const panel = await openPanel(page);
         const textarea = panel.getByTestId('refinement-textarea');
-        await textarea.fill('Make this question harder');
-        await panel.getByTestId('refinement-submit-button').click();
-
-        // Reasoning card appears after successful refinement
-        const reasoningCard = panel.getByTestId('refinement-explanation-card');
-        await expect(reasoningCard).toBeVisible({ timeout: 10000 });
-        await expect(reasoningCard.getByTestId('refinement-explanation-text')).toContainText(refinementSuccess.reasoning);
-    });
-
-    test('Restore button appears after refinement and reverts the question', async ({ page }) => {
-        await page.route(REFINE_ENDPOINT, async (route) => {
-            await route.fulfill({ json: refinementSuccess });
-        });
-
-        await page.locator('.question-action-btn--refine').first().click();
-        const panel = page.locator('jhi-quiz-ai-question-refinement-panel').first();
-
-        await panel.getByTestId('refinement-textarea').fill('Make harder');
-        await panel.getByTestId('refinement-submit-button').click();
-
-        // Wait for reasoning card with restore button
-        const restoreBtn = panel.getByTestId('refinement-restore-button');
-        await expect(restoreBtn).toBeVisible({ timeout: 10000 });
-
-        // Click restore — question should revert to original text
-        await restoreBtn.click();
-
-        // Reasoning card disappears after restore
-        await expect(panel.getByTestId('refinement-explanation-card')).not.toBeVisible({ timeout: 5000 });
-    });
-
-    test('Shows loading spinner while refining', async ({ page }) => {
-        let resolveRoute: () => void;
-        const routeBlocker = new Promise<void>((resolve) => {
-            resolveRoute = resolve;
-        });
-
-        await page.route(REFINE_ENDPOINT, async (route) => {
-            await routeBlocker;
-            await route.fulfill({ json: refinementSuccess });
-        });
-
-        await page.locator('.question-action-btn--refine').first().click();
-        const panel = page.locator('jhi-quiz-ai-question-refinement-panel').first();
-
-        await panel.getByTestId('refinement-textarea').fill('Make harder');
-        await panel.getByTestId('refinement-submit-button').click();
-
-        // Submit button shows spinner and is disabled while loading
-        await expect(panel.getByTestId('refinement-submit-button').locator('fa-icon[animation="spin"]')).toBeVisible({ timeout: 5000 });
-        await expect(panel.getByTestId('refinement-submit-button')).toBeDisabled();
-
-        resolveRoute!();
-        await expect(panel.getByTestId('refinement-explanation-card')).toBeVisible({ timeout: 10000 });
-    });
-
-    test('Shows error alert on refinement failure', async ({ page }) => {
-        await page.route(REFINE_ENDPOINT, async (route) => {
-            await route.fulfill({ status: 500, json: { message: 'Internal Server Error' } });
-        });
-
-        await page.locator('.question-action-btn--refine').first().click();
-        const panel = page.locator('jhi-quiz-ai-question-refinement-panel').first();
-
-        await panel.getByTestId('refinement-textarea').fill('Make harder');
-        await panel.getByTestId('refinement-submit-button').click();
-
-        // No reasoning card shown; error alert appears
-        await expect(panel.getByTestId('refinement-explanation-card')).not.toBeVisible({ timeout: 5000 });
-        await expect(page.locator('[data-testid="alert"][data-alert-type="danger"]')).toBeVisible({ timeout: 10000 });
-    });
-
-    test('Global bulk refinement FAB is visible when MC questions exist', async ({ page }) => {
-        await expect(page.locator('.global-refinement-fab')).toBeVisible({ timeout: 15000 });
-    });
-
-    test('Global bulk refinement FAB expands to show textarea and submit', async ({ page }) => {
-        await page.locator('.global-refinement-fab').click();
-
-        await expect(page.locator('.global-refinement-fab-expanded')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('.global-refinement-fab-textarea')).toBeVisible();
-    });
-
-    test('Bulk refinement refines all MC questions and shows per-question reasoning', async ({ page }) => {
-        await page.route(BULK_REFINE_ENDPOINT, async (route) => {
-            await route.fulfill({ json: bulkRefinementSuccess });
-        });
-
-        await page.locator('.global-refinement-fab').click();
-        const textarea = page.locator('.global-refinement-fab-textarea');
-        await textarea.fill('Add explanations to all answer options');
-
-        const submitBtn = page.locator('.global-refinement-fab-expanded .global-refinement-fab-action-button').last();
-        await submitBtn.click();
-
-        // Both questions should show a reasoning card after bulk refinement
-        const reasoningCards = page.locator('jhi-quiz-ai-question-refinement-panel').getByTestId('refinement-explanation-card');
-        await expect(reasoningCards).toHaveCount(2, { timeout: 15000 });
-    });
-
-    test('Bulk refinement: restore one question while the other stays refined', async ({ page }) => {
-        await page.route(BULK_REFINE_ENDPOINT, async (route) => {
-            await route.fulfill({ json: bulkRefinementSuccess });
-        });
-
-        await page.locator('.global-refinement-fab').click();
-        await page.locator('.global-refinement-fab-textarea').fill('Add explanations');
-        await page.locator('.global-refinement-fab-expanded .global-refinement-fab-action-button').last().click();
-
-        const reasoningCards = page.locator('jhi-quiz-ai-question-refinement-panel').getByTestId('refinement-explanation-card');
-        await expect(reasoningCards).toHaveCount(2, { timeout: 15000 });
-
-        // Restore only the first question
-        const restoreBtn = reasoningCards.first().getByTestId('refinement-restore-button');
-        await restoreBtn.click();
-
-        // First reasoning card disappears; second remains
-        await expect(reasoningCards).toHaveCount(1, { timeout: 5000 });
-    });
-
-    test('Global bulk refinement FAB closes without action', async ({ page }) => {
-        await page.locator('.global-refinement-fab').click();
-        await expect(page.locator('.global-refinement-fab-expanded')).toBeVisible({ timeout: 5000 });
-
-        await page.locator('.global-refinement-fab-close-button').click();
-        await expect(page.locator('.global-refinement-fab-expanded')).not.toBeVisible({ timeout: 5000 });
-        await expect(page.locator('.global-refinement-fab')).toBeVisible();
-    });
-
-    test('Submit button is disabled when refinement textarea is empty', async ({ page }) => {
-        await page.locator('.question-action-btn--refine').first().click();
-        const panel = page.locator('jhi-quiz-ai-question-refinement-panel').first();
-
-        // Textarea is empty by default — submit must be disabled
-        await expect(panel.getByTestId('refinement-textarea')).toHaveValue('');
-        await expect(panel.getByTestId('refinement-submit-button')).toBeDisabled();
-
-        // Typing enables it
-        await panel.getByTestId('refinement-textarea').fill('Make harder');
-        await expect(panel.getByTestId('refinement-submit-button')).toBeEnabled();
-
-        // Clearing disables it again
-        await panel.getByTestId('refinement-textarea').fill('');
-        await expect(panel.getByTestId('refinement-submit-button')).toBeDisabled();
-    });
-
-    test('Dismiss reasoning ✕ closes card without restoring question', async ({ page }) => {
-        await page.route(REFINE_ENDPOINT, async (route) => {
-            await route.fulfill({ json: refinementSuccess });
-        });
-
-        await page.locator('.question-action-btn--refine').first().click();
-        const panel = page.locator('jhi-quiz-ai-question-refinement-panel').first();
-
-        await panel.getByTestId('refinement-textarea').fill('Make harder');
-        await panel.getByTestId('refinement-submit-button').click();
-
-        const reasoningCard = panel.getByTestId('refinement-explanation-card');
-        await expect(reasoningCard).toBeVisible({ timeout: 10000 });
-
-        // The ✕ dismiss button
-        const dismissBtn = reasoningCard.getByTestId('refinement-dismiss-button');
-        await dismissBtn.click();
-
-        // Card gone — no restore, just dismissed
-        await expect(reasoningCard).not.toBeVisible({ timeout: 5000 });
-    });
-
-    test('Panel state resets when closed and reopened', async ({ page }) => {
-        await page.locator('.question-action-btn--refine').first().click();
-        const panel = page.locator('jhi-quiz-ai-question-refinement-panel').first();
-
-        const textarea = panel.getByTestId('refinement-textarea');
-        await expect(textarea).toBeVisible({ timeout: 5000 });
-        await textarea.fill('Some instruction');
-        await expect(textarea).toHaveValue('Some instruction');
-
-        // Click sparkle again to close the panel
-        await page.locator('.question-action-btn--refine').first().click();
-        await expect(textarea).not.toBeVisible({ timeout: 5000 });
-
-        // Click sparkle a third time to reopen
-        await page.locator('.question-action-btn--refine').first().click();
-        await expect(textarea).toBeVisible({ timeout: 5000 });
-
-        // Textarea should be cleared after the close/reopen cycle
+        const submitButton = panel.getByTestId('refinement-submit-button');
         await expect(textarea).toHaveValue('');
+        await expect(submitButton).toBeDisabled();
+        await textarea.fill('Make harder');
+        await expect(submitButton).toBeEnabled();
+        await textarea.fill('');
+        await expect(submitButton).toBeDisabled();
+
+        await textarea.fill('Some instruction');
+        await page.getByTestId('quiz-question-refine').first().click();
+        await expect(textarea).toBeHidden();
+        await openPanel(page);
+        await expect(textarea).toHaveValue('');
+    });
+
+    test('Refines a question, shows the progress and the reasoning, and keeps the refined question when the reasoning is dismissed', async ({ page }) => {
+        let answerRequest: () => void;
+        const requestMayBeAnswered = new Promise<void>((resolve) => (answerRequest = resolve));
+        await page.route(REFINE_ENDPOINT, async (route) => {
+            await requestMayBeAnswered;
+            await route.fulfill({ json: refinementSuccess });
+        });
+
+        const panel = await refineFirstQuestion(page);
+        const submitButton = panel.getByTestId('refinement-submit-button');
+        await expect(submitButton.locator('fa-icon[animation="spin"]')).toBeVisible();
+        await expect(submitButton).toBeDisabled();
+
+        answerRequest!();
+        const reasoningCard = panel.getByTestId('refinement-explanation-card');
+        await expect(reasoningCard.getByTestId('refinement-explanation-text')).toContainText(refinementSuccess.reasoning);
+        await expect(firstQuestionTitle(page)).toHaveValue(refinementSuccess.question.title);
+
+        await reasoningCard.getByTestId('refinement-dismiss-button').click();
+        await expect(reasoningCard).toBeHidden();
+        await expect(firstQuestionTitle(page)).toHaveValue(refinementSuccess.question.title);
+    });
+
+    test('Restores the question as it was before the refinement', async ({ page }) => {
+        await page.route(REFINE_ENDPOINT, (route) => route.fulfill({ json: refinementSuccess }));
+        const panel = await refineFirstQuestion(page);
+        await expect(firstQuestionTitle(page)).toHaveValue(refinementSuccess.question.title);
+
+        await panel.getByTestId('refinement-restore-button').click();
+        await expect(panel.getByTestId('refinement-explanation-card')).toBeHidden();
+        await expect(firstQuestionTitle(page)).toHaveValue(multipleChoiceTemplate.title);
+    });
+
+    test('Shows an error alert and keeps the question when the refinement fails', async ({ page }) => {
+        await page.route(REFINE_ENDPOINT, (route) => route.fulfill({ status: 500, json: { message: 'Internal Server Error' } }));
+        const panel = await refineFirstQuestion(page);
+
+        await expect(page.locator('[data-testid="alert"][data-alert-type="danger"]')).toBeVisible();
+        await expect(panel.getByTestId('refinement-explanation-card')).toBeHidden();
+        await expect(firstQuestionTitle(page)).toHaveValue(multipleChoiceTemplate.title);
+    });
+
+    test.describe('Refinement of all questions', () => {
+        const openButton = (page: Page) => page.getByRole('button', { name: 'Refine all questions with AI' });
+        const instruction = (page: Page) => page.getByRole('textbox', { name: 'Describe how to refine all multiple-choice questions' });
+
+        test('The floating button opens the instruction field and comes back when the field is closed', async ({ page }) => {
+            await openButton(page).click();
+            await expect(instruction(page)).toBeVisible();
+            await expect(openButton(page)).toBeHidden();
+
+            await page.getByTestId('global-refinement-close').click();
+            await expect(instruction(page)).toBeHidden();
+            await expect(openButton(page)).toBeVisible();
+        });
+
+        test('Refines all multiple choice questions, and one of them can be restored while the other stays refined', async ({ page }) => {
+            await page.route(BULK_REFINE_ENDPOINT, (route) => route.fulfill({ json: bulkRefinementSuccess }));
+            await openButton(page).click();
+            await instruction(page).fill('Add explanations to all answer options');
+            await page.getByRole('button', { name: 'Submit', exact: true }).click();
+
+            // Every question shows the reasoning of its own refinement.
+            const reasoningCards = page.locator('jhi-quiz-ai-question-refinement-panel').getByTestId('refinement-explanation-card');
+            await expect(reasoningCards).toHaveCount(2);
+
+            await reasoningCards.first().getByTestId('refinement-restore-button').click();
+            await expect(reasoningCards).toHaveCount(1);
+        });
     });
 });

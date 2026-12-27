@@ -9,7 +9,7 @@ import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests'
 import { expectStoredAnswers } from '../../support/examAnswerAssertions';
 import { ExerciseType } from '../../support/constants';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const textFixture = 'loremIpsum-short.txt';
 
 /**

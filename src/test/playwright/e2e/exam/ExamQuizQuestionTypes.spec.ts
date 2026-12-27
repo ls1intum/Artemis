@@ -7,7 +7,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import multipleChoiceTemplate from '../../fixtures/exercise/quiz/multiple_choice/template.json';
 import shortAnswerTemplate from '../../fixtures/exercise/quiz/short_answer/template.json';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * One quiz of an exam with a multiple choice question worth four points and a short answer question worth six points. The student ticks both correct

@@ -2074,6 +2074,7 @@ test.describe('Compact formatted message toolbar', { tag: '@fast' }, () => {
         await expect(placeholder).toBeVisible();
         // The hint is not a part of the message and does not take the pointer from the editor.
         await expectText(composer.editor, '');
+        // eslint-disable-next-line no-restricted-syntax -- the click has to go through the hint, which Playwright would report as an obstacle
         await placeholder.click({ force: true });
         await expect(composer.editor).toBeFocused();
     });

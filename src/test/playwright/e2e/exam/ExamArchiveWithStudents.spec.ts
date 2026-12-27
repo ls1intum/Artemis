@@ -11,7 +11,7 @@ import { ExerciseType } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 import { downloadArchive, readArchiveEntries } from '../../support/ArchiveInspector';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * What an institution keeps of an exam that students took: the archive nests the repository of every student next to the repositories of the

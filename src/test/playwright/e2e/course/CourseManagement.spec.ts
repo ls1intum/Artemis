@@ -25,8 +25,6 @@ const courseData = {
     maxComplaintTimeDays: 6,
     enableMoreFeedback: true,
     maxRequestMoreFeedbackTimeDays: 4,
-    presentationScoreEnabled: true,
-    presentationScore: 10,
 };
 
 const editedCourseData = {
@@ -102,33 +100,23 @@ test.describe('Course management', { tag: '@fast' }, () => {
         let course: Course;
 
         test.beforeEach('Create course', async ({ login, courseManagementAPIRequests }) => {
-            await login(admin, '/');
-            const uid = generateUUID();
-            courseData.title = 'Course ' + uid;
-            courseData.shortName = 'playwright' + uid;
-            course = await courseManagementAPIRequests.createCourse({ courseName: courseData.title, courseShortName: courseData.shortName });
+            await login(admin);
+            course = await courseManagementAPIRequests.createCourse();
         });
 
-        test('Manually adds and removes a student', async ({ navigationBar, courseManagement }) => {
-            // 4 openCourseManagement + 4 openCourse navigations + add/remove flows easily
-            // exceed the @fast 60s budget under heavy multi-node load. Triple it.
-            test.slow();
+        test('Manually adds and removes a student', async ({ page, courseManagement }) => {
             const username = studentOne.username;
-            await navigationBar.openCourseManagement();
-            await courseManagement.openCourse(course.id!);
+            await page.goto(`/course-management/${course.id}`);
             await courseManagement.showCourseOverview();
             await courseManagement.addStudentToCourse(studentOne);
             await expect(courseManagement.getRegisteredStudents().filter({ hasText: username })).toBeVisible();
-            await navigationBar.openCourseManagement();
-            await courseManagement.openCourse(course.id!);
+            await page.goto(`/course-management/${course.id}`);
             await expect(courseManagement.getNumberOfStudents().filter({ hasText: '1' })).toBeVisible();
 
-            await navigationBar.openCourseManagement();
-            await courseManagement.openStudentOverviewOfCourse(course.id!);
+            await courseManagement.openStudentOverview(course.id!);
             await courseManagement.removeFirstUser();
             await expect(courseManagement.getRegisteredStudents().filter({ hasText: username })).toBeHidden();
-            await navigationBar.openCourseManagement();
-            await courseManagement.openCourse(course.id!);
+            await page.goto(`/course-management/${course.id}`);
             await expect(courseManagement.getNumberOfStudents().filter({ hasText: '0' })).toBeVisible();
         });
 
@@ -139,7 +127,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
         let course: Course | undefined;
 
         test.beforeEach('Set course title and shortname', async ({ login }) => {
-            await login(admin, '/');
+            await login(admin);
             // Reset the closure variable so the previous test's (already-deleted) course
             // reference isn't carried into this test's afterEach. Without this reset the
             // afterEach below would call deleteCourse on a stale id and the server would
@@ -158,9 +146,8 @@ test.describe('Course management', { tag: '@fast' }, () => {
             await courseCreation.setTitle(courseData.title);
             await courseCreation.setShortName(courseData.shortName);
             await courseCreation.setDescription(courseData.description);
-            // The dates are typed before the semester is picked, which must keep them: a semester only fills dates
-            // that were not set by hand, so the stored dates below prove both. Typing over dates the semester already
-            // filled in would instead race the date picker, which drops a keystroke sent right after clearing it.
+            // The dates are entered before the semester is picked, which must keep them: a semester only fills dates
+            // that were not set by hand, so the stored dates below prove both.
             await courseCreation.setStartDate(courseData.startDate);
             await courseCreation.setEndDate(courseData.endDate);
             await courseCreation.setSemester(courseData.semester);
@@ -200,19 +187,8 @@ test.describe('Course management', { tag: '@fast' }, () => {
             expect(storedCourse.maxComplaintTimeDays).toBe(courseData.maxComplaintTimeDays);
             expect(storedCourse.requestMoreFeedbackEnabled).toBe(courseData.enableMoreFeedback);
 
-            // After a successful create the app auto-navigates to the new course's detail page, but
-            // under heavy multi-node load that client-side navigation occasionally does not fire (the
-            // create form stays mounted). Wait for the expected URL and fall back to an explicit goto
-            // so the detail assertions below test the rendered course instead of racing the navigation.
-            const courseDetailUrl = new RegExp(`/course-management/${courseId}(/|$)`);
-            const navigated = await page
-                .waitForURL(courseDetailUrl, { timeout: 15_000 })
-                .then(() => true)
-                .catch(() => false);
-            if (!navigated) {
-                await page.goto(`/course-management/${courseId}`);
-                await page.waitForURL(courseDetailUrl, { timeout: 30_000 });
-            }
+            // The form leads to the detail page of the new course.
+            await page.waitForURL(new RegExp(`/course-management/${courseId}(/|$)`));
 
             await expect(courseManagement.getCourseSidebarTitle().filter({ hasText: courseData.title })).toBeVisible();
             await courseManagement.showCourseOverview();
@@ -240,19 +216,18 @@ test.describe('Course management', { tag: '@fast' }, () => {
         let course: Course;
 
         test.beforeEach(async ({ login, courseManagementAPIRequests }) => {
-            await login(admin, '/');
+            await login(admin);
             const uid = generateUUID();
             courseData.title = 'Course ' + uid;
             courseData.shortName = 'playwright' + uid;
             course = await courseManagementAPIRequests.createCourse({ courseName: courseData.title, courseShortName: courseData.shortName });
         });
 
-        test('Edits a existing course', async ({ navigationBar, courseManagement, courseCreation }) => {
+        test('Edits an existing course', async ({ page, courseManagement, courseCreation }) => {
             const uid = generateUUID();
             editedCourseData.title = 'Course ' + uid;
 
-            await navigationBar.openCourseManagement();
-            await courseManagement.openCourse(course.id!);
+            await page.goto(`/course-management/${course.id}`);
             await courseManagement.openCourseSettings();
 
             await courseCreation.setTitle(editedCourseData.title);
@@ -277,7 +252,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
         let course: Course;
 
         test.beforeEach(async ({ login, courseManagementAPIRequests }) => {
-            await login(admin, '/');
+            await login(admin);
             course = await courseManagementAPIRequests.createCourse();
         });
 
@@ -291,7 +266,6 @@ test.describe('Course management', { tag: '@fast' }, () => {
 
         test('Delete summary shows correct values', async ({
             page,
-            navigationBar,
             courseManagement,
             courseManagementAPIRequests,
             exerciseAPIRequests,
@@ -354,53 +328,31 @@ test.describe('Course management', { tag: '@fast' }, () => {
                 communicationPosts: 2,
             };
 
-            await navigationBar.openCourseManagement();
-            await courseManagement.openCourse(course.id!);
+            await page.goto(`/course-management/${course.id}`);
             await courseManagement.openCourseSettings();
             await courseManagement.deleteCourse(course, expectedCourseSummaryValues);
         });
     });
 
     test.describe('Course icon deletion', () => {
-        test.describe('Course within icon', () => {
-            let course: Course;
+        let course: Course;
 
-            test.beforeEach('Creates course with icon', async ({ login, courseManagementAPIRequests }) => {
-                await login(admin, '/');
-                const courseIcon = await Fixtures.get('course/icon.png', 'base64');
-                const iconBlob = base64StringToBlob(courseIcon!);
-                course = await courseManagementAPIRequests.createCourse({ iconFileName: 'icon.png', iconFile: iconBlob });
-            });
-
-            test('Deletes an existing course icon', async ({ navigationBar, courseManagement }) => {
-                await navigationBar.openCourseManagement();
-                await courseManagement.openCourse(course.id!);
-                await courseManagement.openCourseSettings();
-                await courseManagement.removeIconFromCourse();
-                await courseManagement.updateCourse(course);
-                await courseManagement.openCourseSettings();
-                await courseManagement.checkCourseHasNoIcon();
-            });
-
-            test.afterEach('Delete course', ({ cleanup }) => cleanup.deleteCourse(course));
+        test.beforeEach('Creates course with icon', async ({ login, courseManagementAPIRequests }) => {
+            await login(admin);
+            const courseIcon = await Fixtures.get('course/icon.png', 'base64');
+            const iconBlob = base64StringToBlob(courseIcon!);
+            course = await courseManagementAPIRequests.createCourse({ iconFileName: 'icon.png', iconFile: iconBlob });
         });
 
-        test.describe('Course without icon', () => {
-            let course: Course;
-
-            test.beforeEach('Creates course without icon', async ({ login, courseManagementAPIRequests }) => {
-                await login(admin, '/');
-                course = await courseManagementAPIRequests.createCourse();
-            });
-
-            test('Deletes not existing course icon', async ({ navigationBar, courseManagement }) => {
-                await navigationBar.openCourseManagement();
-                await courseManagement.openCourse(course.id!);
-                await courseManagement.openCourseSettings();
-                await courseManagement.checkCourseHasNoIcon();
-            });
-
-            test.afterEach('Delete courses', ({ cleanup }) => cleanup.deleteCourse(course));
+        test('Deletes an existing course icon and shows the settings of the course without an icon afterwards', async ({ page, courseManagement }) => {
+            await page.goto(`/course-management/${course.id}`);
+            await courseManagement.openCourseSettings();
+            await courseManagement.removeIconFromCourse();
+            await courseManagement.updateCourse(course);
+            await courseManagement.openCourseSettings();
+            await courseManagement.checkCourseHasNoIcon();
         });
+
+        test.afterEach('Delete course', ({ cleanup }) => cleanup.deleteCourse(course));
     });
 });

@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import multipleChoiceQuizTemplate from '../../../fixtures/exercise/quiz/multiple_choice/template.json';
@@ -10,11 +8,11 @@ import { expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import { QuizMode } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
+import { dragAndDropBackground, dragAndDropQuestion } from '../../../support/quizQuestions';
 import { asAdmin, generateUUID, readResponseJson } from '../../../support/utils';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 
-const course = { id: SEED_COURSES.quizParticipation.id } as any;
-const dragAndDropBackground = fs.readFileSync(path.resolve(__dirname, '../../../fixtures/exercise/quiz/drag_and_drop/background.jpg'));
+const course = SEED_COURSES.quizParticipation;
 
 /**
  * The answer options of a multiple choice question. `QuizExercise.quizQuestions` is typed as the abstract question,
@@ -30,23 +28,19 @@ function sortedIds(options: { id?: number }[] = []) {
 
 test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
     test.describe('Quiz exercise participation', () => {
-        let quizExercise: QuizExercise;
-
-        test.beforeEach('Create quiz exercise', async ({ login, exerciseAPIRequests }) => {
+        test('Student sees a quiz once it is visible', async ({ login, exerciseAPIRequests, courseOverview }) => {
             await login(admin);
-            quizExercise = await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceQuizTemplate] });
-        });
+            const uid = generateUUID();
+            const visibleTitle = `Quiz visible ${uid}`;
+            const visibleQuiz = await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceQuizTemplate], title: visibleTitle });
+            await exerciseAPIRequests.setQuizVisible(visibleQuiz.id!);
+            await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceQuizTemplate], title: `Quiz hidden ${uid}` });
 
-        test('Student cannot see hidden quiz', async ({ login, courseOverview }) => {
-            await login(studentOne, '/courses/' + course.id);
-            await expect(courseOverview.getOpenRunningExerciseButton(quizExercise.id!)).not.toBeVisible();
-        });
-
-        test('Student can see a visible quiz', async ({ login, exerciseAPIRequests, courseOverview }) => {
-            await login(admin);
-            await exerciseAPIRequests.setQuizVisible(quizExercise.id!);
-            await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id!}`);
-            await courseOverview.shouldShowExerciseTitleInHeader(quizExercise.title!);
+            await login(studentOne, `/courses/${course.id}/exercises/${visibleQuiz.id}`);
+            await courseOverview.shouldShowExerciseTitleInHeader(visibleTitle);
+            // The search matches the titles of both quizzes, and only one of them is there.
+            await courseOverview.searchExercise(uid);
+            await expect(courseOverview.getExercise(uid)).toHaveText([visibleTitle]);
         });
 
         test('Submitted quiz confirmation is dismissible and permits browser back and forward navigation', async ({
@@ -55,6 +49,8 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
             quizExerciseMultipleChoice,
             page,
         }) => {
+            await login(admin);
+            const quizExercise = await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceQuizTemplate] });
             await exerciseAPIRequests.setQuizVisible(quizExercise.id!);
             await exerciseAPIRequests.startQuizNow(quizExercise.id!);
             await login(studentOne, '/courses');
@@ -64,10 +60,8 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
 
             const confirmation = page.getByTestId('quiz-submission-confirmation');
             await expect(confirmation).toBeVisible();
-            await page.screenshot({ path: test.info().outputPath('quiz-confirmation-visible.png'), fullPage: true });
             await page.getByTestId('dismiss-quiz-submission-confirmation').click();
             await expect(confirmation).not.toBeVisible();
-            await page.screenshot({ path: test.info().outputPath('quiz-confirmation-dismissed.png'), fullPage: true });
             const submittedUrl = page.url();
             await page.goBack();
             await expect(page).toHaveURL(/\/courses$/);
@@ -244,17 +238,8 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
             await courseManagementAPIRequests.addInstructorToCourse(course, instructor);
         });
 
-        test('Instructor creates a quiz batch and student joins it', async ({
-            login,
-            navigationBar,
-            courseManagement,
-            quizExerciseOverview,
-            courseOverview,
-            quizExerciseParticipation,
-        }) => {
-            await login(instructor, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+        test('Instructor creates a quiz batch and student joins it', async ({ login, quizExerciseOverview, quizExerciseParticipation }) => {
+            await login(instructor, `/course-management/${course.id}/exercises`);
             const quizBatch = await quizExerciseOverview.addQuizBatch(quizExercise.id!);
             await quizExerciseOverview.startQuizBatch(quizExercise.id!, quizBatch.id!);
             await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id}`);
@@ -262,38 +247,17 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
             await expect(quizExerciseParticipation.getQuizQuestion(0)).toBeVisible();
         });
 
-        test('Instructor ends the quiz batch and student cannot participate anymore', async ({
+        test('After the instructor ends the quiz, the student can only participate in practice mode', async ({
             login,
-            navigationBar,
-            courseManagement,
-            courseManagementExercises,
-            courseOverview,
-        }) => {
-            await login(instructor, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
-            await courseManagementExercises.endQuiz(quizExercise);
-            await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id}`);
-            await expect(courseOverview.getOpenRunningExerciseButton(quizExercise.id!)).not.toBeVisible();
-        });
-
-        test('Instructor ends exercise and student participates in practice mode', async ({
-            login,
-            navigationBar,
-            courseManagement,
             courseManagementExercises,
             courseOverview,
             quizExerciseParticipation,
         }) => {
-            await login(instructor, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+            await login(instructor, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.endQuiz(quizExercise);
             await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id}`);
-            // Started through the dedicated action button, as the other practice tests in this file do. The generic
-            // "click a button containing Practice" helper this used to call does not start a practice attempt: the page
-            // offers several controls whose label contains the word, and the failure snapshot showed the exercise page
-            // still displaying an untouched "Start practice" button while the test waited for a question to appear.
+            await expect(courseOverview.getStartPracticeButton(quizExercise.id!)).toBeVisible();
+            await expect(courseOverview.getOpenRunningExerciseButton(quizExercise.id!)).toBeHidden();
             await courseOverview.startQuizPractice(quizExercise.id!);
             await expect(quizExerciseParticipation.getQuizQuestion(0)).toBeVisible();
         });
@@ -377,7 +341,7 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
             await courseManagementAPIRequests.addInstructorToCourse(course, instructor);
         });
 
-        test('Student can start a batch in an individual quiz', async ({ login, courseOverview, quizExerciseParticipation }) => {
+        test('Student can start a batch in an individual quiz', async ({ login, quizExerciseParticipation }) => {
             await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id}`);
             await quizExerciseParticipation.startQuizBatch();
             await expect(quizExerciseParticipation.getQuizQuestion(0)).toBeVisible();
@@ -394,7 +358,7 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
             await exerciseAPIRequests.startQuizNow(quizExercise.id!);
         });
 
-        test('Student can participate in SA quiz', async ({ login, courseOverview, quizExerciseShortAnswerQuiz }) => {
+        test('Student can participate in SA quiz', async ({ login, quizExerciseShortAnswerQuiz }) => {
             await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id}`);
             const quizQuestionId = quizExercise.quizQuestions![0].id!;
             const typedAnswers = ['give', 'let', 'run', 'desert', 'cry', 'goodbye'];
@@ -422,20 +386,22 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
     });
 
     test.describe('DnD Quiz participation', () => {
+        // Enough items for several rows on a small screen, so that the view can scroll while the pointer stays over the list.
+        const dragItemTexts = Array.from({ length: 12 }, (_, index) => `Element ${index + 1} of the diagram`);
         let quizExercise: QuizExercise;
 
-        test.beforeEach('Create DND quiz', async ({ login, courseManagementExercises, exerciseAPIRequests, quizExerciseCreation }) => {
-            await login(admin, '/course-management/' + course.id + '/exercises');
-            await courseManagementExercises.createQuizExercise();
-            await quizExerciseCreation.setTitle('Cypress Quiz ' + generateUUID());
-            await quizExerciseCreation.addDragAndDropQuestion('DnD Quiz');
-            const response = await quizExerciseCreation.saveQuiz();
-            quizExercise = await readResponseJson<QuizExercise>(response);
+        test.beforeEach('Create DnD quiz', async ({ login, exerciseAPIRequests }) => {
+            await login(admin);
+            quizExercise = await exerciseAPIRequests.createQuizExercise({
+                body: { course },
+                quizQuestions: [dragAndDropQuestion(dragItemTexts, 1, 1)],
+                backgroundFile: dragAndDropBackground,
+            });
             await exerciseAPIRequests.setQuizVisible(quizExercise.id!);
             await exerciseAPIRequests.startQuizNow(quizExercise.id!);
         });
 
-        test('Student can participate in DnD Quiz', async ({ login, page, courseOverview, quizExerciseDragAndDropQuiz }) => {
+        test('Student can participate in DnD Quiz', async ({ login, page, quizExerciseDragAndDropQuiz }) => {
             await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id}`);
             // Capture the response body before clicking submit (DragAndDropQuiz.submit() doesn't return it directly).
             const submitResponsePromise = page.waitForResponse(`api/quiz/exercises/*/submissions/live?submit=true`);
@@ -550,36 +516,6 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
                 // Always release the pointer, so a failure here cannot leave a held drag behind for the next assertion.
                 await page.mouse.up();
             }
-        });
-    });
-
-    test.describe('DnD Quiz with several drag items', () => {
-        // Enough items for several rows, so that the view can scroll while the pointer stays over the list.
-        const dragItemTexts = Array.from({ length: 12 }, (_, index) => `Element ${index + 1} of the diagram`);
-        let quizExercise: QuizExercise;
-
-        test.beforeEach('Create DnD quiz', async ({ login, exerciseAPIRequests }) => {
-            await login(admin);
-            quizExercise = await exerciseAPIRequests.createQuizExercise({
-                body: { course },
-                quizQuestions: [
-                    {
-                        type: 'drag-and-drop',
-                        title: 'Where do the items belong?',
-                        text: 'Put each item where it belongs.',
-                        points: 1,
-                        scoringType: 'ALL_OR_NOTHING',
-                        randomizeOrder: false,
-                        backgroundFilePath: 'background.jpg',
-                        dropLocations: [{ tempID: 1, posX: 10, posY: 10, width: 60, height: 60 }],
-                        dragItems: dragItemTexts.map((text, index) => ({ tempID: 11 + index, text })),
-                        correctMappings: [{ dragItem: { tempID: 11 }, dropLocation: { tempID: 1 } }],
-                    },
-                ],
-                backgroundFile: { name: 'background.jpg', mimeType: 'image/jpeg', buffer: dragAndDropBackground },
-            });
-            await exerciseAPIRequests.setQuizVisible(quizExercise.id!);
-            await exerciseAPIRequests.startQuizNow(quizExercise.id!);
         });
 
         /**

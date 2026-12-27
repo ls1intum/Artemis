@@ -1,5 +1,4 @@
 import dayjs from 'dayjs';
-import { test as baseTest } from '@playwright/test';
 import type { Dayjs as ModelDayjs } from 'dayjs/esm';
 import utc from 'dayjs/plugin/utc';
 import { v4 as uuidv4 } from 'uuid';
@@ -142,20 +141,6 @@ export async function readResponseJson<T = any>(response: Response): Promise<T> 
 }
 
 /**
- * Records that a test had to recover from a page that did not settle (typically a lazy chunk that failed to load under heavy load and
- * left the router on the wrong route). The recovery is bounded to one attempt and shows up as an annotation in the report, so a test
- * that only passes thanks to it stays visible instead of turning into a silent flake.
- */
-export function annotateRecovery(what: string) {
-    console.warn(`[recovery] ${what}`);
-    try {
-        baseTest.info().annotations.push({ type: 'recovered-navigation', description: what });
-    } catch {
-        // Not running inside a test (e.g. a plain script): the console warning above is all there is to record.
-    }
-}
-
-/**
  * Creates a running exam (see {@link ExamAPIRequests.createRunningExam}) with one text exercise in one group, registers the given students
  * (student one by default) and prepares their exams, so that they can start right away.
  */
@@ -217,27 +202,19 @@ export async function enterDate(page: Page, selector: string, date: dayjs.Dayjs)
 }
 
 /**
- * Types a date into the text input of a TUM AET UI date picker.
+ * Enters a date into the text input of a TUM AET UI date picker.
  *
- * The picker parses what is typed and commits the value as soon as the text is a complete date in its display format
- * (DD.MM.YYYY HH:mm, or DD.MM.YYYY for a date-only picker). We clear the field, type the value key by key as a user does,
- * and tab out so the form takes the committed value over. The whole sequence is retried until the field holds the
- * expected text, because a click that lands while the page is still settling can lose the first keystrokes.
+ * The picker commits the value as soon as the text is a complete date in its display format (DD.MM.YYYY HH:mm, or DD.MM.YYYY for a date-only
+ * picker), and leaving the field makes the form take it over. The field is filled again if it lost the text, because a page that is still
+ * loading its form replaces the values. Typing a date key by key is covered by DateTimePicker.spec.ts.
  */
 export async function fillDateTimePicker(dateInputField: Locator, date: dayjs.Dayjs, format: string = DATE_TIME_PICKER_FORMAT) {
     const expectedValue = date.format(format);
-    await expect(dateInputField).toBeEnabled();
     await expect(async () => {
-        await dateInputField.click();
-        // Wait until the input is actually focused before typing; clear via keyboard so focus is kept.
-        await expect(dateInputField).toBeFocused();
-        await dateInputField.press('ControlOrMeta+a');
-        await dateInputField.press('Delete');
-        await expect(dateInputField).toHaveValue('');
-        await dateInputField.pressSequentially(expectedValue, { delay: 30 });
-        expect(await dateInputField.inputValue()).toBe(expectedValue);
+        await dateInputField.fill(expectedValue);
+        await dateInputField.press('Tab');
+        await expect(dateInputField).toHaveValue(expectedValue, { timeout: 1000 });
     }).toPass({ timeout: 15000 });
-    await dateInputField.press('Tab');
 }
 
 /**
@@ -289,12 +266,12 @@ export async function waitForExamBuildAndTestAfterDueDate(exam: Exam, page: Page
     // Counted before the trigger: a build that finishes right away must not be mistaken for one that was there already.
     const resultsBefore = Commands.countBuildResults(await exerciseAPIRequests.getProgrammingExerciseParticipation(programmingExercise.id, 'exam'));
     await exerciseAPIRequests.triggerInstructorBuildForAll(programmingExercise.id);
-    await Commands.waitForExerciseBuildToFinish(page, exerciseAPIRequests, programmingExercise.id, undefined, undefined, resultsBefore + 1, 'exam');
+    await Commands.waitForExerciseBuildToFinish(exerciseAPIRequests, programmingExercise.id, resultsBefore + 1, 'exam');
     // Two builds are in flight here: the after-due-date one the server scheduled for ten seconds after the exam
     // ended, and the instructor trigger above. The wait returns after whichever lands first, so without settling
     // the second result is still being written while the caller starts assessing - and the manual submit is then
     // rejected with a 404 or 409 that surfaces much later as a wrong-score assertion.
-    await Commands.waitForExerciseResultsToSettle(page, exerciseAPIRequests, programmingExercise.id, undefined, undefined, undefined, 'exam');
+    await Commands.waitForExerciseResultsToSettle(exerciseAPIRequests, programmingExercise.id, 'exam');
     // The "Run Tests after Due Date" date does not have to be moved here: the exercise is created with it set to
     // `getExamBuildAndTestAfterDueDate(exam)`, which is ten seconds after the exam ends with its grace period, and
     // this helper only runs once the exam is over. Writing it again through the timeline endpoint used to be part of
@@ -368,125 +345,42 @@ export function base64StringToBlob(base64: string, type?: string): Blob {
 }
 
 /**
- * Sets the content of a Monaco editor directly using Monaco's API.
- * This approach identifies the editor by its DOM element position to reliably find the correct editor
- * when multiple editors exist on the page.
- * @param page - Playwright Page instance
- * @param containerSelector - CSS selector for the container element that contains the Monaco editor
- * @param text - The text to set in the editor
+ * Replaces the text of the Monaco editor in the given container through the API of Monaco, and waits until the component around the editor has
+ * received the new text.
+ *
+ * On the page that edits something existing, wait until the form shows the loaded values before: the server's answer replaces the text otherwise.
+ *
+ * @param container - contains exactly the editor to fill, or fill its first one
+ * @param text - the new text
  */
-export async function setMonacoEditorContent(page: Page, containerSelector: string, text: string) {
-    await setMonacoEditorContentByLocator(page, page.locator(containerSelector), text);
+export async function setMonacoEditorContent(container: Locator, text: string) {
+    // `.monaco-editor` is the root element that Monaco renders itself, so there is no test id to add; the container scopes it.
+    const editor = container.locator('.monaco-editor').first();
+    await expect(async () => {
+        await editor.click();
+        await editor.evaluate(accessMonacoEditor, text);
+        await awaitEditorChangeReported(container.page());
+        // The component writes its initial value into a new editor, which may happen after the editor is visible.
+        expect(await editor.evaluate(accessMonacoEditor, undefined), 'text of the Monaco editor').toBe(text);
+    }).toPass({ timeout: 20_000 });
+}
+
+/** Runs in the browser, so it must not use anything of this module. Sets the text of the Monaco editor with the given element if there is a new one, and returns its text. */
+function accessMonacoEditor(element: Element, newText: string | undefined): string | undefined {
+    const editors: { getDomNode(): Element | null; getValue(): string; setValue(text: string): void }[] = (window as any).monaco?.editor?.getEditors() ?? [];
+    const editor = editors.find((candidate) => candidate.getDomNode()?.contains(element));
+    if (newText !== undefined) {
+        editor?.setValue(newText);
+    }
+    return editor?.getValue();
 }
 
 /**
- * Sets the content of a Monaco editor directly using Monaco's API.
- * This variant works with a Locator that contains the Monaco editor.
- * It identifies the editor by its DOM element position to reliably find the correct editor
- * when multiple editors exist on the page.
- * @param page - Playwright Page instance
- * @param containerLocator - Locator for the container element that contains the Monaco editor
- * @param text - The text to set in the editor
- * @param formMayStillLoad - Whether the editor belongs to a form that may still be filled from the server and would then replace the text. The
- *     text is watched for two seconds in this case. Pass false for an editor whose content does not come from the server, or has already arrived.
+ * An editor reports a change only after 200 ms without a further one, and only a reported change is part of the next save or submit.
+ * A timer that is started later in the same page and runs longer ends after that report; the next frame shows it to the submit button.
  */
-// `.monaco-editor` is Monaco's own root element. Monaco renders it itself, so there is no hook to add;
-// scope it through a test id on the surrounding component rather than through further Monaco classes.
-export async function setMonacoEditorContentByLocator(page: Page, containerLocator: Locator, text: string, { formMayStillLoad = true } = {}) {
-    // Wait for the Monaco editor to be visible
-    await containerLocator.waitFor({ state: 'visible' });
-    const monacoEditor = containerLocator.locator('.monaco-editor').first();
-    await monacoEditor.waitFor({ state: 'visible' });
-
-    // Wait for Monaco to be available on window (exposed by MonacoEditorService)
-    await page.waitForFunction(() => (window as any).monaco?.editor, { timeout: 10000 });
-
-    // Identify the target Monaco instance via its DOM node reference rather than
-    // screen coordinates. Bounding-box matching was fragile when hydration
-    // caused layout shifts — coordinates could change mid-observation and
-    // silently fall through to "last editor", which is not necessarily the
-    // right one when multiple editors coexist.
-    const editorHandle = await monacoEditor.elementHandle();
-    if (!editorHandle) {
-        throw new Error('Could not resolve Monaco editor element handle');
-    }
-
-    // When called on an /edit page, the Angular component may still be hydrating the
-    // form from the server response. A setValue() that races ahead of hydration gets
-    // overwritten when the API response arrives (including late arrivals after our
-    // debounce wait). Retry setValue until Monaco holds our text *and keeps holding
-    // it* across a sustained observation window — i.e., no late hydration will
-    // clobber it after we return.
-    const MAX_ATTEMPTS = 8;
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-        // Click on the editor to ensure it's initialized + focused
-        await monacoEditor.click();
-        await page.waitForTimeout(100);
-
-        const result = await page.evaluate(
-            ({ newText, editorNode }) => {
-                const monaco = (window as any).monaco;
-                if (!monaco || !monaco.editor) {
-                    return { success: false, error: 'Monaco not available' };
-                }
-                const editors = monaco.editor.getEditors();
-                if (editors.length === 0) {
-                    return { success: false, error: 'No Monaco editors registered' };
-                }
-                // Deterministic match: identical or contained DOM node reference.
-                // No coordinate comparisons — layout shifts don't affect this.
-                const findByNode = () =>
-                    editors.find((e: any) => {
-                        const dom = e.getDomNode();
-                        return dom && (dom === editorNode || dom.contains(editorNode) || editorNode.contains(dom));
-                    });
-                const targetEditor = findByNode() || editors.find((e: any) => e.hasTextFocus() || e.hasWidgetFocus()) || editors[editors.length - 1];
-                if (!targetEditor) {
-                    return { success: false, error: `No matching Monaco editor found (${editors.length} editors registered)` };
-                }
-                targetEditor.setValue(newText);
-                return { success: true };
-            },
-            { newText: text, editorNode: editorHandle },
-        );
-
-        if (!result.success) {
-            throw new Error(`Failed to set Monaco editor content: ${result.error}`);
-        }
-
-        // Sustained-value check: read Monaco's value every 300ms for 2.1s. We need
-        // the value to both (a) match `text` and (b) stay that way — that catches
-        // late hydration that would otherwise overwrite after we return. The first
-        // 1s covers the textChanged debounce (200ms, with buffer), the rest guards
-        // against deferred form population. `readValue` uses the same fallback
-        // chain as `setValue` above so they can never pick different editors.
-        const readValue = async () =>
-            page.evaluate(
-                ({ editorNode }) => {
-                    const monaco = (window as any).monaco;
-                    const editors = monaco?.editor?.getEditors() || [];
-                    const findByNode = () =>
-                        editors.find((e: any) => {
-                            const dom = e.getDomNode();
-                            return dom && (dom === editorNode || dom.contains(editorNode) || editorNode.contains(dom));
-                        });
-                    const targetEditor = findByNode() || editors.find((e: any) => e.hasTextFocus() || e.hasWidgetFocus()) || editors[editors.length - 1];
-                    return targetEditor?.getValue() ?? null;
-                },
-                { editorNode: editorHandle },
-            );
-
-        let stable = (await readValue()) === text;
-        for (let i = 0; formMayStillLoad && stable && i < 7; i++) {
-            await page.waitForTimeout(300);
-            stable = (await readValue()) === text;
-        }
-        if (stable) {
-            return;
-        }
-    }
-
-    throw new Error(`Monaco editor did not retain the expected text after ${MAX_ATTEMPTS} attempts (likely clobbered by Angular form hydration)`);
+async function awaitEditorChangeReported(page: Page) {
+    await page.evaluate(() => new Promise<void>((resolve) => setTimeout(() => requestAnimationFrame(() => setTimeout(resolve)), 250)));
 }
 
 export function parseNumber(text?: string): number | undefined {
@@ -757,7 +651,7 @@ export async function startAssessing(
     toggleSecondRound: boolean = false,
     isFirstTimeAssessing: boolean = true,
 ) {
-    await examManagement.openAssessmentDashboard(courseID, examID, timeout);
+    await examManagement.openAssessmentDashboard(courseID, examID);
     await courseAssessment.clickExerciseDashboardButton(0, timeout);
     if (toggleSecondRound) {
         await exerciseAssessment.toggleSecondCorrectionRound();
@@ -766,7 +660,7 @@ export async function startAssessing(
         await exerciseAssessment.clickHaveReadInstructionsButton();
     }
     await exerciseAssessment.clickStartNewAssessment();
-    exerciseAssessment.getLockedMessage();
+    await expect(exerciseAssessment.getLockedMessage()).toBeVisible();
 }
 
 /**

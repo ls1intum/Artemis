@@ -17,7 +17,7 @@ const textFixture = 'loremIpsum-short.txt';
 
 let examExercise: Exercise;
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 test.describe('Test Exam - student exams', { tag: '@slow' }, () => {
     let exam: Exam;

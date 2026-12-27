@@ -1,3 +1,4 @@
+import { activeModuleFeatures } from '../../support/moduleFeatures';
 import { APIRequest, APIRequestContext, expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne, studentTwo } from '../../support/users';
@@ -31,9 +32,9 @@ const NODE_URLS = (process.env.MULTI_NODE_URLS ?? '')
     .map((url) => url.trim())
     .filter((url) => url.length > 0);
 
-// Serial: the feature toggle case switches plagiarism checks off for the whole deployment for a moment, which would
+// One test at a time: the feature toggle case switches plagiarism checks off for the whole deployment for a moment, which would
 // otherwise reject the plagiarism case running next to it in another worker.
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'default' });
 
 test.describe('Distributed state coherence', { tag: '@multi-node' }, () => {
     test.skip(NODE_URLS.length < 2, 'needs MULTI_NODE_URLS to name at least two core nodes');
@@ -281,16 +282,6 @@ async function enabledFeatures(context: APIRequestContext): Promise<string[]> {
     const response = await context.get('management/info');
     expect(response.status(), 'reading the enabled features').toBe(200);
     return (await response.json()).features ?? [];
-}
-
-/**
- * @param context a request context bound to one node
- * @return the module features that node runs with
- */
-async function activeModuleFeatures(context: APIRequestContext): Promise<string[]> {
-    const response = await context.get('management/info');
-    expect(response.status(), 'reading the active module features').toBe(200);
-    return (await response.json()).activeModuleFeatures ?? [];
 }
 
 /**

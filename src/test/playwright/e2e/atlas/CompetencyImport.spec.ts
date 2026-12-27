@@ -35,7 +35,7 @@ test.describe('Competency Import', { tag: '@fast' }, () => {
         await competencyManagement.goto(targetCourse.id!);
 
         // Open Import All modal
-        await page.locator('[data-testid="courseCompetencyImportAllButton"]').click();
+        await page.getByTestId('courseCompetencyImportAllButton').click();
 
         // Wait for the import modal to load
         await expect(page.getByTestId('import-objects-search').getByRole('searchbox')).toBeVisible();
@@ -50,7 +50,6 @@ test.describe('Competency Import', { tag: '@fast' }, () => {
         await sourceRow.getByRole('button', { name: 'Import' }).click();
 
         // Optional: verify success message
-        await page.waitForLoadState('domcontentloaded');
         if (await page.getByText('Imported 3 competencies').isVisible()) {
             await page.locator('jhi-close-circle svg').click(); // Close success message
         }
@@ -87,7 +86,6 @@ test.describe('Competency Import', { tag: '@fast' }, () => {
         await page.getByRole('button', { name: 'Import competencies' }).click();
         // The import menu is a TUM AET UI menu, so its entries are menu items, links included.
         const importLink = page.getByRole('menuitem', { name: 'Import from other course' });
-        await importLink.waitFor({ state: 'visible', timeout: 5000 });
         await importLink.click();
 
         // Wait for the competency table to load and select competency1
@@ -97,7 +95,6 @@ test.describe('Competency Import', { tag: '@fast' }, () => {
         await page.getByRole('button', { name: 'Import (1)' }).click();
 
         // Optional: verify success message
-        await page.waitForLoadState('domcontentloaded');
         if (await page.getByText('Imported 1 competencies').isVisible()) {
             await page.locator('jhi-close-circle svg').click(); // Close success message
         }

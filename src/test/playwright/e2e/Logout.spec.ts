@@ -5,7 +5,7 @@ import { admin, studentOne, studentTwo } from '../support/users';
 import { SEED_COURSES } from '../support/seedData';
 import { ExerciseType } from '../support/constants';
 
-const course = { id: SEED_COURSES.general.id } as any;
+const course = SEED_COURSES.general;
 
 test.describe('Logout tests', () => {
     let textExercise: TextExercise;
@@ -50,9 +50,7 @@ test.describe('Logout tests', () => {
 
         await navigationBar.logout();
 
-        await page.waitForLoadState('load');
-        const currentUrl = page.url();
-        expect(currentUrl).toContain(`/courses/${course.id}/exercises`);
+        await expect(page).toHaveURL(new RegExp(`/courses/${course.id}/exercises`));
     });
 
     test.afterEach('Delete exercise to prevent DB accumulation', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.TEXT, textExercise.id));

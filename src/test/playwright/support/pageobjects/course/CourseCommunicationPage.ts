@@ -24,7 +24,6 @@ export class CourseCommunicationPage {
      */
     async scrollDiscussionToTop() {
         const container = this.getDiscussionScrollContainer();
-        await container.waitFor({ state: 'visible', timeout: 30000 });
         await container.evaluate((element) => element.scrollTo({ top: 0 }));
     }
 

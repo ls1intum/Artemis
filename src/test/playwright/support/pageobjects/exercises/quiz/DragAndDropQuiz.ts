@@ -10,10 +10,10 @@ export class DragAndDropQuiz {
     }
 
     async createDnDQuiz(title: string) {
-        await this.page.locator('[data-testid="quiz-import-apollon-dnd-question"]').click();
-        await this.page.locator('[data-testid="create-apollon-diagram"]').click();
+        await this.page.getByTestId('quiz-import-apollon-dnd-question').click();
+        await this.page.getByTestId('create-apollon-diagram').click();
         await this.page.locator('#field_diagram_title').fill(title);
-        await this.page.locator('[data-testid="save-dnd-quiz"]').click();
+        await this.page.getByTestId('save-dnd-quiz').click();
     }
 
     async dragItemIntoDragArea(itemIndex: number) {
@@ -105,10 +105,10 @@ export class DragAndDropQuiz {
     }
 
     async generateQuizExercise(): Promise<number> {
-        await this.page.locator('[data-testid="generate-quiz-exercise"]').click();
-        await this.page.locator('[data-testid="quiz-save"]').waitFor({ state: 'visible' });
+        await this.page.getByTestId('generate-quiz-exercise').click();
+        await this.page.getByTestId('quiz-save').waitFor({ state: 'visible' });
         const responsePromise = this.page.waitForResponse(/api\/quiz\/(courses|exercise-groups)\/\d+\/quiz-exercises$/);
-        await this.page.locator('[data-testid="quiz-save"]').click();
+        await this.page.getByTestId('quiz-save').click();
         const response = await responsePromise;
         const exercise = await readResponseJson(response);
         return exercise.id;

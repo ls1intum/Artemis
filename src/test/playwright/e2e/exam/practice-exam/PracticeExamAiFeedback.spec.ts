@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 import { ExamMode, ExerciseType } from '../../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 /**
  * A student who has handed in an attempt of a test exam may ask for AI feedback on it, a limited number of times. The E2E environment has no Athena

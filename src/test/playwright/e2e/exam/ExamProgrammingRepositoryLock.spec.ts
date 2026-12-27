@@ -5,7 +5,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import dayjs from 'dayjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * The repository of a student is locked outside the conduction of the exam: it can not be written to before the exam starts, it is unlocked at the

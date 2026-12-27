@@ -2,6 +2,7 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 import dayjs from 'dayjs';
 
 import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, tutor } from '../../../support/users';
+import { showModuleFeatures } from '../../../support/moduleFeatures';
 import { test } from '../../../support/fixtures';
 import { generateUUID, readResponseJson } from '../../../support/utils';
 import { expect } from '@playwright/test';
@@ -11,7 +12,7 @@ import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAss
 import { TIMELINE_DATE_FORMAT } from '../../../support/pageobjects/exercises/programming/ProgrammingExerciseCreationPage';
 import { expectInside, expectNoOverlap, forEachViewport, measure } from '../../../support/layout';
 
-const course = { id: SEED_COURSES.programmingManagement.id } as any;
+const course = SEED_COURSES.programmingManagement;
 
 test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
     test.describe('Programming exercise creation', () => {
@@ -33,7 +34,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             exerciseForm,
             programmingExerciseCreation,
         }) => {
-            await login(admin, '/');
+            await login(admin);
             await navigationBar.openCourseManagement();
             await courseManagement.openExercisesOfCourse(course.id!);
             await courseManagementExercises.createProgrammingExercise();
@@ -134,12 +135,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
     test('Keeps detail buttons compact and editing actions readable at every screen width', async ({ cleanup, login, page, exerciseAPIRequests }) => {
         // The layout must also hold when a deployment exposes generation. This exercises the visible,
         // configuration-disabled C variant action without requiring a generation worker or changing server settings.
-        await page.route('**/management/info', async (route) => {
-            const response = await route.fetch();
-            const info = await response.json();
-            info.activeModuleFeatures = [...new Set([...(info.activeModuleFeatures ?? []), 'hyperion', 'hyperion-exercise-generation'])];
-            await route.fulfill({ response, json: info });
-        });
+        await showModuleFeatures(page, 'hyperion', 'hyperion-exercise-generation');
         await login(admin);
         const exercise = await exerciseAPIRequests.createProgrammingExercise({
             course,
@@ -207,17 +203,15 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
         let exercise: ProgrammingExercise;
 
         test.beforeEach('Create programming exercise', async ({ login, exerciseAPIRequests }) => {
-            await login(admin, '/');
+            await login(admin);
             exercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
         });
 
-        test('Deletes an existing programming exercise', async ({ login, navigationBar, courseManagement, courseManagementExercises }) => {
+        test('Deletes an existing programming exercise', async ({ login, courseManagementExercises }) => {
             // The beforeEach creates a C exercise (triggers builds). Under CI load,
             // the setup + deletion + verification exceeds the 60s fast-test timeout.
             test.setTimeout(180000);
-            await login(admin, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+            await login(admin, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.deleteProgrammingExercise(exercise);
             // Deletion of a C programming exercise can take > 30s under CI parallel load
             // (LocalCI must process pending builds and clean up repositories).

@@ -8,7 +8,7 @@ import { ExamMode } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Course } from 'app/course/shared/entities/course.model';
 
-const testCourse = { id: SEED_COURSES.examManagement.id } as any;
+const testCourse = SEED_COURSES.examManagement;
 
 /**
  * The admin overview of upcoming exams lists the exams of all courses that are held today or later, ordered by their start, with the exam mode, the

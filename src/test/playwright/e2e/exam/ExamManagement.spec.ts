@@ -9,7 +9,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam management', { tag: '@fast' }, () => {
     test.describe('Exercise group', () => {
@@ -121,7 +121,7 @@ test.describe('Exam management', { tag: '@fast' }, () => {
             await examExerciseGroups.clickAddExerciseGroup();
             const groupName = 'Group 1';
             await examExerciseGroupCreation.typeTitle(groupName);
-            await examExerciseGroupCreation.isMandatoryBoxShouldBeChecked();
+            await examExerciseGroupCreation.shouldBeMandatory();
             const group = await examExerciseGroupCreation.clickSave();
             await examExerciseGroups.shouldHaveTitle(group.id!, groupName);
             const storedNewGroup = (await examAPIRequests.getExerciseGroups(exam)).find((candidate) => candidate.id === group.id)!;
@@ -182,7 +182,6 @@ test.describe('Exam management', { tag: '@fast' }, () => {
             }
 
             // Nothing is missing any more, so the menu no longer offers to generate the missing ones.
-            await page.waitForLoadState('domcontentloaded');
             await studentExamManagement.openManageStudentExamsMenu();
             await expect(studentExamManagement.getGenerateMissingStudentExamsButton()).toBeDisabled();
         });

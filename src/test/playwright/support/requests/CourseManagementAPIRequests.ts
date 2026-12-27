@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
 
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
@@ -9,6 +9,7 @@ import { asModelDate, generateUUID, titleLowercase } from '../utils';
 import lectureTemplate from '../../fixtures/lecture/template.json';
 import { COURSE_ADMIN_BASE, Exercise } from '../constants';
 import { deleteCourse } from '../deletion';
+import { readUntil } from '../polling';
 import { UserCredentials } from '../users';
 import { Commands } from '../commands';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -135,10 +136,7 @@ export class CourseManagementAPIRequests {
             };
         }
 
-        const response = await this.page.request.post(COURSE_ADMIN_BASE, { multipart });
-        if (!response.ok()) {
-            throw new Error(`Failed to create course: ${response.status()} ${response.statusText()} - ${await response.text()}`);
-        }
+        const response = await this.page.request.post(COURSE_ADMIN_BASE, { multipart, failOnStatusCode: true });
         const created: { id: number } = await response.json();
         course.id = created.id;
         return course;
@@ -155,7 +153,7 @@ export class CourseManagementAPIRequests {
      * Useful for tests that file complaints on shared seed courses.
      */
     async updateCourseMaxComplaints(courseId: number, maxComplaints: number) {
-        const courseResponse = await this.page.request.get(`api/course/courses/${courseId}/for-instructor`);
+        const courseResponse = await this.page.request.get(`api/course/courses/${courseId}/for-instructor`, { failOnStatusCode: true });
         const courseData: CourseManagementDTO = await courseResponse.json();
         courseData.maxComplaints = maxComplaints;
         const response = await this.page.request.put(`api/course/courses/${courseId}`, {
@@ -166,6 +164,7 @@ export class CourseManagementAPIRequests {
                     buffer: Buffer.from(JSON.stringify(courseUpdateDTOFromManagementDTO(courseData))),
                 },
             },
+            failOnStatusCode: true,
         });
         return response;
     }
@@ -180,7 +179,7 @@ export class CourseManagementAPIRequests {
      * @param end      the new end date, by default one hour ago
      */
     async setCourseEndDate(courseId: number, end: dayjs.Dayjs = dayjs().subtract(1, 'hour')) {
-        const courseResponse = await this.page.request.get(`api/course/courses/${courseId}/for-instructor`);
+        const courseResponse = await this.page.request.get(`api/course/courses/${courseId}/for-instructor`, { failOnStatusCode: true });
         const courseData: CourseManagementDTO = await courseResponse.json();
         courseData.endDate = end.toISOString();
         const response = await this.page.request.put(`api/course/courses/${courseId}`, {
@@ -191,10 +190,8 @@ export class CourseManagementAPIRequests {
                     buffer: Buffer.from(JSON.stringify(courseUpdateDTOFromManagementDTO(courseData))),
                 },
             },
+            failOnStatusCode: true,
         });
-        if (!response.ok()) {
-            throw new Error(`Could not move the end date of course ${courseId}: ${response.status()} ${await response.text()}`);
-        }
         return response;
     }
 
@@ -208,17 +205,12 @@ export class CourseManagementAPIRequests {
      * @param timeout  how long to wait in milliseconds
      */
     async waitForCourseArchive(courseId: number, timeout = 120000) {
-        const startTime = Date.now();
-        let lastStatus = 0;
-        while (Date.now() - startTime < timeout) {
-            const response = await this.page.request.get(`api/course/courses/${courseId}/download-archive`);
-            if (response.ok()) {
-                return;
-            }
-            lastStatus = response.status();
-            await this.page.waitForTimeout(2000);
-        }
-        throw new Error(`The archive of course ${courseId} was not ready within ${timeout}ms (last status ${lastStatus})`);
+        await readUntil(
+            `the archive of course ${courseId} can be downloaded`,
+            () => this.page.request.get(`api/course/courses/${courseId}/download-archive`),
+            (response) => response.ok(),
+            { interval: 2000, timeout },
+        );
     }
 
     /**
@@ -252,7 +244,7 @@ export class CourseManagementAPIRequests {
     }
 
     private async addUserToCourse(courseId: number, username: string, roleIdentifier: string) {
-        await this.page.request.post(`api/course/courses/${courseId}/${roleIdentifier}/${username}`);
+        await this.page.request.post(`api/course/courses/${courseId}/${roleIdentifier}/${username}`, { failOnStatusCode: true });
     }
 
     /**
@@ -273,7 +265,7 @@ export class CourseManagementAPIRequests {
             endDate,
             channelName: 'lecture-' + titleLowercase(title),
         };
-        const response = await this.page.request.post(`api/lecture/lectures`, { data });
+        const response = await this.page.request.post(`api/lecture/lectures`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -283,7 +275,7 @@ export class CourseManagementAPIRequests {
      * @param lectureId - The ID of the lecture to be deleted.
      */
     async deleteLecture(lectureId: number) {
-        await this.page.request.delete(`api/lecture/lectures/${lectureId}`);
+        await this.page.request.delete(`api/lecture/lectures/${lectureId}`, { failOnStatusCode: true });
     }
 
     /**
@@ -296,10 +288,7 @@ export class CourseManagementAPIRequests {
      */
     async createFaq(course: Course, questionTitle: string, questionAnswer = 'The answer to the question.'): Promise<{ id: number; questionTitle: string }> {
         const data = { courseId: course.id, questionTitle, questionAnswer, faqState: 'ACCEPTED', categories: [] };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/faqs`, { data });
-        if (!response.ok()) {
-            throw new Error(`Failed to create FAQ: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`api/communication/courses/${course.id}/faqs`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -316,10 +305,7 @@ export class CourseManagementAPIRequests {
             useTutorialGroupChannels: false,
             usePublicTutorialGroupChannels: false,
         };
-        const response = await this.page.request.post(`api/tutorialgroup/courses/${course.id}/tutorial-groups-configuration`, { data });
-        if (!response.ok()) {
-            throw new Error(`Failed to create tutorial groups configuration: ${response.status()} ${await response.text()}`);
-        }
+        await this.page.request.post(`api/tutorialgroup/courses/${course.id}/tutorial-groups-configuration`, { data, failOnStatusCode: true });
     }
 
     /**
@@ -332,10 +318,7 @@ export class CourseManagementAPIRequests {
      */
     async createTutorialGroup(course: Course, title: string, tutorId: number): Promise<number> {
         const data = { title, tutorId, language: 'ENGLISH', isOnline: false, campus: 'Garching', capacity: 10 };
-        const response = await this.page.request.post(`api/tutorialgroup/courses/${course.id}/tutorial-groups`, { data });
-        if (!response.ok()) {
-            throw new Error(`Failed to create tutorial group: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`api/tutorialgroup/courses/${course.id}/tutorial-groups`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -349,10 +332,7 @@ export class CourseManagementAPIRequests {
      */
     async registerStudentsInTutorialGroup(course: Course, tutorialGroupId: number, users: UserCredentials[]) {
         const data = users.map((user) => user.username);
-        const response = await this.page.request.post(`api/tutorialgroup/courses/${course.id}/tutorial-groups/${tutorialGroupId}/batch-register`, { data });
-        if (!response.ok()) {
-            throw new Error(`Failed to register students in tutorial group: ${response.status()} ${await response.text()}`);
-        }
+        await this.page.request.post(`api/tutorialgroup/courses/${course.id}/tutorial-groups/${tutorialGroupId}/batch-register`, { data, failOnStatusCode: true });
     }
 
     async createExamTestRun(exam: Exam, exercises: Array<Exercise>) {
@@ -370,10 +350,7 @@ export class CourseManagementAPIRequests {
             exerciseIds: exercises.map((exercise) => exercise.id),
             workingTime: 1080,
         };
-        const response = await this.page.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/test-run`, { data });
-        if (!response.ok()) {
-            throw new Error(`Failed to create test run for exam ${exam.id}: ${response.status()} ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/test-run`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -394,11 +371,7 @@ export class CourseManagementAPIRequests {
             masteryThreshold: 100,
             taxonomy,
         };
-        const response = await this.page.request.post(`api/atlas/courses/${course.id}/competencies`, { data });
-        if (!response.ok()) {
-            const errorBody = await response.text();
-            throw new Error(`Failed to create competency: ${response.status()} ${response.statusText()} - ${errorBody}`);
-        }
+        const response = await this.page.request.post(`api/atlas/courses/${course.id}/competencies`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -409,11 +382,7 @@ export class CourseManagementAPIRequests {
      * @param competencyId - The id of the competency to delete.
      */
     async deleteCompetency(course: Course, competencyId: number) {
-        const response = await this.page.request.delete(`api/atlas/courses/${course.id}/competencies/${competencyId}`);
-        if (!response.ok()) {
-            const errorBody = await response.text();
-            throw new Error(`Failed to delete competency: ${response.status()} ${response.statusText()} - ${errorBody}`);
-        }
+        await this.page.request.delete(`api/atlas/courses/${course.id}/competencies/${competencyId}`, { failOnStatusCode: true });
     }
 
     /**
@@ -431,11 +400,7 @@ export class CourseManagementAPIRequests {
             description: description || `Description for ${title}`,
             masteryThreshold: 100,
         };
-        const response = await this.page.request.post(`api/atlas/courses/${course.id}/prerequisites`, { data });
-        if (!response.ok()) {
-            const errorBody = await response.text();
-            throw new Error(`Failed to create prerequisite: ${response.status()} ${response.statusText()} - ${errorBody}`);
-        }
+        const response = await this.page.request.post(`api/atlas/courses/${course.id}/prerequisites`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -454,11 +419,7 @@ export class CourseManagementAPIRequests {
             headCompetencyId,
             relationType,
         };
-        const response = await this.page.request.post(`api/atlas/courses/${course.id}/course-competencies/relations`, { data });
-        if (!response.ok()) {
-            const errorBody = await response.text();
-            throw new Error(`Failed to create competency relation: ${response.status()} ${response.statusText()} - ${errorBody}`);
-        }
+        const response = await this.page.request.post(`api/atlas/courses/${course.id}/course-competencies/relations`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -494,26 +455,20 @@ export class CourseManagementAPIRequests {
         if (competencyLinks && competencyLinks.length > 0) {
             data.competencyLinks = competencyLinks;
         }
-        const response = await this.page.request.post(`api/lecture/lectures/${lecture.id}/text-units`, { data });
-        if (!response.ok()) {
-            const errorBody = await response.text();
-            throw new Error(`Failed to create text unit: ${response.status()} ${response.statusText()} - ${errorBody}`);
-        }
+        const response = await this.page.request.post(`api/lecture/lectures/${lecture.id}/text-units`, { data, failOnStatusCode: true });
         return response.json();
     }
 
     /**
-     * Enables learning paths for the specified course via API.
+     * Enables learning paths for the specified course via API. Tests that share a seeded course all need them, so they may be enabled already.
      *
      * @param course - The course for which learning paths should be enabled.
      * @returns Promise that resolves when learning paths are enabled.
      */
     async enableLearningPaths(course: Course): Promise<void> {
         const response = await this.page.request.put(`api/atlas/courses/${course.id}/learning-paths/enable`);
-        if (!response.ok()) {
-            const errorBody = await response.text();
-            throw new Error(`Failed to enable learning paths: ${response.status()} ${response.statusText()} - ${errorBody}`);
-        }
+        // The server rejects the request with 400 if they are enabled already.
+        expect([200, 400], 'status of enabling the learning paths').toContain(response.status());
     }
 }
 

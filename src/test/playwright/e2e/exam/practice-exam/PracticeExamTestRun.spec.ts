@@ -12,7 +12,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 // Common primitives
 const examTitle = 'exam' + generateUUID();
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 test.describe('Test exam test run', { tag: '@slow' }, () => {
     // The tests share the exam, because each of them works on a test run of its own. One worker runs them, so that it is created only once.

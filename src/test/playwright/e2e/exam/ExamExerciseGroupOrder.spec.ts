@@ -5,7 +5,7 @@ import { generateUUID } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * The order of the exercise groups is the order in which students find the exercises in their exam. An instructor changes it with the

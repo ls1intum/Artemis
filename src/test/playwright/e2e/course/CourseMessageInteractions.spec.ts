@@ -1,5 +1,4 @@
-import { expect, Page, TestInfo } from '@playwright/test';
-import path from 'node:path';
+import { expect } from '@playwright/test';
 import { Course } from 'app/course/shared/entities/course.model';
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne } from '../../support/users';
@@ -10,7 +9,7 @@ import { SEED_COURSES, SEED_CHANNELS } from '../../support/seedData';
 import { Commands } from '../../support/commands';
 import { expectInside } from '../../support/layout';
 
-const writeCourse = { id: SEED_COURSES.channel2.id };
+const writeCourse = SEED_COURSES.channel2;
 // Use the pre-seeded "random" channel — students are already joined
 const seedChannelId = SEED_CHANNELS.channel2.random;
 
@@ -20,7 +19,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
 
         test.beforeEach('Create message in seed channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
-            message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, seedChannelId, 'channel', 'Bookmark test ' + generateUUID().slice(0, 8));
+            message = await communicationAPIRequests.createCourseMessage(writeCourse, seedChannelId, 'channel', 'Bookmark test ' + generateUUID().slice(0, 8));
         });
 
         test('Student should be able to bookmark a message', async ({ login, courseMessages }) => {
@@ -71,7 +70,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
 
         test.beforeEach('Create message in seed channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
-            message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, seedChannelId, 'channel', 'React test ' + generateUUID().slice(0, 8));
+            message = await communicationAPIRequests.createCourseMessage(writeCourse, seedChannelId, 'channel', 'React test ' + generateUUID().slice(0, 8));
         });
 
         test('Student should be able to add an emoji reaction to a message', async ({ login, courseMessages }) => {
@@ -79,26 +78,21 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             await courseMessages.checkMessage(message.id!, message.content!);
             // Add a thumbsup reaction
             await courseMessages.addReactionToMessage(message.id!, 'thumbsup');
-            // Verify the reaction emoji container appears with count 1
-            await courseMessages.checkReactionOnMessage(message.id!);
-            const postLocator = courseMessages.getSinglePost(message.id!);
-            await expect(postLocator.locator('.emoji-container .emoji-count').first()).toContainText('1');
+            await expect(courseMessages.getReactions(message.id!)).toHaveText('1');
         });
 
-        test('Student should be able to remove their own reaction', async ({ login, courseMessages }) => {
+        test('Student should be able to remove their own reaction', async ({ login, page, courseMessages }) => {
             await login(studentOne, `/courses/${writeCourse.id}/communication?conversationId=${seedChannelId}`);
             await courseMessages.checkMessage(message.id!, message.content!);
             // Add reaction
             await courseMessages.addReactionToMessage(message.id!, 'thumbsup');
-            await courseMessages.checkReactionOnMessage(message.id!);
-            // Click the reaction button to toggle it off
-            const postLocator = courseMessages.getSinglePost(message.id!);
-            const reactionButton = postLocator.locator('.emoji-container').first().locator('..');
-            const responsePromise = courseMessages['page'].waitForResponse((resp: any) => resp.url().includes('/postings/reactions') && resp.request().method() === 'DELETE');
-            await reactionButton.click();
+            const reaction = courseMessages.getReactions(message.id!);
+            await expect(reaction).toHaveText('1');
+            // Click the reaction to toggle it off
+            const responsePromise = page.waitForResponse((resp) => resp.url().includes('/postings/reactions') && resp.request().method() === 'DELETE');
+            await reaction.click();
             await responsePromise;
-            // Verify the reaction emoji container disappears
-            await expect(postLocator.locator('.emoji-container')).toHaveCount(0, { timeout: 10000 });
+            await expect(reaction).toHaveCount(0);
         });
 
         test('Multiple users can react to the same message', async ({ login, courseMessages, communicationAPIRequests }) => {
@@ -110,10 +104,10 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             // Navigate and verify count shows 2
             await login(studentOne, `/courses/${writeCourse.id}/communication?conversationId=${seedChannelId}`);
             await courseMessages.checkMessage(message.id!, message.content!);
-            const postLocator = courseMessages.getSinglePost(message.id!);
-            await expect(postLocator.locator('.emoji-container .emoji-count').first()).toContainText('2', { timeout: 10000 });
-            // Verify the reaction button shows the student's own reaction as "reacted"
-            await expect(postLocator.locator('.reaction-button--reacted').first()).toBeVisible();
+            const reaction = courseMessages.getReactions(message.id!);
+            await expect(reaction).toHaveText('2');
+            // The student's own reaction is highlighted
+            await expect(reaction).toContainClass('reaction-button--reacted');
         });
     });
 
@@ -122,7 +116,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
 
         test.beforeEach('Create message in seed channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
-            message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, seedChannelId, 'channel', 'Thread test ' + generateUUID().slice(0, 8));
+            message = await communicationAPIRequests.createCourseMessage(writeCourse, seedChannelId, 'channel', 'Thread test ' + generateUUID().slice(0, 8));
         });
 
         test('Student should be able to open thread sidebar and reply', async ({ login, courseMessages }) => {
@@ -131,7 +125,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             // Open the thread sidebar
             await courseMessages.openThreadForMessage(message.id!);
             // Verify the original message is visible in the thread sidebar
-            const threadSidebar = courseMessages['page'].locator('.expanded-thread');
+            const threadSidebar = courseMessages.getThread();
             await expect(threadSidebar).toBeVisible();
             await expect(threadSidebar.locator('.markdown-preview', { hasText: message.content! })).toBeVisible();
             // Write and submit a reply
@@ -145,8 +139,8 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             // Create two replies via API
             const reply1Content = 'First reply ' + generateUUID().slice(0, 8);
             const reply2Content = 'Second reply ' + generateUUID().slice(0, 8);
-            const reply1 = await communicationAPIRequests.createCourseMessageReply({ id: writeCourse.id } as any, message, reply1Content);
-            const reply2 = await communicationAPIRequests.createCourseMessageReply({ id: writeCourse.id } as any, message, reply2Content);
+            const reply1 = await communicationAPIRequests.createCourseMessageReply(writeCourse, message, reply1Content);
+            const reply2 = await communicationAPIRequests.createCourseMessageReply(writeCourse, message, reply2Content);
             // Navigate and open thread
             await login(studentOne, `/courses/${writeCourse.id}/communication?conversationId=${seedChannelId}`);
             await courseMessages.checkMessage(message.id!, message.content!);
@@ -158,8 +152,8 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
 
         test('Reply should show answer count on the original message', async ({ login, courseMessages, communicationAPIRequests }) => {
             // Create two replies via API
-            await communicationAPIRequests.createCourseMessageReply({ id: writeCourse.id } as any, message, 'Reply 1');
-            await communicationAPIRequests.createCourseMessageReply({ id: writeCourse.id } as any, message, 'Reply 2');
+            await communicationAPIRequests.createCourseMessageReply(writeCourse, message, 'Reply 1');
+            await communicationAPIRequests.createCourseMessageReply(writeCourse, message, 'Reply 2');
             // Navigate and verify the answer count shows on the original post
             await login(studentOne, `/courses/${writeCourse.id}/communication?conversationId=${seedChannelId}`);
             await courseMessages.checkMessage(message.id!, message.content!);
@@ -176,7 +170,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
 
         test.beforeEach('Create message in seed channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
-            message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, seedChannelId, 'channel', 'Pin test ' + generateUUID().slice(0, 8));
+            message = await communicationAPIRequests.createCourseMessage(writeCourse, seedChannelId, 'channel', 'Pin test ' + generateUUID().slice(0, 8));
         });
 
         test('Instructor should be able to pin and unpin a message', async ({ login, courseMessages }) => {
@@ -200,8 +194,8 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
 
         test.beforeEach('Create message and reply in seed channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
-            message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, seedChannelId, 'channel', 'Resolve test ' + generateUUID().slice(0, 8));
-            reply = await communicationAPIRequests.createCourseMessageReply({ id: writeCourse.id } as any, message, 'Answer to resolve ' + generateUUID().slice(0, 8));
+            message = await communicationAPIRequests.createCourseMessage(writeCourse, seedChannelId, 'channel', 'Resolve test ' + generateUUID().slice(0, 8));
+            reply = await communicationAPIRequests.createCourseMessageReply(writeCourse, message, 'Answer to resolve ' + generateUUID().slice(0, 8));
         });
 
         test('Instructor should be able to mark and unmark an answer as resolving', async ({ login, courseMessages, page }) => {
@@ -211,7 +205,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             await courseMessages.openThreadForMessage(message.id!);
             await courseMessages.checkThreadReply(reply.id!, reply.content!);
             // Hover over the reply to reveal the reaction bar with the resolve button
-            const threadSidebar = page.locator('.expanded-thread');
+            const threadSidebar = courseMessages.getThread();
             const replyLocator = threadSidebar.locator(`#item-${reply.id!}`);
             await replyLocator.locator('.message-container').hover();
             const resolveButton = replyLocator.locator('#toggleElement');
@@ -239,7 +233,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             await courseMessages.openThreadForMessage(message.id!);
             await courseMessages.checkThreadReply(reply.id!, reply.content!);
             // The resolve button should not be clickable for a non-author student
-            const threadSidebar = page.locator('.expanded-thread');
+            const threadSidebar = courseMessages.getThread();
             const replyLocator = threadSidebar.locator(`#item-${reply.id!}`);
             // The button exists but should not have clickable behavior (no .clickable class or icon hidden)
             // For non-author students, the resolve icon should not be visible at all
@@ -250,9 +244,9 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
     test.describe('Saved posts view', () => {
         let message: Post;
 
-        test.beforeEach('Create and bookmark a message', async ({ login, communicationAPIRequests, courseMessages }) => {
+        test.beforeEach('Create and bookmark a message', async ({ login, communicationAPIRequests }) => {
             await login(admin);
-            message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, seedChannelId, 'channel', 'Saved post test ' + generateUUID().slice(0, 8));
+            message = await communicationAPIRequests.createCourseMessage(writeCourse, seedChannelId, 'channel', 'Saved post test ' + generateUUID().slice(0, 8));
         });
 
         test('Student should be able to view bookmarked messages in saved posts', async ({ login, courseMessages, page }) => {
@@ -287,23 +281,13 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
 
         test.beforeEach('Create message in seed channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
-            message = await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, seedChannelId, 'channel', 'Student pin test ' + generateUUID().slice(0, 8));
+            message = await communicationAPIRequests.createCourseMessage(writeCourse, seedChannelId, 'channel', 'Student pin test ' + generateUUID().slice(0, 8));
         });
 
         test('Student should not see the pin option in the context menu', async ({ login, courseMessages, page }) => {
             await login(studentOne, `/courses/${writeCourse.id}/communication?conversationId=${seedChannelId}`);
             await courseMessages.checkMessage(message.id!, message.content!);
-            const postLocator = courseMessages.getSinglePost(message.id!);
-            // Right-click to open context menu
-            for (let attempt = 0; attempt < 3; attempt++) {
-                await postLocator.locator('.message-container').click({ button: 'right' });
-                try {
-                    await page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                    break;
-                } catch {
-                    if (attempt === 2) throw new Error('Context menu did not appear');
-                }
-            }
+            await courseMessages.openContextMenu(courseMessages.getSinglePost(message.id!));
             // Verify the pin option is NOT in the dropdown
             await expect(page.getByTestId('posting-menu-pin')).toHaveCount(0);
             // Verify other options ARE present (bookmark, reply, forward)
@@ -317,7 +301,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
 
         test.beforeEach('Create message with unique text in seed channel', async ({ login, communicationAPIRequests }) => {
             await login(admin);
-            await communicationAPIRequests.createCourseMessage({ id: writeCourse.id } as any, seedChannelId, 'channel', uniqueSearchText);
+            await communicationAPIRequests.createCourseMessage(writeCourse, seedChannelId, 'channel', uniqueSearchText);
         });
 
         test('Student should be able to search for a message', async ({ login, page }) => {
@@ -325,25 +309,13 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             const searchInput = page.getByPlaceholder(/search for a message/i);
             const matchedMessage = page.getByText(uniqueSearchText, { exact: true });
 
-            // Server-side message indexing is asynchronous under heavy multi-node load,
-            // so a freshly-created message can return no hits for several seconds. Re-issue
-            // the search until either the matching post shows up or we run out of attempts.
-            const maxAttempts = 5;
-            for (let attempt = 0; attempt < maxAttempts; attempt++) {
-                await searchInput.fill('');
+            // The search is repeated, because the server may index the new message a little later.
+            await expect(async () => {
                 await searchInput.fill(uniqueSearchText);
                 await searchInput.press('Enter');
-                await expect(page.getByRole('heading', { name: /search results/i })).toBeVisible({ timeout: 15_000 });
-                try {
-                    await expect(matchedMessage).toBeVisible({ timeout: 5_000 });
-                    return;
-                } catch {
-                    if (attempt === maxAttempts - 1) {
-                        throw new Error(`Search did not surface message "${uniqueSearchText}" after ${maxAttempts} attempts`);
-                    }
-                    await page.waitForTimeout(2_000);
-                }
-            }
+                await expect(page.getByRole('heading', { name: /search results/i })).toBeVisible();
+                await expect(matchedMessage).toBeVisible({ timeout: 5000 });
+            }).toPass({ timeout: 30_000 });
         });
 
         test('Search should return no results for non-existent text', async ({ login, page }) => {
@@ -413,7 +385,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
         test.beforeEach('Create source/destination channels, a message and a reply', async ({ login, communicationAPIRequests }) => {
             await login(admin);
             const uid = generateUUID().slice(0, 8);
-            const courseRef = { id: writeCourse.id } as any;
+            const courseRef = writeCourse;
             sourceChannel = await communicationAPIRequests.createCourseMessageChannel(courseRef, `fwd-src-${uid}`, 'Forward source', false, true);
             destinationChannel = await communicationAPIRequests.createCourseMessageChannel(courseRef, `fwd-dst-${uid}`, 'Forward destination', false, true);
             // the forwarder (instructor) must participate in both: in the source to forward from it, in the destination to target and view it
@@ -462,13 +434,6 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             'For the tutorial discussion, prepare one specification that is too weak and one that is stronger than its implementation.',
         ].join('\n\n');
 
-        async function screenshot(page: Page, info: TestInfo, name: string) {
-            const directory = process.env.ARTEMIS_PR_SCREENSHOTS;
-            if (directory && info.project.name === 'chromium') {
-                await page.screenshot({ path: path.join(directory, name + '.png'), fullPage: true });
-            }
-        }
-
         test.beforeEach(async ({ login, courseManagementAPIRequests, communicationAPIRequests }) => {
             await login(admin);
             course = await courseManagementAPIRequests.createCourse({ courseName: 'Software Engineering' });
@@ -489,11 +454,7 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             course = undefined;
         });
 
-        test('keeps long forwarded posts expandable in light and dark themes and the thread internally scrollable', async ({
-            page,
-            courseMessages,
-            communicationAPIRequests,
-        }, info) => {
+        test('keeps long forwarded posts expandable in light and dark themes and the thread internally scrollable', async ({ page, courseMessages, communicationAPIRequests }) => {
             await courseMessages.openConversationAndWaitForPost(course!.id!, source.id!, original.id!);
             const forwardedResponse = page.waitForResponse(
                 (response) => response.url().endsWith('/messages') && response.request().method() === 'POST' && response.status() === 201,
@@ -508,7 +469,6 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             await expect(expand).toHaveAttribute('aria-expanded', 'false');
             const collapsedHeight = await preview.evaluate((element) => element.clientHeight);
             expect(await preview.evaluate((element) => element.scrollHeight)).toBeGreaterThan(collapsedHeight);
-            await screenshot(page, info, '01-forwarded-post-light');
             await expand.click();
             await expect(expand).toHaveAttribute('aria-expanded', 'true');
             await expect.poll(() => preview.evaluate((element) => element.clientHeight)).toBeGreaterThan(collapsedHeight);
@@ -521,7 +481,6 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             }
             await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
             await expect(preview).toBeVisible();
-            await screenshot(page, info, '02-forwarded-post-dark');
 
             for (let index = 0; index < 14; index++) {
                 await communicationAPIRequests.createCourseMessageReply(
@@ -561,10 +520,9 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             await expect.poll(() => scrollBody.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
             await expect(card.getByText('Tutorial follow-up 14:', { exact: false })).toBeVisible();
             expect(await page.evaluate(() => window.scrollY)).toBe(documentTop);
-            await screenshot(page, info, '03-thread-internal-scrolling');
         });
 
-        test('renders a forwarded reply in its thread and navigates to the original conversation', async ({ page, courseMessages, communicationAPIRequests }, info) => {
+        test('renders a forwarded reply in its thread and navigates to the original conversation', async ({ page, courseMessages, communicationAPIRequests }) => {
             const reply = await communicationAPIRequests.createCourseMessageReply(
                 course!,
                 original,
@@ -580,14 +538,13 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             await courseMessages.openThreadForMessage(forwarded.id!);
             const card = page.getByTestId('conversation-thread-card');
             await expect(card.getByTestId('forwarded-message-body')).toContainText('The abstraction function maps the concrete representation');
-            await screenshot(page, info, '04-forwarded-reply-in-thread');
             await card.getByRole('button', { name: 'View conversation', exact: true }).click();
             await expect(page).toHaveURL(new RegExp(`conversationId=${source.id}(?:&|$)`));
             await expect(page.getByTestId('conversation-name')).toHaveText(source.name!);
             await expect(page.getByTestId('conversation-thread-card')).toContainText(reply.content!);
         });
 
-        test('shows a deleted-source placeholder after reloading a forwarded post', async ({ page, courseMessages }, info) => {
+        test('shows a deleted-source placeholder after reloading a forwarded post', async ({ page, courseMessages }) => {
             await courseMessages.openConversationAndWaitForPost(course!.id!, source.id!, original.id!);
             await courseMessages.forwardMessageToChannel(original.id!, destination.name!);
             await courseMessages.openConversationAndWaitForForwardedPreview(course!.id!, destination.id!, 'Design by contract');
@@ -597,7 +554,6 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             await expect(page.getByTestId('forwarded-message-unavailable')).toHaveText('This forwarded message is unavailable. The original may have been deleted.');
             await expect(page.getByTestId('forwarded-message-body')).toHaveCount(0);
             await expect(page.getByTestId('forwarded-message-expand')).toHaveCount(0);
-            await screenshot(page, info, '05-deleted-source-placeholder');
         });
     });
 });

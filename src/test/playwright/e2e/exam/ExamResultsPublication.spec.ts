@@ -14,7 +14,7 @@ import { ExamAssessmentPage } from '../../support/pageobjects/assessment/ExamAss
 import { EXAM_DASHBOARD_TIMEOUT, RELOAD_RENDER_TIMEOUT } from '../../support/timeouts';
 import { Fixtures } from '../../fixtures/fixtures';
 
-const course = { id: SEED_COURSES.examResults.id } as any;
+const course = SEED_COURSES.examResults;
 
 /**
  * What a student sees of an assessed exam depends on two dates: the results are published at the publication date, and the student
@@ -70,7 +70,7 @@ test.describe.serial('Exam results publication and review period', { tag: '@slow
         await login(studentOne, '/courses');
         const { publishedAt, reviewEnd } = await asAdmin(browser, async (adminExamRequests) => {
             const publishedAt = await adminExamRequests.publishResultsIn(exam, 20);
-            const reviewEnd = publishedAt.add(45, 'seconds');
+            const reviewEnd = publishedAt.add(25, 'seconds');
             await adminExamRequests.updateExam(exam, { examStudentReviewEnd: dayjsToString(reviewEnd) });
             return { publishedAt, reviewEnd };
         });

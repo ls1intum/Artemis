@@ -18,8 +18,8 @@ import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submis
 import { QuizMode } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
-const secondCourse = { id: SEED_COURSES.import.id } as any;
+const course = SEED_COURSES.exerciseManagement;
+const secondCourse = SEED_COURSES.import;
 
 test.describe('Import exercises', () => {
     test.describe('Imports non-programming exercises', () => {

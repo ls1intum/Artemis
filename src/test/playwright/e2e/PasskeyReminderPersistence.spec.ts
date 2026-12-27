@@ -1,34 +1,19 @@
 import { expect } from '@playwright/test';
 import { test } from '../support/fixtures';
-import { admin } from '../support/users';
-import { BASE_API } from '../support/constants';
+import { UserRole, admin } from '../support/users';
 
-const TEST_USER = { username: 'passkey_reminder_e2e', password: 'passkey_reminder_e2e', email: 'passkey_reminder_e2e@example.com' };
+const TEST_USER = { username: 'passkey_reminder_e2e', password: 'passkey_reminder_e2e' };
 
-test.beforeEach(async ({ page, userManagementAPIRequests }) => {
-    await page.request.post(`${BASE_API}/core/public/authenticate`, {
-        data: { username: admin.username, password: admin.password, rememberMe: true },
-    });
-    // Deletion confirms against the impact fingerprint, which is why this goes through the helper rather than a bare DELETE.
+test.beforeEach(async ({ login, userManagementAPIRequests }) => {
+    await login(admin);
+    // A user that an earlier run left behind is removed first.
     await userManagementAPIRequests.deleteUser(TEST_USER.username);
-    await page.request.post(`${BASE_API}/account/admin/users`, {
-        data: {
-            login: TEST_USER.username,
-            password: TEST_USER.password,
-            firstName: 'Passkey',
-            lastName: 'ReminderTest',
-            email: TEST_USER.email,
-            authorities: ['ROLE_USER'],
-            internal: true,
-        },
-    });
+    const response = await userManagementAPIRequests.createUser(TEST_USER.username, TEST_USER.password, UserRole.Student);
+    expect(response.status()).toBe(201);
 });
 
-test.afterEach(async ({ page, userManagementAPIRequests }) => {
-    await page.context().clearCookies();
-    await page.request.post(`${BASE_API}/core/public/authenticate`, {
-        data: { username: admin.username, password: admin.password, rememberMe: true },
-    });
+test.afterEach(async ({ login, userManagementAPIRequests }) => {
+    await login(admin);
     await userManagementAPIRequests.deleteUser(TEST_USER.username);
 });
 

@@ -26,7 +26,7 @@ import { expectAligned, expectGap, expectHeight, expectInset, expectSameValue, f
 import { SEED_COURSES } from '../../support/seedData';
 import { admin, studentTwo } from '../../support/users';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /** One exercise of every type, in the order the sidebar lists them after the overview. Only some of the pages carry the save button in their title row; the programming page carries its own actions there. */
 const EXERCISES = [

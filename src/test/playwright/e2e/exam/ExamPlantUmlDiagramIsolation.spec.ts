@@ -45,7 +45,7 @@ function plantUmlDiagram(page: Page, exerciseId: number, index: number) {
     return page.locator(`[id^="plantUml-${exerciseId}-"][id$="-${index}"]`);
 }
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam PlantUML diagram isolation', { tag: '@slow' }, () => {
     // Every test takes the exam as another student, so one worker runs them on an exam that is created only once.

@@ -1,26 +1,14 @@
+import { showModuleFeatures } from '../../../support/moduleFeatures';
 import { test } from '../../../support/fixtures';
-import { expect } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 import { admin } from '../../../support/users';
 import { generateUUID } from '../../../support/utils';
 import { SEED_COURSES } from '../../../support/seedData';
 import generationResponse from '../../../fixtures/exercise/quiz/ai-generation-response.json';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 const GENERATE_ENDPOINT = `**/api/hyperion/courses/${course.id}/quiz-exercises/generate-questions`;
-
-/**
- * Intercepts management/info and injects 'hyperion' into activeModuleFeatures so the
- * AI generation button and modal are rendered in the quiz editor during tests.
- */
-async function enableHyperion(page: import('@playwright/test').Page) {
-    await page.route('**/management/info', async (route) => {
-        const response = await route.fetch();
-        const json = await response.json();
-        json.activeModuleFeatures = [...(json.activeModuleFeatures ?? []), 'hyperion'];
-        await route.fulfill({ json });
-    });
-}
 
 test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
     // Block the Angular service worker: the production WAR registers ngsw-worker.js, which handles fetches before
@@ -31,12 +19,10 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
     // Competencies created via API during a test, deleted in afterEach to avoid accumulating in the shared seed course.
     let createdCompetencyIds: number[] = [];
 
-    test.beforeEach('Navigate to quiz creation with Hyperion enabled', async ({ page, login, courseManagement, courseManagementExercises, quizExerciseCreation }) => {
+    test.beforeEach('Open the creation form of a quiz with Hyperion enabled', async ({ page, login, quizExerciseCreation }) => {
         createdCompetencyIds = [];
-        await enableHyperion(page);
-        await login(admin, '/courses');
-        await courseManagement.openExercisesOfCourse(course.id!);
-        await courseManagementExercises.createQuizExercise();
+        await showModuleFeatures(page, 'hyperion');
+        await login(admin, `/course-management/${course.id}/quiz-exercises/new`);
         await quizExerciseCreation.setTitle('AI Gen Quiz ' + generateUUID());
         // The quiz is never saved (tests only open the creation form), so there is no persisted quiz to clean up.
     });
@@ -51,242 +37,112 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
         }
     });
 
-    test('AI generation button is visible when Hyperion is enabled', async ({ page }) => {
-        await expect(page.getByTestId('quiz-generate-with-ai')).toBeVisible({ timeout: 15000 });
-    });
-
-    test('Opens AI generation modal with custom close button in preview panel', async ({ page }) => {
+    const openDialog = async (page: Page) => {
         await page.getByTestId('quiz-generate-with-ai').click();
+        const dialog = page.getByTestId('quiz-ai-generation-modal');
+        await expect(dialog).toBeVisible();
+        return dialog;
+    };
 
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
+    test('The dialog closes with the button in its preview panel, without adding questions', async ({ page }) => {
+        const dialog = await openDialog(page);
+        // The dialog hides its header, so the button in the preview panel is the only one that closes it.
+        await expect(dialog.getByTestId('quiz-ai-generation-modal-header')).toHaveCount(0);
 
-        // The modal hides the dialog header, so its only close button is the one in the preview panel
-        await expect(modal.getByTestId('quiz-ai-generation-modal-header')).toHaveCount(0);
-
-        // Close button is inside the preview panel
-        const previewCloseBtn = modal.getByTestId('quiz-ai-close-button');
-        await expect(previewCloseBtn).toBeVisible();
-    });
-
-    test('Closes modal via preview-panel close button without adding questions', async ({ page }) => {
-        await page.getByTestId('quiz-generate-with-ai').click();
-        await expect(page.getByTestId('quiz-ai-generation-modal')).toBeVisible({ timeout: 10000 });
-
-        await page.getByTestId('quiz-ai-close-button').click();
-
-        await expect(page.getByTestId('quiz-ai-generation-modal')).not.toBeVisible({ timeout: 5000 });
-        // No questions were added to the editor
+        await dialog.getByTestId('quiz-ai-close-button').click();
+        await expect(dialog).toBeHidden();
         await expect(page.locator('.question')).toHaveCount(0);
     });
 
-    test('Free-topic mode: generates questions and renders Markdown in preview cards', async ({ page }) => {
+    test('Questions can only be generated with a topic and at least one question type', async ({ page }) => {
+        const dialog = await openDialog(page);
+        const topic = dialog.locator('#quiz-ai-topic');
+        const generateButton = dialog.getByTestId('quiz-ai-generate-button');
+        await expect(topic).toHaveValue('');
+        await expect(generateButton).toBeDisabled();
+        await topic.fill('Sorting');
+        await expect(generateButton).toBeEnabled();
+        await topic.fill('');
+        await expect(generateButton).toBeDisabled();
+        await topic.fill('Sorting');
+        await expect(generateButton).toBeEnabled();
+
+        // Single choice is the only type that is selected by default.
+        await dialog.getByText('Single Choice').click();
+        await expect(generateButton).toBeDisabled();
+        await dialog.getByText('Multiple Choice').click();
+        await expect(generateButton).toBeEnabled();
+    });
+
+    test('Generates questions of the selected types for a topic, shows them with rendered Markdown and adds them to the quiz', async ({ page }) => {
+        let answerRequest: () => void;
+        const requestMayBeAnswered = new Promise<void>((resolve) => (answerRequest = resolve));
         await page.route(GENERATE_ENDPOINT, async (route) => {
+            await requestMayBeAnswered;
             await route.fulfill({ json: generationResponse });
         });
 
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
+        const dialog = await openDialog(page);
+        await dialog.locator('#quiz-ai-topic').fill('Data Structures');
+        // Single choice is selected by default.
+        await dialog.getByText('True/False').click();
+        const generationRequest = page.waitForRequest(GENERATE_ENDPOINT);
+        await dialog.getByTestId('quiz-ai-generate-button').click();
+        const { questionTypes } = (await generationRequest).postDataJSON();
+        expect(questionTypes).toHaveLength(2);
+        expect(questionTypes).toEqual(expect.arrayContaining(['single-choice', 'true-false']));
 
-        // Fill in topic
-        await modal.locator('#quiz-ai-topic').fill('Data Structures');
+        await expect(dialog.getByTestId('quiz-ai-generate-loading')).toBeVisible();
+        await expect(dialog.getByTestId('quiz-ai-generate-button')).toBeDisabled();
+        answerRequest!();
 
-        await modal.getByTestId('quiz-ai-generate-button').click();
+        const cards = dialog.locator('jhi-quiz-ai-generated-question-card');
+        await expect(cards).toHaveCount(3);
+        // The text of the first question contains **time complexity** and `O(log n)`.
+        const firstQuestionText = cards.first().getByTestId('question-text');
+        await expect(firstQuestionText.locator('strong')).toBeVisible();
+        await expect(firstQuestionText.locator('code')).toBeVisible();
 
-        // Wait for all 3 question cards to appear
-        const cards = modal.locator('jhi-quiz-ai-generated-question-card');
-        await expect(cards).toHaveCount(3, { timeout: 15000 });
-
-        // Assert Markdown is rendered as HTML, not raw characters
-        // The first question contains **time complexity** and `O(log n)`
-        const firstCard = cards.nth(0);
-        await expect(firstCard.getByTestId('question-text').locator('strong')).toBeVisible();
-        await expect(firstCard.getByTestId('question-text').locator('code')).toBeVisible();
+        await dialog.getByTestId('quiz-ai-add-to-quiz').click();
+        await expect(dialog).toBeHidden();
+        await expect(page.locator('.question')).toHaveCount(3);
     });
 
-    test('Free-topic mode: adds generated questions to the quiz editor', async ({ page }) => {
-        await page.route(GENERATE_ENDPOINT, async (route) => {
-            await route.fulfill({ json: generationResponse });
-        });
-
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
-
-        await modal.locator('#quiz-ai-topic').fill('Algorithms');
-        await modal.getByTestId('quiz-ai-generate-button').click();
-
-        await expect(modal.locator('jhi-quiz-ai-generated-question-card')).toHaveCount(3, { timeout: 15000 });
-
-        await modal.getByTestId('quiz-ai-add-to-quiz').click();
-
-        // Modal closes and 3 questions appear in the editor
-        await expect(modal).not.toBeVisible({ timeout: 5000 });
-        await expect(page.locator('.question')).toHaveCount(3, { timeout: 10000 });
-    });
-
-    test('Competency mode: toggle shows competency multi-select and hides topic input', async ({ page, courseManagementAPIRequests }) => {
-        // Create competencies so the mode toggle appears
-        const sorting = await courseManagementAPIRequests.createCompetency(course, 'Sorting Algorithms ' + generateUUID());
-        const graph = await courseManagementAPIRequests.createCompetency(course, 'Graph Theory ' + generateUUID());
-        createdCompetencyIds.push(sorting.id, graph.id);
-
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
-
-        // Wait for competency mode toggle to appear
-        await expect(modal.getByTestId('quiz-ai-mode-competency-graph')).toBeVisible({ timeout: 15000 });
-
-        // Click the second mode button (competency-graph)
-        await modal.getByTestId('quiz-ai-mode-competency-graph').click();
-
-        // Topic input gone, competency multi-select shown.
-        await expect(modal.locator('#quiz-ai-topic')).not.toBeVisible();
-        await expect(modal.getByTestId('quiz-ai-competencies')).toBeVisible();
-    });
-
-    test('Competency mode: sends competencyIds in generation request', async ({ page, courseManagementAPIRequests }) => {
+    test('Competency mode asks for competencies instead of a topic and sends the selected ones', async ({ page, courseManagementAPIRequests }) => {
         const competencyTitle = 'Recursion ' + generateUUID();
-        const comp = await courseManagementAPIRequests.createCompetency(course, competencyTitle);
-        const compId: number = comp.id;
-        createdCompetencyIds.push(compId);
+        const competency = await courseManagementAPIRequests.createCompetency(course, competencyTitle);
+        createdCompetencyIds.push(competency.id);
+        await page.route(GENERATE_ENDPOINT, (route) => route.fulfill({ json: generationResponse }));
 
-        let capturedBody: any;
-        await page.route(GENERATE_ENDPOINT, async (route) => {
-            capturedBody = JSON.parse(route.request().postData() ?? '{}');
-            await route.fulfill({ json: generationResponse });
-        });
+        const dialog = await openDialog(page);
+        await dialog.getByTestId('quiz-ai-mode-competency-graph').click();
+        await expect(dialog.locator('#quiz-ai-topic')).toBeHidden();
+        await expect(dialog.getByTestId('quiz-ai-competencies')).toBeVisible();
 
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
+        // The course has other competencies as well, so the option is picked by its unique title.
+        // The options render in an overlay outside the dialog, so they are looked up on the page.
+        const competencySelect = dialog.locator('#quiz-ai-competencies');
+        await competencySelect.click();
+        await page.getByTestId('quiz-ai-competency-option').filter({ hasText: competencyTitle }).click();
+        // Close the overlay: its backdrop covers the dialog, so Escape on the trigger is the way out.
+        await competencySelect.press('Escape');
 
-        // Switch to competency mode
-        await expect(modal.getByTestId('quiz-ai-mode-competency-graph')).toBeVisible({ timeout: 15000 });
-        await modal.getByTestId('quiz-ai-mode-competency-graph').click();
-
-        // Select the just-created competency via the multi-select. The course already has other
-        // competencies, so pick the option by its unique title rather than the first option.
-        // The options render in an overlay outside the modal, so they are looked up on the page.
-        const multiSelectTrigger = modal.locator('#quiz-ai-competencies');
-        await multiSelectTrigger.click();
-        const option = page.getByTestId('quiz-ai-competency-option').filter({ hasText: competencyTitle });
-        await expect(option).toBeVisible({ timeout: 5000 });
-        await option.click();
-        // Close the overlay: its backdrop covers the modal, so Escape on the trigger is the way out
-        await multiSelectTrigger.press('Escape');
-
-        await modal.getByTestId('quiz-ai-generate-button').click();
-
-        await expect(modal.locator('jhi-quiz-ai-generated-question-card')).toHaveCount(3, { timeout: 15000 });
-
-        // Verify the request contained competencyIds, not a topic
-        expect(capturedBody).toHaveProperty('competencyIds');
-        expect(Array.isArray(capturedBody.competencyIds)).toBeTruthy();
-        expect(capturedBody.competencyIds).toContain(compId);
-        expect(capturedBody).not.toHaveProperty('topic');
+        const generationRequest = page.waitForRequest(GENERATE_ENDPOINT);
+        await dialog.getByTestId('quiz-ai-generate-button').click();
+        const body = (await generationRequest).postDataJSON();
+        expect(body.competencyIds).toEqual([competency.id]);
+        expect(body).not.toHaveProperty('topic');
+        await expect(dialog.locator('jhi-quiz-ai-generated-question-card')).toHaveCount(3);
     });
 
-    test('Shows loading state while generating', async ({ page }) => {
-        let resolveRoute: () => void;
-        const routeBlocker = new Promise<void>((resolve) => {
-            resolveRoute = resolve;
-        });
+    test('Shows an error alert when the generation fails', async ({ page }) => {
+        await page.route(GENERATE_ENDPOINT, (route) => route.fulfill({ status: 500, json: { message: 'Internal Server Error' } }));
 
-        await page.route(GENERATE_ENDPOINT, async (route) => {
-            await routeBlocker;
-            await route.fulfill({ json: generationResponse });
-        });
+        const dialog = await openDialog(page);
+        await dialog.locator('#quiz-ai-topic').fill('Algorithms');
+        await dialog.getByTestId('quiz-ai-generate-button').click();
 
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
-
-        await modal.locator('#quiz-ai-topic').fill('Algorithms');
-        await modal.getByTestId('quiz-ai-generate-button').click();
-
-        // Loading phrase shown while generating
-        await expect(modal.getByTestId('quiz-ai-generate-loading')).toBeVisible({ timeout: 5000 });
-        await expect(modal.getByTestId('quiz-ai-generate-button')).toBeDisabled();
-
-        resolveRoute!();
-        await expect(modal.locator('jhi-quiz-ai-generated-question-card')).toHaveCount(3, { timeout: 15000 });
-    });
-
-    test('Generate button disabled when topic field is empty', async ({ page }) => {
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
-
-        // Topic field is empty by default — generate button must be disabled
-        await expect(modal.locator('#quiz-ai-topic')).toHaveValue('');
-        await expect(modal.getByTestId('quiz-ai-generate-button')).toBeDisabled();
-
-        // Typing a topic enables it
-        await modal.locator('#quiz-ai-topic').fill('Sorting');
-        await expect(modal.getByTestId('quiz-ai-generate-button')).toBeEnabled();
-
-        // Clearing it disables it again
-        await modal.locator('#quiz-ai-topic').fill('');
-        await expect(modal.getByTestId('quiz-ai-generate-button')).toBeDisabled();
-    });
-
-    test('API error on generation shows error alert', async ({ page }) => {
-        await page.route(GENERATE_ENDPOINT, async (route) => {
-            await route.fulfill({ status: 500, json: { message: 'Internal Server Error' } });
-        });
-
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
-
-        await modal.locator('#quiz-ai-topic').fill('Algorithms');
-        await modal.getByTestId('quiz-ai-generate-button').click();
-
-        // Error alert shown; no question cards appear
-        await expect(page.locator('[data-testid="alert"][data-alert-type="danger"]')).toBeVisible({ timeout: 10000 });
-        await expect(modal.locator('jhi-quiz-ai-generated-question-card')).toHaveCount(0);
-    });
-
-    test('Question type toggles: deselecting all types disables generate button', async ({ page }) => {
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
-
-        await modal.locator('#quiz-ai-topic').fill('Sorting');
-        // Single Choice is selected by default — deselect it
-        await modal.getByText('Single Choice').click();
-
-        // With no question types selected, generate is disabled
-        await expect(modal.getByTestId('quiz-ai-generate-button')).toBeDisabled();
-
-        // Re-selecting a type re-enables it
-        await modal.getByText('Multiple Choice').click();
-        await expect(modal.getByTestId('quiz-ai-generate-button')).toBeEnabled();
-    });
-
-    test('Question type toggles: selected types are sent in request body', async ({ page }) => {
-        let capturedBody: any;
-        await page.route(GENERATE_ENDPOINT, async (route) => {
-            capturedBody = JSON.parse(route.request().postData() ?? '{}');
-            await route.fulfill({ json: generationResponse });
-        });
-
-        await page.getByTestId('quiz-generate-with-ai').click();
-        const modal = page.getByTestId('quiz-ai-generation-modal');
-        await expect(modal).toBeVisible({ timeout: 10000 });
-
-        await modal.locator('#quiz-ai-topic').fill('Sorting');
-        // Add True/False to the default Single Choice selection
-        await modal.getByText('True/False').click();
-
-        await modal.getByTestId('quiz-ai-generate-button').click();
-        await expect(modal.locator('jhi-quiz-ai-generated-question-card')).toHaveCount(3, { timeout: 15000 });
-
-        expect(capturedBody.questionTypes).toContain('single-choice');
-        expect(capturedBody.questionTypes).toContain('true-false');
-        expect(capturedBody.questionTypes).not.toContain('multiple-choice');
+        await expect(page.locator('[data-testid="alert"][data-alert-type="danger"]')).toBeVisible();
+        await expect(dialog.locator('jhi-quiz-ai-generated-question-card')).toHaveCount(0);
     });
 });

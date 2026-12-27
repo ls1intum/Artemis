@@ -2,13 +2,14 @@ import { Course } from 'app/course/shared/entities/course.model';
 import dayjs from 'dayjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamMode } from '../constants';
-import { annotateRecovery, dayjsToString, generateUUID, titleLowercase } from '../utils';
+import { dayjsToString, generateUUID, titleLowercase } from '../utils';
 import { deleteExam } from '../deletion';
 import examTemplate from '../../fixtures/exam/template.json';
-import { APIRequestContext, APIResponse, Page, expect } from '@playwright/test';
+import { APIRequestContext, Page, expect } from '@playwright/test';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { UserCredentials } from '../users';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
+import { annotateRecovery } from '../recovery';
 
 /**
  * A class which encapsulates all API requests related to exams.
@@ -26,17 +27,6 @@ export class ExamAPIRequests {
             throw new Error('This ExamAPIRequests instance uses a standalone API context and has no page');
         }
         return this.source;
-    }
-
-    /**
-     * Fails fast with the status and body when an API call did not succeed. Setup calls used to ignore the response, so
-     * a rejected request only surfaced later as an unrelated UI failure that looked like a flaky test.
-     */
-    private async expectOk(response: APIResponse, action: string): Promise<APIResponse> {
-        if (!response.ok()) {
-            throw new Error(`Failed to ${action}: ${response.status()} ${await response.text()}`);
-        }
-        return response;
     }
 
     /**
@@ -129,7 +119,7 @@ export class ExamAPIRequests {
             exam.numberOfCorrectionRoundsInExam = 0;
         }
 
-        const response = await this.expectOk(await this.request.post(`api/exam/courses/${exam.course!.id}/exams`, { data: exam }), `create exam '${title}'`);
+        const response = await this.request.post(`api/exam/courses/${exam.course!.id}/exams`, { data: exam, failOnStatusCode: true });
         return response.json();
     }
 
@@ -161,22 +151,17 @@ export class ExamAPIRequests {
      * POST .../students/{login} endpoint was removed during the exam-registration refactor.
      */
     async registerStudentForExam(exam: Exam, student: UserCredentials) {
-        await this.expectOk(
-            await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/students`, {
-                data: [{ login: student.username }],
-            }),
-            `register ${student.username} for exam ${exam.id}`,
-        );
+        await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/students`, {
+            data: [{ login: student.username }],
+            failOnStatusCode: true,
+        });
     }
 
     /**
      * Register all course students for the exam
      */
     async registerAllCourseStudentsForExam(exam: Exam) {
-        await this.expectOk(
-            await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/register-course-students`),
-            `register all course students for exam ${exam.id}`,
-        );
+        await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/register-course-students`, { failOnStatusCode: true });
     }
 
     /**
@@ -191,10 +176,7 @@ export class ExamAPIRequests {
         exerciseGroup.exam = exam;
         exerciseGroup.title = title;
         exerciseGroup.isMandatory = mandatory;
-        const response = await this.expectOk(
-            await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/exercise-groups`, { data: exerciseGroup }),
-            `add exercise group '${exerciseGroup.title}' to exam ${exam.id}`,
-        );
+        const response = await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/exercise-groups`, { data: exerciseGroup, failOnStatusCode: true });
         return response.json();
     }
 
@@ -203,10 +185,7 @@ export class ExamAPIRequests {
      * @param exam the exam for which the missing exams are generated
      */
     async generateMissingIndividualExams(exam: Exam) {
-        const response = await this.expectOk(
-            await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/generate-missing-student-exams`),
-            `generate missing student exams for exam ${exam.id}`,
-        );
+        const response = await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/generate-missing-student-exams`, { failOnStatusCode: true });
         return await response.json();
     }
 
@@ -215,7 +194,7 @@ export class ExamAPIRequests {
      * @param exam the exam for which the student-exams are fetched
      */
     async getAllStudentExams(exam: Exam) {
-        const response = await this.expectOk(await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams`), `get student exams of exam ${exam.id}`);
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams`, { failOnStatusCode: true });
         return await response.json();
     }
 
@@ -224,10 +203,7 @@ export class ExamAPIRequests {
      * @param exam the exam to get the exercise groups for
      */
     async getExerciseGroups(exam: Exam): Promise<ExerciseGroup[]> {
-        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/exercise-groups`);
-        if (!response.ok()) {
-            throw new Error(`Failed to get exercise groups for exam ${exam.id}: ${response.status()}`);
-        }
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/exercise-groups`, { failOnStatusCode: true });
         return (await response.json()) as ExerciseGroup[];
     }
 
@@ -236,10 +212,7 @@ export class ExamAPIRequests {
      * @param exam the exam for which the exercises are prepared
      */
     async prepareExerciseStartForExam(exam: Exam) {
-        await this.expectOk(
-            await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/start-exercises`),
-            `prepare exercise start for exam ${exam.id}`,
-        );
+        await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/start-exercises`, { failOnStatusCode: true });
     }
 
     /**
@@ -247,15 +220,12 @@ export class ExamAPIRequests {
      * @param exam the exam to get the scores for
      */
     async getExamScores(exam: Exam) {
-        const response = await this.expectOk(await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/scores`), `get scores of exam ${exam.id}`);
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/scores`, { failOnStatusCode: true });
         return await response.json();
     }
 
     async getGradeSummary(exam: Exam, studentExam: StudentExam) {
-        const response = await this.expectOk(
-            await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExam.id}/grade-summary`),
-            `get grade summary of student exam ${studentExam.id}`,
-        );
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExam.id}/grade-summary`, { failOnStatusCode: true });
         return await response.json();
     }
 
@@ -265,10 +235,7 @@ export class ExamAPIRequests {
      * @param withExerciseGroups whether the exercise groups (and their exercises) are included
      */
     async getExam(exam: Exam, withExerciseGroups = false): Promise<Exam> {
-        const response = await this.expectOk(
-            await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}?withExerciseGroups=${withExerciseGroups}`),
-            `get exam ${exam.id}`,
-        );
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}?withExerciseGroups=${withExerciseGroups}`, { failOnStatusCode: true });
         return (await response.json()) as Exam;
     }
 
@@ -285,10 +252,7 @@ export class ExamAPIRequests {
      * @param studentExamId the id of the student exam
      */
     async getStudentExam(exam: Exam, studentExamId: number): Promise<{ studentExam: StudentExam; maxPoints?: number; maxBonusPoints?: number; gradeType?: string }> {
-        const response = await this.expectOk(
-            await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}`),
-            `get student exam ${studentExamId}`,
-        );
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}`, { failOnStatusCode: true });
         return await response.json();
     }
 
@@ -300,10 +264,7 @@ export class ExamAPIRequests {
      */
     async getOwnStudentExamForConduction(exam: Exam): Promise<StudentExam> {
         const studentExamId = await this.getOwnStudentExamId(exam);
-        const conduction = await this.expectOk(
-            await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}/conduction`),
-            `get conduction data of student exam ${studentExamId}`,
-        );
+        const conduction = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}/conduction`, { failOnStatusCode: true });
         return (await conduction.json()) as StudentExam;
     }
 
@@ -332,10 +293,7 @@ export class ExamAPIRequests {
      * Gets the summary of one student exam of the logged-in student, e.g. one attempt of a test exam.
      */
     async getStudentExamSummary(exam: Exam, studentExamId: number): Promise<StudentExam> {
-        const summary = await this.expectOk(
-            await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}/summary`),
-            `get summary of student exam ${studentExamId}`,
-        );
+        const summary = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}/summary`, { failOnStatusCode: true });
         return (await summary.json()) as StudentExam;
     }
 
@@ -343,7 +301,7 @@ export class ExamAPIRequests {
      * Gets all attempts (started or not, handed in or not) the logged-in student has of a test exam.
      */
     async getOwnPracticeExamAttempts(exam: Exam): Promise<StudentExam[]> {
-        const attempts = await this.expectOk(await this.request.get(`api/exam/courses/${exam.course!.id}/practice-exams-per-user`), `get test exam attempts of the student`);
+        const attempts = await this.request.get(`api/exam/courses/${exam.course!.id}/practice-exams-per-user`, { failOnStatusCode: true });
         return ((await attempts.json()) as StudentExam[]).filter((attempt) => attempt.exam?.id === exam.id);
     }
 
@@ -369,10 +327,10 @@ export class ExamAPIRequests {
      * @param workingTimeChangeInSeconds the delta in seconds; positive extends, negative shortens, zero is rejected by the server
      */
     async changeExamWorkingTime(exam: Exam, workingTimeChangeInSeconds: number): Promise<Exam> {
-        const response = await this.expectOk(
-            await this.request.patch(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/working-time`, { data: workingTimeChangeInSeconds }),
-            `change working time of exam ${exam.id} by ${workingTimeChangeInSeconds}s`,
-        );
+        const response = await this.request.patch(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/working-time`, {
+            data: workingTimeChangeInSeconds,
+            failOnStatusCode: true,
+        });
         return (await response.json()) as Exam;
     }
 
@@ -383,10 +341,10 @@ export class ExamAPIRequests {
      * @param workingTimeInSeconds the new absolute working time of this student in seconds
      */
     async setStudentExamWorkingTime(exam: Exam, studentExamId: number, workingTimeInSeconds: number): Promise<StudentExam> {
-        const response = await this.expectOk(
-            await this.request.patch(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}/working-time`, { data: workingTimeInSeconds }),
-            `set working time of student exam ${studentExamId} to ${workingTimeInSeconds}s`,
-        );
+        const response = await this.request.patch(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}/working-time`, {
+            data: workingTimeInSeconds,
+            failOnStatusCode: true,
+        });
         return (await response.json()) as StudentExam;
     }
 
@@ -395,7 +353,7 @@ export class ExamAPIRequests {
      * Deadlines are set and awaited on the server clock, so a skewed clock of the test runner cannot make a test race the exam.
      */
     private async getExamWithServerTime(exam: Exam): Promise<{ current: Exam; serverNow: dayjs.Dayjs }> {
-        const response = await this.expectOk(await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}`), `get exam ${exam.id}`);
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}`, { failOnStatusCode: true });
         return { current: (await response.json()) as Exam, serverNow: dayjs(response.headers()['date']) };
     }
 
@@ -407,7 +365,7 @@ export class ExamAPIRequests {
      */
     async updateExam(exam: Exam, changes: Record<string, unknown>): Promise<Exam> {
         const { current } = await this.getExamWithServerTime(exam);
-        const response = await this.expectOk(await this.request.put(`api/exam/courses/${exam.course!.id}/exams`, { data: { ...current, ...changes } }), `update exam ${exam.id}`);
+        const response = await this.request.put(`api/exam/courses/${exam.course!.id}/exams`, { data: { ...current, ...changes }, failOnStatusCode: true });
         return (await response.json()) as Exam;
     }
 
@@ -467,10 +425,7 @@ export class ExamAPIRequests {
             }[];
         },
     ): Promise<number> {
-        const response = await this.expectOk(
-            await this.request.post(`api/assessment/courses/${exam.course!.id}/exams/${exam.id}/grading-scale`, { data: gradingScale }),
-            `create the grading scale of exam ${exam.id}`,
-        );
+        const response = await this.request.post(`api/assessment/courses/${exam.course!.id}/exams/${exam.id}/grading-scale`, { data: gradingScale, failOnStatusCode: true });
         return (await response.json()).id as number;
     }
 
@@ -479,12 +434,10 @@ export class ExamAPIRequests {
      * @param weight -1 improves a grade (the bonus is subtracted), 1 adds to it
      */
     async createBonus(exam: Exam, sourceGradingScaleId: number, bonusStrategy: 'GRADES_CONTINUOUS' | 'GRADES_DISCRETE' | 'POINTS', weight: number) {
-        const response = await this.expectOk(
-            await this.request.post(`api/assessment/courses/${exam.course!.id}/exams/${exam.id}/bonuses`, {
-                data: { weight, bonusStrategy, sourceGradingScale: { id: sourceGradingScaleId } },
-            }),
-            `create the bonus of exam ${exam.id}`,
-        );
+        const response = await this.request.post(`api/assessment/courses/${exam.course!.id}/exams/${exam.id}/bonuses`, {
+            data: { weight, bonusStrategy, sourceGradingScale: { id: sourceGradingScaleId } },
+            failOnStatusCode: true,
+        });
         return await response.json();
     }
 
@@ -493,10 +446,7 @@ export class ExamAPIRequests {
      * and submitted, of builds and of posts.
      */
     async getDeletionSummary(exam: Exam): Promise<Record<string, number>> {
-        const response = await this.expectOk(
-            await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/deletion-summary`),
-            `get the deletion summary of exam ${exam.id}`,
-        );
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/deletion-summary`, { failOnStatusCode: true });
         return (await response.json()) as Record<string, number>;
     }
 
@@ -532,7 +482,7 @@ export class ExamAPIRequests {
      * Gets the id of the logged-in student's own student exam of a real exam.
      */
     async getOwnStudentExamId(exam: Exam): Promise<number> {
-        const own = await this.expectOk(await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/own-student-exam`), `get own student exam of exam ${exam.id}`);
+        const own = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/own-student-exam`, { failOnStatusCode: true });
         return (await own.json()).id;
     }
 
@@ -545,7 +495,7 @@ export class ExamAPIRequests {
      * @param secondsFromNow how long the attempt should still run
      */
     async endStudentExamIn(exam: Exam, studentExamId: number, secondsFromNow: number): Promise<void> {
-        const response = await this.expectOk(await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams`), `get student exams of exam ${exam.id}`);
+        const response = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams`, { failOnStatusCode: true });
         const studentExam = ((await response.json()) as StudentExam[]).find((candidate) => candidate.id === studentExamId);
         if (!studentExam?.startedDate) {
             throw new Error(`Student exam ${studentExamId} has not been started, so it has no end to move`);
@@ -556,7 +506,8 @@ export class ExamAPIRequests {
 
     /**
      * Waits until the exam counts as over on the server, including its grace period: from then on the last student can no longer
-     * hand in, and assessment may start. Polls the server clock instead of sleeping for a computed time.
+     * hand in, and assessment may start. Polls the server clock instead of sleeping for a computed time; the `Date` header it reads is rounded
+     * down to the second, so it is never ahead of the clock.
      */
     async waitUntilExamIsOver(exam: Exam) {
         const gracePeriodInSeconds = exam.gracePeriod ?? 0;
@@ -564,10 +515,9 @@ export class ExamAPIRequests {
             .poll(
                 async () => {
                     const { current, serverNow } = await this.getExamWithServerTime(exam);
-                    // The Date header has a resolution of one second, so require a full second of margin.
-                    return serverNow.isAfter(dayjs(current.endDate as any).add((current.gracePeriod ?? gracePeriodInSeconds) + 1, 'seconds'));
+                    return serverNow.isAfter(dayjs(current.endDate as any).add(current.gracePeriod ?? gracePeriodInSeconds, 'seconds'));
                 },
-                { message: `exam ${exam.id} should be over including its grace period`, intervals: [1000], timeout: (gracePeriodInSeconds + 120) * 1000 },
+                { message: `exam ${exam.id} should be over including its grace period`, intervals: [500], timeout: (gracePeriodInSeconds + 120) * 1000 },
             )
             .toBe(true);
     }
@@ -587,15 +537,15 @@ export class ExamAPIRequests {
     }
 
     /**
-     * Waits until the server clock is past the given instant, with a second of margin for the resolution of the server's `Date`
-     * header. Use it to be sure that something the test does next happens after a deadline, e.g. after the regular end of an exam
+     * Waits until the server clock is past the given instant. The `Date` header of the server is rounded down to the second, so it is never
+     * ahead of the clock. Use it to be sure that something the test does next happens after a deadline, e.g. after the regular end of an exam
      * but still inside its grace period.
      * @param exam any exam of the course, only used to reach the server
      * @param instant the deadline to wait for
      */
     async waitUntilServerClockIsAfter(exam: Exam, instant: dayjs.Dayjs) {
         await expect
-            .poll(async () => (await this.getExamWithServerTime(exam)).serverNow.isAfter(instant.add(1, 'second')), {
+            .poll(async () => (await this.getExamWithServerTime(exam)).serverNow.isAfter(instant), {
                 message: `the server clock should pass ${instant.toISOString()}`,
                 intervals: [500],
                 timeout: Math.max(instant.diff(dayjs(), 'ms'), 0) + 60_000,

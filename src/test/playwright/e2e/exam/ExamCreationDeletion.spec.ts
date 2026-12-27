@@ -12,7 +12,7 @@ import { admin } from '../../support/users';
  */
 const dateFormat = 'MMM D, YYYY HH:mm';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
     test('Creates an exam', async ({ cleanup, login, page, examManagement, examCreation }) => {
@@ -126,6 +126,7 @@ test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
 
             await expect(examManagement.getExamTitle()).toContainText(exam.title!);
             await examManagement.clickEdit();
+            await expect(page.locator('#field_title'), 'the form has loaded the exam').toHaveValue(exam.title!);
 
             await examCreation.setTitle(editedExamData.title);
             await examCreation.setVisibleDate(editedExamData.visibleDate);

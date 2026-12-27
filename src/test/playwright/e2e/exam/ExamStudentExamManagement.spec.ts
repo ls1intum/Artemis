@@ -7,14 +7,15 @@ import { ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * What an instructor sees and can do with the student exam of a student who has taken and handed in an exam that is over: the
  * participation status, the possibility to change the submission state, and the sessions that were recorded while the student took the exam.
  */
-test.describe.serial('Student exam management of an ended exam', { tag: '@slow' }, () => {
-    test.describe.configure({ timeout: 180_000 });
+test.describe('Student exam management of an ended exam', { tag: '@slow' }, () => {
+    // Both tests look at the same exam, so one worker runs them.
+    test.describe.configure({ mode: 'default', timeout: 180_000 });
 
     let exam: Exam;
     let studentExamId: number;

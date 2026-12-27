@@ -29,7 +29,7 @@ import {
  * driving a student through the exam editor would make it an exam participation test that happens to archive.
  */
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam archive', { tag: '@slow' }, () => {
     let exam: Exam;

@@ -49,7 +49,6 @@ test.describe('Programming exercise assessment', { tag: '@slow' }, () => {
 
     test('Assesses the programming exercise submission and verifies it', async ({
         login,
-        page,
         courseManagement,
         courseAssessment,
         exerciseAssessment,

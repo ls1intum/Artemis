@@ -14,7 +14,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 const uid = generateUUID();
 const examTitle = 'practice-exam' + uid;
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 test.describe('Test Exam management', { tag: '@fast' }, () => {
     let exam: Exam;
@@ -38,7 +38,7 @@ test.describe('Test Exam management', { tag: '@fast' }, () => {
             await examExerciseGroups.clickAddExerciseGroup();
             const groupName = 'Group 1';
             await examExerciseGroupCreation.typeTitle(groupName);
-            await examExerciseGroupCreation.isMandatoryBoxShouldBeChecked();
+            await examExerciseGroupCreation.shouldBeMandatory();
             const group = await examExerciseGroupCreation.clickSave();
             await examExerciseGroups.shouldHaveTitle(group.id!, groupName);
             const storedNewGroup = (await examAPIRequests.getExerciseGroups(exam)).find((candidate) => candidate.id === group.id)!;
@@ -89,7 +89,6 @@ test.describe('Test Exam management', { tag: '@fast' }, () => {
 
         test('Adds a programming exercise', async ({ examAPIRequests, page, examExerciseGroups, exerciseForm, programmingExerciseCreation }) => {
             await page.goto(`/course-management/${course.id}/exams/${exam.id!}/exercise-groups`);
-            await page.waitForLoadState('domcontentloaded');
             await examExerciseGroups.clickAddProgrammingExercise(exerciseGroup.id!);
             const programmingExerciseTitle = 'programming' + uid;
             await exerciseForm.switchMode('Advanced');
