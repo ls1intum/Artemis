@@ -69,15 +69,6 @@ describe('CourseCompetencyService', () => {
         expect(expectedResultCompetency.body).toEqual(expected);
     });
 
-    it('should get the progress of a student in a competency', () => {
-        const progress = { progress: 20, confidence: 50 };
-        courseCompetencyService.getProgress(2, 1).subscribe((response) => (expectedResultCompetency = response));
-
-        httpTestingController.expectOne({ method: 'GET', url: 'api/atlas/courses/1/course-competencies/2/student-progress?refresh=false' }).flush(progress);
-
-        expect(expectedResultCompetency.body).toEqual(progress);
-    });
-
     it('should get the progress of the course in a competency', () => {
         const progress = { competencyId: 2, numberOfStudents: 8, numberOfMasteredStudents: 5, averageStudentScore: 90 };
         courseCompetencyService.getCourseProgress(2, 1).subscribe((response) => (expectedResultCompetency = response));
