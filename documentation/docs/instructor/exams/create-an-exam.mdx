@@ -158,6 +158,11 @@ what happens next.
 full name before starting and after finishing. Artemis ships defaults for both, so change them only if your
 institution requires different wording. All texts except the start text are folded; click a title to edit its text.
 
+For new exams, Artemis pre-fills any exam text templates configured by your administrator. You can edit the text before saving.
+To set institution-wide defaults, place UTF-8 Markdown files in `templates/exam/` under the configured `artemis.template-path`.
+Use `start.md`, `end.md`, `confirmation-start.md`, and `confirmation-end.md` for the four fields. Any field without a template keeps its usual default.
+[Configure an external template directory](/admin/production-setup/programming-exercise-adjustments).
+
 ## Import an Existing Exam
 
 **Import an exam** lists every exam from the courses where you are an instructor. Choose one and Artemis copies its

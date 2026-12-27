@@ -2,7 +2,7 @@ import { ExamResolve, StudentExamResolve } from 'app/exam/manage/services/exam-m
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot } from '@angular/router';
 import { MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
@@ -25,6 +25,7 @@ describe('Exam Resolve', () => {
     afterEach(() => vi.restoreAllMocks());
 
     it('should fetch the exam if courseId and examId are given', async () => {
+        const loadTemplates = vi.spyOn(examManagementService, 'getExamTextTemplates');
         const findSpy = vi.spyOn(examManagementService, 'find').mockReturnValue(of({ id: 1 }));
         const examObservable = resolve.resolve({
             params: {
@@ -44,6 +45,7 @@ describe('Exam Resolve', () => {
 
         expect(findSpy).toHaveBeenCalledOnce();
         expect(findSpy).toHaveBeenCalledWith(1, 2, true);
+        expect(loadTemplates).not.toHaveBeenCalled();
         expect(receivedExam).toEqual({ id: 1 });
     });
 
@@ -66,7 +68,44 @@ describe('Exam Resolve', () => {
         expect(receivedExam).toEqual(new Exam());
     });
 
+    it('prefills all configured text fields for a new exam', async () => {
+        const templates = {
+            startText: 'Exam instructions',
+            endText: 'Exam follow-up',
+            confirmationStartText: 'Start declaration',
+            confirmationEndText: 'End declaration',
+        };
+        const loadTemplates = vi.spyOn(examManagementService, 'getExamTextTemplates').mockReturnValue(of(templates));
+
+        const exam = await firstValueFrom(resolve.resolve({ params: { courseId: 1 }, data: {} } as unknown as ActivatedRouteSnapshot));
+
+        expect(loadTemplates).toHaveBeenCalledExactlyOnceWith(1);
+        expect(exam).toBeInstanceOf(Exam);
+        expect(exam).toMatchObject(templates);
+    });
+
+    it('prefills available templates and keeps the defaults for null or omitted texts', async () => {
+        vi.spyOn(examManagementService, 'getExamTextTemplates').mockReturnValue(of({ startText: null, endText: 'Exam follow-up', confirmationEndText: 'End declaration' }));
+
+        const exam = await firstValueFrom(resolve.resolve({ params: { courseId: 1 }, data: {} } as unknown as ActivatedRouteSnapshot));
+        const defaultExam = new Exam();
+
+        expect(exam.startText).toBe(defaultExam.startText);
+        expect(exam.endText).toBe('Exam follow-up');
+        expect(exam.confirmationStartText).toBe(defaultExam.confirmationStartText);
+        expect(exam.confirmationEndText).toBe('End declaration');
+    });
+
+    it('still opens the new exam form when template loading fails', async () => {
+        vi.spyOn(examManagementService, 'getExamTextTemplates').mockReturnValue(throwError(() => new Error('Templates unavailable')));
+
+        const exam = await firstValueFrom(resolve.resolve({ params: { courseId: 1 }, data: {} } as unknown as ActivatedRouteSnapshot));
+
+        expect(exam).toEqual(new Exam());
+    });
+
     it('should fetch the exam for an import', async () => {
+        const loadTemplates = vi.spyOn(examManagementService, 'getExamTextTemplates');
         const findSpy = vi.spyOn(examManagementService, 'findWithExercisesAndWithoutCourseId').mockReturnValue(of({ id: 1 }));
         const examObservable = resolve.resolve({
             params: {
@@ -86,6 +125,7 @@ describe('Exam Resolve', () => {
 
         expect(findSpy).toHaveBeenCalledOnce();
         expect(findSpy).toHaveBeenCalledWith(2);
+        expect(loadTemplates).not.toHaveBeenCalled();
         expect(receivedExam).toEqual({ id: 1 });
     });
 });

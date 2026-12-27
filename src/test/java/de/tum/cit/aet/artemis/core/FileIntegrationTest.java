@@ -40,6 +40,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -65,6 +66,7 @@ import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.connector.IrisRequestMockProvider;
 import de.tum.cit.aet.artemis.core.domain.FileUpload;
 import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
+import de.tum.cit.aet.artemis.core.dto.ExamTextTemplatesDTO;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadScheduleService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
@@ -223,6 +225,27 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(cReadme).isNotEmpty();
         String pythonReadme = request.get("/api/core/files/templates/PYTHON", HttpStatus.OK, String.class);
         assertThat(pythonReadme).isNotEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getExamTextTemplatesRejectsEnrolledStudent() throws Exception {
+        var course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+
+        mockMvc.perform(get("/api/core/courses/{courseId}/files/templates/exam-texts", course.getId())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getExamTextTemplatesReturnsConfiguredTextToCourseInstructor() throws Exception {
+        var course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        var startText = "# Prüfungshinweise";
+        var resource = new ByteArrayResource(startText.getBytes(StandardCharsets.UTF_8));
+        Mockito.doReturn(resource).when(resourceLoaderService).getResource(Path.of("templates", "exam", "start.md"));
+
+        var templates = request.get("/api/core/courses/" + course.getId() + "/files/templates/exam-texts", HttpStatus.OK, ExamTextTemplatesDTO.class);
+
+        assertThat(templates.startText()).isEqualTo(startText);
     }
 
     @Test

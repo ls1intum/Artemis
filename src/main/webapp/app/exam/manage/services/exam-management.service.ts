@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { filter, map, tap } from 'rxjs/operators';
 import { Observable, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
@@ -35,6 +35,9 @@ import { ExamImportProgress } from 'app/exam/shared/entities/exam-import-progres
 import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
 import { ExamSource, toExam, toRows } from 'app/exam/manage/util/generated-exam.util';
 
+/** Text fields that the server can prefill from exam templates. */
+type ExamTextTemplates = Partial<Record<'startText' | 'endText' | 'confirmationStartText' | 'confirmationEndText', string | null>>;
+
 /** The error of a save that the server would reject for a missing mandatory field. The exam form cannot be submitted that way, so this is a guard for the types. */
 function missingMandatoryField(url: string): Observable<never> {
     return throwError(() => new HttpErrorResponse({ status: 400, statusText: 'Bad Request', url }));
@@ -42,6 +45,7 @@ function missingMandatoryField(url: string): Observable<never> {
 
 @Service()
 export class ExamManagementService {
+    private http = inject(HttpClient);
     private examApi = inject(ExamApi);
     private exerciseGroupApi = inject(ExerciseGroupApi);
     private examUserApi = inject(ExamUserApi);
@@ -52,6 +56,14 @@ export class ExamManagementService {
     private websocketService = inject(WebsocketService);
 
     public resourceUrl = 'api/exam/courses';
+
+    /**
+     * Load the available defaults for a new exam. The server omits fields without template text.
+     * @param courseId The course in which the current user can create an exam.
+     */
+    getExamTextTemplates(courseId: number): Observable<ExamTextTemplates> {
+        return this.http.get<ExamTextTemplates>(`api/core/courses/${courseId}/files/templates/exam-texts`);
+    }
 
     /**
      * Create an exam on the server.
