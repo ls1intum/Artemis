@@ -9,10 +9,10 @@ import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockProvider } from 'ng-mocks';
-import { BehaviorSubject, EMPTY, of } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject, of } from 'rxjs';
 import { CourseExerciseDetailsComponent } from 'app/course/overview/exercise-details/course-exercise-details.component';
 import { ExerciseSplitPanelComponent } from 'app/course/overview/exercise-details/exercise-split-panel/exercise-split-panel.component';
-import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { EntityDetailsResponseType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { TeamService } from 'app/exercise/team/team.service';
@@ -124,6 +124,26 @@ describe('ExerciseSplitPanelComponent browser history', () => {
         await TestBed.inject(ApplicationRef).whenStable();
         expect(router.url).toBe(live);
         expect(loadDetails).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the next exercise instead of reopening the previous quiz', async () => {
+        await harness.navigateByUrl('/courses/1/exercises/quiz-exercises/1/live');
+        await TestBed.inject(ApplicationRef).whenStable();
+        const response = new Subject<EntityDetailsResponseType>();
+        const loadDetails = vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails').mockReturnValue(response);
+
+        await harness.navigateByUrl('/courses/1/exercises/2');
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(router.url).toBe('/courses/1/exercises/2');
+
+        const exercise = new QuizExercise(undefined, undefined);
+        exercise.id = 2;
+        exercise.studentParticipations = [];
+        response.next(new HttpResponse({ body: { exercise } }));
+        response.complete();
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(router.url).toBe('/courses/1/exercises/quiz-exercises/2/live');
+        expect(loadDetails).toHaveBeenCalledExactlyOnceWith(2);
     });
 
     it('keeps an explicit live-to-practice switch in history', async () => {
