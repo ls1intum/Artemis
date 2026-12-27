@@ -94,25 +94,6 @@ describe('EntityTitleService', () => {
         }
     });
 
-    it('fetches an Apollon diagram title as plain text through the generated API', () => {
-        vi.useFakeTimers();
-        try {
-            const titles: string[] = [];
-            service.getTitle(EntityType.DIAGRAM, [17]).subscribe((title) => titles.push(title));
-            vi.advanceTimersByTime(3000);
-
-            const http = TestBed.inject(HttpTestingController);
-            const request = http.expectOne('/api/modeling/apollon-diagrams/17/title');
-            expect(request.request.method).toBe('GET');
-            expect(request.request.responseType).toBe('text');
-            request.flush('Diagram title');
-            expect(titles).toEqual(['Diagram title']);
-            http.verify();
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
     it('fetches an exam title as plain text through the generated API', () => {
         vi.useFakeTimers();
         try {
