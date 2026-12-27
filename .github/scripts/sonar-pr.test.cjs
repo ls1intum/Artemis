@@ -35,7 +35,12 @@ function analysisFixture({ eventName = 'pull_request', fork = false } = {}) {
         number: 13999,
         state: 'open',
         draft: false,
-        head: { sha: sourceSha, ref: 'feature/source-branch', repo: { full_name: fork ? 'contributor/Artemis' : 'ls1intum/Artemis' } },
+        head: {
+            sha: sourceSha,
+            ref: 'feature/source-branch',
+            label: (fork ? 'contributor' : 'ls1intum') + ':feature/source-branch',
+            repo: { full_name: fork ? 'contributor/Artemis' : 'ls1intum/Artemis' },
+        },
         base: { sha: otherSha, ref: 'develop', repo: { full_name: 'ls1intum/Artemis' } },
     };
     const state = { pull, promotionSha: sourceSha, defaultSha: otherSha };
@@ -215,6 +220,13 @@ test('Sonar policy: public verification uses the analyzed target rather than the
     await assert.rejects(verifyFork({ pull: f.state.pull, fetchImpl: sonarFetch({ pullRequests: [entry] }) }));
 });
 
+test('Sonar policy: fork verification accepts the source branch with the owner of the fork', async () => {
+    const f = analysisFixture({ fork: true });
+    const entry = sonarEntry();
+    entry.branch = 'contributor:feature/source-branch';
+    await verifyFork({ pull: f.state.pull, fetchImpl: sonarFetch({ pullRequests: [entry] }) });
+});
+
 for (const [name, change] of [
     [
         'different PR key',
@@ -238,6 +250,12 @@ for (const [name, change] of [
         'different source branch',
         (entry) => {
             entry.branch = 'feature/other';
+        },
+    ],
+    [
+        'source branch of another fork',
+        (entry) => {
+            entry.branch = 'someone:feature/source-branch';
         },
     ],
     [
