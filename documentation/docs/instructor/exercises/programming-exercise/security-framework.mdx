@@ -25,15 +25,18 @@ Two things in the tests repository control the sandbox:
   classes in `theFollowingClassesAreTestClasses` and the resources the student code may use in
   `theFollowingResourceAccessesArePermitted`. The [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference)
   describes every key.
-- **The `@Policy` annotation** on each test class, which names the policy file the class enforces:
-
-  ```java
-  @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
-  ```
-
+- **The `@Policy` annotation** on each test class, which names the policy file the class enforces.
   With `activated = false` as an additional argument, the class runs without the sandbox.
 
-New Java exercises with sequential tests use `structural/SecurityPolicy.yaml` and `behavior/SecurityPolicy.yaml`.
+When adding a test class, choose the annotation that matches the layout of the tests repository.
+New sequential Java exercises have a separate policy for each stage.
+
+| Test class | Annotation |
+| --- | --- |
+| Any test in an exercise with a shared root policy | `@de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")` |
+| Structural test with its own stage policy | `@de.tum.cit.ase.ares.api.Policy(value = "structural/SecurityPolicy.yaml")` |
+| Behavior test with its own stage policy | `@de.tum.cit.ase.ares.api.Policy(value = "behavior/SecurityPolicy.yaml")` |
+
 List each test class in the policy for its own stage. Ares 2.2.2 checks that every listed class has been compiled,
 and the behavior tests are still uncompiled when the structural tests run. If the solution needs an additional
 package in both stages, add it to both policies.
