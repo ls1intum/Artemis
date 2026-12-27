@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -64,10 +63,12 @@ public final class DashboardExerciseMapper {
         exercise.setPresentationScoreEnabled(details.presentationScoreEnabled());
         exercise.setExampleSolutionPublicationDate(row.solutionDate());
         exercise.setGradingInstructions(row.gradingInstructions());
-        if (details.variantGroupId() != null) {
+        // Every group has a title, so it is missing only for an exercise without a group.
+        var groupTitle = details.variantGroupTitle();
+        if (groupTitle != null) {
             var group = new ExerciseVariantGroup();
             group.setId(details.variantGroupId());
-            group.setTitle(Objects.requireNonNull(details.variantGroupTitle()));
+            group.setTitle(groupTitle);
             group.setMaxPoints(details.variantGroupMaxPoints());
             group.setReleaseDate(details.variantGroupReleaseDate());
             group.setStartDate(details.variantGroupStartDate());
