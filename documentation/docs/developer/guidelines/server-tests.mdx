@@ -140,6 +140,8 @@ Restore the holder and clear recorded calls after each test. Resetting that spy 
 
 [JUnit parallel execution](https://github.com/ls1intum/Artemis/blob/develop/src/test/resources/junit-platform.properties) is enabled.
 Shared bases use `@ResourceLock` to serialize tests that need the same exclusive resource.
+This lock already runs all tests of a base class one after the other, while the tests of other base classes run at the same time.
+Do not add `@Execution(SAME_THREAD)`: it makes the class wait for the tests of all other base classes as well.
 Other lock groups can run concurrently. Changing a class name or picking a different group does not isolate JVM-wide state.
 
 If a test fails only alongside others, run the failing class and its suspected predecessor together with repeated `--tests` options.

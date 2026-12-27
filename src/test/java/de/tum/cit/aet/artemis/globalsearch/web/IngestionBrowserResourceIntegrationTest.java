@@ -30,6 +30,8 @@ import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
@@ -48,7 +50,7 @@ import de.tum.cit.aet.artemis.globalsearch.service.IngestionBrowserWeaviateReadS
 import de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageSetLoader.ExpectedSets;
 import de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageWeaviateReadService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
 /**
@@ -57,7 +59,7 @@ import io.weaviate.client6.v1.api.WeaviateClient;
  * rejected, and that opening a course returns what the browser needs in a single response.
  */
 @EnabledIf("isWeaviateEnabled")
-class IngestionBrowserResourceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "ingbrowres";
 
@@ -68,6 +70,9 @@ class IngestionBrowserResourceIntegrationTest extends AbstractProgrammingIntegra
     private static final long UNIT_ID = 4242L;
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
+
+    @Autowired
+    private JsonMapper objectMapper;
 
     @Autowired
     private CourseUtilService courseUtilService;

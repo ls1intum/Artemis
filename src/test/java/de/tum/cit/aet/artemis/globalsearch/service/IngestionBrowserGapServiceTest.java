@@ -42,7 +42,7 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
@@ -59,7 +59,7 @@ import io.weaviate.client6.v1.api.WeaviateClient;
  * reader unable to tell which of the two was right.
  */
 @EnabledIf("isWeaviateEnabled")
-class IngestionBrowserGapServiceTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class IngestionBrowserGapServiceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     @Autowired
     private IngestionBrowserService browserService;

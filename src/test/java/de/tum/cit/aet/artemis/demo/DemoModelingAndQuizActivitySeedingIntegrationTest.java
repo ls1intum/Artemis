@@ -16,8 +16,6 @@ import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 
@@ -65,7 +63,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * Like {@link DemoDataSeedingIntegrationTest}, the tests seed the shared test database and rely on seeding being idempotent, which is why every test seeds first and the tests
  * must not run in parallel.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     // The titles identify the demo exercises on every startup, so they are spelled out here: renaming one would create the exercise a second time on existing demo instances.

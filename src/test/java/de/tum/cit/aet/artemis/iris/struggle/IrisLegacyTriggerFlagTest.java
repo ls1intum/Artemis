@@ -19,8 +19,6 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -53,11 +51,10 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
  * runs, but its early return suppresses the legacy chat pipeline so exactly one proactive path exists.
  *
  * <p>
- * SAME_THREAD overrides the inherited CONCURRENT mode, because the flag lives on a singleton this class rewrites and
- * two of its three tests set it back to true for themselves. No {@code @Isolated} is needed: the base class' resource
- * lock already keeps every other class sharing the bean from running alongside, so only these methods were racing.
+ * The flag lives on a singleton that this class rewrites, and two of its three tests set it back to true for themselves.
+ * The resource lock of the base class keeps these tests and every other class that shares the bean from running at the
+ * same time.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class IrisLegacyTriggerFlagTest extends AbstractIrisIntegrationTest {
 
     private Object previousLegacyBuildTriggersEnabled;

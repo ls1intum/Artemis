@@ -39,8 +39,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.ArgumentMatcher;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,7 +78,6 @@ import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 
 /** End-to-end multi-container builds: one job per container, run by the in-process agent, merged into one result. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@Execution(ExecutionMode.SAME_THREAD)
 @Isolated
 class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 

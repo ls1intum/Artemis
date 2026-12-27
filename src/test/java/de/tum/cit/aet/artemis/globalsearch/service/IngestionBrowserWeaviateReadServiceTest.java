@@ -29,7 +29,7 @@ import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.Searchabl
 import de.tum.cit.aet.artemis.globalsearch.dto.IndexedContentObjectDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IndexedEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IndexedEntityRecordDTO;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import io.weaviate.client6.v1.api.WeaviateClient;
 import io.weaviate.client6.v1.api.collections.query.Filter;
 
@@ -44,7 +44,7 @@ import io.weaviate.client6.v1.api.collections.query.Filter;
  * Weaviate indexing is asynchronous, so reads are wrapped in {@link org.awaitility.Awaitility} polls.
  */
 @EnabledIf("isWeaviateEnabled")
-class IngestionBrowserWeaviateReadServiceTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class IngestionBrowserWeaviateReadServiceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     @Autowired
     private IngestionBrowserWeaviateReadService browserReadService;

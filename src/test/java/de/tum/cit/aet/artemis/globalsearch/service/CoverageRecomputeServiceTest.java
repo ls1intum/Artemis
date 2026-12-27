@@ -48,7 +48,7 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
@@ -61,7 +61,7 @@ import io.weaviate.client6.v1.api.WeaviateClient;
  * database, and that the cluster lock makes a recompute a no-op while another holder is running.
  */
 @EnabledIf("isWeaviateEnabled")
-class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     @Autowired
     private CoverageRecomputeService coverageRecomputeService;
@@ -331,7 +331,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     void forcedRecomputeWaitsForARunningOneInsteadOfSkipping() throws Exception {
         // A refresh clicked while another recompute holds the lock must still run: that recompute may have read the
         // data before the change the admin is refreshing for.
-        Thread holder = holdRecomputeLockElsewhere(500);
+        Thread holder = holdRecomputeLockElsewhere(2000);
 
         assertThat(coverageRecomputeService.forceRecompute()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
         holder.join(5000);
@@ -341,7 +341,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     void aStaleReadWaitsForTheRunningRecomputeInsteadOfServingOldRows() throws Exception {
         // The table is empty, so the projection is stale. Giving up on the held lock left the caller reading the old
         // table; waiting and re-checking under the lock is what hands it the new rows.
-        Thread holder = holdRecomputeLockElsewhere(500);
+        Thread holder = holdRecomputeLockElsewhere(2000);
 
         coverageRecomputeService.triggerRecomputeIfStale();
 
