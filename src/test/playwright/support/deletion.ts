@@ -224,29 +224,36 @@ export async function deleteExam(request: APIRequestContext, exam: Exam | undefi
 
 /**
  * Deletes the course and waits until the server finished the deletion in the background. A course that is already gone (404) is fine,
- * because that is the state a cleanup wants to reach. Other failures are repeated briefly to absorb transient infrastructure noise.
+ * because that is the state a cleanup wants to reach.
+ * <p>
+ * When a test ends, the server may still store what follows from its last action, for example the notifications for a new message. A deletion
+ * that collides with this fails, so it is repeated for a bounded time. Anything that still fails afterwards is a real failure.
  *
  * @param request the API context of an administrator
  * @param courseId the course to delete
  */
 export async function deleteCourse(request: APIRequestContext, courseId: number) {
-    const retryDeadline = Date.now() + 5_000;
+    let retryDeadline: number | undefined;
     while (true) {
         const response = await request.delete(`${COURSE_ADMIN_BASE}/${courseId}`);
+        let failure: string;
         if (response.status() === 202) {
             const outcome = await awaitCourseDeletion(request, courseId);
-            if (outcome.failed) {
-                throw new Error(`Failed to delete course ${courseId}: ${outcome.errorMessage}`);
+            if (!outcome.failed) {
+                return;
             }
+            failure = outcome.errorMessage;
+        } else if (response.ok() || response.status() === 404) {
             return;
+        } else {
+            failure = `${response.status()} ${await response.text()}`;
         }
-        if (response.ok() || response.status() === 404) {
-            return;
-        }
+        // The time starts with the first failure, because a large course takes longer to delete
+        retryDeadline ??= Date.now() + 5_000;
         if (Date.now() > retryDeadline) {
-            throw new Error(`Failed to delete course ${courseId}: ${response.status()} ${await response.text()}`);
+            throw new Error(`Failed to delete course ${courseId}: ${failure}`);
         }
-        console.log(`Retrying to delete course ${courseId}: ${response.status()}`);
+        console.warn(`[recovery] deleteCourse: course ${courseId} could not be deleted (${failure}), trying again`);
         await new Promise((resolve) => setTimeout(resolve, 500));
     }
 }
