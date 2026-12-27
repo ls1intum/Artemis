@@ -19,7 +19,8 @@
 #      Testcontainers and the Artemis build agent find it under the name they ask for.
 #   3. If the proxy cannot serve it, the image counts as failed. There is no fallback to Docker Hub: it
 #      would hide a broken proxy until Docker Hub throttles the runner again.
-# Images of other registries (ghcr.io, quay.io, ...) are pulled directly.
+# Images of other registries (ghcr.io, quay.io, ...) are pulled directly. All pulls run at the same time, so
+# together they take about as long as the largest image.
 #
 # Usage: pull-through-registry-proxy.sh [--refresh] IMAGE...
 #   --refresh  pull an image again even if it is present, like `docker compose pull --policy always`
@@ -105,30 +106,47 @@ require_reachable_proxy() {
     fi
 }
 
-failed=()
+pull_image() {
+    local image="$1"
+    local hub_path proxied
+    if hub_path="$(docker_hub_path "$image")"; then
+        proxied="${DOCKER_HUB_PROXY}/${hub_path}"
+        bounded_pull "$proxied" && docker tag "$proxied" "$image" || return 1
+        # Drop the proxy name again: the image stays, under the name its users ask for.
+        docker rmi "$proxied" > /dev/null 2>&1 || true
+        echo "Pulled through ${DOCKER_HUB_PROXY}: ${image}"
+    else
+        bounded_pull "$image" || return 1
+        echo "Pulled: ${image}"
+    fi
+}
+
+# Decide what to pull before the first pull starts, so that an unreachable proxy does not leave pulls running.
+missing=()
 for image in "$@"; do
     if [ "$refresh" = false ] && docker image inspect "$image" > /dev/null 2>&1; then
         echo "Already present: ${image}"
         continue
     fi
-
-    if hub_path="$(docker_hub_path "$image")"; then
-        if ! require_reachable_proxy; then
-            exit 1
-        fi
-        proxied="${DOCKER_HUB_PROXY}/${hub_path}"
-        if bounded_pull "$proxied" && docker tag "$proxied" "$image"; then
-            # Drop the proxy name again: the image stays, under the name its users ask for.
-            docker rmi "$proxied" > /dev/null 2>&1 || true
-            echo "Pulled through ${DOCKER_HUB_PROXY}: ${image}"
-        else
-            failed+=("$image")
-        fi
-    elif bounded_pull "$image"; then
-        echo "Pulled: ${image}"
-    else
-        failed+=("$image")
+    if docker_hub_path "$image" > /dev/null && ! require_reachable_proxy; then
+        exit 1
     fi
+    missing+=("$image")
+done
+
+if [ "${#missing[@]}" -eq 0 ]; then
+    exit 0
+fi
+
+pids=()
+for image in "${missing[@]}"; do
+    pull_image "$image" &
+    pids+=("$!")
+done
+
+failed=()
+for index in "${!missing[@]}"; do
+    wait "${pids[$index]}" || failed+=("${missing[$index]}")
 done
 
 if [ "${#failed[@]}" -gt 0 ]; then
