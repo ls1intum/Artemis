@@ -102,6 +102,7 @@ import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
@@ -171,6 +172,9 @@ public class ProgrammingExerciseTestService {
 
     @Autowired
     private TeamRepository teamRepository;
+
+    @Autowired
+    private TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
     @Autowired
     private UserTestRepository userRepo;
@@ -951,8 +955,9 @@ public class ProgrammingExerciseTestService {
 
         exerciseToBeImported = postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.OK);
         assertThat(exerciseToBeImported.getMode()).isEqualTo(TEAM);
-        assertThat(exerciseToBeImported.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
-        assertThat(exerciseToBeImported.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
+        var importedTeamAssignmentConfig = teamAssignmentConfigRepository.findByExerciseId(exerciseToBeImported.getId()).orElseThrow();
+        assertThat(importedTeamAssignmentConfig.getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
+        assertThat(importedTeamAssignmentConfig.getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
         assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(exerciseToBeImported, null)).isEmpty();
 
         sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
@@ -2318,7 +2323,7 @@ public class ProgrammingExerciseTestService {
         ProgrammingExercise sourceExercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course1, false);
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportTitle", "Imported", sourceExercise, course2);
 
-        exerciseToBeImported.setExampleSolutionPublicationDate(sourceExercise.getAssessmentDueDate().plusDays(1));
+        exerciseToBeImported.setExampleSolutionPublicationDate(sourceExercise.getBuildAndTestStudentSubmissionsAfterDueDate().plusDays(1));
 
         // Mock requests
         setupSourceRepositories(sourceExercise);

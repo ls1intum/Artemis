@@ -171,6 +171,8 @@ public abstract class AbstractSpringIntegrationJenkinsLocalVCTestBase extends Ab
         String templateBuildPlanId = targetProjectKey + "-" + TEMPLATE.getName();
         String solutionBuildPlanId = targetProjectKey + "-" + SOLUTION.getName();
 
+        // the server first checks that the project does not exist yet
+        jenkinsRequestMockProvider.mockGetFolderJob(targetProjectKey, null);
         jenkinsRequestMockProvider.mockCreateProjectForExercise(exerciseToBeImported, false);
         jenkinsRequestMockProvider.mockCopyBuildPlanFromTemplateIntoExistingTargetFolder(sourceExercise.getProjectKey(), targetProjectKey, templateBuildPlanId);
         jenkinsRequestMockProvider.mockCopyBuildPlanFromSolutionIntoExistingTargetFolder(sourceExercise.getProjectKey(), targetProjectKey, solutionBuildPlanId);

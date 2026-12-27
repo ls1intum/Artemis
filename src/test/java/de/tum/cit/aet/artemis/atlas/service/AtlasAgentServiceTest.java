@@ -878,7 +878,7 @@ class AtlasAgentServiceTest {
             Long courseId = 123L;
             String responseWithPlanMarker = "%%ARTEMIS_PLAN:CREATE_AND_MAP_RELATIONS%%";
 
-            when(executionPlanStateManagerService.hasPlan(sessionId)).thenReturn(false).thenReturn(true);
+            when(executionPlanStateManagerService.hasPlan(sessionId)).thenReturn(true);
             when(templateService.render(anyString(), anyMap())).thenReturn("System prompt");
             when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage(responseWithPlanMarker)))));
 
