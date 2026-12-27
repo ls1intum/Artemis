@@ -25,7 +25,8 @@ describe('LearningPathsTableComponent', () => {
     let alertService: AlertService;
     let getLearningPathInformationSpy: ReturnType<typeof vi.spyOn>;
 
-    const courseId = 1;
+    // Not 1, so that a swap of the course and the page changes the request.
+    const courseId = 5;
 
     const resultsOnPage = generateResults(0, 100);
     const searchResults: SearchResultPageDTOLearningPathInformation = { numberOfPages: 2, resultsOnPage };
@@ -62,6 +63,7 @@ describe('LearningPathsTableComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.useRealTimers();
     });
 
     it('should show the empty state only when no learning paths were found', async () => {
@@ -106,7 +108,7 @@ describe('LearningPathsTableComponent', () => {
 
     it('should change page', async () => {
         const onPageChangeSpy = vi.spyOn(component, 'setPage');
-        const getAverageProgressSpy = vi.spyOn(learningPathApi, 'getAverageProgressForCourse').mockReturnValue(of({ averageProgress: 42, courseId: 1, totalStudents: 5 }));
+        const getAverageProgressSpy = vi.spyOn(learningPathApi, 'getAverageProgressForCourse').mockReturnValue(of({ averageProgress: 42, courseId, totalStudents: 5 }));
 
         fixture.detectChanges();
         await fixture.whenStable();
@@ -121,24 +123,34 @@ describe('LearningPathsTableComponent', () => {
     });
 
     it('should search for learning paths when the search term changes', async () => {
+        const httpTesting = TestBed.inject(HttpTestingController);
+        const averageProgressRequest = { method: 'GET', url: '/api/atlas/courses/5/learning-path/average-progress' };
+        const searchRequest = {
+            method: 'GET',
+            url: '/api/atlas/courses/5/learning-paths?page=1&pageSize=100&sortedColumn=ID&sortingOrder=ASCENDING&searchTerm=Max%2B1+%26+co',
+        };
         fixture.detectChanges();
         await fixture.whenStable();
-        fixture.detectChanges();
-
+        httpTesting.expectOne(averageProgressRequest).flush({ averageProgress: 42, courseId, totalStudents: 5 });
         getLearningPathInformationSpy.mockRestore();
+
+        vi.useFakeTimers();
         const searchField = fixture.debugElement.query(By.css('#learning-path-search'));
         searchField.nativeElement.value = 'Max+1 & co';
         searchField.nativeElement.dispatchEvent(new Event('input'));
-
         fixture.detectChanges();
-        await fixture.whenStable();
 
-        TestBed.inject(HttpTestingController)
-            .expectOne('/api/atlas/courses/1/learning-paths?page=1&pageSize=100&sortedColumn=ID&sortingOrder=ASCENDING&searchTerm=Max%2B1+%26+co')
-            .flush({ numberOfPages: 0 });
-        await fixture.whenStable();
+        // The loading effect reads the search term, so it loads the average and the page at once. The debounced search follows.
+        httpTesting.expectOne(averageProgressRequest).flush({ averageProgress: 42, courseId, totalStudents: 5 });
+        httpTesting.expectOne(searchRequest).flush(searchResults);
+        await vi.advanceTimersByTimeAsync(299);
+        httpTesting.verify();
+        await vi.advanceTimersByTimeAsync(1);
+        httpTesting.expectOne(searchRequest).flush({ numberOfPages: 0 });
+        await vi.advanceTimersByTimeAsync(0);
 
         expect(component.learningPaths()).toEqual([]);
+        httpTesting.verify();
     });
 
     it('should show error message when loading learning paths fails', async () => {
@@ -152,7 +164,7 @@ describe('LearningPathsTableComponent', () => {
     });
 
     it('should format average progress to 2 decimal places', async () => {
-        const mockAverageProgress = { averageProgress: 42.567, courseId: 1, totalStudents: 5 };
+        const mockAverageProgress = { averageProgress: 42.567, courseId, totalStudents: 5 };
         vi.spyOn(learningPathApi, 'getAverageProgressForCourse').mockReturnValue(of(mockAverageProgress));
 
         fixture.detectChanges();
@@ -174,7 +186,7 @@ describe('LearningPathsTableComponent', () => {
     });
 
     it('should format whole numbers with 2 decimal places', async () => {
-        const mockAverageProgress = { averageProgress: 50.0, courseId: 1, totalStudents: 5 };
+        const mockAverageProgress = { averageProgress: 50.0, courseId, totalStudents: 5 };
         vi.spyOn(learningPathApi, 'getAverageProgressForCourse').mockReturnValue(of(mockAverageProgress));
 
         fixture.detectChanges();

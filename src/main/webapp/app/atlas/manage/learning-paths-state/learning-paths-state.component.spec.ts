@@ -7,7 +7,7 @@ import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service'
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { provideHttpClient } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { HealthStatus } from 'app/openapi/model/health-status';
@@ -24,7 +24,7 @@ describe('LearningPathsStateComponent', () => {
 
     const courseId = 1;
 
-    const learningPathHealth = <LearningPathHealth>{
+    const learningPathHealth: LearningPathHealth = {
         missingLearningPaths: 1,
         status: [HealthStatus.Missing, HealthStatus.NoCompetencies, HealthStatus.NoRelations],
     };
@@ -123,13 +123,14 @@ describe('LearningPathsStateComponent', () => {
     });
 
     it('should generate missing learning paths', async () => {
-        const generateMissingLearningPathsSpy = vi.spyOn(learningPathApi, 'generateMissingLearningPathsForCourse').mockReturnValue(of(undefined));
         const successSpy = vi.spyOn(alertService, 'success');
         getLearningPathHealthStatusSpy.mockReturnValue(of({ ...learningPathHealth, status: [HealthStatus.Missing] }));
 
         await clickHealthStateButton(`#health-state-button-${HealthStatus.Missing}`);
 
-        expect(generateMissingLearningPathsSpy).toHaveBeenCalledExactlyOnceWith(courseId);
+        TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: '/api/atlas/courses/1/learning-paths/generate-missing' }).flush(null);
+        await fixture.whenStable();
+
         expect(successSpy).toHaveBeenCalledOnce();
         expect(getLearningPathHealthStatusSpy).toHaveBeenNthCalledWith(2, courseId);
     });

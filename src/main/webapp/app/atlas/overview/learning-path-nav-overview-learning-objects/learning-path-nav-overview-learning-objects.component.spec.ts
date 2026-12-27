@@ -3,6 +3,7 @@ import { of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { LearningPathNavOverviewLearningObjectsComponent } from 'app/atlas/overview/learning-path-nav-overview-learning-objects/learning-path-nav-overview-learning-objects.component';
@@ -21,13 +22,16 @@ describe('LearningPathNavOverviewLearningObjectsComponent', () => {
     const learningPathId = 1;
     const competencyId = 2;
 
-    const learningObjects = [{ id: 1, name: 'Exercise 1', type: LearningObjectType.Exercise, completed: true }] as LearningPathNavigationObject[];
+    const learningObjects: LearningPathNavigationObject[] = [
+        { id: 1, name: 'Exercise 1', type: LearningObjectType.Exercise, completed: true, competencyId, repeatedTest: false, unreleased: false },
+    ];
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [LearningPathNavOverviewLearningObjectsComponent],
             providers: [
                 provideHttpClient(),
+                provideHttpClientTesting(),
                 {
                     provide: TranslateService,
                     useClass: MockTranslateService,
@@ -87,13 +91,10 @@ describe('LearningPathNavOverviewLearningObjectsComponent', () => {
     });
 
     it('should load learning objects', async () => {
-        const getLearningPathCompetencyLearningObjectsSpy = vi.spyOn(learningPathApi, 'getLearningObjectsForCompetency').mockReturnValue(of(learningObjects));
-
         fixture.detectChanges();
+        TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: '/api/atlas/learning-paths/1/competencies/2/learning-objects' }).flush(learningObjects);
         await fixture.whenStable();
-        fixture.detectChanges();
 
-        expect(getLearningPathCompetencyLearningObjectsSpy).toHaveBeenCalledWith(learningPathId, competencyId);
         expect(component.learningObjects()).toEqual(learningObjects);
     });
 

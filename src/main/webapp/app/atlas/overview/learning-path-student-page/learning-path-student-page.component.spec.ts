@@ -14,7 +14,7 @@ import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { LearningPath } from 'app/openapi/model/learning-path';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { MockProvider } from 'ng-mocks';
 
@@ -22,6 +22,7 @@ describe('LearningPathStudentPageComponent', () => {
     let component: LearningPathStudentPageComponent;
     let fixture: ComponentFixture<LearningPathStudentPageComponent>;
     let learningPathApi: LearningPathApi;
+    let httpTesting: HttpTestingController;
     let alertService: AlertService;
 
     const learningPath: LearningPath = {
@@ -49,14 +50,6 @@ describe('LearningPathStudentPageComponent', () => {
                 },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AlertService, useClass: MockAlertService },
-                {
-                    provide: LearningPathApi,
-                    useValue: {
-                        getLearningPathForCurrentUser: vi.fn().mockReturnValue(of(learningPath)),
-                        generateLearningPathForCurrentUser: vi.fn().mockReturnValue(of(learningPath)),
-                        startLearningPathForCurrentUser: vi.fn().mockReturnValue(of(undefined)),
-                    },
-                },
                 MockProvider(ScienceService),
             ],
         })
@@ -71,6 +64,8 @@ describe('LearningPathStudentPageComponent', () => {
             .compileComponents();
 
         learningPathApi = TestBed.inject(LearningPathApi);
+        vi.spyOn(learningPathApi, 'getLearningPathForCurrentUser').mockReturnValue(of(learningPath));
+        httpTesting = TestBed.inject(HttpTestingController);
         alertService = TestBed.inject(AlertService);
 
         fixture = TestBed.createComponent(LearningPathStudentPageComponent);
@@ -131,30 +126,30 @@ describe('LearningPathStudentPageComponent', () => {
 
     it('should generate learning path on start when not found', async () => {
         vi.spyOn(learningPathApi, 'getLearningPathForCurrentUser').mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })));
-        const generateLearningPathSpy = vi.spyOn(learningPathApi, 'generateLearningPathForCurrentUser').mockReturnValue(of(learningPath));
-        const startSpy = vi.spyOn(learningPathApi, 'startLearningPathForCurrentUser');
         const alertSpy = vi.spyOn(alertService, 'error');
 
         fixture.detectChanges();
         await fixture.whenStable();
         expect(alertSpy).not.toHaveBeenCalled();
 
-        await component.startLearningPath();
+        const starting = component.startLearningPath();
+        httpTesting.expectOne({ method: 'POST', url: '/api/atlas/courses/2/learning-path' }).flush(learningPath);
+        await fixture.whenStable();
+        httpTesting.expectOne({ method: 'PATCH', url: '/api/atlas/learning-paths/1/start' }).flush(null);
+        await starting;
 
         expect(component.learningPath()).toEqual({ ...learningPath, startedByStudent: true });
-        expect(generateLearningPathSpy).toHaveBeenCalledExactlyOnceWith(courseId);
-        expect(startSpy).toHaveBeenCalledExactlyOnceWith(learningPath.id);
     });
 
     it('should set learning path to started', async () => {
-        const startedSpy = vi.spyOn(learningPathApi, 'startLearningPathForCurrentUser');
         fixture.detectChanges();
         await fixture.whenStable();
 
-        await component.startLearningPath();
+        const starting = component.startLearningPath();
+        httpTesting.expectOne({ method: 'PATCH', url: '/api/atlas/learning-paths/1/start' }).flush(null);
+        await starting;
 
         expect(component.learningPath()).toEqual({ ...learningPath, startedByStudent: true });
-        expect(startedSpy).toHaveBeenCalledExactlyOnceWith(learningPath.id);
     });
 
     it('should set isLoading correctly during learning path start', async () => {

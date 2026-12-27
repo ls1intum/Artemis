@@ -17,12 +17,15 @@ describe('LearningPathNavigationService', () => {
 
     const learningPathId = 1;
 
-    const learningPathNavigationDto = {
+    const learningPathNavigationDto: LearningPathNavigation = {
         predecessorLearningObject: {
             id: 1,
             name: 'Lecture 1',
             completed: true,
             type: LearningObjectType.Lecture,
+            competencyId: 3,
+            repeatedTest: false,
+            unreleased: false,
         },
         currentLearningObject: {
             id: 2,
@@ -30,15 +33,20 @@ describe('LearningPathNavigationService', () => {
             completed: false,
             type: LearningObjectType.Exercise,
             competencyId: 3,
+            repeatedTest: false,
+            unreleased: false,
         },
         successorLearningObject: {
             id: 3,
             name: 'Lecture 2',
             completed: false,
             type: LearningObjectType.Lecture,
+            competencyId: 3,
+            repeatedTest: false,
+            unreleased: false,
         },
         progress: 40,
-    } as LearningPathNavigation;
+    };
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -75,7 +83,7 @@ describe('LearningPathNavigationService', () => {
     it('should load relative learning path navigation', async () => {
         const loading = learningPathNavigationService.loadRelativeLearningPathNavigation(learningPathId, learningPathNavigationDto.currentLearningObject!);
         TestBed.inject(HttpTestingController)
-            .expectOne('/api/atlas/learning-paths/1/relative-navigation?learningObjectId=2&learningObjectType=EXERCISE&competencyId=3')
+            .expectOne({ method: 'GET', url: '/api/atlas/learning-paths/1/relative-navigation?learningObjectId=2&learningObjectType=EXERCISE&competencyId=3' })
             .flush(learningPathNavigationDto);
         await loading;
 
@@ -85,15 +93,18 @@ describe('LearningPathNavigationService', () => {
     });
 
     it('should complete learning path', async () => {
-        const navigationDto = {
+        const navigationDto: LearningPathNavigation = {
             predecessorLearningObject: {
                 id: 2,
                 name: 'Exercise 1',
                 completed: false,
                 type: LearningObjectType.Exercise,
+                competencyId: 3,
+                repeatedTest: false,
+                unreleased: false,
             },
             progress: 90,
-        } as LearningPathNavigation;
+        };
 
         vi.spyOn(learningPathApi, 'getLearningPathNavigation').mockReturnValue(of(navigationDto));
         const completeLearningPathSpy = vi.spyOn(learningPathNavigationService, 'completeLearningPath');

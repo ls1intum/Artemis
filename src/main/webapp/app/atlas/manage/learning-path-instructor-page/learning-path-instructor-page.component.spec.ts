@@ -6,7 +6,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { ActivatedRoute } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -109,12 +109,14 @@ describe('LearningPathInstructorPageComponent', () => {
     });
 
     it('should enable learning paths', async () => {
-        const enableLearningPathsSpy = vi.spyOn(learningPathApi, 'enableLearningPathsForCourse').mockReturnValue(of(undefined));
-
+        const httpTesting = TestBed.inject(HttpTestingController);
         fixture.detectChanges();
-        await component.enableLearningPaths();
+        await fixture.whenStable();
 
-        expect(enableLearningPathsSpy).toHaveBeenCalledExactlyOnceWith(courseId);
+        const enabling = component.enableLearningPaths();
+        httpTesting.expectOne({ method: 'PUT', url: '/api/atlas/courses/1/learning-paths/enable' }).flush(null);
+        await enabling;
+
         expect(component.learningPathsEnabled()).toBeTruthy();
     });
 
