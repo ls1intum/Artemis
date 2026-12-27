@@ -62,8 +62,8 @@ describe('ProgrammingExerciseRepositoryAndBuildPlanDetailsComponent', () => {
         },
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ProgrammingExerciseRepositoryAndBuildPlanDetailsComponent, MockComponent(HelpIconComponent), ProgrammingExerciseBuildPlanCheckoutDirectoriesComponent],
             providers: [
                 { provide: ProgrammingExerciseService, useClass: MockProgrammingExerciseService },

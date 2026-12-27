@@ -7,9 +7,8 @@ name: Liquibase Schema
 # the changelogs it folded — this workflow is what establishes that, which is why cutting a baseline
 # is allowed to be routine. See documentation/docs/developer/guidelines/database-migration-consolidation.mdx.
 #
-# The layout check is pure source analysis and runs on its own, so the structural rules report before
-# any container starts. The database checks need Docker but no Gradle build beyond resolving the JDBC
-# drivers, and the whole matrix finishes in a couple of minutes.
+# The layout check is pure source analysis and runs in ci-repository-checks.yml. The database checks need Docker but no
+# Gradle build beyond resolving the JDBC drivers, and the whole matrix finishes in a couple of minutes.
 
 on:
   workflow_call:
@@ -30,26 +29,6 @@ env:
   java: 25
 
 jobs:
-  layout:
-    name: Changelog Layout
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.commit_sha }}
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.14'
-      - name: Changelog layout check
-        run: python3 supporting_scripts/liquibase/verify_schema.py --check layout
-      - name: Unbounded-text guard unit tests
-        run: python3 supporting_scripts/liquibase/test_unbounded_text_guard.py
-
   schema:
     name: Schema (${{ matrix.database }})
     runs-on: ubuntu-latest

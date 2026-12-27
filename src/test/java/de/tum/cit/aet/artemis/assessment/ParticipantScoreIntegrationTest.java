@@ -770,7 +770,9 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     private double student2OverviewPoints() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "student2");
+        queryInterceptor.startQueryCount();
         var overview = request.get("/api/course/courses/" + courseId + "/exercises-for-overview", HttpStatus.OK, CourseExercisesForOverviewDTO.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("initialization_state")).hasSize(2);
         return overview.totalScores().studentScores().absoluteScore();
     }
 

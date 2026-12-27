@@ -8,6 +8,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -76,6 +78,9 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Autowired
     private SubmissionTestRepository submissionRepository;
 
+    @Autowired
+    private ParticipationDeletionService participationDeletionService;
+
     private Course course1;
 
     private Course course2;
@@ -103,7 +108,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
             submissionRepository.save(text);
             var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);
             attempt.setExercises(List.of(exercise));
-            attempt.setStudentParticipations(List.of(participation));
+            attempt.setStudentParticipations(Set.of(participation));
             studentExamRepository.save(attempt);
             attempts.add(attempt.getId());
             participations.add(participation.getId());
@@ -117,6 +122,23 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         queryInterceptor.startQueryCount();
         assertThat(examService.calculateExamScores(exam.getId()).studentResults()).hasSizeGreaterThanOrEqualTo(4);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("student_exam_participation") && sql.contains("submission_date")).hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void deletingAParticipationRemovesItFromItsAttempt() {
+        var exam = examUtilService.addExerciseGroupsAndExercisesToExam(practiceExam1, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var deleted = participationService.startExercise(exercise, student1, true, false);
+        var kept = participationService.startExercise(exercise, student1, true, false);
+        var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);
+        attempt.setStudentParticipations(Set.of(deleted, kept));
+        studentExamRepository.save(attempt);
+
+        participationDeletionService.delete(deleted.getId());
+
+        assertThat(studentExamRepository.findWithStudentParticipationsById(attempt.getId()).orElseThrow().getStudentParticipations()).containsExactly(kept);
+        assertThat(studentExamRepository.isSubmitted(deleted.getId())).isEmpty();
     }
 
     @BeforeEach

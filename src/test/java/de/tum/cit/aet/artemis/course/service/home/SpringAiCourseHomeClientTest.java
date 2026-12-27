@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -39,6 +41,7 @@ import de.tum.cit.aet.artemis.course.config.CourseHomeAiProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 
+@Execution(ExecutionMode.CONCURRENT)
 class SpringAiCourseHomeClientTest {
 
     private static final LlmProperties.Preset PRESET = LlmTestCatalog.preset("local", "test-model", LlmProperties.Api.RESPONSES);

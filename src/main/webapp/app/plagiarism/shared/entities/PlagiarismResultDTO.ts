@@ -4,13 +4,13 @@ import { PlagiarismResult } from 'app/plagiarism/shared/entities/PlagiarismResul
  * Result of the automatic plagiarism detection for exercises.
  */
 export interface PlagiarismResultDTO {
-    plagiarismResult: PlagiarismResult;
-    plagiarismResultStats: PlagiarismResultStatsDTO;
+    plagiarismResult?: PlagiarismResult;
+    plagiarismResultStats?: PlagiarismResultStatsDTO;
 }
 
 export interface PlagiarismResultStatsDTO {
-    numberOfDetectedSubmissions: number;
-    averageSimilarity: number;
-    maximalSimilarity: number;
-    createdBy: string;
+    numberOfDetectedSubmissions?: number;
+    averageSimilarity?: number;
+    maximalSimilarity?: number;
+    createdBy?: string;
 }

@@ -33,8 +33,8 @@ import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationFactory;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
-import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
@@ -56,14 +56,12 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseFactory;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -88,7 +86,7 @@ public class ExamUtilService {
     private static final ZonedDateTime FUTURE_FUTURE_TIMESTAMP = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private ExerciseConfigurationService exerciseConfigurationService;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private CourseTestRepository courseRepo;
@@ -121,9 +119,6 @@ public class ExamUtilService {
     private UserTestRepository userRepo;
 
     @Autowired
-    private UserCourseRoleTestRepository userCourseRoleTestRepository;
-
-    @Autowired
     private ExerciseGroupRepository exerciseGroupRepository;
 
     @Autowired
@@ -145,9 +140,6 @@ public class ExamUtilService {
     private ExamSessionRepository examSessionRepository;
 
     @Autowired
-    private ModelingExerciseTestRepository modelingExerciseRepository;
-
-    @Autowired
     private GradingCriterionRepository gradingCriterionRepository;
 
     /**
@@ -163,7 +155,7 @@ public class ExamUtilService {
         Exam exam = addExamWithUser(course, user, false, visible, start, end);
         course.addExam(exam);
         addExerciseGroupsAndExercisesToExam(exam, false);
-        return courseRepo.saveWithDefaultConfigurations(course);
+        return testEntityStore.store(course);
     }
 
     /**
@@ -185,9 +177,7 @@ public class ExamUtilService {
         ExerciseGroup exerciseGroup = addExerciseGroupWithExamAndCourse(true);
         ModelingExercise classExercise = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, exerciseGroup);
         classExercise.setTitle(title);
-        classExercise = modelingExerciseRepository.save(classExercise);
-        exerciseConfigurationService.initialize(classExercise);
-        return classExercise;
+        return testEntityStore.store(classExercise);
     }
 
     /**
@@ -201,9 +191,7 @@ public class ExamUtilService {
         ExerciseGroup exerciseGroup = addEnrolledExerciseGroupWithExamAndCourse(true, userPrefix);
         ModelingExercise classExercise = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, exerciseGroup);
         classExercise.setTitle(title);
-        classExercise = modelingExerciseRepository.save(classExercise);
-        exerciseConfigurationService.initialize(classExercise);
-        return classExercise;
+        return testEntityStore.store(classExercise);
     }
 
     /**
@@ -217,7 +205,7 @@ public class ExamUtilService {
         Exam exam = addExamWithUser(course, user, false, ZonedDateTime.now().minusMinutes(1), ZonedDateTime.now(), ZonedDateTime.now().plusMinutes(1));
         course.addExam(exam);
         addExerciseGroupsAndExercisesToExam(exam, false);
-        return courseRepo.saveWithDefaultConfigurations(course);
+        return testEntityStore.store(course);
     }
 
     /**
@@ -688,26 +676,22 @@ public class ExamUtilService {
         ExerciseGroup modellingGroup = exam.getExerciseGroups().getFirst();
         Exercise modelling = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, modellingGroup);
         modellingGroup.addExercise(modelling);
-        exerciseRepository.save(modelling);
-        exerciseConfigurationService.initialize(modelling);
+        testEntityStore.store(modelling);
 
         ExerciseGroup textGroup = exam.getExerciseGroups().get(1);
         Exercise text = TextExerciseFactory.generateTextExerciseForExam(textGroup);
         textGroup.addExercise(text);
-        exerciseRepository.save(text);
-        exerciseConfigurationService.initialize(text);
+        testEntityStore.store(text);
 
         ExerciseGroup fileUploadGroup = exam.getExerciseGroups().get(2);
         Exercise fileUpload = FileUploadExerciseFactory.generateFileUploadExerciseForExam("png", fileUploadGroup);
         fileUploadGroup.addExercise(fileUpload);
-        exerciseRepository.save(fileUpload);
-        exerciseConfigurationService.initialize(fileUpload);
+        testEntityStore.store(fileUpload);
 
         ExerciseGroup quizGroup = exam.getExerciseGroups().get(3);
         Exercise quiz = QuizExerciseFactory.generateQuizExerciseForExam(quizGroup);
         quizGroup.addExercise(quiz);
-        exerciseRepository.save(quiz);
-        exerciseConfigurationService.initialize(quiz);
+        testEntityStore.store(quiz);
 
         return exam;
     }
@@ -723,14 +707,12 @@ public class ExamUtilService {
         ExerciseGroup programmingGroup = exam.getExerciseGroups().get(4);
         ProgrammingExercise programmingExercise = ProgrammingExerciseFactory.generateProgrammingExerciseForExam(programmingGroup);
         Set<GradingCriterion> gradingCriteria = ProgrammingExerciseFactory.generateGradingCriteria(programmingExercise);
-        exerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
+        testEntityStore.store(programmingExercise);
         saveBuildConfig(programmingExercise);
         gradingCriterionRepository.saveAll(gradingCriteria);
 
         programmingGroup.addExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         return exam;
     }
 
@@ -919,10 +901,8 @@ public class ExamUtilService {
         TextExercise textExercise1 = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup0, "Text");
         TextExercise textExercise2 = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup0, "Text");
         exerciseGroup0.setExercises(Set.of(textExercise1, textExercise2));
-        exerciseRepository.save(textExercise1);
-        exerciseConfigurationService.initialize(textExercise1);
-        exerciseRepository.save(textExercise2);
-        exerciseConfigurationService.initialize(textExercise2);
+        testEntityStore.store(textExercise1);
+        testEntityStore.store(textExercise2);
         QuizExercise quizExercise1;
         if (withAllQuizQuestionTypes) {
             quizExercise1 = QuizExerciseFactory.createQuizWithAllQuestionTypesForExam(exerciseGroup1, "Quiz");
@@ -933,38 +913,30 @@ public class ExamUtilService {
 
         QuizExercise quizExercise2 = QuizExerciseFactory.createQuizForExam(exerciseGroup1);
         exerciseGroup1.setExercises(Set.of(quizExercise1, quizExercise2));
-        exerciseRepository.save(quizExercise1);
-        exerciseConfigurationService.initialize(quizExercise1);
-        exerciseRepository.save(quizExercise2);
-        exerciseConfigurationService.initialize(quizExercise2);
+        testEntityStore.store(quizExercise1);
+        testEntityStore.store(quizExercise2);
 
         FileUploadExercise fileUploadExercise1 = FileUploadExerciseFactory.generateFileUploadExerciseForExam("pdf", exerciseGroup2, "FileUpload");
         FileUploadExercise fileUploadExercise2 = FileUploadExerciseFactory.generateFileUploadExerciseForExam("pdf", exerciseGroup2, "FileUpload");
         exerciseGroup2.setExercises(Set.of(fileUploadExercise1, fileUploadExercise2));
-        exerciseRepository.save(fileUploadExercise1);
-        exerciseConfigurationService.initialize(fileUploadExercise1);
-        exerciseRepository.save(fileUploadExercise2);
-        exerciseConfigurationService.initialize(fileUploadExercise2);
+        testEntityStore.store(fileUploadExercise1);
+        testEntityStore.store(fileUploadExercise2);
 
         ModelingExercise modelingExercise1 = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, exerciseGroup3, "Modeling");
         ModelingExercise modelingExercise2 = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, exerciseGroup3, "Modeling");
         exerciseGroup3.setExercises(Set.of(modelingExercise1, modelingExercise2));
-        exerciseRepository.save(modelingExercise1);
-        exerciseConfigurationService.initialize(modelingExercise1);
-        exerciseRepository.save(modelingExercise2);
-        exerciseConfigurationService.initialize(modelingExercise2);
+        testEntityStore.store(modelingExercise1);
+        testEntityStore.store(modelingExercise2);
 
         TextExercise bonusTextExercise = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup4);
         bonusTextExercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_AS_BONUS);
         exerciseGroup4.setExercises(Set.of(bonusTextExercise));
-        exerciseRepository.save(bonusTextExercise);
-        exerciseConfigurationService.initialize(bonusTextExercise);
+        testEntityStore.store(bonusTextExercise);
 
         TextExercise notIncludedTextExercise = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup5);
         notIncludedTextExercise.setIncludedInOverallScore(IncludedInOverallScore.NOT_INCLUDED);
         exerciseGroup5.setExercises(Set.of(notIncludedTextExercise));
-        exerciseRepository.save(notIncludedTextExercise);
-        exerciseConfigurationService.initialize(notIncludedTextExercise);
+        testEntityStore.store(notIncludedTextExercise);
 
         if (withProgrammingExercise) {
             ExamFactory.generateExerciseGroup(true, exam); // programming
@@ -974,11 +946,9 @@ public class ExamUtilService {
             var exerciseGroup6 = exam.getExerciseGroups().get(6);
             // Programming exercises need a proper setup for 'prepare exam start' to work
             ProgrammingExercise programmingExercise1 = ProgrammingExerciseFactory.generateProgrammingExerciseForExam(exerciseGroup6, "Programming");
-            exerciseRepository.save(programmingExercise1);
-            exerciseConfigurationService.initialize(programmingExercise1);
+            testEntityStore.store(programmingExercise1);
             saveBuildConfig(programmingExercise1);
-            programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise1);
-            programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise1);
+            programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise1);
 
             exerciseGroup6.setExercises(Set.of(programmingExercise1));
         }
@@ -1007,18 +977,14 @@ public class ExamUtilService {
         TextExercise textExercise1 = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup0);
         TextExercise textExercise2 = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup0);
         exerciseGroup0.setExercises(Set.of(textExercise1, textExercise2));
-        exerciseRepository.save(textExercise1);
-        exerciseConfigurationService.initialize(textExercise1);
-        exerciseRepository.save(textExercise2);
-        exerciseConfigurationService.initialize(textExercise2);
+        testEntityStore.store(textExercise1);
+        testEntityStore.store(textExercise2);
 
         ModelingExercise modelingExercise1 = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, exerciseGroup1);
         ModelingExercise modelingExercise2 = ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, exerciseGroup1);
         exerciseGroup1.setExercises(Set.of(modelingExercise1, modelingExercise2));
-        exerciseRepository.save(modelingExercise1);
-        exerciseConfigurationService.initialize(modelingExercise1);
-        exerciseRepository.save(modelingExercise2);
-        exerciseConfigurationService.initialize(modelingExercise2);
+        testEntityStore.store(modelingExercise1);
+        testEntityStore.store(modelingExercise2);
 
         if (withProgrammingExercise) {
             ExamFactory.generateExerciseGroup(true, exam); // programming
@@ -1027,11 +993,9 @@ public class ExamUtilService {
             var exerciseGroup2 = exam.getExerciseGroups().get(2);
             // Programming exercises need a proper setup for 'prepare exam start' to work
             ProgrammingExercise programmingExercise1 = ProgrammingExerciseFactory.generateProgrammingExerciseForExam(exerciseGroup2);
-            exerciseRepository.save(programmingExercise1);
-            exerciseConfigurationService.initialize(programmingExercise1);
+            testEntityStore.store(programmingExercise1);
             saveBuildConfig(programmingExercise1);
-            programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise1);
-            programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise1);
+            programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise1);
             exerciseGroup2.setExercises(Set.of(programmingExercise1));
         }
 
@@ -1042,8 +1006,7 @@ public class ExamUtilService {
             var exerciseGroup3 = exam.getExerciseGroups().get(2 + (withProgrammingExercise ? 1 : 0));
             // Programming exercises need a proper setup for 'prepare exam start' to work
             QuizExercise quizExercise = QuizExerciseFactory.createQuizForExam(exerciseGroup3);
-            exerciseRepository.save(quizExercise);
-            exerciseConfigurationService.initialize(quizExercise);
+            testEntityStore.store(quizExercise);
             exerciseGroup3.setExercises(Set.of(quizExercise));
         }
         return exam;
@@ -1060,7 +1023,7 @@ public class ExamUtilService {
         Exam exam = ExamFactory.generateExam(course);
         ExerciseGroup exerciseGroup = ExamFactory.generateExerciseGroup(mandatory, exam);
 
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         exam = examRepository.save(exam);
 
         Optional<Course> optionalCourse = courseRepo.findById(course.getId());
@@ -1114,7 +1077,7 @@ public class ExamUtilService {
         }
         ExerciseGroup exerciseGroup = ExamFactory.generateExerciseGroup(mandatory, exam);
 
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         exam = examRepository.save(exam);
 
         Optional<Course> optionalCourse = courseRepo.findById(course.getId());
@@ -1161,7 +1124,7 @@ public class ExamUtilService {
         Exam exam = ExamFactory.generateExamWithStudentReviewDates(course);
         ExerciseGroup exerciseGroup = ExamFactory.generateExerciseGroup(mandatory, exam);
 
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         exam = examRepository.save(exam);
 
         Optional<Course> optionalCourse = courseRepo.findById(course.getId());
@@ -1252,8 +1215,7 @@ public class ExamUtilService {
         studentParticipationRepo.save(participation);
         submissionRepository.save(submission);
 
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
         // quiz exercise
         exercise = exerciseGroups.get(1).getExercises().iterator().next();
         participation = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, exercise, user);
@@ -1268,8 +1230,7 @@ public class ExamUtilService {
         submission.addResult(result);
         studentParticipationRepo.save(participation);
         submissionRepository.save(submission);
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
         // file upload
         exercise = exerciseGroups.get(2).getExercises().iterator().next();
         participation = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, exercise, user);
@@ -1284,8 +1245,7 @@ public class ExamUtilService {
         submission.addResult(result);
         studentParticipationRepo.save(participation);
         submissionRepository.save(submission);
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
         // modeling
         exercise = exerciseGroups.get(3).getExercises().iterator().next();
         participation = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, exercise, user);
@@ -1296,8 +1256,7 @@ public class ExamUtilService {
         studentExam.addExercise(exercise);
         studentParticipationRepo.save(participation);
         submissionRepository.save(submission);
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
         result = participationUtilService.generateResultWithScore(submission, studentExam.getUser(), 3.0);
         submission.addResult(result);
         studentParticipationRepo.save(participation);
@@ -1317,8 +1276,7 @@ public class ExamUtilService {
         submission.addResult(result);
         studentParticipationRepo.save(participation);
         submissionRepository.save(submission);
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
 
         studentExamRepository.save(studentExam);
     }
@@ -1361,9 +1319,7 @@ public class ExamUtilService {
     public TextExercise addCourseExamWithReviewDatesExerciseGroupWithOneTextExercise() {
         ExerciseGroup exerciseGroup = addExerciseGroupWithExamWithReviewDatesAndCourse(true);
         TextExercise textExercise = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup);
-        var savedExercise = exerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(textExercise);
     }
 
     /**
@@ -1376,9 +1332,7 @@ public class ExamUtilService {
     public TextExercise addEnrolledCourseExamWithReviewDatesExerciseGroupWithOneTextExercise(String userPrefix) {
         ExerciseGroup exerciseGroup = addEnrolledExerciseGroupWithExamWithReviewDatesAndCourse(true, userPrefix);
         TextExercise textExercise = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup);
-        var savedExercise = exerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(textExercise);
     }
 
     /**
@@ -1389,9 +1343,7 @@ public class ExamUtilService {
     public TextExercise addCourseExamExerciseGroupWithOneTextExercise() {
         ExerciseGroup exerciseGroup = addExerciseGroupWithExamAndCourse(true);
         TextExercise textExercise = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup);
-        var savedExercise = exerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(textExercise);
     }
 
     /**
@@ -1405,9 +1357,7 @@ public class ExamUtilService {
         ExerciseGroup exerciseGroup = addExerciseGroupWithExamAndCourse(true);
         TextExercise textExercise = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup);
         textExercise.setTitle(title);
-        var savedExercise = exerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(textExercise);
     }
 
     /**
@@ -1435,9 +1385,7 @@ public class ExamUtilService {
         if (title != null) {
             textExercise.setTitle(title);
         }
-        var savedExercise = exerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(textExercise);
     }
 
     /**
@@ -1447,7 +1395,7 @@ public class ExamUtilService {
      */
     public Exam setupExamWithTwoCorrectionRounds() {
         Course course = CourseFactory.generateCourse(null, PAST_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         Exam exam = addExam(course);
         exam.setNumberOfCorrectionRoundsInExam(2);
         exam.setStartDate(ZonedDateTime.now().minusHours(2));
@@ -1486,9 +1434,7 @@ public class ExamUtilService {
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         programmingExercise.setSecondCorrectionEnabled(true);
         programmingExercise.setMaxPoints(10.0);
-        var savedExercise = exerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(programmingExercise);
     }
 
     /**

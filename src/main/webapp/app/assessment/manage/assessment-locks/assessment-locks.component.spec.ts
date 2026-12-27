@@ -45,8 +45,8 @@ describe('AssessmentLocksComponent', () => {
     const programmingSubmission = { id: 24, submissionExerciseType: SubmissionExerciseType.PROGRAMMING } as ProgrammingSubmission;
     let windowConfirmStub: MockInstance;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [AssessmentLocksComponent, MockPipe(ArtemisTranslatePipe), MockRouterLinkDirective, MockHasAnyAuthorityDirective, MockPipe(ArtemisDatePipe)],
             providers: [
                 provideRouter([]),
@@ -64,15 +64,13 @@ describe('AssessmentLocksComponent', () => {
                 },
                 provideTranslateService(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                programmingAssessmentService = TestBed.inject(ProgrammingAssessmentManualResultService);
-                textAssessmentService = TestBed.inject(TextAssessmentService);
-                fileUploadAssessmentService = TestBed.inject(FileUploadAssessmentService);
-                modelingAssessmentService = TestBed.inject(ModelingAssessmentService);
-                courseService = TestBed.inject(CourseManagementService);
-            });
+        }).compileComponents();
+
+        programmingAssessmentService = TestBed.inject(ProgrammingAssessmentManualResultService);
+        textAssessmentService = TestBed.inject(TextAssessmentService);
+        fileUploadAssessmentService = TestBed.inject(FileUploadAssessmentService);
+        modelingAssessmentService = TestBed.inject(ModelingAssessmentService);
+        courseService = TestBed.inject(CourseManagementService);
     });
 
     beforeEach(() => {

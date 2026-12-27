@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.assessment.repository.GradingInstructionRepository
 import de.tum.cit.aet.artemis.assessment.service.ExampleSubmissionService;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.assessment.service.TutorParticipationService;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.TutorParticipationTestRepository;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -54,6 +55,9 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Autowired
     private ExampleSubmissionService exampleSubmissionService;
+
+    @Autowired
+    private ExampleSubmissionTestRepository exampleSubmissionRepository;
 
     @Autowired
     private TutorParticipationService tutorParticipationService;
@@ -86,7 +90,7 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @BeforeEach
     void initTestCase() throws Exception {
-        userUtilService.addUsers(TEST_PREFIX, 0, 1, 0, 0);
+        userUtilService.addUsers(TEST_PREFIX, 0, 1, 0, 1);
         Course course = courseUtilService.addEnrolledCourseWithModelingAndTextExercise(TEST_PREFIX);
         for (Exercise exercise : course.getExercises()) {
             if (exercise instanceof ModelingExercise) {
@@ -232,6 +236,23 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
         exampleSubmission.getSubmission().getLatestResult().addFeedback(ParticipationFactory.createPositiveFeedback(FeedbackType.MANUAL_UNREFERENCED));
         var path = "/api/assessment/exercises/" + textExercise.getId() + "/assess-example-submission";
         request.post(path, exampleSubmission, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void resettingAnExerciseDeletesOnlyItsTutorParticipations() throws Exception {
+        ExampleSubmission exampleSubmission = prepareTextExampleSubmission(true);
+        String assessExample = "/api/assessment/exercises/" + textExercise.getId() + "/assess-example-submission";
+        var trained = request.postWithResponseBody(assessExample, exampleSubmission, TutorParticipationDTO.class, HttpStatus.OK);
+        assertThat(trained.trainedExampleSubmissions()).as("The tutor trained with the example submission").hasSize(1);
+        request.post("/api/assessment/exercises/" + modelingExercise.getId() + "/tutor-participations", null, HttpStatus.CREATED);
+
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        request.delete("/api/exercise/exercises/" + textExercise.getId() + "/reset", HttpStatus.OK);
+
+        assertThat(tutorParticipationRepository.findByAssessedExercise(textExercise)).as("Tutors start again after the reset").isEmpty();
+        assertThat(exampleSubmissionRepository.existsById(exampleSubmission.getId())).as("The example submissions belong to the exercise and stay").isTrue();
+        assertThat(tutorParticipationRepository.findByAssessedExercise(modelingExercise)).as("Other exercises are not affected").hasSize(1);
     }
 
     @NonNull

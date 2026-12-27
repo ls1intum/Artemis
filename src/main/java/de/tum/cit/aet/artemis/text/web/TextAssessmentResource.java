@@ -368,7 +368,7 @@ public class TextAssessmentResource extends AssessmentResource {
     @PostMapping("participations/{participationId}/submissions/{submissionId}/cancel-assessment")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<Void> cancelAssessment(@PathVariable Long participationId, @PathVariable Long submissionId,
+    public ResponseEntity<Void> cancelTextAssessment(@PathVariable Long participationId, @PathVariable Long submissionId,
             @RequestParam(value = "resultId", required = false) Long resultId) {
         Submission submission = submissionRepository.findByIdWithResultsElseThrow(submissionId);
         if (submission.getParticipation() == null) {
@@ -390,11 +390,10 @@ public class TextAssessmentResource extends AssessmentResource {
      * @param resultId        - the id of the result which should get deleted
      * @return 200 Ok response if canceling was successful, 403 Forbidden if current user is not an instructor of the course or an admin
      */
-    @Override
     @DeleteMapping("participations/{participationId}/text-submissions/{submissionId}/results/{resultId}")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<Void> deleteAssessment(@PathVariable Long participationId, @PathVariable Long submissionId, @PathVariable Long resultId) {
+    public ResponseEntity<Void> deleteTextAssessment(@PathVariable Long participationId, @PathVariable Long submissionId, @PathVariable Long resultId) {
         return super.deleteAssessment(participationId, submissionId, resultId);
     }
 

@@ -6,11 +6,10 @@ import { AssessmentHeaderComponent } from 'app/assessment/manage/assessment-head
 import { ComplaintsForTutorComponent } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
 import { AssessmentComplaintAlertComponent } from 'app/assessment/manage/assessment-complaint-alert/assessment-complaint-alert.component';
 import { Complaint, ComplaintType } from 'app/assessment/shared/entities/complaint.model';
-import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
+import { MockComponent, MockDirective } from 'ng-mocks';
 import { AssessmentWarningComponent } from 'app/assessment/manage/assessment-warning/assessment-warning.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MockQueryParamsDirective, MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { ActivatedRoute } from '@angular/router';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -31,10 +30,10 @@ describe('AssessmentLayoutComponent', () => {
     let lockLostMessages: Subject<AssessmentLockLostDTO>;
     let subscribe: ReturnType<typeof vi.fn>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         lockLostMessages = new Subject<AssessmentLockLostDTO>();
         subscribe = vi.fn().mockReturnValue(lockLostMessages);
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 MockDirective(TumAetUiTooltipDirective),
                 MockComponent(ComplaintsForTutorComponent),
@@ -48,24 +47,21 @@ describe('AssessmentLayoutComponent', () => {
                 MockQueryParamsDirective,
             ],
             providers: [
-                MockProvider(TextAssessmentAnalytics),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: WebsocketService, useValue: { subscribe } },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(AssessmentLayoutComponent);
-                component = fixture.componentInstance;
-                fixture.componentRef.setInput('isLoading', false);
-                fixture.componentRef.setInput('isTeamMode', false);
-                fixture.componentRef.setInput('isAssessor', true);
-                fixture.componentRef.setInput('exerciseDashboardLink', []);
-                fixture.componentRef.setInput('canOverride', false);
-                fixture.componentRef.setInput('hasAssessmentDueDatePassed', true);
-                fixture.detectChanges();
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(AssessmentLayoutComponent);
+        component = fixture.componentInstance;
+        fixture.componentRef.setInput('isLoading', false);
+        fixture.componentRef.setInput('isTeamMode', false);
+        fixture.componentRef.setInput('isAssessor', true);
+        fixture.componentRef.setInput('exerciseDashboardLink', []);
+        fixture.componentRef.setInput('canOverride', false);
+        fixture.componentRef.setInput('hasAssessmentDueDatePassed', true);
+        fixture.detectChanges();
     });
 
     it('should create', () => {

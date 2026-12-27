@@ -100,6 +100,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.dto.CommitHistoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
 import de.tum.cit.aet.artemis.programming.dto.PendingProgrammingSubmissionDTO;
 import de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO;
@@ -285,7 +286,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
         String body = assertThatDb(
                 () -> request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK, String.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+                .hasBeenCalledAtMostTimes(7);
 
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains(".id=?")).hasSize(1);
         var exerciseBuildConfig = JsonMapper.builder().build().readTree(body).get("exercise").get("buildConfig");
@@ -637,7 +638,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(7);
 
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("template_participation_id"));
         assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
@@ -649,7 +650,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = setupExamExerciseWithParticipationAndResult(1, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(7);
 
         assertThat(requestedResult).isNotNull();
     }
@@ -1656,7 +1657,9 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetLatestPendingSubmissionIfExists_student() throws Exception {
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(61L));
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
-        request.get(participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission", HttpStatus.OK, ProgrammingSubmission.class);
+        String url = participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission";
+        var pending = assertThatDb(() -> request.get(url, HttpStatus.OK, ProgrammingSubmission.class)).hasBeenCalledAtMostTimes(2);
+        assertThat(pending.getId()).isEqualTo(submission.getId());
     }
 
     @Test
@@ -1737,8 +1740,11 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         ProgrammingSubmission notPendingSubmission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(55L));
         programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise, notPendingSubmission, TEST_PREFIX + "student3");
 
+        queryInterceptor.startQueryCount();
         List<PendingProgrammingSubmissionDTO> returnedSubmissions = request.getList(exercisesBaseUrl + programmingExercise.getId() + "/latest-pending-submissions", HttpStatus.OK,
                 PendingProgrammingSubmissionDTO.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSize(2);
 
         // There is one entry per student participation; the two pending submissions carry their submission id, the
         // participation whose latest submission already has a result carries a null submission.
@@ -2709,6 +2715,42 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void retrieveCommitHistoryWithVisibleResultBadges() throws Exception {
+        startExercise();
+        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
+        var commit = commitToParticipationRepository(participation, Map.of("src/Student.java", "class Student {}"), "Graded commit");
+        var submission = new ProgrammingSubmission();
+        submission.setCommitHash(commit.getName());
+        submission.setSubmissionDate(ZonedDateTime.now().minusMinutes(1));
+        var saved = participationUtilService.addSubmission(participation, submission);
+        var visible = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now(), saved);
+        for (var visibility : List.of(Visibility.ALWAYS, Visibility.NEVER)) {
+            var feedback = new Feedback();
+            feedback.setType(FeedbackType.AUTOMATIC);
+            feedback.setPositive(true);
+            feedback.setVisibility(visibility);
+            feedback.setDetailText("Feedback loaded only in the dialog");
+            participationUtilService.addFeedbackToResult(feedback, visible);
+        }
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, saved);
+        // Asking for AI feedback after the build must leave the official grade on the commit.
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, null, saved);
+        var url = participationsBaseUrl + participation.getId() + "/commit-history-with-results";
+        var history = assertThatDb(() -> request.get(url, HttpStatus.OK, CommitHistoryDTO.class)).hasBeenCalledAtMostTimes(6);
+        assertThat(history.commits()).extracting(CommitInfoDTO::hash).contains(commit.getName());
+        assertThat(history.participation().submissions()).singleElement().satisfies(row -> {
+            assertThat(row.commitHash()).isEqualTo(commit.getName());
+            assertThat(row.results()).singleElement().satisfies(badge -> {
+                assertThat(badge.id()).isEqualTo(visible.getId());
+                assertThat(badge.testCaseCount()).isOne();
+                assertThat(badge.passedTestCaseCount()).isOne();
+                assertThat(badge.feedbacks()).isNullOrEmpty();
+            });
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void retrieveCommitHistoryStudentSuccess() throws Exception {
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         String commitMessage = "Student commit history";
@@ -2723,6 +2765,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void retrieveCommitHistoryStudentNotOwningParticipationForbidden() throws Exception {
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student2");
         request.getList("/api/programming/programming-exercise-participations/" + participation.getId() + "/commit-history", HttpStatus.FORBIDDEN, CommitInfoDTO.class);
+        request.get(participationsBaseUrl + participation.getId() + "/commit-history-with-results", HttpStatus.FORBIDDEN, CommitHistoryDTO.class);
     }
 
     @Test

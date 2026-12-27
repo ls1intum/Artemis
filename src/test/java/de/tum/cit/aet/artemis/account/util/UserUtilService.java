@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -38,6 +36,7 @@ import de.tum.cit.aet.artemis.core.dto.vm.ManagedUserVM;
 import de.tum.cit.aet.artemis.core.repository.CalendarSubscriptionTokenStoreRepository;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 import de.tum.cit.aet.artemis.programming.domain.UserVCSAccessToken;
@@ -50,8 +49,6 @@ import de.tum.cit.aet.artemis.programming.repository.UserVCSAccessTokenRepositor
 @Service
 @Profile(SPRING_PROFILE_TEST)
 public class UserUtilService {
-
-    private static final Logger log = LoggerFactory.getLogger(UserUtilService.class);
 
     private static final Authority userAuthority = new Authority(Role.STUDENT.getAuthority());
 
@@ -89,6 +86,16 @@ public class UserUtilService {
 
     @Autowired
     private UserCourseRoleTestRepository userCourseRoleTestRepository;
+
+    @Autowired
+    private TestEntityStore testEntityStore;
+
+    /**
+     * The hash of {@link UserFactory#USER_PASSWORD}, which all generated users share. Hashing is slow on purpose, so it happens once per context instead of several times per test.
+     */
+    private String testPasswordHash;
+
+    private boolean authoritiesExist;
 
     /**
      * Changes the currently authorized User to the User with the given username.
@@ -148,16 +155,7 @@ public class UserUtilService {
      * @return The List of generated Users
      */
     public List<User> generateAndSaveActivatedUsers(String loginPrefix, String commonPasswordHash, Set<Authority> authorities, int amount) {
-        List<User> generatedUsers = new ArrayList<>();
-        for (int i = 1; i <= amount; i++) {
-            var login = loginPrefix + i;
-            // the following line either creates the user or resets and existing user to its original state
-            User user = createOrReuseExistingUser(login, commonPasswordHash);
-            user.setAuthorities(authorities);
-            user = saveWithDefaultAiPreference(user);
-            generatedUsers.add(user);
-        }
-        return generatedUsers;
+        return saveAllWithDefaultAiPreference(generateActivatedUsers(loginPrefix, commonPasswordHash, authorities, amount), List.of());
     }
 
     /**
@@ -266,15 +264,20 @@ public class UserUtilService {
      * @return The List of generated Users
      */
     public List<User> generateActivatedUsers(String loginPrefix, String commonPasswordHash, Set<Authority> authorities, int from, int to) {
-        List<User> generatedUsers = new ArrayList<>();
+        List<User> users = new ArrayList<>();
         for (int i = from; i <= to; i++) {
-            var login = loginPrefix + i;
-            // the following line either creates the user or resets an existing user to its original state
-            User user = createOrReuseExistingUser(login, commonPasswordHash);
+            User user = UserFactory.generateActivatedUser(loginPrefix + i, commonPasswordHash);
             user.setAuthorities(authorities);
-            generatedUsers.add(user);
+            users.add(user);
         }
-        return generatedUsers;
+        return users;
+    }
+
+    private String hashOfTestPassword() {
+        if (testPasswordHash == null) {
+            testPasswordHash = passwordService.hashPassword(UserFactory.USER_PASSWORD);
+        }
+        return testPasswordHash;
     }
 
     /**
@@ -286,10 +289,6 @@ public class UserUtilService {
      */
     public User createAndSaveUser(String login, String hashedPassword) {
         User user = UserFactory.generateActivatedUser(login, hashedPassword);
-        if (userExistsWithLogin(login)) {
-            // save the user with the newly created values (to override previous changes) with the same ID
-            user.setId(getUserByLogin(login).getId());
-        }
         return saveWithDefaultAiPreference(user);
     }
 
@@ -306,27 +305,7 @@ public class UserUtilService {
     public User createAndSaveUserWithEmail(String login, String email) {
         User user = UserFactory.generateActivatedUser(login);
         user.setEmail(email);
-        if (userExistsWithLogin(login)) {
-            // save the user with the newly created values (to override previous changes) with the same ID
-            user.setId(getUserByLogin(login).getId());
-        }
         return saveWithDefaultAiPreference(user);
-    }
-
-    /**
-     * Creates a User. If a User with the given username already exists, the newly created User's ID is set to the existing User's ID.
-     *
-     * @param login          The username of the User
-     * @param hashedPassword The password hash of the User
-     * @return The created User
-     */
-    public User createOrReuseExistingUser(String login, String hashedPassword) {
-        User user = UserFactory.generateActivatedUser(login, hashedPassword);
-        if (userExistsWithLogin(login)) {
-            // save the user with the newly created values (to override previous changes) with the same ID
-            user.setId(getUserByLogin(login).getId());
-        }
-        return user;
     }
 
     /**
@@ -337,10 +316,6 @@ public class UserUtilService {
      */
     public User createAndSaveUser(String login) {
         User user = UserFactory.generateActivatedUser(login);
-        if (userExistsWithLogin(login)) {
-            // save the user with the newly created values (to override previous changes) with the same ID
-            user.setId(getUserByLogin(login).getId());
-        }
         return saveWithDefaultAiPreference(user);
     }
 
@@ -384,60 +359,51 @@ public class UserUtilService {
      * @return The List of created Users
      */
     public List<User> addUsers(String prefix, int numberOfStudents, int numberOfTutors, int numberOfEditors, int numberOfInstructors) {
-        if (authorityRepository.count() == 0) {
-            authorityRepository.saveAll(superAdminAuthorities);
-        }
-        log.debug("Generate {} students...", numberOfStudents);
-        var students = generateActivatedUsers(prefix + "student", passwordService.hashPassword(UserFactory.USER_PASSWORD), studentAuthorities, numberOfStudents);
-        log.debug("{} students generated. Generate {} tutors...", numberOfStudents, numberOfTutors);
-        var tutors = generateActivatedUsers(prefix + "tutor", passwordService.hashPassword(UserFactory.USER_PASSWORD), studentAuthorities, numberOfTutors);
-        log.debug("{} tutors generated. Generate {} editors...", numberOfTutors, numberOfEditors);
-        var editors = generateActivatedUsers(prefix + "editor", passwordService.hashPassword(UserFactory.USER_PASSWORD), studentAuthorities, numberOfEditors);
-        log.debug("{} editors generated. Generate {} instructors...", numberOfEditors, numberOfInstructors);
-        var instructors = generateActivatedUsers(prefix + "instructor", passwordService.hashPassword(UserFactory.USER_PASSWORD), studentAuthorities, numberOfInstructors);
-        log.debug("{} instructors generated", numberOfInstructors);
-
-        List<User> usersToAdd = new ArrayList<>();
-        usersToAdd.addAll(students);
-        usersToAdd.addAll(tutors);
-        usersToAdd.addAll(editors);
-        usersToAdd.addAll(instructors);
-
-        usersToAdd.addAll(generateMissingAdminUsers());
-
-        // Before adding new users, remove all user_course_role entries so AuthorizationCheckService sees no
-        // stale roles from a previous test. Courses created afterwards re-populate via
-        // CourseUtilService.enrollPrefixedUsersInCourse().
-        if (!usersToAdd.isEmpty()) {
+        return testEntityStore.inOneTransaction(() -> {
+            // Before resetting the users, remove all user_course_role entries so AuthorizationCheckService sees no
+            // stale roles from a previous test. Courses created afterwards re-populate via
+            // CourseUtilService.enrollPrefixedUsersInCourse().
             userCourseRoleTestRepository.deleteAllInBulk();
-            log.debug("Save {} users to database...", usersToAdd.size());
-            usersToAdd = new ArrayList<>(userTestRepository.saveAllOrUpdate(usersToAdd));
-            usersToAdd.forEach(this::seedDefaultAiPreference);
-            log.debug("Save {} users to database. Done", usersToAdd.size());
-        }
-
-        return usersToAdd;
+            return addFurtherUsers(prefix, numberOfStudents, numberOfTutors, numberOfEditors, numberOfInstructors);
+        });
     }
 
     /**
-     * Builds the shared "admin" and "superadmin" accounts, skipping whichever already exists. The users are returned
-     * unsaved so that {@link #addUsers} can persist them in the same batch as the rest of its users.
+     * Creates or resets users like {@link #addUsers(String, int, int, int, int)}, but keeps the course roles of all users. Use it for users in addition to those of
+     * {@code addUsers}, for example for users who are not in the course of the test.
      *
-     * @return the admin accounts that are still missing from the database
+     * @param prefix              The prefix for the User username
+     * @param numberOfStudents    The number of students to create
+     * @param numberOfTutors      The number of tutors to create
+     * @param numberOfEditors     The number of editors to create
+     * @param numberOfInstructors The number of instructors to create
+     * @return The List of created Users
      */
-    private List<User> generateMissingAdminUsers() {
-        List<User> admins = new ArrayList<>();
-        if (!userExistsWithLogin("admin")) {
-            User admin = UserFactory.generateActivatedUser("admin", passwordService.hashPassword(UserFactory.USER_PASSWORD));
-            admin.setAuthorities(adminAuthorities);
-            admins.add(admin);
+    public List<User> addFurtherUsers(String prefix, int numberOfStudents, int numberOfTutors, int numberOfEditors, int numberOfInstructors) {
+        ensureAuthoritiesExist();
+
+        List<User> users = new ArrayList<>();
+        users.addAll(generateActivatedUsers(prefix + "student", hashOfTestPassword(), studentAuthorities, 1, numberOfStudents));
+        users.addAll(generateActivatedUsers(prefix + "tutor", hashOfTestPassword(), studentAuthorities, 1, numberOfTutors));
+        users.addAll(generateActivatedUsers(prefix + "editor", hashOfTestPassword(), studentAuthorities, 1, numberOfEditors));
+        users.addAll(generateActivatedUsers(prefix + "instructor", hashOfTestPassword(), studentAuthorities, 1, numberOfInstructors));
+        return saveAllWithDefaultAiPreference(users, newAdminUsers());
+    }
+
+    /** Builds the shared "admin" and "superadmin" accounts without looking at the database. */
+    private List<User> newAdminUsers() {
+        User admin = UserFactory.generateActivatedUser("admin", hashOfTestPassword());
+        admin.setAuthorities(adminAuthorities);
+        User superAdmin = UserFactory.generateActivatedUser("superadmin", hashOfTestPassword());
+        superAdmin.setAuthorities(superAdminAuthorities);
+        return List.of(admin, superAdmin);
+    }
+
+    private void ensureAuthoritiesExist() {
+        if (!authoritiesExist && authorityRepository.count() == 0) {
+            authorityRepository.saveAll(superAdminAuthorities);
         }
-        if (!userExistsWithLogin("superadmin")) {
-            User superAdmin = UserFactory.generateActivatedUser("superadmin", passwordService.hashPassword(UserFactory.USER_PASSWORD));
-            superAdmin.setAuthorities(superAdminAuthorities);
-            admins.add(superAdmin);
-        }
-        return admins;
+        authoritiesExist = true;
     }
 
     /**
@@ -449,13 +415,8 @@ public class UserUtilService {
      * Unlike {@link #addUsers} this touches no course roles, so it is safe to call before every test.
      */
     public void ensureAdminUsersExist() {
-        if (authorityRepository.count() == 0) {
-            authorityRepository.saveAll(superAdminAuthorities);
-        }
-        List<User> admins = generateMissingAdminUsers();
-        if (!admins.isEmpty()) {
-            userTestRepository.saveAllOrUpdate(admins).forEach(this::seedDefaultAiPreference);
-        }
+        ensureAuthoritiesExist();
+        saveAllWithDefaultAiPreference(List.of(), newAdminUsers());
     }
 
     /**
@@ -466,8 +427,8 @@ public class UserUtilService {
      * @param to     The last number to append to the loginPrefix
      */
     public void addStudents(String prefix, int from, int to) {
-        var students = generateActivatedUsers(prefix + "student", passwordService.hashPassword(UserFactory.USER_PASSWORD), studentAuthorities, from, to);
-        userTestRepository.saveAllOrUpdate(students).forEach(this::seedDefaultAiPreference);
+        var students = generateActivatedUsers(prefix + "student", hashOfTestPassword(), studentAuthorities, from, to);
+        saveAllWithDefaultAiPreference(students, List.of());
     }
 
     /**
@@ -490,13 +451,12 @@ public class UserUtilService {
     /**
      * Creates and saves a User with instructor authorities, if no User with the given username exists.
      * Course membership is managed via {@code user_course_role}; callers should use
-     * {@link de.tum.cit.aet.artemis.core.util.CourseTestService#enrollPrefixedUsersInCourse} or
-     * {@link de.tum.cit.aet.artemis.core.repository.userCourseRoleTestRepository} to enrol this user.
+     * {@link #enrollPrefixedUsersInCourse} to enrol this user.
      *
      * @param instructorName The login of the instructor
      */
     public void addInstructor(final String instructorName) {
-        User instructor = createOrReuseExistingUser(instructorName, UserFactory.USER_PASSWORD);
+        User instructor = UserFactory.generateActivatedUser(instructorName, UserFactory.USER_PASSWORD);
         instructor.setAuthorities(studentAuthorities);
         instructor = saveWithDefaultAiPreference(instructor);
         assertThat(instructor.getId()).as("Instructor has been created").isNotNull();
@@ -505,13 +465,12 @@ public class UserUtilService {
     /**
      * Creates and saves a User with editor authorities, if no User with the given username exists.
      * Course membership is managed via {@code user_course_role}; callers should use
-     * {@link de.tum.cit.aet.artemis.core.util.CourseTestService#enrollPrefixedUsersInCourse} or
-     * {@link de.tum.cit.aet.artemis.core.repository.userCourseRoleTestRepository} to enrol this user.
+     * {@link #enrollPrefixedUsersInCourse} to enrol this user.
      *
      * @param editorName The login of the editor
      */
     public void addEditor(final String editorName) {
-        User editor = createOrReuseExistingUser(editorName, UserFactory.USER_PASSWORD);
+        User editor = UserFactory.generateActivatedUser(editorName, UserFactory.USER_PASSWORD);
         editor.setAuthorities(studentAuthorities);
         editor = saveWithDefaultAiPreference(editor);
         assertThat(editor.getId()).as("Editor has been created").isNotNull();
@@ -520,13 +479,12 @@ public class UserUtilService {
     /**
      * Creates and saves a User with tutor authorities, if no User with the given username exists.
      * Course membership is managed via {@code user_course_role}; callers should use
-     * {@link de.tum.cit.aet.artemis.core.util.CourseTestService#enrollPrefixedUsersInCourse} or
-     * {@link de.tum.cit.aet.artemis.core.repository.userCourseRoleTestRepository} to enrol this user.
+     * {@link #enrollPrefixedUsersInCourse} to enrol this user.
      *
      * @param taName The login of the teaching assistant
      */
     public void addTeachingAssistant(final String taName) {
-        User ta = createOrReuseExistingUser(taName, UserFactory.USER_PASSWORD);
+        User ta = UserFactory.generateActivatedUser(taName, UserFactory.USER_PASSWORD);
         ta.setAuthorities(studentAuthorities);
         ta = saveWithDefaultAiPreference(ta);
         assertThat(ta.getId()).as("Teaching assistant has been created").isNotNull();
@@ -535,13 +493,12 @@ public class UserUtilService {
     /**
      * Creates and saves a User with student authorities, if no User with the given username exists.
      * Course membership is managed via {@code user_course_role}; callers should use
-     * {@link de.tum.cit.aet.artemis.core.util.CourseTestService#enrollPrefixedUsersInCourse} or
-     * {@link de.tum.cit.aet.artemis.core.repository.userCourseRoleTestRepository} to enrol this user.
+     * {@link #enrollPrefixedUsersInCourse} to enrol this user.
      *
      * @param studentName The login of the student
      */
     public void addStudent(final String studentName) {
-        User student = createOrReuseExistingUser(studentName, UserFactory.USER_PASSWORD);
+        User student = UserFactory.generateActivatedUser(studentName, UserFactory.USER_PASSWORD);
         student.setAuthorities(studentAuthorities);
         student = saveWithDefaultAiPreference(student);
         assertThat(student.getId()).as("Student has been created").isNotNull();
@@ -571,14 +528,7 @@ public class UserUtilService {
      * @param userPrefix the login prefix used when the test users were created via {@code addUsers(userPrefix, ...)}
      */
     public void enrollPrefixedUsersInCourse(final Course course, final String userPrefix) {
-        enrollByLoginPrefix(course, userPrefix + "student", CourseRole.STUDENT);
-        enrollByLoginPrefix(course, userPrefix + "tutor", CourseRole.TEACHING_ASSISTANT);
-        enrollByLoginPrefix(course, userPrefix + "editor", CourseRole.EDITOR);
-        enrollByLoginPrefix(course, userPrefix + "instructor", CourseRole.INSTRUCTOR);
-    }
-
-    private void enrollByLoginPrefix(final Course course, final String loginPrefix, final CourseRole role) {
-        userTestRepository.findAllByUserPrefix(loginPrefix).forEach(user -> userCourseRoleTestRepository.save(new UserCourseRole(user, course, role)));
+        userCourseRoleTestRepository.enrollUsersByLoginPrefix(course.getId(), userPrefix);
     }
 
     /**
@@ -644,7 +594,7 @@ public class UserUtilService {
      */
     public void addSuperAdmin(final String prefix) {
         String superAdminLogin = prefix + "superadmin";
-        User superAdmin = createOrReuseExistingUser(superAdminLogin, UserFactory.USER_PASSWORD);
+        User superAdmin = UserFactory.generateActivatedUser(superAdminLogin, UserFactory.USER_PASSWORD);
         superAdmin.setAuthorities(superAdminAuthorities);
         superAdmin = saveWithDefaultAiPreference(superAdmin);
         assertThat(superAdmin.getId()).as("Super admin has been created").isNotNull();
@@ -657,7 +607,7 @@ public class UserUtilService {
      */
     public void addAdmin(final String prefix) {
         String adminLogin = prefix + "admin";
-        User admin = createOrReuseExistingUser(adminLogin, UserFactory.USER_PASSWORD);
+        User admin = UserFactory.generateActivatedUser(adminLogin, UserFactory.USER_PASSWORD);
         admin.setAuthorities(adminAuthorities);
         admin = saveWithDefaultAiPreference(admin);
         assertThat(admin.getId()).as("Admin has been created").isNotNull();
@@ -797,32 +747,25 @@ public class UserUtilService {
     }
 
     /**
-     * Records the fixture's default AI decision for a generated account. The preference is a row keyed on the user id, so
-     * it can only be recorded once the account is saved, which is why it is applied here rather than by UserFactory. The
-     * many Iris and Athena tests that rely on the fixture default depend on this.
+     * Saves generated accounts and records the fixture's default AI decision for those that have not decided yet, so that a decision that a test recorded on purpose is kept. The
+     * many Iris and Athena tests that rely on the default depend on this. The preference is a row keyed on the user id, which is why it is recorded here and not by UserFactory.
      *
-     * @param user a saved account
+     * @param users  the generated accounts, which are reset if they are already stored
+     * @param shared the generated accounts that all tests share, which are only created if they are missing
+     * @return the saved accounts, in the same order
      */
-    private void seedDefaultAiPreference(User user) {
-        if (user.getId() == null) {
-            return;
-        }
-        // Only when the account has not decided yet, so a decision a test recorded on purpose is kept.
-        if (userAiPreferenceService.findDecision(user.getId()) == null) {
-            userAiPreferenceService.recordDecision(user.getId(), AiSelectionDecision.CLOUD_AI, ZonedDateTime.now());
-        }
+    private List<User> saveAllWithDefaultAiPreference(List<User> users, List<User> shared) {
+        return testEntityStore.inOneTransaction(() -> {
+            List<User> savedUsers = userTestRepository.saveAllOrUpdate(users, shared);
+            if (!savedUsers.isEmpty()) {
+                userTestRepository.allowCloudAiForUndecidedUsers(savedUsers.stream().map(User::getId).toList());
+            }
+            return savedUsers;
+        });
     }
 
-    /**
-     * Saves a generated account and records the fixture's default AI decision for it, which needs the saved account's id.
-     *
-     * @param user the generated account
-     * @return the saved account
-     */
     private User saveWithDefaultAiPreference(User user) {
-        User saved = userTestRepository.save(user);
-        seedDefaultAiPreference(saved);
-        return saved;
+        return saveAllWithDefaultAiPreference(List.of(user), List.of()).getFirst();
     }
 
     /**

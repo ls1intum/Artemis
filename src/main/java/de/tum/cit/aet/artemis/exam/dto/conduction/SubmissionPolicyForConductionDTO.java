@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.exam.dto.conduction;
 
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -27,21 +26,14 @@ public record SubmissionPolicyForConductionDTO(Long id, String type, Boolean act
     /**
      * Extracts the client-read fields of a submission policy.
      *
-     * @param submissionPolicy the policy to convert, may be null or an uninitialized lazy proxy
-     * @return the converted DTO, or null if there is no (initialized) policy
+     * @param submissionPolicy the policy to convert, may be null
+     * @return the converted DTO, or null if there is no policy
      */
     @Nullable
     public static SubmissionPolicyForConductionDTO of(@Nullable SubmissionPolicy submissionPolicy) {
-        // the association is mapped LAZY, so an exercise that never had a policy attached can still hold an
-        // uninitialized proxy here; touching it outside a session would throw.
-        if (submissionPolicy == null || !Hibernate.isInitialized(submissionPolicy)) {
+        if (submissionPolicy == null) {
             return null;
         }
-        // Pattern matching on the concrete policy type is safe here: SubmissionPolicy is annotated @ConcreteProxy, so
-        // Hibernate gives the real subclass rather than a generated proxy of the base class. Without that annotation a
-        // proxy would match neither case and the student would lose the policy display. The guard test
-        // testSubmissionPolicyProjectionResolvesConcreteTypeThroughHibernateProxy loads the policy as an initialized
-        // proxy and fails if the annotation is ever removed.
         String type = switch (submissionPolicy) {
             case LockRepositoryPolicy ignored -> "lock_repository";
             case SubmissionPenaltyPolicy ignored -> "submission_penalty";

@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.text.api.TextRepositoryApi;
 
@@ -99,6 +100,8 @@ public class ExerciseVersionService {
 
     private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final GitService gitService;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
@@ -137,7 +140,9 @@ public class ExerciseVersionService {
             UserRepository userRepository, ExerciseEditorSyncService exerciseEditorSyncService, ChannelRepository channelRepository,
             ExerciseReviewVersionChangeService exerciseReviewVersionChangeService, ApplicationEventPublisher eventPublisher, JsonMapper objectMapper,
             @Qualifier("exerciseVersionTaskExecutor") Executor exerciseVersionExecutor, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
-            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi) {
+            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi,
+            SubmissionPolicyRepository submissionPolicyRepository) {
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.liveSaveApi = liveSaveApi;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
@@ -429,10 +434,13 @@ public class ExerciseVersionService {
             case FILE_UPLOAD -> fileUploadApi.flatMap(api -> api.findForVersioningById(exercise.getId())).orElse(null);
         };
         if (fetched != null) {
-            // The snapshot records the team assignment and the plagiarism detection configuration, which an exercise does not
-            // carry by itself; a missing one would be recorded as a change.
+            // The snapshot records the team assignment and the plagiarism detection configuration and the submission policy,
+            // which an exercise does not carry by itself; a missing one would be recorded as a change.
             teamAssignmentConfigRepository.attachTo(fetched);
             plagiarismDetectionConfigRepository.attachTo(fetched);
+            if (fetched instanceof ProgrammingExercise programmingExercise) {
+                submissionPolicyRepository.attachTo(programmingExercise);
+            }
             String channelName = channelRepository.findChannelNameByExerciseId(fetched.getId());
             if (channelName != null) {
                 fetched.setChannelName(channelName);

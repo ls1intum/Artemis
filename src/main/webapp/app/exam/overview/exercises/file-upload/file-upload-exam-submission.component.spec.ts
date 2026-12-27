@@ -58,8 +58,8 @@ describe('FileUploadExamSubmissionComponent', () => {
         }
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 FileUploadExamSubmissionComponent,
                 MockDirective(MarkdownDirective),
@@ -75,14 +75,12 @@ describe('FileUploadExamSubmissionComponent', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 MockProvider(AlertService),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(FileUploadExamSubmissionComponent);
-                comp = fixture.componentInstance;
-                alertService = TestBed.inject(AlertService);
-                fileUploadSubmissionService = TestBed.inject(FileUploadSubmissionService);
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(FileUploadExamSubmissionComponent);
+        comp = fixture.componentInstance;
+        alertService = TestBed.inject(AlertService);
+        fileUploadSubmissionService = TestBed.inject(FileUploadSubmissionService);
     });
 
     afterEach(() => {

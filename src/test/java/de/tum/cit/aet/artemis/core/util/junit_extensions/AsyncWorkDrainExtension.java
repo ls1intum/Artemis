@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.util.junit_extensions;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ForkJoinPool;
 
 import org.awaitility.Awaitility;
 import org.awaitility.core.ConditionTimeoutException;
@@ -65,6 +66,22 @@ public class AsyncWorkDrainExtension implements AfterTestExecutionCallback {
             CONTEXTS_GIVEN_UP.add(applicationContext);
             log.warn("Async work of {} was still running {} after the test ended. Not waiting for the shared task executor in this context any more.", testName, timeout);
         }
+    }
+
+    /**
+     * Waits until the asynchronous work that the running test has started so far is done, and fails if it does not finish.
+     * <p>
+     * Call it before checking that something did <b>not</b> happen or did not happen again. A fixed waiting time such as {@code after(2000).never()} always costs that time,
+     * and on a busy machine it can still end before the work has started. This covers the shared {@code taskExecutor} and the common pool, which
+     * {@code CompletableFuture.runAsync} uses if no executor is given.
+     *
+     * @param applicationContext the context of the running test
+     */
+    public static void awaitAsyncWork(ApplicationContext applicationContext) {
+        TrackingAsyncTaskExecutor sharedExecutor = applicationContext.getBean(SHARED_EXECUTOR_BEAN, TrackingAsyncTaskExecutor.class);
+        // The shared executor is checked on both sides of the common pool, because a task of one can hand work over to the other.
+        Awaitility.await("asynchronous work of the test").pollDelay(Duration.ZERO).pollInterval(POLL_INTERVAL).atMost(TIMEOUT)
+                .until(() -> sharedExecutor.isIdle() && ForkJoinPool.commonPool().isQuiescent() && sharedExecutor.isIdle());
     }
 
     static boolean hasGivenUp(ApplicationContext applicationContext) {

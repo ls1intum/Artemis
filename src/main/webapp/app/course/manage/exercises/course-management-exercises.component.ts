@@ -41,9 +41,9 @@ import { PROFILE_LOCALCI } from 'app/app.constants';
 import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseExerciseGroup } from 'app/exercise/shared/entities/exercise/course-exercise-group.model';
 import {
@@ -124,9 +124,9 @@ export class CourseManagementExercisesComponent implements OnInit {
     private readonly quizExerciseService = inject(QuizExerciseService);
     private readonly quizExerciseDeletionApi = inject(QuizExerciseDeletionApi);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
-    private readonly textExerciseService = inject(TextExerciseService);
+    private readonly textExerciseApi = inject(TextExerciseApi);
     private readonly fileUploadExerciseService = inject(FileUploadExerciseService);
-    private readonly modelingExerciseService = inject(ModelingExerciseService);
+    private readonly modelingExerciseApi = inject(ModelingExerciseApi);
     private readonly translateService = inject(TranslateService);
     private readonly exerciseVariantGroupService = inject(ExerciseVariantGroupService);
     private readonly groupSync = inject(ExerciseGroupSyncService);
@@ -523,11 +523,11 @@ export class CourseManagementExercisesComponent implements OnInit {
             case ExerciseType.QUIZ:
                 return this.quizExerciseDeletionApi.deleteQuizExercise(exercise.id!);
             case ExerciseType.TEXT:
-                return this.textExerciseService.delete(exercise.id!);
+                return this.textExerciseApi.deleteTextExercise(exercise.id!);
             case ExerciseType.FILE_UPLOAD:
                 return this.fileUploadExerciseService.delete(exercise.id!);
             case ExerciseType.MODELING:
-                return this.modelingExerciseService.delete(exercise.id!);
+                return this.modelingExerciseApi.deleteModelingExercise(exercise.id!);
             default:
                 return new Observable<HttpResponse<void>>((subscriber) => subscriber.complete());
         }

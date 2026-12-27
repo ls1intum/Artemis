@@ -28,8 +28,8 @@ describe('ImportCourseCompetenciesComponent', () => {
     let getCourseCompetenciesSpy: ReturnType<typeof vi.spyOn>;
     let getForImportSpy: ReturnType<typeof vi.spyOn>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 {
                     provide: ActivatedRoute,
@@ -41,17 +41,15 @@ describe('ImportCourseCompetenciesComponent', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 provideHttpClient(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(DummyImportComponent);
-                component = componentFixture.componentInstance;
+        }).compileComponents();
 
-                courseCompetencyService = TestBed.inject(CourseCompetencyService);
+        componentFixture = TestBed.createComponent(DummyImportComponent);
+        component = componentFixture.componentInstance;
 
-                getForImportSpy = vi.spyOn(courseCompetencyService, 'getForImport');
-                getCourseCompetenciesSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse');
-            });
+        courseCompetencyService = TestBed.inject(CourseCompetencyService);
+
+        getForImportSpy = vi.spyOn(courseCompetencyService, 'getForImport');
+        getCourseCompetenciesSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse');
     });
 
     afterEach(() => {
@@ -126,7 +124,7 @@ describe('ImportCourseCompetenciesComponent', () => {
         expect(getForImportSpy).toHaveBeenCalled();
     });
 
-    it('should perform search on filter change', () => {
+    it('should search from the first page once the filter stops changing', () => {
         getForImportSpy.mockReturnValue(
             of({
                 resultsOnPage: [{ id: 1 }],
@@ -135,9 +133,17 @@ describe('ImportCourseCompetenciesComponent', () => {
         );
         componentFixture.detectChanges();
 
-        component.filterChange({ title: '', description: '', semester: '', courseTitle: '' });
+        getForImportSpy.mockClear();
+        component.searchChange({ page: 3, pageSize: 10 } as PageableSearch);
+        getForImportSpy.mockClear();
+        vi.useFakeTimers();
 
-        expect(getForImportSpy).toHaveBeenCalled();
+        component.filterChange({ title: 'cl', description: '', semester: '', courseTitle: '' });
+        component.filterChange({ title: 'class', description: '', semester: '', courseTitle: '' });
+        vi.advanceTimersByTime(300);
+        vi.useRealTimers();
+
+        expect(getForImportSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'class', page: 1 }));
     });
 
     it('should sort selected', () => {
@@ -149,39 +155,20 @@ describe('ImportCourseCompetenciesComponent', () => {
         expect(sortSpy).toHaveBeenCalled();
     });
 
-    it('should add competencies to selected', () => {
-        expect(component.selectedCourseCompetencies.resultsOnPage).toHaveLength(0);
+    it('should add and remove competencies without selecting one twice', () => {
+        component.changeSelection({ competencies: [{ id: 1 }], selected: true });
+        component.changeSelection({ competencies: [{ id: 1 }, { id: 2 }, { id: 3 }], selected: true });
+        expect(component.selectedCourseCompetencies().map(({ id }) => id)).toEqual([3, 2, 1]);
+        expect(component.isSubmitPossible()).toBe(true);
 
-        component.selectCompetency({ id: 1 });
-        expect(component.selectedCourseCompetencies.resultsOnPage).toHaveLength(1);
-        expect(component.disabledIds()).toHaveLength(1);
-
-        //no id so does not get added to disabled ids
-        component.selectCompetency({});
-        expect(component.selectedCourseCompetencies.resultsOnPage).toHaveLength(2);
-        expect(component.disabledIds()).toHaveLength(1);
-    });
-
-    it('should remove competencies from selected', () => {
-        component.selectedCourseCompetencies.resultsOnPage = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
-        component.disabledIds.set([1, 2, 3, 4]);
-
-        component.removeCompetency({ id: 1 });
-        expect(component.selectedCourseCompetencies.resultsOnPage).toHaveLength(3);
-        expect(component.disabledIds()).toHaveLength(3);
-
-        //is not part of the competencies so nothing happens.
-        component.removeCompetency({ id: 5 });
-        //has no id so nothing happens
-        component.removeCompetency({});
-        expect(component.selectedCourseCompetencies.resultsOnPage).toHaveLength(3);
-        expect(component.disabledIds()).toHaveLength(3);
+        component.changeSelection({ competencies: [{ id: 2 }, { id: 5 }], selected: false });
+        expect(component.selectedCourseCompetencies().map(({ id }) => id)).toEqual([3, 1]);
     });
 
     it('should not deactivate with pending changes', () => {
         let canDeactivate;
         component['isSubmitted'] = true;
-        component.selectedCourseCompetencies = { resultsOnPage: [{ id: 1 }], numberOfPages: 0 };
+        component.selectedCourseCompetencies.set([{ id: 1 }]);
         canDeactivate = component.canDeactivate();
         expect(canDeactivate).toBeTruthy();
 

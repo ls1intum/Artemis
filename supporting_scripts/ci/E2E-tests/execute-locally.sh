@@ -234,8 +234,13 @@ echo ""
 if [ $((TOTAL_FAILURES + TOTAL_ERRORS)) -eq 0 ] && [ $EXIT_CODE -eq 0 ]; then
     echo "All tests passed!"
 else
-    echo "Tests failed! View HTML report:"
-    echo "  cd src/test/playwright && pnpm exec playwright show-report test-reports/monocart-report"
+    echo "Tests failed!"
+    # Without a test filter, the HTML report is only written with PLAYWRIGHT_COVERAGE=on.
+    for html_report in "$REPORT_DIR"/monocart-report*/; do
+        if [ -d "$html_report" ]; then
+            echo "View HTML report: cd src/test/playwright && pnpm exec playwright show-report test-reports/$(basename "$html_report")"
+        fi
+    done
 fi
 
 echo ""

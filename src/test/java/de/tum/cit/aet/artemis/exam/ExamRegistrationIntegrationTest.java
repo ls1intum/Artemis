@@ -496,12 +496,12 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations();
         assertThat(linked).hasSize(1).doesNotContainAnyElementsOf(closed.getStudentParticipations());
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isTrue();
-        assertThat(studentExamRepository.findAttemptIdsForLatestParticipation(student1.getId(), exam.getId(), exercise.getId())).containsExactly(open.getId());
+        assertThat(studentExamRepository.findAttemptIdForLatestParticipation(student1.getId(), exam.getId(), exercise.getId())).contains(open.getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void supervisedAutosaveRejectsAmbiguousWorkSharedWithAClosedAttempt() {
+    void supervisedAutosaveRejectsWorkOfAClosedAttemptThatNoOtherAttemptCanTakeOver() {
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession1, false, false);
         var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
         var closed = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
@@ -515,9 +515,10 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         studentExamRepository.saveAll(List.of(closed, active));
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isFalse();
 
-        closed.setStudentParticipations(List.of(participation));
-        active.setStudentParticipations(List.of(participation));
-        studentExamRepository.saveAll(List.of(closed, active));
+        closed.setStudentParticipations(Set.of(participation));
+        studentExamRepository.save(closed);
+        active.setStudentParticipations(Set.of(participation));
+        assertThatThrownBy(() -> studentExamRepository.saveAndFlush(active)).as("a participation belongs to one attempt").isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> examSubmissionService.checkSubmissionAllowanceElseThrow(exercise, student1)).isInstanceOf(AccessForbiddenException.class);
     }
 
@@ -620,7 +621,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         textSubmissionRepository.save(answer);
         attempt.setSubmitted(submitted);
         attempt.setExercises(List.of(exercise));
-        attempt.setStudentParticipations(List.of(participation));
+        attempt.setStudentParticipations(Set.of(participation));
         studentExamRepository.save(attempt);
     }
 

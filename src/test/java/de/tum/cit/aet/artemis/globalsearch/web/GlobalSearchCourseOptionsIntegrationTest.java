@@ -20,14 +20,14 @@ import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests for {@code GET /api/search/course-options}: the course filter lists every course the user can search, past
  * courses included, flags which are still active, and offers no course the user is not part of.
  */
 @EnabledIf("isWeaviateEnabled")
-class GlobalSearchCourseOptionsIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class GlobalSearchCourseOptionsIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "gscourseopts";
 

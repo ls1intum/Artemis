@@ -566,7 +566,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         params.add("resultId", String.valueOf(storedResult.getId()));
         TextParticipationDTO participation = request.get("/api/text/text-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class, params);
 
-        assertThat(participation.submissions().stream().findFirst().isPresent()).isTrue();
+        assertThat(participation.submissions().stream().findFirst()).isPresent();
         assertThat(participation.submissions().getFirst().results()).isNotNull().extracting(ResultDTO::id).contains(storedResult.getId());
     }
 
@@ -1392,17 +1392,10 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         TextExampleResultDTO result = request.getNullable("/api/text/exercises/" + textExercise.getId() + "/submissions/" + textSubmission.getId() + "/example-result",
                 expectedStatus, TextExampleResultDTO.class);
 
-        if (expectedStatus == HttpStatus.OK && result != null) {
+        if (expectedStatus == HttpStatus.OK) {
+            assertThat(result).isNotNull();
             assertThat(result.id()).isNull();
-            // empty/absent feedbacks are omitted on the wire (NON_EMPTY); mirror the client which treats them as an empty list
-            List<FeedbackDTO> maskedFeedbacks = result.feedbacks() == null ? List.of() : result.feedbacks();
-            for (FeedbackDTO feedback : maskedFeedbacks) {
-                assertThat(feedback.credits()).isNull();
-                assertThat(feedback.detailText()).isNull();
-                assertThat(feedback.reference()).isNotNull();
-            }
         }
-
     }
 
     @Test

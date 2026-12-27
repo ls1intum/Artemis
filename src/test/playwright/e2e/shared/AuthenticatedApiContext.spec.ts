@@ -74,11 +74,11 @@ test.describe('Isolated exam API authentication', () => {
     }
 
     test('deletes as admin after the page authenticates as a student', async ({ page, playwright }) => {
-        await page.request.post(`${baseURL}/authenticate/admin`);
+        await page.request.post(`${baseURL}/authenticate/admin`, { failOnStatusCode: true });
         const context = await createAuthenticatedApiContext(playwright.request, baseURL, { username: 'admin', password: 'secret' }, ['ROLE_ADMIN', 'ROLE_SUPER_ADMIN']);
         try {
             const adminExamRequests = new ExamAPIRequests(context);
-            await page.request.post(`${baseURL}/authenticate/student`);
+            await page.request.post(`${baseURL}/authenticate/student`, { failOnStatusCode: true });
             expect((await page.context().cookies(baseURL)).find((cookie) => cookie.name === 'jwt')?.value).toBe('student');
 
             await adminExamRequests.deleteExam({ id: 42, course: { id: 1 } } as Exam);

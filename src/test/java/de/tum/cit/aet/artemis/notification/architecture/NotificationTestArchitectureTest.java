@@ -3,7 +3,7 @@ package de.tum.cit.aet.artemis.notification.architecture;
 import java.util.Set;
 
 import de.tum.cit.aet.artemis.shared.architecture.module.AbstractModuleTestArchitectureTest;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 class NotificationTestArchitectureTest extends AbstractModuleTestArchitectureTest {
 
@@ -14,6 +14,6 @@ class NotificationTestArchitectureTest extends AbstractModuleTestArchitectureTes
 
     @Override
     protected Set<Class<?>> getAbstractModuleIntegrationTestClasses() {
-        return Set.of(AbstractSpringIntegrationIndependentTest.class);
+        return Set.of(AbstractSpringIntegrationIndependentBatchTest.class);
     }
 }

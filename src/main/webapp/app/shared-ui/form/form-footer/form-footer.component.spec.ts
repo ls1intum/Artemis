@@ -21,16 +21,14 @@ describe('FormFooterComponent', () => {
     let fixture: ComponentFixture<FormFooterComponent>;
     let comp: FormFooterComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [MockComponent(ExerciseUpdateNotificationComponent)],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient()],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(FormFooterComponent);
-                comp = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(FormFooterComponent);
+        comp = fixture.componentInstance;
     });
 
     afterEach(() => {
@@ -89,6 +87,18 @@ describe('FormFooterComponent', () => {
         fixture.componentRef.setInput('isCreation', false);
 
         expect(comp.saveTitle()).toBe('entity.action.save');
+    });
+
+    it('says that a new entry can be created, or what the page names instead', () => {
+        fixture.componentRef.setInput('isCreation', true);
+        fixture.componentRef.setInput('isImport', false);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('artemisApp.exercise.form.footer.readyToCreate');
+
+        fixture.componentRef.setInput('readyToCreateKey', 'some.ready');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('some.ready');
+        expect(fixture.nativeElement.textContent).not.toContain('artemisApp.exercise.form.footer.readyToCreate');
     });
 
     it.each([true, false])('gives the save button the main color (import: %s)', (isImport) => {
@@ -467,6 +477,15 @@ describe('FormFooterComponent', () => {
         it.each(['isDisabled', 'isSaving'])('does not claim to be ready while %s blocks the button', async (input) => {
             await render({ isCreation: true, invalidReasons: [], [input]: true });
             expect(query('form-footer-hint')).toBeNull();
+        });
+
+        it('says that an existing entity has unsaved changes', async () => {
+            fixture.componentRef.setInput('isCreation', false);
+            fixture.componentRef.setInput('hasNotification', false);
+            fixture.componentRef.setInput('hasUnsavedChanges', true);
+            await fixture.whenStable();
+
+            expect(fixture.nativeElement.querySelector('[data-testid="form-footer-hint"]').textContent).toContain('artemisApp.exercise.form.footer.unsavedChanges');
         });
 
         it('leaves the space to the message to students while editing, except for a field to correct', async () => {

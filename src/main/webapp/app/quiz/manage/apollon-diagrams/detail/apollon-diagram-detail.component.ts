@@ -114,9 +114,7 @@ export class ApollonDiagramDetailComponent implements OnInit, OnDestroy {
 
     ngOnInit() {
         this.apollonDiagramService.find(this.apollonDiagramId(), this.courseId()).subscribe({
-            next: (response) => {
-                const diagram = response.body!;
-
+            next: (diagram) => {
                 this.apollonDiagram.set(diagram);
                 this.title.set(diagram.title ?? '');
 
@@ -215,20 +213,16 @@ export class ApollonDiagramDetailComponent implements OnInit, OnDestroy {
         updatedDiagram.jsonRepresentation = JSON.stringify(umlModel);
         updatedDiagram.title = this.title().trim() || updatedDiagram.title;
 
-        const result = await lastValueFrom(this.apollonDiagramService.update(updatedDiagram, this.courseId()));
-        if (result?.ok) {
-            this.alertService.success('artemisApp.apollonDiagram.updated', { title: updatedDiagram.title });
-            const savedModelJson = JSON.stringify(umlModel);
-            this.lastSavedModelJson.set(savedModelJson);
-            this.currentModelJson.set(savedModelJson);
-            this.apollonDiagram.set(updatedDiagram);
-            this.title.set(updatedDiagram.title ?? '');
-            this.setAutoSaveTimer();
-            return true;
-        } else {
-            this.alertService.error('artemisApp.apollonDiagram.update.error');
-            return false;
-        }
+        // A failed request rejects the returned promise.
+        await lastValueFrom(this.apollonDiagramService.update(updatedDiagram, this.courseId()));
+        this.alertService.success('artemisApp.apollonDiagram.updated', { title: updatedDiagram.title });
+        const savedModelJson = JSON.stringify(umlModel);
+        this.lastSavedModelJson.set(savedModelJson);
+        this.currentModelJson.set(savedModelJson);
+        this.apollonDiagram.set(updatedDiagram);
+        this.title.set(updatedDiagram.title ?? '');
+        this.setAutoSaveTimer();
+        return true;
     }
 
     /**

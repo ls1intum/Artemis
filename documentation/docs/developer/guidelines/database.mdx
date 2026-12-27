@@ -341,7 +341,7 @@ When callers need different combinations, use the repository's typed `FetchOptio
 `Exercise.course` is an eager `@ManyToOne`. For a directly assigned exercise, omitting the course from a
 wide query can trigger a second statement. Include `course` in the graph or use `LEFT JOIN FETCH exercise.course`.
 An exam exercise reaches its course through the exercise group and exam. For just a few values, use a
-projection such as `findSubmissionPolicyValuesByExerciseId`.
+projection such as `findExerciseAndCourseTitlesById`.
 
 Fetching independent collections in one join multiplies rows. Compare two methods in `ProgrammingExerciseRepository`
 that share a persistence context through a read-only repository transaction.

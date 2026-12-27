@@ -32,8 +32,8 @@ describe('ExamNavigationSidebarComponent', () => {
 
     let exercises: Exercise[];
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ExamExerciseUpdateService, useValue: mockExamExerciseUpdateService },
                 SessionStorageService,

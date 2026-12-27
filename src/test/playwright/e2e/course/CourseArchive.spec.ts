@@ -6,11 +6,10 @@ import { expect } from '@playwright/test';
 
 import { Course } from 'app/course/shared/entities/course.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne } from '../../support/users';
-import { ProjectType } from '../../support/constants';
+import { ProgrammingLanguage, ProjectType } from '../../support/constants';
 import javaPartiallySuccessfulSubmission from '../../fixtures/exercise/programming/java/partially_successful/submission.json';
 import {
     DEFLATED,
@@ -43,14 +42,14 @@ test.describe('Course archive', { tag: '@slow' }, () => {
         await courseManagementAPIRequests.addInstructorToCourse(course, instructor);
         exercise = await exerciseAPIRequests.createProgrammingExercise({
             course,
+            programmingLanguage: ProgrammingLanguage.JAVA,
             projectType: ProjectType.GRADLE_GRADLE,
             releaseDate: dayjs().subtract(2, 'hours'),
-            dueDate: dayjs().subtract(1, 'hour'),
+            dueDate: dayjs().add(1, 'hour'),
         });
 
         await login(studentOne);
-        const response = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-        const participation: Participation = await response.json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
         await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id!, javaPartiallySuccessfulSubmission);
 
         // Archiving is refused while the course is still running, so it is only moved into the past once the
@@ -59,10 +58,7 @@ test.describe('Course archive', { tag: '@slow' }, () => {
         await courseManagementAPIRequests.setCourseEndDate(course.id!);
     });
 
-    test.afterEach('Deletes the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Deletes the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Archives a finished course and hands out a readable archive', async ({ page, login, courseManagementAPIRequests }) => {
         // Archiving exports every repository of the course, which outlasts the default budget for a slow test.
@@ -84,9 +80,12 @@ test.describe('Course archive', { tag: '@slow' }, () => {
         const entries = await readArchiveEntries(filePath);
         expect(entries.length, 'the archive must not be empty').toBeGreaterThan(0);
 
-        // Every repository of the exercise is nested as its own archive.
+        // Every repository of the exercise is nested as its own archive, including the one of the student.
         const nestedArchives = entries.filter((entry) => entry.name.endsWith('.zip'));
-        expect(nestedArchives.length, `the archive must nest one archive per repository, but holds:\n${entries.map((entry) => entry.name).join('\n')}`).toBeGreaterThan(0);
+        expect(
+            nestedArchives.some((entry) => entry.name.includes(studentOne.username)),
+            `the archive must nest the repository of ${studentOne.username}, but holds:\n${entries.map((entry) => entry.name).join('\n')}`,
+        ).toBe(true);
 
         // Deflating an already compressed archive a second time measured a fraction of what it costs, so those
         // entries are stored. Storing everything would be just as wrong, which the CSV assertion below covers.

@@ -264,8 +264,8 @@ describe('ExamScoresComponent', () => {
     global.URL.createObjectURL = vi.fn(() => 'http://some.test.com');
     global.URL.revokeObjectURL = vi.fn(() => '');
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 MockProvider(GradingScaleApi, { getGradingScaleForExam: () => of(toGradingScaleResponse(new GradingScale())) }),
                 MockProvider(GradingService, {
@@ -1184,7 +1184,10 @@ describe('ExamScoresComponent', () => {
             quoteStrings: true,
             decimalSeparator: CsvDecimalSeparator.PERIOD,
         };
+        const exportAsCsvSpy = vi.spyOn(comp, 'exportAsCsv');
         comp.exportExamResults(testOptions);
+
+        expect(exportAsCsvSpy).toHaveBeenCalledExactlyOnceWith(expect.any(Array), expect.any(Array), testOptions);
     });
 
     it('should set grading scale properties', () => {

@@ -10,7 +10,7 @@ import { Participation } from 'app/exercise/shared/entities/participation/partic
 
 import { test } from '../../../support/fixtures';
 import { admin, instructor, studentOne, tutor } from '../../../support/users';
-import { ProjectType } from '../../../support/constants';
+import { ProgrammingLanguage, ProjectType } from '../../../support/constants';
 import javaPartiallySuccessfulSubmission from '../../../fixtures/exercise/programming/java/partially_successful/submission.json';
 import {
     ArchiveEntry,
@@ -60,6 +60,7 @@ test.describe('Programming exercise repository export', { tag: '@slow' }, () => 
         await courseManagementAPIRequests.addInstructorToCourse(course, instructor);
         exercise = await exerciseAPIRequests.createProgrammingExercise({
             course,
+            programmingLanguage: ProgrammingLanguage.JAVA,
             projectType: ProjectType.GRADLE_GRADLE,
             releaseDate: dayjs().subtract(1, 'hour'),
             dueDate: dayjs().add(1, 'day'),
@@ -67,15 +68,11 @@ test.describe('Programming exercise repository export', { tag: '@slow' }, () => 
         });
         auxiliaryRepositoryId = exercise.auxiliaryRepositories![0].id!;
         await login(studentOne);
-        const response = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-        participation = await response.json();
+        participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
         await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id!, javaPartiallySuccessfulSubmission);
     });
 
-    test.afterEach('Deletes the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Deletes the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     /**
      * The export an instructor gets when every rewriting checkbox is unticked. This is the path that reads the bare
@@ -346,6 +343,7 @@ test.describe('Programming exercise example solution export', { tag: '@slow' }, 
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
         exercise = await exerciseAPIRequests.createProgrammingExercise({
             course,
+            programmingLanguage: ProgrammingLanguage.JAVA,
             projectType: ProjectType.GRADLE_GRADLE,
             releaseDate: dayjs().subtract(2, 'hours'),
             dueDate: dayjs().subtract(1, 'hour'),
@@ -356,10 +354,7 @@ test.describe('Programming exercise example solution export', { tag: '@slow' }, 
         });
     });
 
-    test.afterEach('Deletes the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Deletes the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Lets a student download the published example solution', async ({ page, login }) => {
         await login(studentOne, `/courses/${course.id}/exercises/${exercise.id}`);
