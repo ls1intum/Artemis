@@ -73,6 +73,7 @@
                                     [class.is-clamped]="shouldClamp()"
                                     [class.is-expanded]="isOverflowing() && isExpanded()"
                                     [jhiMarkdown]="citationView().html"
+                                    [markdownRevealed]="revealedShare()"
                                     (markdownRendered)="onMarkdownRendered()"
                                 ></div>
                             </div>

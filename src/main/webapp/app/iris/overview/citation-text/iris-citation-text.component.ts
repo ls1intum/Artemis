@@ -22,8 +22,9 @@ import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { IrisCitationMetaDTO } from 'app/iris/shared/entities/iris-citation-meta-dto.model';
 import DOMPurify, { type Config } from 'dompurify';
-import { htmlForMarkdown, restrictRenderedAttributes } from 'app/foundation/util/markdown.conversion.util';
+import { restrictRenderedAttributes } from 'app/foundation/util/markdown.conversion.util';
 import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
+import { RevealedHtml } from 'app/foundation/util/revealed-html.util';
 import { isFormulaStyle } from 'app/foundation/util/server-html.util';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -100,30 +101,42 @@ export class IrisCitationTextComponent {
 
     readonly text = input.required<string>();
     readonly citationInfo = input<IrisCitationMetaDTO[]>([]);
-    /** Whether the text is still being written. The browser renders such a text, because it changes many times per second. */
-    readonly live = input(false);
+    /** For a text that is still being written: how many of its characters the reader may see. */
+    readonly shownLength = input<number>();
+    /** The HTML to show until the text is rendered, for example the last version of an answer that is now complete. */
+    readonly initialHtml = input<string>();
 
-    private readonly markdownHtml = signal('');
+    /** The rendered text without citations, undefined until it is available. */
+    readonly markdownHtml = signal<string | undefined>(undefined);
+    private readonly visibleHtml = signal<string | undefined>(undefined);
 
     readonly renderedContent = computed<SafeHtml>(() => {
-        const html = this.live() ? htmlForMarkdown(this.text(), [], undefined, undefined, true) : this.markdownHtml();
-        const processed = this.insertCitations(html, this.citationInfo());
+        const processed = this.insertCitations(this.visibleHtml() ?? this.initialHtml() ?? '', this.citationInfo());
         // Reviewed false positive (Sonar S6268): insertCitations sanitizes the finished markup with DOMPurify after the citations are inserted.
         return this.domSanitizer.bypassSecurityTrustHtml(processed); // NOSONAR // nosemgrep
     });
 
     constructor() {
-        effect((onCleanup) => {
+        const revealed = new RevealedHtml();
+        let requested = 0;
+        let rendered = 0;
+        effect(() => {
             const text = this.text();
-            if (this.live()) {
-                return;
-            }
-            let current = true;
-            onCleanup(() => (current = false));
-            void this.markdownRenderer.render(text, { format: 'LINE_BREAKS' }).then(
-                (html) => current && this.markdownHtml.set(html),
-                () => current && this.markdownHtml.set(''),
-            );
+            const generation = ++requested;
+            const show = (html: string) => {
+                // While a text is being written, an older version is better than none, because the next version may already be waiting.
+                if (generation === requested || (this.shownLength() !== undefined && generation > rendered)) {
+                    rendered = generation;
+                    revealed.update(html, text.length);
+                    this.markdownHtml.set(html);
+                }
+            };
+            void this.markdownRenderer.render(text, { format: 'LINE_BREAKS' }).then(show, () => show(''));
+        });
+        effect(() => {
+            const html = this.markdownHtml();
+            const shownLength = this.shownLength();
+            this.visibleHtml.set(shownLength === undefined ? html : revealed.upTo(shownLength));
         });
         // Markdown is generated HTML, so Angular cannot compile controls inside it. Mount a small Angular view only
         // where the renderer left a navigation slot, keeping the kit's native controls, tooltips and focus behavior.

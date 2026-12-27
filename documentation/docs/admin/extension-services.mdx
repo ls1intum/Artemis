@@ -238,7 +238,7 @@ artemis:
 ```
 
 - `pdf-enabled` typesets formulas in individual PDFs and exam archives. When the math service is unavailable, the export reports a temporary error. An unsupported formula remains readable as source.
-- `html-enabled` lets the server render all Markdown of the web app: problem statements for students in courses and exams, instructor previews and assessment, but also quizzes, lectures, FAQs, competencies, messages, answers of Iris and the legal pages. A page sends all its texts in one request. It also enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). If the server or the math service is unavailable, the browser renders the text. It also renders an Iris answer while the answer is still being written. Other POST clients keep legacy math unless they request `SERVER_SVG`.
+- `html-enabled` lets the server render all Markdown of the web app: problem statements for students in courses and exams, instructor previews and assessment, but also quizzes, lectures, FAQs, competencies, messages, answers of Iris and the legal pages. A page sends all its texts in one request. It also enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). If the server or the math service is unavailable, the browser renders the text. An Iris answer is also rendered by the server while it is still being written. Other POST clients keep legacy math unless they request `SERVER_SVG`.
 
 Change `html-enabled` outside of exams. A student who has already opened an exam keeps the previous rendering until the exam ends.
 

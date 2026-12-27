@@ -91,11 +91,56 @@ describe('IrisCitationTextComponent', async () => {
         expect(el.textContent).toContain('Hello world');
     });
 
-    it('renders a text that is still being written at once', () => {
-        fixture.componentRef.setInput('live', true);
-        fixture.componentRef.setInput('text', 'Hello **wor**');
+    it('reveals a text that is still being written without rendering it again', async () => {
+        const renderer = vi.spyOn(TestBed.inject(MarkdownRenderService), 'render').mockResolvedValue('<p>Hello <strong>world</strong></p>');
+        fixture.componentRef.setInput('shownLength', 0);
+        await render('Hello **world**');
+        const host = fixture.nativeElement as HTMLElement;
+        expect(host.textContent).toBe('');
+
+        for (const [shown, text] of [
+            [11, 'Hello wo'],
+            [15, 'Hello world'],
+        ] as const) {
+            fixture.componentRef.setInput('shownLength', shown);
+            fixture.detectChanges();
+            expect(host.textContent).toBe(text);
+            expect(host.querySelector('strong')).not.toBeNull();
+        }
+        expect(renderer).toHaveBeenCalledOnce();
+    });
+
+    it('shows an earlier version of a growing text although a newer one is already requested', async () => {
+        const first = Promise.withResolvers<string>();
+        vi.spyOn(TestBed.inject(MarkdownRenderService), 'render')
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(new Promise(() => {}));
+        fixture.componentRef.setInput('text', 'one');
+        fixture.componentRef.setInput('shownLength', 3);
         fixture.detectChanges();
-        expect((fixture.nativeElement as HTMLElement).querySelector('strong')?.textContent).toBe('wor');
+        fixture.componentRef.setInput('text', 'one two');
+        fixture.detectChanges();
+        first.resolve('<p>one</p>');
+
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect((fixture.nativeElement as HTMLElement).textContent).toBe('one');
+        });
+    });
+
+    it('shows the initial HTML until the text is rendered', async () => {
+        const rendered = Promise.withResolvers<string>();
+        vi.spyOn(TestBed.inject(MarkdownRenderService), 'render').mockReturnValue(rendered.promise);
+        fixture.componentRef.setInput('initialHtml', '<p>last draft</p>');
+        fixture.componentRef.setInput('text', 'final');
+        fixture.detectChanges();
+        expect((fixture.nativeElement as HTMLElement).textContent).toBe('last draft');
+
+        rendered.resolve('<p>final</p>');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect((fixture.nativeElement as HTMLElement).textContent).toBe('final');
+        });
     });
 
     it('keeps the position of a formula that the server has drawn', async () => {

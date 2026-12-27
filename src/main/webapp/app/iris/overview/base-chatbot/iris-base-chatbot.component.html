@@ -371,7 +371,11 @@
                                                 />
                                             } @else if (content.type === IrisMessageContentType.TEXT) {
                                                 <div [class]="messageHasMcq(message) ? 'mcq-intro-text' : 'bubble-left'">
-                                                    <jhi-iris-citation-text [text]="(content | as: IrisTextMessageContent).textContent" [citationInfo]="citationInfo()" />
+                                                    <jhi-iris-citation-text
+                                                        [text]="(content | as: IrisTextMessageContent).textContent"
+                                                        [initialHtml]="finishedDraft()?.messageId === message.id ? finishedDraft()?.html : undefined"
+                                                        [citationInfo]="citationInfo()"
+                                                    />
                                                 </div>
                                             }
                                         }
@@ -430,7 +434,12 @@
                         @if (liveAssistantDraft()) {
                             <div class="llm-message-wrapper streaming-draft-wrapper">
                                 <div class="bubble-left streaming-draft-bubble">
-                                    <jhi-iris-citation-text [text]="displayedLiveAssistantDraftText()" [live]="true" [citationInfo]="citationInfo()" />
+                                    <jhi-iris-citation-text
+                                        #draftText
+                                        [text]="liveAssistantDraftTargetText()"
+                                        [shownLength]="displayedLiveAssistantDraftText().length"
+                                        [citationInfo]="citationInfo()"
+                                    />
                                     <div class="streaming-draft-meta" aria-hidden="true">
                                         <fa-icon [icon]="faCircleNotch" [animation]="reducedMotion() ? undefined : 'spin'" />
                                     </div>

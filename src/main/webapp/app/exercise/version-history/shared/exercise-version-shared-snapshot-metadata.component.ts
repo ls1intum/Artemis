@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, effect, inject, input } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { ProgrammingExercisePlantUmlExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-plant-uml.extension';
+import { ProgrammingExerciseTaskExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-task.extension';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -38,10 +41,43 @@ interface MetadataDateField {
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExerciseVersionSharedSnapshotMetadataComponent {
+    private readonly injector = inject(Injector);
     private readonly translateService = inject(TranslateService);
+    private readonly plantUmlWrapper = inject(ProgrammingExercisePlantUmlExtensionWrapper);
+    private readonly taskWrapper = inject(ProgrammingExerciseTaskExtensionWrapper);
+
+    /** Used only if the browser has to render the texts. */
+    protected readonly extensions = [this.taskWrapper.getExtension(), this.plantUmlWrapper.getExtension()];
+    private diagramCallbacks: Array<() => void> = [];
 
     /** The full exercise snapshot to render. */
     readonly snapshot = input.required<ExerciseSnapshotDTO>();
+
+    constructor() {
+        this.plantUmlWrapper
+            .subscribeForInjectableElementsFound()
+            .pipe(takeUntilDestroyed())
+            .subscribe((callback) => this.diagramCallbacks.push(callback));
+        effect(() => {
+            this.diagramCallbacks = [];
+            this.plantUmlWrapper.setExerciseId(this.snapshot().id);
+            // The wrapper is shared: clear the instance that the instructions of a programming exercise may have left behind.
+            this.plantUmlWrapper.setInstanceId(undefined);
+        });
+    }
+
+    /** Loads the diagrams into the placeholders of a text that the browser has rendered. */
+    protected insertDiagrams(): void {
+        // The placeholders exist after Angular has written the HTML.
+        afterNextRender(
+            () => {
+                const callbacks = this.diagramCallbacks;
+                this.diagramCallbacks = [];
+                callbacks.forEach((callback) => callback());
+            },
+            { injector: this.injector },
+        );
+    }
 
     /** General exercise properties (title, short name, difficulty, points, etc.). */
     readonly generalFields = computed<MetadataField[]>(() => {

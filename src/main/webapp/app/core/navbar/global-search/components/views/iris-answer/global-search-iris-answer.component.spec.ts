@@ -1173,6 +1173,11 @@ describe('GlobalSearchIrisAnswerComponent', () => {
     });
 
     describe('the card while Iris is working', () => {
+        const revealedAnswer = () => {
+            const answer = component['irisResult']()?.answer ?? '';
+            return answer.slice(0, Math.round((component['revealedShare']() ?? 1) * answer.length));
+        };
+
         function startQuery(): void {
             fixture.componentRef.setInput('searchQuery', 'what are signals?');
             fixture.detectChanges();
@@ -1204,15 +1209,15 @@ describe('GlobalSearchIrisAnswerComponent', () => {
             startQuery();
             askSubject.next({ runId: 'run-1', isThinking: true, partialResult: 'Signals are reactive primitives in Angular.', partialSeq: 1 });
             fixture.detectChanges();
-            expect(component['displayedAnswer']()).toBe('');
+            expect(revealedAnswer()).toBe('');
 
             vi.advanceTimersByTime(80);
-            const partway = component['displayedAnswer']();
+            const partway = revealedAnswer();
             expect(partway.length).toBeGreaterThan(0);
             expect(partway.length).toBeLessThan('Signals are reactive primitives in Angular.'.length);
 
             revealEverything();
-            expect(component['displayedAnswer']()).toBe('Signals are reactive primitives in Angular.');
+            expect(revealedAnswer()).toBe('Signals are reactive primitives in Angular.');
         });
 
         it('never reveals half of a citation marker', () => {
@@ -1222,168 +1227,7 @@ describe('GlobalSearchIrisAnswerComponent', () => {
             vi.advanceTimersByTime(5000);
             fixture.detectChanges();
 
-            expect(component['displayedAnswer']()).not.toContain('[1');
-        });
-
-        it('does not inject the fade-tail span inside a complete inline code span, which would corrupt the markdown', () => {
-            // Reproduces revealing the second word of `foo bar`: the reveal boundary lands between the
-            // words, strictly inside the backtick pair. Splicing the span there would put an HTML tag
-            // inside markdown-it's inline code span, which renders it as literal text instead of a chip.
-            startQuery();
-            // @ts-expect-error — accessing protected signal for testing
-            component.phase.set('answering');
-            // @ts-expect-error — accessing private signal for testing
-            component.progressiveReveal.set(true);
-            const answer = 'See `foo bar` for details.';
-            // @ts-expect-error — accessing protected signal for testing
-            component.irisResult.set({ answer, sources: [] });
-            // @ts-expect-error — accessing private signal for testing
-            component.revealStart.set(answer.indexOf('bar'));
-            // @ts-expect-error — accessing private signal for testing
-            component.revealedLength.set(answer.length);
-            fixture.detectChanges();
-
-            // @ts-expect-error — accessing protected computed for testing
-            const html = component.citationView().html;
-            expect(html).not.toContain('iris-answer-tail');
-        });
-
-        it('does not inject the fade-tail span inside a double-backtick-delimited code span either', () => {
-            // A double-backtick run ("``") is a single CommonMark delimiter, not two single backticks
-            // that cancel each other out — this is what lets the span's own content safely contain a
-            // literal single backtick. Pairing individual backtick characters would miss this entirely.
-            startQuery();
-            // @ts-expect-error — accessing protected signal for testing
-            component.phase.set('answering');
-            // @ts-expect-error — accessing private signal for testing
-            component.progressiveReveal.set(true);
-            const answer = 'See ``foo bar`` for details.';
-            // @ts-expect-error — accessing protected signal for testing
-            component.irisResult.set({ answer, sources: [] });
-            // @ts-expect-error — accessing private signal for testing
-            component.revealStart.set(answer.indexOf('bar'));
-            // @ts-expect-error — accessing private signal for testing
-            component.revealedLength.set(answer.length);
-            fixture.detectChanges();
-
-            // @ts-expect-error — accessing protected computed for testing
-            const html = component.citationView().html;
-            expect(html).not.toContain('iris-answer-tail');
-        });
-
-        it('does not inject the fade-tail span inside a still-streaming backtick fence with no closer yet', () => {
-            // The closing ``` has not arrived, but the block is already "inside code" as far as
-            // Markdown is concerned from the moment the opening fence line appeared — the closer
-            // does not need to exist yet for that to be true, unlike an inline span.
-            startQuery();
-            // @ts-expect-error — accessing protected signal for testing
-            component.phase.set('answering');
-            // @ts-expect-error — accessing private signal for testing
-            component.progressiveReveal.set(true);
-            const answer = '```js\nconst value = foo bar';
-            // @ts-expect-error — accessing protected signal for testing
-            component.irisResult.set({ answer, sources: [] });
-            // @ts-expect-error — accessing private signal for testing
-            component.revealStart.set(answer.indexOf('bar'));
-            // @ts-expect-error — accessing private signal for testing
-            component.revealedLength.set(answer.length);
-            fixture.detectChanges();
-
-            // @ts-expect-error — accessing protected computed for testing
-            const html = component.citationView().html;
-            expect(html).not.toContain('iris-answer-tail');
-        });
-
-        it('does not inject the fade-tail span inside a tilde fence either', () => {
-            // CommonMark's other fenced-code-block delimiter; the inline-span guard only ever looks
-            // at backticks, so a tilde fence needs its own check.
-            startQuery();
-            // @ts-expect-error — accessing protected signal for testing
-            component.phase.set('answering');
-            // @ts-expect-error — accessing private signal for testing
-            component.progressiveReveal.set(true);
-            const answer = '~~~js\nconst value = foo bar\n~~~';
-            // @ts-expect-error — accessing protected signal for testing
-            component.irisResult.set({ answer, sources: [] });
-            // @ts-expect-error — accessing private signal for testing
-            component.revealStart.set(answer.indexOf('bar'));
-            // @ts-expect-error — accessing private signal for testing
-            component.revealedLength.set(answer.length);
-            fixture.detectChanges();
-
-            // @ts-expect-error — accessing protected computed for testing
-            const html = component.citationView().html;
-            expect(html).not.toContain('iris-answer-tail');
-        });
-
-        it('does not treat a fence-like content line inside the block as its closer', () => {
-            // "```not-a-closer" starts with a same-length run but has non-whitespace after it, so
-            // CommonMark does NOT treat it as the closing fence — everything after it, up to the
-            // REAL closer on its own line, is still fenced content.
-            startQuery();
-            // @ts-expect-error — accessing protected signal for testing
-            component.phase.set('answering');
-            // @ts-expect-error — accessing private signal for testing
-            component.progressiveReveal.set(true);
-            const answer = '```js\nfoo\n```not-a-closer\nbar\n```';
-            // @ts-expect-error — accessing protected signal for testing
-            component.irisResult.set({ answer, sources: [] });
-            // @ts-expect-error — accessing private signal for testing
-            component.revealStart.set(answer.indexOf('bar'));
-            // @ts-expect-error — accessing private signal for testing
-            component.revealedLength.set(answer.length);
-            fixture.detectChanges();
-
-            // @ts-expect-error — accessing protected computed for testing
-            const html = component.citationView().html;
-            expect(html).not.toContain('iris-answer-tail');
-        });
-
-        it('does not inject the fade-tail span inside a streamed inline math expression', () => {
-            // A reveal boundary landing inside $x + y$ would put the tag inside the formula
-            // markdown-it/KaTeX parses, corrupting it the same way a code span would.
-            startQuery();
-            // @ts-expect-error — accessing protected signal for testing
-            component.phase.set('answering');
-            // @ts-expect-error — accessing private signal for testing
-            component.progressiveReveal.set(true);
-            const answer = 'The result is $x + y$ as shown.';
-            // @ts-expect-error — accessing protected signal for testing
-            component.irisResult.set({ answer, sources: [] });
-            // @ts-expect-error — accessing private signal for testing
-            component.revealStart.set(answer.indexOf('y'));
-            // @ts-expect-error — accessing private signal for testing
-            component.revealedLength.set(answer.length);
-            fixture.detectChanges();
-
-            // @ts-expect-error — accessing protected computed for testing
-            const html = component.citationView().html;
-            expect(html).not.toContain('iris-answer-tail');
-        });
-
-        it('does not inject the fade-tail span inside a streamed display math block with no closer yet', () => {
-            // Mirrors the still-streaming fence case: the closing $$ has not arrived, but the reveal
-            // boundary already sits inside the formula as far as KaTeX will eventually parse it. Kept
-            // on one line (no closer) so the tail itself carries no newline of its own to test against —
-            // otherwise the pre-existing newline guard alone would already block the animation, and the
-            // math check would never actually run.
-            startQuery();
-            // @ts-expect-error — accessing protected signal for testing
-            component.phase.set('answering');
-            // @ts-expect-error — accessing private signal for testing
-            component.progressiveReveal.set(true);
-            const answer = 'Consider $$x + y = z';
-            // @ts-expect-error — accessing protected signal for testing
-            component.irisResult.set({ answer, sources: [] });
-            // @ts-expect-error — accessing private signal for testing
-            component.revealStart.set(answer.indexOf('z'));
-            // @ts-expect-error — accessing private signal for testing
-            component.revealedLength.set(answer.length);
-            fixture.detectChanges();
-
-            // @ts-expect-error — accessing protected computed for testing
-            const html = component.citationView().html;
-            expect(html).not.toContain('iris-answer-tail');
+            expect(revealedAnswer()).not.toContain('[1');
         });
 
         it('shows an answer delivered in one piece immediately', () => {
@@ -1392,7 +1236,7 @@ describe('GlobalSearchIrisAnswerComponent', () => {
             fixture.detectChanges();
 
             // Nothing arrived progressively, so there is nothing to smooth out and nothing to wait for.
-            expect(component['displayedAnswer']()).toBe('Signals are reactive.');
+            expect(revealedAnswer()).toBe('Signals are reactive.');
             expect(component['isSettled']()).toBe(true);
         });
 

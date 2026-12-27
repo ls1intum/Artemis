@@ -14,6 +14,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { UserService } from 'app/account/user/shared/user.service';
 import { IrisStatusService } from 'app/iris/overview/services/iris-status.service';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
 import { ChatServiceMode, IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { IrisWebsocketService } from 'app/iris/overview/services/iris-websocket.service';
 import { Subject, of, throwError } from 'rxjs';
@@ -1080,6 +1081,25 @@ describe('IrisBaseChatbotComponent', () => {
             fixture.detectChanges();
 
             expect(component.animatingMessageIds().has(9876)).toBe(false);
+        });
+
+        it('should keep the streamed answer visible until the final message is rendered', async () => {
+            vi.useRealTimers();
+            vi.spyOn(TestBed.inject(MarkdownRenderService), 'render').mockImplementation((text) =>
+                text === 'Streaming answer' ? Promise.resolve('<p>Streaming answer</p>') : new Promise(() => {}),
+            );
+            pushDraft('run-1', 'Streaming answer');
+            await vi.waitFor(() => {
+                fixture.detectChanges();
+                expect(fixture.nativeElement.querySelector('.streaming-draft-bubble').textContent).toContain('Streaming answer');
+            });
+
+            chatService.messages.next([finalAssistantMessage('Streaming answer, finalized.')]);
+            chatService.liveAssistantDraft.next(undefined);
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelector('.streaming-draft-bubble')).toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-iris-citation-text').textContent).toContain('Streaming answer');
         });
 
         it('should still give the entrance animation to a new message when no draft was streaming', () => {

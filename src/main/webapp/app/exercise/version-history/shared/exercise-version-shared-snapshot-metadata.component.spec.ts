@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { ExerciseVersionSharedSnapshotMetadataComponent } from 'app/exercise/version-history/shared/exercise-version-shared-snapshot-metadata.component';
+import { ProgrammingExercisePlantUmlExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-plant-uml.extension';
+import { Subject } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
@@ -45,6 +47,25 @@ describe('ExerciseVersionSharedSnapshotMetadataComponent', () => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-block em')?.textContent).toBe('tests');
         });
+    });
+
+    it('loads the diagrams if the browser has to render the texts', async () => {
+        const wrapper = TestBed.inject(ProgrammingExercisePlantUmlExtensionWrapper);
+        const loadDiagram = vi.fn();
+        const found = new Subject<() => void>();
+        vi.spyOn(wrapper, 'subscribeForInjectableElementsFound').mockReturnValue(found);
+        fixture = TestBed.createComponent(ExerciseVersionSharedSnapshotMetadataComponent);
+        fixture.componentRef.setInput('snapshot', { id: 23, problemStatement: '[task][Sort](1)\n\n@startuml\nclass Policy\n@enduml' });
+        fixture.detectChanges();
+        found.next(loadDiagram);
+
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(loadDiagram).toHaveBeenCalledOnce();
+        });
+        const statement: HTMLElement = fixture.nativeElement.querySelector('.markdown-block--problem');
+        expect(statement.querySelector('[id^="plantUml-23"]')).not.toBeNull();
+        expect(statement.textContent).not.toContain('@startuml');
     });
 
     it('should render shared snapshot values', () => {

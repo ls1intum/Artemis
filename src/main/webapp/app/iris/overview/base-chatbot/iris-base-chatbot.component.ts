@@ -339,7 +339,10 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     private settleScrollRafId: number | undefined;
     private settleScrollFrames = 0;
     readonly displayedLiveAssistantDraftText = signal('');
-    private liveAssistantDraftTargetText = '';
+    readonly liveAssistantDraftTargetText = signal('');
+    private readonly draftText = viewChild<IrisCitationTextComponent>('draftText');
+    /** The last version of a streamed answer. The final message shows it until its own text is rendered, so that the answer does not flicker. */
+    readonly finishedDraft = signal<{ messageId?: number; html?: string } | undefined>(undefined);
     private liveAssistantDraftRunId: string | undefined;
     private pendingFinalizedLiveAssistantDraftRunId: string | undefined;
     private liveDraftAnimationIntervalId: ReturnType<typeof setInterval> | undefined;
@@ -550,7 +553,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             this.reducedMotion.set(event.matches);
             if (event.matches) {
                 this.stopLiveAssistantDraftAnimationLoop();
-                this.displayedLiveAssistantDraftText.set(this.liveAssistantDraftTargetText);
+                this.displayedLiveAssistantDraftText.set(this.liveAssistantDraftTargetText());
             }
         };
         this.reducedMotionQuery?.addEventListener('change', onMotionPreferenceChange);
@@ -620,6 +623,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
                     this.exchangeAnchorActive = false;
                     this.pendingFinalizedLiveAssistantDraftRunId = undefined;
                     this.liveAssistantDraftRunId = undefined;
+                    this.finishedDraft.set({ messageId: rawMessages.at(-1)?.id, html: untracked(() => this.draftText()?.markdownHtml()) });
                     this.preserveScrollAcrossDraftSwap();
                 } else if (this.isIntermediateAssistantMessage(rawMessages.at(-1))) {
                     this.pendingFinalizedLiveAssistantDraftRunId = undefined;
@@ -1143,7 +1147,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         if (isNewRun) {
             this.liveAssistantDraftRunId = draft.runId;
             this.pendingFinalizedLiveAssistantDraftRunId = undefined;
-            this.liveAssistantDraftTargetText = '';
+            this.liveAssistantDraftTargetText.set('');
             this.displayedLiveAssistantDraftText.set('');
         }
 
@@ -1156,9 +1160,9 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         const targetLength = Array.from(text).length;
 
         if (targetLength < displayedLength) {
-            this.liveAssistantDraftTargetText = displayedText;
+            this.liveAssistantDraftTargetText.set(displayedText);
         } else {
-            this.liveAssistantDraftTargetText = text;
+            this.liveAssistantDraftTargetText.set(text);
             if (targetLength === displayedLength && text !== displayedText) {
                 this.displayedLiveAssistantDraftText.set(text);
             }
@@ -1166,11 +1170,11 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
 
         if (this.reducedMotion()) {
             this.stopLiveAssistantDraftAnimationLoop();
-            this.displayedLiveAssistantDraftText.set(this.liveAssistantDraftTargetText);
+            this.displayedLiveAssistantDraftText.set(this.liveAssistantDraftTargetText());
             return;
         }
 
-        if (Array.from(this.liveAssistantDraftTargetText).length > Array.from(this.displayedLiveAssistantDraftText()).length) {
+        if (Array.from(this.liveAssistantDraftTargetText()).length > Array.from(this.displayedLiveAssistantDraftText()).length) {
             this.ensureLiveAssistantDraftAnimationLoop();
         } else {
             this.stopLiveAssistantDraftAnimationLoop();
@@ -1186,7 +1190,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
 
     private advanceLiveAssistantDraftAnimation(): void {
         const displayedCodePoints = Array.from(this.displayedLiveAssistantDraftText());
-        const targetCodePoints = Array.from(this.liveAssistantDraftTargetText);
+        const targetCodePoints = Array.from(this.liveAssistantDraftTargetText());
         const remainingCharacters = targetCodePoints.length - displayedCodePoints.length;
         if (remainingCharacters <= 0) {
             this.stopLiveAssistantDraftAnimationLoop();
@@ -1205,7 +1209,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
 
     private clearLiveAssistantDraftAnimation(): void {
         this.stopLiveAssistantDraftAnimationLoop();
-        this.liveAssistantDraftTargetText = '';
+        this.liveAssistantDraftTargetText.set('');
         this.displayedLiveAssistantDraftText.set('');
     }
 

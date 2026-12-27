@@ -17,7 +17,7 @@ import { EntitySearchSource } from 'app/core/navbar/global-search/models/entity-
 import { IrisSearchResult } from 'app/core/navbar/global-search/models/iris-search-result.model';
 import { IrisSearchStatusUpdate } from 'app/core/navbar/global-search/models/iris-search-status-update.model';
 import { iconForEntityType } from 'app/core/navbar/global-search/util/entity-type-icons.util';
-import { isInsideProtectedSegment, parseCitationNumbers, renderCitationMarkers } from 'app/core/navbar/global-search/util/iris-citation-markers.util';
+import { parseCitationNumbers, renderCitationMarkers } from 'app/core/navbar/global-search/util/iris-citation-markers.util';
 import { CitedSources, citedEntitySource, citedLectureSource, markerNumbersForType } from 'app/core/navbar/global-search/util/iris-cited-sources.util';
 import { GlobalSearchIrisHandoffComponent } from 'app/core/navbar/global-search/components/views/iris-handoff/global-search-iris-handoff.component';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
@@ -214,8 +214,6 @@ export class GlobalSearchIrisAnswerComponent {
 
     /** How much of the buffered answer has been revealed so far, in characters. */
     private readonly revealedLength = signal(0);
-    /** Where the most recently revealed chunk starts, so only that chunk fades in. */
-    private readonly revealStart = signal(0);
     /** True once the server has sent its terminal update, so no further text can arrive. */
     private readonly streamComplete = signal(false);
     /**
@@ -232,11 +230,6 @@ export class GlobalSearchIrisAnswerComponent {
     private stageQueue: { stage: string | undefined; sources: string[] }[] = [];
     private stageTimeout?: ReturnType<typeof setTimeout>;
 
-    /** The part of the answer the reader can currently see. */
-    protected readonly displayedAnswer = computed(() => {
-        const answer = this.irisResult()?.answer ?? '';
-        return this.progressiveReveal() ? answer.slice(0, this.revealedLength()) : answer;
-    });
     /**
      * Whether text is still arriving from the server, or still being revealed from the buffer. Only a
      * progressive run can be mid-flight: an answer delivered whole is shown whole, so it is never in
@@ -271,22 +264,17 @@ export class GlobalSearchIrisAnswerComponent {
     readonly occupiesSpace = computed(() => this.phase() !== 'idle' && !this.isDismissed());
 
     /**
-     * Answer markdown with `[n]` citation markers converted to chip elements, plus the cited numbers.
-     * The most recent chunk is wrapped so it can fade in on its own; a chunk that crosses a line
-     * break is left alone, since a span across a block boundary would not survive markdown rendering.
+     * The answer that has arrived so far, with `[n]` citation markers converted to chip elements, plus the cited numbers. It is rendered as a whole, and {@link revealedShare} decides
+     * how much of it the reader sees. An incomplete marker at the end stays out until the rest of it arrives.
      */
     protected readonly citationView = computed(() => {
-        const text = this.displayedAnswer();
+        const answer = this.irisResult()?.answer ?? '';
+        const text = this.progressiveReveal() && !this.streamComplete() ? answer.replace(/\[[\d,\s]*$/, '') : answer;
         const bound = this.sources().length + this.entitySources().length || (this.isSettled() ? 0 : PARTIAL_CITATION_MARKER_BOUND);
-        const start = this.revealStart();
-        const tail = text.slice(start);
-        // isInsideProtectedSegment is the SAME code/math boundary logic renderCitationMarkers uses for
-        // citation markers, reused here so the fade-tail span can never land somewhere that logic did
-        // not already have to account for — a hand-rolled second implementation of that boundary here
-        // would drift from it exactly the way this one did before being replaced with the shared check.
-        const animated = this.isStreaming() && start > 0 && tail.length > 0 && !tail.includes('\n') && !isInsideProtectedSegment(text, start);
-        return renderCitationMarkers(animated ? `${text.slice(0, start)}<span class="iris-answer-tail">${tail}</span>` : text, bound);
+        return renderCitationMarkers(text, bound);
     });
+    /** How much of the answer the reader sees, from 0 to 1. Undefined for an answer that arrived as a whole. */
+    protected readonly revealedShare = computed(() => (this.progressiveReveal() ? this.revealedLength() / Math.max(1, this.irisResult()?.answer?.length ?? 0) : undefined));
     /** Whether the answer carries inline citations; gates the chip numbering. */
     protected readonly hasCitations = computed(() => this.citationView().citedNumbers.size > 0);
     /** Only a settled answer can be clamped: a toggle means nothing while the text is still arriving. */
@@ -427,7 +415,6 @@ export class GlobalSearchIrisAnswerComponent {
         this.phase.set('idle');
         this.currentRunId.set(undefined);
         this.revealedLength.set(0);
-        this.revealStart.set(0);
         this.streamComplete.set(false);
         this.progressiveReveal.set(false);
         this.isDismissed.set(false);
@@ -512,7 +499,6 @@ export class GlobalSearchIrisAnswerComponent {
             // A provider retry legitimately restarts shorter (even empty) than what was already shown,
             // to wipe the stale draft; the old reveal progress no longer describes this text.
             this.revealedLength.set(0);
-            this.revealStart.set(0);
         }
         this.phase.set('answering');
         this.progressiveReveal.set(true);
@@ -603,7 +589,6 @@ export class GlobalSearchIrisAnswerComponent {
                 // update calls scheduleReveal() again, which is the only thing that can make progress.
                 return;
             }
-            this.revealStart.set(from);
             this.revealedLength.set(next);
             if (this.revealedLength() < text.length) {
                 this.revealTimeout = setTimeout(step, this.revealDelay(text.length - this.revealedLength()));
