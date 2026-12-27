@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
-import { ExamToiletSignGroup, ExamToiletSignGroupStatusEnum } from 'app/openapi/model/exam-toilet-sign-group';
+import { ExamToiletSignGroup } from 'app/openapi/model/exam-toilet-sign-group';
+import { ToiletSignStatus } from 'app/openapi/model/toilet-sign-status';
 import {
     ToiletSignActionError,
     groupOfRoom,
@@ -19,8 +20,8 @@ const contractBoard = (): ExamToiletSignBoard => ({
     examId: 42,
     revision: 5,
     groups: [
-        { roomIds: [7, 9], status: ExamToiletSignGroupStatusEnum.Occupied, lockHolderRoomId: 7 },
-        { roomIds: [11], status: ExamToiletSignGroupStatusEnum.Free },
+        { roomIds: [7, 9], status: ToiletSignStatus.Occupied, lockHolderRoomId: 7 },
+        { roomIds: [11], status: ToiletSignStatus.Free },
     ],
 });
 
@@ -29,28 +30,28 @@ const closedBoard = (): ExamToiletSignBoard => ({
     examId: 42,
     revision: 6,
     groups: [
-        { roomIds: [7, 9], status: ExamToiletSignGroupStatusEnum.Closed },
-        { roomIds: [11], status: ExamToiletSignGroupStatusEnum.Free },
+        { roomIds: [7, 9], status: ToiletSignStatus.Closed },
+        { roomIds: [11], status: ToiletSignStatus.Free },
     ],
 });
 
 /** A board without a revision, as a never-changed board may arrive. */
 const boardWithoutRevision = (): ExamToiletSignBoard => ({
     examId: 42,
-    groups: [{ roomIds: [7, 9], status: ExamToiletSignGroupStatusEnum.Free }],
+    groups: [{ roomIds: [7, 9], status: ToiletSignStatus.Free }],
 });
 
 /** A free group whose ids are deliberately not ascending, to prove that board order is preserved, not sorted. */
 const unsortedBoard = (): ExamToiletSignBoard => ({
     examId: 42,
     revision: 1,
-    groups: [{ roomIds: [9, 7, 11], status: ExamToiletSignGroupStatusEnum.Free }],
+    groups: [{ roomIds: [9, 7, 11], status: ToiletSignStatus.Free }],
 });
 
 /** A group occupied by room 9, for the "locked by another room" cases of a room 7 caller. */
 const occupiedByOtherGroup = (): ExamToiletSignGroup => ({
     roomIds: [7, 9],
-    status: ExamToiletSignGroupStatusEnum.Occupied,
+    status: ToiletSignStatus.Occupied,
     lockHolderRoomId: 9,
 });
 
@@ -62,7 +63,7 @@ describe('groupOfRoom', () => {
 
         expect(group).toBe(board.groups[0]);
         expect(group?.roomIds).toEqual([7, 9]);
-        expect(group?.status).toBe(ExamToiletSignGroupStatusEnum.Occupied);
+        expect(group?.status).toBe(ToiletSignStatus.Occupied);
     });
 
     it('should return a single-room group for its room', () => {
@@ -149,11 +150,11 @@ describe('isLockedByOtherRoom', () => {
 
     it('should be false for a closed group even if a holder id lingers', () => {
         expect(isLockedByOtherRoom(closedBoard().groups[0], 7)).toBe(false);
-        expect(isLockedByOtherRoom({ roomIds: [7, 9], status: ExamToiletSignGroupStatusEnum.Closed, lockHolderRoomId: 9 }, 7)).toBe(false);
+        expect(isLockedByOtherRoom({ roomIds: [7, 9], status: ToiletSignStatus.Closed, lockHolderRoomId: 9 }, 7)).toBe(false);
     });
 
     it('should treat an occupied group without a holder as unlocked', () => {
-        expect(isLockedByOtherRoom({ roomIds: [7, 9], status: ExamToiletSignGroupStatusEnum.Occupied }, 7)).toBe(false);
+        expect(isLockedByOtherRoom({ roomIds: [7, 9], status: ToiletSignStatus.Occupied }, 7)).toBe(false);
     });
 
     it('should be false without a group', () => {

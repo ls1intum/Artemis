@@ -38,9 +38,9 @@ button.action-icon,
 a.action-icon {
     flex: none;
     justify-content: center;
-    width: 34px;
-    min-width: 34px;
-    max-width: 34px;
+    width: var(--control-height);
+    min-width: var(--control-height);
+    max-width: var(--control-height);
     padding-inline: 0;
 }
 

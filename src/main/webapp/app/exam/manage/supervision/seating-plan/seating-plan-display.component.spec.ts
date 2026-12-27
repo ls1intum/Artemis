@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { MockDirective, MockPipe } from 'ng-mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import type { ExamSupervisionSeatingPlanIdentifierEnum } from 'app/openapi/model/exam-supervision-seating-plan';
+import type { SeatingPlanIdentifier } from 'app/openapi/model/seating-plan-identifier';
 import type { ExamSupervisionSeatingPlanEntry } from 'app/openapi/model/exam-supervision-seating-plan-entry';
 import { SeatingPlanDisplayComponent, type SeatingPlanDisplayError } from 'app/exam/manage/supervision/seating-plan/seating-plan-display.component';
 
@@ -48,7 +48,7 @@ describe('SeatingPlanDisplayComponent', () => {
     const defaults = {
         roomNumber: 'MI HS 1',
         roomName: 'Main hall',
-        identifier: 'NAME' as ExamSupervisionSeatingPlanIdentifierEnum,
+        identifier: 'NAME' as SeatingPlanIdentifier,
         entries: [] as ExamSupervisionSeatingPlanEntry[],
         pageIndex: 1,
         pageCount: 1,

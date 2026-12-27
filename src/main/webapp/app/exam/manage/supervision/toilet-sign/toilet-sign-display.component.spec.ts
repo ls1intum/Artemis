@@ -11,7 +11,8 @@ import { ToiletSignDisplayComponent, type ToiletSignDisplayError } from 'app/exa
 import type { ToiletSignActionError } from 'app/exam/manage/supervision/toilet-sign/toilet-sign-board';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
-import type { ExamToiletSignGroup, ExamToiletSignGroupStatusEnum } from 'app/openapi/model/exam-toilet-sign-group';
+import type { ExamToiletSignGroup } from 'app/openapi/model/exam-toilet-sign-group';
+import type { ToiletSignStatus } from 'app/openapi/model/toilet-sign-status';
 
 /**
  * The strings the spec asserts on.
@@ -68,7 +69,7 @@ const ROOMS: ExamSupervisionRoom[] = [
 ];
 
 /** Builds a group of the given status, typed as the generated model. */
-function groupOf(status: ExamToiletSignGroupStatusEnum, roomIds: number[] = [7, 9], lockHolderRoomId?: number): ExamToiletSignGroup {
+function groupOf(status: ToiletSignStatus, roomIds: number[] = [7, 9], lockHolderRoomId?: number): ExamToiletSignGroup {
     return { roomIds, status, lockHolderRoomId };
 }
 
@@ -112,7 +113,7 @@ describe('ToiletSignDisplayComponent', () => {
     });
 
     it.each<{
-        status: ExamToiletSignGroupStatusEnum;
+        status: ToiletSignStatus;
         group: ExamToiletSignGroup;
         word: string;
         instruction: string;

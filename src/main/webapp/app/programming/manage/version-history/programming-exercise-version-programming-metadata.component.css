@@ -8,7 +8,7 @@
 
 .metadata-section h4 {
     margin: 0 0 0.6rem;
-    font-size: 1.03rem;
+    font-size: var(--text-sm);
     font-weight: 700;
 }
 
@@ -27,7 +27,7 @@
 
 .metadata-row__label {
     color: var(--tumaet-ui-muted-color);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -45,12 +45,12 @@
 
 .metadata-empty-note {
     margin-bottom: 0.75rem;
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
 }
 
 .metadata-row__value--mono {
     font-family: var(--artemis-font-family-monospace, monospace);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
 }
 
 .metadata-row__value--commit {
@@ -72,15 +72,17 @@
 .metadata-commit__button {
     min-width: 1.75rem;
     height: 1.75rem;
+    min-height: 0;
     padding: 0.15rem;
 }
 
 .metadata-commit__button fa-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.9rem;
 }
 
 .metadata-row__value--empty {
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
     font-style: italic;
     font-weight: 400;
 }
@@ -90,17 +92,17 @@
 }
 
 .metadata-subsection--collapsible {
-    border: 1px solid var(--surface-border);
+    border: 1px solid var(--border-color);
     border-radius: 8px;
     padding: 0.55rem 0.65rem;
-    background: var(--surface-ground);
+    background: var(--raised-bg);
 }
 
 .metadata-subsection__label {
     display: inline-block;
     margin-bottom: 0.35rem;
-    color: var(--text-color-secondary);
-    font-size: 0.88rem;
+    color: var(--text-body-secondary);
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
@@ -112,10 +114,10 @@
 
 .markdown-block,
 .json-block {
-    border: 1px solid var(--surface-border);
+    border: 1px solid var(--border-color);
     border-radius: 8px;
     padding: 0.65rem;
-    background: var(--surface-ground);
+    background: var(--raised-bg);
 }
 
 .json-block {
@@ -123,11 +125,11 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-family: var(--artemis-font-family-monospace, monospace);
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
 }
 
 .json-block--empty,
 .markdown-block--empty {
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
     font-style: italic;
 }

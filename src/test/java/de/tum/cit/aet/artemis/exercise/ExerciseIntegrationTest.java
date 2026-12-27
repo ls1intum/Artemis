@@ -260,8 +260,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFilterOutExercisesThatUserShouldNotSee() throws Exception {
-        assertThatExceptionOfType(EntityNotFoundException.class)
-                .isThrownBy(() -> exerciseService.findOneWithDetailsForStudents(Long.MAX_VALUE, userUtilService.getUserByLogin(TEST_PREFIX + "student1")));
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> exerciseService.findOneWithDetailsForStudents(Long.MAX_VALUE));
         var course = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, false, NUMBER_OF_TUTORS).getFirst(); // the course with exercises
         var exercises = exerciseRepository.findByCourseIdWithCategories(course.getId());
         var student = userTestRepository.getUserWithAuthorities(TEST_PREFIX + "student1");
@@ -374,6 +373,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         var staffTitles = request.getList("/api/exercise/courses/" + course.getId() + "/exercise-titles/for-staff", HttpStatus.OK, ExerciseTitleDTO.class);
         assertThat(staffTitles).extracting(ExerciseTitleDTO::id).containsExactly(exercise.getId());
         request.get("/api/exercise/exercises/" + exercise.getId() + "/for-staff", HttpStatus.OK, ExerciseResponseDTO.class);
+        assertThat(request.get("/api/exercise/exercises/" + exercise.getId() + "/title", HttpStatus.OK, String.class)).isEqualTo(exercise.getTitle());
     }
 
     @Test
@@ -384,6 +384,16 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         exercise.setReleaseDate(ZonedDateTime.now().plusDays(1));
         exerciseRepository.save(exercise);
         request.get("/api/exercise/exercises/" + exercise.getId() + "/details", HttpStatus.FORBIDDEN, ExerciseDetailsDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void titleOfUnreleasedExerciseIsForbiddenForStudents() throws Exception {
+        var course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
+        var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
+        exercise.setReleaseDate(ZonedDateTime.now().plusDays(1));
+        exerciseRepository.save(exercise);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
     }
 
     @ParameterizedTest
@@ -802,6 +812,20 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         assertThat(added.course().id()).isEqualTo(course.getId());
         assertThat(added.course().title()).isEqualTo(course.getTitle());
         assertThat(exercises).extracting(UpcomingExerciseDTO::dueDate).isSortedAccordingTo(Comparator.naturalOrder());
+
+        var otherCourse = courseUtilService.createCourse();
+        var dueToday = textExerciseUtilService.createIndividualTextExercise(otherCourse, now.minusDays(1), now, null);
+        var past = textExerciseUtilService.createIndividualTextExercise(otherCourse, now.minusDays(1), now.minusSeconds(1), null);
+        var testCourse = courseUtilService.createCourse();
+        testCourse.setTestCourse(true);
+        courseRepository.save(testCourse);
+        var testExercise = textExerciseUtilService.createIndividualTextExercise(testCourse, now, now.plusDays(2), null);
+        var upcoming = assertThatDb(() -> exerciseRepository.findAllExercisesWithCurrentOrUpcomingDueDate(now)).hasBeenCalledTimes(1);
+        assertThat(upcoming).extracting(UpcomingExerciseDTO::id).containsSubsequence(dueToday.getId(), exercise.getId()).doesNotContain(past.getId(), testExercise.getId());
+        assertThat(upcoming).filteredOn(dto -> dto.id() == dueToday.getId()).singleElement().satisfies(dto -> {
+            assertThat(dto.type()).isEqualTo(dueToday.getType());
+            assertThat(dto.course().id()).isEqualTo(otherCourse.getId());
+        });
     }
 
     @Test
@@ -1374,7 +1398,8 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         testGetExerciseTitle();
 
         // exam exercise
-        testGetExamExerciseTitle();
+        TextExercise examExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        request.get("/api/exercise/exercises/" + examExercise.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
     }
 
     private void testGetExerciseTitle() throws Exception {

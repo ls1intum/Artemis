@@ -13,8 +13,7 @@
  */
 
 import type { ParamMap } from '@angular/router';
-import { ExamSupervisionSeatingPlanIdentifierEnumValues } from 'app/openapi/model/exam-supervision-seating-plan';
-import type { ExamSupervisionSeatingPlanIdentifierEnum } from 'app/openapi/model/exam-supervision-seating-plan';
+import { type SeatingPlanIdentifier, SeatingPlanIdentifierValues } from 'app/openapi/model/seating-plan-identifier';
 
 /** Seconds per page when the projector URL names none, or names something unparsable. */
 export const SECONDS_DEFAULT = 20;
@@ -31,7 +30,7 @@ export const REFRESH_MS = 15_000;
 /** The validated parameters of a seating-plan projector URL. */
 export interface SeatingPlanParameters {
     roomId: number;
-    identifier: ExamSupervisionSeatingPlanIdentifierEnum;
+    identifier: SeatingPlanIdentifier;
     seconds: number;
 }
 
@@ -117,7 +116,7 @@ export function toPositiveInteger(value: string | null | undefined): number | un
 }
 
 /** Reads the identifier, defaulting an absent value to `NAME` and rejecting an unknown one. */
-function parseIdentifier(value: string | null | undefined): ExamSupervisionSeatingPlanIdentifierEnum | undefined {
+function parseIdentifier(value: string | null | undefined): SeatingPlanIdentifier | undefined {
     if (value === null || value === undefined) {
         return 'NAME';
     }
@@ -125,8 +124,8 @@ function parseIdentifier(value: string | null | undefined): ExamSupervisionSeati
 }
 
 /** Whether the raw value is one of the identifiers the server knows. */
-function isIdentifier(value: string): value is ExamSupervisionSeatingPlanIdentifierEnum {
-    return (ExamSupervisionSeatingPlanIdentifierEnumValues as readonly string[]).includes(value);
+function isIdentifier(value: string): value is SeatingPlanIdentifier {
+    return (SeatingPlanIdentifierValues as readonly string[]).includes(value);
 }
 
 /** Reads the seconds, defaulting an absent or unparsable value and clamping a parsed one. */

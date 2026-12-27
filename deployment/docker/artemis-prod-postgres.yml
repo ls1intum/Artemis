@@ -2,11 +2,18 @@
 # Artemis-Prod-Postgres Setup
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+    - exam-pdf.yml
+    - math-renderer.yml
+
 services:
+
     artemis-app:
         extends:
             file: ./artemis.yml
             service: artemis-app
+        networks: [artemis, documents, math]
         depends_on:
             postgres:
                 condition: service_healthy
@@ -14,6 +21,10 @@ services:
         volumes:
             - ./.docker-data/artemis-data:/opt/artemis/data
         env_file:
+            - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
+            # listed again, so that it overrides the file above
+            - ./artemis/config/prod.env
             - ./artemis/config/postgres.env
     postgres:
         extends:

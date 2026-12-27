@@ -409,6 +409,19 @@ public class Feedback extends DomainObject {
         return gradingInstruction;
     }
 
+    /** Keep the public comment and scoring information without changing the instruction shared by other assessments. */
+    void hideGradingInstructionDetails() {
+        if (gradingInstruction == null || !Hibernate.isInitialized(gradingInstruction)) {
+            return;
+        }
+        var visibleInstruction = new GradingInstruction();
+        visibleInstruction.setId(gradingInstruction.getId());
+        visibleInstruction.setCredits(gradingInstruction.getCredits());
+        visibleInstruction.setFeedback(gradingInstruction.getFeedback());
+        visibleInstruction.setUsageCount(gradingInstruction.getUsageCount());
+        gradingInstruction = visibleInstruction;
+    }
+
     public void setGradingInstruction(GradingInstruction gradingInstruction) {
         this.gradingInstruction = gradingInstruction;
     }

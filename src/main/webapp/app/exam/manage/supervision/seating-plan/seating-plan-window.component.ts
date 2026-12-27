@@ -12,7 +12,8 @@ import { REFRESH_MS, SECONDS_DEFAULT, parseSeatingPlanParameters, toPositiveInte
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { type ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamSupervisionApi } from 'app/openapi/api/exam-supervision-api';
-import type { ExamSupervisionSeatingPlan, ExamSupervisionSeatingPlanIdentifierEnum } from 'app/openapi/model/exam-supervision-seating-plan';
+import type { ExamSupervisionSeatingPlan } from 'app/openapi/model/exam-supervision-seating-plan';
+import type { SeatingPlanIdentifier } from 'app/openapi/model/seating-plan-identifier';
 import type { ExamSupervisionSeatingPlanEntry } from 'app/openapi/model/exam-supervision-seating-plan-entry';
 import type { Subscription } from 'rxjs';
 
@@ -71,7 +72,7 @@ export class SeatingPlanWindowComponent {
     private readonly plan = signal<ExamSupervisionSeatingPlan | undefined>(undefined);
     private readonly pages = signal<ExamSupervisionSeatingPlanEntry[][]>([]);
     private readonly currentPage = signal(0);
-    private readonly identifier = signal<ExamSupervisionSeatingPlanIdentifierEnum>('NAME');
+    private readonly identifier = signal<SeatingPlanIdentifier>('NAME');
 
     /** Empty entries for the display's error state; the error state never renders the columns. */
     protected readonly noEntries: readonly ExamSupervisionSeatingPlanEntry[] = [];

@@ -1,6 +1,6 @@
-import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnDestroy, OnInit, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_ATLAS, MODULE_FEATURE_HYPERION, MODULE_FEATURE_IRIS, MODULE_FEATURE_LTI } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -12,30 +12,23 @@ import { CourseManagementDetailViewDto } from 'app/course/shared/entities/course
 import { getCurrentLocaleSignal, onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
-import { faBolt } from '@fortawesome/free-solid-svg-icons/faBolt';
-import { faChartBar } from '@fortawesome/free-solid-svg-icons/faChartBar';
-import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
-import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
-import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
-import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
-import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
-import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
-import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
-import { faTable } from '@fortawesome/free-solid-svg-icons/faTable';
-import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faRocket } from '@fortawesome/free-solid-svg-icons/faRocket';
 import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
-import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { OrganizationManagementService } from 'app/admin/organization-management/organization-management.service';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { DetailOverviewListComponent, DetailOverviewSection, DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
+import { DetailOverviewSection, DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { Detail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { CourseDetailDoughnutChartComponent } from './course-detail-doughnut-chart.component';
+import { CourseDetailListComponent } from './course-detail-list.component';
 import { CourseDetailLineChartComponent } from './course-detail-line-chart.component';
+import { CourseMaterialImportDialogComponent } from 'app/course/manage/course-material-import/course-material-import-dialog.component';
+import { OnboardingExploreComponent } from 'app/course/manage/onboarding/pages/onboarding-explore.component';
 import { QuickActionsComponent } from 'app/course/manage/quick-actions/quick-actions.component';
 import { ControlCenterComponent } from 'app/course/manage/control-center/control-center.component';
-import { OnboardingExploreComponent } from 'app/course/manage/onboarding/pages/onboarding-explore.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
@@ -49,16 +42,20 @@ import { DoughnutChartType } from 'app/shared-ui/chart/doughnut-chart-type';
     imports: [
         CourseDetailDoughnutChartComponent,
         CourseDetailLineChartComponent,
-        DetailOverviewListComponent,
+        CourseDetailListComponent,
+        FormSectionComponent,
         CoursePreparationComponent,
         QuickActionsComponent,
-        ControlCenterComponent,
+        CourseMaterialImportDialogComponent,
         OnboardingExploreComponent,
+        ControlCenterComponent,
+        RouterLink,
+        TumAetUiButtonDirective,
         FaIconComponent,
         TranslateDirective,
     ],
 })
-export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
+export class CourseDetailComponent implements OnInit, OnDestroy {
     private eventManager = inject(EventManager);
     private courseManagementService = inject(CourseManagementService);
     private organizationService = inject(OrganizationManagementService);
@@ -75,22 +72,11 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
     private readonly locale = getCurrentLocaleSignal(this.translateService);
 
     protected readonly DoughnutChartType = DoughnutChartType;
-    protected readonly FeatureToggle = FeatureToggle;
-
-    protected readonly faTimes = faTimes;
-    protected readonly faEye = faEye;
     protected readonly faWrench = faWrench;
-    protected readonly faTable = faTable;
-    protected readonly faFlag = faFlag;
-    protected readonly faListAlt = faListAlt;
-    protected readonly faChartBar = faChartBar;
-    protected readonly faClipboard = faClipboard;
-    protected readonly faGraduationCap = faGraduationCap;
-    protected readonly faQuestion = faQuestion;
-    protected readonly faBolt = faBolt;
-    protected readonly faFileImport = faFileImport;
+    protected readonly faRocket = faRocket;
 
-    private readonly exploreSection = viewChild<ElementRef>('exploreSection');
+    protected readonly importDialog = viewChild(CourseMaterialImportDialogComponent);
+    private readonly exploreSection = viewChild('explore', { read: ElementRef<HTMLElement> });
 
     readonly courseDTO = signal<CourseManagementDetailViewDto | undefined>(undefined);
     protected readonly llmCostLabel = computed(() => {
@@ -121,6 +107,11 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
     protected readonly showOverview = computed(() => !!this.course() && (!this.course()!.isAtLeastInstructor || this.preparationExpanded() === false));
 
     readonly courseDetailSections = signal<DetailOverviewSection[]>([]);
+    /** The mode has about as many settings as the other sections together, so it gets the second column. */
+    protected readonly detailColumns = computed(() => {
+        const [general, mode, ...others] = this.courseDetailSections();
+        return general ? [[general, ...others], [mode]] : [];
+    });
 
     readonly messagingEnabled = signal(false);
     readonly communicationEnabled = signal(false);
@@ -132,6 +123,15 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
     readonly isAtlasEnabled = signal(false);
 
     readonly isAdmin = signal(false);
+
+    /** The setup wizard ends with the features to explore, which are below the visible area on a phone. Scrolls there once. */
+    private readonly showExploreSectionAfterWizard = afterRenderEffect(() => {
+        const exploreSection = this.exploreSection();
+        if (this.fromOnboarding() && exploreSection) {
+            exploreSection.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            this.showExploreSectionAfterWizard.destroy();
+        }
+    });
 
     private eventSubscription?: Subscription;
     private courseRefresh?: Subscription;
@@ -205,14 +205,6 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
         this.courseDTO.set(undefined);
         this.irisChatEnabled.set(false);
         this.courseDetailSections.set([]);
-    }
-
-    ngAfterViewInit() {
-        if (this.fromOnboarding()) {
-            setTimeout(() => {
-                this.exploreSection()?.nativeElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }, 300);
-        }
     }
 
     getGeneralDetailSection(): DetailOverviewSection {

@@ -47,7 +47,7 @@ On larger devices, such as laptops and desktop computers, the calendar offers a 
 
 On small devices, such as mobile phones, there is a high-level **month** presentation and a detailed **day** presentation.
 
-<div style={{ display: 'flex', gap: '1rem' }}>
+<div className="doc-media-row">
     <Image src={mobileMonthPresentationImage} alt={"Month Presentation for Small Devices"} caption={"Month Presentation for Small Devices"} style={{ maxHeight: '550px' }} hideBorder={true}></Image>
     <Image src={mobileDayPresentationImage} alt={"Day Presentation for Small Devices"} caption={"Day Presentation for Small Devices"} style={{ maxHeight: '550px' }} hideBorder={true}></Image>
 </div>
@@ -60,9 +60,9 @@ In the desktop month and week presentations, as well as in the mobile day presen
 ## Filtering Events
 By using the filter component of the calendar, users can include or exclude events based on their type.
 
-<div style={{ display: 'flex', gap: '1rem' }}>
-    <Image src={desktopFilterComponent} alt={"Filter Component for Large Devices"} caption={"Filter Component for Large Devices"} style={{ maxHeight: '300px', maxWidth: 'none' }}></Image>
-    <Image src={mobileFilterComponent} alt={"Filter Component for Small Devices"} caption={"Filter Component for Small Devices"} style={{ maxHeight: '300px', maxWidth: 'none' }}></Image>
+<div className="doc-media-row">
+    <Image src={desktopFilterComponent} alt={"Filter Component for Large Devices"} caption={"Filter Component for Large Devices"} style={{ maxHeight: '300px' }}></Image>
+    <Image src={mobileFilterComponent} alt={"Filter Component for Small Devices"} caption={"Filter Component for Small Devices"} style={{ maxHeight: '300px' }}></Image>
 </div>
 
 ## Subscribing External Calendars
@@ -73,8 +73,8 @@ The link contains a personal token that identifies you, so share it with nobody.
 
 <Image src={subscriptionNewLinkConfirmation} alt="Subscription popover that asks for confirmation before it resets the link" size={ImageSize.medium} caption="Resetting the link asks for confirmation first" />
 
-<div style={{ display: 'flex', alignItems: 'start', gap: '1rem' }}>
-    <Image src={desktopSubscriptionComponent} alt={"iCalendar Subscription Popover for Large Devices"} caption={"iCalendar Subscription Popover for Large Devices"} style={{ maxHeight: '340px', maxWidth: 'none' }}></Image>
-    <Image src={mobileSubscriptionComponent} alt={"iCalendar Subscription Popover for Small Devices"} caption={"iCalendar Subscription Popover for Small Devices"} style={{ maxHeight: '340px', maxWidth: 'none' }}></Image>
+<div className="doc-media-row">
+    <Image src={desktopSubscriptionComponent} alt={"iCalendar Subscription Popover for Large Devices"} caption={"iCalendar Subscription Popover for Large Devices"} style={{ maxHeight: '340px' }}></Image>
+    <Image src={mobileSubscriptionComponent} alt={"iCalendar Subscription Popover for Small Devices"} caption={"iCalendar Subscription Popover for Small Devices"} style={{ maxHeight: '340px' }}></Image>
 </div>
 

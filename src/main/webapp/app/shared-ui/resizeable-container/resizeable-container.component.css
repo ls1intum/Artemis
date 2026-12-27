@@ -22,7 +22,7 @@
 
 .pane-title {
     margin: 0;
-    font-size: 16px;
+    font-size: var(--text-sm);
     color: inherit;
 }
 
@@ -49,8 +49,8 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    font-size: 1rem;
-    font-weight: 500;
+    font-size: var(--text-sm);
+    font-weight: 600; /* as the title of the right pane */
     min-height: 45px;
 }
 

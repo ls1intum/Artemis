@@ -2,7 +2,7 @@
 id: general
 title: General Information
 sidebar_label: General Information
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -13,34 +13,42 @@ import exerciseOverviewCurrentImg from '../assets/general/exercise-overview-curr
 import exerciseOverviewPastImg from '../assets/general/exercise-overview-past.png';
 import Image, {ImageSize} from "../../../src/components/Image/Image";
 
-Artemis offers different exercise types that share common characteristics:
+An exercise can be visible before you can start it. Check the dates on the exercise before planning your work.
 
-- **Release Date:** When the exercise becomes visible to students. If none is set, it is visible immediately.
-- **Due Date:** The final date students can submit their solutions.
-- **Assessment Due Date:** The date until which tutors complete assessments. Feedback is released after this date.
-- **Points:** Each exercise grants points, which may count toward the course score or serve as bonus points.
+- **Release date** determines when the exercise appears in your course.
+- **Start date** determines when you can begin. If there is no separate start date, use the release date.
+- **Due date** is the deadline for graded work. Some editors let you keep working afterwards.
+  For example, the [modeling editor](/student/exercises/modeling-exercise) can still save your diagram, but later changes do not count.
+- **Assessment due date** is the deadline for marking and can affect when you see your result.
+  You may see automatic feedback earlier, for example when your [programming exercise](/student/exercises/programming-exercise) runs visible tests.
+- **Points** may count towards your [course score](/student/assessment-grades/grading) or serve as bonus points.
 
 ## Exercise Organization and Navigation
 
-Students can access the exercise overview by clicking the **Exercises** tab.
+Open **Exercises** in your course.
 
 <Image src={menuImg} alt={"Course menu with the Exercises tab highlighted"} size={ImageSize.small}></Image>
 
-The exercise overview categorizes exercises by time periods:
+| Section | What it means for most exercises |
+|---------|----------------------------------|
+| **Future** | Visible, but the start is still ahead. |
+| **Due soon** | Already started and due in less than three days. |
+| **Current** | Already started and due in three days or more. |
+| **Past** | The deadline has passed. Practice may still be available. |
+| **No date** | Already available with no submission deadline. |
 
-- **Future:** Not yet released.
-- **Due Soon:** Active and due within 3 days.
-- **Current:** Available, not due within 3 days.
-- **Past:** Closed, submission no longer possible.
-- **No Date:** Exercises without time restrictions.
+**Quizzes** can appear in **Current** for the whole day they are released, start or end,
+between release or start and the deadline, or after release if there is no deadline.
+A quiz in **Current** may already be over or still waiting to start. Open the
+[quiz](/student/exercises/quiz-exercise) to check its status and your own timer.
 
-<Image src={sidebarImg} alt={"Sidebar Menu"} size={ImageSize.small}></Image>
+<Image src={sidebarImg} alt="The exercise sidebar with the collapsed groups Current and Past" size={ImageSize.small}></Image>
 
 When sections (like *Past* or *Current*) contain more than 5 exercises, Artemis may group them by week for easier navigation.
 
 | Current Exercises                                                                                                     | Past Exercises                                                                                                  |
 |-----------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
-| <Image src={exerciseOverviewCurrentImg} alt={"Exercise Overview Current"} size={ImageSize.small} hideBorder={true} /> | <Image src={exerciseOverviewPastImg} alt={"Exercise Overview Past"} size={ImageSize.small} hideBorder={true} /> |
+| <Image src={exerciseOverviewCurrentImg} alt={"Exercise Overview Current"} size={ImageSize.small} hideBorder={true} /> | <Image src={exerciseOverviewPastImg} alt="The group Past in the exercise sidebar, with the due date and the result of each exercise" size={ImageSize.small} hideBorder={true} /> |
 
 <Callout variant={CalloutVariant.info}>
 

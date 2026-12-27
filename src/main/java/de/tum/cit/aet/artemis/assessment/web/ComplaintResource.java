@@ -281,7 +281,7 @@ public class ComplaintResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<ComplaintDTO>> getComplaintsForTutorByCourseId(@RequestParam Long courseId, @RequestParam ComplaintType complaintType,
             @RequestParam(required = false) Boolean allComplaintsForTutor) {
-        return courseComplaintResponse(courseId, complaintType, userRepository.getUser().getId(), Boolean.TRUE.equals(allComplaintsForTutor), true);
+        return courseComplaintResponse(courseId, complaintType, userRepository.getUserIdElseThrow(), Boolean.TRUE.equals(allComplaintsForTutor), true);
     }
 
     /**
@@ -296,7 +296,7 @@ public class ComplaintResource {
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<List<ComplaintDTO>> getComplaintsForTutorByExerciseId(@RequestParam Long exerciseId, @RequestParam ComplaintType complaintType,
             @RequestParam(required = false) Boolean allComplaintsForTutor) {
-        return exerciseComplaintResponse(exerciseId, complaintType, userRepository.getUser().getId(), Boolean.TRUE.equals(allComplaintsForTutor), true);
+        return exerciseComplaintResponse(exerciseId, complaintType, userRepository.getUserIdElseThrow(), Boolean.TRUE.equals(allComplaintsForTutor), true);
     }
 
     private ResponseEntity<List<ComplaintDTO>> courseComplaintResponse(Long courseId, ComplaintType complaintType, Long tutorId, boolean allComplaintsForTutor,
