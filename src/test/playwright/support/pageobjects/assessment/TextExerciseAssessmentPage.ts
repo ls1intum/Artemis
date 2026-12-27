@@ -53,8 +53,8 @@ export class TextExerciseAssessmentPage extends AbstractExerciseAssessmentPage {
         return await super.rejectComplaint(response, examMode, ExerciseType.TEXT);
     }
 
-    override async acceptComplaint(response: string, examMode: boolean) {
-        return await super.acceptComplaint(response, examMode, ExerciseType.TEXT);
+    override async acceptComplaint(response: string, examMode: boolean, complaintExerciseTitle?: string) {
+        return await super.acceptComplaint(response, examMode, ExerciseType.TEXT, complaintExerciseTitle);
     }
 
     getWordCountElement() {
