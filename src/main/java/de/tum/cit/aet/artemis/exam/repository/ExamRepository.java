@@ -178,24 +178,26 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      * sidebar lists it. Mirrors the visibility predicate of {@link #findByCourseIdForUser}.
      *
      * @param courseId the course whose exams should be loaded
-     * @param userId   the id of the user requesting them
+     * @param login    the login of the user requesting them
      * @param now      the current date, typically ZonedDateTime.now()
      * @return the exams visible to the user, projected for the sidebar
      */
     @Query("""
             SELECT DISTINCT new de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO(
-                e.id, e.title, e.moduleNumber, e.visibleDate, e.startDate, e.endDate, e.workingTime, e.examMaxPoints, e.examMode
+                e.id, e.title, e.moduleNumber, e.visibleDate, e.startDate, e.endDate, e.workingTime, se.workingTime, e.examMaxPoints, e.examMode
             )
             FROM Exam e
+                JOIN User viewer ON viewer.login = :login
+                LEFT JOIN e.studentExams se ON se.user = viewer AND se.testRun IS NOT TRUE AND e.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
             WHERE e.course.id = :courseId
                 AND e.visibleDate <= :now
                 AND (
                     e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                    OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user.id = :userId)
-                    OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
+                    OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user = viewer)
+                    OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user = viewer AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
                 )
             """)
-    Set<ExamForOverviewDTO> findAllForOverviewByCourseIdForUser(@Param("courseId") long courseId, @Param("userId") long userId, @Param("now") ZonedDateTime now);
+    Set<ExamForOverviewDTO> findAllForOverviewByCourseIdForUser(@Param("courseId") long courseId, @Param("login") String login, @Param("now") ZonedDateTime now);
 
     @Query("""
             SELECT DISTINCT e

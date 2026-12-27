@@ -1484,8 +1484,7 @@ public class ExamResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Set<ExamForOverviewDTO>> getExamsForCourseOverview(@PathVariable long courseId) {
         log.debug("REST request to get the exams of course {} for the course overview", courseId);
-        User user = userRepository.getUser();
-        return ResponseEntity.ok(examRepository.findAllForOverviewByCourseIdForUser(courseId, user.getId(), ZonedDateTime.now()));
+        return ResponseEntity.ok(examRepository.findAllForOverviewByCourseIdForUser(courseId, userRepository.getCurrentUserLogin(), ZonedDateTime.now()));
     }
 
     /**
@@ -1500,8 +1499,7 @@ public class ExamResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Set<ExamSidebarDataDTO>> getSidebarDataForRealExams(@PathVariable long courseId) {
         log.debug("REST request to get sidebar data for exams in course {}", courseId);
-        User user = userRepository.getUser();
-        Set<ExamSidebarDataDTO> sidebarData = examRepository.findSidebarDataForRealStudentExamsByCourseId(courseId, ZonedDateTime.now(), user.getId());
+        Set<ExamSidebarDataDTO> sidebarData = examRepository.findSidebarDataForRealStudentExamsByCourseId(courseId, ZonedDateTime.now(), userRepository.getUserIdElseThrow());
         return ResponseEntity.ok(sidebarData);
     }
 

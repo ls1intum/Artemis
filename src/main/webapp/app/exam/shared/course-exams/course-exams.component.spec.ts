@@ -183,7 +183,6 @@ describe('CourseExamsComponent', () => {
                     of([visibleRealExam1, visibleRealExam2, notVisibleRealExam, visiblePracticeExam1, visiblePracticeExam2, notVisiblePracticeExam] as ExamForOverview[]),
                 );
                 vi.spyOn(examParticipationService, 'loadStudentExamsForPracticeExamsPerCourseAndPerUserForOverviewPage').mockReturnValue(of(undefined));
-                vi.spyOn(examParticipationService, 'getRealExamSidebarData').mockReturnValue(of([]));
 
                 componentFixture = TestBed.createComponent(CourseExamsComponent);
                 component = componentFixture.componentInstance;
@@ -299,31 +298,14 @@ describe('CourseExamsComponent', () => {
         expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it('should correctly update new exams', async () => {
-        const newExam = {
-            id: 42,
-            workingTime: 60,
-        } as unknown as StudentExam;
-        // exams are now fetched via loadExamsIfNeeded
-
-        vi.spyOn(examParticipationService, 'getRealExamSidebarData').mockReturnValue(of([newExam as any]));
-        componentFixture = TestBed.createComponent(CourseExamsComponent);
-        component = componentFixture.componentInstance;
-        componentFixture.detectChanges();
-        // Allow promise from lastValueFrom in updateExams() to resolve
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(component['realExamWorkingTimeByExamId']().has(newExam.id!)).toBe(true);
-    });
-
     it('should cancel previous request when a new course is loaded', async () => {
         // Destroy the component created in beforeEach to avoid duplicate subscriptions
         componentFixture.destroy();
 
-        const subject1 = new Subject<StudentExamDTO[]>();
-        const subject2 = new Subject<StudentExamDTO[]>();
+        const subject1 = new Subject<ExamForOverview[]>();
+        const subject2 = new Subject<ExamForOverview[]>();
 
-        const getRealExamSidebarDataSpy = vi.spyOn(examParticipationService, 'getRealExamSidebarData').mockReturnValueOnce(subject1).mockReturnValueOnce(subject2);
+        const loadExamsSpy = vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValueOnce(subject1).mockReturnValueOnce(subject2);
 
         // Recreate the component
         componentFixture = TestBed.createComponent(CourseExamsComponent);
@@ -333,22 +315,20 @@ describe('CourseExamsComponent', () => {
         componentFixture.detectChanges();
         await Promise.resolve();
 
-        expect(getRealExamSidebarDataSpy).toHaveBeenCalledWith(1);
+        expect(loadExamsSpy).toHaveBeenCalledWith(1);
 
         // Switch to a new course
         parentParamsSubject.next({ courseId: '2' });
         componentFixture.detectChanges();
         await Promise.resolve();
 
-        expect(getRealExamSidebarDataSpy).toHaveBeenCalledWith(2);
+        expect(loadExamsSpy).toHaveBeenCalledWith(2);
 
         // Resolve out-of-order (course 2 responds first, course 1 responds late)
-        subject2.next([{ id: 43, workingTime: 120 } as StudentExamDTO]);
-        subject1.next([{ id: 42, workingTime: 60 } as StudentExamDTO]);
+        subject2.next([{ id: 43, personalWorkingTime: 120 }]);
+        subject1.next([{ id: 42, personalWorkingTime: 60 }]);
 
-        // Course 1 map should be ignored because its subscription was cancelled
-        expect(component['realExamWorkingTimeByExamId']().has(42)).toBe(false);
-        expect(component['realExamWorkingTimeByExamId']().get(43)).toBe(120);
+        expect(component.exams()).toEqual([{ id: 43, personalWorkingTime: 120 }]);
     });
 
     it('should correctly return visible real exams ordered according to startedDate', async () => {
@@ -390,16 +370,18 @@ describe('CourseExamsComponent', () => {
             { id: 3, title: 'Test Exam 3', examMode: ExamMode.PRACTICE } as Exam,
         ];
 
-        const realExams: Exam[] = [
-            { id: 1, title: 'Real Exam 1', examMode: ExamMode.REAL } as Exam,
-            { id: 2, title: 'Real Exam 2', examMode: ExamMode.REAL } as Exam,
-            { id: 3, title: 'Real Exam 3', examMode: ExamMode.REAL } as Exam,
+        const realExams: ExamForOverview[] = [
+            { id: 1, title: 'Real Exam 1', workingTime: 3600, personalWorkingTime: 5400, examMode: ExamMode.REAL },
+            { id: 2, title: 'Real Exam 2', examMode: ExamMode.REAL },
+            { id: 3, title: 'Real Exam 3', examMode: ExamMode.REAL },
         ];
 
         vi.spyOn(courseOverviewService, 'mapExamToSidebarCardElement').mockImplementation((exam) => ({ title: exam.title }) as SidebarCardElement);
         const groupedExams = component['groupExamsByRealOrTestOrAttempt'](realExams, practiceExams, new Map());
 
         expect(groupedExams['real'].entityData).toHaveLength(3);
+        expect(courseOverviewService.mapExamToSidebarCardElement).toHaveBeenCalledWith(realExams[0], { workingTime: 5400 });
+        expect(courseOverviewService.mapExamToSidebarCardElement).toHaveBeenCalledWith(realExams[1], { workingTime: undefined });
         expect(groupedExams['test'].entityData).toHaveLength(3);
         expect(courseOverviewService.mapExamToSidebarCardElement).toHaveBeenCalledTimes(6);
         expect(groupedExams['test'].entityData[0].title).toBe('Test Exam 1');
