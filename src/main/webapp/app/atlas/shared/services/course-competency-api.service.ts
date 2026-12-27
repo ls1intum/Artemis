@@ -23,11 +23,7 @@ export class CourseCompetencyApiService extends BaseApiHttpService {
     async importAllByCourseId(courseId: number, courseCompetencyImportOptions: CourseCompetencyImportOptionsDTO): Promise<CompetencyWithTailRelationDTO[]> {
         const response = await this.post<CompetencyWithTailRelation[]>(`${this.getPath(courseId)}/import-all`, courseCompetencyImportOptions);
         return response.map((entry) => ({
-            competency: entry.competency
-                ? entry.competency.type === CourseCompetencyType.PREREQUISITE
-                    ? toPrerequisite(entry.competency)
-                    : toCompetency(entry.competency)
-                : undefined,
+            competency: entry.competency.type === CourseCompetencyType.PREREQUISITE ? toPrerequisite(entry.competency) : toCompetency(entry.competency),
             tailRelations: entry.tailRelations?.map(toCompetencyRelationDTO),
         }));
     }

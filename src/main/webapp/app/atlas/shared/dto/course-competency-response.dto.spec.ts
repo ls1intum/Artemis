@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CompetencyExerciseLink, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyExerciseLink, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
-import { toCompetency, toCompetencyRelationDTO } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { toCompetency, toCompetencyRelationDTO, toCourseCompetencyRequestDTO } from 'app/atlas/shared/dto/course-competency-response.dto';
 import { toCompetencyExerciseLinkDTO } from 'app/atlas/shared/dto/competency-exercise-link-dto';
 import { AssessmentTypeValues } from 'app/openapi/model/assessment-type';
 import { AttachmentTypeValues } from 'app/openapi/model/attachment-type';
@@ -56,6 +56,15 @@ describe('course competency response mapping', () => {
 
         const updateLink = new CompetencyExerciseLink(competency, undefined, 1.0, true);
         expect(toCompetencyExerciseLinkDTO(updateLink)).not.toHaveProperty('generatedByAi');
+    });
+
+    it('leaves out the description and the taxonomy of a title-only submission', () => {
+        // The form controls of untouched fields hold null, although their types say undefined.
+        const submission = Object.assign(new Competency(), { title: 'Sorting', description: null, taxonomy: null });
+
+        const body = JSON.parse(JSON.stringify(toCourseCompetencyRequestDTO(submission)));
+
+        expect(body).toEqual({ title: 'Sorting', masteryThreshold: 100 });
     });
 
     it('keeps optional fields absent when omitted by the server', () => {

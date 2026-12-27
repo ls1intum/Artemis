@@ -350,10 +350,10 @@ export const toCourseCompetencyRequestDTO = (competency: Competency | Prerequisi
     return {
         id: competency.id,
         title: competency.title ?? '',
-        description: competency.description,
+        description: competency.description ?? undefined,
         softDueDate: convertDateFromClient(competency.softDueDate),
         masteryThreshold: competency.masteryThreshold,
-        taxonomy: competency.taxonomy,
+        taxonomy: competency.taxonomy ?? undefined,
         optional: competency.optional,
     };
 };
