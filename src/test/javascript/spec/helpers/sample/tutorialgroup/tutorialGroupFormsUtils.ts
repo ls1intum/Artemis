@@ -18,7 +18,7 @@ export const generateClickSubmitButton = (component: SupportedForms, fixture: Su
         const submitFormSpy = vi.spyOn(component, 'submitForm');
         const submitFormEventSpy = vi.spyOn(component.formSubmitted, 'emit');
 
-        const submitButton = fixture.debugElement.nativeElement.querySelector('#submitButton');
+        const submitButton = fixture.debugElement.nativeElement.querySelector('#save-entity');
         submitButton.click();
 
         return fixture.whenStable().then(() => {
@@ -45,7 +45,6 @@ export const generateTestFormIsInvalidOnMissingRequiredProperty = (
 
         runOnPushChangeDetection(fixture);
         expect(component.form.valid).toBe(true);
-        expect(component.isSubmitPossible).toBe(true);
 
         if (subFormName) {
             component.form.get(subFormName)!.get(controlName)!.setValue(null);
@@ -53,8 +52,7 @@ export const generateTestFormIsInvalidOnMissingRequiredProperty = (
             component.form.get(controlName)!.setValue(undefined);
         }
         runOnPushChangeDetection(fixture);
-        expect(component.form.invalid).toBe(true);
-        expect(component.isSubmitPossible).toBe(false);
+        expect(component.form.valid).toBe(false);
 
         clickSubmit(false);
     };
