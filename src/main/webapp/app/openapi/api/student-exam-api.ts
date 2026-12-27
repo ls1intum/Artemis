@@ -132,9 +132,9 @@ export class StudentExamApi {
      * @param examId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExerciseStartStatus(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<ExamExerciseStartPreparationStatus> {
+    getExerciseStartStatus(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<(ExamExerciseStartPreparationStatus) | null> {
         const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/start-exercises/status`;
-        return this.http.get<ExamExerciseStartPreparationStatus>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(ExamExerciseStartPreparationStatus) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
