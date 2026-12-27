@@ -269,8 +269,7 @@ class CalendarIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
                 Long courseId = course.getId();
                 String url = "/api/calendar/courses/" + courseId + "/calendar-events?monthKeys=" + FIXED_DATE_MONTH_STRING + "&timeZone=" + TEST_TIMEZONE_STRING + "&language="
                         + TEST_LANGUAGE_STRING;
-                Map<String, List<CalendarEventDTO>> actualResponse = assertThatDb(() -> request.get(url, HttpStatus.OK, EVENT_MAP_RETURN_TYPE))
-                        .hasBeenCalledAtMostTimes(9);
+                Map<String, List<CalendarEventDTO>> actualResponse = assertThatDb(() -> request.get(url, HttpStatus.OK, EVENT_MAP_RETURN_TYPE)).hasBeenCalledAtMostTimes(9);
 
                 CalendarEventDTO expectedEvent = new CalendarEventDTO(null, CalendarEventType.TUTORIAL, tutorialGroup.getTitle(), tutorialGroupSession.getStart(),
                         tutorialGroupSession.getEnd(), tutorialGroupSession.getLocation() + " - " + tutorialGroup.getCampus(), tutor.getFirstName() + " " + tutor.getLastName());
