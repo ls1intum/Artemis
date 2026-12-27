@@ -518,7 +518,9 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         programmingExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, programmingExercise, 1)));
         programmingExerciseRepository.save(programmingExercise);
         long exerciseId = programmingExercise.getId();
-        programmingExerciseBuildStatisticsRepository.save(new ProgrammingExerciseBuildStatistics(programmingExercise, 20, 100));
+        // A finished build saves the statistics with a reference to the exercise, which it does not load
+        programmingExerciseBuildStatisticsRepository.save(new ProgrammingExerciseBuildStatistics(programmingExerciseRepository.getReferenceById(exerciseId), 20, 100));
+        assertThat(programmingExerciseBuildStatisticsRepository.findByExerciseId(exerciseId)).isPresent();
 
         // Delete the exercise
         var params = new LinkedMultiValueMap<String, String>();

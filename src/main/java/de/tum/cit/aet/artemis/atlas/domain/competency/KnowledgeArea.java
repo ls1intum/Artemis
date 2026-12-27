@@ -20,7 +20,7 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
 @Entity
 @Table(name = "knowledge_area")
-@AggregateRoot("Server-wide catalogue of the administrators. The parent only sorts the areas into a tree, and a top-level area has none.")
+@AggregateRoot("Server-wide catalogue of the administrators. The areas form a tree: a top-level area has no parent, a nested one is deleted together with its parent.")
 public class KnowledgeArea extends DomainObject {
 
     @JsonIgnore
