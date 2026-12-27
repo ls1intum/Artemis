@@ -474,6 +474,7 @@ describe('ExamParticipationCoverComponent start window', () => {
     }
 
     const startButton = () => fixture.nativeElement.querySelector('[data-testid="start-exam"]') as HTMLButtonElement;
+    const startHint = () => fixture.nativeElement.querySelector('[data-testid="start-exam-hint"]');
 
     /** The student has read the page, ticked the checkbox and signed with their name. */
     async function fillInStartPage(exam: Exam) {
@@ -557,6 +558,7 @@ describe('ExamParticipationCoverComponent start window', () => {
     it('should disable the start button again when a live schedule update moves the start out of the window', async () => {
         await fillInStartPage(createExam(EXAM_START_WAIT_TIME_MINUTES - 1));
         expect(startButton().disabled).toBe(false);
+        expect(startHint()).toBeNull();
 
         // The instructor postpones the exam, so that the start is outside of the window again.
         fixture.componentRef.setInput('exam', createExam(EXAM_START_WAIT_TIME_MINUTES + 30));
@@ -568,6 +570,7 @@ describe('ExamParticipationCoverComponent start window', () => {
         // No timer is advanced, so the polling interval cannot be the one that noticed the postponement.
         expect(component.startWindowOpen()).toBe(false);
         expect(startButton().disabled).toBe(true);
+        expect(startHint()).not.toBeNull();
     });
 
     it('should stop checking the clock when the page is left', async () => {

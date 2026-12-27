@@ -414,15 +414,14 @@ describe('Exercise detail common action rendering', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="exercise-editing-actions"] a').getAttribute('aria-label')).toBe('entity.action.edit');
     });
 
-    it('offers exactly plagiarism and tutor effort in the secondary text menu', async () => {
+    it('offers exactly plagiarism in the secondary text menu', async () => {
         fixture.componentRef.setInput('exercise', exercise());
         fixture.detectChanges();
         fixture.nativeElement.querySelector('[data-testid="exercise-more-actions"]').click();
         await fixture.whenStable();
         const items = document.querySelectorAll('tumaet-ui-menu [tumAetUiMenuItem]');
-        expect(items).toHaveLength(2);
+        expect(items).toHaveLength(1);
         expect(items[0].getAttribute('href')).toContain('plagiarism');
-        expect(items[1].getAttribute('href')).toContain('/text-exercises/456/tutor-effort-statistics');
     });
 
     it('removes the plagiarism destination when its module is disabled', async () => {
