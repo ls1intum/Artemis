@@ -6,6 +6,7 @@ import { generateUUID } from '../../support/utils';
 import { trackWebsocketSubscriptions } from '../../support/websocketSubscriptions';
 
 test('Conversation notifications leave Send accessible, preserve the draft and open the reply', async ({
+    cleanup,
     browser,
     baseURL,
     login,
@@ -114,7 +115,7 @@ test('Conversation notifications leave Send accessible, preserve the draft and o
         await expect(studentPage.getByTestId('conversation-thread-card').getByText(latestContent.trim(), { exact: true })).toBeVisible();
     } finally {
         await studentContext.close();
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+        cleanup.deleteCourse(course);
     }
 });
 

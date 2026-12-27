@@ -8,7 +8,7 @@ import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { asModelDate, generateUUID, titleLowercase } from '../utils';
 import lectureTemplate from '../../fixtures/lecture/template.json';
 import { COURSE_ADMIN_BASE, Exercise } from '../constants';
-import { awaitCourseDeletion } from '../deletion';
+import { deleteCourse } from '../deletion';
 import { UserCredentials } from '../users';
 import { Commands } from '../commands';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -144,50 +144,10 @@ export class CourseManagementAPIRequests {
         return course;
     }
 
-    /**
-     * Deletes the course with the specified id.
-     *
-     * Treats 404 as success: the course is already gone (typically because a previous test or
-     * fixture already deleted it), which is the desired post-condition for teardown. Other
-     * non-2xx statuses are retried briefly to absorb transient infrastructure noise. If the
-     * retry budget is exhausted without a 2xx or 404, throws so the teardown failure surfaces
-     * instead of being silently swallowed.
-     *
-     * @param course the course (may be undefined; call is a no-op in that case so callers can
-     *               unconditionally clean up describe-scoped variables without checking themselves)
-     * @param admin the admin user
-     */
-    async deleteCourse(course: Course | undefined, admin: UserCredentials) {
-        if (!course) {
-            return;
-        }
+    /** Logs in the administrator, deletes the course and waits until it is gone. After a test, use the `cleanup` fixture instead, which does not let the next test wait. */
+    async deleteCourse(course: Course, admin: UserCredentials) {
         await Commands.login(this.page, admin);
-
-        // Retry briefly on transient failures (e.g. CI infra hiccups). 5xx and other non-2xx,
-        // non-404 statuses retry; 404 short-circuits because "already gone" == cleanup done.
-        const timeout = 5000;
-        const startTime = Date.now();
-        let lastStatus: number | undefined;
-        let lastUrl: string | undefined;
-        while (Date.now() - startTime < timeout) {
-            const response = await this.page.request.delete(`${COURSE_ADMIN_BASE}/${course.id}`);
-            if (response.status() === 202) {
-                // The server deletes the course in the background: wait until it is really gone, and report a deletion that failed.
-                const outcome = await awaitCourseDeletion(this.page.request, course.id!);
-                if (outcome.failed) {
-                    throw new Error(`Failed to delete course ${course.id}: ${outcome.errorMessage}`);
-                }
-                return;
-            }
-            if (response.ok() || response.status() === 404) {
-                return;
-            }
-            lastStatus = response.status();
-            lastUrl = response.url();
-            console.log(`Retrying delete course request: status=${lastStatus} url=${lastUrl}`);
-            await this.page.waitForTimeout(500);
-        }
-        throw new Error(`deleteCourse timed out after ${timeout}ms (last status=${lastStatus} url=${lastUrl}) — course id=${course.id} was not deleted`);
+        await deleteCourse(this.page.request, course.id!);
     }
 
     /**

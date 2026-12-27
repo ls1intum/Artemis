@@ -17,10 +17,9 @@ test.describe('Exam exercise group import', { tag: '@slow' }, () => {
     let sourceExam: Exam;
     let targetExam: Exam;
 
-    test.afterEach('Delete the exams', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(targetExam);
-        await examAPIRequests.deleteExam(sourceExam);
+    test.afterEach('Delete the exams', ({ cleanup }) => {
+        cleanup.deleteExam(targetExam);
+        cleanup.deleteExam(sourceExam);
     });
 
     test('Chosen exercises of another exam are imported as copies into new groups', async ({ page, login, examAPIRequests, exerciseAPIRequests }) => {

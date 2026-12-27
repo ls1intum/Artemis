@@ -113,9 +113,9 @@ test.describe('Unread messages across conversation types', { tag: '@fast' }, () 
         await api(page).acceptCodeOfConduct(course);
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
+    test.afterEach(async ({ cleanup }) => {
         await Promise.all(contexts.splice(0).map((context) => context.close()));
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+        cleanup.deleteCourse(course);
         course = undefined;
     });
 

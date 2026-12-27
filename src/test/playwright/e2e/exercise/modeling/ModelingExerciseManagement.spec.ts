@@ -8,6 +8,7 @@ import { test } from '../../../support/fixtures';
 import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
 import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
+import { ExerciseType } from '../../../support/constants';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
 
@@ -63,12 +64,7 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             await expect(modelingExerciseEditor.getModelingCanvas()).toBeVisible();
         });
 
-        test.afterEach('Delete modeling exercise', async ({ login, exerciseAPIRequests }) => {
-            if (modelingExercise) {
-                await login(admin);
-                await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
-            }
-        });
+        test.afterEach('Delete modeling exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise?.id));
     });
 
     test('Keeps the form header on one line and opens a section at every width', async ({ login, page }) => {
@@ -115,12 +111,7 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             await expect(page.locator('[data-testid="alert"][data-alert-type="danger"]')).toHaveCount(0);
         });
 
-        test.afterEach('Delete modeling exercise', async ({ login, exerciseAPIRequests }) => {
-            if (modelingExercise) {
-                await login(admin);
-                await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
-            }
-        });
+        test.afterEach('Delete modeling exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise?.id));
     });
 
     test.describe('Edit Modeling Exercise', () => {
@@ -148,9 +139,7 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             await expect(courseManagementExercises.getModelingExerciseMaxPoints(modelingExercise.id!)).toContainText(points.toString());
         });
 
-        test.afterEach('Delete exercise', async ({ exerciseAPIRequests }) => {
-            await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
-        });
+        test.afterEach('Delete exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise.id));
     });
 
     test.describe('Delete Modeling Exercise', () => {
@@ -169,9 +158,7 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
             await expect(courseManagementExercises.getExercise(modelingExercise.id!)).not.toBeAttached();
         });
 
-        test.afterEach('Delete exercise', async ({ exerciseAPIRequests }) => {
-            await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
-        });
+        test.afterEach('Delete exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise.id));
     });
 
     test.describe('Modeling Exercise Release', () => {

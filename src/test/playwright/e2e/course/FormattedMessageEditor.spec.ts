@@ -27,7 +27,7 @@ interface Composer {
 // another worker's messages, or direct DOM content assignment that bypasses beforeinput/input.
 const test = artemisTest.extend<{ composer: Composer; expandedToolbar: boolean; mentionUsers: { users: string[]; prefix: string } }>({
     expandedToolbar: [true, { option: true }],
-    composer: async ({ page, login, courseManagementAPIRequests, communicationAPIRequests, expandedToolbar }, use) => {
+    composer: async ({ page, login, courseManagementAPIRequests, communicationAPIRequests, cleanup, expandedToolbar }, use) => {
         await login(admin);
         const course = await courseManagementAPIRequests.createCourse({ courseName: `Formatted editor ${generateUUID()}` });
         try {
@@ -48,7 +48,7 @@ const test = artemisTest.extend<{ composer: Composer; expandedToolbar: boolean; 
             }
             await use({ course, channel, editor, route });
         } finally {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+            cleanup.deleteCourse(course);
         }
     },
     mentionUsers: async ({ composer, login, courseManagementAPIRequests, communicationAPIRequests, userManagementAPIRequests }, use) => {
@@ -238,6 +238,26 @@ async function reopen(page: Page, post: Post) {
     return { posting, editor };
 }
 
+/** Closes an editor that {@link reopen} opened, so that the page has only the editor of the composer again. */
+async function cancelEditing(posting: Locator) {
+    await posting.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(posting.getByTestId('formatted-message-input')).toHaveCount(0);
+}
+
+/** The messages in the open conversation. */
+function postings(page: Page) {
+    return page.locator('[id^="item-"]');
+}
+
+/** Collects the URLs of all requests that create a message, so that a test can tell that nothing was sent. */
+function recordSentRequests(page: Page, composer: Composer): string[] {
+    const sentRequests: string[] = [];
+    page.on('request', (request) => {
+        if (request.method() === 'POST' && request.url().endsWith(`/api/communication/courses/${composer.course.id}/messages`)) sentRequests.push(request.url());
+    });
+    return sentRequests;
+}
+
 async function saveEdited(page: Page, composer: Composer, posting: Locator, original: Post): Promise<Post> {
     const responsePromise = page.waitForResponse(
         (response) => response.request().method() === 'PUT' && response.url().endsWith(`/api/communication/courses/${composer.course.id}/messages/${original.id}`),
@@ -343,41 +363,40 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         expect(updates).toHaveLength(0);
     });
 
-    for (const mark of [
-        { tag: 'strong', markdown: '**marked**' },
-        { tag: 'em', markdown: '*marked*' },
-        { tag: 'ins', markdown: '<ins>marked</ins>' },
-        { tag: 's', markdown: '~~marked~~' },
-        { tag: 'code', markdown: '`marked`' },
-    ]) {
-        test(`typing can enter and leave ${mark.tag} formatting at a collapsed caret`, async ({ page, composer }) => {
-            const { editor } = composer;
-            await editor.pressSequentially('plain ');
-            await page.getByTestId(`message-format-${mark.tag}`).click();
-            await expectCaret(editor, 6);
-            await page.keyboard.type('marked');
-            await expect(editor.locator(mark.tag)).toHaveText('marked');
-            await expectCaret(editor, 12);
-            await page.getByTestId(`message-format-${mark.tag}`).click();
-            await page.keyboard.type(' tail');
-            await expectText(editor, 'plain marked tail');
-            await expect(editor.locator(mark.tag)).toHaveText('marked');
-            await expectCaret(editor, 17);
+    test('typing can enter and leave every mark at a collapsed caret', async ({ page, composer }) => {
+        for (const mark of [
+            { tag: 'strong', markdown: '**marked**' },
+            { tag: 'em', markdown: '*marked*' },
+            { tag: 'ins', markdown: '<ins>marked</ins>' },
+            { tag: 's', markdown: '~~marked~~' },
+            { tag: 'code', markdown: '`marked`' },
+        ]) {
+            await test.step(mark.tag, async () => {
+                const { editor } = composer;
+                await editor.pressSequentially('plain ');
+                await page.getByTestId(`message-format-${mark.tag}`).click();
+                await expectCaret(editor, 6);
+                await page.keyboard.type('marked');
+                await expect(editor.locator(mark.tag)).toHaveText('marked');
+                await expectCaret(editor, 12);
+                await page.getByTestId(`message-format-${mark.tag}`).click();
+                await page.keyboard.type(' tail');
+                await expectText(editor, 'plain marked tail');
+                await expect(editor.locator(mark.tag)).toHaveText('marked');
+                await expectCaret(editor, 17);
 
-            const saved = await send(page, composer);
-            expect(saved.content).toBe(`plain ${mark.markdown} tail`);
-            await expect(postContent(page, saved.id!).locator(mark.tag === 's' ? 's, del' : mark.tag)).toHaveText('marked');
-            await expect(postContent(page, saved.id!)).toContainText('plain marked tail');
-        });
-    }
+                const saved = await send(page, composer);
+                expect(saved.content).toBe(`plain ${mark.markdown} tail`);
+                await expect(postContent(page, saved.id!).locator(mark.tag === 's' ? 's, del' : mark.tag)).toHaveText('marked');
+                await expect(postContent(page, saved.id!)).toContainText('plain marked tail');
+            });
+        }
+    });
 
     test('native IME composition commits one bold text run and typing can resume without formatting', async ({ page, context, browserName, composer }) => {
         test.skip(browserName !== 'chromium', 'Native IME protocol available in Chromium');
         const { editor } = composer;
-        const sentRequests: string[] = [];
-        page.on('request', (request) => {
-            if (request.method() === 'POST' && request.url().endsWith(`/api/communication/courses/${composer.course.id}/messages`)) sentRequests.push(request.url());
-        });
+        const sentRequests = recordSentRequests(page, composer);
         await editor.pressSequentially('plain ');
         await page.getByTestId('message-format-strong').click();
         await expectCaret(editor, 6);
@@ -480,87 +499,101 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         expect((await send(page, composer)).content).toBe('alpha **BETA**');
     });
 
-    for (const operation of ['copy', 'cut']) {
-        test(`native ${operation}/paste retains mentions and image attachments through save and reopen`, async ({ page, composer, communicationAPIRequests }) => {
-            const source = `**Read** [user]${studentOne.displayName}(${studentOne.username})[/user] ![copy.png](/api/core/files/attachments/copy.png)`;
-            await page.route('**/copy.png*', (route) =>
-                route.fulfill({
-                    contentType: 'image/png',
-                    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=', 'base64'),
-                }),
-            );
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', source);
-            const { posting, editor } = await reopen(page, original);
-            await editor.press('ControlOrMeta+a');
-            await editor.press(operation === 'copy' ? 'ControlOrMeta+c' : 'ControlOrMeta+x');
-            if (operation === 'copy') await editor.press('Backspace');
-            await expectText(editor, '');
-            await editor.press('ControlOrMeta+v');
-            await expect(editor.locator('[data-reference-type="user"]')).toContainText(studentOne.displayName!);
-            await expect(editor.locator('img')).toHaveAttribute('src', '/api/core/files/attachments/copy.png');
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe(source);
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator('[data-reference-type="user"]')).toContainText(studentOne.displayName!);
-            await expect(reopened.editor.locator('img')).toHaveAttribute('src', '/api/core/files/attachments/copy.png');
-        });
-    }
-
-    for (const block of ['ul', 'ol', 'blockquote', 'pre']) {
-        for (const shortcut of ['Enter', 'ControlOrMeta+Enter']) {
-            test(`${shortcut} sends from ${block} while Shift+Enter continues editing without sending`, async ({ page, composer }) => {
-                await composer.editor.pressSequentially('first');
-                await page.getByTestId(`message-block-${block}`).click();
-                await composer.editor.press('Shift+Enter');
-                await composer.editor.pressSequentially('second');
-                await expectText(composer.editor, 'firstsecond');
-                if (block === 'ul' || block === 'ol') await expect(composer.editor.locator(`${block} > li`)).toHaveText(['first', 'second']);
-                await expect(page.locator('[id^="item-"]')).toHaveCount(0);
-                const saved = await send(page, composer, shortcut);
-                expect(saved.content).toBe(
-                    block === 'pre' ? '```\nfirst\nsecond\n```' : block === 'blockquote' ? '> first\n> second' : block === 'ul' ? '- first\n- second' : '1. first\n2. second',
+    test('native copy/paste and cut/paste retain mentions and image attachments through save and reopen', async ({ page, composer, communicationAPIRequests }) => {
+        for (const operation of ['copy', 'cut']) {
+            await test.step(operation, async () => {
+                const source = `**Read** [user]${studentOne.displayName}(${studentOne.username})[/user] ![copy.png](/api/core/files/attachments/copy.png)`;
+                await page.route('**/copy.png*', (route) =>
+                    route.fulfill({
+                        contentType: 'image/png',
+                        body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=', 'base64'),
+                    }),
                 );
+                const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', source);
+                const { posting, editor } = await reopen(page, original);
+                await editor.press('ControlOrMeta+a');
+                await editor.press(operation === 'copy' ? 'ControlOrMeta+c' : 'ControlOrMeta+x');
+                if (operation === 'copy') await editor.press('Backspace');
+                await expectText(editor, '');
+                await editor.press('ControlOrMeta+v');
+                await expect(editor.locator('[data-reference-type="user"]')).toContainText(studentOne.displayName!);
+                await expect(editor.locator('img')).toHaveAttribute('src', '/api/core/files/attachments/copy.png');
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe(source);
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator('[data-reference-type="user"]')).toContainText(studentOne.displayName!);
+                await expect(reopened.editor.locator('img')).toHaveAttribute('src', '/api/core/files/attachments/copy.png');
+                await cancelEditing(reopened.posting);
             });
         }
-    }
+    });
 
-    for (const list of ['ul', 'ol']) {
-        test(`starts an empty ${list} from the toolbar and continues it with Shift+Enter`, async ({ page, composer }) => {
-            const { editor } = composer;
-            await editor.click();
-            await page.getByTestId(`message-block-${list}`).click();
-            await editor.pressSequentially('first');
-            await editor.press('Shift+Enter');
-            await editor.pressSequentially('second');
-            await expect(editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
-            await expect(page.locator('[id^="item-"]')).toHaveCount(0);
-            const saved = await send(page, composer, 'Enter');
-            expect(saved.content).toBe(list === 'ul' ? '- first\n- second' : '1. first\n2. second');
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
-        });
+    test('Enter and Ctrl+Enter send from every block while Shift+Enter continues editing without sending', async ({ page, composer }) => {
+        let sent = 0;
+        for (const block of ['ul', 'ol', 'blockquote', 'pre']) {
+            for (const shortcut of ['Enter', 'ControlOrMeta+Enter']) {
+                await test.step(`${shortcut} from ${block}`, async () => {
+                    await composer.editor.pressSequentially('first');
+                    await page.getByTestId(`message-block-${block}`).click();
+                    await composer.editor.press('Shift+Enter');
+                    await composer.editor.pressSequentially('second');
+                    await expectText(composer.editor, 'firstsecond');
+                    if (block === 'ul' || block === 'ol') await expect(composer.editor.locator(`${block} > li`)).toHaveText(['first', 'second']);
+                    await expect(postings(page)).toHaveCount(sent++);
+                    const saved = await send(page, composer, shortcut);
+                    expect(saved.content).toBe(
+                        block === 'pre' ? '```\nfirst\nsecond\n```' : block === 'blockquote' ? '> first\n> second' : block === 'ul' ? '- first\n- second' : '1. first\n2. second',
+                    );
+                });
+            }
+        }
+    });
 
-        test(`Shift+Enter exits an empty ${list} item, supports undo and persists both items`, async ({ page, composer }) => {
-            const { editor } = composer;
-            await editor.pressSequentially('first');
-            await page.getByTestId(`message-block-${list}`).click();
-            await editor.press('Shift+Enter');
-            await editor.pressSequentially('second');
-            await editor.press('Shift+Enter');
-            await expect(editor.locator('li')).toHaveCount(3);
-            await editor.press('Shift+Enter');
-            await expect(editor.locator('li')).toHaveText(['first', 'second']);
-            await editor.press('ControlOrMeta+z');
-            await expect(editor.locator('li')).toHaveCount(3);
-            await editor.press('Shift+Enter');
-            await editor.pressSequentially('after');
-            const saved = await send(page, composer);
-            expect(saved.content).toBe(list === 'ul' ? '- first\n- second\n\nafter' : '1. first\n2. second\n\nafter');
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
-            await expect(reopened.editor.locator(':scope > p')).toHaveText('after');
-        });
-    }
+    test('starts an empty list from the toolbar and continues it with Shift+Enter', async ({ page, composer }) => {
+        for (const [index, list] of ['ul', 'ol'].entries()) {
+            await test.step(list, async () => {
+                const { editor } = composer;
+                await editor.click();
+                await page.getByTestId(`message-block-${list}`).click();
+                await editor.pressSequentially('first');
+                await editor.press('Shift+Enter');
+                await editor.pressSequentially('second');
+                await expect(editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
+                await expect(postings(page)).toHaveCount(index);
+                const saved = await send(page, composer, 'Enter');
+                expect(saved.content).toBe(list === 'ul' ? '- first\n- second' : '1. first\n2. second');
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
+
+    test('Shift+Enter exits an empty list item, supports undo and persists both items', async ({ page, composer }) => {
+        for (const list of ['ul', 'ol']) {
+            await test.step(list, async () => {
+                const { editor } = composer;
+                await editor.pressSequentially('first');
+                await page.getByTestId(`message-block-${list}`).click();
+                await editor.press('Shift+Enter');
+                await editor.pressSequentially('second');
+                await editor.press('Shift+Enter');
+                await expect(editor.locator('li')).toHaveCount(3);
+                await editor.press('Shift+Enter');
+                await expect(editor.locator('li')).toHaveText(['first', 'second']);
+                await editor.press('ControlOrMeta+z');
+                await expect(editor.locator('li')).toHaveCount(3);
+                await editor.press('Shift+Enter');
+                await editor.pressSequentially('after');
+                const saved = await send(page, composer);
+                expect(saved.content).toBe(list === 'ul' ? '- first\n- second\n\nafter' : '1. first\n2. second\n\nafter');
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
+                await expect(reopened.editor.locator(':scope > p')).toHaveText('after');
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('keeps an empty line typed with Shift+Enter in the sent message and when it is edited again', async ({ page, composer }) => {
         const { editor } = composer;
@@ -606,113 +639,119 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         await expect(page.getByTestId('send-formatted-message')).toBeDisabled();
     });
 
-    for (const list of ['ul', 'ol']) {
-        test(`Backspace at the start of the ${list} on the first line removes the list and keeps its text`, async ({ page, composer }) => {
-            const { editor } = composer;
-            await editor.click();
-            await page.getByTestId(`message-block-${list}`).click();
-            await editor.pressSequentially('first');
-            await editor.press('Shift+Enter');
-            await editor.pressSequentially('second');
-            await expect(editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
-            await selectText(editor, 0, 0);
-            await editor.press('Backspace');
-            // only the first item leaves the list, the other one stays in it
-            await expect(editor.locator(`${list} > li`)).toHaveText(['second']);
-            await expect(editor.locator(':scope > p').first()).toHaveText('first');
-            const saved = await send(page, composer);
-            // like with the list button, an ordered list keeps the number of the item that stays in it
-            expect(saved.content).toBe(list === 'ul' ? 'first\n\n- second' : 'first\n\n2. second');
-        });
-    }
-
-    for (const list of ['ul', 'ol']) {
-        test(`repeated native ${list} item creation and two Backspaces retain the original content and height`, async ({ page, composer }) => {
-            await composer.editor.pressSequentially('first');
-            await page.getByTestId(`message-block-${list}`).click();
-            const original = await composer.editor.evaluate((element) => ({ html: element.innerHTML, height: element.getBoundingClientRect().height }));
-            for (let iteration = 0; iteration < 4; iteration++) {
-                // Mobile paragraph input has no desktop Enter keydown; exercise the browser's native editing path.
-                await composer.editor.evaluate(() => document.execCommand('insertParagraph'));
-                await expect(composer.editor.locator('li')).toHaveCount(2);
-                await composer.editor.press('Backspace');
-                await composer.editor.press('Backspace');
-                await expect(composer.editor.locator('li')).toHaveText(['first']);
-                const content = await composer.editor.evaluate((element) => {
-                    const copy = element.cloneNode(true) as HTMLElement;
-                    // Firefox keeps one empty paragraph after merging the native list boundary. It neither grows
-                    // nor changes the saved content; retain exact comparisons for every nonempty node and line break.
-                    const emptyParagraphs = Array.from(copy.children).filter((child) => child.tagName === 'P' && child.innerHTML === '');
-                    emptyParagraphs.forEach((paragraph) => paragraph.remove());
-                    return { html: copy.innerHTML, emptyParagraphs: emptyParagraphs.length };
-                });
-                expect(content.html).toBe(original.html);
-                expect(content.emptyParagraphs).toBeLessThanOrEqual(1);
-                expect(await composer.editor.evaluate((element) => element.getBoundingClientRect().height)).toBe(original.height);
-            }
-            expect((await send(page, composer)).content).toBe(list === 'ul' ? '- first' : '1. first');
-        });
-    }
-
-    for (const list of ['ul', 'ol']) {
-        test(`native paragraph input continues ${list} items and exits an empty item without sending`, async ({ page, composer }) => {
-            const { editor } = composer;
-            const sentRequests: string[] = [];
-            page.on('request', (request) => {
-                if (request.method() === 'POST' && request.url().endsWith(`/api/communication/courses/${composer.course.id}/messages`)) sentRequests.push(request.url());
+    test('Backspace at the start of a list on the first line removes the list and keeps its text', async ({ page, composer }) => {
+        for (const list of ['ul', 'ol']) {
+            await test.step(list, async () => {
+                const { editor } = composer;
+                await editor.click();
+                await page.getByTestId(`message-block-${list}`).click();
+                await editor.pressSequentially('first');
+                await editor.press('Shift+Enter');
+                await editor.pressSequentially('second');
+                await expect(editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
+                await selectText(editor, 0, 0);
+                await editor.press('Backspace');
+                // only the first item leaves the list, the other one stays in it
+                await expect(editor.locator(`${list} > li`)).toHaveText(['second']);
+                await expect(editor.locator(':scope > p').first()).toHaveText('first');
+                const saved = await send(page, composer);
+                // like with the list button, an ordered list keeps the number of the item that stays in it
+                expect(saved.content).toBe(list === 'ul' ? 'first\n\n- second' : 'first\n\n2. second');
             });
-            await editor.pressSequentially('first');
-            await page.getByTestId(`message-block-${list}`).click();
-            await expect(editor.locator(`${list} > li`)).toHaveText(['first']);
-            await editor.evaluate(() => document.execCommand('insertParagraph'));
-            await page.keyboard.type('second');
-            await expect(editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
-            await editor.evaluate(() => document.execCommand('insertParagraph'));
-            await page.keyboard.press('Backspace');
-            await page.keyboard.type('outside');
-            await expect(editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
-            await expectText(editor, 'firstsecondoutside');
-            expect(sentRequests).toHaveLength(0);
-            await expectCaret(editor, 18);
-            const saved = await send(page, composer);
-            expect(saved.content).toBe(list === 'ul' ? '- first\n- second\n\noutside' : '1. first\n2. second\n\noutside');
-            await expect(postContent(page, saved.id!).locator(`${list} > li`)).toHaveText(['first', 'second']);
-            await expect(postContent(page, saved.id!)).toContainText('outside');
-        });
-    }
+        }
+    });
 
-    for (const list of ['ul', 'ol']) {
-        test(`Backspace exits an empty ${list} item onto its own line between surrounding paragraphs`, async ({ page, composer, communicationAPIRequests }) => {
-            const listMarkdown = list === 'ul' ? '- first' : '1. first';
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', `Before\n\n${listMarkdown}`);
-            const { posting, editor } = await reopen(page, original);
-            await expect(editor.locator(`${list} > li`)).toHaveText(['first']);
-            await selectText(editor, 11, 11);
-            await editor.evaluate(() => document.execCommand('insertParagraph'));
-            await expect(editor.locator(`${list} > li`)).toHaveCount(2);
-            await page.keyboard.press('Backspace');
-            await expect(editor.locator(`${list} > li`)).toHaveText(['first']);
-            await expectCaret(editor, 11);
-            // Text offsets alone cannot distinguish the end of the item from the new empty line.
-            await expect
-                .poll(() =>
-                    editor.evaluate((element) => {
-                        const node = window.getSelection()?.anchorNode;
-                        const parent = node instanceof Element ? node : node?.parentElement;
-                        return !!parent && element.contains(parent) && !parent.closest('li, ul, ol');
-                    }),
-                )
-                .toBe(true);
-            await page.keyboard.type('After');
-            await expect(editor.locator(':scope > p')).toHaveText(['Before', 'After']);
-            await expectCaret(editor, 16);
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe(`Before\n\n${listMarkdown}\n\nAfter`);
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['first']);
-            await expect(reopened.editor.locator(':scope > p')).toHaveText(['Before', 'After']);
-        });
-    }
+    test('repeated native list item creation and two Backspaces retain the original content and height', async ({ page, composer }) => {
+        for (const list of ['ul', 'ol']) {
+            await test.step(list, async () => {
+                await composer.editor.pressSequentially('first');
+                await page.getByTestId(`message-block-${list}`).click();
+                const original = await composer.editor.evaluate((element) => ({ html: element.innerHTML, height: element.getBoundingClientRect().height }));
+                for (let iteration = 0; iteration < 4; iteration++) {
+                    // Mobile paragraph input has no desktop Enter keydown; exercise the browser's native editing path.
+                    await composer.editor.evaluate(() => document.execCommand('insertParagraph'));
+                    await expect(composer.editor.locator('li')).toHaveCount(2);
+                    await composer.editor.press('Backspace');
+                    await composer.editor.press('Backspace');
+                    await expect(composer.editor.locator('li')).toHaveText(['first']);
+                    const content = await composer.editor.evaluate((element) => {
+                        const copy = element.cloneNode(true) as HTMLElement;
+                        // Firefox keeps one empty paragraph after merging the native list boundary. It neither grows
+                        // nor changes the saved content; retain exact comparisons for every nonempty node and line break.
+                        const emptyParagraphs = Array.from(copy.children).filter((child) => child.tagName === 'P' && child.innerHTML === '');
+                        emptyParagraphs.forEach((paragraph) => paragraph.remove());
+                        return { html: copy.innerHTML, emptyParagraphs: emptyParagraphs.length };
+                    });
+                    expect(content.html).toBe(original.html);
+                    expect(content.emptyParagraphs).toBeLessThanOrEqual(1);
+                    expect(await composer.editor.evaluate((element) => element.getBoundingClientRect().height)).toBe(original.height);
+                }
+                expect((await send(page, composer)).content).toBe(list === 'ul' ? '- first' : '1. first');
+            });
+        }
+    });
+
+    test('native paragraph input continues list items and exits an empty item without sending', async ({ page, composer }) => {
+        const sentRequests = recordSentRequests(page, composer);
+        for (const [index, list] of ['ul', 'ol'].entries()) {
+            await test.step(list, async () => {
+                const { editor } = composer;
+                await editor.pressSequentially('first');
+                await page.getByTestId(`message-block-${list}`).click();
+                await expect(editor.locator(`${list} > li`)).toHaveText(['first']);
+                await editor.evaluate(() => document.execCommand('insertParagraph'));
+                await page.keyboard.type('second');
+                await expect(editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
+                await editor.evaluate(() => document.execCommand('insertParagraph'));
+                await page.keyboard.press('Backspace');
+                await page.keyboard.type('outside');
+                await expect(editor.locator(`${list} > li`)).toHaveText(['first', 'second']);
+                await expectText(editor, 'firstsecondoutside');
+                expect(sentRequests).toHaveLength(index);
+                await expectCaret(editor, 18);
+                const saved = await send(page, composer);
+                expect(saved.content).toBe(list === 'ul' ? '- first\n- second\n\noutside' : '1. first\n2. second\n\noutside');
+                await expect(postContent(page, saved.id!).locator(`${list} > li`)).toHaveText(['first', 'second']);
+                await expect(postContent(page, saved.id!)).toContainText('outside');
+            });
+        }
+    });
+
+    test('Backspace exits an empty list item onto its own line between surrounding paragraphs', async ({ page, composer, communicationAPIRequests }) => {
+        for (const list of ['ul', 'ol']) {
+            await test.step(list, async () => {
+                const listMarkdown = list === 'ul' ? '- first' : '1. first';
+                const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', `Before\n\n${listMarkdown}`);
+                const { posting, editor } = await reopen(page, original);
+                await expect(editor.locator(`${list} > li`)).toHaveText(['first']);
+                await selectText(editor, 11, 11);
+                await editor.evaluate(() => document.execCommand('insertParagraph'));
+                await expect(editor.locator(`${list} > li`)).toHaveCount(2);
+                await page.keyboard.press('Backspace');
+                await expect(editor.locator(`${list} > li`)).toHaveText(['first']);
+                await expectCaret(editor, 11);
+                // Text offsets alone cannot distinguish the end of the item from the new empty line.
+                await expect
+                    .poll(() =>
+                        editor.evaluate((element) => {
+                            const node = window.getSelection()?.anchorNode;
+                            const parent = node instanceof Element ? node : node?.parentElement;
+                            return !!parent && element.contains(parent) && !parent.closest('li, ul, ol');
+                        }),
+                    )
+                    .toBe(true);
+                await page.keyboard.type('After');
+                await expect(editor.locator(':scope > p')).toHaveText(['Before', 'After']);
+                await expectCaret(editor, 16);
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe(`Before\n\n${listMarkdown}\n\nAfter`);
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['first']);
+                await expect(reopened.editor.locator(':scope > p')).toHaveText(['Before', 'After']);
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('toolbar pressed states follow native caret movement and pending format toggles', async ({ page, composer, communicationAPIRequests }) => {
         const original = await communicationAPIRequests.createCourseMessage(
@@ -761,33 +800,36 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         await expect(editor).toContainText('afXYter');
     });
 
-    for (const list of ['ul', 'ol']) {
-        test(`applying ${list} after Shift+Enter changes only the current line and preserves editing history`, async ({ page, composer }) => {
-            const { editor } = composer;
-            await editor.pressSequentially('Lecture notes');
-            await editor.press('Shift+Enter');
-            await page.keyboard.type('Review recurrence');
-            await page.getByTestId(`message-block-${list}`).click();
-            await expect(editor.locator(':scope > p')).toHaveText(['Lecture notes']);
-            await expect(editor.locator(`${list} > li`)).toHaveText(['Review recurrence']);
-            await expectCaret(editor, 30);
-            await editor.press('ControlOrMeta+z');
-            await expect(editor.locator('ul, ol')).toHaveCount(0);
-            await expect(editor.locator('br')).toHaveCount(1);
-            await expectText(editor, 'Lecture notesReview recurrence');
-            await editor.press('ControlOrMeta+Shift+z');
-            await expect(editor.locator(`${list} > li`)).toHaveText(['Review recurrence']);
-            await page.keyboard.type(' today');
-            await expect(editor.locator(':scope > p')).toHaveText(['Lecture notes']);
-            await expect(editor.locator(`${list} > li`)).toHaveText(['Review recurrence today']);
-            const saved = await send(page, composer);
-            expect(saved.content).toBe(`Lecture notes\n\n${list === 'ul' ? '-' : '1.'} Review recurrence today`);
-            await expect(postContent(page, saved.id!).locator(`${list} > li`)).toHaveText(['Review recurrence today']);
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator(':scope > p')).toHaveText(['Lecture notes']);
-            await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['Review recurrence today']);
-        });
-    }
+    test('applying a list after Shift+Enter changes only the current line and preserves editing history', async ({ page, composer }) => {
+        for (const list of ['ul', 'ol']) {
+            await test.step(list, async () => {
+                const { editor } = composer;
+                await editor.pressSequentially('Lecture notes');
+                await editor.press('Shift+Enter');
+                await page.keyboard.type('Review recurrence');
+                await page.getByTestId(`message-block-${list}`).click();
+                await expect(editor.locator(':scope > p')).toHaveText(['Lecture notes']);
+                await expect(editor.locator(`${list} > li`)).toHaveText(['Review recurrence']);
+                await expectCaret(editor, 30);
+                await editor.press('ControlOrMeta+z');
+                await expect(editor.locator('ul, ol')).toHaveCount(0);
+                await expect(editor.locator('br')).toHaveCount(1);
+                await expectText(editor, 'Lecture notesReview recurrence');
+                await editor.press('ControlOrMeta+Shift+z');
+                await expect(editor.locator(`${list} > li`)).toHaveText(['Review recurrence']);
+                await page.keyboard.type(' today');
+                await expect(editor.locator(':scope > p')).toHaveText(['Lecture notes']);
+                await expect(editor.locator(`${list} > li`)).toHaveText(['Review recurrence today']);
+                const saved = await send(page, composer);
+                expect(saved.content).toBe(`Lecture notes\n\n${list === 'ul' ? '-' : '1.'} Review recurrence today`);
+                await expect(postContent(page, saved.id!).locator(`${list} > li`)).toHaveText(['Review recurrence today']);
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator(':scope > p')).toHaveText(['Lecture notes']);
+                await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['Review recurrence today']);
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('code Shift+Enter preserves literal lines when returning to a paragraph', async ({ page, composer }) => {
         const { editor } = composer;
@@ -816,25 +858,28 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         await expect(postContent(page, saved.id!)).toContainText('// done tail');
     });
 
-    for (const kind of ['pre', 'blockquote']) {
-        test(`writes normal text before and after a ${kind} without losing its formatting`, async ({ page, composer }) => {
-            const { editor } = composer;
-            await editor.pressSequentially('inside');
-            await page.getByTestId(`message-block-${kind}`).click();
-            await selectText(editor, 0, 0);
-            await editor.press('ArrowUp');
-            await page.keyboard.type('Before');
-            await selectText(editor, 12, 12);
-            await editor.press('ArrowDown');
-            await page.keyboard.type('After');
-            await expect(editor.locator(kind)).toHaveText('inside');
-            await expect(editor.locator(':scope > p')).toHaveText(['Before', 'After']);
-            const saved = await send(page, composer);
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator(kind)).toHaveText('inside');
-            await expect(reopened.editor.locator(':scope > p')).toHaveText(['Before', 'After']);
-        });
-    }
+    test('writes normal text before and after a code block or a quote without losing its formatting', async ({ page, composer }) => {
+        for (const kind of ['pre', 'blockquote']) {
+            await test.step(kind, async () => {
+                const { editor } = composer;
+                await editor.pressSequentially('inside');
+                await page.getByTestId(`message-block-${kind}`).click();
+                await selectText(editor, 0, 0);
+                await editor.press('ArrowUp');
+                await page.keyboard.type('Before');
+                await selectText(editor, 12, 12);
+                await editor.press('ArrowDown');
+                await page.keyboard.type('After');
+                await expect(editor.locator(kind)).toHaveText('inside');
+                await expect(editor.locator(':scope > p')).toHaveText(['Before', 'After']);
+                const saved = await send(page, composer);
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator(kind)).toHaveText('inside');
+                await expect(reopened.editor.locator(':scope > p')).toHaveText(['Before', 'After']);
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('saves a bare hostname as an external HTTPS link', async ({ page, composer }) => {
         await composer.editor.pressSequentially('Guide');
@@ -887,71 +932,87 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         await expect(postContent(page, saved.id!).getByRole('link', { name: 'guide', exact: true })).toHaveAttribute('href', 'https://example.com/guide?section=2');
     });
 
-    for (const trigger of ['toolbar', 'shortcut']) {
-        test(`${trigger} edits the existing link at a native caret without nesting or duplicating anchors`, async ({ page, composer, communicationAPIRequests }) => {
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', 'Read [guide](https://example.com/old) today');
-            const { posting, editor } = await reopen(page, original);
-            await selectText(editor, 7, 7);
-            if (trigger === 'toolbar') {
-                await posting.getByTestId('message-link-button').click();
-            } else {
-                await page.keyboard.press('ControlOrMeta+k');
-            }
-            await expect(posting.getByTestId('message-link-text')).toHaveValue('guide');
-            await expect(posting.getByTestId('message-link-url')).toHaveValue('https://example.com/old');
-            await posting.getByTestId('message-link-url').fill('https://example.com/new');
-            await posting.getByTestId('apply-message-link').click();
-            await expect(editor.locator('a')).toHaveCount(1);
-            await expect(editor.locator('a')).toHaveText('guide');
-            await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.com/new');
-            await expectCaret(editor, 10);
-            await page.keyboard.type('!');
-            await expect(editor.locator('a')).toHaveText('guide');
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe('Read [guide](https://example.com/new)! today');
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator('a')).toHaveCount(1);
-            await expect(reopened.editor.locator('a')).toHaveAttribute('href', 'https://example.com/new');
-            await expectText(reopened.editor, 'Read guide! today');
-        });
-    }
+    test('the toolbar and the shortcut edit the existing link at a native caret without nesting or duplicating anchors', async ({ page, composer, communicationAPIRequests }) => {
+        for (const trigger of ['toolbar', 'shortcut']) {
+            await test.step(trigger, async () => {
+                const original = await communicationAPIRequests.createCourseMessage(
+                    composer.course,
+                    composer.channel.id!,
+                    'channel',
+                    'Read [guide](https://example.com/old) today',
+                );
+                const { posting, editor } = await reopen(page, original);
+                await selectText(editor, 7, 7);
+                if (trigger === 'toolbar') {
+                    await posting.getByTestId('message-link-button').click();
+                } else {
+                    await page.keyboard.press('ControlOrMeta+k');
+                }
+                await expect(posting.getByTestId('message-link-text')).toHaveValue('guide');
+                await expect(posting.getByTestId('message-link-url')).toHaveValue('https://example.com/old');
+                await posting.getByTestId('message-link-url').fill('https://example.com/new');
+                await posting.getByTestId('apply-message-link').click();
+                await expect(editor.locator('a')).toHaveCount(1);
+                await expect(editor.locator('a')).toHaveText('guide');
+                await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.com/new');
+                await expectCaret(editor, 10);
+                await page.keyboard.type('!');
+                await expect(editor.locator('a')).toHaveText('guide');
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe('Read [guide](https://example.com/new)! today');
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator('a')).toHaveCount(1);
+                await expect(reopened.editor.locator('a')).toHaveAttribute('href', 'https://example.com/new');
+                await expectText(reopened.editor, 'Read guide! today');
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
-    for (const trigger of ['toolbar', 'shortcut']) {
-        test(`${trigger} updates and unlinks a code-formatted link label across saves and reopening`, async ({ page, composer, communicationAPIRequests }) => {
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', 'Read [`List`](https://example.com/old) today');
-            const { posting, editor } = await reopen(page, original);
-            await selectText(editor, 7, 7);
-            await expect(posting.getByTestId('message-link-button')).toBeEnabled();
-            if (trigger === 'toolbar') {
-                await posting.getByTestId('message-link-button').click();
-            } else {
-                await page.keyboard.press('ControlOrMeta+k');
-            }
-            await expect(posting.getByTestId('message-link-text')).toHaveValue('List');
-            await expect(posting.getByTestId('message-link-url')).toHaveValue('https://example.com/old');
-            await posting.getByTestId('message-link-url').fill('https://example.com/new');
-            await posting.getByTestId('apply-message-link').click();
-            await expect(editor.locator('a')).toHaveCount(1);
-            await expect(editor.locator('a code')).toHaveText('List');
-            await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.com/new');
-            const updated = await saveEdited(page, composer, posting, original);
-            expect(updated.content).toBe('Read [`List`](https://example.com/new) today');
-            const second = await reopen(page, updated);
-            await expect(second.editor.locator('a code')).toHaveText('List');
-            await expect(second.editor.locator('a')).toHaveAttribute('href', 'https://example.com/new');
-            await second.editor.getByRole('link', { name: 'List', exact: true }).click();
-            await expect(second.posting.getByTestId('message-link-url')).toHaveValue('https://example.com/new');
-            await second.posting.getByTestId('remove-message-link').click();
-            await expect(second.editor.locator('a')).toHaveCount(0);
-            await expect(second.editor.locator('code')).toHaveText('List');
-            const unlinked = await saveEdited(page, composer, second.posting, updated);
-            expect(unlinked.content).toBe('Read `List` today');
-            const third = await reopen(page, unlinked);
-            await expect(third.editor.locator('a')).toHaveCount(0);
-            await expect(third.editor.locator('code')).toHaveText('List');
-            await expectText(third.editor, 'Read List today');
-        });
-    }
+    test('the toolbar and the shortcut update and unlink a code-formatted link label across saves and reopening', async ({ page, composer, communicationAPIRequests }) => {
+        for (const trigger of ['toolbar', 'shortcut']) {
+            await test.step(trigger, async () => {
+                const original = await communicationAPIRequests.createCourseMessage(
+                    composer.course,
+                    composer.channel.id!,
+                    'channel',
+                    'Read [`List`](https://example.com/old) today',
+                );
+                const { posting, editor } = await reopen(page, original);
+                await selectText(editor, 7, 7);
+                await expect(posting.getByTestId('message-link-button')).toBeEnabled();
+                if (trigger === 'toolbar') {
+                    await posting.getByTestId('message-link-button').click();
+                } else {
+                    await page.keyboard.press('ControlOrMeta+k');
+                }
+                await expect(posting.getByTestId('message-link-text')).toHaveValue('List');
+                await expect(posting.getByTestId('message-link-url')).toHaveValue('https://example.com/old');
+                await posting.getByTestId('message-link-url').fill('https://example.com/new');
+                await posting.getByTestId('apply-message-link').click();
+                await expect(editor.locator('a')).toHaveCount(1);
+                await expect(editor.locator('a code')).toHaveText('List');
+                await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.com/new');
+                const updated = await saveEdited(page, composer, posting, original);
+                expect(updated.content).toBe('Read [`List`](https://example.com/new) today');
+                const second = await reopen(page, updated);
+                await expect(second.editor.locator('a code')).toHaveText('List');
+                await expect(second.editor.locator('a')).toHaveAttribute('href', 'https://example.com/new');
+                await second.editor.getByRole('link', { name: 'List', exact: true }).click();
+                await expect(second.posting.getByTestId('message-link-url')).toHaveValue('https://example.com/new');
+                await second.posting.getByTestId('remove-message-link').click();
+                await expect(second.editor.locator('a')).toHaveCount(0);
+                await expect(second.editor.locator('code')).toHaveText('List');
+                const unlinked = await saveEdited(page, composer, second.posting, updated);
+                expect(unlinked.content).toBe('Read `List` today');
+                const third = await reopen(page, unlinked);
+                await expect(third.editor.locator('a')).toHaveCount(0);
+                await expect(third.editor.locator('code')).toHaveText('List');
+                await expectText(third.editor, 'Read List today');
+                await cancelEditing(third.posting);
+            });
+        }
+    });
 
     test('link form retains input focus but dismisses on a second toolbar click or a moved mouse and keyboard caret', async ({ page, composer }) => {
         const { editor } = composer;
@@ -983,31 +1044,34 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         expect(saved.content).toBe('Read new guide today');
     });
 
-    for (const code of [
-        { name: 'inline code', markdown: 'Before `literal` after', selector: 'p > code', content: 'Before `lite!ral` after' },
-        { name: 'code block', markdown: '```\nliteral\n```', selector: 'pre code', content: '```\nlite!ral\n```' },
-    ]) {
-        test(`link insertion stays disabled inside ${code.name} through the toolbar and keyboard shortcut`, async ({ page, composer, communicationAPIRequests }) => {
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', code.markdown);
-            const { posting, editor } = await reopen(page, original);
-            const offset = (await editor.textContent())!.indexOf('literal') + 3;
-            await selectText(editor, offset, offset);
-            await page.keyboard.press('ArrowRight');
-            await expect(posting.getByTestId('message-link-button')).toBeDisabled();
-            await page.keyboard.press('ControlOrMeta+k');
-            await expect(posting.getByTestId('message-link-url')).toBeHidden();
-            await expect(editor.locator('a')).toHaveCount(0);
-            await expect(editor.locator(code.selector)).toHaveText('literal');
-            await expectCaret(editor, offset + 1);
-            await page.keyboard.type('!');
-            await expect(editor.locator(code.selector)).toHaveText('lite!ral');
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe(code.content);
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator('a')).toHaveCount(0);
-            await expect(reopened.editor.locator(code.selector)).toHaveText('lite!ral');
-        });
-    }
+    test('link insertion stays disabled inside inline code and a code block through the toolbar and keyboard shortcut', async ({ page, composer, communicationAPIRequests }) => {
+        for (const code of [
+            { name: 'inline code', markdown: 'Before `literal` after', selector: 'p > code', content: 'Before `lite!ral` after' },
+            { name: 'code block', markdown: '```\nliteral\n```', selector: 'pre code', content: '```\nlite!ral\n```' },
+        ]) {
+            await test.step(code.name, async () => {
+                const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', code.markdown);
+                const { posting, editor } = await reopen(page, original);
+                const offset = (await editor.textContent())!.indexOf('literal') + 3;
+                await selectText(editor, offset, offset);
+                await page.keyboard.press('ArrowRight');
+                await expect(posting.getByTestId('message-link-button')).toBeDisabled();
+                await page.keyboard.press('ControlOrMeta+k');
+                await expect(posting.getByTestId('message-link-url')).toBeHidden();
+                await expect(editor.locator('a')).toHaveCount(0);
+                await expect(editor.locator(code.selector)).toHaveText('literal');
+                await expectCaret(editor, offset + 1);
+                await page.keyboard.type('!');
+                await expect(editor.locator(code.selector)).toHaveText('lite!ral');
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe(code.content);
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator('a')).toHaveCount(0);
+                await expect(reopened.editor.locator(code.selector)).toHaveText('lite!ral');
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('native multiline code is persisted literally and reopened as one editable code block', async ({ page, composer }) => {
         const { editor } = composer;
@@ -1083,39 +1147,42 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         await expectText(reopened.editor, 'Read bold and italic next');
     });
 
-    for (const kind of ['mention', 'channel'] as const) {
-        test(`rejects links over a protected ${kind} and renders an adjacent link correctly in the posting view`, async ({ page, composer, communicationAPIRequests }) => {
-            const reference = kind === 'mention' ? '[user]Student One(artemis_test_user_1)[/user]' : `[channel]${composer.channel.name}(${composer.channel.id})[/channel]`;
-            const label = kind === 'mention' ? '@Student One' : `#${composer.channel.name}`;
-            const visible = `Hello ${label} today`;
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', `Hello ${reference} today`);
-            const { posting, editor } = await reopen(page, original);
-            await selectText(editor, 0, visible.length, visible);
-            await expect(posting.getByTestId('message-link-button')).toBeDisabled();
-            await page.keyboard.press('ControlOrMeta+k');
-            await expect(posting.getByTestId('message-link-url')).toBeHidden();
-            await expect(editor.locator('[data-message-reference]')).toHaveAttribute('data-message-reference', reference);
-            await expect(editor.locator('a')).toHaveCount(0);
+    test('rejects links over a protected mention or channel and renders an adjacent link correctly in the posting view', async ({ page, composer, communicationAPIRequests }) => {
+        for (const kind of ['mention', 'channel'] as const) {
+            await test.step(kind, async () => {
+                const reference = kind === 'mention' ? '[user]Student One(artemis_test_user_1)[/user]' : `[channel]${composer.channel.name}(${composer.channel.id})[/channel]`;
+                const label = kind === 'mention' ? '@Student One' : `#${composer.channel.name}`;
+                const visible = `Hello ${label} today`;
+                const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', `Hello ${reference} today`);
+                const { posting, editor } = await reopen(page, original);
+                await selectText(editor, 0, visible.length, visible);
+                await expect(posting.getByTestId('message-link-button')).toBeDisabled();
+                await page.keyboard.press('ControlOrMeta+k');
+                await expect(posting.getByTestId('message-link-url')).toBeHidden();
+                await expect(editor.locator('[data-message-reference]')).toHaveAttribute('data-message-reference', reference);
+                await expect(editor.locator('a')).toHaveCount(0);
 
-            await selectText(editor, 0, 5, 'Hello');
-            await expect(posting.getByTestId('message-link-button')).toBeEnabled();
-            await posting.getByTestId('message-link-button').click();
-            await posting.getByTestId('message-link-url').fill('https://example.org/guide');
-            await posting.getByTestId('apply-message-link').click();
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe(`[Hello](https://example.org/guide) ${reference} today`);
-            const rendered = postContent(page, saved.id!);
-            await expect(rendered.getByRole('link', { name: 'Hello', exact: true })).toHaveAttribute('href', 'https://example.org/guide');
-            await expect(rendered).toContainText(kind === 'mention' ? 'Student One' : composer.channel.name!);
-            await expect(rendered).toContainText('today');
-            await expect(rendered).not.toContainText('[Hello');
-            await expect(rendered).not.toContainText(kind === 'mention' ? '[user]' : '[channel]');
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator('a')).toHaveText('Hello');
-            await expect(reopened.editor.locator('a [data-message-reference]')).toHaveCount(0);
-            await expect(reopened.editor.locator('[data-message-reference]')).toHaveAttribute('data-message-reference', reference);
-        });
-    }
+                await selectText(editor, 0, 5, 'Hello');
+                await expect(posting.getByTestId('message-link-button')).toBeEnabled();
+                await posting.getByTestId('message-link-button').click();
+                await posting.getByTestId('message-link-url').fill('https://example.org/guide');
+                await posting.getByTestId('apply-message-link').click();
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe(`[Hello](https://example.org/guide) ${reference} today`);
+                const rendered = postContent(page, saved.id!);
+                await expect(rendered.getByRole('link', { name: 'Hello', exact: true })).toHaveAttribute('href', 'https://example.org/guide');
+                await expect(rendered).toContainText(kind === 'mention' ? 'Student One' : composer.channel.name!);
+                await expect(rendered).toContainText('today');
+                await expect(rendered).not.toContainText('[Hello');
+                await expect(rendered).not.toContainText(kind === 'mention' ? '[user]' : '[channel]');
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator('a')).toHaveText('Hello');
+                await expect(reopened.editor.locator('a [data-message-reference]')).toHaveCount(0);
+                await expect(reopened.editor.locator('[data-message-reference]')).toHaveAttribute('data-message-reference', reference);
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('links a single paragraph selected with native Select All and keeps its inline formatting after reopening', async ({ page, composer, communicationAPIRequests }) => {
         const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', 'Read **course** guide');
@@ -1137,118 +1204,123 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         await expectText(reopened.editor, 'Read course guide');
     });
 
-    for (const example of [
-        {
-            kind: 'paragraphs',
-            message: 'First paragraph\n\nSecond paragraph',
-            text: 'First paragraphSecond paragraph',
-            selector: 'p',
-            expected: '[First](https://example.org/guide) paragraph\n\nSecond paragraph',
-        },
-        {
-            kind: 'list items',
-            message: '- First item\n- Second item',
-            text: 'First itemSecond item',
-            selector: 'li',
-            expected: '- [First](https://example.org/guide) item\n- Second item',
-        },
-    ]) {
-        test(`link actions reject selections across ${example.kind} and preserve the blocks when linking within one`, async ({ page, composer, communicationAPIRequests }) => {
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', example.message);
-            const { posting, editor } = await reopen(page, original);
-            await selectText(editor, 0, example.text.length, example.text);
-            await expect(posting.getByTestId('message-link-button')).toBeDisabled();
-            const html = await editor.innerHTML();
-            await page.keyboard.press('ControlOrMeta+k');
-            await expect(posting.getByTestId('message-link-url')).toBeHidden();
-            expect(await editor.innerHTML()).toBe(html);
-            await expect(editor.locator(example.selector)).toHaveCount(2);
+    test('link actions reject selections across paragraphs or list items and preserve the blocks when linking within one', async ({ page, composer, communicationAPIRequests }) => {
+        for (const example of [
+            {
+                kind: 'paragraphs',
+                message: 'First paragraph\n\nSecond paragraph',
+                text: 'First paragraphSecond paragraph',
+                selector: 'p',
+                expected: '[First](https://example.org/guide) paragraph\n\nSecond paragraph',
+            },
+            {
+                kind: 'list items',
+                message: '- First item\n- Second item',
+                text: 'First itemSecond item',
+                selector: 'li',
+                expected: '- [First](https://example.org/guide) item\n- Second item',
+            },
+        ]) {
+            await test.step(example.kind, async () => {
+                const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', example.message);
+                const { posting, editor } = await reopen(page, original);
+                await selectText(editor, 0, example.text.length, example.text);
+                await expect(posting.getByTestId('message-link-button')).toBeDisabled();
+                const html = await editor.innerHTML();
+                await page.keyboard.press('ControlOrMeta+k');
+                await expect(posting.getByTestId('message-link-url')).toBeHidden();
+                expect(await editor.innerHTML()).toBe(html);
+                await expect(editor.locator(example.selector)).toHaveCount(2);
 
-            await selectText(editor, 0, 5, 'First');
-            await expect(posting.getByTestId('message-link-button')).toBeEnabled();
-            await posting.getByTestId('message-link-button').click();
-            await posting.getByTestId('message-link-url').fill('https://example.org/guide');
-            await posting.getByTestId('apply-message-link').click();
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe(example.expected);
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator(example.selector)).toHaveCount(2);
-            await expect(reopened.editor.locator('a')).toHaveAttribute('href', 'https://example.org/guide');
-            await expect(reopened.editor.locator('a')).toHaveText('First');
-        });
-    }
+                await selectText(editor, 0, 5, 'First');
+                await expect(posting.getByTestId('message-link-button')).toBeEnabled();
+                await posting.getByTestId('message-link-button').click();
+                await posting.getByTestId('message-link-url').fill('https://example.org/guide');
+                await posting.getByTestId('apply-message-link').click();
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe(example.expected);
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator(example.selector)).toHaveCount(2);
+                await expect(reopened.editor.locator('a')).toHaveAttribute('href', 'https://example.org/guide');
+                await expect(reopened.editor.locator('a')).toHaveText('First');
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
-    for (const fieldId of ['message-link-text', 'message-link-url']) {
-        test(`IME confirmation in ${fieldId} leaves the link form open until normal Enter`, async ({ page, composer, communicationAPIRequests }) => {
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', '[Guide](https://example.org/old)');
-            const { posting, editor } = await reopen(page, original);
-            await editor.getByRole('link', { name: 'Guide', exact: true }).click();
-            const input = posting.getByTestId(fieldId);
-            await input.fill(fieldId === 'message-link-text' ? '日本語' : 'https://example.org/new');
-            await input.dispatchEvent('compositionstart');
-            for (const options of [{}, { isComposing: true }, { keyCode: 229 }]) {
-                const prevented = await input.evaluate((element, init) => {
-                    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
-                    element.dispatchEvent(event);
-                    return event.defaultPrevented;
-                }, options);
-                expect(prevented).toBe(false);
-                await expect(input).toBeVisible();
-                await expect(editor.locator('a')).toHaveText('Guide');
-                await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.org/old');
-                await input.dispatchEvent('compositionend');
-            }
-            await input.press('Enter');
-            await expect(input).toBeHidden();
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe(fieldId === 'message-link-text' ? '[日本語](https://example.org/old)' : '[Guide](https://example.org/new)');
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator('a')).toHaveText(fieldId === 'message-link-text' ? '日本語' : 'Guide');
-            await expect(reopened.editor.locator('a')).toHaveAttribute('href', fieldId === 'message-link-url' ? 'https://example.org/new' : 'https://example.org/old');
-        });
-    }
+    test('IME confirmation in a field of the link form leaves it open until normal Enter', async ({ page, composer, communicationAPIRequests }) => {
+        for (const fieldId of ['message-link-text', 'message-link-url']) {
+            await test.step(fieldId, async () => {
+                const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', '[Guide](https://example.org/old)');
+                const { posting, editor } = await reopen(page, original);
+                await editor.getByRole('link', { name: 'Guide', exact: true }).click();
+                const input = posting.getByTestId(fieldId);
+                await input.fill(fieldId === 'message-link-text' ? '日本語' : 'https://example.org/new');
+                await input.dispatchEvent('compositionstart');
+                for (const options of [{}, { isComposing: true }, { keyCode: 229 }]) {
+                    const prevented = await input.evaluate((element, init) => {
+                        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+                        element.dispatchEvent(event);
+                        return event.defaultPrevented;
+                    }, options);
+                    expect(prevented).toBe(false);
+                    await expect(input).toBeVisible();
+                    await expect(editor.locator('a')).toHaveText('Guide');
+                    await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.org/old');
+                    await input.dispatchEvent('compositionend');
+                }
+                await input.press('Enter');
+                await expect(input).toBeHidden();
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe(fieldId === 'message-link-text' ? '[日本語](https://example.org/old)' : '[Guide](https://example.org/new)');
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator('a')).toHaveText(fieldId === 'message-link-text' ? '日本語' : 'Guide');
+                await expect(reopened.editor.locator('a')).toHaveAttribute('href', fieldId === 'message-link-url' ? 'https://example.org/new' : 'https://example.org/old');
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
-    for (const selection of [
-        { start: 0, end: 26, label: 'Read guide and notes today', markdown: '[Read **guide** and *notes* today](https://example.org/new)', links: 1 },
-        { start: 7, end: 26, label: 'ide and notes today', markdown: 'Read [**gu**](https://example.org/old)[**ide** and *notes* today](https://example.org/new)', links: 2 },
-        {
-            start: 0,
-            end: 7,
-            label: 'Read gu',
-            markdown: '[Read **gu**](https://example.org/new)[**ide**](https://example.org/old) and [*notes*](https://example.org/notes) today',
-            links: 3,
-        },
-    ]) {
-        test(`relinking from ${selection.start} to ${selection.end} preserves marks and one new destination after reopening`, async ({
-            page,
-            composer,
-            communicationAPIRequests,
-        }) => {
-            const original = await communicationAPIRequests.createCourseMessage(
-                composer.course,
-                composer.channel.id!,
-                'channel',
-                'Read [**guide**](https://example.org/old) and [*notes*](https://example.org/notes) today',
-            );
-            const { posting, editor } = await reopen(page, original);
-            await selectText(editor, selection.start, selection.end, selection.label);
-            await posting.getByTestId('message-link-button').click();
-            await expect(posting.getByTestId('message-link-text')).toHaveValue(selection.label);
-            await posting.getByTestId('message-link-url').fill('https://example.org/new');
-            await posting.getByTestId('apply-message-link').click();
-            await expect(editor.locator('a a')).toHaveCount(0);
-            await expect(editor.locator('a')).toHaveCount(selection.links);
-            await expect(editor.locator('a[href="https://example.org/new"]')).toHaveText(selection.label);
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe(selection.markdown);
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator('a a')).toHaveCount(0);
-            await expect(reopened.editor.locator('a')).toHaveCount(selection.links);
-            await expect(reopened.editor.locator('a[href="https://example.org/new"]')).toHaveText(selection.label);
-            await expect(reopened.editor.locator('a[href="https://example.org/new"] strong')).toHaveCount(1);
-            await expectText(reopened.editor, 'Read guide and notes today');
-        });
-    }
+    test('relinking a selection over existing links preserves marks and one new destination after reopening', async ({ page, composer, communicationAPIRequests }) => {
+        for (const selection of [
+            { start: 0, end: 26, label: 'Read guide and notes today', markdown: '[Read **guide** and *notes* today](https://example.org/new)', links: 1 },
+            { start: 7, end: 26, label: 'ide and notes today', markdown: 'Read [**gu**](https://example.org/old)[**ide** and *notes* today](https://example.org/new)', links: 2 },
+            {
+                start: 0,
+                end: 7,
+                label: 'Read gu',
+                markdown: '[Read **gu**](https://example.org/new)[**ide**](https://example.org/old) and [*notes*](https://example.org/notes) today',
+                links: 3,
+            },
+        ]) {
+            await test.step(`characters ${selection.start} to ${selection.end}`, async () => {
+                const original = await communicationAPIRequests.createCourseMessage(
+                    composer.course,
+                    composer.channel.id!,
+                    'channel',
+                    'Read [**guide**](https://example.org/old) and [*notes*](https://example.org/notes) today',
+                );
+                const { posting, editor } = await reopen(page, original);
+                await selectText(editor, selection.start, selection.end, selection.label);
+                await posting.getByTestId('message-link-button').click();
+                await expect(posting.getByTestId('message-link-text')).toHaveValue(selection.label);
+                await posting.getByTestId('message-link-url').fill('https://example.org/new');
+                await posting.getByTestId('apply-message-link').click();
+                await expect(editor.locator('a a')).toHaveCount(0);
+                await expect(editor.locator('a')).toHaveCount(selection.links);
+                await expect(editor.locator('a[href="https://example.org/new"]')).toHaveText(selection.label);
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe(selection.markdown);
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator('a a')).toHaveCount(0);
+                await expect(reopened.editor.locator('a')).toHaveCount(selection.links);
+                await expect(reopened.editor.locator('a[href="https://example.org/new"]')).toHaveText(selection.label);
+                await expect(reopened.editor.locator('a[href="https://example.org/new"] strong')).toHaveCount(1);
+                await expectText(reopened.editor, 'Read guide and notes today');
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('Safari-style IME confirmation after compositionend cannot bubble to send', async ({ page, composer }) => {
         const { editor } = composer;
@@ -1326,46 +1398,49 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         await expect(reopened.editor.locator('em')).toContainText('guide');
     });
 
-    for (const kind of ['link', 'channel'] as const) {
-        test(`Backspace selects the complete atomic ${kind} before deleting it and undo restores its wire payload`, async ({ page, composer, communicationAPIRequests }) => {
-            const payload = kind === 'link' ? '[guide](https://example.com/guide)' : `[channel]${composer.channel.name}(${composer.channel.id})[/channel]`;
-            const label = kind === 'link' ? 'guide' : `#${composer.channel.name}`;
-            const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', `Before ${payload} after`);
-            const { posting, editor } = await reopen(page, original);
-            const item = editor.locator(kind === 'link' ? 'a' : '[data-message-reference]');
-            await expectText(editor, `Before ${label} after`);
-            // Completion-style caret: one separator after the item. The separator is consumed with it.
-            await selectText(editor, 7 + label.length + 1, 7 + label.length + 1);
-            await page.keyboard.press('Backspace');
-            await expectText(editor, `Before ${label} after`);
-            await expect(item).toHaveAttribute('data-message-selected', '');
-            await expect(editor.locator('[data-message-selected]')).toHaveCount(1);
-            await expect.poll(() => editor.evaluate(() => window.getSelection()?.toString())).toBe(label);
-            await page.keyboard.press('Backspace');
-            await expect(item).toHaveCount(0);
-            await expectText(editor, 'Before after');
-            await expectCaret(editor, 7);
-            await page.keyboard.press('ControlOrMeta+z');
-            await expect(item).toHaveText(label);
-            await expectText(editor, `Before ${label} after`);
-            if (kind === 'link') {
-                await expect(item).toHaveAttribute('href', 'https://example.com/guide');
-            } else {
-                await expect(item).toHaveAttribute('data-message-reference', payload);
-                await expect(item).toHaveAttribute('contenteditable', 'false');
-            }
-            const length = (await editor.textContent())!.length;
-            await selectText(editor, length, length);
-            await page.keyboard.type('!');
-            const saved = await saveEdited(page, composer, posting, original);
-            expect(saved.content).toBe(`Before ${payload} after!`);
-            await expect(postContent(page, saved.id!)).toContainText('Before');
-            await expect(postContent(page, saved.id!)).toContainText('after!');
-            const reopened = await reopen(page, saved);
-            await expectText(reopened.editor, `Before ${label} after!`);
-            await expect(reopened.editor.locator(kind === 'link' ? 'a' : '[data-message-reference]')).toHaveText(label);
-        });
-    }
+    test('Backspace selects the complete atomic link or channel before deleting it and undo restores its wire payload', async ({ page, composer, communicationAPIRequests }) => {
+        for (const kind of ['link', 'channel'] as const) {
+            await test.step(kind, async () => {
+                const payload = kind === 'link' ? '[guide](https://example.com/guide)' : `[channel]${composer.channel.name}(${composer.channel.id})[/channel]`;
+                const label = kind === 'link' ? 'guide' : `#${composer.channel.name}`;
+                const original = await communicationAPIRequests.createCourseMessage(composer.course, composer.channel.id!, 'channel', `Before ${payload} after`);
+                const { posting, editor } = await reopen(page, original);
+                const item = editor.locator(kind === 'link' ? 'a' : '[data-message-reference]');
+                await expectText(editor, `Before ${label} after`);
+                // Completion-style caret: one separator after the item. The separator is consumed with it.
+                await selectText(editor, 7 + label.length + 1, 7 + label.length + 1);
+                await page.keyboard.press('Backspace');
+                await expectText(editor, `Before ${label} after`);
+                await expect(item).toHaveAttribute('data-message-selected', '');
+                await expect(editor.locator('[data-message-selected]')).toHaveCount(1);
+                await expect.poll(() => editor.evaluate(() => window.getSelection()?.toString())).toBe(label);
+                await page.keyboard.press('Backspace');
+                await expect(item).toHaveCount(0);
+                await expectText(editor, 'Before after');
+                await expectCaret(editor, 7);
+                await page.keyboard.press('ControlOrMeta+z');
+                await expect(item).toHaveText(label);
+                await expectText(editor, `Before ${label} after`);
+                if (kind === 'link') {
+                    await expect(item).toHaveAttribute('href', 'https://example.com/guide');
+                } else {
+                    await expect(item).toHaveAttribute('data-message-reference', payload);
+                    await expect(item).toHaveAttribute('contenteditable', 'false');
+                }
+                const length = (await editor.textContent())!.length;
+                await selectText(editor, length, length);
+                await page.keyboard.type('!');
+                const saved = await saveEdited(page, composer, posting, original);
+                expect(saved.content).toBe(`Before ${payload} after!`);
+                await expect(postContent(page, saved.id!)).toContainText('Before');
+                await expect(postContent(page, saved.id!)).toContainText('after!');
+                const reopened = await reopen(page, saved);
+                await expectText(reopened.editor, `Before ${label} after!`);
+                await expect(reopened.editor.locator(kind === 'link' ? 'a' : '[data-message-reference]')).toHaveText(label);
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('repeated overlapping mark toggles and partial removal roundtrip without nested duplicates or lost text', async ({ page, composer }) => {
         const { editor } = composer;
@@ -1425,10 +1500,7 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
 
     test('colon emoji keyboard acceptance replaces only the shortcode and does not submit the message', async ({ page, composer }) => {
         const { editor } = composer;
-        const sentRequests: string[] = [];
-        page.on('request', (request) => {
-            if (request.method() === 'POST' && request.url().endsWith(`/api/communication/courses/${composer.course.id}/messages`)) sentRequests.push(request.url());
-        });
+        const sentRequests = recordSentRequests(page, composer);
         await editor.pressSequentially('Nice :jo');
         const suggestions = page.getByRole('listbox');
         await expect(suggestions).toBeVisible();
@@ -1531,12 +1603,14 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         await editor.press('Enter');
         await expect(popup).toBeHidden();
         await expect(editor.locator('[data-reference-type="user"]')).toHaveText(label);
-        await expect(page.locator('[id^="item-"]')).toHaveCount(0);
+        await expect(postings(page)).toHaveCount(0);
         const saved = await send(page, composer);
         expect(saved.content).toBe(`[user]${label.slice(1)}(${selectedLogin})[/user]`);
         await expect(postContent(page, saved.id!)).toContainText(label.slice(1));
     });
 
+    // More rows than the picker shows at once in any of the viewports, so that the keyboard has to scroll it. More would only repeat the same.
+    const PICKER_ROWS = 15;
     for (const kind of ['slides', 'faq'] as const) {
         for (const viewport of [
             { width: 1440, height: 1000 },
@@ -1570,7 +1644,7 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
                                                 studentVersion: '/api/core/files/attachments/editor-layout/recurrences_student.pdf',
                                                 version: 1,
                                             },
-                                            slides: Array.from({ length: 40 }, (_, index) => ({ id: 2001 + index, slideNumber: index + 1 })),
+                                            slides: Array.from({ length: PICKER_ROWS }, (_, index) => ({ id: 2001 + index, slideNumber: index + 1 })),
                                         },
                                     ],
                                 },
@@ -1586,7 +1660,7 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
                 } else {
                     await page.route(`**/api/communication/courses/${composer.course.id}/faq-state/ACCEPTED`, (route) =>
                         route.fulfill({
-                            json: Array.from({ length: 40 }, (_, index) => ({
+                            json: Array.from({ length: PICKER_ROWS }, (_, index) => ({
                                 id: 3001 + index,
                                 questionTitle: `Recurrence relations question ${index + 1}`,
                                 questionAnswer: 'Use the recurrence covered in the lecture.',
@@ -1605,7 +1679,8 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
                 await input.fill('recurrence');
                 const content = page.getByTestId('message-resource-content');
                 const options = content.getByRole('option');
-                const count = kind === 'slides' ? 41 : 40;
+                // The lecture unit of the slides is a row as well.
+                const count = kind === 'slides' ? PICKER_ROWS + 1 : PICKER_ROWS;
                 await expect(options).toHaveCount(count);
                 expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
                 const inputTop = (await input.boundingBox())!.y;
@@ -1637,7 +1712,7 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
                 await expectActiveVisible(count - 1);
                 if (kind === 'slides') {
                     const preview = page.getByTestId('message-slide-preview');
-                    await expect(preview.locator('img')).toHaveAttribute('src', '/api/core/files/slides/2040');
+                    await expect(preview.locator('img')).toHaveAttribute('src', `/api/core/files/slides/${2000 + PICKER_ROWS}`);
                     await expectWithinViewport(preview, ['top', 'right', 'bottom', 'left'], { name: 'active slide preview' });
                 }
                 await input.press('Enter');
@@ -1645,12 +1720,12 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
                 await expect(editor).toBeFocused();
                 const expected =
                     kind === 'slides'
-                        ? '[slide]Recurrence relations Slide 40(#2040)[/slide]'
-                        : `[faq]Recurrence relations question 40(/courses/${composer.course.id}/faq?faqId=3040)[/faq]`;
+                        ? `[slide]Recurrence relations Slide ${PICKER_ROWS}(#${2000 + PICKER_ROWS})[/slide]`
+                        : `[faq]Recurrence relations question ${PICKER_ROWS}(/courses/${composer.course.id}/faq?faqId=${3000 + PICKER_ROWS})[/faq]`;
                 await expect(editor.locator('[data-message-reference]')).toHaveAttribute('data-message-reference', expected);
                 await page.keyboard.type('reviewed');
-                await expectText(editor, `Reference: Recurrence relations ${kind === 'slides' ? 'Slide' : 'question'} 40 reviewed`);
-                await expect(page.locator('[id^="item-"]')).toHaveCount(0);
+                await expectText(editor, `Reference: Recurrence relations ${kind === 'slides' ? 'Slide' : 'question'} ${PICKER_ROWS} reviewed`);
+                await expect(postings(page)).toHaveCount(0);
             });
         }
     }
@@ -1746,41 +1821,43 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         }
     });
 
-    for (const state of ['populated', 'loading']) {
-        test(`Shift+Enter inserts a line break while mention suggestions are ${state}`, async ({ page, composer }) => {
-            const query = studentOne.username;
-            let release = () => {};
-            if (state === 'loading') {
-                const gate = new Promise<void>((resolve) => (release = resolve));
-                await page.route(
-                    (url) =>
-                        url.pathname === `/api/communication/courses/${composer.course.id}/conversations/${composer.channel.id}/members/mentions` &&
-                        url.searchParams.get('loginOrName') === query,
-                    async (route) => {
-                        const response = await route.fetch();
-                        await gate;
-                        await route.fulfill({ response });
-                    },
-                );
-            }
-            try {
-                await composer.editor.pressSequentially(`@${query}`);
-                const suggestions = page.getByTestId('message-completion-list');
-                await expect(suggestions).toBeVisible();
-                if (state === 'populated') {
-                    await expect(suggestions.getByRole('option')).not.toHaveCount(0);
+    test('Shift+Enter inserts a line break while mention suggestions are loading or populated', async ({ page, composer }) => {
+        for (const state of ['loading', 'populated']) {
+            await test.step(state, async () => {
+                const query = studentOne.username;
+                let release = () => {};
+                if (state === 'loading') {
+                    const gate = new Promise<void>((resolve) => (release = resolve));
+                    await page.route(
+                        (url) =>
+                            url.pathname === `/api/communication/courses/${composer.course.id}/conversations/${composer.channel.id}/members/mentions` &&
+                            url.searchParams.get('loginOrName') === query,
+                        async (route) => {
+                            const response = await route.fetch();
+                            await gate;
+                            await route.fulfill({ response });
+                        },
+                    );
                 }
-                await composer.editor.press('Shift+Enter');
-                await expect(suggestions).toBeHidden();
-                release();
-                await composer.editor.pressSequentially('next');
-                const saved = await send(page, composer);
-                expect(saved.content).toBe(`@${query.replaceAll('_', '\\_')}\nnext`);
-            } finally {
-                release();
-            }
-        });
-    }
+                try {
+                    await composer.editor.pressSequentially(`@${query}`);
+                    const suggestions = page.getByTestId('message-completion-list');
+                    await expect(suggestions).toBeVisible();
+                    if (state === 'populated') {
+                        await expect(suggestions.getByRole('option')).not.toHaveCount(0);
+                    }
+                    await composer.editor.press('Shift+Enter');
+                    await expect(suggestions).toBeHidden();
+                    release();
+                    await composer.editor.pressSequentially('next');
+                    const saved = await send(page, composer);
+                    expect(saved.content).toBe(`@${query.replaceAll('_', '\\_')}\nnext`);
+                } finally {
+                    release();
+                }
+            });
+        }
+    });
 
     test('the sent message keeps the line breaks next to mentions exactly as shown in the editor', async ({ page, composer }) => {
         const { editor } = composer;
@@ -2031,20 +2108,23 @@ test.describe('Compact formatted message toolbar', { tag: '@fast' }, () => {
         await expect(composer.editor.locator('ins')).toHaveText('Selected');
     });
 
-    for (const marker of ['-', '*', '+', '1.', '1)']) {
-        test(`converts a typed ${marker} marker to a list and preserves it through send and reopen`, async ({ page, composer }) => {
-            await composer.editor.pressSequentially(`${marker} Item`);
-            const list = marker.startsWith('1') ? 'ol' : 'ul';
-            await expect(composer.editor.locator(`${list} > li`)).toHaveText('Item');
-            await composer.editor.press('Shift+Enter');
-            await composer.editor.pressSequentially('Next');
-            await expect(composer.editor.locator(`${list} > li`)).toHaveText(['Item', 'Next']);
-            const saved = await send(page, composer);
-            expect(saved.content).toBe(marker.startsWith('1') ? '1. Item\n2. Next' : '- Item\n- Next');
-            const reopened = await reopen(page, saved);
-            await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['Item', 'Next']);
-        });
-    }
+    test('converts every typed list marker to a list and preserves it through send and reopen', async ({ page, composer }) => {
+        for (const marker of ['-', '*', '+', '1.', '1)']) {
+            await test.step(marker, async () => {
+                await composer.editor.pressSequentially(`${marker} Item`);
+                const list = marker.startsWith('1') ? 'ol' : 'ul';
+                await expect(composer.editor.locator(`${list} > li`)).toHaveText('Item');
+                await composer.editor.press('Shift+Enter');
+                await composer.editor.pressSequentially('Next');
+                await expect(composer.editor.locator(`${list} > li`)).toHaveText(['Item', 'Next']);
+                const saved = await send(page, composer);
+                expect(saved.content).toBe(marker.startsWith('1') ? '1. Item\n2. Next' : '- Item\n- Next');
+                const reopened = await reopen(page, saved);
+                await expect(reopened.editor.locator(`${list} > li`)).toHaveText(['Item', 'Next']);
+                await cancelEditing(reopened.posting);
+            });
+        }
+    });
 
     test('preserves a native range and caret through toolbar toggles and formats the selected text', async ({ page, composer }) => {
         const { editor } = composer;
@@ -2088,65 +2168,70 @@ test.describe('Compact formatted message toolbar', { tag: '@fast' }, () => {
     for (const viewport of LAYOUT_VIEWPORTS) {
         test.describe(`Upload feedback at ${viewport.width}px`, () => {
             test.use({ viewport });
-            for (const eventType of ['paste', 'drop'] as const) {
-                test(`shows pending and failed ${eventType} uploads while the advanced controls stay collapsed`, async ({ page, composer }) => {
-                    const { editor } = composer;
-                    const host = page.locator('jhi-message-editor').filter({ has: editor });
-                    const toggle = host.getByTestId('message-toolbar-toggle');
-                    const sendButton = page.getByTestId('send-formatted-message');
-                    let release!: () => void;
-                    const responseGate = new Promise<void>((resolve) => (release = resolve));
-                    let requested!: () => void;
-                    const uploadRequested = new Promise<void>((resolve) => (requested = resolve));
-                    await page.route(
-                        (url) => url.pathname === `/api/core/files/courses/${composer.course.id}/conversations/${composer.channel.id}`,
-                        async (route) => {
-                            requested();
-                            await responseGate;
-                            await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
-                        },
-                    );
-                    try {
-                        await editor.pressSequentially('Keep my draft');
-                        await expect(sendButton).toBeEnabled();
-                        await editor.evaluate((element, type) => {
-                            const data = new DataTransfer();
-                            data.items.add(new File(['attachment fixture'], 'missing-attachment-with-a-long-name-that-must-wrap-within-the-editor.png', { type: 'image/png' }));
-                            const event =
-                                type === 'paste'
-                                    ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
-                                    : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true });
-                            // Firefox strips files from constructed ClipboardEvents; provide the synthetic clipboard payload explicitly.
-                            if (type === 'paste') Object.defineProperty(event, 'clipboardData', { value: data });
-                            element.dispatchEvent(event);
-                        }, eventType);
-                        await uploadRequested;
-                        await expect(host.getByRole('status')).toBeVisible();
-                        await expect(host.getByRole('status')).toHaveText('Uploading attachments…');
-                        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-                        await expect(host.getByTestId('message-attachment-button')).toBeHidden();
-                        await expect(sendButton).toBeDisabled();
-                        release();
-                        await expect(host.getByRole('alert')).toBeVisible();
-                        await expect(host.getByRole('alert')).toContainText('Could not attach “missing-attachment-with-a-long-name-that-must-wrap-within-the-editor.png”');
-                        await expect(host.getByRole('status')).toBeHidden();
-                        await expect(sendButton).toBeEnabled();
-                        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-                        await expect(host.getByTestId('message-attachment-button')).toBeHidden();
-                        await expectText(editor, 'Keep my draft');
-                        await expect(editor.locator('img')).toHaveCount(0);
-                        await toggle.click();
-                        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-                        const alert = host.getByTestId('message-upload-error');
-                        await expectBelow([alert], host.getByTestId('message-attachment-button'), { name: `upload error below controls at ${viewport.width}px` });
-                        await expectBelow([alert], toggle, { name: `upload error below basic toolbar at ${viewport.width}px` });
-                        await expectInside(alert, host.getByTestId('message-editor-toolbar'), ['left', 'right', 'top', 'bottom'], { name: 'wrapped upload error' });
-                        await expectNoHorizontalOverflow(page, [host], { name: 'upload failure' });
-                    } finally {
-                        release();
-                    }
-                });
-            }
+            test('shows pending and failed uploads while the advanced controls stay collapsed', async ({ page, composer }) => {
+                for (const eventType of ['paste', 'drop'] as const) {
+                    await test.step(eventType, async () => {
+                        const { editor } = composer;
+                        const host = page.locator('jhi-message-editor').filter({ has: editor });
+                        const toggle = host.getByTestId('message-toolbar-toggle');
+                        const sendButton = page.getByTestId('send-formatted-message');
+                        let release!: () => void;
+                        const responseGate = new Promise<void>((resolve) => (release = resolve));
+                        let requested!: () => void;
+                        const uploadRequested = new Promise<void>((resolve) => (requested = resolve));
+                        await page.route(
+                            (url) => url.pathname === `/api/core/files/courses/${composer.course.id}/conversations/${composer.channel.id}`,
+                            async (route) => {
+                                requested();
+                                await responseGate;
+                                await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
+                            },
+                        );
+                        try {
+                            await editor.pressSequentially('Keep my draft');
+                            await expect(sendButton).toBeEnabled();
+                            await editor.evaluate((element, type) => {
+                                const data = new DataTransfer();
+                                data.items.add(new File(['attachment fixture'], 'missing-attachment-with-a-long-name-that-must-wrap-within-the-editor.png', { type: 'image/png' }));
+                                const event =
+                                    type === 'paste'
+                                        ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+                                        : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true });
+                                // Firefox strips files from constructed ClipboardEvents; provide the synthetic clipboard payload explicitly.
+                                if (type === 'paste') Object.defineProperty(event, 'clipboardData', { value: data });
+                                element.dispatchEvent(event);
+                            }, eventType);
+                            await uploadRequested;
+                            await expect(host.getByRole('status')).toBeVisible();
+                            await expect(host.getByRole('status')).toHaveText('Uploading attachments…');
+                            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+                            await expect(host.getByTestId('message-attachment-button')).toBeHidden();
+                            await expect(host.getByRole('alert')).toBeHidden();
+                            await expect(sendButton).toBeDisabled();
+                            release();
+                            await expect(host.getByRole('alert')).toBeVisible();
+                            await expect(host.getByRole('alert')).toContainText('Could not attach “missing-attachment-with-a-long-name-that-must-wrap-within-the-editor.png”');
+                            await expect(host.getByRole('status')).toBeHidden();
+                            await expect(sendButton).toBeEnabled();
+                            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+                            await expect(host.getByTestId('message-attachment-button')).toBeHidden();
+                            await expectText(editor, 'Keep my draft');
+                            await expect(editor.locator('img')).toHaveCount(0);
+                            await toggle.click();
+                            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+                            const alert = host.getByTestId('message-upload-error');
+                            await expectBelow([alert], host.getByTestId('message-attachment-button'), { name: `upload error below controls at ${viewport.width}px` });
+                            await expectBelow([alert], toggle, { name: `upload error below basic toolbar at ${viewport.width}px` });
+                            await expectInside(alert, host.getByTestId('message-editor-toolbar'), ['left', 'right', 'top', 'bottom'], { name: 'wrapped upload error' });
+                            await expectNoHorizontalOverflow(page, [host], { name: 'upload failure' });
+                            await toggle.click();
+                            await editor.clear();
+                        } finally {
+                            release();
+                        }
+                    });
+                }
+            });
         });
     }
 

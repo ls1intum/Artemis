@@ -19,13 +19,12 @@ test.describe('Exam import', { tag: '@slow' }, () => {
     let sourceExam: Exam;
     let importedExam: Exam | undefined;
 
-    test.afterEach('Delete the exams', async ({ login, examAPIRequests }) => {
-        await login(admin);
+    test.afterEach('Delete the exams', ({ cleanup }) => {
         if (importedExam) {
-            await examAPIRequests.deleteExam(importedExam);
+            cleanup.deleteExam(importedExam);
             importedExam = undefined;
         }
-        await examAPIRequests.deleteExam(sourceExam);
+        cleanup.deleteExam(sourceExam);
     });
 
     test('An exam is imported from another course with its groups and exercises, and stays independent of its source', async ({

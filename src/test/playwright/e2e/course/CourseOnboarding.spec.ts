@@ -109,7 +109,12 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         await expect(page.getByTestId('preparation-access')).toBeVisible();
     });
 
-    test('Shows imported course material in preparation after the instructor chooses what to reuse', async ({ page, courseManagementAPIRequests, exerciseAPIRequests }) => {
+    test('Shows imported course material in preparation after the instructor chooses what to reuse', async ({
+        cleanup,
+        page,
+        courseManagementAPIRequests,
+        exerciseAPIRequests,
+    }) => {
         const source = await courseManagementAPIRequests.createCourse();
         try {
             const exercise = await exerciseAPIRequests.createTextExercise({ course: source });
@@ -124,7 +129,7 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
             await expect(page.getByTestId('preparation-content').getByRole('link')).toContainText(exercise.title!);
             await expect(page.getByTestId('preparation-access')).toBeVisible();
         } finally {
-            await courseManagementAPIRequests.deleteCourse(source, admin);
+            cleanup.deleteCourse(source);
         }
     });
 
@@ -212,7 +217,5 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         await expect(page.getByTestId('onboarding-wizard')).toBeVisible();
     });
 
-    test.afterEach('Delete course', async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete course', ({ cleanup }) => cleanup.deleteCourse(course));
 });

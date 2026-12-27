@@ -59,14 +59,6 @@ export class LectureManagementPage {
     }
 
     /**
-     * Retrieves a locator for the lecture preview container.
-     * @returns A Playwright locator for the lecture preview container.
-     */
-    getLectureContainer() {
-        return this.page.locator('#lecture-preview');
-    }
-
-    /**
      * Navigates to the units page of a specified lecture by its identifier.
      *
      * Navigates directly via URL rather than clicking through the lectures list.
@@ -228,10 +220,6 @@ export class LectureManagementPage {
 
     getLectureDescription() {
         return this.getLectureInfo('Description');
-    }
-
-    getLectureVisibleDate() {
-        return this.getLectureDateInfo('Visible from');
     }
 
     getLectureStartDate() {

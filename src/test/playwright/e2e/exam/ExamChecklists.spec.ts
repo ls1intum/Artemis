@@ -18,10 +18,9 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam Checklists', async () => {
     let lastCreatedExam: Exam | undefined;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
+    test.afterEach('Delete exam', ({ cleanup }) => {
         if (lastCreatedExam) {
-            await login(admin);
-            await examAPIRequests.deleteExam(lastCreatedExam);
+            cleanup.deleteExam(lastCreatedExam);
             lastCreatedExam = undefined;
         }
     });

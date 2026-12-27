@@ -17,10 +17,7 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam quiz with several question types', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Answers of a multiple choice and a short answer question are stored and scored', async ({
         page,

@@ -8,8 +8,8 @@ import { expectNoHorizontalOverflow, expectNoHorizontalScrollAround, expectWithi
 test.describe('Announcement dialog layout', { tag: '@fast' }, () => {
     let course: Course | undefined;
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test.afterEach(({ cleanup }) => {
+        cleanup.deleteCourse(course);
         course = undefined;
     });
 

@@ -27,10 +27,7 @@ test.describe('Exam grace period', { tag: '@slow' }, () => {
         return { exerciseGroup, exercise };
     }
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('A student who hands in during the grace period is accepted', async ({
         browser,

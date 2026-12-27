@@ -12,9 +12,7 @@ test.describe('Learning Path Management', { tag: '@fast' }, () => {
         course = await courseManagementAPIRequests.createCourse();
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach(({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Instructor enables learning paths via activation card', async ({ page }) => {
         // Arrange: course initially without learning paths enabled

@@ -3,8 +3,7 @@ import dayjs from 'dayjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamMode } from '../constants';
 import { annotateRecovery, dayjsToString, generateUUID, titleLowercase } from '../utils';
-import { awaitDeletion, awaitNoRunningExamDeletion } from '../deletion';
-import { DELETION_COMPLETION_TIMEOUT } from '../timeouts';
+import { deleteExam } from '../deletion';
 import examTemplate from '../../fixtures/exam/template.json';
 import { APIRequestContext, APIResponse, Page, expect } from '@playwright/test';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -150,65 +149,9 @@ export class ExamAPIRequests {
         });
     }
 
-    /**
-     * Deletes the exam with the given parameters and waits until the server finished the deletion in the background.
-     * @param exam the exam object
-     * */
+    /** Deletes the exam and waits until it is gone. After a test, use the `cleanup` fixture instead, which does not let the next test wait. */
     async deleteExam(exam: Exam) {
-        // beforeAll failures may leave exam partially initialized; teardown should stay best-effort.
-        if (!exam?.id || !exam.course?.id) {
-            return;
-        }
-        const courseId = exam.course.id;
-        // Deleting an exam whose programming exercises still have builds in flight fails, because the build results are written while the
-        // exercise is being removed. The server now reports that as a failed background deletion (or a 5xx when it cannot even start one).
-        // Such builds finish within seconds, so the delete is repeated for a bounded time; a retry is recorded in the report and anything
-        // that still fails afterwards is a real failure.
-        let retryDeadline = Date.now() + 30_000;
-        // A conflict can also come from the deletion of a single exercise of the exam, which the exam progress does not report. It is retried until
-        // the same bounded deadline a deletion may take, instead of a fixed number of attempts that a slow deletion would exhaust.
-        const conflictDeadline = Date.now() + DELETION_COMPLETION_TIMEOUT;
-        for (let attempt = 1; ; attempt++) {
-            const response = await this.request.delete(`api/exam/courses/${courseId}/exams/${exam.id}`);
-            const status = response.status();
-            // A missing exam is fine (a test may already have deleted it); anything else would leak the exam into later tests.
-            if (status === 404) {
-                return;
-            }
-            if (status === 409) {
-                // A deletion that holds the exam or one of its exercise groups is running, so this request was refused and its own progress will
-                // never show up. Wait for the conflicting job to end, then send the request again. The wait is not a retry caused by builds,
-                // so it does not use up the retry budget.
-                if (Date.now() > conflictDeadline) {
-                    throw new Error(`Failed to delete exam ${exam.id}: it keeps conflicting with other deletions (${await response.text()})`);
-                }
-                const waited = await awaitNoRunningExamDeletion(this.request, courseId, exam.id);
-                retryDeadline += waited;
-                await new Promise((resolve) => setTimeout(resolve, 500));
-                continue;
-            }
-            let failure: string;
-            if (status >= 500) {
-                failure = `${status} ${await response.text()}`;
-            } else if (response.ok()) {
-                // 202: the deletion runs in the background.
-                const outcome = await awaitDeletion(this.request, { entityType: 'EXAM', entityId: exam.id, courseId });
-                if (!outcome.failed) {
-                    return;
-                }
-                failure = outcome.errorMessage;
-            } else {
-                // Authorization and validation errors are permanent: retry only failures caused by active builds.
-                throw new Error(`Failed to delete exam ${exam.id}: ${status} ${await response.text()}`);
-            }
-            if (Date.now() > retryDeadline) {
-                throw new Error(`Failed to delete exam ${exam.id}: ${failure}`);
-            }
-            if (attempt === 1) {
-                annotateRecovery(`deleteExam: exam ${exam.id} could not be deleted at first (${failure}), retrying while its builds finish`);
-            }
-            await new Promise((resolve) => setTimeout(resolve, 2000));
-        }
+        await deleteExam(this.request, exam, annotateRecovery);
     }
 
     /**
@@ -253,38 +196,6 @@ export class ExamAPIRequests {
             `add exercise group '${exerciseGroup.title}' to exam ${exam.id}`,
         );
         return response.json();
-    }
-
-    /**
-     * Deletes the exercise group and waits until the server finished the deletion of the group and its exercises in the background.
-     */
-    async deleteExerciseGroupForExam(exam: Exam, exerciseGroup: ExerciseGroup) {
-        const courseId = exam.course!.id!;
-        // Conflicts are retried until the bounded deadline a deletion may take, also when they come from the deletion of a single exercise.
-        const conflictDeadline = Date.now() + DELETION_COMPLETION_TIMEOUT;
-        while (true) {
-            const response = await this.request.delete(`api/exam/courses/${courseId}/exams/${exam.id}/exercise-groups/${exerciseGroup.id}`);
-            // A test may already have deleted the group through the UI.
-            if (response.status() === 404) {
-                return;
-            }
-            if (response.status() === 409) {
-                if (Date.now() > conflictDeadline) {
-                    throw new Error(`Failed to delete exercise group ${exerciseGroup.id} of exam ${exam.id}: it keeps conflicting with other deletions`);
-                }
-                // A deletion that holds the exam or one of its groups is running, so this request was refused and its own progress will never
-                // show up. Wait for that job to end, then send the request again (the group is gone if that job deleted it, which is a 404).
-                await awaitNoRunningExamDeletion(this.request, courseId, exam.id!);
-                await new Promise((resolve) => setTimeout(resolve, 500));
-                continue;
-            }
-            await this.expectOk(response, `delete exercise group ${exerciseGroup.id} of exam ${exam.id}`);
-            const outcome = await awaitDeletion(this.request, { entityType: 'EXERCISE_GROUP', entityId: exerciseGroup.id!, courseId, examId: exam.id! });
-            if (outcome.failed) {
-                throw new Error(`Failed to delete exercise group ${exerciseGroup.id} of exam ${exam.id}: ${outcome.errorMessage}`);
-            }
-            return;
-        }
     }
 
     /**
@@ -359,6 +270,13 @@ export class ExamAPIRequests {
             `get exam ${exam.id}`,
         );
         return (await response.json()) as Exam;
+    }
+
+    /** Waits until the archive of the exam is on disk. Archiving runs asynchronously; only then does the page offer the download. */
+    async waitForExamArchive(exam: Exam) {
+        await expect
+            .poll(async () => (await this.getExam(exam)).examArchivePath, { message: `the archive of exam ${exam.id} should be created`, timeout: 300_000, intervals: [500] })
+            .toBeTruthy();
     }
 
     /**
@@ -608,16 +526,6 @@ export class ExamAPIRequests {
         const publish = serverNow.add(secondsFromNow, 'seconds');
         await this.updateExam(exam, { exampleSolutionPublicationDate: dayjsToString(publish) });
         return publish;
-    }
-
-    /**
-     * Closes the student review period a moment from now and waits until it is closed on the server clock.
-     */
-    async closeReviewPeriod(exam: Exam) {
-        const { serverNow } = await this.getExamWithServerTime(exam);
-        const reviewEnd = serverNow.add(1, 'second');
-        await this.updateExam(exam, { examStudentReviewEnd: dayjsToString(reviewEnd) });
-        await this.waitUntilServerClockIsAfter(exam, reviewEnd);
     }
 
     /**

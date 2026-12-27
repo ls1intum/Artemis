@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, instructor } from '../../support/users';
-import { asAdmin, newBrowserPage, prepareEndedExam, startAssessing } from '../../support/utils';
+import { newBrowserPage, prepareEndedExam, startAssessing } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -33,9 +33,7 @@ test.describe.serial('Exam assessment locks', { tag: '@slow' }, () => {
         await page.close();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        await asAdmin(browser, (examAPIRequests) => examAPIRequests.deleteExam(exam));
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('A started assessment locks the submission, the locks page lists it, and cancelling unlocks it', async ({ page, login }) => {
         const locksUrl = `api/exam/courses/${course.id}/exams/${exam.id}/locked-submissions`;

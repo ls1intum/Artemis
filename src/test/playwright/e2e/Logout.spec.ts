@@ -3,6 +3,7 @@ import { test } from '../support/fixtures';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { admin, studentOne, studentTwo } from '../support/users';
 import { SEED_COURSES } from '../support/seedData';
+import { ExerciseType } from '../support/constants';
 
 const course = { id: SEED_COURSES.general.id } as any;
 
@@ -54,8 +55,5 @@ test.describe('Logout tests', () => {
         expect(currentUrl).toContain(`/courses/${course.id}/exercises`);
     });
 
-    test.afterEach('Delete exercise to prevent DB accumulation', async ({ login, exerciseAPIRequests }) => {
-        await login(admin);
-        await exerciseAPIRequests.deleteTextExercise(textExercise.id!);
-    });
+    test.afterEach('Delete exercise to prevent DB accumulation', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.TEXT, textExercise.id));
 });

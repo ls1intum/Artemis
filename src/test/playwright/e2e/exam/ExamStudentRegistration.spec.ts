@@ -18,10 +18,7 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam student registration', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     /** A student hands in a text, so that the exercise holds a submission of them. */
     async function handInText(page: Page, exerciseId: number, text: string) {

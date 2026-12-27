@@ -39,10 +39,7 @@ test.describe('Exam unsaved changes indicator', { tag: '@slow' }, () => {
         await examAPIRequests.prepareExerciseStartForExam(exam);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('shows unsaved changes as soon as the student edits, and clears it on save', async ({ page, examParticipation, examNavigation }) => {
         await examParticipation.startParticipation(studentOne, course, exam);
@@ -100,10 +97,7 @@ test.describe('Exam unsaved changes indicator of a modeling exercise', { tag: '@
         await examAPIRequests.prepareExerciseStartForExam(exam);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('shows the same state in the overlay of the editor, the sidebar and the save button', async ({ page, examParticipation, examNavigation, modelingExerciseEditor }) => {
         await examParticipation.startParticipation(studentOne, course, exam);

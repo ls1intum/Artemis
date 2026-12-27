@@ -85,8 +85,5 @@ test.describe('Exam quiz multiple-choice add-to-saved-selection retention', { ta
         await expect(option(3)).not.toHaveClass(/selected/);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });

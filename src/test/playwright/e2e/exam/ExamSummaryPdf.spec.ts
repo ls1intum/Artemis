@@ -39,13 +39,12 @@ test.describe('Exam summary PDF', { tag: '@slow' }, () => {
         },
     );
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
+    test.afterEach('Delete exam', ({ cleanup }) => {
         if (archiveDirectory) {
             fs.rmSync(archiveDirectory, { recursive: true, force: true });
             archiveDirectory = undefined;
         }
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
+        cleanup.deleteExam(exam);
     });
 
     test('The student downloads the summary, an instructor gets a copy, and another student gets nothing', async ({ page, login, examAPIRequests }) => {
@@ -82,10 +81,9 @@ test.describe('Exam summary PDF', { tag: '@slow' }, () => {
         await page.locator('[data-testid="archiveButton"][data-mode="Exam"]').click();
         await page.getByTestId('archive-confirm-button').click();
         const downloadButton = page.locator('[data-testid="archive-download-button"][data-mode="Exam"]');
-        await expect(async () => {
-            await page.reload();
-            await expect(downloadButton).toBeVisible({ timeout: 5000 });
-        }).toPass({ timeout: 120_000 });
+        await examAPIRequests.waitForExamArchive(exam);
+        await page.reload();
+        await expect(downloadButton).toBeVisible();
         const { filePath } = await downloadArchive(page, () => downloadButton.click());
         archiveDirectory = path.dirname(filePath);
 

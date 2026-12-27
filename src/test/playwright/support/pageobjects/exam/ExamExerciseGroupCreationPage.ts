@@ -74,8 +74,7 @@ export class ExamExerciseGroupCreationPage {
         }
 
         if (exerciseType === ExerciseType.PROGRAMMING && !additionalData.skipBuildResultCheck) {
-            const RETRY_NUMBER = 0;
-            await this.exerciseAPIRequests.changeProgrammingExerciseTestVisibility(exercise, Visibility.Always, RETRY_NUMBER);
+            await this.exerciseAPIRequests.changeProgrammingExerciseTestVisibility(exercise, Visibility.Always);
         }
 
         return exercise;
@@ -110,8 +109,8 @@ export class ExamExerciseGroupCreationPage {
                     exerciseGroup,
                     title,
                     assessmentType: additionalData.progExerciseAssessmentType,
+                    useTemplateBuildPlan: additionalData.useTemplateBuildPlan,
                     allowComplaintsForAutomaticAssessments: additionalData.allowComplaintsForAutomaticAssessments,
-                    programmingLanguage: additionalData.programmingLanguage,
                     buildAndTestStudentSubmissionsAfterDueDate,
                 });
                 break;

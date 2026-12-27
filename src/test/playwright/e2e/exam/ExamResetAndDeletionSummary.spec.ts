@@ -6,8 +6,6 @@ import { newBrowserPage, prepareExam } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { Commands } from '../../support/commands';
-import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 
 const course = { id: SEED_COURSES.examManagement.id } as any;
 
@@ -24,12 +22,7 @@ test.describe.serial('Exam reset and deletion summary', { tag: '@slow' }, () => 
         await page.close();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The deletion dialog says what would be deleted and deletes nothing when it is cancelled', async ({ page, login, examAPIRequests }) => {
         await login(instructor, `/course-management/${course.id}/exams/${exam.id}`);

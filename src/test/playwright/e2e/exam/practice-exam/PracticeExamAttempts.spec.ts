@@ -17,10 +17,7 @@ const course = { id: SEED_COURSES.practiceExam.id } as any;
 test.describe('Test exam attempts', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('A student can take several attempts, each with an answer of its own', async ({
         page,

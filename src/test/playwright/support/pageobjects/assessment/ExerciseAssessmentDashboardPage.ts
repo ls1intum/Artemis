@@ -20,10 +20,6 @@ export class ExerciseAssessmentDashboardPage {
         await startAssessingButton.click();
     }
 
-    async clickOpenAssessment() {
-        await this.page.locator('[data-testid="open-assessment"]').click();
-    }
-
     async clickEvaluateComplaint() {
         await this.page.locator('[data-testid="evaluate-complaint"]').click();
     }

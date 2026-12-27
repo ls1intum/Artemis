@@ -1,6 +1,5 @@
 import { Locator, Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
-import type { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
 import { DiagramTypeValues } from 'app/openapi/model/diagram-type';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -76,7 +75,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
         await expectNoHorizontalOverflow(page, [], { name: 'scrolled course students page' });
     }
 
-    test('keeps graded presentation inputs visible at phone widths in both themes', async ({ page, login, courseManagementAPIRequests }) => {
+    test('keeps graded presentation inputs visible at phone widths in both themes', async ({ cleanup, page, login, courseManagementAPIRequests }) => {
         let course: Course | undefined;
         await login(admin);
         try {
@@ -112,9 +111,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                 }
             }
         } finally {
-            if (course?.id) {
-                await courseManagementAPIRequests.deleteCourse(course, admin);
-            }
+            cleanup.deleteCourse(course);
         }
     });
 
@@ -183,7 +180,9 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             }
         } finally {
             try {
-                await courseManagementAPIRequests.deleteCourse(course, admin);
+                if (course) {
+                    await courseManagementAPIRequests.deleteCourse(course, admin);
+                }
             } finally {
                 const deletions = await Promise.allSettled(
                     students.map(async (student) => {
@@ -198,6 +197,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
     });
 
     test('shows the real assessment dashboard, workspace and grading help in light, dark and narrow layouts', async ({
+        cleanup,
         page,
         login,
         courseManagementAPIRequests,
@@ -312,9 +312,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             expect(exercise.id).toBeDefined();
 
             await login(studentOne);
-            const participationResponse = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-            expect(participationResponse.status()).toBe(201);
-            const participation = (await participationResponse.json()) as StudentParticipation;
+            const participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
             const submissionResponse = await exerciseAPIRequests.makeModelingExerciseSubmission(exercise.id!, participation, {
                 submitted: true,
                 explanationText: 'The aggregate root owns its entities and keeps changes to the domain model consistent.',
@@ -481,11 +479,11 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                 },
             );
         } finally {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+            cleanup.deleteCourse(course);
         }
     });
 
-    test('keeps team mode and team-size controls separate across form widths and themes', async ({ page, login, courseManagementAPIRequests, exerciseForm }) => {
+    test('keeps team mode and team-size controls separate across form widths and themes', async ({ cleanup, page, login, courseManagementAPIRequests, exerciseForm }) => {
         let course: Course | undefined;
         await page.addInitScript(() => localStorage.removeItem('artemisapp.theme.preference'));
         await login(admin);
@@ -520,7 +518,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                 });
             }
         } finally {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+            cleanup.deleteCourse(course);
         }
     });
 });

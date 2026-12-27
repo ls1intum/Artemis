@@ -28,9 +28,7 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
         await Commands.login(page, admin);
         exercise = await exerciseAPIRequests.createTextExerciseWithDates({ course }, dayjs(), dayjs().add(1, 'day'), dayjs().add(2, 'days'));
         await Commands.login(page, studentOne);
-        const participationResponse = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-        expect(participationResponse.status()).toBe(201);
-        const participation: { id: number } = await participationResponse.json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
         participationId = participation.id;
         const submission = await Fixtures.get('loremIpsum-short.txt');
         await exerciseAPIRequests.makeTextExerciseSubmission(exercise.id!, submission!);

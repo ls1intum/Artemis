@@ -243,22 +243,6 @@ export class CourseManagementPage {
     }
 
     /**
-     * Gives the user the tutor role in the course.
-     * @param credentials The user who gets the tutor role in the course.
-     */
-    async addTutorToCourse(credentials: UserCredentials) {
-        await this.addUserToGroup(credentials, 'tutors');
-    }
-
-    /**
-     * Gives the user the instructor role in the course.
-     * @param credentials The user who gets the instructor role in the course.
-     */
-    async addInstructorToCourse(credentials: UserCredentials) {
-        await this.addUserToGroup(credentials, 'instructors');
-    }
-
-    /**
      * Removes the first user from the registered students.
      * <p>
      * The students table re-renders after `addStudent()` and the bare click() can race that
@@ -289,13 +273,6 @@ export class CourseManagementPage {
         await this.checkCourseHasNoIcon();
     }
 
-    /**
-     * Opens the exams of a course.
-     */
-    async openExamsOfCourse(courseID: number) {
-        await this.openManagementSectionOfCourse(courseID, 'exams');
-    }
-
     async openAssessmentDashboardOfCourse(courseID: number) {
         await this.openManagementSectionOfCourse(courseID, 'assessment-dashboard');
     }
@@ -304,10 +281,6 @@ export class CourseManagementPage {
         await this.openExercisesOfCourse(courseID);
         await this.page.click(`[href="/course-management/${courseID}/modeling-exercises/${exerciseID}/participations"]`);
         await this.page.waitForURL('**/participations');
-    }
-
-    async checkIfStudentSubmissionExists(studentName: string) {
-        await expect(this.page.getByRole('row').filter({ hasText: studentName })).toBeVisible();
     }
 
     /*
@@ -411,14 +384,6 @@ export class CourseManagementPage {
      */
     getCourseTestCourse() {
         return this.page.locator('#detail-value-artemisApp\\.course\\.testCourse\\.title');
-    }
-
-    /**
-     * Retrieves the locator for the online course indicator.
-     * @returns The locator for the online course indicator.
-     */
-    getCourseOnlineCourse() {
-        return this.page.locator('#detail-value-artemisApp\\.course\\.onlineCourse\\.title');
     }
 
     /**

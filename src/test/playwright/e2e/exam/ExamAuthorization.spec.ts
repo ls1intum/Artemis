@@ -27,9 +27,7 @@ test.describe('Exam authorization', { tag: '@slow' }, () => {
     let otherStudentExamId: number;
     let calls: { instructorOnly: Call[]; editorOnly: Call[]; tutorLevel: Call[] };
 
-    test.afterAll('Delete the exam', async ({ browser }) => {
-        await asAdmin(browser, (examAPIRequests) => examAPIRequests.deleteExam(exam));
-    });
+    test.afterAll('Delete the exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test.beforeAll('Prepare a running exam with two registered students and describe the calls', async ({ browser }) => {
         await asAdmin(browser, async (examAPIRequests) => {
@@ -235,9 +233,7 @@ test.describe('Exam authorization of published results', { tag: '@slow' }, () =>
         otherId = await asUser(browser, studentTwo, (requests) => requests.getOwnStudentExamId(resultExam));
     });
 
-    test.afterAll('Delete the exam', async ({ browser }) => {
-        await asAdmin(browser, (examAPIRequests) => examAPIRequests.deleteExam(resultExam));
-    });
+    test.afterAll('Delete the exam', ({ cleanup }) => cleanup.deleteExam(resultExam));
 
     test('A student reads their own summary and grade summary, but not those of another student', async ({ page, login }) => {
         const examBase = `api/exam/courses/${course.id}/exams/${resultExam.id}`;

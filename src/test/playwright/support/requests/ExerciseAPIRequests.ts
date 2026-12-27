@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { APIResponse, Page, expect } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 
 import type { Course } from 'app/course/shared/entities/course.model';
 import type { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -11,7 +11,6 @@ import modelingExerciseSubmissionTemplate from '../../fixtures/exercise/modeling
 import modelingExerciseTemplate from '../../fixtures/exercise/modeling/template.json';
 import cProgrammingExerciseTemplate from '../../fixtures/exercise/programming/c/template.json';
 import javaProgrammingExerciseTemplate from '../../fixtures/exercise/programming/java/template.json';
-import pythonProgrammingExerciseTemplate from '../../fixtures/exercise/programming/python/template.json';
 import multipleChoiceSubmissionTemplate from '../../fixtures/exercise/quiz/multiple_choice/submission.json';
 import shortAnswerSubmissionTemplate from '../../fixtures/exercise/quiz/short_answer/submission.json';
 import quizTemplate from '../../fixtures/exercise/quiz/template.json';
@@ -30,17 +29,16 @@ import {
 } from '../constants';
 import { asModelDate, dayjsToString, generateUUID, titleLowercase } from '../utils';
 import { API_POLLING_INTERVAL, BUILD_FINISH_TIMEOUT } from '../timeouts';
-import { awaitDeletion } from '../deletion';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import type { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
+import { leanBuildPlan } from '../leanBuildPlan';
 import { ProgrammingExerciseSubmission } from '../pageobjects/exercises/programming/OnlineEditorPage';
 import { Fixtures } from '../../fixtures/fixtures';
 import { ProgrammingExerciseTestCase, Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
@@ -93,7 +91,7 @@ export class ExerciseAPIRequests {
      *   - packageName: The package name of the programming exercise
      *   - assessmentDate: The due date of the assessment, which the server requires to be strictly after the due date
      *   - assessmentType: The assessment type of the exercise
-     *   - buildPlanConfiguration: Serialized LocalCI build phases used when the exercise is created
+     *   - buildPlanConfiguration: Serialized LocalCI build phases used when the exercise is created, by default the ones of {@link leanBuildPlan}
      * @returns Promise<ProgrammingExercise> representing the programming exercise created.
      */
     async createProgrammingExercise(options: {
@@ -105,7 +103,7 @@ export class ExerciseAPIRequests {
         buildAndTestStudentSubmissionsAfterDueDate?: dayjs.Dayjs;
         title?: string;
         programmingShortName?: string;
-        programmingLanguage?: ProgrammingLanguage;
+        programmingLanguage?: ProgrammingLanguage.C | ProgrammingLanguage.JAVA;
         projectType?: ProjectType;
         packageName?: string;
         assessmentDate?: dayjs.Dayjs;
@@ -115,6 +113,8 @@ export class ExerciseAPIRequests {
         teamAssignmentConfig?: TeamAssignmentConfig;
         problemStatement?: string;
         buildPlanConfiguration?: string;
+        /** Whether to build with the plan of the template, as an instructor gets it, instead of the {@link leanBuildPlan}. Static code analysis always needs it. */
+        useTemplateBuildPlan?: boolean;
         // Note: the name must not be a reserved repository type name (exercise, solution, tests, auxiliary, user).
         auxiliaryRepositories?: { name: string; checkoutDirectory: string; description?: string }[];
         /** Whether students may work in the online editor; the server default of the template applies when omitted. */
@@ -133,7 +133,7 @@ export class ExerciseAPIRequests {
             buildAndTestStudentSubmissionsAfterDueDate,
             title = 'Programming ' + generateUUID(),
             programmingShortName = 'programming' + generateUUID(),
-            programmingLanguage = ProgrammingLanguage.JAVA,
+            programmingLanguage = ProgrammingLanguage.C,
             projectType,
             packageName = 'de.test',
             // Derived from the due date rather than from now: the server requires a strictly increasing date sequence, and a
@@ -144,25 +144,19 @@ export class ExerciseAPIRequests {
             mode = ExerciseMode.INDIVIDUAL,
             teamAssignmentConfig,
             problemStatement,
-            buildPlanConfiguration,
+            useTemplateBuildPlan = scaMaxPenalty !== undefined,
+            buildPlanConfiguration = useTemplateBuildPlan ? undefined : leanBuildPlan(programmingLanguage, exerciseGroup !== undefined),
             auxiliaryRepositories,
             allowOnlineEditor,
             allowOfflineIde,
             allowComplaintsForAutomaticAssessments,
         } = options;
 
-        let programmingExerciseTemplate = {};
-
-        if (programmingLanguage == ProgrammingLanguage.PYTHON) {
-            programmingExerciseTemplate = pythonProgrammingExerciseTemplate;
-        } else if (programmingLanguage == ProgrammingLanguage.C) {
-            programmingExerciseTemplate = cProgrammingExerciseTemplate;
-        } else if (programmingLanguage == ProgrammingLanguage.JAVA) {
-            programmingExerciseTemplate = javaProgrammingExerciseTemplate;
-        }
-
+        const template = programmingLanguage === ProgrammingLanguage.C ? cProgrammingExerciseTemplate : javaProgrammingExerciseTemplate;
         const exercise = {
-            ...programmingExerciseTemplate,
+            ...template,
+            // A new object, because the template is shared by all exercises that a worker creates.
+            buildConfig: { ...template.buildConfig, ...(buildPlanConfiguration ? { buildPlanConfiguration } : {}) },
             title,
             shortName: programmingShortName,
             packageName,
@@ -198,10 +192,6 @@ export class ExerciseAPIRequests {
         exercise.programmingLanguage = programmingLanguage;
         exercise.mode = mode;
         exercise.teamAssignmentConfig = teamAssignmentConfig;
-        if (buildPlanConfiguration) {
-            exercise.buildConfig ??= new ProgrammingExerciseBuildConfig();
-            exercise.buildConfig.buildPlanConfiguration = buildPlanConfiguration;
-        }
 
         const response = await this.page.request.post(`${PROGRAMMING_EXERCISE_BASE}/setup`, { data: exercise });
         // Asserted so a rejected setup throws loudly here, instead of cascading into an undefined exercise id and a
@@ -213,56 +203,14 @@ export class ExerciseAPIRequests {
     }
 
     /**
-     * Deletes a programming exercise and waits until the server finished the deletion in the background.
-     * Cleanup stays best-effort like before: an exercise that is already gone or a refused request is not an error, but a deletion that
-     * the server accepted and then failed is reported, so a leaked exercise does not go unnoticed.
-     */
-    async deleteProgrammingExercise(exerciseId: number) {
-        const response = await this.page.request.delete(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}`, {
-            params: { deleteStudentReposBuildPlans: true, deleteBaseReposBuildPlans: true },
-        });
-        await this.awaitAcceptedDeletion(response, exerciseId);
-    }
-
-    /**
-     * Follows a deletion the server accepted (202) until it finished. A conflict means another deletion of the same exercise is running,
-     * which is awaited the same way. Anything else (404, refused requests) is left to the caller's cleanup semantics.
-     */
-    private async awaitAcceptedDeletion(response: APIResponse, exerciseId: number) {
-        if (response.status() !== 202 && response.status() !== 409) {
-            return;
-        }
-        const outcome = await awaitDeletion(this.page.request, { entityType: 'EXERCISE', entityId: exerciseId });
-        if (outcome.failed) {
-            throw new Error(`Failed to delete exercise ${exerciseId}: ${outcome.errorMessage}`);
-        }
-    }
-
-    /**
-     * Retrieves the test cases for passed exercise and adjusts their visibility according.
-     * <br>
-     * Note: test cases are not available before the tests of the solution have completely run through
-     *       -> we need to do retries until the tests have been executed
+     * Waits for the test cases of the exercise, which only exist after the solution build, and changes their visibility.
      *
      * @param programmingExercise for which the test cases shall be set to {@link newVisibility}
      * @param newVisibility that is applied for all found test cases
-     * @param retryNumber
      */
-    async changeProgrammingExerciseTestVisibility(programmingExercise: ProgrammingExercise, newVisibility: Visibility, retryNumber: number) {
-        if (retryNumber >= MAX_RETRIES) {
-            throw new Error('Could not find test cases (tests for solution might not be finished yet)');
-        }
-
-        const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${programmingExercise.id}/test-cases`);
-        const testCases = (await response.json()) as unknown as ProgrammingExerciseTestCase[];
-
-        if (testCases.length > 0) {
-            await this.updateProgrammingExerciseTestCaseVisibility(programmingExercise.id!, testCases, newVisibility);
-        } else {
-            console.log(`Could not find test cases yet, retrying... (${retryNumber} / ${MAX_RETRIES})`);
-            await this.page.waitForTimeout(RETRY_DELAY);
-            await this.changeProgrammingExerciseTestVisibility(programmingExercise, newVisibility, retryNumber + 1);
-        }
+    async changeProgrammingExerciseTestVisibility(programmingExercise: ProgrammingExercise, newVisibility: Visibility) {
+        const testCases = await this.waitForSolutionBuild(programmingExercise.id!);
+        await this.updateProgrammingExerciseTestCaseVisibility(programmingExercise.id!, testCases, newVisibility);
     }
 
     /**
@@ -284,7 +232,10 @@ export class ExerciseAPIRequests {
                 };
             }),
         );
-        await this.page.request.put(`api/programming/participations/${participationId}/repository/files?commit=yes`, { data });
+        const response = await this.page.request.put(`api/programming/participations/${participationId}/repository/files?commit=yes`, { data });
+        if (!response.ok()) {
+            throw new Error(`Failed to submit to participation ${participationId}: ${response.status()} ${await response.text()}`);
+        }
     }
 
     async createProgrammingExerciseFile(participationId: number, filename: string) {
@@ -420,19 +371,6 @@ export class ExerciseAPIRequests {
     }
 
     /**
-     * Deletes a text exercise with the specified exercise ID.
-     *
-     * @param exerciseId - The ID of the text exercise to be deleted.
-     */
-    async deleteTextExercise(exerciseId: number) {
-        const response = await this.page.request.delete(`${TEXT_EXERCISE_BASE}/${exerciseId}`);
-        if (!response.ok()) {
-            throw new Error(`Failed to delete text exercise ${exerciseId}: ${response.status()}`);
-        }
-        await this.awaitAcceptedDeletion(response, exerciseId);
-    }
-
-    /**
      * Makes a text exercise submission for the specified exercise ID with the given text content.
      *
      * @param exerciseId - The ID of the text exercise for which the submission is made.
@@ -470,16 +408,6 @@ export class ExerciseAPIRequests {
             throw new Error(`Failed to create file upload exercise: ${response.status()} ${await response.text()}`);
         }
         return this.withKnownExerciseGroup((await response.json()) as FileUploadExercise, exerciseGroup);
-    }
-
-    /**
-     * Deletes a file upload exercise with the specified exercise ID.
-     *
-     * @param exerciseID - The ID of the file upload exercise to be deleted.
-     */
-    async deleteFileUploadExercise(exerciseID: number) {
-        const response = await this.page.request.delete(`${UPLOAD_EXERCISE_BASE}/${exerciseID}`);
-        await this.awaitAcceptedDeletion(response, exerciseID);
     }
 
     /**
@@ -528,18 +456,6 @@ export class ExerciseAPIRequests {
             throw new Error(`Failed to update file upload exercise assessment due date: ${response.status()} ${await response.text()}`);
         }
         return response;
-    }
-
-    /**
-     * Makes a file upload exercise submission for the specified exercise ID with the given file.
-     *
-     * @param exerciseId - The ID of the file upload exercise for which the submission is made.
-     * @param file - The file content of the submission.
-     */
-    async makeFileUploadExerciseSubmission(exerciseId: number, file: string) {
-        await this.page.request.post(`api/fileupload/exercises/${exerciseId}/file-upload-submissions`, {
-            data: { submissionExerciseType: 'file-upload', file },
-        });
     }
 
     /**
@@ -639,17 +555,6 @@ export class ExerciseAPIRequests {
         if (!response.ok()) {
             throw new Error(`Failed to update modeling exercise assessment due date: ${response.status()} ${await response.text()}`);
         }
-        return response;
-    }
-
-    /**
-     * Deletes a modeling exercise with the specified exercise ID.
-     *
-     * @param exerciseID - The ID of the modeling exercise to be deleted.
-     */
-    async deleteModelingExercise(exerciseID: number) {
-        const response = await this.page.request.delete(`${MODELING_EXERCISE_BASE}/${exerciseID}`);
-        await this.awaitAcceptedDeletion(response, exerciseID);
         return response;
     }
 
@@ -799,19 +704,6 @@ export class ExerciseAPIRequests {
             multipart: multipartData,
         });
         return this.withKnownExerciseGroup(await response.json(), 'exerciseGroup' in body ? body.exerciseGroup : undefined);
-    }
-
-    /**
-     * Deletes a quiz exercise with the specified exercise ID.
-     *
-     * @param exerciseId - The ID of the quiz exercise to be deleted.
-     */
-    async deleteQuizExercise(exerciseId: number) {
-        const response = await this.page.request.delete(`${QUIZ_EXERCISE_BASE}/${exerciseId}`);
-        if (!response.ok()) {
-            throw new Error(`Failed to delete quiz exercise ${exerciseId}: ${response.status()}`);
-        }
-        await this.awaitAcceptedDeletion(response, exerciseId);
     }
 
     /**
@@ -980,10 +872,14 @@ export class ExerciseAPIRequests {
      * Starts a participation for an exercise with the specified exercise ID.
      *
      * @param exerciseId - The ID of the exercise for which to start the participation.
-     * @returns APIResponse representing the API request response.
+     * @returns the participation of the logged-in user
      */
-    async startExerciseParticipation(exerciseId: number) {
-        return await this.page.request.post(`api/exercise/exercises/${exerciseId}/participations`);
+    async startExerciseParticipation(exerciseId: number): Promise<Participation & { id: number }> {
+        const response = await this.page.request.post(`api/exercise/exercises/${exerciseId}/participations`);
+        if (!response.ok()) {
+            throw new Error(`Failed to start exercise ${exerciseId}: ${response.status()} ${await response.text()}`);
+        }
+        return await response.json();
     }
 
     private async updateProgrammingExerciseTestCaseVisibility(
@@ -1037,13 +933,13 @@ export class ExerciseAPIRequests {
      * This is necessary to avoid a race condition where the student build
      * completes before the solution build, resulting in score=0.
      */
-    async waitForSolutionBuild(exerciseId: number) {
+    async waitForSolutionBuild(exerciseId: number): Promise<ProgrammingExerciseTestCase[]> {
         for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
             const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/test-cases`);
             const testCases = await response.json();
 
             if (Array.isArray(testCases) && testCases.length > 0) {
-                return;
+                return testCases;
             }
 
             await this.page.waitForTimeout(RETRY_DELAY);

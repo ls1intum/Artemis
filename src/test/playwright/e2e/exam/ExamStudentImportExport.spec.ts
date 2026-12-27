@@ -22,10 +22,7 @@ test.describe('Exam students CSV import and export', { tag: '@fast' }, () => {
         await login(instructor, `/course-management/${course.id}/exams/${exam.id}/students`);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Students are registered from a CSV file with their room and seat, and exported again', async ({ page }) => {
         const csv = ['login,room,seat', `${studentOne.username},HS1,A1`, `${studentTwo.username},HS1,A2`, `${unknownLogin},HS1,A3`].join('\n');

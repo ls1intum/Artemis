@@ -122,10 +122,7 @@ test.describe('Course overview tabs', { tag: '@fast' }, () => {
         await courseManagementAPIRequests.addTutorToCourse(course, tutor);
     });
 
-    test.afterEach('Delete the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Exercises tab lists the seeded exercises', async ({ page, login, exerciseAPIRequests, courseOverview }) => {
         // Released but not yet due, so the exercises land in the sidebar group a student sees expanded
@@ -402,10 +399,7 @@ test.describe('Course overview tabs with a started programming exercise', { tag:
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
     });
 
-    test.afterEach('Delete the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Exercises tab loads when a programming exercise was started and never submitted', async ({ page, login, exerciseAPIRequests, courseOverview }) => {
         await login(admin);

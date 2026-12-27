@@ -1,4 +1,5 @@
 import { Page, expect } from '@playwright/test';
+import { ExerciseType } from '../../../support/constants';
 import { admin, studentOne } from '../../../support/users';
 import { test } from '../../../support/fixtures';
 import { SEED_COURSES } from '../../../support/seedData';
@@ -17,6 +18,8 @@ test.describe('Resizable code editor sidebar', { tag: '@fast' }, () => {
         await login(admin);
         programmingExercise = await exerciseAPIRequests.createProgrammingExercise({ course });
     });
+
+    test.afterEach('Delete programming exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.PROGRAMMING, programmingExercise?.id));
 
     test('resizes the file-browser sidebar by dragging its handle', async ({ login, page, courseOverview }) => {
         await login(studentOne, `/courses/${course.id}/exercises/${programmingExercise.id}`);

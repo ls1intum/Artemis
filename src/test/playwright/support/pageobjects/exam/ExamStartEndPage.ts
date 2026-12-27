@@ -1,5 +1,5 @@
 import { Page, expect } from '@playwright/test';
-import { users } from '../../users';
+import { BASE_API } from '../../constants';
 import { RELOAD_RENDER_TIMEOUT } from '../../timeouts';
 
 export class ExamStartEndPage {
@@ -10,7 +10,7 @@ export class ExamStartEndPage {
     }
 
     async enterFirstnameLastname() {
-        const account = await users.getAccountInfo(this.page.request);
+        const account = await (await this.page.request.get(`${BASE_API}/core/public/account`)).json();
         await this.page.locator('#fullname').fill((account.firstName ?? '') + ' ' + (account.lastName ?? ''));
     }
 

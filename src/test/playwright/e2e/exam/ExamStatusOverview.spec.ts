@@ -15,10 +15,7 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam status in the exam list', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The status follows the exam from preparation through conduction to correction', async ({ page, login, examAPIRequests, exerciseAPIRequests }) => {
         await login(admin);

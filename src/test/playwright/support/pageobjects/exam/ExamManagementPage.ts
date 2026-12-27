@@ -39,47 +39,12 @@ export class ExamManagementPage {
     }
 
     /**
-     * Searches for an exam with the provided title.
-     * @param examTitle the title of the exam.
-     * @returns the row element of the found exam
-     */
-    async getExamRowRoot(examTitle: string) {
-        return this.page.locator('tr', { has: this.getExamSelector(examTitle) });
-    }
-
-    /** Opens the exam with this exam id. */
-    async openExam(examId: number) {
-        await this.page.locator(`#exam-${examId}-title`).click();
-    }
-
-    /**
-     * Clicks the create new exam button.
-     */
-    async createNewExam() {
-        await this.page.locator('[data-testid="create-exam"]').click();
-    }
-
-    /**
      * Returns the title element of the exam row.
      * @param examTitle the title to search for
      * @returns the element
      */
     getExamSelector(examTitle: string) {
         return this.page.locator('#exams-table').getByText(examTitle);
-    }
-
-    /**
-     * Opens the exercise groups page.
-     */
-    async openExerciseGroups(examId?: number) {
-        await this.navigateToSubpage('exercise-groups', examId);
-    }
-
-    /**
-     * Opens the student registration page.
-     */
-    async openStudentRegistration(examId?: number) {
-        await this.navigateToSubpage('students', examId);
     }
 
     /**

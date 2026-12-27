@@ -22,10 +22,6 @@ export class DragAndDropQuiz {
         await drag(this.page, dragLocation, dropLocation);
     }
 
-    async setTitle(title: string) {
-        await this.page.locator('#field_title').fill(title);
-    }
-
     /**
      * Adds a class node to the Apollon diagram at the given position using the editor API.
      * In Apollon v4, drag-and-drop from the sidebar is replaced by direct API manipulation.
@@ -116,10 +112,6 @@ export class DragAndDropQuiz {
         const response = await responsePromise;
         const exercise = await readResponseJson(response);
         return exercise.id;
-    }
-
-    async previewQuiz() {
-        await this.page.locator('[data-testid="preview-quiz"]').first().click();
     }
 
     async waitForQuizPreviewToLoad() {

@@ -17,10 +17,7 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam assessment of unsubmitted and empty work', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Exams that were not handed in and empty submissions get zero points, handed in work is left alone', async ({
         page,

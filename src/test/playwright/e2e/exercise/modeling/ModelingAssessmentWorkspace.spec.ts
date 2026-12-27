@@ -24,7 +24,7 @@ test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
         await Commands.login(page, admin);
         modelingExercise = await exerciseAPIRequests.createModelingExercise({ course });
         await Commands.login(page, studentOne);
-        const participation = await (await exerciseAPIRequests.startExerciseParticipation(modelingExercise.id!)).json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(modelingExercise.id!);
         await exerciseAPIRequests.makeModelingExerciseSubmission(modelingExercise.id!, participation, {
             explanationText: 'I modelled the domain around a single aggregate root.',
         });

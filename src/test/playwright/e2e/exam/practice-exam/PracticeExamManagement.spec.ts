@@ -128,7 +128,5 @@ test.describe('Test Exam management', { tag: '@fast' }, () => {
         });
     });
 
-    test.afterEach('Delete exam', async ({ examAPIRequests }) => {
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });

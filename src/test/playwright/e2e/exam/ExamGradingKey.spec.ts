@@ -79,13 +79,9 @@ test.describe.serial('Exam grading key and bonus', { tag: '@slow' }, () => {
         await page.close();
     });
 
-    test.afterAll('Delete the exams', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        const examAPIRequests = new ExamAPIRequests(page);
-        await examAPIRequests.deleteExam(mainExam);
-        await examAPIRequests.deleteExam(bonusExam);
-        await page.close();
+    test.afterAll('Delete the exams', ({ cleanup }) => {
+        cleanup.deleteExam(mainExam);
+        cleanup.deleteExam(bonusExam);
     });
 
     test('The student sees no grade before the results are published', async ({ page, login }) => {

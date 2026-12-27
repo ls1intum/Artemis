@@ -4,7 +4,7 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
 import cAllSuccessful from '../../fixtures/exercise/programming/c/all_successful/submission.json';
-import { ProgrammingLanguage } from '../../support/constants';
+import { ExerciseType } from '../../support/constants';
 import { test } from '../../support/fixtures';
 import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests';
 import { SEED_COURSES } from '../../support/seedData';
@@ -88,10 +88,13 @@ interface BuildLogEntry {
 /** The name of the container that runs into its timeout; no line of its log contains it. */
 const TIMED_OUT_CONTAINER = 'slow_container';
 const PASSING = 'passingCheck';
+/** The .gitignore of the C template keeps files without a known extension out of the repository. */
+const SLOW_FILE = 'slow.sh';
 
 /**
- * One container reports a passing test case, the other one sleeps beyond its own timeout, which is shorter than the
- * timeout of the exercise.
+ * One container reports a passing test case, the other one sleeps beyond its own timeout, which is shorter than the timeout of the exercise.
+ * It only does so for a repository with the file {@link SLOW_FILE}. Stopping a container takes as long as this timeout again, so the builds of the
+ * template and the solution would only delay the build of the student.
  */
 const timeoutPlan = {
     containers: [
@@ -113,7 +116,15 @@ const timeoutPlan = {
         {
             name: TIMED_OUT_CONTAINER,
             timeoutSeconds: 15,
-            phases: [{ name: 'wait', script: 'echo "waiting for the timeout"\nsleep 120', condition: 'ALWAYS', forceRun: false, resultPaths: [] }],
+            phases: [
+                {
+                    name: 'wait',
+                    script: `if [ -e assignment/${SLOW_FILE} ]; then echo "waiting for the timeout"; sleep 120; fi`,
+                    condition: 'ALWAYS',
+                    forceRun: false,
+                    resultPaths: [],
+                },
+            ],
         },
     ],
 };
@@ -125,7 +136,6 @@ test.describe('Multi-container build', { tag: '@slow' }, () => {
         await login(admin);
         exercise = await exerciseAPIRequests.createProgrammingExercise({
             course,
-            programmingLanguage: ProgrammingLanguage.C,
             buildPlanConfiguration: JSON.stringify(buildPlan),
         });
         return exercise;
@@ -183,11 +193,8 @@ test.describe('Multi-container build', { tag: '@slow' }, () => {
                 .map((feedback) => [testNames.get(feedback.testCase!.id) ?? `unknown test case ${feedback.testCase!.id}`, feedback.positive]),
         );
 
-    test.afterEach('Delete the programming exercise', async ({ login, exerciseAPIRequests }) => {
-        if (exercise?.id !== undefined) {
-            await login(admin);
-            await exerciseAPIRequests.deleteProgrammingExercise(exercise.id);
-        }
+    test.afterEach('Delete the programming exercise', ({ cleanup }) => {
+        cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise?.id);
         exercise = undefined;
     });
 
@@ -200,7 +207,7 @@ test.describe('Multi-container build', { tag: '@slow' }, () => {
         const testNames = await expectActiveTestCases(page, exerciseId!, [SHARED, ABSENT, PRESENT]);
 
         await login(studentOne);
-        const participation = await (await exerciseAPIRequests.startExerciseParticipation(exerciseId!)).json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(exerciseId!);
         await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id, cAllSuccessful);
         const { submission, result } = await waitForFinishedResult(page, participation.id);
 
@@ -219,7 +226,8 @@ test.describe('Multi-container build', { tag: '@slow' }, () => {
         const testNames = await expectActiveTestCases(page, exerciseId!, [PASSING]);
 
         await login(studentOne);
-        const participation = await (await exerciseAPIRequests.startExerciseParticipation(exerciseId!)).json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(exerciseId!);
+        expect((await exerciseAPIRequests.createProgrammingExerciseFile(participation.id, SLOW_FILE)).ok()).toBe(true);
         await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id, cAllSuccessful);
         const { submission, result } = await waitForFinishedResult(page, participation.id);
 

@@ -1,4 +1,3 @@
-import { BASE_API } from '../../constants';
 import { ElementHandle, Locator, Page, Response, expect } from '@playwright/test';
 
 /**
@@ -9,17 +8,6 @@ export class CourseOverviewPage {
 
     constructor(page: Page) {
         this.page = page;
-    }
-
-    /**
-     * Searches for exercises using the provided search term.
-     * @param term The search term to use.
-     */
-    async search(term: string) {
-        // Matched through the filter component rather than an id: the shared field no longer carries one,
-        // since a hardcoded id collides wherever two search filters render on the same page.
-        const searchInput = this.page.locator('jhi-sidebar jhi-search-filter input');
-        await searchInput.pressSequentially(term, { delay: 20 });
     }
 
     /**
@@ -178,14 +166,6 @@ export class CourseOverviewPage {
     }
 
     /**
-     * Retrieves the Locator for all exercises.
-     * @returns The Locator for all exercises.
-     */
-    getExercises(): Locator {
-        return this.page.locator('#test-sidebar-card-medium');
-    }
-
-    /**
      * Retrieves the Locator for the button opening running exercise with the given ID.
      * @param exerciseId The ID of the exercise.
      * @returns The Locator for the button opening running exercise.
@@ -238,14 +218,6 @@ export class CourseOverviewPage {
     /** True once this page shows an exercise participation (the editor), rather than the exercise details. */
     private isInParticipationView(): boolean {
         return this.page.url().includes('/participate/');
-    }
-
-    /**
-     * Clicks the start practice button for an exercise given its ID.
-     * @param exerciseId The ID of the exercise to start in practice mode.
-     */
-    async startPracticeExercise(exerciseId: number) {
-        await this.page.locator(`#start-practice-${exerciseId} button`).click();
     }
 
     /**
@@ -335,35 +307,10 @@ export class CourseOverviewPage {
     }
 
     /**
-     * Opens a running programming exercise and waits for the necessary request to complete.
-     * @param exerciseID The ID of the programming exercise to open.
-     */
-    async openRunningProgrammingExercise(exerciseID: number) {
-        const responsePromise = this.page.waitForRequest(`${BASE_API}/programming/programming-exercise-participations/*/student-participation-with-latest-result-and-feedbacks`);
-        await responsePromise;
-    }
-
-    /**
      * Navigates to the Exams tab on the course overview page.
      */
     async openExamsTab() {
         await this.page.locator('#exam-tab').click();
-    }
-
-    /**
-     * Opens an exam given its title.
-     */
-    async openExam(examTitle: string): Promise<void> {
-        const examLink = this.page.locator('span').filter({ hasText: examTitle });
-        await examLink.waitFor({ state: 'visible', timeout: 30000 });
-        await examLink.click();
-    }
-
-    /**
-     * Opens the team info for the exercise.
-     */
-    async openTeam() {
-        await this.page.locator('.view-team').click();
     }
 
     /**

@@ -5,8 +5,6 @@ import { GroupChat } from 'app/communication/shared/entities/conversation/group-
 import { UserCredentials } from '../users';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
-import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 
 /**
  * A class which encapsulates all API requests related to communications.
@@ -119,18 +117,6 @@ export class CommunicationAPIRequests {
     }
 
     /**
-     * Retrieves the lecture channel for a given course and lecture.
-     *
-     * @param courseId - The ID of the course.
-     * @param lectureId - The ID of the lecture.
-     * @returns Promise<Channel> with the channel of the lecture.
-     */
-    async getLectureChannel(courseId: number, lectureId: number): Promise<Channel> {
-        const response = await this.page.request.get(`api/communication/courses/${courseId}/lectures/${lectureId}/channel`);
-        return response.json();
-    }
-
-    /**
      * Creates a new course message group chat.
      *
      * @param course - The course to which the group chat belongs.
@@ -232,57 +218,6 @@ export class CommunicationAPIRequests {
             resolvesPost: true,
         };
         const response = await this.page.request.post(`api/communication/courses/${course.id}/answer-messages`, { data });
-        return response.json();
-    }
-
-    /**
-     * Creates a new course exercise post.
-     *
-     * @param course - The course to which the post belongs.
-     * @param exercise - The exercise to which the post is associated.
-     * @param title - The title of the post.
-     * @param content - The content of the post.
-     * @returns Promise<Post> representing the course exercise post created.
-     */
-    async createCourseExercisePost(course: Course, exercise: Exercise, title: string, content: string) {
-        const data = {
-            content,
-            displayPriority: 'NONE',
-            exercise: {
-                id: exercise.id,
-                title: exercise.title,
-                type: exercise.type,
-            },
-            tags: [],
-            title,
-            visibleForStudents: true,
-        };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/posts`, { data });
-        return response.json();
-    }
-
-    /**
-     * Creates a new course lecture post.
-     *
-     * @param course - The course to which the post belongs.
-     * @param lecture - The lecture to which the post is associated.
-     * @param title - The title of the post.
-     * @param content - The content of the post.
-     * @returns Promise<Post> representing the course lecture post created.
-     */
-    async createCourseLecturePost(course: Course, lecture: Lecture, title: string, content: string) {
-        const data = {
-            content,
-            displayPriority: 'NONE',
-            lecture: {
-                id: lecture.id,
-                title: lecture.title,
-            },
-            tags: [],
-            title,
-            visibleForStudents: true,
-        };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/posts`, { data });
         return response.json();
     }
 

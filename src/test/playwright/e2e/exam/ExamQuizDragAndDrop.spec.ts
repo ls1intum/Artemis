@@ -17,10 +17,7 @@ const background = fs.readFileSync(path.resolve(__dirname, '../../fixtures/exerc
 test.describe('Exam quiz with a drag and drop question', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The mapping of the student is stored and scored per mapping', async ({
         page,

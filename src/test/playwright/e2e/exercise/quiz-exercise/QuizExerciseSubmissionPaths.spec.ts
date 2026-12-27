@@ -358,10 +358,7 @@ test.describe('Quiz Exercise Submission Paths', { tag: '@fast' }, () => {
             );
         });
 
-        test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-            await login(admin);
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test('Exam submission input validation returns 400 for a course quiz', async ({ login, page, exerciseAPIRequests }) => {

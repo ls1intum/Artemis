@@ -17,10 +17,7 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         course = await courseManagementAPIRequests.createCourse({ courseName: 'Software Engineering — Course Home' });
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
     });
-    test.afterEach(async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach(({ cleanup }) => cleanup.deleteCourse(course));
     test('opens Home on first entry, acknowledges the rendered visit and links to existing exercises', async ({ page, login, exerciseAPIRequests }) => {
         const exercise = await exerciseAPIRequests.createTextExercise({ course });
         const management = await page.request.get(`api/course/courses/${course.id}`);
@@ -47,8 +44,8 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         await page.locator('#home-tab').click();
         await expect(page.getByTestId('home-welcome')).toBeVisible();
     });
-    test('opens Home directly after self-enrollment without reloading the account', async ({ page, login, courseManagementAPIRequests, userManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test('opens Home directly after self-enrollment without reloading the account', async ({ cleanup, page, login, courseManagementAPIRequests, userManagementAPIRequests }) => {
+        cleanup.deleteCourse(course);
         course = await courseManagementAPIRequests.createCourse({ courseName: 'Self-enrollment into Course Home' });
         const management = await page.request.get(`api/course/courses/${course.id}`);
         const data = courseUpdateDTOFromManagementDTO((await management.json()) as CourseManagementDTO);
@@ -105,8 +102,8 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         await page.locator('#home-tab').click();
         await expect(page.getByTestId('home-questions')).not.toContainText('unread replies');
     });
-    test('keeps a course with communication and Iris disabled usable', async ({ page, login, courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test('keeps a course with communication and Iris disabled usable', async ({ cleanup, page, login, courseManagementAPIRequests }) => {
+        cleanup.deleteCourse(course);
         course = await courseManagementAPIRequests.createCourse({ allowCommunication: false, allowMessaging: false });
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
         // A new course is created with Iris enabled, and on a server with the Iris module (the nightly Iris run) a student who opted into AI, as the Iris

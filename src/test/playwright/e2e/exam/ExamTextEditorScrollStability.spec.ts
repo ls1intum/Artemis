@@ -34,10 +34,7 @@ test.describe('Exam text editor scroll stability', { tag: '@slow' }, () => {
         await examAPIRequests.prepareExerciseStartForExam(exam);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('keeps the scroll bar steady and only shows it when the exercise really is taller', async ({ page, examParticipation, examNavigation }) => {
         await page.setViewportSize({ width: 1400, height: 1000 });

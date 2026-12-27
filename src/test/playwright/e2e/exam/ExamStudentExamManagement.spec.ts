@@ -1,11 +1,10 @@
 import { expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
-import { admin, instructor } from '../../support/users';
+import { instructor } from '../../support/users';
 import { newBrowserPage, prepareEndedExam } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { Commands } from '../../support/commands';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 
 const course = { id: SEED_COURSES.examManagement.id } as any;
@@ -28,12 +27,7 @@ test.describe.serial('Student exam management of an ended exam', { tag: '@slow' 
         await page.close();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test.beforeEach(async ({ login, page }) => {
         await login(instructor, `/course-management/${course.id}/exams/${exam.id}/student-exams/${studentExamId}`);

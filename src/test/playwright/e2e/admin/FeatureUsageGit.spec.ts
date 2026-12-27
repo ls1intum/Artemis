@@ -1,7 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, studentOne } from '../../support/users';
-import { ProgrammingLanguage } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 import { GitExerciseParticipation } from '../../support/pageobjects/exercises/programming/GitExerciseParticipation';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -28,7 +27,7 @@ test.describe('Feature usage records git operations', { tag: '@slow' }, () => {
 
     test.beforeEach('Create a programming exercise', async ({ login, exerciseAPIRequests }) => {
         await login(admin);
-        exercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
+        exercise = await exerciseAPIRequests.createProgrammingExercise({ course });
     });
 
     test('Counts a clone and a push of an assignment repository', async ({ page, login, programmingExerciseOverview }) => {

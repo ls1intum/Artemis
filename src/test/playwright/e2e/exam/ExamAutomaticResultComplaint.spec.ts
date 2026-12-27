@@ -3,10 +3,8 @@ import { expect } from '@playwright/test';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
 import { ExerciseType, ProgrammingExerciseAssessmentType } from '../../support/constants';
-import { admin, instructor, studentOne } from '../../support/users';
+import { instructor, studentOne } from '../../support/users';
 import { test } from '../../support/fixtures';
-import { Commands } from '../../support/commands';
-import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 import { SEED_COURSES } from '../../support/seedData';
 import { newBrowserPage, prepareEndedExam, waitForExamBuildAndTestAfterDueDate } from '../../support/utils';
 import { EXAM_DASHBOARD_TIMEOUT } from '../../support/timeouts';
@@ -96,10 +94,5 @@ test.describe('Exam complaint about an automatic result', { tag: '@slow' }, () =
         await expect(page.locator('[data-testid="assessment-result-not-found"]')).toHaveCount(0);
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });

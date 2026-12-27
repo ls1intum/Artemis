@@ -4,7 +4,6 @@ import { UserCredentials } from '../../../users';
 import { Commands } from '../../../commands';
 import { CourseOverviewPage } from '../../course/CourseOverviewPage';
 import { readResponseJson } from '../../../utils';
-import { BUILD_RESULT_TIMEOUT, POLLING_INTERVAL } from '../../../timeouts';
 
 export class ProgrammingExerciseOverviewPage {
     private static readonly NON_ZERO_RESULT_SCORE_PATTERN = /(?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)%/;
@@ -15,15 +14,6 @@ export class ProgrammingExerciseOverviewPage {
     constructor(page: Page, courseOverview: CourseOverviewPage) {
         this.page = page;
         this.courseOverview = courseOverview;
-    }
-
-    async checkResultScore(expectedResult: string) {
-        const resultScore = this.page.locator('[data-testid="exercise-status"]').locator('#result-score');
-        // Use > semantics: accept any non-zero score rather than an exact string match,
-        // consistent with verifyResultScore. A '0%' expectation is matched literally.
-        const textPattern = ProgrammingExerciseOverviewPage.buildResultScorePattern(expectedResult);
-        await Commands.reloadUntilTextFound(this.page, resultScore, textPattern, POLLING_INTERVAL, BUILD_RESULT_TIMEOUT * 2);
-        await expect(resultScore).toContainText(textPattern);
     }
 
     /**
@@ -75,7 +65,16 @@ export class ProgrammingExerciseOverviewPage {
         if (!participation?.id) {
             throw new Error(`[startParticipation] Participation response missing id for exercise ${exerciseId}. Response: ${JSON.stringify(participation)}`);
         }
+        await this.waitForEditor(exerciseId, participation.id);
         return participation.id;
+    }
+
+    /**
+     * Waits until the exercise page has moved a student with a participation to the page with the online editor. Both pages show the same
+     * header, so a click on the first one gets lost with it.
+     */
+    async waitForEditor(exerciseId: number, participationId: number) {
+        await this.page.waitForURL(`**/programming-exercises/${exerciseId}/code-editor/${participationId}`);
     }
 
     async openCloneMenu(cloneMethod: GitCloneMethod, codeButton?: Locator) {
@@ -84,33 +83,9 @@ export class ProgrammingExerciseOverviewPage {
             [GitCloneMethod.ssh]: 'authentication-method-ssh',
         };
 
-        const codeButtonLocator = codeButton ?? this.getCodeButton();
-        await Commands.reloadUntilFound(this.page, codeButtonLocator, 10000, 40000);
-
-        const popover = this.getRepositoryActionsDialog();
-        const menuTrigger = popover.getByTestId('authentication-method-menu-trigger');
-        const cloneMethodOption = this.page.getByTestId(authenticationMethodTestId[cloneMethod]);
-        const maxAttempts = 10;
-        for (let attempt = 0; attempt < maxAttempts; attempt++) {
-            try {
-                if (!(await popover.isVisible())) {
-                    await codeButtonLocator.click();
-                    // An open popover is there right after the click. A long wait only delays the next attempt after a lost click.
-                    await popover.waitFor({ state: 'visible', timeout: 3_000 });
-                }
-                if (!(await cloneMethodOption.isVisible())) {
-                    await menuTrigger.click({ timeout: 10_000 });
-                }
-                await cloneMethodOption.waitFor({ state: 'visible', timeout: 10_000 });
-                await cloneMethodOption.click({ timeout: 10_000 });
-                return;
-            } catch (error) {
-                if (attempt === maxAttempts - 1) {
-                    throw error;
-                }
-                await this.page.waitForTimeout(1_000);
-            }
-        }
+        await (codeButton ?? this.getCodeButton()).click();
+        await this.getRepositoryActionsDialog().getByTestId('authentication-method-menu-trigger').click();
+        await this.page.getByTestId(authenticationMethodTestId[cloneMethod]).click();
     }
 
     /** Dismisses repository actions without clicking the trigger covered by the popover backdrop. */

@@ -56,10 +56,6 @@ export class CourseManagementExercisesPage {
         }
     }
 
-    async clickDeleteExercise(exerciseID: number) {
-        await this.clickRowAction(exerciseID, 'delete');
-    }
-
     /**
      * Opens the "Create Variant with AI" wizard for the given exercise (the `create-variant-ai` row action,
      * shown to at-least-editors). Resolves the action whether it is inline or collapsed into the overflow menu.
@@ -206,12 +202,6 @@ export class CourseManagementExercisesPage {
         );
         await this.page.getByTestId('delete-dialog-confirm-button').click();
         await endResponse;
-    }
-
-    async shouldContainExerciseWithName(exerciseID: number) {
-        const exerciseElement = this.getExercise(exerciseID);
-        await exerciseElement.scrollIntoViewIfNeeded();
-        await expect(exerciseElement).toBeVisible();
     }
 
     async openExerciseParticipations(exerciseId: number) {

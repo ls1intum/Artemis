@@ -3,7 +3,7 @@ import { test as baseTest } from '@playwright/test';
 import type { Dayjs as ModelDayjs } from 'dayjs/esm';
 import utc from 'dayjs/plugin/utc';
 import { v4 as uuidv4 } from 'uuid';
-import { DATE_TIME_PICKER_FORMAT, Exercise, ExerciseType, ProgrammingExerciseAssessmentType, ProgrammingLanguage, TIME_FORMAT } from './constants';
+import { AdditionalData, DATE_TIME_PICKER_FORMAT, Exercise, ExerciseType, ProgrammingExerciseAssessmentType, TIME_FORMAT } from './constants';
 import * as fs from 'fs';
 import { dirname } from 'path';
 import { Browser, BrowserContext, Locator, Page, Response, expect } from '@playwright/test';
@@ -183,20 +183,21 @@ export async function prepareRunningTextExam(
 
 /**
  * Runs a callback with exam API requests of the given user in a browser context of its own, so that a test can change an exam
- * (for example shorten it) while a student is logged in on the test's own page.
+ * (for example shorten it) while a student is logged in on the test's own page. A `beforeAll` hook, which has no page of its own, creates
+ * the data of several tests this way.
  */
-export async function asUser<T>(browser: Browser, user: UserCredentials, callback: (examAPIRequests: ExamAPIRequests) => Promise<T>): Promise<T> {
+export async function asUser<T>(browser: Browser, user: UserCredentials, callback: (examAPIRequests: ExamAPIRequests, page: Page) => Promise<T>): Promise<T> {
     const userPage = await newBrowserPage(browser);
     try {
         await Commands.login(userPage, user);
-        return await callback(new ExamAPIRequests(userPage));
+        return await callback(new ExamAPIRequests(userPage), userPage);
     } finally {
         await userPage.context().close();
     }
 }
 
 /** {@link asUser} for the admin. */
-export async function asAdmin<T>(browser: Browser, callback: (examAPIRequests: ExamAPIRequests) => Promise<T>): Promise<T> {
+export async function asAdmin<T>(browser: Browser, callback: (examAPIRequests: ExamAPIRequests, page: Page) => Promise<T>): Promise<T> {
     return await asUser(browser, admin, callback);
 }
 
@@ -316,20 +317,6 @@ export function trimDate(date: string) {
 }
 
 /**
- * Converts a snake_case word to Title Case (each word's first letter capitalized and spaces in between).
- * @param str - The snake_case word to be converted to Title Case.
- * @returns The word in Title Case.
- */
-export function titleCaseWord(str: string) {
-    str = str.replace('_', ' ');
-    const sentence = str.toLowerCase().split(' ');
-    for (let i = 0; i < sentence.length; i++) {
-        sentence[i] = sentence[i][0].toUpperCase() + sentence[i].slice(1);
-    }
-    return sentence.join(' ');
-}
-
-/**
  * Retrieves the DOM element representing the exercise with the specified ID.
  * @param page - Playwright Page instance used during the test.
  * @param exerciseId - The ID of the exercise for which to retrieve the DOM element.
@@ -378,38 +365,6 @@ export function convertBooleanToCheckIconClass(boolean: boolean) {
 export function base64StringToBlob(base64: string, type?: string): Blob {
     const buffer = Buffer.from(base64!, 'base64');
     return new Blob([buffer], { type });
-}
-
-export async function clearTextField(textField: Locator, page?: Page) {
-    // Check if this is a Monaco editor
-    const isMonaco = (await textField.locator('.monaco-editor').count()) > 0 || (await textField.evaluate((el) => el.classList.contains('monaco-editor')));
-
-    if (isMonaco) {
-        // Wait for editor to be visible
-        await textField.waitFor({ state: 'visible' });
-        // Click directly on the Monaco editor to focus it
-        await textField.click();
-    } else {
-        await textField.click({ force: true });
-    }
-
-    // Small delay to ensure focus
-    if (page) {
-        await page.waitForTimeout(300);
-    }
-
-    // Use platform-appropriate select all shortcut
-    const isMac = process.platform === 'darwin';
-    const selectAllKey = isMac ? 'Meta+a' : 'Control+a';
-    if (page) {
-        // Use page.keyboard for consistency
-        await page.keyboard.press(selectAllKey);
-        await page.waitForTimeout(100);
-        await page.keyboard.press('Backspace');
-    } else {
-        await textField.press(selectAllKey);
-        await textField.press('Backspace');
-    }
 }
 
 /**
@@ -532,22 +487,6 @@ export async function setMonacoEditorContentByLocator(page: Page, containerLocat
     }
 
     throw new Error(`Monaco editor did not retain the expected text after ${MAX_ATTEMPTS} attempts (likely clobbered by Angular form hydration)`);
-}
-
-export async function hasAttributeWithValue(page: Page, selector: string, value: string): Promise<boolean> {
-    return page.evaluate(
-        ({ selector, value }) => {
-            const element = document.querySelector(selector);
-            if (!element) return false;
-            for (const attr of element.attributes) {
-                if (attr.value === value) {
-                    return true;
-                }
-            }
-            return false;
-        },
-        { selector, value },
-    );
 }
 
 export function parseNumber(text?: string): number | undefined {
@@ -682,6 +621,22 @@ export async function prepareEndedExam(
     }
 }
 
+/** Adds a text, a programming, a quiz and a modeling exercise to the exam, each with the answer that {@link ExamParticipationPage.makeSubmission} gives. */
+export async function addExercisesToSubmit(
+    page: Page,
+    exam: Exam,
+    options: { textFixture: string; programming: Pick<AdditionalData, 'submission' | 'waitForBuildResult'> },
+): Promise<Exercise[]> {
+    const exerciseGroups = new ExamExerciseGroupCreationPage(page, new ExamAPIRequests(page), new ExerciseAPIRequests(page));
+    return [
+        await exerciseGroups.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture: options.textFixture }),
+        // The tests are about the exam and not about the score, which needs the build of the solution first.
+        await exerciseGroups.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, { ...options.programming, skipBuildResultCheck: true }),
+        await exerciseGroups.addGroupWithExercise(exam, ExerciseType.QUIZ, { quizExerciseID: 0 }),
+        await exerciseGroups.addGroupWithExercise(exam, ExerciseType.MODELING),
+    ];
+}
+
 /** Deletes an exam of a failed preparation as admin; a failure to delete must not hide the failure of the preparation. */
 async function deleteQuietly(page: Page, examAPIRequests: ExamAPIRequests, exam: Exam) {
     try {
@@ -749,7 +704,6 @@ export async function prepareExam(
                     submission: cPartiallySuccessful,
                     progExerciseAssessmentType: programmingAssessment?.assessmentType ?? ProgrammingExerciseAssessmentType.SEMI_AUTOMATIC,
                     allowComplaintsForAutomaticAssessments: programmingAssessment?.allowComplaintsForAutomaticAssessments,
-                    programmingLanguage: ProgrammingLanguage.C,
                     skipBuildResultCheck: true,
                 };
                 break;

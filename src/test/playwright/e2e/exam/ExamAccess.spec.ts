@@ -23,10 +23,9 @@ test.describe('Exam access', { tag: '@slow' }, () => {
         exams = [];
     });
 
-    test.afterEach('Delete exams', async ({ login, examAPIRequests }) => {
-        await login(admin);
+    test.afterEach('Delete exams', ({ cleanup }) => {
         for (const exam of exams) {
-            await examAPIRequests.deleteExam(exam);
+            cleanup.deleteExam(exam);
         }
     });
 

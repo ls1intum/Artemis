@@ -95,10 +95,10 @@ test.describe('Test Exam creation/deletion', { tag: '@fast' }, () => {
         });
     });
 
-    test.afterEach('Delete exam if exists', async ({ examAPIRequests }) => {
+    test.afterEach('Delete exam if exists', ({ cleanup }) => {
         if (exam?.id) {
             try {
-                await examAPIRequests.deleteExam(exam);
+                cleanup.deleteExam(exam);
             } catch {
                 // Exam may already be deleted by the test
             }

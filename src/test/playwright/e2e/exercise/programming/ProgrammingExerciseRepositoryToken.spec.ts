@@ -1,8 +1,8 @@
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
-import { ProgrammingLanguage } from '../../../support/constants';
+import { ExerciseType } from '../../../support/constants';
 import { test } from '../../../support/fixtures';
-import { expect } from '@playwright/test';
+import { Locator, expect } from '@playwright/test';
 import { admin, instructor } from '../../../support/users';
 import { SEED_COURSES } from '../../../support/seedData';
 import { GitCloneMethod } from '../../../support/pageobjects/exercises/programming/ProgrammingExerciseOverviewPage';
@@ -16,64 +16,47 @@ test.describe('Programming exercise staff repository access token', { tag: '@fas
 
     test.beforeEach('Create programming exercise', async ({ login, exerciseAPIRequests }) => {
         await login(admin);
-        exercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
+        exercise = await exerciseAPIRequests.createProgrammingExercise({
+            course,
+            // The name must not collide with the reserved repository type names (exercise, solution, tests, auxiliary, user).
+            auxiliaryRepositories: [{ name: 'auxrepo', checkoutDirectory: 'auxrepo', description: 'Auxiliary repository' }],
+        });
     });
 
-    // The route segment of the staff repository view and the slug suffix the resulting clone URL must end with.
-    const baseRepositories = [
-        { repositoryType: 'TEMPLATE', slugSuffix: '-exercise.git' },
-        { repositoryType: 'SOLUTION', slugSuffix: '-solution.git' },
-        { repositoryType: 'TESTS', slugSuffix: '-tests.git' },
-    ];
+    test.afterEach('Delete programming exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id));
 
-    for (const { repositoryType, slugSuffix } of baseRepositories) {
-        test(`Instructor obtains a repository-scoped token in the ${repositoryType} repository clone dialog`, async ({ login, programmingExerciseOverview }) => {
-            // Open the staff repository view of the base repository directly.
-            await login(instructor, `/course-management/${course.id}/programming-exercises/${exercise.id}/repository/${repositoryType}`);
+    test('Instructor obtains a repository-scoped token in the clone dialog of every base repository', async ({ login, page, programmingExerciseOverview }) => {
+        await login(instructor);
+        const exerciseUrl = `/course-management/${course.id}/programming-exercises/${exercise.id}`;
 
-            await programmingExerciseOverview.openCloneMenu(GitCloneMethod.httpsWithToken);
-            const cloneUrl = await programmingExerciseOverview.copyCloneUrl(GitCloneMethod.httpsWithToken);
-
-            // The clone URL must embed a repository-scoped VCS access token (prefix "vcpat-") for the instructor and point at the requested base repository.
+        /** The clone URL must embed a repository-scoped VCS access token (prefix "vcpat-") for the instructor and point at the requested repository. */
+        const expectTokenInCloneUrl = async (slugSuffix: string, codeButton?: Locator) => {
+            await programmingExerciseOverview.openCloneMenu(GitCloneMethod.httpsWithToken, codeButton);
+            const cloneUrl = await programmingExerciseOverview.copyCloneUrl(GitCloneMethod.httpsWithToken, codeButton);
             expect(cloneUrl).toContain('vcpat-');
             expect(cloneUrl).toContain(instructor.username);
             expect(cloneUrl).toContain(slugSuffix);
+        };
+
+        // The route segments of the staff repository views and the slug suffix the resulting clone URL must end with.
+        const baseRepositories = [
+            { route: 'TEMPLATE', slugSuffix: '-exercise.git' },
+            { route: 'SOLUTION', slugSuffix: '-solution.git' },
+            { route: 'TESTS', slugSuffix: '-tests.git' },
+            { route: `AUXILIARY/${exercise.auxiliaryRepositories![0].id}`, slugSuffix: '-auxrepo.git' },
+        ];
+        for (const { route, slugSuffix } of baseRepositories) {
+            await test.step(`Repository view ${route}`, async () => {
+                await page.goto(`${exerciseUrl}/repository/${route}`);
+                await expectTokenInCloneUrl(slugSuffix);
+            });
+        }
+
+        // The clone dialog of this page used to show a "set up your VCS token manually" warning and a disabled copy button to staff who had no
+        // personal token. It must provide a repository-scoped token as well.
+        await test.step('Exercise detail page', async () => {
+            await page.goto(exerciseUrl);
+            await expectTokenInCloneUrl('-exercise.git', page.getByTestId('template-build-panel').getByTestId('code-button'));
         });
-    }
-
-    test('Instructor obtains a repository-scoped token in the auxiliary repository clone dialog', async ({ login, exerciseAPIRequests, programmingExerciseOverview }) => {
-        // The auxiliary repository needs its own exercise: the name "auxrepo" must not collide with the reserved repository type names (exercise, solution, tests, auxiliary, user).
-        await login(admin);
-        const exerciseWithAux = await exerciseAPIRequests.createProgrammingExercise({
-            course,
-            programmingLanguage: ProgrammingLanguage.C,
-            auxiliaryRepositories: [{ name: 'auxrepo', checkoutDirectory: 'auxrepo', description: 'Auxiliary repository' }],
-        });
-        const auxiliaryRepositoryId = exerciseWithAux.auxiliaryRepositories![0].id!;
-
-        await login(instructor, `/course-management/${course.id}/programming-exercises/${exerciseWithAux.id}/repository/AUXILIARY/${auxiliaryRepositoryId}`);
-
-        await programmingExerciseOverview.openCloneMenu(GitCloneMethod.httpsWithToken);
-        const cloneUrl = await programmingExerciseOverview.copyCloneUrl(GitCloneMethod.httpsWithToken);
-
-        expect(cloneUrl).toContain('vcpat-');
-        expect(cloneUrl).toContain(instructor.username);
-        expect(cloneUrl).toContain('-auxrepo.git');
-    });
-
-    test('Instructor obtains a repository-scoped token on the exercise detail page without configuring a personal token', async ({ login, page, programmingExerciseOverview }) => {
-        // Regression test: on the exercise detail page the clone dialog used to show a "set up your VCS token manually"
-        // warning and a disabled copy button for staff who had no personal token. It must now provision a repository-scoped
-        // token automatically, exactly like the dedicated repository view does.
-        await login(instructor, `/course-management/${course.id}/programming-exercises/${exercise.id}`);
-
-        // Scope to the template repository panel instead of relying on the order of code buttons on the page.
-        const templateCodeButton = page.getByTestId('template-build-panel').getByTestId('code-button');
-        await programmingExerciseOverview.openCloneMenu(GitCloneMethod.httpsWithToken, templateCodeButton);
-        const cloneUrl = await programmingExerciseOverview.copyCloneUrl(GitCloneMethod.httpsWithToken, templateCodeButton);
-
-        expect(cloneUrl).toContain('vcpat-');
-        expect(cloneUrl).toContain(instructor.username);
-        expect(cloneUrl).toContain('-exercise.git');
     });
 });

@@ -10,7 +10,7 @@ import { expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import { QuizMode } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
-import { generateUUID, readResponseJson } from '../../../support/utils';
+import { asAdmin, generateUUID, readResponseJson } from '../../../support/utils';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 
 const course = { id: SEED_COURSES.quizParticipation.id } as any;
@@ -22,6 +22,10 @@ const dragAndDropBackground = fs.readFileSync(path.resolve(__dirname, '../../../
  */
 function answerOptionsOf(quiz: QuizExercise, questionIndex = 0) {
     return (quiz.quizQuestions![questionIndex] as MultipleChoiceQuestion).answerOptions!;
+}
+
+function sortedIds(options: { id?: number }[] = []) {
+    return options.map((option) => option.id!).sort((a, b) => a - b);
 }
 
 test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
@@ -72,128 +76,72 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
             await expect(confirmation).toBeVisible();
         });
 
-        test('Student can participate in MC quiz', async ({ login, exerciseAPIRequests, courseOverview, quizExerciseMultipleChoice }) => {
+        /**
+         * The second half is a regression test for https://github.com/ls1intum/Artemis/issues/12574: after ending and evaluating an MC quiz,
+         * every refresh of the participation page must return the complete set of answer options the student selected. Previously,
+         * Hibernate's EAGER fetch of MultipleChoiceSubmittedAnswer.selectedOptions (combined with second-level caching) could
+         * yield partial collections, so options appeared deselected and the per-question score flipped between 0 and its true value.
+         */
+        test('Student can participate in MC quiz, and the selected options stay complete across reloads after the evaluation', async ({
+            browser,
+            login,
+            exerciseAPIRequests,
+            page,
+            quizExerciseMultipleChoice,
+            quizExerciseParticipation,
+        }) => {
+            // The quiz has to run until its end, because a synchronized quiz cannot be ended early.
+            test.slow();
             await login(admin);
-            await exerciseAPIRequests.setQuizVisible(quizExercise.id!);
-            await exerciseAPIRequests.startQuizNow(quizExercise.id!);
-            await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id!}`);
+            const shortQuiz = await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceQuizTemplate], duration: 30 });
+            await exerciseAPIRequests.setQuizVisible(shortQuiz.id!);
+
+            // The student is logged in and has loaded the page before the quiz starts, so the time of the quiz is left for the answers.
+            const quizUrl = `/courses/${course.id}/exercises/${shortQuiz.id!}`;
+            await login(studentOne, quizUrl);
+            await expect(quizExerciseParticipation.getWaitingForStartAlert()).toBeVisible({ timeout: 30_000 });
+            await asAdmin(browser, (_examAPIRequests, adminPage) => new ExerciseAPIRequests(adminPage).startQuizNow(shortQuiz.id!));
+            await page.reload();
+
             const tickedOptionIndices = [0, 2];
             for (const optionIndex of tickedOptionIndices) {
-                await quizExerciseMultipleChoice.tickAnswerOption(quizExercise.id!, optionIndex);
+                await quizExerciseMultipleChoice.tickAnswerOption(shortQuiz.id!, optionIndex);
             }
             const submitResponse = await quizExerciseMultipleChoice.submit();
             // Pin the submit contract end-to-end: the live endpoint must accept the DTO-shaped payload, mark the submission
             // as submitted, and return exactly the answer the student ticked (one MC entry with the right selected ids).
             expect(submitResponse.status()).toBe(200);
-            const submittedExpectedIds = tickedOptionIndices.map((index) => answerOptionsOf(quizExercise)[index].id!);
+            // The ids are compared with what the student ticked, not with the (unrelated) `isCorrect` property.
+            const tickedOptionIds = sortedIds(tickedOptionIndices.map((index) => answerOptionsOf(shortQuiz)[index]));
+            expect(tickedOptionIds).toHaveLength(tickedOptionIndices.length);
             const responseBody = await readResponseJson(submitResponse);
             expect(responseBody.submitted, 'server must flip the submitted flag after final submit').toBe(true);
             expect(responseBody.submittedAnswers, 'server must persist exactly one submitted answer for the MC question').toHaveLength(1);
             const mcAnswer = responseBody.submittedAnswers[0];
             expect(mcAnswer.type, 'persisted answer must keep the multiple-choice discriminator').toBe('multiple-choice');
-            const persistedSelectedIds = (mcAnswer.selectedOptions ?? []).map((option: any) => option.id).sort((a: number, b: number) => a - b);
-            expect(persistedSelectedIds, 'server must persist exactly the answer-option ids the student ticked').toEqual([...submittedExpectedIds].sort((a, b) => a - b));
-        });
+            expect(sortedIds(mcAnswer.selectedOptions), 'server must persist exactly the answer-option ids the student ticked').toEqual(tickedOptionIds);
 
-        /**
-         * Regression test for https://github.com/ls1intum/Artemis/issues/12574: after ending and evaluating an MC quiz,
-         * every refresh of the participation page must return the complete set of answer options the student selected. Previously,
-         * Hibernate's EAGER fetch of MultipleChoiceSubmittedAnswer.selectedOptions (combined with second-level caching) could
-         * yield partial collections, so options appeared deselected and the per-question score flipped between 0 and its true value.
-         */
-        test('Selected MC options stay fully populated across reloads after quiz evaluation', async ({ login, exerciseAPIRequests, page, quizExerciseMultipleChoice }) => {
-            // The scheduled quiz-evaluation job + repeated page reloads make this test
-            // routinely exceed the 60s fast-test budget under parallel CI load. The 120s
-            // evaluation poll alone consumes most of `test.slow()`'s 180s budget under
-            // heavy multi-node load, so set an explicit 6-minute timeout that comfortably
-            // covers worst-case scheduler delay (120s) + 3 verification reloads (≤30s each).
-            test.setTimeout(360_000);
-            // Quiz duration must comfortably cover the student-side login → tick options →
-            // submit chain. With duration = 10s the chain often does not fit under multi-node
-            // CI load (login alone can take 10-15s), the quiz auto-ends before submit, and
-            // `#submit-exercise` becomes permanently disabled (the failure mode observed in
-            // 26335092464). 60s leaves a wide margin while keeping evaluation latency
-            // bounded — the post-end evaluation poll budget is 120s, so end-to-end this test
-            // still completes well within its 360s setTimeout.
-            const quizDurationSeconds = 60;
-            await login(admin);
-            const shortQuiz = await exerciseAPIRequests.createQuizExercise({
-                body: { course },
-                quizQuestions: [multipleChoiceQuizTemplate],
-                duration: quizDurationSeconds,
-            });
-            await exerciseAPIRequests.setQuizVisible(shortQuiz.id!);
-            await exerciseAPIRequests.startQuizNow(shortQuiz.id!);
-
-            // Pick answer-option indices to tick explicitly — the assertion below must compare against what the student ticked, not against the (unrelated) `isCorrect` property.
-            const tickedOptionIndices = [0, 1];
-            await login(studentOne, `/courses/${course.id}/exercises/${shortQuiz.id!}`);
-            for (const index of tickedOptionIndices) {
-                await quizExerciseMultipleChoice.tickAnswerOption(shortQuiz.id!, index);
-            }
-            await quizExerciseMultipleChoice.submit();
-
-            const mcQuestionId = shortQuiz.quizQuestions![0].id!;
-            const expectedTickedOptionIds = tickedOptionIndices.map((index) => answerOptionsOf(shortQuiz)[index].id!);
-            expect(expectedTickedOptionIds).toHaveLength(tickedOptionIndices.length);
-
-            /**
-             * Reload the participation page and read the server's response to `/start-participation`. Returns the set of selected option ids for
-             * the MC question on this response, or null when evaluation has not yet populated a rated result (e.g. the `results` array is still empty).
-             */
-            async function reloadAndReadSelectedOptionIds(): Promise<number[] | null> {
-                // Bound the response wait to 45s so a single hung request (the multi-node
-                // observation under load) does not consume the entire test budget. On
-                // timeout we re-issue the navigation up to two more times before giving up
-                // — a hung start-participation POST is a server-side race that consistently
-                // recovers on subsequent retries within 1-2 attempts.
-                for (let attempt = 0; attempt < 3; attempt++) {
-                    const responsePromise = page.waitForResponse(
-                        (response) =>
-                            response.url().includes(`/api/quiz/quiz-exercises/${shortQuiz.id}/start-participation`) && response.request().method() === 'POST' && response.ok(),
-                        { timeout: 45_000 },
-                    );
-                    await page.goto(`/courses/${course.id}/exercises/${shortQuiz.id!}`);
-                    let body: any;
-                    try {
-                        body = await readResponseJson(await responsePromise);
-                    } catch {
-                        if (attempt === 2) {
-                            throw new Error(`reloadAndReadSelectedOptionIds: start-participation never returned after 3 attempts`);
-                        }
-                        continue;
-                    }
-                    const submission = (body.submissions ?? [])[0];
-                    if (!submission || !(submission.results ?? []).length) {
-                        return null;
-                    }
-                    const mcAnswer = (submission.submittedAnswers ?? []).find((submittedAnswer: any) => submittedAnswer.quizQuestion?.id === mcQuestionId);
-                    return mcAnswer ? (mcAnswer.selectedOptions ?? []).map((option: any) => option.id).sort((a: number, b: number) => a - b) : [];
-                }
-                return null;
-            }
-
-            // Poll the refresh endpoint until the scheduled evaluation job has created a rated
-            // result — more robust than a fixed sleep on loaded CI workers. The scheduled job
-            // fires after the quiz `duration` window closes, so under heavy parallel CI load
-            // the job can be delayed by 60-90s waiting for an idle scheduler thread.
-            const evaluationTimeoutMs = 120_000;
+            // The page asks this endpoint for the state of the participation whenever it is loaded.
+            const startParticipationPath = `/api/quiz/quiz-exercises/${shortQuiz.id}/start-participation`;
             await expect
-                .poll(() => reloadAndReadSelectedOptionIds().then((ids) => ids !== null), {
-                    message: 'evaluation did not produce a rated result within the expected window',
-                    timeout: evaluationTimeoutMs,
-                    intervals: [1000, 2000, 3000, 5000],
+                .poll(async () => (await (await page.request.post(startParticipationPath)).json()).submissions?.[0]?.results?.length ?? 0, {
+                    message: 'the evaluation after the end of the quiz should create a result',
+                    timeout: 90_000,
+                    intervals: [1000],
                 })
-                .toBe(true);
+                .toBeGreaterThan(0);
 
-            const expectedSortedOptionIds = [...expectedTickedOptionIds].sort((a, b) => a - b);
-            // Reload several times after evaluation completes; the bug manifested non-deterministically,
-            // so the loop amplifies any remaining flakiness. Three reloads is the sweet spot: enough to
-            // catch the original eagerly-fetched / cached-collection regression, few enough to fit the
-            // slow-test budget under heavy parallel CI load.
+            // The bug did not show on every load, so several reloads are compared.
+            const mcQuestionId = shortQuiz.quizQuestions![0].id!;
             for (let iteration = 0; iteration < 3; iteration++) {
-                const selectedOptionIds = await reloadAndReadSelectedOptionIds();
-                expect(selectedOptionIds, `iteration ${iteration}: server must return exactly the answer options the student ticked`).toEqual(expectedSortedOptionIds);
+                const participationResponse = page.waitForResponse(
+                    (response) => response.url().includes(startParticipationPath) && response.request().method() === 'POST' && response.ok(),
+                );
+                await page.goto(quizUrl);
+                const [submission] = (await readResponseJson(await participationResponse)).submissions;
+                expect(submission.results.length, `iteration ${iteration}: the result must still be there`).toBeGreaterThan(0);
+                const answer = submission.submittedAnswers.find((submittedAnswer: any) => submittedAnswer.quizQuestion?.id === mcQuestionId);
+                expect(sortedIds(answer?.selectedOptions), `iteration ${iteration}: server must return exactly the answer options the student ticked`).toEqual(tickedOptionIds);
             }
         });
 
@@ -215,19 +163,14 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
             });
 
             // Capture the IDs that the client will send back on submit.
-            const initialOptionIds = answerOptionsOf(createdQuiz)
-                .map((option) => option.id!)
-                .sort((a: number, b: number) => a - b);
+            const initialOptionIds = sortedIds(answerOptionsOf(createdQuiz));
             expect(initialOptionIds.length).toBeGreaterThan(0);
 
             const readOptionIdsFromServer = async (): Promise<number[]> => {
                 const response = await page.request.get(`/api/quiz/quiz-exercises/${createdQuiz.id}`);
                 expect(response.ok()).toBeTruthy();
                 const body = await response.json();
-                return (body.quizQuestions ?? [])
-                    .filter((q: any) => q.type === 'multiple-choice')
-                    .flatMap((q: any) => (q.answerOptions ?? []).map((opt: any) => opt.id))
-                    .sort((a: number, b: number) => a - b);
+                return sortedIds((body.quizQuestions ?? []).filter((q: any) => q.type === 'multiple-choice').flatMap((q: any) => q.answerOptions ?? []));
             };
 
             // Sanity check: IDs in the creation response match what the server now holds.

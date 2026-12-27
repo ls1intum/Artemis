@@ -110,8 +110,5 @@ test.describe('Exam free-text summary isolation', { tag: '@slow' }, () => {
         await expect(getExercise(page, exerciseA.id!).locator('.markdown-preview')).not.toContainText('GAMMA_PROBLEM_STATEMENT_MARKER');
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });

@@ -6,6 +6,7 @@ import { test } from '../../../support/fixtures';
 import { expect } from '@playwright/test';
 import { admin } from '../../../support/users';
 import { SEED_COURSES } from '../../../support/seedData';
+import { ExerciseType } from '../../../support/constants';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
 
@@ -44,12 +45,7 @@ test.describe('Quiz Exercise AI Refinement', { tag: '@fast' }, () => {
         await page.waitForLoadState('domcontentloaded');
     });
 
-    test.afterEach('Delete quiz exercise', async ({ login, exerciseAPIRequests }) => {
-        if (quizExercise?.id) {
-            await login(admin);
-            await exerciseAPIRequests.deleteQuizExercise(quizExercise.id);
-        }
-    });
+    test.afterEach('Delete quiz exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.QUIZ, quizExercise?.id));
 
     test('AI refine button is visible on MC questions', async ({ page }) => {
         const refineButton = page.locator('.question-action-btn--refine').first();

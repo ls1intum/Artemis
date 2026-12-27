@@ -4,7 +4,7 @@ import { test } from '../../support/fixtures';
 import { generateUUID, readResponseJson } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExamMode } from '../../support/constants';
-import { admin, instructor } from '../../support/users';
+import { instructor } from '../../support/users';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
 const course = { id: SEED_COURSES.examManagement.id } as any;
@@ -17,10 +17,9 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam form validation', { tag: '@fast' }, () => {
     let createdExam: Exam | undefined;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
+    test.afterEach('Delete exam', ({ cleanup }) => {
         if (createdExam) {
-            await login(admin);
-            await examAPIRequests.deleteExam(createdExam);
+            cleanup.deleteExam(createdExam);
             createdExam = undefined;
         }
     });

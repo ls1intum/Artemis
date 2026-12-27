@@ -48,10 +48,7 @@ test.describe('Distributed state coherence', { tag: '@multi-node' }, () => {
         await courseManagementAPIRequests.addStudentToCourse(course, studentTwo);
     });
 
-    test.afterEach('Delete the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     test('A replaced file is served fresh by the node that did not handle the write', async ({ login, exerciseAPIRequests, playwright }) => {
         // The file caches are per-node rather than shared, because their values are whole file contents. A write on one

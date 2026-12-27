@@ -104,7 +104,7 @@ test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
         return dialog;
     }
 
-    test.afterEach('Delete data left by a failed scenario', async ({ login, courseManagementAPIRequests, userManagementAPIRequests }) => {
+    test.afterEach('Delete data left by a failed scenario', async ({ cleanup, login, userManagementAPIRequests }) => {
         await login(admin);
         for (const userLogin of createdUsers) {
             const userResponse = await userManagementAPIRequests.getUser(userLogin);
@@ -119,7 +119,7 @@ test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
         }
         createdUsers.clear();
         for (const course of createdCourses) {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+            cleanup.deleteCourse(course);
         }
         createdCourses.clear();
     });

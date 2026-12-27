@@ -331,14 +331,6 @@ export class CourseMessagesPage {
     }
 
     /**
-     * Returns the locator for the rendered text content of the main message editor.
-     */
-    getMessageEditorText() {
-        const container = this.getMainMessageInput();
-        return this.getActiveMessageEditor(container);
-    }
-
-    /**
      * Waits until the latest rich-editor edit has made the send form valid.
      */
     async waitUntilSendEnabled() {
@@ -609,14 +601,6 @@ export class CourseMessagesPage {
     }
 
     /**
-     * Checks for the presence of a member in the member list by name.
-     * @param name - The name of the member to check for in the list.
-     */
-    async checkMemberList(name: string) {
-        await expect(this.page.locator('jhi-conversation-members')).toContainText(name, { timeout: 15000 });
-    }
-
-    /**
      * Checks that the conversation header (h4 title) contains the given name.
      * This is faster and more reliable than opening the member list dialog.
      */
@@ -642,20 +626,6 @@ export class CourseMessagesPage {
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/group-chats/') && resp.url().includes('/deregister') && resp.status() === 200);
         await leaveButton.click();
         await responsePromise;
-    }
-
-    /**
-     * Checks if a group chat with the specified name exists or not.
-     * @param name - The name of the group chat to check for existence.
-     * @param exist - A boolean indicating whether the group chat should exist or not.
-     */
-    async checkGroupChatExists(name: string, exist: boolean) {
-        const groupChat = this.page.getByTitle(name);
-        if (exist) {
-            await expect(groupChat).toBeVisible({ timeout: 15000 });
-        } else {
-            await expect(groupChat).toBeHidden({ timeout: 15000 });
-        }
     }
 
     /**
@@ -789,16 +759,6 @@ export class CourseMessagesPage {
     }
 
     /**
-     * Clicks the "+" button and selects "Create direct message".
-     */
-    async createDirectMessageButton() {
-        await this.page.getByTestId('sidebar-create-menu-button').click();
-        const createBtn = this.page.locator('button', { hasText: 'Direct message' });
-        await createBtn.waitFor({ state: 'visible', timeout: 5000 });
-        await createBtn.click();
-    }
-
-    /**
      * Forwards a message via the context menu.
      * @param messageId - The ID of the message to forward.
      */
@@ -896,15 +856,6 @@ export class CourseMessagesPage {
     }
 
     /**
-     * Asserts that a forwarded-message preview containing the given source content is visible in the open conversation.
-     * @param expectedSourceContent - The content of the original (forwarded) posting.
-     */
-    async checkForwardedPreview(expectedSourceContent: string) {
-        const forwarded = this.page.locator('.forwarded-message-container', { hasText: expectedSourceContent });
-        await expect(forwarded.first()).toBeVisible({ timeout: 10000 });
-    }
-
-    /**
      * Opens a conversation and waits until a forwarded-message preview containing the given source content has rendered,
      * reloading between attempts.
      *
@@ -959,78 +910,6 @@ export class CourseMessagesPage {
         const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/messages/') && resp.request().method() === 'PUT');
         await postLocator.getByTestId('posting-menu-pin').click();
         await responsePromise;
-    }
-
-    /**
-     * Checks whether a message is pinned.
-     * @param messageId - The ID of the message to check.
-     * @param isPinned - Whether the message should be pinned.
-     */
-    async checkMessagePinned(messageId: number, isPinned: boolean) {
-        const postLocator = this.getSinglePost(messageId);
-        if (isPinned) {
-            await expect(postLocator.locator('.pinned-message, .pin-icon')).toBeVisible({ timeout: 10000 });
-        } else {
-            await expect(postLocator.locator('.pinned-message')).toHaveCount(0, { timeout: 10000 });
-        }
-    }
-
-    /**
-     * Edits a reply in the thread sidebar.
-     * @param replyId - The ID of the reply to edit.
-     * @param newContent - The new content for the reply.
-     */
-    async editThreadReply(replyId: number, newContent: string) {
-        const threadSidebar = this.page.locator('.expanded-thread');
-        const replyLocator = threadSidebar.locator(`#item-${replyId}`);
-        await replyLocator.scrollIntoViewIfNeeded();
-
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await replyLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
-
-        // Click "Edit Message" from the dropdown by matching translated text
-        await this.page.getByTestId('posting-menu-edit').click();
-
-        await this.setMessageContent(replyLocator, newContent);
-        const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/answer-messages/') && resp.request().method() === 'PUT');
-        await replyLocator.getByTestId('answer-post-edit-save').click();
-        await responsePromise;
-    }
-
-    /**
-     * Deletes a reply in the thread sidebar.
-     * @param replyId - The ID of the reply to delete.
-     */
-    async deleteThreadReply(replyId: number) {
-        const threadSidebar = this.page.locator('.expanded-thread');
-        const replyLocator = threadSidebar.locator(`#item-${replyId}`);
-        await replyLocator.scrollIntoViewIfNeeded();
-
-        for (let attempt = 0; attempt < 3; attempt++) {
-            await replyLocator.locator('.message-container').click({ button: 'right' });
-            try {
-                await this.page.getByTestId('posting-context-menu').waitFor({ state: 'visible', timeout: 3000 });
-                break;
-            } catch {
-                if (attempt === 2) throw new Error('Context menu did not appear after 3 right-click attempts');
-            }
-        }
-
-        const responsePromise = this.page.waitForResponse((resp) => resp.url().includes('/answer-messages/') && resp.request().method() === 'DELETE');
-        // Click "Delete Message" from the dropdown by matching translated text
-        await this.page.getByTestId('posting-menu-delete').click();
-        await responsePromise;
-    }
-
-    toggleSidebarAccordion(sidebarTitle: string) {
-        return this.page.locator(`#test-accordion-item-header-${sidebarTitle}`);
     }
 
     /**

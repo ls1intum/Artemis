@@ -15,7 +15,7 @@ const dateFormat = 'MMM D, YYYY HH:mm';
 const course = { id: SEED_COURSES.examManagement.id } as any;
 
 test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
-    test('Creates an exam', async ({ login, page, examManagement, examCreation, examAPIRequests }) => {
+    test('Creates an exam', async ({ cleanup, login, page, examManagement, examCreation }) => {
         await login(admin);
         const examData = {
             title: 'exam' + generateUUID(),
@@ -60,7 +60,7 @@ test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
         await expect(examManagement.getExamWorkingTime()).toHaveText('1h 0min');
 
         // Clean up the created exam to prevent accumulation
-        await examAPIRequests.deleteExam(createdExam);
+        cleanup.deleteExam(createdExam);
     });
 
     test.describe('Exam deletion', () => {
@@ -102,9 +102,7 @@ test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
             exam = await examAPIRequests.createExam(examConfig);
         });
 
-        test.afterEach('Delete exam', async ({ examAPIRequests }) => {
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
         test('Edits an existing exam', async ({ page, examManagement, examCreation }) => {
             const visibleDate = dayjs();

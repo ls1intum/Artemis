@@ -38,10 +38,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         expect((await roomsLoaded).status()).toBe(200);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     /** Opens the distribution dialog and selects the uploaded room. */
     async function openDistributionWithRoom(page: Page) {
@@ -184,7 +181,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         expect(capacities[1], 'the maximum capacity is not below the default capacity').toBeGreaterThanOrEqual(capacities[0]);
     });
 
-    test('Cleaning up the rooms deletes an outdated version of a room once no exam uses it', async ({ page, login, examAPIRequests }) => {
+    test('Cleaning up the rooms deletes an outdated version of a room once no exam uses it', async ({ cleanup, page, login, examAPIRequests }) => {
         // The room of the set-up is the current version, and the exam seats its students in it.
         await login(instructor);
         const roomsOfExam = `api/exam/courses/${course.id}/exams/${exam.id}/rooms`;
@@ -226,7 +223,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         expect((await page.request.get(`${roomsOfProbeExam}/${version1.id}/seats`)).ok(), 'the outdated version is gone').toBe(false);
         await page.reload();
         await expect(page.locator('tbody tr', { hasText: roomNumber }), 'the current version of the room is listed').toHaveCount(1);
-        await examAPIRequests.deleteExam(probeExam);
+        cleanup.deleteExam(probeExam);
     });
 
     test('The dialog reports how many of the registered students the room can seat', async ({ page }) => {

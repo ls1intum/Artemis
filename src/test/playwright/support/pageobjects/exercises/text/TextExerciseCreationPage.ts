@@ -28,10 +28,6 @@ export class TextExerciseCreationPage extends AbstractExerciseCreationPage {
         await this.setTimelineDate(3, date);
     }
 
-    async setExampleSolutionPublicationDate(date: Dayjs) {
-        await this.setTimelineDate(4, date);
-    }
-
     async typeProblemStatement(statement: string) {
         const textEditor = this.getTextEditorLocator(this.PROBLEM_STATEMENT_SELECTOR);
         await this.typeTextInMonaco(textEditor, statement);
@@ -45,11 +41,6 @@ export class TextExerciseCreationPage extends AbstractExerciseCreationPage {
     async typeExampleSolution(statement: string) {
         const textEditor = this.getTextEditorLocator(this.EXAMPLE_SOLUTION_SELECTOR);
         await this.typeTextInMonaco(textEditor, statement);
-    }
-
-    async clearExampleSolution() {
-        const textEditor = this.getTextEditorLocator(this.EXAMPLE_SOLUTION_SELECTOR);
-        await this.clearText(textEditor);
     }
 
     async create() {

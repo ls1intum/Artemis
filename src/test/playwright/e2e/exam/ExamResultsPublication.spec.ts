@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
-import { admin, studentOne, tutor } from '../../support/users';
+import { studentOne, tutor } from '../../support/users';
 import { asAdmin, dayjsToString, newBrowserPage, prepareEndedExam, startAssessing } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseType } from '../../support/constants';
@@ -50,12 +50,7 @@ test.describe.serial('Exam results publication and review period', { tag: '@slow
         await page.close();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The student sees the submission but neither score nor grade before the results are published', async ({ page, login }) => {
         await login(studentOne, `/courses/${course.id}/exams/${exam.id}`);

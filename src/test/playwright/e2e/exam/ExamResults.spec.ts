@@ -6,7 +6,7 @@ import { expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import { EXAM_DASHBOARD_TIMEOUT } from '../../support/timeouts';
 import { generateUUID, newBrowserPage, waitForExamBuildAndTestAfterDueDate } from '../../support/utils';
-import { Exercise, ExerciseType, ProgrammingLanguage } from '../../support/constants';
+import { Exercise, ExerciseType } from '../../support/constants';
 import { ExamAssessmentPage } from '../../support/pageobjects/assessment/ExamAssessmentPage';
 import { ModelingExerciseAssessmentEditor } from '../../support/pageobjects/assessment/ModelingExerciseAssessmentEditor';
 import { ExamParticipationPage } from '../../support/pageobjects/exam/ExamParticipationPage';
@@ -59,7 +59,7 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         exercises['text'] = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture: 'loremIpsum.txt' });
         exercises['programming'] = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, {
             submission: cPartiallySuccessfulSubmission,
-            programmingLanguage: ProgrammingLanguage.C,
+            useTemplateBuildPlan: true,
             skipBuildResultCheck: true,
         });
         exercises['quiz'] = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.QUIZ, { quizExerciseID: 0 });
@@ -202,13 +202,7 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         await examResultsPage.checkGradeSummary(gradeSummary);
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        const examAPIRequests = new ExamAPIRequests(page);
-        await examAPIRequests.deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });
 
 async function navigateToExerciseAssessment(page: import('@playwright/test').Page, courseId: number, examId: number, exerciseId: number) {

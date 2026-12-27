@@ -6,6 +6,7 @@ import { test } from '../../support/fixtures';
 import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseVariantAiWizard } from '../../support/pageobjects/exercises/ExerciseVariantAiWizard';
+import { ExerciseType } from '../../support/constants';
 
 /**
  * E2E tests for AI exercise-variant generation.
@@ -67,11 +68,9 @@ test.describe('Exercise variant generation with AI', { tag: '@fast' }, () => {
         createdExerciseIds.push(sourceQuiz.id!);
     });
 
-    test.afterEach(async ({ login, exerciseAPIRequests }) => {
-        await login(admin);
+    test.afterEach(({ cleanup }) => {
         for (const id of createdExerciseIds.splice(0)) {
-            // The generated variant may already be gone on failure paths; ignore best-effort deletions.
-            await exerciseAPIRequests.deleteQuizExercise(id).catch(() => undefined);
+            cleanup.deleteExercise(ExerciseType.QUIZ, id);
         }
     });
 

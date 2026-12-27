@@ -303,8 +303,8 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
     test.describe('Unread conversation navigation', () => {
         let course: Course | undefined;
 
-        test.afterEach(async ({ courseManagementAPIRequests }) => {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+        test.afterEach(({ cleanup }) => {
+            cleanup.deleteCourse(course);
             course = undefined;
         });
 

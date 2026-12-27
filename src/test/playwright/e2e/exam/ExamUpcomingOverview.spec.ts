@@ -18,14 +18,13 @@ test.describe('Exam upcoming overview', { tag: '@slow' }, () => {
     let exams: Exam[] = [];
     let realCourse: Course | undefined;
 
-    test.afterEach('Delete exams and the course', async ({ login, examAPIRequests, courseManagementAPIRequests }) => {
-        await login(admin);
+    test.afterEach('Delete exams and the course', ({ cleanup }) => {
         for (const exam of exams) {
-            await examAPIRequests.deleteExam(exam);
+            cleanup.deleteExam(exam);
         }
         exams = [];
         // Deleting the course deletes its exams with it.
-        await courseManagementAPIRequests.deleteCourse(realCourse, admin);
+        cleanup.deleteCourse(realCourse);
         realCourse = undefined;
     });
 

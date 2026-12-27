@@ -147,9 +147,7 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
             await courseManagementAPIRequests.enableLearningPaths(nestedCourse);
         });
 
-        test.afterEach('Cleanup', async ({ courseManagementAPIRequests }) => {
-            await courseManagementAPIRequests.deleteCourse(nestedCourse, admin);
-        });
+        test.afterEach('Cleanup', ({ cleanup }) => cleanup.deleteCourse(nestedCourse));
 
         test('Exercise submission updates competency progress indicator', async ({ page, login, courseManagementAPIRequests, exerciseAPIRequests }) => {
             // The describe inherits the outer @fast tag and adds its own @slow, so the test

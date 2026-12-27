@@ -3,47 +3,44 @@ import dayjs from 'dayjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
 import cBuildErrorSubmission from '../../fixtures/exercise/programming/c/build_error/submission.json';
-import { Exercise, ExerciseType, ProgrammingLanguage } from '../../support/constants';
-import { admin, instructor } from '../../support/users';
-import { generateUUID, readResponseJson } from '../../support/utils';
+import { Exercise } from '../../support/constants';
+import { instructor } from '../../support/users';
+import { addExercisesToSubmit, asAdmin, generateUUID, readResponseJson } from '../../support/utils';
 import { test } from '../../support/fixtures';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../support/seedData';
 
 // Common primitives
-const textFixture = 'loremIpsum-short.txt';
 const examTitle = 'exam' + generateUUID();
 const course = { id: SEED_COURSES.examTestRun.id } as any;
 
 test.describe('Exam test run', { tag: '@slow' }, () => {
-    let exam: Exam;
-    let exerciseArray: Array<Exercise> = [];
+    // The tests share the exam, because each of them works on a test run of its own. One worker runs them, so that it is created only once.
+    test.describe.configure({ mode: 'default' });
 
-    test.beforeEach('Create exam', async ({ login, examExerciseGroupCreation, examAPIRequests }) => {
-        await login(admin);
-        const examConfig = {
-            course,
-            title: examTitle,
-            visibleDate: dayjs().subtract(3, 'days'),
-            startDate: dayjs().add(1, 'days'),
-            endDate: dayjs().add(3, 'days'),
-            examMaxPoints: 40,
-            numberOfExercisesInExam: 4,
-        };
-        exam = await examAPIRequests.createExam(examConfig);
-        exerciseArray = [
-            await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture }),
-            await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, {
-                submission: cBuildErrorSubmission,
-                practiceMode: true,
-                skipBuildResultCheck: true,
-                programmingLanguage: ProgrammingLanguage.C,
-            }),
-            await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.QUIZ, { quizExerciseID: 0 }),
-            await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.MODELING),
-        ];
+    let exam: Exam;
+    let exercises: Exercise[];
+
+    test.beforeAll('Create exam', async ({ browser }) => {
+        await asAdmin(browser, async (examAPIRequests, page) => {
+            exam = await examAPIRequests.createExam({
+                course,
+                title: examTitle,
+                visibleDate: dayjs().subtract(3, 'days'),
+                startDate: dayjs().add(1, 'days'),
+                endDate: dayjs().add(3, 'days'),
+                examMaxPoints: 40,
+                numberOfExercisesInExam: 4,
+            });
+            exercises = await addExercisesToSubmit(page, exam, {
+                textFixture: 'loremIpsum-short.txt',
+                programming: { submission: cBuildErrorSubmission, waitForBuildResult: true },
+            });
+        });
     });
+
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Creates a test run', async ({ login, page, examManagement, examTestRun }) => {
         await login(instructor);
@@ -71,7 +68,7 @@ test.describe('Exam test run', { tag: '@slow' }, () => {
     test.describe('Manage a test run', () => {
         test('Changes test run working time', async ({ login, courseManagementAPIRequests, examTestRun }) => {
             await login(instructor);
-            const testRun = await courseManagementAPIRequests.createExamTestRun(exam, exerciseArray);
+            const testRun = await courseManagementAPIRequests.createExamTestRun(exam, exercises);
 
             const hour = 1;
             const minutes = 20;
@@ -99,19 +96,17 @@ test.describe('Exam test run', { tag: '@slow' }, () => {
 
         test('Conducts a test run', async ({ login, courseManagementAPIRequests, examTestRun, examParticipation, examNavigation }) => {
             await login(instructor);
-            const testRun = await courseManagementAPIRequests.createExamTestRun(exam, exerciseArray);
+            const testRun = await courseManagementAPIRequests.createExamTestRun(exam, exercises);
 
             await examTestRun.startParticipation(instructor, course, exam, testRun.id!);
             await expect(examTestRun.getTestRunRibbon().getByText('Test Run')).toBeVisible();
 
-            for (let j = 0; j < exerciseArray.length; j++) {
-                const exercise = exerciseArray[j];
+            for (const exercise of exercises) {
                 await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
                 await examParticipation.makeSubmission(exercise.id!, exercise.type!, exercise.additionalData);
             }
             await examParticipation.handInEarly();
-            for (let j = 0; j < exerciseArray.length; j++) {
-                const exercise = exerciseArray[j];
+            for (const exercise of exercises) {
                 await examParticipation.verifyExerciseTitleOnFinalPage(exercise.id!, exercise.exerciseGroup!.title!);
             }
             await examParticipation.checkExamTitle(examTitle);
@@ -127,7 +122,7 @@ test.describe('Exam test run', { tag: '@slow' }, () => {
 
         test.beforeEach('Create test run instance', async ({ login, courseManagementAPIRequests }) => {
             await login(instructor);
-            testRun = await courseManagementAPIRequests.createExamTestRun(exam, exerciseArray);
+            testRun = await courseManagementAPIRequests.createExamTestRun(exam, exercises);
         });
 
         test('Deletes a test run', async ({ login, page, examTestRun }) => {
@@ -143,9 +138,5 @@ test.describe('Exam test run', { tag: '@slow' }, () => {
             expect(((await remaining.json()) as { id: number }[]).map((run) => run.id)).not.toContain(testRun.id);
             expect((await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}`)).status()).toBe(200);
         });
-    });
-
-    test.afterEach('Delete exam', async ({ examAPIRequests }) => {
-        await examAPIRequests.deleteExam(exam);
     });
 });

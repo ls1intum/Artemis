@@ -18,10 +18,7 @@ type PreparationStatus = { finished: number; failed: number; overall: number; pa
 test.describe('Exam exercise preparation', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     async function status(page: Page): Promise<PreparationStatus> {
         const response = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/student-exams/start-exercises/status`);

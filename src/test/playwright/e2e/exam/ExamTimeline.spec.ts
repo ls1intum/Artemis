@@ -15,10 +15,7 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam timeline', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The instructor replays the versions of an answer along the timeline', async ({ browser, page, login, examAPIRequests, exerciseAPIRequests }) => {
         await login(admin);

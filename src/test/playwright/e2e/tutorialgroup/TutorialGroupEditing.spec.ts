@@ -53,8 +53,8 @@ test.describe('Tutorial group editing', { tag: '@fast' }, () => {
         await page.goto(`/course-management/${course.id}/tutorial-groups`);
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test.afterEach(({ cleanup }) => {
+        cleanup.deleteCourse(course);
         course = undefined;
     });
 

@@ -9,6 +9,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 import dayjs from 'dayjs';
 import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 import { expectInside, expectNoOverlap, forEachViewport, measure } from '../../../support/layout';
+import { ExerciseType } from '../../../support/constants';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
 
@@ -24,10 +25,9 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
             await quizExerciseCreation.setTitle('Quiz Exercise ' + generateUUID());
         });
 
-        test.afterEach('Delete created quiz', async ({ login, exerciseAPIRequests }) => {
+        test.afterEach('Delete created quiz', ({ cleanup }) => {
             if (createdQuizId) {
-                await login(admin);
-                await exerciseAPIRequests.deleteQuizExercise(createdQuizId);
+                cleanup.deleteExercise(ExerciseType.QUIZ, createdQuizId);
                 createdQuizId = undefined;
             }
         });
@@ -153,7 +153,7 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
         });
     });
 
-    test('Keeps German evaluation and variant actions readable on narrow screens', async ({ login, page, exerciseAPIRequests }) => {
+    test('Keeps German evaluation and variant actions readable on narrow screens', async ({ cleanup, login, page, exerciseAPIRequests }) => {
         await page.route('**/management/info', async (route) => {
             const response = await route.fetch();
             const info = await response.json();
@@ -206,7 +206,7 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
                 await checkActions();
             });
         } finally {
-            await exerciseAPIRequests.deleteQuizExercise(quiz.id!);
+            cleanup.deleteExercise(ExerciseType.QUIZ, quiz.id);
         }
     });
 

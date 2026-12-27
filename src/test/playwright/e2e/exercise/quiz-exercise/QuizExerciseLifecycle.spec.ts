@@ -6,6 +6,7 @@ import { generateUUID, readResponseJson } from '../../../support/utils';
 import { test } from '../../../support/fixtures';
 import { expect, Page } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
+import { ExerciseType } from '../../../support/constants';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
 
@@ -64,10 +65,9 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
     test.describe('Comprehensive Quiz Creation', () => {
         let createdQuizId: number | undefined;
 
-        test.afterEach('Delete created quiz', async ({ login, exerciseAPIRequests }) => {
+        test.afterEach('Delete created quiz', ({ cleanup }) => {
             if (createdQuizId) {
-                await login(admin);
-                await exerciseAPIRequests.deleteQuizExercise(createdQuizId);
+                cleanup.deleteExercise(ExerciseType.QUIZ, createdQuizId);
                 createdQuizId = undefined;
             }
         });
@@ -144,12 +144,7 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
             });
         });
 
-        test.afterEach('Delete quiz', async ({ login, exerciseAPIRequests }) => {
-            if (quizExercise?.id) {
-                await login(admin);
-                await exerciseAPIRequests.deleteQuizExercise(quizExercise.id);
-            }
-        });
+        test.afterEach('Delete quiz', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.QUIZ, quizExercise?.id));
 
         test('Quiz created with competency has questions persisted and renderable', async ({ page, login }) => {
             // Verify quiz was created with questions (catches exercise_id = NULL bug)
@@ -190,12 +185,7 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
             });
         });
 
-        test.afterEach('Delete quiz', async ({ login, exerciseAPIRequests }) => {
-            if (quizExercise?.id) {
-                await login(admin);
-                await exerciseAPIRequests.deleteQuizExercise(quizExercise.id);
-            }
-        });
+        test.afterEach('Delete quiz', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.QUIZ, quizExercise?.id));
 
         test('Loads quiz with MC + SA in edit view, verifies all views render correctly', async ({ page, login }) => {
             // Three gotos (edit, preview, solution) with multiple per-element visibility waits

@@ -26,9 +26,9 @@ test.describe('Competency Import', { tag: '@fast' }, () => {
         await courseManagementAPIRequests.createCompetencyRelation(sourceCourse, competency1.id!, competency2.id!, 'EXTENDS');
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(sourceCourse, admin);
-        await courseManagementAPIRequests.deleteCourse(targetCourse, admin);
+    test.afterEach(({ cleanup }) => {
+        cleanup.deleteCourse(sourceCourse);
+        cleanup.deleteCourse(targetCourse);
     });
 
     test('Imports all competencies, prerequisites and relations from other course', async ({ page, competencyManagement }) => {

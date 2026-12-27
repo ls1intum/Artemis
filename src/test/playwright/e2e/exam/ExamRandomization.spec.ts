@@ -17,10 +17,7 @@ const students = [studentOne, studentTwo, studentThree, studentFour];
 test.describe('Exam individual exams', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Each student gets the mandatory group and one exercise of one optional group, and sees exactly these', async ({
         page,

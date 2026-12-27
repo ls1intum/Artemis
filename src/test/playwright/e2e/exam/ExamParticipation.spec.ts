@@ -1,21 +1,23 @@
 import { test } from '../../support/fixtures';
 import { Commands } from '../../support/commands';
-import { Exercise, ExerciseType, ProgrammingExerciseAssessmentType, ProgrammingLanguage } from '../../support/constants';
-import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, users } from '../../support/users';
-import { addE2EInitScript, generateUUID, getExercise } from '../../support/utils';
+import { Exercise, ExerciseType, ProgrammingExerciseAssessmentType } from '../../support/constants';
+import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, UserCredentials } from '../../support/users';
+import { addE2EInitScript, addExercisesToSubmit, asAdmin, generateUUID, getExercise, prepareRunningTextExam } from '../../support/utils';
+import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
+import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests';
+import { ExamExerciseGroupCreationPage } from '../../support/pageobjects/exam/ExamExerciseGroupCreationPage';
 import { startSaveOutage } from '../../support/saveOutage';
 import cAllSuccessfulSubmission from '../../fixtures/exercise/programming/c/all_successful/submission.json';
 import dayjs from 'dayjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { expectStoredAnswers } from '../../support/examAnswerAssertions';
-import { expect } from '@playwright/test';
+import { Browser, expect } from '@playwright/test';
 import { ExamStartEndPage } from '../../support/pageobjects/exam/ExamStartEndPage';
 import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 import { ExamParticipationActions, TextDifferenceType } from '../../support/pageobjects/exam/ExamParticipationActions';
 import { ExamNavigationBar } from '../../support/pageobjects/exam/ExamNavigationBar';
 import textExerciseTemplate from '../../fixtures/exercise/text/template.json';
 import { GitExerciseParticipation } from '../../support/pageobjects/exercises/programming/GitExerciseParticipation';
-import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { GitCloneMethod } from '../../support/pageobjects/exercises/programming/ProgrammingExerciseOverviewPage';
 import { SshEncryptionAlgorithm } from '../../support/pageobjects/exercises/programming/GitClient';
 import { SEED_COURSES } from '../../support/seedData';
@@ -26,50 +28,41 @@ const textFixture = 'loremIpsum.txt';
 const textFixtureShort = 'loremIpsum-short.txt';
 const course = { id: SEED_COURSES.examParticipation.id } as any;
 
-test.describe('Exam participation', () => {
-    let exerciseArray: Array<Exercise> = [];
-    let studentTwoName: string;
-    let studentThreeName: string;
-    let studentFourName: string;
+/** Registers the students for the exam and starts their exercises, so that they only have to open the exam. */
+async function prepareStudentExams(examAPIRequests: ExamAPIRequests, exam: Exam, students: UserCredentials[]) {
+    for (const student of students) {
+        await examAPIRequests.registerStudentForExam(exam, student);
+    }
+    await examAPIRequests.generateMissingIndividualExams(exam);
+    await examAPIRequests.prepareExerciseStartForExam(exam);
+}
 
-    test.beforeEach('Get user names', async ({ login, page }) => {
-        await login(admin);
-
-        const studentTwoInfo = await users.getUserInfo(studentTwo.username, page);
-        studentTwoName = studentTwoInfo.name!;
-
-        const studentThreeInfo = await users.getUserInfo(studentThree.username, page);
-        studentThreeName = studentThreeInfo.name!;
-
-        const studentFourInfo = await users.getUserInfo(studentFour.username, page);
-        studentFourName = studentFourInfo.name!;
+/** Creates a running exam with one text exercise for the given students. */
+async function createTextExam(browser: Browser, title: string, students: UserCredentials[]) {
+    return await asAdmin(browser, async (examAPIRequests, page) => {
+        const { exam, exerciseGroup, exercise } = await prepareRunningTextExam(examAPIRequests, new ExerciseAPIRequests(page), { course, students, examOptions: { title } });
+        return { exam, textExercise: { ...exercise, exerciseGroup, additionalData: { textFixture } } as Exercise };
     });
+}
 
+test.describe('Exam participation', () => {
     test.describe('Early Hand-in', { tag: '@slow' }, () => {
+        // Every test takes the exam as another student, so one worker runs them on an exam that is created only once.
+        test.describe.configure({ mode: 'default' });
+
+        let exerciseArray: Exercise[];
         let exam: Exam;
         const examTitle = 'exam' + generateUUID();
 
-        test.beforeEach('Create exam', async ({ login, adminExamAPIRequests: examAPIRequests, examExerciseGroupCreation }) => {
-            await login(admin);
-            exam = await examAPIRequests.createRunningExam({ course, title: examTitle, examMaxPoints: 40, numberOfExercisesInExam: 4 });
-            const textExercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture });
-            const programmingExercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, {
-                submission: cAllSuccessfulSubmission,
-                programmingLanguage: ProgrammingLanguage.C,
-                // This test checks the exam workflow (start → submit → hand-in), not build timing.
-                // Waiting for the C build result (can exceed 3 min under CI load) would fail the test.
-                skipBuildResultCheck: true,
+        test.beforeAll('Create exam', async ({ browser }) => {
+            await asAdmin(browser, async (examAPIRequests, page) => {
+                exam = await examAPIRequests.createRunningExam({ course, title: examTitle, examMaxPoints: 40, numberOfExercisesInExam: 4 });
+                exerciseArray = await addExercisesToSubmit(page, exam, { textFixture, programming: { submission: cAllSuccessfulSubmission } });
+                await prepareStudentExams(examAPIRequests, exam, [studentTwo, studentThree, studentFour]);
             });
-            const quizExercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.QUIZ, { quizExerciseID: 0 });
-            const modelingExercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.MODELING);
-            exerciseArray = [textExercise, programmingExercise, quizExercise, modelingExercise];
-
-            await examAPIRequests.registerStudentForExam(exam, studentTwo);
-            await examAPIRequests.registerStudentForExam(exam, studentThree);
-            await examAPIRequests.registerStudentForExam(exam, studentFour);
-            await examAPIRequests.generateMissingIndividualExams(exam);
-            await examAPIRequests.prepareExerciseStartForExam(exam);
         });
+
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
         test('Participates as a student in a registered exam', async ({ login, examAPIRequests, examParticipation, examNavigation, examStartEnd, examManagement }) => {
             // Submits 4 exercise types including programming (build takes 30-60s under load)
@@ -99,7 +92,7 @@ test.describe('Exam participation', () => {
             await expectStoredAnswers(summary, exerciseArray, { [ExerciseType.TEXT]: true, [ExerciseType.QUIZ]: true, [ExerciseType.MODELING]: true });
 
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentTwoName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentTwo.displayName!);
         });
 
         test('Using navigation sidebar to navigate within exam', async ({ login, examAPIRequests, examParticipation, examNavigation, examStartEnd, examManagement }) => {
@@ -124,7 +117,7 @@ test.describe('Exam participation', () => {
             await expectStoredAnswers(summary, exerciseArray, { [ExerciseType.TEXT]: true, [ExerciseType.QUIZ]: true, [ExerciseType.MODELING]: true });
 
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentThreeName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentThree.displayName!);
         });
 
         test('Using exercise overview to navigate within exam', async ({ login, examAPIRequests, examParticipation, examNavigation, examStartEnd, examManagement }) => {
@@ -144,32 +137,23 @@ test.describe('Exam participation', () => {
             await expectStoredAnswers(summary, exerciseArray, { [ExerciseType.TEXT]: false, [ExerciseType.QUIZ]: false, [ExerciseType.MODELING]: false });
 
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentFourName);
-        });
-
-        test.afterEach('Delete exam', async ({ adminExamAPIRequests }) => {
-            await adminExamAPIRequests.deleteExam(exam);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentFour.displayName!);
         });
     });
 
     test.describe('Early hand-in with continue and reload page', { tag: '@slow' }, () => {
+        // Every test takes the exam as another student, so one worker runs them on an exam that is created only once.
+        test.describe.configure({ mode: 'default' });
+
         let exam: Exam;
+        let textExercise: Exercise;
         const examTitle = 'exam' + generateUUID();
 
-        test.beforeEach('Create exam', async ({ login, adminExamAPIRequests: examAPIRequests, examExerciseGroupCreation }) => {
-            exerciseArray = [];
-
-            await login(admin);
-            exam = await examAPIRequests.createRunningExam({ course, title: examTitle });
-            const exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture });
-            exerciseArray.push(exercise);
-
-            await examAPIRequests.registerStudentForExam(exam, studentTwo);
-            await examAPIRequests.registerStudentForExam(exam, studentThree);
-            await examAPIRequests.registerStudentForExam(exam, studentFour);
-            await examAPIRequests.generateMissingIndividualExams(exam);
-            await examAPIRequests.prepareExerciseStartForExam(exam);
+        test.beforeAll('Create exam', async ({ browser }) => {
+            ({ exam, textExercise } = await createTextExam(browser, examTitle, [studentOne, studentTwo, studentThree, studentFour]));
         });
+
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
         test('Participates in the exam, hand-in early, but instead continues', async ({
             page,
@@ -181,10 +165,8 @@ test.describe('Exam participation', () => {
             examManagement,
         }) => {
             await examParticipation.startParticipation(studentTwo, course, exam);
-            const textExerciseIndex = 0;
-            const textExercise = exerciseArray[textExerciseIndex];
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
-            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textExercise.additionalData!.textFixture!);
+            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textFixture);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
             await examNavigation.handInEarly();
 
@@ -203,7 +185,7 @@ test.describe('Exam participation', () => {
             await examParticipation.checkExamTitle(examTitle);
 
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentTwoName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentTwo.displayName!);
         });
 
         /*
@@ -225,9 +207,8 @@ test.describe('Exam participation', () => {
             examManagement,
         }) => {
             await examParticipation.startParticipation(studentThree, course, exam);
-            const textExercise = exerciseArray[0];
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
-            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textExercise.additionalData!.textFixture!);
+            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textFixture);
 
             // Save explicitly and wait until the server has answered and the client has processed the answer (the save button is disabled again once
             // the answer counts as synced). Only then is the reload not racing the save.
@@ -250,15 +231,15 @@ test.describe('Exam participation', () => {
             await expect(page.getByTestId('exam-bar-title')).toContainText(examTitle);
             await expect(page.getByTestId('displayTime')).toHaveText(/\S/);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
-            await textExerciseEditor.checkCurrentContent(textExercise.additionalData!.textFixture!);
+            await textExerciseEditor.checkCurrentContent(textFixture);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
             await examParticipation.handInEarly();
             await examStartEnd.openSummary();
-            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
+            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textFixture);
             await examParticipation.checkExamTitle(examTitle);
 
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentThreeName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentThree.displayName!);
         });
 
         test('Reloads exam page after a failed save: resumes the exam with the unsaved answer restored', async ({
@@ -270,13 +251,12 @@ test.describe('Exam participation', () => {
             examStartEnd,
             examManagement,
         }) => {
-            await examParticipation.startParticipation(studentTwo, course, exam);
-            const textExercise = exerciseArray[0];
+            await examParticipation.startParticipation(studentOne, course, exam);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
 
             // Break the save endpoint before the answer is typed, so the save that follows cannot reach the server.
             const outage = await startSaveOutage(page, `*://*/api/text/exercises/${textExercise.id}/text-submissions`);
-            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textExercise.additionalData!.textFixture!);
+            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textFixture);
             await getExercise(page, textExercise.id!).getByTestId('exam-save-button').click();
             await outage.waitForFirstFailedSave();
 
@@ -297,17 +277,17 @@ test.describe('Exam participation', () => {
             await expect(page.getByTestId('exam-bar-title')).toContainText(examTitle);
             await expect(page.getByTestId('displayTime')).toHaveText(/\S/);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
-            await textExerciseEditor.checkCurrentContent(textExercise.additionalData!.textFixture!);
+            await textExerciseEditor.checkCurrentContent(textFixture);
 
             // The server is reachable again; the hand-in sends the restored answer, which the summary then shows.
             await outage.end();
             await examParticipation.handInEarly();
             await examStartEnd.openSummary();
-            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
+            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textFixture);
             await examParticipation.checkExamTitle(examTitle);
 
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentTwoName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentOne.displayName!);
         });
 
         test('Reloads exam result page and ensures that everything is as expected', async ({ page, login, examParticipation, examNavigation, examStartEnd, examManagement }) => {
@@ -317,14 +297,12 @@ test.describe('Exam participation', () => {
             // Lift to 270s via test.slow() — observed worst case ~140s.
             test.slow();
             await examParticipation.startParticipation(studentFour, course, exam);
-            const textExerciseIndex = 0;
-            const textExercise = exerciseArray[textExerciseIndex];
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
-            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textExercise.additionalData!.textFixture!);
+            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textFixture);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
             await examParticipation.handInEarly();
             await examStartEnd.openSummary();
-            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
+            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textFixture);
             await examParticipation.checkExamTitle(examTitle);
 
             // Reload through the route-restoring helper rather than page.reload() directly. A reload re-bootstraps the
@@ -339,33 +317,21 @@ test.describe('Exam participation', () => {
             // First assertion after the reload still absorbs the full client re-bootstrap: the summary view lazy-loads
             // its chunks, so the default 10s expect timeout is not enough under parallel CI load. checkExamTitle
             // renders in the same pass and keeps the default.
-            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!, RELOAD_RENDER_TIMEOUT);
+            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textFixture, RELOAD_RENDER_TIMEOUT);
             await examParticipation.checkExamTitle(examTitle);
 
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentFourName);
-        });
-
-        test.afterEach('Delete exam', async ({ adminExamAPIRequests }) => {
-            await adminExamAPIRequests.deleteExam(exam);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentFour.displayName!);
         });
     });
 
     test.describe('Normal Hand-in', { tag: '@slow' }, () => {
         let exam: Exam;
+        let textExercise: Exercise;
         const examTitle = 'exam' + generateUUID();
 
-        test.beforeEach('Create exam', async ({ login, adminExamAPIRequests: examAPIRequests, examExerciseGroupCreation }) => {
-            exerciseArray = [];
-
-            await login(admin);
-            exam = await examAPIRequests.createRunningExam({ course, title: examTitle });
-            const exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture });
-            exerciseArray.push(exercise);
-
-            await examAPIRequests.registerStudentForExam(exam, studentFour);
-            await examAPIRequests.generateMissingIndividualExams(exam);
-            await examAPIRequests.prepareExerciseStartForExam(exam);
+        test.beforeEach('Create exam', async ({ browser }) => {
+            ({ exam, textExercise } = await createTextExam(browser, examTitle, [studentFour]));
         });
 
         test('Participates as a student in a registered exam', async ({
@@ -379,10 +345,8 @@ test.describe('Exam participation', () => {
             examManagement,
         }) => {
             await examParticipation.startParticipation(studentFour, course, exam);
-            const textExerciseIndex = 0;
-            const textExercise = exerciseArray[textExerciseIndex];
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
-            await examParticipation.makeSubmission(textExercise.id!, textExercise.type!, textExercise.additionalData);
+            await examParticipation.makeTextExerciseSubmission(textExercise.id!, textFixture);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
 
             // The student works until the exam runs out: its deadline is set now that the student is working, so a slow setup cannot cut it short.
@@ -391,55 +355,63 @@ test.describe('Exam participation', () => {
             await workingTimeDialog.checkDialogMessage('The working time of the exam has been changed.');
             await workingTimeDialog.closeDialog();
             await examParticipation.checkExamFullnameInputExists();
-            await examParticipation.checkYourFullname(studentFourName);
+            await examParticipation.checkYourFullname(studentFour.displayName!);
             const response = await examStartEnd.finishExam();
             expect(response.status()).toBe(200);
-            await examStartEnd.pressShowSummary();
-            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
+            await examStartEnd.openSummary();
+            await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textFixture);
             await examParticipation.checkExamTitle(examTitle);
 
             // The exam ended on its own and the server stored the answer the student gave before that.
             const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
             expect(summary.submitted).toBe(true);
-            await expectStoredAnswers(summary, exerciseArray, { [ExerciseType.TEXT]: true });
+            await expectStoredAnswers(summary, [textExercise], { [ExerciseType.TEXT]: true });
 
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentFourName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentFour.displayName!);
         });
 
-        test.afterEach('Delete exam', async ({ adminExamAPIRequests }) => {
-            await adminExamAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
-    for (const cloneMethod of [GitCloneMethod.httpsWithToken, GitCloneMethod.ssh]) {
-        test.describe('Programming exam with Git submissions', { tag: '@slow' }, () => {
-            let exam: Exam;
-            let programmingExercise: ProgrammingExercise;
+    test.describe('Programming exam with Git submissions', { tag: '@slow' }, () => {
+        // Every test takes the exam as another student, so one worker runs them on an exam that is created only once.
+        test.describe.configure({ mode: 'default' });
 
-            test.beforeEach('Create exam', async ({ login, adminExamAPIRequests: examAPIRequests, examExerciseGroupCreation }) => {
-                await login(admin);
-                exam = await examAPIRequests.createRunningExam({ course, title: 'exam' + generateUUID(), endDate: dayjs().add(5, 'minutes') });
-                const exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, {
-                    submission: cAllSuccessfulSubmission,
-                    progExerciseAssessmentType: ProgrammingExerciseAssessmentType.AUTOMATIC,
-                    programmingLanguage: ProgrammingLanguage.C,
-                });
-                programmingExercise = exercise as ProgrammingExercise;
+        const submissions = [
+            { cloneMethod: GitCloneMethod.httpsWithToken, student: studentTwo },
+            { cloneMethod: GitCloneMethod.ssh, student: studentThree },
+        ];
+        let exam: Exam;
+        let programmingExercise: Exercise;
 
-                await examAPIRequests.registerStudentForExam(exam, studentTwo);
-                await examAPIRequests.generateMissingIndividualExams(exam);
-                await examAPIRequests.prepareExerciseStartForExam(exam);
+        test.beforeAll('Create exam', async ({ browser }) => {
+            await asAdmin(browser, async (examAPIRequests, page) => {
+                exam = await examAPIRequests.createRunningExam({ course, title: 'exam' + generateUUID() });
+                programmingExercise = await new ExamExerciseGroupCreationPage(page, examAPIRequests, new ExerciseAPIRequests(page)).addGroupWithExercise(
+                    exam,
+                    ExerciseType.PROGRAMMING,
+                    {
+                        submission: cAllSuccessfulSubmission,
+                        progExerciseAssessmentType: ProgrammingExerciseAssessmentType.AUTOMATIC,
+                    },
+                );
+                await prepareStudentExams(
+                    examAPIRequests,
+                    exam,
+                    submissions.map(({ student }) => student),
+                );
             });
+        });
 
-            if (cloneMethod === GitCloneMethod.ssh) {
-                test.beforeEach('Setup SSH credentials', async ({ page, login }) => {
-                    await login(studentTwo);
-                    await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ecdsa);
-                    await page.reload();
-                });
-            }
+        test.afterEach('Delete SSH key', async ({ login, accountManagementAPIRequests }) => {
+            await login(studentThree);
+            await accountManagementAPIRequests.deleteSshPublicKey();
+        });
 
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
+
+        for (const { cloneMethod, student } of submissions) {
             test(`Participates in exam by Git submission using ${cloneMethod}`, async ({
                 page,
                 login,
@@ -452,10 +424,14 @@ test.describe('Exam participation', () => {
             }) => {
                 // Git clone + push + CI build takes longer under parallel CI load.
                 test.slow();
-                await examParticipation.startParticipation(studentTwo, course, exam);
+                if (cloneMethod === GitCloneMethod.ssh) {
+                    await login(student);
+                    await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ecdsa);
+                }
+                await examParticipation.startParticipation(student, course, exam);
                 await examNavigation.openOrSaveExerciseByTitle(programmingExercise.exerciseGroup!.title!);
                 const participationId = await examAPIRequests.getOwnParticipationId(exam, programmingExercise.id!);
-                await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, studentTwo, cAllSuccessfulSubmission, 'Solution', { cloneMethod });
+                await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, student, cAllSuccessfulSubmission, 'Solution', { cloneMethod });
                 // Wait for build via API (student-accessible endpoint) before checking UI.
                 await waitForParticipationBuildToFinish(participationId);
                 await examParticipation.checkExerciseScore(
@@ -466,21 +442,10 @@ test.describe('Exam participation', () => {
                 );
                 await examParticipation.handInEarly();
                 await login(instructor);
-                await examManagement.verifySubmitted(course.id!, exam.id!, studentTwoName);
+                await examManagement.verifySubmitted(course.id!, exam.id!, student.displayName!);
             });
-
-            if (cloneMethod === GitCloneMethod.ssh) {
-                test.afterEach('Delete SSH key', async ({ login, accountManagementAPIRequests }) => {
-                    await login(studentTwo);
-                    await accountManagementAPIRequests.deleteSshPublicKey();
-                });
-            }
-
-            test.afterEach('Delete exam', async ({ adminExamAPIRequests }) => {
-                await adminExamAPIRequests.deleteExam(exam);
-            });
-        });
-    }
+        }
+    });
 
     test.describe('Exam announcements', () => {
         let exam: Exam;
@@ -491,7 +456,6 @@ test.describe('Exam participation', () => {
             await login(admin);
             exam = await examAPIRequests.createRunningExam({ course });
             exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture });
-            exerciseArray.push(exercise);
             for (const student of students) {
                 await examAPIRequests.registerStudentForExam(exam, student);
             }
@@ -630,8 +594,6 @@ test.describe('Exam participation', () => {
             },
         );
 
-        test.afterEach('Delete exam', async ({ adminExamAPIRequests }) => {
-            await adminExamAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 });

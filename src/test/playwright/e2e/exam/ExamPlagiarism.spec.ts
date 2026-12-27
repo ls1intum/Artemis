@@ -14,10 +14,7 @@ const course = { id: SEED_COURSES.examParticipation.id } as any;
 test.describe('Exam plagiarism', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     async function handInText(page: Page, exercise: Exercise, text: string) {
         const response = await page.request.post(`api/text/exercises/${exercise.id}/text-submissions`, { data: { text, submitted: true, language: 'ENGLISH' } });

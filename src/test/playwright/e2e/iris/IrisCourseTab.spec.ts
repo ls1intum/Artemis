@@ -73,10 +73,7 @@ test.describe('Iris course tab (real Pyris)', { tag: '@slow' }, () => {
         exercise = await exerciseAPIRequests.createTextExerciseWithDates({ course }, released, due, due.add(1, 'hour'), 'IrisEx ' + generateUUID());
     });
 
-    test.afterEach('Delete the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     test('offers the course lectures and exercises in the context picker, loaded only when it is opened', async ({ page }) => {
         const lectureRequests: string[] = [];

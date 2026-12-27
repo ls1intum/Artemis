@@ -2,6 +2,8 @@ import { test as base } from './baseFixtures';
 import { LoginPage } from './pageobjects/LoginPage';
 import { admin, UserCredentials } from './users';
 import { createAuthenticatedApiContext } from './authenticatedApiContext';
+import { Cleanup } from './cleanup';
+import { DELETION_COMPLETION_TIMEOUT } from './timeouts';
 import { NavigationBar } from './pageobjects/NavigationBar';
 import { CourseManagementAPIRequests } from './requests/CourseManagementAPIRequests';
 import { CourseManagementPage } from './pageobjects/course/CourseManagementPage';
@@ -26,7 +28,6 @@ import { ExamExerciseGroupCreationPage } from './pageobjects/exam/ExamExerciseGr
 import { ExamNavigationBar } from './pageobjects/exam/ExamNavigationBar';
 import { ExamParticipationPage } from './pageobjects/exam/ExamParticipationPage';
 import { ExamStartEndPage } from './pageobjects/exam/ExamStartEndPage';
-import { CoursesPage } from './pageobjects/course/CoursesPage';
 import { ExamAssessmentPage } from './pageobjects/assessment/ExamAssessmentPage';
 import { CourseAssessmentDashboardPage } from './pageobjects/assessment/CourseAssessmentDashboardPage';
 import { ExerciseAssessmentDashboardPage } from './pageobjects/assessment/ExerciseAssessmentDashboardPage';
@@ -54,7 +55,6 @@ import { DragAndDropQuiz } from './pageobjects/exercises/quiz/DragAndDropQuiz';
 import { ModelingExerciseFeedbackPage } from './pageobjects/exercises/modeling/ModelingExerciseFeedbackPage';
 import { ProgrammingExerciseAssessmentPage } from './pageobjects/assessment/ProgrammingExerciseAssessmentPage';
 import { ProgrammingExerciseFeedbackPage } from './pageobjects/exercises/programming/ProgrammingExerciseFeedbackPage';
-import { CodeAnalysisGradingPage } from './pageobjects/exercises/programming/CodeAnalysisGradingPage';
 import { ScaFeedbackModal } from './pageobjects/exercises/programming/ScaFeedbackModal';
 import { ExerciseFormPage } from './pageobjects/exercises/ExerciseFormPage';
 import { FileUploadExerciseCreationPage } from './pageobjects/exercises/file-upload/FileUploadExerciseCreationPage';
@@ -109,7 +109,6 @@ export type ArtemisPageObjects = {
     presentationAssessmentManagement: PresentationAssessmentManagementPage;
     courseManagementExercises: CourseManagementExercisesPage;
     courseCreation: CourseCreationPage;
-    courseList: CoursesPage;
     courseOverview: CourseOverviewPage;
     courseMessages: CourseMessagesPage;
     courseCommunication: CourseCommunicationPage;
@@ -144,7 +143,6 @@ export type ArtemisPageObjects = {
     programmingExerciseOverview: ProgrammingExerciseOverviewPage;
     programmingExerciseParticipations: ProgrammingExerciseParticipationsPage;
     programmingExerciseRepository: RepositoryPage;
-    programmingExercisesScaConfig: CodeAnalysisGradingPage;
     programmingExerciseScaFeedback: ScaFeedbackModal;
     programmingExerciseSubmissions: ProgrammingExerciseSubmissionsPage;
     programmingExerciseExportDialog: ProgrammingExerciseExportDialog;
@@ -176,7 +174,17 @@ export type ArtemisRequests = {
 /**
  * Custom test object extended to use Artemis related fixtures.
  */
-export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRequests & { recoverNavigation: boolean }>({
+export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRequests & { recoverNavigation: boolean }, { cleanup: Cleanup }>({
+    /** Deletes test data in the background, for all afterEach and afterAll hooks of a worker. See {@link Cleanup}. */
+    cleanup: [
+        async ({ playwright }, use, workerInfo) => {
+            const cleanup = new Cleanup(() => createAuthenticatedApiContext(playwright.request, workerInfo.project.use.baseURL!, admin, ['ROLE_ADMIN', 'ROLE_SUPER_ADMIN']));
+            await use(cleanup);
+            await cleanup.finish();
+        },
+        // The last deletion may start just before the worker ends, and has its own timeout.
+        { scope: 'worker', timeout: DELETION_COMPLETION_TIMEOUT + 30_000 },
+    ],
     // Navigation/request-count contracts must be able to observe one unmodified navigation.
     recoverNavigation: [true, { option: true }],
     /**
@@ -335,9 +343,6 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
     courseCreation: async ({ page }, use) => {
         await use(new CourseCreationPage(page));
     },
-    courseList: async ({ page }, use) => {
-        await use(new CoursesPage(page));
-    },
     courseOverview: async ({ page }, use) => {
         await use(new CourseOverviewPage(page));
     },
@@ -440,9 +445,6 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
     },
     programmingExerciseRepository: async ({ page }, use) => {
         await use(new RepositoryPage(page));
-    },
-    programmingExercisesScaConfig: async ({ page }, use) => {
-        await use(new CodeAnalysisGradingPage(page));
     },
     programmingExerciseScaFeedback: async ({ page }, use) => {
         await use(new ScaFeedbackModal(page));

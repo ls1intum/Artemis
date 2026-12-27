@@ -484,8 +484,8 @@ test.describe('Message interactions', { tag: '@fast' }, () => {
             original = await communicationAPIRequests.createCourseMessage(course, source.id!, 'channel', longContent);
         });
 
-        test.afterEach(async ({ courseManagementAPIRequests }) => {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+        test.afterEach(({ cleanup }) => {
+            cleanup.deleteCourse(course);
             course = undefined;
         });
 

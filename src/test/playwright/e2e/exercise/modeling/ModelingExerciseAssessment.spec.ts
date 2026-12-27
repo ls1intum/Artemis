@@ -23,8 +23,7 @@ test.describe('Modeling Exercise Assessment', { tag: '@slow' }, () => {
         await Commands.login(page, admin);
         modelingExercise = await exerciseAPIRequests.createModelingExercise({ course });
         await Commands.login(page, studentOne);
-        const response = await exerciseAPIRequests.startExerciseParticipation(modelingExercise.id!);
-        const participation = await response.json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(modelingExercise.id!);
         participationId = participation.id;
         await exerciseAPIRequests.makeModelingExerciseSubmission(modelingExercise.id!, participation);
         await Commands.login(page, instructor);

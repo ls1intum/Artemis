@@ -18,10 +18,7 @@ const course = { id: SEED_COURSES.examParticipation.id } as any;
 test.describe('Exam start window', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The student waits for the planned start and is taken into the exam when it begins', async ({
         browser,

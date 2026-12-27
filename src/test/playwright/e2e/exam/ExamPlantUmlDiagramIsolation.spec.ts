@@ -1,10 +1,10 @@
 import { test } from '../../support/fixtures';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { expect, Page } from '@playwright/test';
-import { admin, studentTwo } from '../../support/users';
-import { generateUUID } from '../../support/utils';
+import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests';
+import { studentThree, studentTwo } from '../../support/users';
+import { asAdmin, generateUUID } from '../../support/utils';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { ProgrammingLanguage } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 
 /**
@@ -48,6 +48,9 @@ function plantUmlDiagram(page: Page, exerciseId: number, index: number) {
 const course = { id: SEED_COURSES.examManagement.id } as any;
 
 test.describe('Exam PlantUML diagram isolation', { tag: '@slow' }, () => {
+    // Every test takes the exam as another student, so one worker runs them on an exam that is created only once.
+    test.describe.configure({ mode: 'default' });
+
     let exam: Exam;
     let exerciseA: ProgrammingExercise;
     let exerciseB: ProgrammingExercise;
@@ -56,45 +59,46 @@ test.describe('Exam PlantUML diagram isolation', { tag: '@slow' }, () => {
     let groupTitleB: string;
     let groupTitleC: string;
 
-    test.beforeEach('Create exam with 3 programming exercises', async ({ login, adminExamAPIRequests: examAPIRequests, exerciseAPIRequests }) => {
-        await login(admin);
+    test.beforeAll('Create exam with 3 programming exercises', async ({ browser }) => {
+        await asAdmin(browser, async (examAPIRequests, page) => {
+            const exerciseAPIRequests = new ExerciseAPIRequests(page);
+            exam = await examAPIRequests.createRunningExam({ course, title: 'PlantUML Isolation ' + generateUUID(), examMaxPoints: 30, numberOfExercisesInExam: 3 });
 
-        exam = await examAPIRequests.createRunningExam({ course, title: 'PlantUML Isolation ' + generateUUID(), examMaxPoints: 30, numberOfExercisesInExam: 3 });
+            // Create 3 exercise groups with programming exercises, each with a DIFFERENT PlantUML diagram.
+            // The distinct class names in the diagrams allow us to detect cross-contamination.
+            groupTitleA = 'Group Alpha ' + generateUUID();
+            const exerciseGroupA = await examAPIRequests.addExerciseGroupForExam(exam, groupTitleA);
+            exerciseA = await exerciseAPIRequests.createProgrammingExercise({
+                exerciseGroup: exerciseGroupA,
+                title: 'Exercise Alpha ' + generateUUID(),
+                problemStatement: problemStatementA,
+            });
 
-        // Create 3 exercise groups with programming exercises, each with a DIFFERENT PlantUML diagram.
-        // The distinct class names in the diagrams allow us to detect cross-contamination.
-        groupTitleA = 'Group Alpha ' + generateUUID();
-        const exerciseGroupA = await examAPIRequests.addExerciseGroupForExam(exam, groupTitleA);
-        exerciseA = await exerciseAPIRequests.createProgrammingExercise({
-            exerciseGroup: exerciseGroupA,
-            title: 'Exercise Alpha ' + generateUUID(),
-            problemStatement: problemStatementA,
-            programmingLanguage: ProgrammingLanguage.C,
+            groupTitleB = 'Group Beta ' + generateUUID();
+            const exerciseGroupB = await examAPIRequests.addExerciseGroupForExam(exam, groupTitleB);
+            exerciseB = await exerciseAPIRequests.createProgrammingExercise({
+                exerciseGroup: exerciseGroupB,
+                title: 'Exercise Beta ' + generateUUID(),
+                problemStatement: problemStatementB,
+            });
+
+            groupTitleC = 'Group Gamma ' + generateUUID();
+            const exerciseGroupC = await examAPIRequests.addExerciseGroupForExam(exam, groupTitleC);
+            exerciseC = await exerciseAPIRequests.createProgrammingExercise({
+                exerciseGroup: exerciseGroupC,
+                title: 'Exercise Gamma ' + generateUUID(),
+                problemStatement: problemStatementC,
+            });
+
+            // These diagrams use no test-result colouring, so template builds are irrelevant to rendering.
+            await examAPIRequests.registerStudentForExam(exam, studentTwo);
+            await examAPIRequests.registerStudentForExam(exam, studentThree);
+            await examAPIRequests.generateMissingIndividualExams(exam);
+            await examAPIRequests.prepareExerciseStartForExam(exam);
         });
-
-        groupTitleB = 'Group Beta ' + generateUUID();
-        const exerciseGroupB = await examAPIRequests.addExerciseGroupForExam(exam, groupTitleB);
-        exerciseB = await exerciseAPIRequests.createProgrammingExercise({
-            exerciseGroup: exerciseGroupB,
-            title: 'Exercise Beta ' + generateUUID(),
-            problemStatement: problemStatementB,
-            programmingLanguage: ProgrammingLanguage.C,
-        });
-
-        groupTitleC = 'Group Gamma ' + generateUUID();
-        const exerciseGroupC = await examAPIRequests.addExerciseGroupForExam(exam, groupTitleC);
-        exerciseC = await exerciseAPIRequests.createProgrammingExercise({
-            exerciseGroup: exerciseGroupC,
-            title: 'Exercise Gamma ' + generateUUID(),
-            problemStatement: problemStatementC,
-            programmingLanguage: ProgrammingLanguage.C,
-        });
-
-        // These diagrams use no test-result colouring, so template builds are irrelevant to rendering.
-        await examAPIRequests.registerStudentForExam(exam, studentTwo);
-        await examAPIRequests.generateMissingIndividualExams(exam);
-        await examAPIRequests.prepareExerciseStartForExam(exam);
     });
+
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     /**
      * Core regression test: verifies that each exercise renders its own PlantUML diagram.
@@ -216,7 +220,7 @@ test.describe('Exam PlantUML diagram isolation', { tag: '@slow' }, () => {
      * After the navigation, every exercise's PlantUML SVG must still be attached to the DOM.
      */
     test('PlantUML diagrams survive navigating back and forth and rapid switching', async ({ page, examParticipation, examNavigation }) => {
-        await examParticipation.startParticipation(studentTwo, course, exam);
+        await examParticipation.startParticipation(studentThree, course, exam);
 
         // --- Part 1: forward, then BACK navigation ---
         await examNavigation.openOrSaveExerciseByTitle(groupTitleA);
@@ -239,9 +243,5 @@ test.describe('Exam PlantUML diagram isolation', { tag: '@slow' }, () => {
         await expect(plantUmlDiagram(page, exerciseB.id!, 0).locator('svg')).toBeAttached({ timeout: 30000 });
         await expect(plantUmlDiagram(page, exerciseC.id!, 0).locator('svg')).toBeAttached({ timeout: 30000 });
         await expect(plantUmlDiagram(page, exerciseC.id!, 1).locator('svg')).toBeAttached({ timeout: 30000 });
-    });
-
-    test.afterEach('Delete exam', async ({ adminExamAPIRequests }) => {
-        await adminExamAPIRequests.deleteExam(exam);
     });
 });

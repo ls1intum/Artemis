@@ -130,8 +130,5 @@ test.describe('Exam submission overview publication date', { tag: '@slow' }, () 
         expect(summaryResponse.status()).toBe(200);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });

@@ -5,7 +5,7 @@ import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, t
 import { test } from '../../../support/fixtures';
 import { generateUUID, readResponseJson } from '../../../support/utils';
 import { expect } from '@playwright/test';
-import { Exercise, ExerciseMode, ProgrammingLanguage } from '../../../support/constants';
+import { Exercise, ExerciseMode, ExerciseType, ProgrammingLanguage } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
 import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 import { TIMELINE_DATE_FORMAT } from '../../../support/pageobjects/exercises/programming/ProgrammingExerciseCreationPage';
@@ -17,10 +17,9 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
     test.describe('Programming exercise creation', () => {
         let createdExerciseId: number | undefined;
 
-        test.afterEach('Delete created exercise', async ({ login, exerciseAPIRequests }) => {
+        test.afterEach('Delete created exercise', ({ cleanup }) => {
             if (createdExerciseId) {
-                await login(admin);
-                await exerciseAPIRequests.deleteProgrammingExercise(createdExerciseId);
+                cleanup.deleteExercise(ExerciseType.PROGRAMMING, createdExerciseId);
                 createdExerciseId = undefined;
             }
         });
@@ -111,10 +110,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             exercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
         });
 
-        test.afterEach('Delete programming exercise', async ({ login, exerciseAPIRequests }) => {
-            await login(admin);
-            await exerciseAPIRequests.deleteProgrammingExercise(exercise.id!);
-        });
+        test.afterEach('Delete programming exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id));
 
         test('Keeps a start date that the simple mode hides', async ({ page, exerciseForm, programmingExerciseCreation }) => {
             const editUrl = `/course-management/${course.id}/programming-exercises/${exercise.id}/edit`;
@@ -135,7 +131,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
         });
     });
 
-    test('Keeps detail buttons compact and editing actions readable at every screen width', async ({ login, page, exerciseAPIRequests }) => {
+    test('Keeps detail buttons compact and editing actions readable at every screen width', async ({ cleanup, login, page, exerciseAPIRequests }) => {
         // The layout must also hold when a deployment exposes generation. This exercises the visible,
         // configuration-disabled C variant action without requiring a generation worker or changing server settings.
         await page.route('**/management/info', async (route) => {
@@ -203,7 +199,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
                 await checkDetails();
             });
         } finally {
-            await exerciseAPIRequests.deleteProgrammingExercise(exercise.id!);
+            cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id);
         }
     });
 

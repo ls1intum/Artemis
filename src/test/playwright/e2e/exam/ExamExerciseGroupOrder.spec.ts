@@ -14,10 +14,7 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam exercise group order', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     /** The titles of the groups in the order in which the page lists them. */
     async function listedGroupTitles(page: Page): Promise<string[]> {

@@ -4,6 +4,7 @@ import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import multipleChoiceQuizTemplate from '../../fixtures/exercise/quiz/multiple_choice/template.json';
 import { expect } from '@playwright/test';
+import { ExerciseType } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 
 const course = { id: SEED_COURSES.general.id } as any;
@@ -43,21 +44,9 @@ test.describe('Course exercise', { tag: '@fast' }, () => {
             await expect(courseOverview.getExercise(exercise3!.title!)).toBeHidden();
         });
 
-        test.afterEach('Delete Exercises', async ({ exerciseAPIRequests }) => {
-            const deletions: Promise<void>[] = [];
-            for (const exercise of [exercise1, exercise2, exercise3]) {
-                if (exercise?.id !== undefined) {
-                    deletions.push(exerciseAPIRequests.deleteQuizExercise(exercise.id));
-                }
-            }
-            if (anchorExercise?.id !== undefined) {
-                deletions.push(exerciseAPIRequests.deleteTextExercise(anchorExercise.id));
-            }
-            const results = await Promise.allSettled(deletions);
-            const failures = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
-            if (failures.length > 0) {
-                throw new AggregateError(failures, `Failed to delete course exercise fixtures:\n${failures.map((failure) => String(failure)).join('\n')}`);
-            }
+        test.afterEach('Delete Exercises', ({ cleanup }) => {
+            [exercise1, exercise2, exercise3].forEach((exercise) => cleanup.deleteExercise(ExerciseType.QUIZ, exercise?.id));
+            cleanup.deleteExercise(ExerciseType.TEXT, anchorExercise?.id);
         });
     });
 

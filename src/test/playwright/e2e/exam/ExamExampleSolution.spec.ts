@@ -18,10 +18,7 @@ const exampleSolution = 'Example Solution';
 test.describe('Exam example solution', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The example solution is hidden until its publication date, then the student can show and hide it', async ({
         browser,

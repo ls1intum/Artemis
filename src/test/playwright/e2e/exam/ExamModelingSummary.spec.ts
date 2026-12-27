@@ -1,12 +1,10 @@
 import { expect } from '@playwright/test';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { admin, instructor, studentOne, tutor } from '../../support/users';
+import { instructor, studentOne, tutor } from '../../support/users';
 import { test } from '../../support/fixtures';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseType } from '../../support/constants';
 import { newBrowserPage, prepareEndedExam, startAssessing } from '../../support/utils';
-import { Commands } from '../../support/commands';
-import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 import { EXAM_DASHBOARD_TIMEOUT } from '../../support/timeouts';
 
 const SUB_PIXEL_TOLERANCE = 1;
@@ -75,10 +73,5 @@ test.describe.serial('Exam modeling summary', { tag: '@slow' }, () => {
             .toBe(true);
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });

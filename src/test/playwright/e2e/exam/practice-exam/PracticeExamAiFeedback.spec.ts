@@ -16,10 +16,7 @@ const course = { id: SEED_COURSES.practiceExam.id } as any;
 test.describe('Test exam AI feedback requests', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Requests that can not be fulfilled are refused without using up a request, and only the owner may ask', async ({
         page,

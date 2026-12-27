@@ -27,13 +27,12 @@ test.describe('Exam working time', { tag: '@slow' }, () => {
         return page;
     }
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
+    test.afterEach('Delete exam', async ({ cleanup }) => {
         for (const openedPage of openedPages) {
             await openedPage.context().close();
         }
         openedPages = [];
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
+        cleanup.deleteExam(exam);
     });
 
     test('An individual extension reaches only that student, and a later change of the whole exam rescales it', async ({

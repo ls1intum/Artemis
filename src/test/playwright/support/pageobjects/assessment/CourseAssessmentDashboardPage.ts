@@ -8,10 +8,6 @@ export class CourseAssessmentDashboardPage {
         this.page = page;
     }
 
-    async openComplaints() {
-        await this.page.locator('[data-testid="open-complaints"]').click();
-    }
-
     /**
      * Opens a complaint from the course-wide complaints list.
      *

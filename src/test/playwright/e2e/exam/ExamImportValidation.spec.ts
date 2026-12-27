@@ -8,6 +8,7 @@ import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { SEED_COURSES } from '../../support/seedData';
+import { ExerciseType } from '../../support/constants';
 
 /**
  * Verifies the per-field validation messages of the exam exercise import table (PR #12940).
@@ -38,10 +39,7 @@ test.describe('Exam import validation messages', { tag: '@fast' }, () => {
         textExercise = await exerciseAPIRequests.createTextExercise({ exerciseGroup }, 'Text ' + generateUUID());
     });
 
-    test.afterEach('Delete the exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete the exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('shows actionable error messages below invalid fields during exam import', async ({ login, page }) => {
         // Importing the exam into its own course renders the exercise-import table with editable group / exercise fields.
@@ -180,15 +178,14 @@ test.describe('Exam import with a clashing programming exercise', { tag: '@slow'
 
     // Everything this test created lives in seed courses that other tests share: the source exam, the imported exam and the exercise that
     // was created in the target course to provoke the clash.
-    test.afterEach('Delete the exams and the clashing exercise', async ({ login, examAPIRequests, exerciseAPIRequests }) => {
-        await login(admin);
+    test.afterEach('Delete the exams and the clashing exercise', ({ cleanup }) => {
         if (importedExamId !== undefined) {
-            await examAPIRequests.deleteExam({ id: importedExamId, course: targetCourse } as Exam);
+            cleanup.deleteExam({ id: importedExamId, course: targetCourse } as Exam);
         }
-        await examAPIRequests.deleteExam(sourceExam);
+        cleanup.deleteExam(sourceExam);
         // The setup may have failed before the exercise existed.
         if (clashingTargetExercise?.id !== undefined) {
-            await exerciseAPIRequests.deleteProgrammingExercise(clashingTargetExercise.id);
+            cleanup.deleteExercise(ExerciseType.PROGRAMMING, clashingTargetExercise.id);
         }
     });
 });

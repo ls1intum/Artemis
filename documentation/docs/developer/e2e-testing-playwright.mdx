@@ -15,13 +15,13 @@ import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 Use Playwright for a workflow that crosses the browser, server and database.
 For a change confined to one layer, start with [client tests](/developer/guidelines/client-tests) or [server tests](/developer/guidelines/server-tests).
 
-| Task | Start here |
-| --- | --- |
-| Find the tests affected by a pull request | [Select specs from the committed diff](#select-tests-for-a-pull-request) |
-| Try a single spec or reproduce a failure | [Check the local environment](#set-up-playwright-locally) |
+| Task                                        | Start here                                                                                                 |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Find the tests affected by a pull request   | [Select specs from the committed diff](#select-tests-for-a-pull-request)                                   |
+| Try a single spec or reproduce a failure    | [Check the local environment](#set-up-playwright-locally)                                                  |
 | Add a workflow or check a responsive layout | [Write a test](#best-practices-when-writing-new-e2e-tests) or [measure the layout](#layout-contract-tests) |
-| Understand a skipped or failing check | [Read the CI result](#ci-pipeline) or [inspect a scheduled run](/developer/nightly-ci#current-status) |
-| Ask an AI agent to test a branch | [Give the agent a scope and a reporting format](/developer/work-with-ai#testing-a-change-with-an-agent) |
+| Understand a skipped or failing check       | [Read the CI result](#ci-pipeline) or [inspect a scheduled run](/developer/nightly-ci#current-status)      |
+| Ask an AI agent to test a branch            | [Give the agent a scope and a reporting format](/developer/work-with-ai#testing-a-change-with-an-agent)    |
 
 ## Select tests for a pull request
 
@@ -88,11 +88,11 @@ pnpm --dir src/test/playwright install --frozen-lockfile
 
 ### Choose the runner {/* #supporting-scripts-overview */}
 
-| What changed | Runner |
-| --- | --- |
-| A typical user workflow | **Single node** runs Spring Boot and Angular on the host. Docker runs PostgreSQL, PlantUML and the exam PDF renderer. |
-| Distributed state, cache invalidation, LocalCI dispatch, scheduling or WebSocket delivery across nodes | **Multi-node** runs three JVMs from the WAR with nginx, Valkey and a shared broker. Reproduce the behavior across nodes. |
-| Kubernetes build execution | Use the [Kubernetes setup](https://github.com/ls1intum/Artemis/blob/develop/deployment/kubernetes/run-localci-kubernetes.sh). Neither fast runner selects the Kubernetes project. |
+| What changed                                                                                           | Runner                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A typical user workflow                                                                                | **Single node** runs Spring Boot and Angular on the host. Docker runs PostgreSQL, PlantUML and the exam PDF renderer.                                                             |
+| Distributed state, cache invalidation, LocalCI dispatch, scheduling or WebSocket delivery across nodes | **Multi-node** runs three JVMs from the WAR with nginx, Valkey and a shared broker. Reproduce the behavior across nodes.                                                          |
+| Kubernetes build execution                                                                             | Use the [Kubernetes setup](https://github.com/ls1intum/Artemis/blob/develop/deployment/kubernetes/run-localci-kubernetes.sh). Neither fast runner selects the Kubernetes project. |
 
 ### Run a single spec {/* #fast-local-runner-recommended-for-development */}
 
@@ -174,11 +174,11 @@ Look for the project, spec path and test title. A listed test has yet to execute
 
 ### Test projects {/* #test-projects-fast-and-slow-tests */}
 
-| Project | Selection and example |
-| --- | --- |
-| `fast-tests` | Untagged tests and `@fast`, such as a login. |
-| `slow-tests` | `@slow`, for example waiting for a programming build. |
-| `multi-node-tests` | `@multi-node`, for example shared state across two core nodes. |
+| Project            | Selection and example                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `fast-tests`       | Untagged tests and `@fast`, such as a login.                                                                    |
+| `slow-tests`       | `@slow`, for example waiting for a programming build.                                                           |
+| `multi-node-tests` | `@multi-node`, for example shared state across two core nodes.                                                  |
 | `kubernetes-tests` | `@kubernetes`. The Kubernetes LocalCI spec also carries `@multi-node` to exclude it from the ordinary projects. |
 
 The first two projects exclude `@multi-node`. The multi-node project excludes `@kubernetes`.
@@ -204,8 +204,16 @@ The workers already use the whole CPU of the CI runner, so more workers do not s
   unless the test is about it.
 - **Wait for the state, never for a time.** Wait for the response or a visible result of the action. `waitForTimeout` costs its full
   time in every run.
-- **Share expensive data between tests that only read it.** A new programming exercise needs two builds before a student can start.
-  Create it in `beforeAll` and give each test its own student or participation.
+- **Share expensive data between tests that only read it.** Create it in `beforeAll` and give each test its own student or participation.
+  Add `test.describe.configure({ mode: 'default' })`, otherwise every worker that takes one of the tests creates the data again.
+- **Check variants of one behaviour in one test.** Every test loads the client again. Loop over the variants with one `test.step` each
+  when they use the same page, such as the key that applies a format in the message editor.
+- **Build only what the test is about.** The build agent runs two builds at a time, so every build delays the ones that other tests wait for.
+  `createProgrammingExercise` therefore uses a short build plan that compiles the code and runs it once. Pass `useTemplateBuildPlan: true` when
+  the test is about the results of the template.
+- **Delete in the background.** Use the `cleanup` fixture in `afterEach` and `afterAll`, for example
+  `test.afterEach(({ cleanup }) => cleanup.deleteExam(exam))`. The next test starts meanwhile. The worker waits for all deletions at the end,
+  and a failed one fails the run.
 - **Do not register a route for all tests.** Playwright disables the HTTP cache of a browser context as soon as it has one route, and every
   page load then downloads the whole client again. Read bodies with `readResponseJson`, and limit `page.route` to the test that needs it.
 
@@ -214,12 +222,12 @@ Client coverage is off by default, because it slows down every page. Add `--cove
 
 ## Diagnose a failed run
 
-| Symptom | First check |
-| --- | --- |
-| No tests found | Repeat [discovery](#functionalities-covered) with the same project, file and title filter. Check the path relative to `src/test/playwright`. |
-| Startup or login failed | Check the server and client logs in `.e2e-local/` or the individual `server-N.log` files in `.e2e-local-multinode-fast/`. Verify the URL, readiness and seed data. |
-| A browser assertion failed | Open the first failing step and inspect the trace from the first retry under `src/test/playwright/test-results/`, if available. Compare the same spec on the base revision with the same topology. |
-| Only the integration branch fails | Compare the projects, number of nodes, worker count and [CI selection](#ci-pipeline) before attributing the failure to the PR. |
+| Symptom                           | First check                                                                                                                                                                                        |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No tests found                    | Repeat [discovery](#functionalities-covered) with the same project, file and title filter. Check the path relative to `src/test/playwright`.                                                       |
+| Startup or login failed           | Check the server and client logs in `.e2e-local/` or the individual `server-N.log` files in `.e2e-local-multinode-fast/`. Verify the URL, readiness and seed data.                                 |
+| A browser assertion failed        | Open the first failing step and inspect the trace from the first retry under `src/test/playwright/test-results/`, if available. Compare the same spec on the base revision with the same topology. |
+| Only the integration branch fails | Compare the projects, number of nodes, worker count and [CI selection](#ci-pipeline) before attributing the failure to the PR.                                                                     |
 
 Check the runner exit status, executed tests, retries, skips and failures. The fast runners write JUnit results under
 `src/test/playwright/test-reports/` and clear previous results on the next run. Preserve needed artifacts before rerunning.
@@ -230,18 +238,18 @@ Include the commit, command, topology, selection reason and any omitted coverage
 Suppose a student can submit an exam but loses the answer on reload. A useful test follows that student through the reload.
 An assertion on the submit button alone would still pass with the bug.
 
-| Decision | Example |
-| --- | --- |
-| <span id="understanding-the-system-and-requirements">Actor and outcome</span> | A student can reopen the submitted answer. |
-| <span id="identify-main-test-scenarios">Main path</span> | Enter an answer, submit, reload and inspect the saved answer. |
-| <span id="identify-edge-test-scenarios">Boundary</span> | Cover an expired exam separately if the change affects the deadline. |
-| <span id="write-tests-as-development-progresses">Regression</span> | Reproduce the loss on the affected revision and run the same assertion after the fix. |
-| <span id="keep-tests-focused">Scope</span> | Use an API helper to prepare the exam. Keep the student submission in the browser. |
-| <span id="make-tests-independent">Isolation</span> | Give each test its own exam and clean up even if the assertion fails. |
-| <span id="use-descriptive-test-names">Name</span> | `Student sees the submitted answer after reloading the exam` |
-| <span id="use-similar-test-setups">Reuse</span> | Look for an existing exam fixture and page object before adding setup code. |
-| <span id="do-not-ignore-failing-tests">Failure</span> | Identify the first missing state in the trace before changing the test. |
-| <span id="regularly-review-and-refactor-your-tests">Maintenance</span> | Update the spec's module dependencies when a workflow starts exercising another module. |
+| Decision                                                                      | Example                                                                                 |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| <span id="understanding-the-system-and-requirements">Actor and outcome</span> | A student can reopen the submitted answer.                                              |
+| <span id="identify-main-test-scenarios">Main path</span>                      | Enter an answer, submit, reload and inspect the saved answer.                           |
+| <span id="identify-edge-test-scenarios">Boundary</span>                       | Cover an expired exam separately if the change affects the deadline.                    |
+| <span id="write-tests-as-development-progresses">Regression</span>            | Reproduce the loss on the affected revision and run the same assertion after the fix.   |
+| <span id="keep-tests-focused">Scope</span>                                    | Use an API helper to prepare the exam. Keep the student submission in the browser.      |
+| <span id="make-tests-independent">Isolation</span>                            | Give each test its own exam and clean up even if the assertion fails.                   |
+| <span id="use-descriptive-test-names">Name</span>                             | `Student sees the submitted answer after reloading the exam`                            |
+| <span id="use-similar-test-setups">Reuse</span>                               | Look for an existing exam fixture and page object before adding setup code.             |
+| <span id="do-not-ignore-failing-tests">Failure</span>                         | Identify the first missing state in the trace before changing the test.                 |
+| <span id="regularly-review-and-refactor-your-tests">Maintenance</span>        | Update the spec's module dependencies when a workflow starts exercising another module. |
 
 ## Write and debug tests {/* #playwright-testing-best-practices */}
 
@@ -336,13 +344,13 @@ Check [CI](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/ci
 [the E2E workflow](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/ci-e2e.yml).
 The workflow then decides which jobs to run.
 
-| Event or decision | Expected E2E coverage |
-| --- | --- |
-| Draft, fork PR, documentation-only or unit-test-only PR | E2E can be skipped before selection. Check **Detect Changed Areas** and the PR state. |
-| Eligible internal PR with a selection | Phase 1 runs the relevant specs on one node. Phase 2 is intentionally omitted. |
-| PR requiring the full suite | **Run All E2E Tests (PR)** runs the single-node projects in one job. |
-| A caller explicitly requests full PR mode with a selection | Phase 2 covers the remainder after Phase 1 clears its gate. A blocking Phase 1 result prevents Phase 2. |
-| Eligible non-PR run | The full multi-node job also runs the cluster project. A queued `develop` push can be superseded by a newer revision. |
+| Event or decision                                          | Expected E2E coverage                                                                                                 |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Draft, fork PR, documentation-only or unit-test-only PR    | E2E can be skipped before selection. Check **Detect Changed Areas** and the PR state.                                 |
+| Eligible internal PR with a selection                      | Phase 1 runs the relevant specs on one node. Phase 2 is intentionally omitted.                                        |
+| PR requiring the full suite                                | **Run All E2E Tests (PR)** runs the single-node projects in one job.                                                  |
+| A caller explicitly requests full PR mode with a selection | Phase 2 covers the remainder after Phase 1 clears its gate. A blocking Phase 1 result prevents Phase 2.               |
+| Eligible non-PR run                                        | The full multi-node job also runs the cluster project. A queued `develop` push can be superseded by a newer revision. |
 
 For a complete branch run, an authorized maintainer can dispatch **CI** with `force_build=true`.
 Rerunning the same PR event retains its scope. See [pull request readiness](/developer/development-process#pull-request-readiness) for the other checks.

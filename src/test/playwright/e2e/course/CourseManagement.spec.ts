@@ -7,7 +7,6 @@ import { expect } from '@playwright/test';
 import { Fixtures } from '../../fixtures/fixtures';
 import multipleChoiceQuizTemplate from '../../fixtures/exercise/quiz/multiple_choice/template.json';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
-import { ProgrammingLanguage } from '../../support/constants';
 
 // Common primitives
 const courseData = {
@@ -54,7 +53,7 @@ export interface CourseSummary {
 }
 
 test.describe('Course management', { tag: '@fast' }, () => {
-    test('keeps the course chart values inside the doughnut rings', async ({ page, login, courseManagement, courseManagementAPIRequests }) => {
+    test('keeps the course chart values inside the doughnut rings', async ({ cleanup, page, login, courseManagement, courseManagementAPIRequests }) => {
         await login(admin);
         const course = await courseManagementAPIRequests.createCourse();
         try {
@@ -95,7 +94,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
                 }
             }
         } finally {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+            cleanup.deleteCourse(course);
         }
     });
 
@@ -133,9 +132,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
             await expect(courseManagement.getNumberOfStudents().filter({ hasText: '0' })).toBeVisible();
         });
 
-        test.afterEach(async ({ courseManagementAPIRequests }) => {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
-        });
+        test.afterEach(({ cleanup }) => cleanup.deleteCourse(course));
     });
 
     test.describe('Course creation', () => {
@@ -236,9 +233,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
             await expect(courseManagement.getMaxRequestMoreFeedbackTimeDays().filter({ hasText: courseData.maxRequestMoreFeedbackTimeDays.toString() })).toBeVisible();
         });
 
-        test.afterEach(async ({ courseManagementAPIRequests }) => {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
-        });
+        test.afterEach(({ cleanup }) => cleanup.deleteCourse(course));
     });
 
     test.describe('Course edit', () => {
@@ -275,9 +270,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
             await expect(courseManagement.getCourseTestCourse().locator(convertBooleanToCheckIconClass(editedCourseData.testCourse))).toBeVisible();
         });
 
-        test.afterEach('Delete course', async ({ courseManagementAPIRequests }) => {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
-        });
+        test.afterEach('Delete course', ({ cleanup }) => cleanup.deleteCourse(course));
     });
 
     test.describe('Course deletion', () => {
@@ -318,7 +311,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
             await courseManagementAPIRequests.addTutorToCourse(course, tutor);
             await courseManagementAPIRequests.addInstructorToCourse(course, instructor);
 
-            await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
+            await exerciseAPIRequests.createProgrammingExercise({ course });
 
             await exerciseAPIRequests.createModelingExercise({ course });
             await exerciseAPIRequests.createModelingExercise({ course });
@@ -389,9 +382,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
                 await courseManagement.checkCourseHasNoIcon();
             });
 
-            test.afterEach('Delete course', async ({ courseManagementAPIRequests }) => {
-                await courseManagementAPIRequests.deleteCourse(course, admin);
-            });
+            test.afterEach('Delete course', ({ cleanup }) => cleanup.deleteCourse(course));
         });
 
         test.describe('Course without icon', () => {
@@ -409,9 +400,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
                 await courseManagement.checkCourseHasNoIcon();
             });
 
-            test.afterEach('Delete courses', async ({ courseManagementAPIRequests }) => {
-                await courseManagementAPIRequests.deleteCourse(course, admin);
-            });
+            test.afterEach('Delete courses', ({ cleanup }) => cleanup.deleteCourse(course));
         });
     });
 });

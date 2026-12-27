@@ -4,7 +4,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamMode } from '../../../support/constants';
 
 import { Exercise, ExerciseType } from '../../../support/constants';
-import { admin, studentFour, studentThree, studentTwo, users } from '../../../support/users';
+import { admin, studentFour, studentThree, studentTwo } from '../../../support/users';
 import { asAdmin, generateUUID } from '../../../support/utils';
 import { expectStoredAnswers } from '../../../support/examAnswerAssertions';
 import { ModalDialogBox } from '../../../support/pageobjects/exam/ModalDialogBox';
@@ -96,25 +96,15 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             await expectStoredAnswers(summary, exerciseArray, { [ExerciseType.TEXT]: false, [ExerciseType.QUIZ]: false });
         });
 
-        test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-            // The test ends as a student, who is not allowed to delete the exam; without the login the exam leaked.
-            await login(admin);
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test.describe('Normal Hand-in', () => {
         let exam: Exam;
-        let studentFourName: string;
         const examTitle = 'exam' + generateUUID();
 
-        test.beforeEach('Create exam', async ({ login, page, examAPIRequests, examExerciseGroupCreation }) => {
-            exerciseArray = [];
-
+        test.beforeEach('Create exam', async ({ login, examAPIRequests, examExerciseGroupCreation }) => {
             await login(admin);
-
-            const studentFourInfo = await users.getUserInfo(studentFour.username, page);
-            studentFourName = studentFourInfo.name!;
 
             const examConfig = {
                 course,
@@ -148,7 +138,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             await expect(new ModalDialogBox(page).getModalDialogContent()).toBeVisible({ timeout: 30_000 });
             await new ModalDialogBox(page).closeDialog();
             await examParticipation.checkExamFullnameInputExists();
-            await examParticipation.checkYourFullname(studentFourName);
+            await examParticipation.checkYourFullname(studentFour.displayName!);
             const response = await examStartEnd.finishExam();
             expect(response.status()).toBe(200);
             await examStartEnd.openSummary(true);
@@ -160,10 +150,6 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             await expectStoredAnswers(summary, exerciseArray, { [ExerciseType.TEXT]: true });
         });
 
-        test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-            // The test ends as a student, who is not allowed to delete the exam; without the login the exam leaked.
-            await login(admin);
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 });

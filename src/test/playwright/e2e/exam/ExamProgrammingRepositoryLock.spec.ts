@@ -2,7 +2,6 @@ import { expect, Page } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, studentOne } from '../../support/users';
 import { SEED_COURSES } from '../../support/seedData';
-import { ProgrammingLanguage } from '../../support/constants';
 import dayjs from 'dayjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
@@ -16,10 +15,7 @@ const course = { id: SEED_COURSES.examParticipation.id } as any;
 test.describe('Exam programming repository lock', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     /** Writes the given source file the way the online editor does and returns the status of the server. */
     async function writeSourceFile(page: Page, participationId: number, sourceFile: string): Promise<number> {
@@ -45,7 +41,7 @@ test.describe('Exam programming repository lock', { tag: '@slow' }, () => {
             gracePeriod: 0,
         });
         const exerciseGroup = await examAPIRequests.addExerciseGroupForExam(exam);
-        const exercise = await exerciseAPIRequests.createProgrammingExercise({ exerciseGroup, programmingLanguage: ProgrammingLanguage.C });
+        const exercise = await exerciseAPIRequests.createProgrammingExercise({ exerciseGroup });
         await examAPIRequests.registerStudentForExam(exam, studentOne);
         await examAPIRequests.generateMissingIndividualExams(exam);
         await examAPIRequests.prepareExerciseStartForExam(exam);

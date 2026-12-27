@@ -114,10 +114,6 @@ export class OnlineEditorPage {
         }
     }
 
-    async submitPractice(exerciseID: number) {
-        await this.submit(exerciseID);
-    }
-
     /**
      * Presses the submit button and waits for the commit. The client sends files with unsaved changes along with the commit, so there are two
      * requests that can commit: the update of the files, or the plain commit if everything is saved already.
@@ -169,22 +165,8 @@ export class OnlineEditorPage {
         return filePath;
     }
 
-    async getResultPanel() {
-        return this.page.locator('#result');
-    }
-
-    async getResultScore() {
-        const resultScore = this.page.locator('#result-score');
-        await resultScore.waitFor({ state: 'visible' });
-        return resultScore;
-    }
-
     getResultScoreFromExercise(exerciseID: number) {
         return getExercise(this.page, exerciseID).locator('#result-score');
-    }
-
-    async getBuildOutput() {
-        return this.page.locator('[data-testid="cardBuildOutput"]');
     }
 
     async toggleCompressFileTree(exerciseID: number) {

@@ -9,6 +9,7 @@ import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { SEED_COURSES } from '../../../support/seedData';
 import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 import { expectInside, expectNoHorizontalOverflow, expectNoOverlap, measure } from '../../../support/layout';
+import { ExerciseType } from '../../../support/constants';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
 
@@ -134,10 +135,9 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
             }
         });
 
-        test.afterEach('Delete created exercise', async ({ login, exerciseAPIRequests }) => {
+        test.afterEach('Delete created exercise', ({ cleanup }) => {
             if (createdExerciseId) {
-                await login(admin);
-                await exerciseAPIRequests.deleteTextExercise(createdExerciseId);
+                cleanup.deleteExercise(ExerciseType.TEXT, createdExerciseId);
                 createdExerciseId = undefined;
             }
         });
@@ -173,11 +173,7 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
             exercise = await exerciseAPIRequests.createTextExercise({ course });
         });
 
-        test.afterEach(async ({ exerciseAPIRequests }) => {
-            if (exercise?.id) {
-                await exerciseAPIRequests.deleteTextExercise(exercise.id);
-            }
-        });
+        test.afterEach(({ cleanup }) => cleanup.deleteExercise(ExerciseType.TEXT, exercise?.id));
 
         for (const language of ['en', 'de'] as const) {
             test(`keeps the complete plagiarism response label, help and input usable in ${language}`, async ({ page, exerciseForm }, testInfo) => {

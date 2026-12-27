@@ -74,13 +74,6 @@ export class ModelingExerciseAssessmentEditor extends AbstractExerciseAssessment
         return super.acceptComplaint(response, examMode, ExerciseType.MODELING);
     }
 
-    async closeAssessmentPanel() {
-        // No-op with the API-driven flow — kept so existing callers (and any UI assertions that
-        // rely on the popover being closed) do not break. Press Escape defensively in case a
-        // popover happened to open via stray click.
-        await this.page.keyboard.press('Escape');
-    }
-
     async submitExample() {
         await this.page.getByText('Save Example Assessment').click();
         await expect(this.page.getByText('Your assessment was saved successfully!')).toBeVisible({ timeout: 30000 });
