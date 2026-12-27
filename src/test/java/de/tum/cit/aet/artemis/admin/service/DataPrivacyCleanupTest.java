@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.fileupload.util.ZipFileTestUtilService;
+import de.tum.cit.aet.artemis.iris.util.IrisChatSessionUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
@@ -118,6 +119,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ZipFileTestUtilService zipFileTestUtilService;
+
+    @Autowired
+    private IrisChatSessionUtilService irisChatSessionUtilService;
 
     @Autowired
     private ExerciseUtilService exerciseUtilService;
@@ -253,12 +257,10 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         User enrolled = enrolledUser(TEST_PREFIX + "enrolled", longAgo); // enrolled -> keep
         User recent = notEnrolledUser(TEST_PREFIX + "recent", ZonedDateTime.now().toInstant()); // recently active -> keep
 
-        // The Iris bot is excluded from both query phases; set it up (already warned past grace) only if the deployment
-        // did not already seed it, so this test also verifies that it remains untouched.
-        User irisBot = userUtilService.userExistsWithLogin(User.IRIS_BOT_LOGIN) ? null : notEnrolledUser(User.IRIS_BOT_LOGIN, longAgo);
-        if (irisBot != null) {
-            userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, ZonedDateTime.now().minusDays(31).toInstant());
-        }
+        // The Iris bot is excluded from both phases. All tests share it, so remove a warning that another test recorded.
+        User irisBot = userUtilService.getOrCreateIrisBotUser();
+        userActivityService.recordLogin(User.IRIS_BOT_LOGIN, longAgo);
+        userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, null);
 
         // Phase 1 (warn): exactly the one candidate is counted (enrolled, recent, and the bot excluded).
         assertThat(dataCleanupService.countNotEnrolledUsersWarning().users()).isEqualTo(baselineWarnCount + 1);
@@ -272,8 +274,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         dataCleanupService.deleteNotEnrolledUsers();
         assertThat(userRepository.findById(toDeleteId)).get().extracting(User::isDeleted).isEqualTo(false);
 
-        // Backdate the warning past the 30-day grace; now the account is due for deletion.
+        // Backdate the warning past the 30-day grace; now the account is due for deletion. The bot stays even with such a warning.
         userActivityService.recordDeletionWarning(originalLogin, ZonedDateTime.now().minusDays(31).toInstant());
+        userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, ZonedDateTime.now().minusDays(31).toInstant());
         dataCleanupService.deleteNotEnrolledUsers();
 
         // The warned, past-grace account has no blocking references and is physically deleted.
@@ -282,11 +285,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         // Enrolled and recently-active users are untouched; the Iris bot is never deleted even when warned past grace.
         assertThat(userRepository.findById(enrolled.getId())).get().extracting(User::isDeleted).isEqualTo(false);
         assertThat(userRepository.findById(recent.getId())).get().extracting(User::isDeleted).isEqualTo(false);
-        if (irisBot != null) {
-            User irisBotAfter = userRepository.findById(irisBot.getId()).orElseThrow();
-            assertThat(irisBotAfter.isDeleted()).isFalse();
-            assertThat(irisBotAfter.getLogin()).isEqualTo(User.IRIS_BOT_LOGIN);
-        }
+        assertThat(userRepository.findById(irisBot.getId())).get().extracting(User::isDeleted).isEqualTo(false);
     }
 
     @Test
@@ -353,6 +352,8 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         textExerciseUtilService.saveTextSubmission(textExercise, ParticipationFactory.generateTextSubmission("example text", Language.ENGLISH, true), TEST_PREFIX + "student1");
         assertThat(studentParticipationRepository.findByExerciseIdAndTestRunWithEagerSubmissionsResultAssessor(textExerciseId, false)).isNotEmpty();
 
+        irisChatSessionUtilService.createAndSaveCourseChatSessionForUser(course, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+
         // Phase 1: warn + archive (real).
         int warned = courseDataRetentionService.warnAndArchiveDueCourses();
         assertThat(warned).isGreaterThanOrEqualTo(1);
@@ -366,7 +367,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         // The archive really contains the student's submission content (not an empty or broken backup).
         Path extracted = zipFileTestUtilService.extractZipFileRecursively(archiveFile.toString());
         try (var files = Files.walk(extracted)) {
-            assertThat(files.filter(Files::isRegularFile)).anyMatch(file -> fileContains(file, "example text"));
+            var archivedFiles = files.filter(Files::isRegularFile).toList();
+            assertThat(archivedFiles).anyMatch(file -> fileContains(file, "example text"));
+            assertThat(archivedFiles).noneMatch(file -> file.endsWith("iris-sessions.json"));
         }
         FileUtils.deleteDirectory(extracted.toFile());
         // The warning is stamped and the student data is still present (the reset has not happened yet).

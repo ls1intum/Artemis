@@ -251,7 +251,10 @@ public interface LectureRepository extends ArtemisJpaRepository<Lecture, Long> {
     @Query("""
             SELECT DISTINCT lecture
             FROM Lecture lecture
+                LEFT JOIN FETCH lecture.course
                 LEFT JOIN FETCH lecture.lectureUnits lu
+                LEFT JOIN FETCH lu.exercise
+                LEFT JOIN FETCH lu.attachment
                 LEFT JOIN FETCH lu.competencyLinks cl
                 LEFT JOIN FETCH cl.competency
             WHERE lecture.id = :lectureId

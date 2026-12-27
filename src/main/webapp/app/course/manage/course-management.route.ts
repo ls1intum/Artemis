@@ -70,6 +70,7 @@ export const courseManagementRoutes: Routes = [
             usesModuleBackground: false,
         },
         canActivate: [UserRouteAccessService, PasskeyAuthenticationGuard],
+        canDeactivate: [PendingChangesGuard],
     },
     {
         path: ':courseId/onboarding/settings',
@@ -135,6 +136,7 @@ export const courseManagementRoutes: Routes = [
                     course: CourseManagementResolve,
                 },
                 canActivate: [UserRouteAccessService],
+                canDeactivate: [PendingChangesGuard],
             },
             {
                 path: ':courseId/grading',

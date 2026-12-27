@@ -14,8 +14,8 @@ describe('EnabledToggleComponent', () => {
         return fixture.nativeElement.querySelector(`[data-testid="feature-${suffix}"]`);
     }
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [EnabledToggleComponent],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();

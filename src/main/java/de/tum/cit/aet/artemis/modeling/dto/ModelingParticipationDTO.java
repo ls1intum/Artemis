@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Read DTO for a {@link StudentParticipation} as exposed by the modeling submission endpoints (save/submit response,
@@ -42,7 +43,8 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
  * @param exercise            the (already filtered) modeling exercise, or {@code null} when detached
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ModelingParticipationDTO(Long id, String type, boolean testRun, InitializationState initializationState, ZonedDateTime initializationDate,
+public record ModelingParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String type,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, InitializationState initializationState, ZonedDateTime initializationDate,
         ZonedDateTime individualDueDate, UserNameDTO student, TeamDTO team, ModelingExerciseResponseDTO exercise) implements Serializable {
 
     /**

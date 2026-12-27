@@ -28,12 +28,10 @@ import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.errors.LargeObjectException;
-import org.hibernate.Hibernate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -88,6 +86,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
@@ -118,7 +117,6 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildCon
 import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
-import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseTestService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
@@ -175,9 +173,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
     @Autowired
     private QuizBatchService quizBatchService;
-
-    @Autowired
-    private ProgrammingExerciseTestService programmingExerciseTestService;
 
     @Autowired
     private ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
@@ -275,8 +270,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         doReturn("Success").when(continuousIntegrationService).copyBuildPlan(any(), any(), any(), any(), any(), anyBoolean());
 
         doNothing().when(continuousIntegrationService).configureBuildPlan(any());
-
-        programmingExerciseTestService.setup(this, versionControlService);
     }
 
     @AfterEach
@@ -284,7 +277,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         Mockito.reset(programmingMessagingService);
 
         featureToggleService.enableFeature(Feature.ProgrammingExercises);
-        programmingExerciseTestService.tearDown();
         RepositoryExportTestUtil.cleanupTrackedRepositories();
     }
 
@@ -1873,11 +1865,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         request.put("/api/exercise/exercises/" + textExercise.getId() + "/participations", dto, HttpStatus.BAD_REQUEST);
     }
 
-    // Helper method to create a ParticipationUpdateDTO from a StudentParticipation
-    private ParticipationUpdateDTO toUpdateDTO(StudentParticipation participation) {
-        return new ParticipationUpdateDTO(participation.getId(), participation.getExercise().getId(), participation.getPresentationScore());
-    }
-
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void updateParticipation_presentationScoreMoreThan0() throws Exception {
@@ -2358,8 +2345,8 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamParticipation = participationUtilService.addTeamParticipationForExercise(exercise, team.getId());
         var practiceParticipation = participationUtilService.createAndSavePracticeParticipationForExercise(exercise, TEST_PREFIX + "student1");
 
-        var participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, student.getId());
-        assertThat(participations).extracting(StudentParticipation::getId).containsExactlyInAnyOrder(teamParticipation.getId(), practiceParticipation.getId());
+        var participations = participationService.findStudentDetails(exercise, student.getId());
+        assertThat(participations).extracting(DetailedParticipationDTO::id).containsExactlyInAnyOrder(teamParticipation.getId(), practiceParticipation.getId());
     }
 
     @Test
@@ -2371,23 +2358,27 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         exercise = addTeamToExercise(team, exercise);
         var teamParticipation = participationUtilService.addTeamParticipationForExercise(exercise, team.getId());
         var teamSubmission = participationUtilService.addSubmission(teamParticipation, ParticipationFactory.generateTextSubmission("team text", Language.ENGLISH, true));
-        participationUtilService.addResultToSubmission(teamSubmission, AssessmentType.MANUAL);
+        participationUtilService.addResultToSubmission(teamSubmission, AssessmentType.MANUAL, null);
         var practiceParticipation = participationUtilService.createAndSavePracticeParticipationForExercise(exercise, TEST_PREFIX + "student1");
         var practiceSubmission = participationUtilService.addSubmission(practiceParticipation,
                 ParticipationFactory.generateTextSubmission("practice text", Language.ENGLISH, true));
-        participationUtilService.addResultToSubmission(practiceSubmission, AssessmentType.MANUAL);
+        participationUtilService.addResultToSubmission(practiceSubmission, AssessmentType.MANUAL, null);
 
-        var participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, student.getId());
-
-        assertThat(participations).as("every participation is returned once").extracting(StudentParticipation::getId).doesNotHaveDuplicates()
+        exercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(1));
+        for (var participation : participationService.findStudentDetails(exercise, student.getId())) {
+            assertThat(participation.submissions().getFirst().results()).isEmpty();
+        }
+        exercise.setAssessmentDueDate(ZonedDateTime.now().minusDays(1));
+        queryInterceptor.startQueryCount();
+        var participations = participationService.findStudentDetails(exercise, student.getId());
+        assertThat(queryInterceptor.getQueryCount()).isEqualTo(2);
+        assertThat(participations).as("every participation is returned once").extracting(DetailedParticipationDTO::id).doesNotHaveDuplicates()
                 .containsExactlyInAnyOrder(teamParticipation.getId(), practiceParticipation.getId());
         for (var participation : participations) {
-            assertThat(Hibernate.isInitialized(participation.getSubmissions())).as("the submissions of participation " + participation.getId() + " are loaded").isTrue();
-            assertThat(participation.getSubmissions()).hasSize(1);
-            assertThat(Hibernate.isInitialized(participation.getSubmissions().iterator().next().getResults())).as("the results are loaded").isTrue();
-            assertThat(participation.getSubmissions().iterator().next().getResults()).hasSize(1);
+            assertThat(participation.submissions()).hasSize(1);
+            assertThat(participation.submissions().getFirst().results()).hasSize(1);
         }
-        assertThat(participations).filteredOn(StudentParticipation::isPracticeMode).extracting(StudentParticipation::getId).containsExactly(practiceParticipation.getId());
+        assertThat(participations).filteredOn(DetailedParticipationDTO::testRun).extracting(DetailedParticipationDTO::id).containsExactly(practiceParticipation.getId());
     }
 
     @Test
@@ -2399,9 +2390,9 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         // the practice participation of a teammate is not the student's
         participationUtilService.createAndSavePracticeParticipationForExercise(exercise, TEST_PREFIX + "student2");
 
-        var participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, student.getId());
+        var participations = participationService.findStudentDetails(exercise, student.getId());
 
-        assertThat(participations).extracting(StudentParticipation::getId).containsExactly(practiceParticipation.getId());
+        assertThat(participations).extracting(DetailedParticipationDTO::id).containsExactly(practiceParticipation.getId());
     }
 
     @Test
@@ -2416,9 +2407,9 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamParticipation = participationUtilService.addTeamParticipationForExercise(exercise, team.getId());
         participationUtilService.createAndSavePracticeParticipationForExercise(exercise, TEST_PREFIX + "student2");
 
-        var participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, student.getId());
+        var participations = participationService.findStudentDetails(exercise, student.getId());
 
-        assertThat(participations).as("the practice work of a teammate is private").extracting(StudentParticipation::getId).containsExactly(teamParticipation.getId());
+        assertThat(participations).as("the practice work of a teammate is private").extracting(DetailedParticipationDTO::id).containsExactly(teamParticipation.getId());
     }
 
     @Test
@@ -2488,9 +2479,9 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var actualParticipation = request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.OK, TextParticipationDTO.class);
         assertThat(actualParticipation.id()).isEqualTo(participation.getId());
 
-        var participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, student.getId());
+        var participations = participationService.findStudentDetails(exercise, student.getId());
         assertThat(participations).hasSize(1);
-        assertThat(participations.getFirst().getId()).isEqualTo(participation.getId());
+        assertThat(participations.getFirst().id()).isEqualTo(participation.getId());
     }
 
     @Test
@@ -2625,7 +2616,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
         var actualSubmittedAnswer = (ShortAnswerSubmittedAnswer) actualSubmittedAnswers.iterator().next();
         assertThat(actualSubmittedAnswer.getQuizQuestion()).isEqualTo(saQuestion);
-        assertThat(actualSubmittedAnswer.getSubmittedTexts().stream().findFirst().isPresent()).isTrue();
+        assertThat(actualSubmittedAnswer.getSubmittedTexts().stream().findFirst()).isPresent();
 
         var actualSubmittedAnswerText = actualSubmittedAnswer.getSubmittedTexts().iterator().next();
         assertThat(actualSubmittedAnswerText.getText()).isEqualTo("test");
@@ -3176,31 +3167,25 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
                 HttpStatus.BAD_REQUEST, "noSubmissionExists");
     }
 
-    @Nested
-    @Isolated
-    class ParticipationIntegrationIsolatedTest {
+    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    @EnumSource(QuizMode.class)
+    void getParticipation_quizExerciseStartedAndSubmissionAllowed(QuizMode quizMode) throws Exception {
+        var quizEx = QuizExerciseFactory.generateQuizExercise(ZonedDateTime.now().minusMinutes(1), ZonedDateTime.now().plusMinutes(5), quizMode, course).duration(360);
+        quizEx = exerciseRepository.save(quizEx);
 
-        @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
-        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-        @EnumSource(QuizMode.class)
-        void getParticipation_quizExerciseStartedAndSubmissionAllowed(QuizMode quizMode) throws Exception {
-            var quizEx = QuizExerciseFactory.generateQuizExercise(ZonedDateTime.now().minusMinutes(1), ZonedDateTime.now().plusMinutes(5), quizMode, course).duration(360);
-            quizEx = exerciseRepository.save(quizEx);
+        request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
 
-            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
-
-            if (quizMode != QuizMode.SYNCHRONIZED) {
-                var batch = quizBatchService.save(QuizExerciseFactory.generateQuizBatch(quizEx, ZonedDateTime.now().minusSeconds(10)));
-                request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/join", new QuizBatchJoinDTO(batch.getPassword()), QuizBatch.class, HttpStatus.OK);
-            }
-            var participation = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class,
-                    HttpStatus.OK);
-            assertThat(participation.getExercise()).as("Participation contains exercise").isEqualTo(quizEx);
-            var participationFromServer = participationUtilService.findOneByExerciseAndStudentWithEagerResultsElseThrow(quizEx,
-                    userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-            assertThat(participationUtilService.getResultsForParticipation(participation)).as("No result was added to the participation").hasSize(0);
-            assertThat(participationFromServer.getInitializationState()).as("Participation was initialized").isEqualTo(InitializationState.INITIALIZED);
+        if (quizMode != QuizMode.SYNCHRONIZED) {
+            var batch = quizBatchService.save(QuizExerciseFactory.generateQuizBatch(quizEx, ZonedDateTime.now().minusSeconds(10)));
+            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/join", new QuizBatchJoinDTO(batch.getPassword()), QuizBatch.class, HttpStatus.OK);
         }
+        var participation = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizEx.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
+        assertThat(participation.getExercise()).as("Participation contains exercise").isEqualTo(quizEx);
+        var participationFromServer = participationUtilService.findOneByExerciseAndStudentWithEagerResultsElseThrow(quizEx,
+                userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        assertThat(participationUtilService.getResultsForParticipation(participation)).as("No result was added to the participation").hasSize(0);
+        assertThat(participationFromServer.getInitializationState()).as("Participation was initialized").isEqualTo(InitializationState.INITIALIZED);
     }
 
     @ParameterizedTest

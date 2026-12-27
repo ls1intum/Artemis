@@ -25,7 +25,6 @@
             },
             "settings": {
                 "success": "Successfully saved Iris settings",
-                "unsaved": "Unsaved changes",
                 "enabled": "Enabled",
                 "disabled": "Disabled",
                 "configure": "Configure",
@@ -40,12 +39,12 @@
                 "variant": "Pipeline Variant",
                 "variantHelp": "Select the AI pipeline variant to use for this course.",
                 "proactiveHelp": "Proactive Help",
-                "proactiveStruggle": "Proactive Struggle Detection",
-                "proactiveStruggleHelp": "When enabled, Iris watches for signs that a student in this course is stuck and offers a hint on its own. Off by default.",
-                "proactiveStruggleUnavailable": "An administrator has turned proactive struggle detection off for this Artemis installation, so this switch has no effect. The course setting is kept and applies again once it is switched back on.",
-                "legacyBuildTriggers": "Artemis' Own Build-Triggered Messages",
-                "legacyBuildTriggersHelp": "Artemis sends Iris messages on its own when a build fails, or when three submissions in a row do not improve. On by default and unrelated to struggle detection. Turn it off for courses where struggle detection should own build-triggered proactivity, so a student gets one intervention per build instead of two.",
-                "bothProactiveActiveWarning": "Both proactive mechanisms are on. A single build can produce a struggle-detection hint and an Artemis message, from different pipelines and unaware of each other.",
+                "proactiveStruggle": "Hints for Students Who Are Stuck",
+                "proactiveStruggleHelp": "Iris notices when a student gets stuck on an exercise and offers a hint without being asked. Off by default.",
+                "proactiveStruggleUnavailable": "An administrator has turned these hints off for this Artemis installation, so this switch has no effect. Your setting is kept and applies again once they are switched back on.",
+                "legacyBuildTriggers": "Messages After Failed Submissions",
+                "legacyBuildTriggersHelp": "Iris writes to a student when the code of a submission does not build, or when three submissions in a row do not improve the result. On by default.",
+                "bothProactiveActiveWarning": "Both options are on, so a student can get two messages about the same submission. Turn one of them off to avoid this.",
                 "rateLimit": "Rate Limit Override",
                 "rateLimitHelp": "Leave both fields empty to use application defaults. Set 0 requests to block all Iris usage. Timeframe must be at least 1 hour.",
                 "rateLimitRequests": "Maximum Requests",
@@ -58,17 +57,10 @@
                     "timeframePositive": "Timeframe must be at least 1 hour."
                 },
                 "effectiveRateLimit": "Effective Rate Limit",
-                "requests": "requests",
-                "per": "per",
-                "hours": "hours",
                 "unlimited": "unlimited",
-                "unlimitedTime": "∞",
                 "generalTab": "General",
-                "adminTab": "Admin",
-                "irisEnabled": "Iris is enabled",
-                "irisDisabled": "Iris is disabled",
-                "enableSubtext": "All students in this course can use Iris when it is enabled",
-                "disabledSubtext": "Iris is inactive for this course.",
+                "irisLabel": "Iris",
+                "behavior": "Behavior",
                 "supportLevel": {
                     "title": "Level of Instructional Support",
                     "help": "Low prioritizes independent problem-solving. High adds detailed explanations, analogies, and examples.",
@@ -105,7 +97,6 @@
                 "additionalGuidelinesHelp": "Set additional expectations for how Iris interacts with your students.",
                 "additionalGuidelinesPlaceholder": "Always use Python 3.12 syntax.",
                 "globalRestriction": "Iris is globally restricted from providing complete solutions or full code blocks, regardless of your settings.",
-                "saveChanges": "Save Changes",
                 "resetToDefault": "Reset to Default",
                 "error": {
                     "save": "Error while saving Iris settings",
@@ -198,7 +189,9 @@
                         "placeholder": "Enter custom instructions for the AI (max 2048 characters)"
                     }
                 },
-                "title": "Iris Settings"
+                "title": "Iris Settings",
+                "requestsWithinTimeframe": "{{ requests }} requests within {{ hours }} h",
+                "requestsInTotal": "{{ requests }} requests in total"
             },
             "error": {
                 "internal": "An internal error occurred"

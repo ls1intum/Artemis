@@ -429,7 +429,7 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
             .saveConsentForCourse(consentCourse.courseId, active)
             .pipe(finalize(() => this.scienceConsentSaving.set(false)))
             .subscribe({
-                next: (updatedConsent) => this.scienceService.setConsent(updatedConsent),
+                next: () => this.scienceService.setConsent({ courseId: consentCourse.courseId, active, scienceEnabled: consentCourse.scienceEnabled }),
                 error: (error) => this.alertService.error('error.unexpectedError', { error: error.message }),
             });
     }

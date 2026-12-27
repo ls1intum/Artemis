@@ -1042,16 +1042,6 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         return new TextSubmissionRequestDTO(submission.getId(), submission.getText(), submission.getLanguage(), submission.isSubmitted());
     }
 
-    private void checkDetailsHidden(TextSubmission submission, boolean isStudent) {
-        assertThat(participationUtilService.getResultsForParticipation(submission.getParticipation())).as("results are hidden in participation").isNullOrEmpty();
-        if (isStudent) {
-            assertThat(submission.getLatestResult()).as("result is hidden").isNull();
-        }
-        else {
-            assertThat(((StudentParticipation) submission.getParticipation()).getStudent()).as(TEST_PREFIX + "student of participation is hidden").isEmpty();
-        }
-    }
-
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void submissionList_legacyFilterCannotBypassInstructorAuthorization() throws Exception {

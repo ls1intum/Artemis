@@ -1,10 +1,12 @@
 import { Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
+import { activeModuleFeatures } from '../../support/moduleFeatures';
 import { test } from '../../support/fixtures';
 import { admin, studentOne, tutor } from '../../support/users';
 import { Course } from 'app/course/shared/entities/course.model';
 import { generateUUID, titleLowercase } from '../../support/utils';
 import multipleChoiceQuizTemplate from '../../fixtures/exercise/quiz/multiple_choice/template.json';
+import { expectToStay } from '../../support/polling';
 
 /**
  * One test per course overview tab, each against a course that really has that tab's content, driven as a student.
@@ -41,7 +43,7 @@ function recordRequests(page: Page, pattern: RegExp): string[] {
  */
 async function dismissLlmSelectionIfAsked(page: Page, waitFor: number): Promise<void> {
     const cloudOption = page.getByTestId('llm-selection-cloud-option');
-    if (waitFor > 0) {
+    if (waitFor > 0 && (await activeModuleFeatures(page.request)).includes('iris')) {
         await cloudOption.waitFor({ state: 'visible', timeout: waitFor }).catch(() => undefined);
     }
     if (await cloudOption.isVisible()) {
@@ -70,15 +72,11 @@ async function selectTab(page: Page, courseId: number, tab: string): Promise<voi
 /** The shared contract of every tab: entering loads it once, and re-selecting it refreshes it exactly once more. */
 async function expectLoadsOnceAndRefreshesOnReselect(page: Page, courseId: number, tab: string, requests: string[]): Promise<void> {
     await expect.poll(() => requests.length, { message: `entering ${tab} must load its data`, timeout: 20_000 }).toBeGreaterThan(0);
-    // Settle before counting, so a second request that is on its way is counted rather than missed
-    await page.waitForTimeout(1500);
-    expect(requests, `entering ${tab} must load its data exactly once: ${JSON.stringify(requests)}`).toHaveLength(1);
+    await expectToStay(page, `entering ${tab} must load its data exactly once`, () => requests.length, 1);
 
     await selectTab(page, courseId, tab);
     await expect.poll(() => requests.length, { message: `re-selecting ${tab} must refresh it`, timeout: 20_000 }).toBeGreaterThan(1);
-    // The refresh must be a single request, not the first of a loop
-    await page.waitForTimeout(1500);
-    expect(requests, `re-selecting ${tab} must refresh it exactly once: ${JSON.stringify(requests)}`).toHaveLength(2);
+    await expectToStay(page, `re-selecting ${tab} must refresh it exactly once`, () => requests.length, 2);
 }
 
 /** A sidebar entry of a tab's own inner sidebar (lectures, exams, exercises and tutorial groups all use these cards). */
@@ -117,10 +115,7 @@ test.describe('Course overview tabs', { tag: '@fast' }, () => {
         await courseManagementAPIRequests.addTutorToCourse(course, tutor);
     });
 
-    test.afterEach('Delete the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Exercises tab lists the seeded exercises', async ({ page, login, exerciseAPIRequests, courseOverview }) => {
         // Released but not yet due, so the exercises land in the sidebar group a student sees expanded
@@ -213,14 +208,12 @@ test.describe('Course overview tabs', { tag: '@fast' }, () => {
         // Entering resolves which conversation to show, which is itself a navigation. Treating that as a re-selection
         // produced hundreds of requests, so the count is asserted instead of merely "more than zero".
         await expect.poll(() => conversationRequests.length, { timeout: 20_000 }).toBeGreaterThan(0);
-        await page.waitForTimeout(2000);
+        await expectToStay(page, 'entering communication must not loop', () => conversationRequests.length < 6, true, 2000);
         const afterEntry = conversationRequests.length;
-        expect(afterEntry, `entering communication must not loop: ${JSON.stringify(conversationRequests)}`).toBeLessThan(6);
 
         await selectTab(page, course.id!, 'communication');
         await expect.poll(() => conversationRequests.length, { timeout: 20_000 }).toBeGreaterThan(afterEntry);
-        await page.waitForTimeout(2000);
-        expect(conversationRequests.length, `the refresh must settle: ${JSON.stringify(conversationRequests)}`).toBeLessThan(afterEntry + 4);
+        await expectToStay(page, 'the refresh must settle', () => conversationRequests.length < afterEntry + 4, true, 2000);
         await expect(sidebarCard(page, channelName)).toBeVisible();
     });
 
@@ -397,10 +390,7 @@ test.describe('Course overview tabs with a started programming exercise', { tag:
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
     });
 
-    test.afterEach('Delete the course', async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete the course', ({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Exercises tab loads when a programming exercise was started and never submitted', async ({ page, login, exerciseAPIRequests, courseOverview }) => {
         await login(admin);

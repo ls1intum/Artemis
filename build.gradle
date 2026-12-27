@@ -61,7 +61,7 @@ buildscript {
             mavenCentral()
         }
         dependencies {
-            classpath "de.tum.cit.aet:openapi-generator-angular22:4.1.0"
+            classpath "de.tum.cit.aet:openapi-generator-angular22:4.3.0"
         }
     }
     dependencies {
@@ -407,11 +407,6 @@ configurations.configureEach {
     exclude group: "junit", module: "junit"
     exclude group: "com.vaadin.external.google", module: "android-json"
     exclude group: "org.xmlunit", module: "xmlunit-core"
-
-    exclude group: "org.testcontainers", module: "mariadb"
-    exclude group: "org.testcontainers", module: "mssqlserver"
-    exclude group: "org.testcontainers", module: "testcontainers-mariadb"
-    exclude group: "org.testcontainers", module: "testcontainers-mssqlserver"
 
     exclude group: "jakarta.ws.rs", module: "jsr311-api"
 
@@ -764,7 +759,7 @@ dependencies {
     checkstyle "org.apache.commons:commons-lang3:${commons_lang3_version}"
     checkstyle "org.apache.commons:commons-text:${commons_text_version}"
     // needed for OpenAPI generation (v3 required for Spring Boot 4)
-    implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0"
+    implementation "org.springdoc:springdoc-openapi-starter-webmvc-scalar:3.2.0"
 
 
     // NOTE: we want to keep the same unique version for all configurations, implementation and annotationProcessor
@@ -816,7 +811,9 @@ dependencies {
     testImplementation "org.apache.maven.shared:maven-invoker:3.3.0"
     testImplementation "org.gradle:gradle-tooling-api:9.9.4"
     testImplementation "org.apache.maven.surefire:surefire-report-parser:3.7.0"
-    testImplementation "io.zonky.test:embedded-database-spring-test:2.8.0"
+    testImplementation "org.testcontainers:testcontainers-postgresql:${testcontainers_version}"
+    // REMOVE_IN_ARTEMIS_11 (MySQL)
+    testImplementation "org.testcontainers:testcontainers-mysql:${testcontainers_version}"
     testImplementation "com.redis:testcontainers-redis:${testcontainers_redis_version}"
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
     testImplementation "com.icegreen:greenmail-junit5:2.1.18"
@@ -885,10 +882,6 @@ apply from: "gradle/openapi.gradle"
 
 dependencyManagement {
     imports {
-        // BOM uses 3-part versions (e.g. 18.1.0); POSTGRES_VERSION from .env may be 2-part (e.g. 18.1)
-        def pgVersion = findProperty('postgres_version') ?: '18.7'
-        def bomVersion = pgVersion.count('.') < 2 ? "${pgVersion}.0" : pgVersion
-        mavenBom "io.zonky.test.postgres:embedded-postgres-binaries-bom:${bomVersion}"
         mavenBom "org.testcontainers:testcontainers-bom:${testcontainers_version}"
     }
 }
@@ -924,22 +917,6 @@ configurations.matching { it.name != 'mockitoAgent' }.configureEach {
 configurations.matching { it.name in ["compileClasspath", "runtimeClasspath", "testCompileClasspath", "testRuntimeClasspath",
                                     "coreCompileClasspath", "coreRuntimeClasspath", "buildagentCompileClasspath", "buildagentRuntimeClasspath", "aiworkerCompileClasspath", "aiworkerRuntimeClasspath"] }.configureEach {
     resolutionStrategy.failOnDynamicVersions()
-}
-
-// Testcontainers 2.0 renamed modules with a "testcontainers-" prefix.
-// Redirect old artifact names (used by Zonky and Spring Boot BOM) to the new ones.
-configurations.matching { it.name != 'mockitoAgent' }.configureEach {
-    resolutionStrategy {
-        dependencySubstitution {
-            // REMOVE_IN_ARTEMIS_11 (MySQL): remove the testcontainers mysql substitution
-            substitute module("org.testcontainers:mysql") using module("org.testcontainers:testcontainers-mysql:${testcontainers_version}")
-            substitute module("org.testcontainers:postgresql") using module("org.testcontainers:testcontainers-postgresql:${testcontainers_version}")
-            substitute module("org.testcontainers:jdbc") using module("org.testcontainers:testcontainers-jdbc:${testcontainers_version}")
-            substitute module("org.testcontainers:database-commons") using module("org.testcontainers:testcontainers-database-commons:${testcontainers_version}")
-            substitute module("org.testcontainers:weaviate") using module("org.testcontainers:testcontainers-weaviate:${testcontainers_version}")
-            substitute module("org.testcontainers:testcontainers") using module("org.testcontainers:testcontainers:${testcontainers_version}")
-        }
-    }
 }
 
 tasks.register("cleanResources", Delete) {

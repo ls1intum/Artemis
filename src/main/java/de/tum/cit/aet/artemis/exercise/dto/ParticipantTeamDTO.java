@@ -33,18 +33,13 @@ public record ParticipantTeamDTO(Long id, @Nullable Instant createdDate, @Nullab
         @Nullable String name, @Nullable String shortName, @Nullable String participantIdentifier, @Nullable String image, @Nullable List<ParticipantUserDTO> students,
         @Nullable ParticipantUserDTO owner) {
 
-    /**
-     * Maps a team, or nothing when it was not loaded.
-     *
-     * @param team the team, may be {@code null} or an uninitialized proxy
-     * @return the team as the payloads carry it, or {@code null}
-     */
-    public static @Nullable ParticipantTeamDTO of(@Nullable Team team) {
+    // Exercise details expose only the requesting member, even when the team was fetched with all members.
+    static @Nullable ParticipantTeamDTO of(@Nullable Team team, @Nullable Long studentId) {
         if (team == null || !Hibernate.isInitialized(team)) {
             return null;
         }
         List<ParticipantUserDTO> students = team.getStudents() != null && Hibernate.isInitialized(team.getStudents())
-                ? team.getStudents().stream().map(ParticipantUserDTO::of).toList()
+                ? team.getStudents().stream().filter(member -> studentId == null || studentId.equals(member.getId())).map(ParticipantUserDTO::of).toList()
                 : null;
         return new ParticipantTeamDTO(team.getId(), team.getCreatedDate(), team.getCreatedBy(), team.getLastModifiedDate(), team.getLastModifiedBy(), team.getName(),
                 team.getShortName(), team.getParticipantIdentifier(), team.getImage(), students, ParticipantUserDTO.of(team.getOwner()));

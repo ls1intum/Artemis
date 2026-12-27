@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.nio.charset.StandardCharsets;
@@ -55,11 +56,12 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
     }
 
     @Test
-    void aTokenWithTheScopeReadsTheStaffRepositoriesOfAPublishedExercise() throws Exception {
+    void aTokenWithTheScopeReadsTheStaffRepositoriesOfAPublishedExercise() {
         SavedToken token = tokenOf(instructor1Login, AgentScope.PROGRAMMING_REPOSITORIES);
 
         for (String slug : new String[] { templateRepositorySlug, solutionRepositorySlug, testsRepositorySlug }) {
-            localVCServletService.authenticateAndAuthorizeGitRequest(gitRequest(slug, "git-upload-pack", instructor1Login, token.secret()), RepositoryActionType.READ);
+            var request = gitRequest(slug, "git-upload-pack", instructor1Login, token.secret());
+            assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ)).doesNotThrowAnyException();
         }
     }
 
@@ -75,18 +77,20 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
     }
 
     @Test
-    void theSameOwnerStillPushesWithAPersonalToken() throws Exception {
-        localVCServletService.authenticateAndAuthorizeGitRequest(
-                gitRequest(solutionRepositorySlug, "git-receive-pack", instructor1Login, localVCLocalCITestService.credentialsOf(instructor1Login)), RepositoryActionType.WRITE);
+    void theSameOwnerStillPushesWithAPersonalToken() {
+        var request = gitRequest(solutionRepositorySlug, "git-receive-pack", instructor1Login, localVCLocalCITestService.credentialsOf(instructor1Login));
+
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE)).doesNotThrowAnyException();
     }
 
     @Test
-    void aTokenPushesToADraftExercise() throws Exception {
+    void aTokenPushesToADraftExercise() {
         makeDraft();
         SavedToken token = tokenOf(instructor1Login, AgentScope.PROGRAMMING_REPOSITORIES);
 
         for (String slug : new String[] { templateRepositorySlug, solutionRepositorySlug, testsRepositorySlug }) {
-            localVCServletService.authenticateAndAuthorizeGitRequest(gitRequest(slug, "git-receive-pack", instructor1Login, token.secret()), RepositoryActionType.WRITE);
+            var request = gitRequest(slug, "git-receive-pack", instructor1Login, token.secret());
+            assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE)).doesNotThrowAnyException();
         }
     }
 

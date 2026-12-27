@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -878,11 +879,12 @@ class AtlasAgentServiceTest {
             String responseWithPlanMarker = "%%ARTEMIS_PLAN:CREATE_AND_MAP_RELATIONS%%";
 
             when(executionPlanStateManagerService.hasPlan(sessionId)).thenReturn(true);
-            when(executionPlanStateManagerService.hasPlan(sessionId)).thenReturn(false).thenReturn(true);
             when(templateService.render(anyString(), anyMap())).thenReturn("System prompt");
             when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage(responseWithPlanMarker)))));
 
             atlasAgentService.processChatMessage("Create competencies", courseId, sessionId);
+
+            verify(executionPlanStateManagerService, never()).initializePlan(anyString(), any(), anyString(), any(), any());
         }
 
         @Test

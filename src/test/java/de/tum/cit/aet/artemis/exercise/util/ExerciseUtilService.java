@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -84,6 +85,9 @@ public class ExerciseUtilService {
 
     @Autowired
     private ExerciseTestRepository exerciseTestRepository;
+
+    @Autowired
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private ExerciseConfigurationService exerciseConfigurationService;
@@ -198,9 +202,7 @@ public class ExerciseUtilService {
         exercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_COMPLETELY);
         exercise.setMaxPoints(100.0);
         exercise.setBonusPoints(10.0);
-        var savedExercise = exerciseTestRepository.save(exercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(exercise);
     }
 
     /**
@@ -414,8 +416,7 @@ public class ExerciseUtilService {
         if (exercise instanceof ProgrammingExercise) {
             ((ProgrammingExercise) exercise).setBuildAndTestStudentSubmissionsAfterDueDate(newDueDate);
         }
-        exerciseTestRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
     }
 
     /**
@@ -428,8 +429,7 @@ public class ExerciseUtilService {
         Exercise exercise = exerciseTestRepository.findById(exerciseId)
                 .orElseThrow(() -> new IllegalArgumentException("Exercise with given ID " + exerciseId + " could not be found"));
         exercise.setAssessmentDueDate(newDueDate);
-        exerciseTestRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
     }
 
     /**

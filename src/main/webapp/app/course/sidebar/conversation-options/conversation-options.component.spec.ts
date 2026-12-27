@@ -49,8 +49,8 @@ examples.forEach((conversation) => {
         let updateIsMutedSpy: ReturnType<typeof vi.spyOn>;
         const course = { id: 1 } as any;
 
-        beforeEach(() => {
-            TestBed.configureTestingModule({
+        beforeEach(async () => {
+            await TestBed.configureTestingModule({
                 imports: [MockComponent(FaIconComponent), MockPipe(ArtemisTranslatePipe), MockDirective(TranslateDirective)],
                 providers: [
                     provideRouter([

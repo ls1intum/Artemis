@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.modeling.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintResponseInputDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Input DTO mirroring the {@code ComplaintResponse} wire shape the client sends when updating a modeling assessment after a
@@ -26,6 +27,7 @@ public record ComplaintResponseRequestDTO(Long id, String responseText, Complain
      * @param id       the complaint id
      * @param accepted whether the complaint was accepted
      */
+    @Schema(name = "ModelingComplaintResponseItemDTO")
     @JsonInclude
     public record ComplaintRequestDTO(Long id, Boolean accepted) implements ComplaintInputDTO {
     }

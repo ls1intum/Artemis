@@ -127,7 +127,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         CommentDTO initialComment = createdThread.comments().getFirst();
 
         UserCommentContentDTO update = new UserCommentContentDTO(null);
-        assertBadRequestWithPut(reviewCommentPath(exercise.getId(), initialComment.id()), update, "error.http.400", null);
+        assertBadRequestWithPut(reviewCommentPath(exercise.getId(), initialComment.id()), update, "error.http.400");
     }
 
     @Test
@@ -300,7 +300,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldRejectThreadCreationWithNullBody() throws Exception {
         TextExercise exercise = createExerciseWithVersion();
-        assertBadRequestWithNullBody(reviewThreadsPath(exercise.getId()), "error.http.400", null);
+        assertBadRequestWithNullBody(reviewThreadsPath(exercise.getId()), "error.http.400");
     }
 
     @Test
@@ -573,7 +573,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldRejectThreadGroupCreationWithNullBody() throws Exception {
         TextExercise exercise = createExerciseWithVersion();
-        assertBadRequestWithNullBody(reviewThreadGroupsPath(exercise.getId()), "error.http.400", null);
+        assertBadRequestWithNullBody(reviewThreadGroupsPath(exercise.getId()), "error.http.400");
     }
 
     @Test
@@ -637,7 +637,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         CommentThreadDTO thread = request.postWithResponseBody(reviewThreadsPath(exercise.getId()), buildThreadDTO(buildUserComment("Initial comment")), CommentThreadDTO.class,
                 HttpStatus.CREATED);
 
-        assertBadRequestWithNullBody(reviewCommentsPath(exercise.getId(), thread.id()), "error.http.400", null);
+        assertBadRequestWithNullBody(reviewCommentsPath(exercise.getId(), thread.id()), "error.http.400");
     }
 
     @Test
@@ -647,7 +647,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         CommentThreadDTO thread = request.postWithResponseBody(reviewThreadsPath(exercise.getId()), buildThreadDTO(buildUserComment("Initial comment")), CommentThreadDTO.class,
                 HttpStatus.CREATED);
 
-        assertBadRequestWithPutNullBody(reviewThreadResolvedPath(exercise.getId(), thread.id()), "error.http.400", null);
+        assertBadRequestWithPutNullBody(reviewThreadResolvedPath(exercise.getId(), thread.id()), "error.http.400");
     }
 
     @Test
@@ -658,7 +658,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
                 HttpStatus.CREATED);
         CommentDTO comment = thread.comments().getFirst();
 
-        assertBadRequestWithPutNullBody(reviewCommentPath(exercise.getId(), comment.id()), "error.http.400", null);
+        assertBadRequestWithPutNullBody(reviewCommentPath(exercise.getId(), comment.id()), "error.http.400");
     }
 
     @Test
@@ -736,38 +736,29 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         }
     }
 
-    private void assertBadRequestWithPut(String path, Object body, String expectedMessage, String expectedParams) throws Exception {
+    private void assertBadRequestWithPut(String path, Object body, String expectedMessage) throws Exception {
         String jsonBody = objectMapper.writeValueAsString(body);
         var result = request.performMvcRequest(MockMvcRequestBuilders.put(new URI(path)).contentType(MediaType.APPLICATION_JSON).content(jsonBody))
                 .andExpect(status().isBadRequest()).andReturn();
         String content = result.getResponse().getContentAsString();
         var payload = objectMapper.readValue(content, java.util.Map.class);
         assertThat(payload.get("message")).isEqualTo(expectedMessage);
-        if (expectedParams != null) {
-            assertThat(payload.get("params")).isEqualTo(expectedParams);
-        }
     }
 
-    private void assertBadRequestWithNullBody(String path, String expectedMessage, String expectedParams) throws Exception {
+    private void assertBadRequestWithNullBody(String path, String expectedMessage) throws Exception {
         var result = request.performMvcRequest(MockMvcRequestBuilders.post(new URI(path)).contentType(MediaType.APPLICATION_JSON).content("null"))
                 .andExpect(status().isBadRequest()).andReturn();
         String content = result.getResponse().getContentAsString();
         var payload = objectMapper.readValue(content, java.util.Map.class);
         assertThat(payload.get("message")).isEqualTo(expectedMessage);
-        if (expectedParams != null) {
-            assertThat(payload.get("params")).isEqualTo(expectedParams);
-        }
     }
 
-    private void assertBadRequestWithPutNullBody(String path, String expectedMessage, String expectedParams) throws Exception {
+    private void assertBadRequestWithPutNullBody(String path, String expectedMessage) throws Exception {
         var result = request.performMvcRequest(MockMvcRequestBuilders.put(new URI(path)).contentType(MediaType.APPLICATION_JSON).content("null")).andExpect(status().isBadRequest())
                 .andReturn();
         String content = result.getResponse().getContentAsString();
         var payload = objectMapper.readValue(content, java.util.Map.class);
         assertThat(payload.get("message")).isEqualTo(expectedMessage);
-        if (expectedParams != null) {
-            assertThat(payload.get("params")).isEqualTo(expectedParams);
-        }
     }
 
     private CommentThreadDTO createThreadWithComment(TextExercise exercise, String text) {

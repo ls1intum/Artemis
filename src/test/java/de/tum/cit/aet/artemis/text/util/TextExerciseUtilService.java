@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
-import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TextBlockRepository;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -37,20 +37,14 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
-import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
-import de.tum.cit.aet.artemis.text.domain.TextAssessmentEvent;
 import de.tum.cit.aet.artemis.text.domain.TextBlock;
-import de.tum.cit.aet.artemis.text.domain.TextBlockType;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
-import de.tum.cit.aet.artemis.text.dto.TextAssessmentEventType;
-import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.test_repository.TextSubmissionTestRepository;
 
 /**
@@ -68,10 +62,7 @@ public class TextExerciseUtilService {
     private static final ZonedDateTime futureFutureTimestamp = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private ExerciseConfigurationService exerciseConfigurationService;
-
-    @Autowired
-    private ExerciseTestRepository exerciseRepository;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private CourseTestRepository courseRepo;
@@ -96,9 +87,6 @@ public class TextExerciseUtilService {
 
     @Autowired
     private PlagiarismResultRepository plagiarismResultRepo;
-
-    @Autowired
-    private TextExerciseRepository textExerciseRepository;
 
     @Autowired
     private UserTestRepository userRepository;
@@ -127,9 +115,7 @@ public class TextExerciseUtilService {
         textExercise.setBonusPoints(0.0);
         textExercise.setGradingInstructions("Grading instructions");
         textExercise.setProblemStatement("Problem statement");
-        textExercise = textExerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(textExercise);
-        return textExercise;
+        return testEntityStore.store(textExercise);
     }
 
     /**
@@ -184,9 +170,7 @@ public class TextExerciseUtilService {
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(releaseDate, dueDate, assessmentDueDate, course);
         textExercise.setMaxPoints(10.0);
         textExercise.setBonusPoints(0.0);
-        var savedExercise = exerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(textExercise);
     }
 
     /**
@@ -203,9 +187,7 @@ public class TextExerciseUtilService {
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(releaseDate, startDate, dueDate, assessmentDueDate, course);
         textExercise.setMaxPoints(10.0);
         textExercise.setBonusPoints(0.0);
-        var savedExercise = exerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(textExercise);
     }
 
     /**
@@ -222,9 +204,7 @@ public class TextExerciseUtilService {
         teamTextExercise.setMaxPoints(10.0);
         teamTextExercise.setBonusPoints(0.0);
         teamTextExercise.setMode(ExerciseMode.TEAM);
-        var savedExercise = exerciseRepository.save(teamTextExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(teamTextExercise);
     }
 
     /**
@@ -251,9 +231,8 @@ public class TextExerciseUtilService {
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(pastTimestamp, futureTimestamp, futureFutureTimestamp, course);
         textExercise.setTitle(title);
         course.addExercises(textExercise);
-        course = courseRepo.saveWithDefaultConfigurations(course);
-        textExercise = exerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(textExercise);
+        course = testEntityStore.store(course);
+        textExercise = testEntityStore.store(textExercise);
         assertThat(courseRepo.findWithEagerExercisesById(course.getId()).getExercises()).as("course contains the exercise").contains(textExercise);
         assertThat(textExercise.getPresentationScoreEnabled()).as("presentation score is enabled").isTrue();
 
@@ -268,8 +247,7 @@ public class TextExerciseUtilService {
      */
     public void renameTextExercise(TextExercise textExercise, String title) {
         textExercise.setTitle(title);
-        textExerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(textExercise);
+        testEntityStore.store(textExercise);
 
     }
 
@@ -509,21 +487,6 @@ public class TextExerciseUtilService {
     }
 
     /**
-     * Creates a TextAssessmentEvent with the given parameters.
-     *
-     * @param courseId        The id of the Course the TextAssessmentEvent belongs to
-     * @param userId          The id of the User the TextAssessmentEvent belongs to
-     * @param exerciseId      The id of the Exercise the TextAssessmentEvent belongs to
-     * @param participationId The id of the Participation the TextAssessmentEvent belongs to
-     * @param submissionId    The id of the Submission the TextAssessmentEvent belongs to
-     * @return The created TextAssessmentEvent
-     */
-    public TextAssessmentEvent createSingleTextAssessmentEvent(Long courseId, Long userId, Long exerciseId, Long participationId, Long submissionId) {
-        return TextExerciseFactory.generateTextAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC, courseId, userId,
-                exerciseId, participationId, submissionId);
-    }
-
-    /**
      * Creates and saves a Course with one finished TextExercise and enrolls the users identified by the given prefix.
      *
      * @param userPrefix The login prefix used when the test users were created via {@code addUsers(userPrefix, ...)}; enrolls those users in the course
@@ -545,9 +508,8 @@ public class TextExerciseUtilService {
         TextExercise finishedTextExercise = TextExerciseFactory.generateTextExercise(pastTimestamp, pastTimestamp.plusHours(12), pastTimestamp.plusHours(24), course);
         finishedTextExercise.setTitle("Finished");
         course.addExercises(finishedTextExercise);
-        course = courseRepo.saveWithDefaultConfigurations(course);
-        exerciseRepository.save(finishedTextExercise);
-        exerciseConfigurationService.initialize(finishedTextExercise);
+        course = testEntityStore.store(course);
+        testEntityStore.store(finishedTextExercise);
         return course;
     }
 
@@ -559,8 +521,7 @@ public class TextExerciseUtilService {
      */
     public TextExercise createTextExerciseForExam(ExerciseGroup exerciseGroup) {
         TextExercise textExercise = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup);
-        textExerciseRepository.save(textExercise);
-        exerciseConfigurationService.initialize(textExercise);
+        testEntityStore.store(textExercise);
         return textExercise;
     }
 

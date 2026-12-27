@@ -50,8 +50,8 @@
             >
                 <span jhiTranslate="artemisApp.exam.startExam"></span>
             </button>
-            @if (!startButtonEnabled) {
-                <div class="my-2 font-light">
+            @if (!testRun() && !startWindowOpen()) {
+                <div data-testid="start-exam-hint" class="my-2 font-light">
                     <span jhiTranslate="artemisApp.exam.startExamToolTip"></span>
                 </div>
             }
@@ -144,10 +144,11 @@
 
 <ng-template #nameConfirmation>
     <div class="mb-8">
-        <div class="w-fit">
+        <div class="w-fit max-w-full">
             <input
                 [attr.aria-label]="'accessibility.fullName' | artemisTranslate"
                 tumAetUiInput
+                class="max-w-full"
                 size="40"
                 type="text"
                 name="fullname"

@@ -24,8 +24,8 @@ test.describe('Tutorial group sidebar attendance chip', { tag: '@fast' }, () => 
         expect(session.ok(), await session.text()).toBeTruthy();
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test.afterEach(({ cleanup }) => {
+        cleanup.deleteCourse(course);
         course = undefined;
     });
 

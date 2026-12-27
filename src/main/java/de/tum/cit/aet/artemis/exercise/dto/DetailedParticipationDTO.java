@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -53,13 +54,14 @@ public record DetailedParticipationDTO(String type, Long id, @Nullable Initializ
      * Maps an already filtered participation with its submissions, for a participation nested under its exercise.
      *
      * @param participation the participation to map
+     * @param results       visible results grouped by submission
+     * @param studentId     the student whose membership may be shown
      * @return the participation as the exercise details carry it
      */
-    public static DetailedParticipationDTO withSubmissions(StudentParticipation participation) {
-        List<DetailedSubmissionDTO> submissions = Hibernate.isInitialized(participation.getSubmissions())
-                ? participation.getSubmissions().stream().map(submission -> DetailedSubmissionDTO.of(submission, null)).toList()
-                : null;
-        return of(participation, null, submissions);
+    public static DetailedParticipationDTO withSubmissions(StudentParticipation participation, Map<Long, List<DetailedResultDTO>> results, long studentId) {
+        var submissions = participation.getSubmissions().stream().map(submission -> DetailedSubmissionDTO.of(submission, null, results.getOrDefault(submission.getId(), List.of())))
+                .toList();
+        return of(participation, null, submissions, studentId);
     }
 
     /**
@@ -72,10 +74,11 @@ public record DetailedParticipationDTO(String type, Long id, @Nullable Initializ
         ExerciseResponseDTO exercise = participation.getExercise() != null && Hibernate.isInitialized(participation.getExercise())
                 ? ExerciseResponseDTO.of(participation.getExercise())
                 : null;
-        return of(participation, exercise, null);
+        return of(participation, exercise, null, null);
     }
 
-    private static DetailedParticipationDTO of(StudentParticipation participation, @Nullable ExerciseResponseDTO exercise, @Nullable List<DetailedSubmissionDTO> submissions) {
+    private static DetailedParticipationDTO of(StudentParticipation participation, @Nullable ExerciseResponseDTO exercise, @Nullable List<DetailedSubmissionDTO> submissions,
+            @Nullable Long studentId) {
         String repositoryUri = null;
         String buildPlanId = null;
         String branch = null;
@@ -89,7 +92,7 @@ public record DetailedParticipationDTO(String type, Long id, @Nullable Initializ
         return new DetailedParticipationDTO(participation.getType(), participation.getId(), participation.getInitializationState(), participation.getInitializationDate(),
                 participation.getIndividualDueDate(), participation.isTestRun(), participation.getAttempt(), participation.getSubmissionCount(),
                 participation.getPresentationScore(), participation.getParticipantIdentifier(), participation.getParticipantName(),
-                ParticipantUserDTO.of(participation.getStudent().orElse(null)), ParticipantTeamDTO.of(participation.getTeam().orElse(null)), exercise, submissions, repositoryUri,
-                buildPlanId, branch, userIndependentRepositoryUri);
+                ParticipantUserDTO.of(participation.getStudent().orElse(null)), ParticipantTeamDTO.of(participation.getTeam().orElse(null), studentId), exercise, submissions,
+                repositoryUri, buildPlanId, branch, userIndependentRepositoryUri);
     }
 }

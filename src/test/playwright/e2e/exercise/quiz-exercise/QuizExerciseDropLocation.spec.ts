@@ -4,13 +4,12 @@ import { test } from '../../../support/fixtures';
 import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 test.describe('Quiz Exercise Drop Location Spec', { tag: '@slow' }, () => {
     test.describe('DnD Quiz drop locations', () => {
-        test.beforeEach('Create DND quiz', async ({ login, courseManagementExercises, quizExerciseCreation, quizExerciseDragAndDropQuiz }) => {
-            await login(admin, '/course-management/' + course.id + '/exercises');
-            await courseManagementExercises.createQuizExercise();
+        test.beforeEach('Create DND quiz', async ({ login, quizExerciseCreation, quizExerciseDragAndDropQuiz }) => {
+            await login(admin, `/course-management/${course.id}/quiz-exercises/new`);
             await quizExerciseCreation.setTitle('Quiz Exercise ' + generateUUID());
             await quizExerciseDragAndDropQuiz.createDnDQuiz('DnD Quiz Test');
         });

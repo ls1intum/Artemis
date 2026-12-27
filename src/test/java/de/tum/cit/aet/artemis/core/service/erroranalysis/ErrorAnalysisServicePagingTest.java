@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.core.domain.ErrorSeverity;
 import de.tum.cit.aet.artemis.core.dto.ErrorAnalysisPageDTO;
 import de.tum.cit.aet.artemis.core.dto.ErrorGroupDTO;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.core.util.MutableClock;
 
 /**
  * Tests that the groups are sorted first and cut into pages afterwards, so that a page is a part of the order that was asked for.

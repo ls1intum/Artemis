@@ -203,10 +203,9 @@ public class QuizBatchService {
      * @return the batch that the user currently takes part in or empty
      */
     public Optional<QuizBatch> getQuizBatchForStudentByLogin(QuizExercise quizExercise, String login) {
-        Optional<QuizBatch> optionalQuizBatch = quizBatchRepository.findByQuizExerciseAndStudentLogin(quizExercise, login);
-        if (optionalQuizBatch.isEmpty() && quizExercise.getQuizMode() == QuizMode.SYNCHRONIZED) {
-            return Optional.of(getOrCreateSynchronizedQuizBatch(quizExercise));
+        if (quizExercise.getQuizMode() == QuizMode.SYNCHRONIZED) {
+            return quizBatchRepository.findSynchronizedBatch(quizExercise, login).or(() -> Optional.of(getOrCreateSynchronizedQuizBatch(quizExercise)));
         }
-        return optionalQuizBatch;
+        return quizBatchRepository.findByQuizExerciseAndStudentLogin(quizExercise, login);
     }
 }

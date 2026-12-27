@@ -4,12 +4,17 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
+import de.tum.cit.aet.artemis.core.domain.Parent;
+import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
  * An ApollonDiagram.
@@ -17,7 +22,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 @Entity
 @Table(name = "apollon_diagram")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-@AggregateRoot("Stores a course id as a plain column with no foreign key.")
 public class ApollonDiagram extends DomainObject {
 
     @Column(name = "title")
@@ -30,8 +34,14 @@ public class ApollonDiagram extends DomainObject {
     @Column(name = "diagram_type")
     private DiagramType diagramType;
 
-    @Column(name = "course_id")
-    private Long courseId;
+    /**
+     * The course whose staff drew this diagram. The database removes the diagram together with the course.
+     */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "course_id", nullable = false)
+    @JsonIgnore
+    @Parent
+    private Course course;
 
     public String getTitle() {
         return title;
@@ -57,12 +67,12 @@ public class ApollonDiagram extends DomainObject {
         this.diagramType = diagramType;
     }
 
-    public Long getCourseId() {
-        return courseId;
+    public Course getCourse() {
+        return course;
     }
 
-    public void setCourseId(Long courseId) {
-        this.courseId = courseId;
+    public void setCourse(Course course) {
+        this.course = course;
     }
 
     @Override

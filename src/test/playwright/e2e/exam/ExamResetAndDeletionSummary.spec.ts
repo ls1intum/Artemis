@@ -6,16 +6,17 @@ import { newBrowserPage, prepareExam } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { Commands } from '../../support/commands';
-import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * The two destructive actions on an exam that a student has already taken. The deletion dialog tells an instructor what would be deleted
  * before anything is, and a reset throws away what students did and unregisters them while keeping the exam and its exercise configuration.
  */
-test.describe.serial('Exam reset and deletion summary', { tag: '@slow' }, () => {
+test.describe('Exam reset and deletion summary', { tag: '@slow' }, () => {
+    // Both tests share the exam, and the reset comes last.
+    test.describe.configure({ mode: 'default' });
+
     let exam: Exam;
 
     test.beforeAll('Have a student take the exam', async ({ browser }) => {
@@ -24,12 +25,7 @@ test.describe.serial('Exam reset and deletion summary', { tag: '@slow' }, () => 
         await page.close();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The deletion dialog says what would be deleted and deletes nothing when it is cancelled', async ({ page, login, examAPIRequests }) => {
         await login(instructor, `/course-management/${course.id}/exams/${exam.id}`);
@@ -37,8 +33,7 @@ test.describe.serial('Exam reset and deletion summary', { tag: '@slow' }, () => 
         const dialog = page.getByRole('dialog');
         await expect(dialog).toContainText('What will be deleted');
         // Each count is read from the cell right beside its own label, so a missing count cannot be satisfied by the number of the next row.
-        const countBesideLabel = (label: string) =>
-            dialog.locator('dt', { hasText: new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }).locator('xpath=following-sibling::dd[1]');
+        const countBesideLabel = (label: string) => dialog.locator('dt', { hasText: new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }).locator('+ dd');
         await expect(countBesideLabel('Exercise groups')).toHaveText('1');
         await expect(countBesideLabel('Text exercises')).toHaveText('1');
         await expect(countBesideLabel('Registered students')).toHaveText('1');

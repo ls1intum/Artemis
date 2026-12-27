@@ -13,11 +13,11 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ExamSummaryPdfApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -37,7 +37,8 @@ export class ExamSummaryPdfApi {
         appendQueryParam(queryParams, 'timeZone', timeZone);
         appendQueryParam(queryParams, 'language', language);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/${studentExamId}/summary/pdf${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/${studentExamId}/summary/pdf${query}`;
         return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'blob', observe: 'response' });
     }
 
