@@ -1041,7 +1041,8 @@ public class ExamService {
 
         if (audience == ExamReadAudience.STUDENT) {
             // If the exerciseGroup (and the exam) will be filtered out, move example solution publication date to the exercise to preserve this information.
-            exercise.setExampleSolutionPublicationDate(exercise.getExerciseGroup().getExam().getExampleSolutionPublicationDate());
+            // Practice exam attempts that were loaded together share the group, so its exam may already be removed.
+            exercise.setExampleSolutionPublicationDate(studentExam.getExam().getExampleSolutionPublicationDate());
             exercise.getExerciseGroup().setExercises(null);
             exercise.getExerciseGroup().setExam(null);
         }

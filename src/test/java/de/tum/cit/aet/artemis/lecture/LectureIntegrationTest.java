@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.lecture.web.LectureResource;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
@@ -96,6 +97,9 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
 
     @Autowired
     private CompetencyUtilService competencyUtilService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
 
     @Autowired
     private LectureUnitRepository lectureUnitRepository;
@@ -148,18 +152,16 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         lectureRepository.deleteLectureUnitsByLectureTitle(lectureTitle);
         lectureRepository.deleteLecturesByTitle(lectureTitle);
 
-        int numberOfTutors = 2;
-        userUtilService.addUsers(TEST_PREFIX, 2, numberOfTutors, 0, 1);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, numberOfTutors);
-        this.course1 = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
-
-        var lectures = this.course1.getLectures().stream().sorted(Comparator.comparing(Lecture::getStartDate)).toList();
-        createChannelsForLectures(lectures);
+        userUtilService.addUsers(TEST_PREFIX, 2, 2, 0, 1);
+        this.course1 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        ZonedDateTime firstStart = ZonedDateTime.now().minusDays(1);
+        createChannelsForLectures(List.of(LectureFactory.generateLecture(firstStart, firstStart.plusHours(2), course1),
+                LectureFactory.generateLecture(firstStart.plusWeeks(1), firstStart.plusWeeks(1).plusHours(2), course1)));
 
         lecture2.setIsTutorialLecture(true);
         lectureRepository.save(lecture2);
 
-        textExercise = textExerciseRepository.findByCourseIdWithCategories(course1.getId()).stream().findFirst().orElseThrow();
+        textExercise = textExerciseUtilService.createSampleTextExercise(course1);
 
         // Add users that are not in the course
         userUtilService.createAndSaveUser(OTHER_PREFIX + "student42");

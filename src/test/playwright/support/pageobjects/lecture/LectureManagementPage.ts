@@ -1,11 +1,9 @@
-import { Page } from '@playwright/test';
 import dayjs from 'dayjs';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
-import { expect } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 import { BASE_API } from '../../constants';
-import { fillDateTimePicker, setMonacoEditorContentByLocator } from '../../utils';
-import { Commands } from '../../commands';
+import { fillDateTimePicker, setMonacoEditorContent } from '../../utils';
 
 /**
  * A class which encapsulates UI selectors and actions for the Lecture Management Page.
@@ -31,8 +29,7 @@ export class LectureManagementPage {
      */
     async deleteLecture(lecture: Lecture) {
         const lectureRow = this.getLecture(lecture.id!);
-        await lectureRow.waitFor({ state: 'visible', timeout: 30_000 });
-        await lectureRow.locator('[data-testid="delete-lecture"]').click();
+        await lectureRow.getByTestId('delete-lecture').click();
         const deleteButton = this.page.getByTestId('delete-dialog-confirm-button');
         await expect(deleteButton).toBeDisabled();
         await this.page.fill('#confirm-entity-name', lecture.title!);
@@ -59,31 +56,14 @@ export class LectureManagementPage {
     }
 
     /**
-     * Retrieves a locator for the lecture preview container.
-     * @returns A Playwright locator for the lecture preview container.
-     */
-    getLectureContainer() {
-        return this.page.locator('#lecture-preview');
-    }
-
-    /**
      * Navigates to the units page of a specified lecture by its identifier.
-     *
-     * Navigates directly via URL rather than clicking through the lectures list.
-     * Under heavy parallel multi-node load the lectures-list page occasionally fails
-     * to fully hydrate (only the app shell renders, the lectures table never appears),
-     * which made the previous click-through approach race the SPA bootstrap. Direct
-     * URL navigation removes the dependency on the list page entirely; we additionally
-     * wait for the unit-creation card to confirm the target page is hydrated before
-     * the caller starts interacting with it.
      */
     async openUnitsPage(lectureId: number) {
         const courseIdMatch = this.page.url().match(/\/course-management\/(\d+)/);
         if (courseIdMatch) {
-            await Commands.gotoAndEnsureRendered(this.page, `/course-management/${courseIdMatch[1]}/lectures/${lectureId}/unit-management`);
+            await this.page.goto(`/course-management/${courseIdMatch[1]}/lectures/${lectureId}/unit-management`);
         } else {
             const lectureRow = this.getLecture(lectureId);
-            await lectureRow.waitFor({ state: 'visible', timeout: 30_000 });
             await lectureRow.locator('#units').click();
         }
         await this.getUnitCreationCard().waitFor({ state: 'visible', timeout: 30_000 });
@@ -111,7 +91,7 @@ export class LectureManagementPage {
      * @returns A Playwright locator for the unit creation card.
      */
     getUnitCreationCard() {
-        return this.page.locator('[data-testid="unit-creation"]');
+        return this.page.getByTestId('unit-creation');
     }
 
     /**
@@ -125,9 +105,7 @@ export class LectureManagementPage {
         await this.openCreateUnit(UnitType.TEXT);
         await this.page.fill('#name', name);
         await fillDateTimePicker(this.page.locator('input#pick-releaseDate'), releaseDate);
-        // Use the specific container for the content Monaco editor
-        const contentField = this.page.locator('#content');
-        await setMonacoEditorContentByLocator(this.page, contentField, text);
+        await setMonacoEditorContent(this.page.locator('#content'), text);
         return this.submitUnit();
     }
 
@@ -174,7 +152,7 @@ export class LectureManagementPage {
      * Opens the lecture form with the given unit opened in its content section, where changes are saved automatically.
      */
     async openUnitInLectureForm(courseId: number, lectureId: number, unitId: number) {
-        await Commands.gotoAndEnsureRendered(this.page, `/course-management/${courseId}/lectures/${lectureId}/edit?editUnit=${unitId}`);
+        await this.page.goto(`/course-management/${courseId}/lectures/${lectureId}/edit?editUnit=${unitId}`);
         await this.page.getByTestId('lecture-unit-edit-form').waitFor({ state: 'visible', timeout: 30_000 });
     }
 
@@ -190,7 +168,7 @@ export class LectureManagementPage {
      * Opens the edit form of a file/video content unit.
      */
     async openAttachmentVideoUnitEditPage(courseId: number, lectureId: number, unitId: number) {
-        await Commands.gotoAndEnsureRendered(this.page, `/course-management/${courseId}/lectures/${lectureId}/unit-management/attachment-video-units/${unitId}/edit`);
+        await this.page.goto(`/course-management/${courseId}/lectures/${lectureId}/unit-management/attachment-video-units/${unitId}/edit`);
         await this.page.getByTestId('current-file').waitFor({ state: 'visible', timeout: 30_000 });
     }
 
@@ -217,14 +195,15 @@ export class LectureManagementPage {
     }
 
     /**
-     * Submits the unit creation or editing form.
+     * Submits the form that creates a unit and waits until the server has saved it.
      * @param buttonId - The selector of the submit button. Defaults to '#submitButton'.
-     * @returns A promise that resolves with the response of the submit action.
      */
     async submitUnit(buttonId = '#submitButton') {
-        const responsePromise = this.page.waitForResponse(`${BASE_API}/lecture/lectures/*/*`);
+        const responsePromise = this.page.waitForResponse(
+            (response) => /\/api\/lecture\/lectures\/\d+\/[\w-]+-units$/.test(response.url()) && response.request().method() === 'POST',
+        );
         await this.page.click(buttonId);
-        await responsePromise;
+        expect((await responsePromise).ok(), 'the unit is saved').toBe(true);
     }
 
     private getLectureInfo(fieldName: string) {
@@ -244,10 +223,6 @@ export class LectureManagementPage {
 
     getLectureDescription() {
         return this.getLectureInfo('Description');
-    }
-
-    getLectureVisibleDate() {
-        return this.getLectureDateInfo('Visible from');
     }
 
     getLectureStartDate() {

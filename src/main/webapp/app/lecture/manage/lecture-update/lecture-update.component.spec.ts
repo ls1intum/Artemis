@@ -610,7 +610,7 @@ describe('LectureUpdateComponent', () => {
             lectureUpdateComponent.onBeforeUnload(event);
             expect(event.preventDefault).toHaveBeenCalledOnce();
             const confirmSpy = vi.spyOn(lectureUpdateComponent, 'confirmLeave').mockReturnValue(of(false));
-            hasLectureUnsavedChangesGuard(lectureUpdateComponent, undefined as any, undefined as any, undefined as any);
+            await hasLectureUnsavedChangesGuard(lectureUpdateComponent, undefined as any, undefined as any, undefined as any);
             expect(confirmSpy).toHaveBeenCalledOnce();
         });
 

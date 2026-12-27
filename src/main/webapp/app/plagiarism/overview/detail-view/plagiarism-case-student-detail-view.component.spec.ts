@@ -51,8 +51,8 @@ describe('Plagiarism Cases Student View Component', () => {
         student: { name: 'Test User' },
     } as PlagiarismCase;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: route },
                 SessionStorageService,

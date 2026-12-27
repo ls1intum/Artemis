@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.programming.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -130,8 +131,8 @@ class SubmissionPolicyServiceTest {
 
     @Test
     void validateSubmissionPolicy_forAValidPolicy_isAccepted() {
-        submissionPolicyService.validateSubmissionPolicy(lockRepositoryPolicy(5, true));
-        submissionPolicyService.validateSubmissionPolicy(penaltyPolicy(5, 2.5, false));
+        assertThatCode(() -> submissionPolicyService.validateSubmissionPolicy(lockRepositoryPolicy(5, true))).doesNotThrowAnyException();
+        assertThatCode(() -> submissionPolicyService.validateSubmissionPolicy(penaltyPolicy(5, 2.5, false))).doesNotThrowAnyException();
     }
 
     @Test

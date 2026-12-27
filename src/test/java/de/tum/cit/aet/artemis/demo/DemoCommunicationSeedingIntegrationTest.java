@@ -44,7 +44,7 @@ import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
 import de.tum.cit.aet.artemis.course.service.CourseDemoService;
 import de.tum.cit.aet.artemis.demo.service.DemoDataSeedingService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 /**
  * Tests the course communication and the FAQs that the {@code demo} profile seeds into the demo course.
@@ -52,7 +52,7 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-class DemoCommunicationSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoCommunicationSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The questions identify the demo FAQs on every startup, so they are spelled out here: changing one would create the FAQ a second time on existing demo instances.
     private static final List<String> FAQ_QUESTIONS = List.of("How do I submit a programming exercise?", "When are results published?", "How do complaints work?",

@@ -83,28 +83,28 @@ jobs:
           java-version: '${{ env.java }}'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - name: Build the Hyperion sandbox image
+      # Both take minutes and spend much of them on downloads, so they run at the same time.
+      - name: Build the Hyperion sandbox image and compile the tests
         run: |
-          docker build -f deployment/docker/hyperion/Dockerfile -t hyperion-sandbox:test .
+          docker build --progress plain -f deployment/docker/hyperion/Dockerfile -t hyperion-sandbox:test . > "$RUNNER_TEMP/sandbox-image.log" 2>&1 &
+          image_build=$!
+          ./gradlew testClasses -x webapp
+          image_status=0
+          wait "$image_build" || image_status=$?
+          echo "::group::Image build"
+          cat "$RUNNER_TEMP/sandbox-image.log"
+          echo "::endgroup::"
+          if [ "$image_status" -ne 0 ]; then
+            echo "::error::The Hyperion sandbox image could not be built (exit code $image_status)"
+            exit "$image_status"
+          fi
           image=$(docker image inspect hyperion-sandbox:test --format '{{.Id}}')
           echo "AI_WORKER_TEST_IMAGE=$image" >> "$GITHUB_ENV"
           echo "HYPERION_GRADLE_TEST_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Test sandbox isolation and offline Gradle and Maven builds
         run: ./gradlew test --tests '*DockerSandboxIsolationTest' --tests '*DockerGradleBuildTest' -x webapp
       - name: Verify both image-gated suites ran
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from xml.etree import ElementTree
-
-          for name in ('DockerSandboxIsolationTest', 'DockerGradleBuildTest'):
-              reports = list(Path('build/test-results/test').glob(f'TEST-*.{name}.xml'))
-              if len(reports) != 1:
-                  raise SystemExit(f'Expected one test report for {name}, found {len(reports)}')
-              suite = ElementTree.parse(reports[0]).getroot()
-              if int(suite.get('tests', '0')) == 0 or int(suite.get('skipped', '0')) != 0:
-                  raise SystemExit(f'{name} did not run every image-gated test')
-          PY
+        run: node .github/scripts/verify-suites-ran.mjs build/test-results/test DockerSandboxIsolationTest DockerGradleBuildTest
       - name: Test Report
         uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
         if: ${{ !cancelled() }}

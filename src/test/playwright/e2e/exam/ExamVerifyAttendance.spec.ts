@@ -9,7 +9,7 @@ import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 const signature = path.resolve(__dirname, '../../../../test/resources/test-data/exam-users/examUserSigningImage.png');
 
 /**
@@ -19,10 +19,7 @@ const signature = path.resolve(__dirname, '../../../../test/resources/test-data/
 test.describe('Exam attendance verification', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     /** A supervisor records that the student was checked and signed. */
     async function recordSignature(page: Page, student: UserCredentials, didCheckName = true) {
@@ -40,6 +37,7 @@ test.describe('Exam attendance verification', { tag: '@slow' }, () => {
     }
 
     test('The page retains attendance records, identifies incomplete signed checks and supports corrections after the exam', async ({
+        cleanup,
         page,
         login,
         examAPIRequests,
@@ -50,8 +48,8 @@ test.describe('Exam attendance verification', { tag: '@slow' }, () => {
         const upcoming = await examAPIRequests.createExam({ course, visibleDate: dayjs().subtract(1, 'day'), startDate: dayjs().add(2, 'days'), endDate: dayjs().add(3, 'days') });
         await login(instructor, `/course-management/${course.id}/exams/${upcoming.id}/students/verify-attendance`);
         await expect(page.getByTestId('exam-not-started')).toContainText('The exam has not started yet');
+        cleanup.deleteExam(upcoming);
         await login(admin);
-        await examAPIRequests.deleteExam(upcoming);
 
         // The exam is running and both students started it.
         exam = (await prepareRunningTextExam(examAPIRequests, exerciseAPIRequests, { course, students: [studentOne, studentTwo], examOptions: { gracePeriod: 0 } })).exam;

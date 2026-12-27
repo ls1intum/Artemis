@@ -65,7 +65,7 @@ class AgentResponsesReplayTest {
 
             assertThat(requests).hasSize(2);
             var input = requests.getLast().get("input");
-            assertThat(input.size()).isEqualTo(8);
+            assertThat(input).hasSize(8);
             assertThat(input.at("/0/role").asString()).isEqualTo("user");
             assertThat(input.at("/0/content").asString()).isEqualTo("Work");
             var expected = mapper.readTree(output.replace("before<|chan", "before").replace("nel|>after<|end|>", "after").replace("lookup<|channel|>commentary", "lookup"));

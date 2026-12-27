@@ -1,6 +1,5 @@
 {
     "deleteFiles": ["helloWorld.c"],
-    "createFilesInRootFolder": true,
     "files": [
         {
             "name": "helloWorld.c",

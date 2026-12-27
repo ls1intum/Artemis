@@ -27,28 +27,26 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
     const validPeriodEnd = new Date(Date.UTC(2021, 2, 1));
     const validPeriod = [validPeriodStart, validPeriodEnd];
 
-    let clickSubmit: (expectSubmitEvent: boolean) => void;
-    let testFormIsInvalidOnMissingRequiredProperty: (controlName: string) => void;
+    let clickSubmit: (expectSubmitEvent: boolean) => Promise<void>;
+    let testFormIsInvalidOnMissingRequiredProperty: (controlName: string) => Promise<void>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ReactiveFormsModule, FormsModule, TutorialGroupsConfigurationFormComponent, MockPipe(ArtemisTranslatePipe), MockDirective(TranslateDirective)],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(TutorialGroupsConfigurationFormComponent);
-                component = fixture.componentInstance;
-                fixture.componentRef.setInput('course', { id: 1, postsEnabled: true } as Course);
-                clickSubmit = generateClickSubmitButton(component, fixture, {
-                    period: validPeriod,
-                    usePublicTutorialGroupChannels: true,
-                    useTutorialGroupChannels: true,
-                });
+        }).compileComponents();
 
-                testFormIsInvalidOnMissingRequiredProperty = generateTestFormIsInvalidOnMissingRequiredProperty(component, fixture, setValidFormValues, clickSubmit);
-                fixture.detectChanges();
-            });
+        fixture = TestBed.createComponent(TutorialGroupsConfigurationFormComponent);
+        component = fixture.componentInstance;
+        fixture.componentRef.setInput('course', { id: 1, postsEnabled: true } as Course);
+        clickSubmit = generateClickSubmitButton(component, fixture, {
+            period: validPeriod,
+            usePublicTutorialGroupChannels: true,
+            useTutorialGroupChannels: true,
+        });
+
+        testFormIsInvalidOnMissingRequiredProperty = generateTestFormIsInvalidOnMissingRequiredProperty(component, fixture, setValidFormValues, clickSubmit);
+        fixture.detectChanges();
     });
 
     afterEach(() => {
@@ -60,9 +58,9 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
         expect(component).not.toBeNull();
     });
 
-    it('should correctly set form values in edit mode', () => {
+    it('should correctly set form values in edit mode', async () => {
         fixture.componentRef.setInput('isEditMode', true);
-        runOnPushChangeDetection(fixture);
+        await runOnPushChangeDetection(fixture);
         const formData: TutorialGroupsConfigurationFormData = {
             period: validPeriod,
             usePublicTutorialGroupChannels: true,
@@ -77,14 +75,14 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
         });
     });
 
-    it('should show channel deletion warning when channel option is disabled in edit mode', () => {
+    it('should show channel deletion warning when channel option is disabled in edit mode', async () => {
         // The channel section, and its warning, only exist when the course has messaging enabled.
         fixture.componentRef.setInput('course', {
             id: 1,
             courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING,
         } as Course);
         fixture.componentRef.setInput('isEditMode', true);
-        runOnPushChangeDetection(fixture);
+        await runOnPushChangeDetection(fixture);
         const formData: TutorialGroupsConfigurationFormData = {
             period: validPeriod,
             usePublicTutorialGroupChannels: true,
@@ -94,7 +92,7 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
         fixture.detectChanges();
 
         component.form.get('useTutorialGroupChannels')!.setValue(false);
-        runOnPushChangeDetection(fixture);
+        await runOnPushChangeDetection(fixture);
         fixture.detectChanges();
         expect(component.showChannelDeletionWarning).toBe(true);
         const channelDeletionWarning = fixture.nativeElement.querySelector('#channelDeletionWarning');
@@ -106,15 +104,14 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
         await runOnPushChangeDetection(fixture);
         fixture.detectChanges();
         expect(component.form.valid).toBe(true);
-        expect(component.form.valid).toBe(true);
 
-        clickSubmit(true);
+        await clickSubmit(true);
     });
 
-    it('should block submit when required property is missing', () => {
+    it('should block submit when required property is missing', async () => {
         const requiredControlNames = ['period'];
         for (const controlName of requiredControlNames) {
-            testFormIsInvalidOnMissingRequiredProperty(controlName);
+            await testFormIsInvalidOnMissingRequiredProperty(controlName);
         }
     });
 
@@ -126,22 +123,22 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
         expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/course-management', 1, 'tutorial-groups']);
     });
 
-    it('should name every date that keeps the form from being saved in the footer', () => {
-        const blockingFields = () => {
-            runOnPushChangeDetection(fixture);
+    it('should name every date that keeps the form from being saved in the footer', async () => {
+        const blockingFields = async () => {
+            await runOnPushChangeDetection(fixture);
             const footer: FormFooterComponent = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance;
             return footer.invalidReasons().map((reason) => reason.field?.elementId);
         };
-        expect(blockingFields()).toEqual(['period-start', 'period-end']);
+        expect(await blockingFields()).toEqual(['period-start', 'period-end']);
 
         component['onPeriodStartChange'](dayjs(validPeriodEnd));
-        expect(blockingFields()).toEqual(['period-end']);
+        expect(await blockingFields()).toEqual(['period-end']);
 
         component['onPeriodEndChange'](dayjs(validPeriodStart));
-        expect(blockingFields()).toEqual(['period-end']);
+        expect(await blockingFields()).toEqual(['period-end']);
 
         component['onPeriodStartChange'](dayjs(validPeriodStart));
-        expect(blockingFields()).toEqual([]);
+        expect(await blockingFields()).toEqual([]);
     });
 
     it('should render the period error message only once the invalid period is touched/dirty', () => {

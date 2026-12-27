@@ -27,14 +27,14 @@ describe('Plagiarism Run Details', () => {
         similarityDistribution: [24, 18, 16, 13, 7, 9, 5, 4, 0, 1],
     } as any;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         TestBed.overrideComponent(PlagiarismRunDetailsComponent, {
             set: {
                 imports: [DatePipe, ArtemisDatePipe, ArtemisTranslatePipe],
                 schemas: [CUSTOM_ELEMENTS_SCHEMA],
             },
         });
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             schemas: [NO_ERRORS_SCHEMA],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();

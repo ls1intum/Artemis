@@ -23,18 +23,16 @@ describe('TextExamSubmissionComponent', () => {
     let textSubmission: TextSubmission;
     let exercise: TextExercise;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         textSubmission = new TextSubmission();
         exercise = new TextExercise(new Course(), new ExerciseGroup());
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient(), provideHttpClientTesting()],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(TextExamSubmissionComponent);
-                component = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(TextExamSubmissionComponent);
+        component = fixture.componentInstance;
     });
 
     afterEach(() => {
@@ -125,20 +123,20 @@ describe('TextExamSubmissionComponent', () => {
         fixture.componentRef.setInput('studentSubmission', textSubmission);
 
         fixture.detectChanges();
-        fixture.whenStable().then(() => {
-            expect(component.answer()).toBe('Hello World');
-            const textareaDebugElement = fixture.debugElement.query(By.css('#text-editor'));
-            expect(textareaDebugElement).not.toBeNull();
-            const textarea = textareaDebugElement.nativeElement;
-            textarea.value = 'Test';
-            textarea.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
 
-            textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
-            textarea.dispatchEvent(new Event('input'));
-            fixture.detectChanges();
-            expect(textarea.value).toBe('Test\t');
-            expect(component.studentSubmission().isSynced).toBe(false);
-        });
+        expect(component.answer()).toBe('Hello World');
+        const textareaDebugElement = fixture.debugElement.query(By.css('#text-editor'));
+        expect(textareaDebugElement).not.toBeNull();
+        const textarea = textareaDebugElement.nativeElement;
+        textarea.value = 'Test';
+        textarea.dispatchEvent(new Event('input'));
+
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+        textarea.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(textarea.value).toBe('Test\t');
+        expect(component.studentSubmission().isSynced).toBe(false);
     });
 
     it('should update the answer if the submission version changes', () => {

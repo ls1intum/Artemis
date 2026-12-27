@@ -333,7 +333,7 @@ describe('FeedbackAnalysisComponent', () => {
     describe('search', () => {
         beforeEach(() => {
             vi.spyOn(internals(component), 'debounceLoadData').mockImplementation(() => {
-                internals(component).loadData();
+                void internals(component).loadData();
             });
         });
 

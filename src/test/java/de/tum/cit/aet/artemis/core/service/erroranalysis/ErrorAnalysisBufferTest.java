@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import de.tum.cit.aet.artemis.core.domain.ErrorLocation;
 import de.tum.cit.aet.artemis.core.domain.ErrorSeverity;
 import de.tum.cit.aet.artemis.core.service.erroranalysis.ErrorAnalysisBuffer.PendingGroup;
+import de.tum.cit.aet.artemis.core.util.MutableClock;
 
 class ErrorAnalysisBufferTest {
 

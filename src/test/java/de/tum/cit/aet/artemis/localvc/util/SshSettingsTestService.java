@@ -79,7 +79,7 @@ public class SshSettingsTestService {
         request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
 
         List<GetUserSshPublicKeyDTO> response = request.getList(requestPrefix + "public-keys", HttpStatus.OK, GetUserSshPublicKeyDTO.class);
-        assertThat(response.size()).isEqualTo(1);
+        assertThat(response).hasSize(1);
         GetUserSshPublicKeyDTO userKey = response.getFirst();
 
         request.get(requestPrefix + "public-keys/" + userKey.id(), HttpStatus.OK, GetUserSshPublicKeyDTO.class);
@@ -114,7 +114,7 @@ public class SshSettingsTestService {
         request.postWithResponseBody(requestPrefix + "public-keys", validKey2, String.class, HttpStatus.OK);
 
         var storedUserKeys = userSshPublicKeyRepository.findAllByUserId(user.getId());
-        assertThat(storedUserKeys.size()).isEqualTo(2);
+        assertThat(storedUserKeys).hasSize(2);
     }
 
     // Test

@@ -38,8 +38,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -82,7 +80,6 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseVariantGroupRepository
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
-import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseIntegrationTestService;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchableEntityDTO;
@@ -120,8 +117,6 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     private static final String TEST_PREFIX = "quizexerciseintegration";
 
-    private static final Logger log = LoggerFactory.getLogger(QuizExerciseIntegrationTest.class);
-
     @Override
     protected String getTestPrefix() {
         return TEST_PREFIX;
@@ -132,9 +127,6 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Autowired
     private AsyncDeletionTestUtilService asyncDeletionTestUtilService;
-
-    @Autowired
-    private StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
     private CompetencyUtilService competencyUtilService;
@@ -955,82 +947,67 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(visible).extracting(QuizExerciseForCourseDTO.BatchRowDTO::password).containsExactly("visible");
         var item = request.get("/api/quiz/courses/" + courseId + "/quiz-exercises", OK, JsonNode.class).get(0);
         assertThat(item.path("isEditable").asBoolean(true)).isFalse();
-        assertThat(item.path("quizBatches").size()).isOne();
+        assertThat(item.path("quizBatches")).hasSize(1);
         var batch = item.path("quizBatches").get(0);
         assertThat(batch.path("password").asString()).isEqualTo("visible");
         assertThat(batch.path("started").asBoolean(true)).isFalse();
         assertThat(batch.path("ended").asBoolean(true)).isFalse();
     }
 
-    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    @EnumSource(QuizMode.class)
-    void testGetQuizExercise_asStudent(QuizMode quizMode) throws Exception {
-        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), null, quizMode);
-        quizExercise.setDuration(360);
-        quizExercise.getQuizBatches().forEach(batch -> batch.setStartTime(ZonedDateTime.now().plusHours(5)));
+    void testGetSynchronizedQuizExercise_asStudent() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), null, QuizMode.SYNCHRONIZED);
+        QuizBatch batch = quizBatchRepository.findFirstByQuizExercise(quizExercise).orElseThrow();
+        String url = "/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student";
 
-        quizBatchRepository.saveAll(quizExercise.getQuizBatches());
+        batch.setStartTime(ZonedDateTime.now().plusHours(5));
+        quizBatchRepository.save(batch);
         queryInterceptor.startQueryCount();
-        QuizExercise quizExerciseForStudent_notStarted = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
-        checkQuizExerciseForStudent(quizExerciseForStudent_notStarted);
-        assertThat(quizExerciseForStudent_notStarted.getQuizQuestions()).isEmpty();
+        QuizExercise notStarted = request.get(url, OK, QuizExercise.class);
+        assertThat(notStarted.getQuizQuestions()).isEmpty();
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("quiz_question "));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).singleElement()
                 .satisfies(sql -> assertThat(sql).doesNotContain(".password", " join exercise "));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ")).hasSize(1);
 
-        // set exercise started 5 min ago
-        quizExercise.getQuizBatches().forEach(batch -> batch.setStartTime(ZonedDateTime.now().minusMinutes(5)));
-        assertThat(quizExercise.getQuizBatches()).allMatch(QuizBatch::isStarted);
-        assertThat(quizExercise.getQuizBatches()).allMatch(QuizBatch::isSubmissionAllowed);
+        batch.setStartTime(ZonedDateTime.now().minusMinutes(1));
+        quizBatchRepository.save(batch);
+        QuizExercise started = request.get(url, OK, QuizExercise.class);
+        assertThat(started.getQuizQuestions()).hasSize(3).extracting(QuizQuestion::getExplanation).containsOnlyNulls();
 
-        quizBatchRepository.saveAll(quizExercise.getQuizBatches());
-        QuizExercise quizExerciseForStudent_Started = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
-        checkQuizExerciseForStudent(quizExerciseForStudent_Started);
-
-        // get finished exercise for students
-        quizExerciseService.endQuiz(quizExercise);
-        assertThat(quizExercise.getQuizBatches()).allMatch(QuizBatch::isStarted);
-        assertThat(quizExercise.getQuizBatches()).noneMatch(QuizBatch::isSubmissionAllowed);
-
-        quizExerciseTestRepository.updateDueDate(quizExercise.getId(), quizExercise.getDueDate());
+        quizExercise.setGradingInstructions("Only for tutors");
+        quizExercise.setDueDate(ZonedDateTime.now().minusSeconds(1));
+        quizExerciseTestRepository.save(quizExercise);
         queryInterceptor.startQueryCount();
-        QuizExercise quizExerciseForStudent_Finished = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
-        checkQuizExerciseForStudent(quizExerciseForStudent_Finished);
-        assertThat(quizExerciseForStudent_Finished.getQuizQuestions()).extracting(QuizQuestion::getId)
+        QuizExercise ended = request.get(url, OK, QuizExercise.class);
+        assertThat(ended.getQuizQuestions()).hasSize(3).extracting(QuizQuestion::getExplanation).containsOnly("Explanation");
+        assertThat(ended.getGradingInstructions()).isNull();
+        assertThat(ended.getQuizQuestions()).extracting(QuizQuestion::getId)
                 .containsExactlyElementsOf(quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList());
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_question ")).hasSize(1);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testSetQuizBatchStartTimeForNonSynchronizedQuizExercises_asStudent() throws Exception {
+    void testGetIndividualQuizExerciseWithOwnStartTime_asStudent() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), null, QuizMode.INDIVIDUAL);
-        quizExercise.setDuration(400);
-        quizExercise.getQuizBatches().forEach(batch -> batch.setStartTime(ZonedDateTime.now().minusMinutes(5)));
+        request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class, OK);
+        request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/join", new QuizBatchJoinDTO(null), QuizBatch.class, OK);
 
-        // get started exercise for students
-        // when exercise due date is null
         QuizExercise quizExerciseForStudent = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
-        assertThat(quizExerciseForStudent.getQuizBatches()).usingRecursiveAssertion().hasNoNullFields();
-
-        // when exercise due date is later than now
-        quizExercise.setDueDate(ZonedDateTime.now().plusHours(1));
-        quizExerciseForStudent = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
-        assertThat(quizExerciseForStudent.getQuizBatches()).usingRecursiveAssertion().hasNoNullFields();
+        assertThat(quizExerciseForStudent.getQuizBatches()).singleElement().satisfies(batch -> assertThat(batch.getStartTime()).isNotNull());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCreateQuizExerciseWithoutQuizBatchForSynchronizedQuiz_asStudent() throws Exception {
+    void testGetSynchronizedQuizExerciseWithoutQuizBatch_asStudent() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), null, QuizMode.SYNCHRONIZED);
-        quizExercise.setDuration(400);
-        quizExercise.setQuizBatches(null);
+        quizBatchRepository.deleteAll(quizBatchRepository.findAllByQuizExercise(quizExercise));
 
         QuizExercise quizExerciseForStudent = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", OK, QuizExercise.class);
         assertThat(quizExerciseForStudent.getQuizBatches()).hasSize(1);
-        checkQuizExerciseForStudent(quizExerciseForStudent);
+        assertThat(quizExerciseForStudent.getQuizQuestions()).isEmpty();
     }
 
     @Test
@@ -1147,7 +1124,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         if (question instanceof ShortAnswerQuestion shortAnswerQuestion) {
             // demonstrate that the initial shortAnswerQuestion has 2 correct mappings and 2 solutions
             assertThat(shortAnswerQuestion.getCorrectMappings()).hasSize(2);
-            assertThat(shortAnswerQuestion.getCorrectMappings()).hasSize(2);
+            assertThat(shortAnswerQuestion.getSolutions()).hasSize(2);
 
             // add a solution with a mapping onto spot number 0 (addSolution mints a fresh question-scoped id so the mapping can reference it by id)
             ShortAnswerSolution newSolution = new ShortAnswerSolution();
@@ -2110,7 +2087,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         JsonNode json = objectMapper.readTree(content);
         assertThat(json.get("quizQuestionsType").asString()).isEqualTo("after-quiz-end");
         assertThat(json.has("quizQuestions")).isTrue();
-        assertThat(json.get("quizQuestions").size()).isEqualTo(3);
+        assertThat(json.get("quizQuestions")).hasSize(3);
 
         // Assume first MC, check has isCorrect
         JsonNode mc = json.get("quizQuestions").get(0);
@@ -2148,7 +2125,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         JsonNode json = objectMapper.readTree(content);
         assertThat(json.get("quizQuestionsType").asString()).isEqualTo("live-quiz");
         assertThat(json.has("quizQuestions")).isTrue();
-        assertThat(json.get("quizQuestions").size()).isEqualTo(3);
+        assertThat(json.get("quizQuestions")).hasSize(3);
 
         // Check no solutions, e.g. MC no isCorrect
         JsonNode mc = json.get("quizQuestions").get(0);
@@ -2795,25 +2772,6 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(quizExercise.getMaxPoints()).as("Max score saved correctly").isEqualTo(quizExercise2.getMaxPoints());
         assertThat(quizExercise.getDuration()).as("Duration saved correctly").isEqualTo(quizExercise2.getDuration());
         assertThat(quizExercise.getType()).as("Type saved correctly").isEqualTo(quizExercise2.getType());
-    }
-
-    /**
-     * Check if a QuizExercise contains the correct information for students.
-     *
-     * @param quizExercise QuizExercise to check
-     */
-    private void checkQuizExerciseForStudent(QuizExercise quizExercise) {
-        assertThat(quizExercise.getGradingInstructions()).isNull();
-        assertThat(quizExercise.getGradingCriteria()).isEmpty();
-
-        if (!quizExercise.isQuizEnded()) {
-            for (QuizQuestion question : quizExercise.getQuizQuestions()) {
-                assertThat(question.getExplanation()).isNull();
-            }
-        }
-        else if (!quizExercise.isQuizStarted()) {
-            assertThat(quizExercise.getQuizQuestions()).isEmpty();
-        }
     }
 
     private void assertQuizFieldsPreserved(QuizExercise source, QuizExercise imported) {

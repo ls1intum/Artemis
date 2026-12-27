@@ -145,7 +145,7 @@ describe('Example Modeling Submission Component', () => {
 
     const routeQueryParam = { readOnly: 0, toComplete: 0 };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         routeQueryParam.readOnly = 0;
         routeQueryParam.toComplete = 0;
         route = {
@@ -155,7 +155,7 @@ describe('Example Modeling Submission Component', () => {
             },
         } as ActivatedRoute;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 FormsModule,
                 FaIconComponent,

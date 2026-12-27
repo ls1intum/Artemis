@@ -202,10 +202,20 @@ The workers already use the whole CPU of the CI runner, so more workers do not s
 - **Move the date instead of waiting for it.** Create an exercise or exam with an end far in the future and end it when the
   preparation is done: `concludeExam`, `updateTextExerciseDates` or `updateProgrammingExerciseDates`. Set the grace period to 0
   unless the test is about it.
-- **Wait for the state, never for a time.** Wait for the response or a visible result of the action. `waitForTimeout` costs its full
-  time in every run.
-- **Share expensive data between tests that only read it.** A new programming exercise needs two builds before a student can start.
-  Create it in `beforeAll` and give each test its own student or participation.
+- **Wait for the state, never for a time.** Wait for the response or a visible result of the action, see
+  [Wait for the outcome](#consider-actionability-of-elements).
+- **Open the page under test directly.** Log in with `login(user, url)`. Click through the menus only in a test that checks the navigation
+  itself, because every page load starts the client again.
+- **Share expensive data between tests that only read it.** Create it in `beforeAll` and give each test its own student or participation.
+  Add `test.describe.configure({ mode: 'default' })`, otherwise every worker that takes one of the tests creates the data again.
+- **Check variants of one behaviour in one test.** Every test loads the client again. Loop over the variants with one `test.step` each
+  when they use the same page, such as the key that applies a format in the message editor.
+- **Build only what the test is about.** The build agent runs two builds at a time, so every build delays the ones that other tests wait for.
+  `createProgrammingExercise` therefore uses a short build plan that compiles the code and runs it once. Pass `useTemplateBuildPlan: true` when
+  the test is about the results of the template.
+- **Delete in the background.** Use the `cleanup` fixture in `afterEach` and `afterAll`, for example
+  `test.afterEach(({ cleanup }) => cleanup.deleteExam(exam))`. The next test starts meanwhile. The worker waits for all deletions at the end,
+  and a failed one fails the run.
 - **Do not register a route for all tests.** Playwright disables the HTTP cache of a browser context as soon as it has one route, and every
   page load then downloads the whole client again. Read bodies with `readResponseJson`, and limit `page.route` to the test that needs it.
 
@@ -260,6 +270,10 @@ loginPage: async ({ page }, use) => {
 },
 ```
 
+For a second user at the same time, open a page with `newBrowserPage(browser)` and close its context at the end of the test. It records the
+API responses for `readResponseJson` and hides overlays, which `browser.newContext()` alone does not do. Unlike the page fixture, it does not
+reload a slow navigation.
+
 The page fixture can reload a slow navigation. For a test that counts exact requests during one navigation,
 set `test.use({ recoverNavigation: false })` and wait for the actual page content. Keep the exact request assertion and existing timeout.
 
@@ -283,7 +297,28 @@ If a library exposes a state only through a class, assert it on the already loca
 ### Wait for the outcome {/* #consider-actionability-of-elements */}
 
 Playwright checks actionability before clicking. If a click times out, inspect the trace for a disabled control, a covering overlay or a locator
-that matches several elements. Use retrying assertions for the outcome. Avoid arbitrary sleeps, forced clicks and larger timeouts.
+that matches several elements. Use retrying assertions for the outcome. Avoid larger timeouts.
+
+`pnpm run lint` in `src/test/playwright` finds fixed sleeps, load states, single reads, forced actions and requests without a status check. The
+other rows are for the author and the reviewer.
+
+| Do not write | Write instead |
+| --- | --- |
+| `page.waitForTimeout(500)` | An assertion on the result, such as `await expect(row).toBeVisible()`. |
+| A loop that polls the API | `readUntil(...)` from `support/polling.ts`. |
+| A pause before checking that nothing happened | `expectToStay(...)` from `support/polling.ts`. |
+| `waitForLoadState` or `networkidle` | Nothing after `goto`, `reload` and `waitForURL`, which wait for the page. Otherwise an assertion on the content. |
+| `expect(await field.inputValue()).toBe('5')` | `await expect(field).toHaveValue('5')`, which waits. The first form reads the page once. |
+| `button.click({ force: true })` | A normal click. Assert first that the overlay is gone or the button is enabled. |
+| `await page.request.put(url)` | `await page.request.put(url, { failOnStatusCode: true })`, or check the status. Otherwise a failed setup shows up much later. |
+| `await page.goto(url)`, then `await expect(button).toBeHidden()` | Assert first that something else on the page is visible. A page that is still loading has no button either. |
+| A click on Save, then `page.goto(url)` | Wait for the response or the visible result of the save. Leaving the page can cancel the request. |
+
+If an action has to be repeated together with its check, wrap both in `await expect(async () => { ... }).toPass({ timeout })`.
+Do not catch an error to continue with another way to the same page: the test then passes although the first way is broken.
+A recovery from a page that did not load calls `annotateRecovery`, so that the report shows it.
+
+To fill a Monaco editor, use `setMonacoEditorContent`. On the page that edits something existing, wait until the form shows the loaded values first.
 
 ### Layout contract tests
 

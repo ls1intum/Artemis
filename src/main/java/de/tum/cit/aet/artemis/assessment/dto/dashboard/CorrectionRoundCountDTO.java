@@ -4,14 +4,14 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 
-/** Participations with at least one and at least two completed manual results, respectively. */
+/** Participations of an exam exercise, counted for the first and for the second correction round. */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CorrectionRoundCountDTO(long exerciseId, long firstRound, long secondRound) {
 
     /**
      * @param rounds      configured number of correction rounds, including zero for practice exams
-     * @param firstRound  participations with at least one assessment
-     * @param secondRound participations with at least two assessments
+     * @param firstRound  participations counted for the first round
+     * @param secondRound participations counted for the second round
      * @return the counts for the configured rounds
      */
     public static DueDateStat[] forRounds(int rounds, long firstRound, long secondRound) {

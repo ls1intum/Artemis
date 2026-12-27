@@ -223,7 +223,7 @@ class FeatureUsageAnnotationTest extends AbstractArchitectureTest {
             FileUtils.writeStringToFile(path.toFile(), expected, StandardCharsets.UTF_8);
         }
 
-        assertThat(Files.exists(path)).as("%s is missing; regenerate it with -D%s=true", CATALOGUE_DOCUMENT, UPDATE_FLAG).isTrue();
+        assertThat(path).as("%s is missing; regenerate it with -D%s=true", CATALOGUE_DOCUMENT, UPDATE_FLAG).exists();
         assertThat(Files.readString(path)).as("""
                 %s no longer matches the @FeatureUsage annotations. Read the diff first: it is the review surface for the \
                 whole catalogue, so an unexpected change there usually means an endpoint went to the wrong feature. Regenerate \

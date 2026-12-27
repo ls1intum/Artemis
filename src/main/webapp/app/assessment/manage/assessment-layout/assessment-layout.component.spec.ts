@@ -30,10 +30,10 @@ describe('AssessmentLayoutComponent', () => {
     let lockLostMessages: Subject<AssessmentLockLostDTO>;
     let subscribe: ReturnType<typeof vi.fn>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         lockLostMessages = new Subject<AssessmentLockLostDTO>();
         subscribe = vi.fn().mockReturnValue(lockLostMessages);
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 MockDirective(TumAetUiTooltipDirective),
                 MockComponent(ComplaintsForTutorComponent),
@@ -51,19 +51,17 @@ describe('AssessmentLayoutComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: WebsocketService, useValue: { subscribe } },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(AssessmentLayoutComponent);
-                component = fixture.componentInstance;
-                fixture.componentRef.setInput('isLoading', false);
-                fixture.componentRef.setInput('isTeamMode', false);
-                fixture.componentRef.setInput('isAssessor', true);
-                fixture.componentRef.setInput('exerciseDashboardLink', []);
-                fixture.componentRef.setInput('canOverride', false);
-                fixture.componentRef.setInput('hasAssessmentDueDatePassed', true);
-                fixture.detectChanges();
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(AssessmentLayoutComponent);
+        component = fixture.componentInstance;
+        fixture.componentRef.setInput('isLoading', false);
+        fixture.componentRef.setInput('isTeamMode', false);
+        fixture.componentRef.setInput('isAssessor', true);
+        fixture.componentRef.setInput('exerciseDashboardLink', []);
+        fixture.componentRef.setInput('canOverride', false);
+        fixture.componentRef.setInput('hasAssessmentDueDatePassed', true);
+        fixture.detectChanges();
     });
 
     it('should create', () => {
