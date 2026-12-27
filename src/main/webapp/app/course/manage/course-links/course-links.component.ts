@@ -8,6 +8,7 @@ import { EMPTY, Observable, Subject, Subscription, catchError, debounceTime, dis
 import { PreviousCourseOption, toPreviousCourseOptions } from 'app/course/request/course-request.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseLinks } from './course-links.model';
@@ -26,7 +27,7 @@ const COURSE_SEARCH_DEBOUNCE_MS = 300;
 @Component({
     selector: 'jhi-course-links',
     templateUrl: './course-links.component.html',
-    imports: [FormsModule, RouterLink, TumAetUiButtonDirective, TumAetUiSelectComponent, TranslateDirective],
+    imports: [FormsModule, RouterLink, HelpIconComponent, TumAetUiButtonDirective, TumAetUiSelectComponent, TranslateDirective],
 })
 export class CourseLinksComponent {
     private readonly linksService = inject(CourseLinksService);
@@ -78,8 +79,8 @@ export class CourseLinksComponent {
     /** Counts the saves that started or were answered, so a read of the links that started before a save may have been stored is not shown. */
     private saveRevision = 0;
 
-    /** A change can be saved when a course other than the current previous instance is chosen. */
-    protected readonly canSave = computed(() => this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
+    /** Whether a course other than the current previous instance is chosen. The settings around this component save it together with the course. */
+    readonly hasUnsavedChoice = computed(() => !this.testCourse() && this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
 
     constructor() {
         effect(() => {
@@ -174,13 +175,17 @@ export class CourseLinksComponent {
         return this.knownLabels.get(courseId) ?? String(courseId);
     }
 
-    /** Makes this course an instance of the same recurring course as the chosen one. */
-    protected save(): void {
+    /**
+     * Makes this course an instance of the same recurring course as the chosen one. A refused choice stays selected.
+     *
+     * @param onDone called with whether the link was saved, once the server has answered
+     */
+    save(onDone?: (saved: boolean) => void): void {
         const previousCourseId = this.selected();
         if (previousCourseId === null) {
             return;
         }
-        this.change(previousCourseId);
+        this.change(previousCourseId, onDone);
     }
 
     /** Takes this course out of its series, so it is no longer linked to the earlier instances. */
@@ -223,7 +228,7 @@ export class CourseLinksComponent {
         });
     }
 
-    private change(previousCourseId: number | null): void {
+    private change(previousCourseId: number | null, onDone?: (saved: boolean) => void): void {
         const courseId = this.courseId();
         const generation = this.loadGeneration;
         this.saveRevision++;
@@ -245,11 +250,13 @@ export class CourseLinksComponent {
                 } else {
                     this.alertService.success('artemisApp.course.links.saved');
                 }
+                onDone?.(true);
             },
             // The server explains a refused link, for example that the courses are in different series, in the alert of the error key
             error: () => {
                 if (this.loadGeneration === generation) {
                     this.isSaving.set(false);
+                    onDone?.(false);
                 }
             },
         });

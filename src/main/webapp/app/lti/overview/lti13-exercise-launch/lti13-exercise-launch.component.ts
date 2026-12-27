@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { HttpClient, HttpContext, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { AccountService } from 'app/core/auth/account.service';
 import { EXPECTED_AUTHENTICATION_CHALLENGE } from 'app/core/interceptor/auth-expired.interceptor';
 import { captureException } from 'app/core/error-reporting/capture-exception';
@@ -12,13 +12,11 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import {
     LTI_OIDC_SIGN_IN_COMPLETED_MESSAGE,
     LTI_OIDC_SIGN_IN_CONTINUED_MESSAGE,
-    LtiLaunchResponse,
     LtiLoginContinuationService,
     LtiOidcSignInCompletedMessage,
 } from './lti-login-continuation.service';
-
-/** Body returned by the LTI auth-login endpoint on a 401 that requires an interactive login/redirect. */
-type LtiLaunchErrorBody = LtiLaunchResponse;
+import { LtiApi } from 'app/openapi/api/lti-api';
+import { Lti13AuthenticationResponse } from 'app/openapi/model/lti13authentication-response';
 
 /**
  * Where a launch in a frame stands with the sign-in through the identity provider, which runs in a separate window because identity providers refuse to be shown in a frame.
@@ -29,7 +27,7 @@ type OidcSignInState = 'none' | 'required' | 'popupBlocked' | 'waiting' | 'conti
 const SIGN_IN_WINDOW_CHECK_INTERVAL_MS = 500;
 
 /** The launch answers with this challenge when the person has to sign in through the identity provider, which the launch handles itself. */
-const isOidcSignInChallenge = (error: HttpErrorResponse) => !!(error.error as LtiLaunchErrorBody | null)?.oidcSignInHandle;
+const isOidcSignInChallenge = (error: HttpErrorResponse) => !!(error.error as Lti13AuthenticationResponse | null)?.oidcSignInHandle;
 
 @Component({
     selector: 'jhi-lti-exercise-launch',
@@ -38,7 +36,7 @@ const isOidcSignInChallenge = (error: HttpErrorResponse) => !!(error.error as Lt
 })
 export class Lti13ExerciseLaunchComponent implements OnInit {
     private route = inject(ActivatedRoute);
-    private http = inject(HttpClient);
+    private ltiApi = inject(LtiApi);
     private accountService = inject(AccountService);
     private router = inject(Router);
     private sessionStorageService = inject(SessionStorageService);
@@ -78,29 +76,23 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
 
         this.loginContinuation.clearPendingLaunch();
 
-        const requestBody = new HttpParams().set('state', state).set('id_token', idToken);
-
-        this.http
-            .post<LtiLaunchResponse>('api/lti/public/lti13/auth-login', requestBody.toString(), {
-                headers: new HttpHeaders().set('Content-Type', 'application/x-www-form-urlencoded'),
-                // The sign-in through the identity provider is handled here, so the challenge must not send the person to the sign-in page of Artemis
-                context: new HttpContext().set(EXPECTED_AUTHENTICATION_CHALLENGE, isOidcSignInChallenge),
-            })
-            .subscribe({
-                next: (data) => {
-                    this.handleLtiLaunchSuccess(data);
-                },
-                error: (error) => {
-                    const oidcSignInHandle = (error.error as LtiLaunchErrorBody | null)?.oidcSignInHandle;
-                    if (error.status === 401 && oidcSignInHandle) {
-                        this.signInThroughIdentityProvider(oidcSignInHandle);
-                    } else if (error.status === 401) {
-                        this.authenticateUserThenRedirect(error);
-                    } else {
-                        this.handleLtiLaunchError();
-                    }
-                },
-            });
+        // The sign-in through the identity provider is handled here, so the challenge must not send the person to the sign-in page of Artemis
+        const context = new HttpContext().set(EXPECTED_AUTHENTICATION_CHALLENGE, isOidcSignInChallenge);
+        this.ltiApi.lti13AuthLogin(state, idToken, { context }).subscribe({
+            next: (data) => {
+                this.handleLtiLaunchSuccess(data);
+            },
+            error: (error) => {
+                const oidcSignInHandle = (error.error as Lti13AuthenticationResponse | null)?.oidcSignInHandle;
+                if (error.status === 401 && oidcSignInHandle) {
+                    this.signInThroughIdentityProvider(oidcSignInHandle);
+                } else if (error.status === 401) {
+                    this.authenticateUserThenRedirect(error);
+                } else {
+                    this.handleLtiLaunchError();
+                }
+            },
+        });
     }
 
     /**
@@ -206,6 +198,11 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
     }
 
     authenticateUserThenRedirect(error: HttpErrorResponse): void {
+        // Without a body the server refused the launch, so signing in would not continue it.
+        if (!error.error) {
+            this.handleLtiLaunchError();
+            return;
+        }
         const loginName = error.headers.get('ltiSuccessLoginRequired');
         void this.accountService.identity().then((user) => {
             if (user) {
@@ -220,19 +217,27 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
     }
 
     redirectUserToTargetLink(data: HttpErrorResponse): void {
-        const errorBody = data.error as LtiLaunchErrorBody;
+        // A 401 carries the same body as a successful launch: the user has to sign in before it continues.
+        const errorBody = data.error as Lti13AuthenticationResponse;
         const ltiIdToken = errorBody['ltiIdToken'];
         const clientRegistrationId = errorBody['clientRegistrationId'];
 
         this.storeLtiSessionData(ltiIdToken, clientRegistrationId);
 
+        const targetLinkUri = errorBody['targetLinkUri'];
+        if (!targetLinkUri) {
+            captureException('No LTI targetLinkUri received for a launch that requires sign-in');
+            this.handleLtiLaunchError();
+            return;
+        }
         // Redirect to target link since the user is already logged in
-        this.replaceWindowLocationWrapper(errorBody['targetLinkUri'].toString());
+        this.replaceWindowLocationWrapper(targetLinkUri);
     }
 
     redirectUserToLoginThenTargetLink(error: HttpErrorResponse): void {
-        const body = error.error as LtiLaunchErrorBody;
-        if (!this.loginContinuation.prepare(body.targetLinkUri, body.ltiIdToken, body.clientRegistrationId)) {
+        const body = error.error as Lti13AuthenticationResponse;
+        // prepare rejects and reports a missing value.
+        if (!this.loginContinuation.prepare(body.targetLinkUri ?? '', body.ltiIdToken ?? '', body.clientRegistrationId ?? '')) {
             this.handleLtiLaunchError();
             return;
         }
@@ -240,7 +245,7 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
         void this.router.navigate(['/sign-in']);
     }
 
-    handleLtiLaunchSuccess(data: LtiLaunchResponse): void {
+    handleLtiLaunchSuccess(data: Lti13AuthenticationResponse): void {
         const targetLinkUri = data.targetLinkUri;
         const ltiIdToken = data.ltiIdToken;
         const clientRegistrationId = data.clientRegistrationId;
@@ -261,7 +266,7 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
         this.isLaunching.set(false);
     }
 
-    storeLtiSessionData(ltiIdToken: string, clientRegistrationId: string): void {
+    storeLtiSessionData(ltiIdToken: string | undefined, clientRegistrationId: string | undefined): void {
         if (!ltiIdToken) {
             captureException(new Error('LTI ID token required to store session data.'));
             return;

@@ -100,16 +100,20 @@ export class CourseCreationPage {
     }
 
     /**
+     * Presses the button of the wanted state of a feature.
+     * @param id the id of the feature in the form
+     * @param enabled if the feature should be enabled
+     */
+    private async setFeature(id: string, enabled: boolean) {
+        await this.page.getByTestId(`${id}-${enabled ? 'enable' : 'disable'}`).click();
+    }
+
+    /**
      * Sets if complaints are enabled
      * @param complaints if complaints should be enabled
      */
     async setEnableComplaints(complaints: boolean) {
-        const selector = this.page.locator('#field_maxComplaintSettingEnabled');
-        if (complaints) {
-            await selector.check();
-        } else {
-            await selector.uncheck();
-        }
+        await this.setFeature('field_maxComplaintSettingEnabled', complaints);
     }
 
     /**
@@ -157,12 +161,7 @@ export class CourseCreationPage {
      * @param moreFeedback if more feedback should be enabled
      */
     async setEnableMoreFeedback(moreFeedback: boolean) {
-        const selector = this.page.locator('#field_maxRequestMoreFeedbackSettingEnabled');
-        if (moreFeedback) {
-            await selector.check();
-        } else {
-            await selector.uncheck();
-        }
+        await this.setFeature('field_maxRequestMoreFeedbackSettingEnabled', moreFeedback);
     }
 
     /**
@@ -178,12 +177,7 @@ export class CourseCreationPage {
      * @param onlineCourse if should be online course
      */
     async setOnlineCourse(onlineCourse: boolean) {
-        const selector = this.page.locator('#field_onlineCourse');
-        if (onlineCourse) {
-            await selector.check();
-        } else {
-            await selector.uncheck();
-        }
+        await this.setFeature('field_onlineCourse', onlineCourse);
     }
 
     /**
@@ -191,12 +185,7 @@ export class CourseCreationPage {
      * @param registration if registration should be possible
      */
     async setRegistrationEnabled(registration: boolean) {
-        const selector = this.page.locator('#field_registrationEnabled');
-        if (registration) {
-            await selector.check();
-        } else {
-            await selector.uncheck();
-        }
+        await this.setFeature('field_enrollmentEnabled', registration);
     }
 
     /**

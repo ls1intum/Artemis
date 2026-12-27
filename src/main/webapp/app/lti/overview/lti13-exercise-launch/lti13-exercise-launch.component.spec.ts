@@ -22,6 +22,7 @@ import {
     LTI_OIDC_SIGN_IN_CONTINUED_MESSAGE,
     LtiLoginContinuationService,
 } from 'app/lti/overview/lti13-exercise-launch/lti-login-continuation.service';
+import * as ErrorReporting from 'app/core/error-reporting/capture-exception';
 
 describe('Lti13ExerciseLaunchComponent', () => {
     let fixture: ComponentFixture<Lti13ExerciseLaunchComponent>;
@@ -108,7 +109,7 @@ describe('Lti13ExerciseLaunchComponent', () => {
         comp.ngOnInit();
 
         expect(httpStub).toHaveBeenCalledOnce();
-        expect(httpStub).toHaveBeenCalledWith('api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
+        expect(httpStub).toHaveBeenCalledWith('/api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
 
         expect(comp.isLaunching()).toBe(false);
     });
@@ -123,7 +124,7 @@ describe('Lti13ExerciseLaunchComponent', () => {
         comp.ngOnInit();
 
         expect(httpStub).toHaveBeenCalledOnce();
-        expect(httpStub).toHaveBeenCalledWith('api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
+        expect(httpStub).toHaveBeenCalledWith('/api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
     });
 
     it('supersedes an abandoned interactive continuation when a new launch succeeds directly', () => {
@@ -145,7 +146,7 @@ describe('Lti13ExerciseLaunchComponent', () => {
         comp.ngOnInit();
 
         expect(httpStub).toHaveBeenCalledOnce();
-        expect(httpStub).toHaveBeenCalledWith('api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
+        expect(httpStub).toHaveBeenCalledWith('/api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
 
         expect(comp.isLaunching()).toBe(false);
     });
@@ -159,7 +160,7 @@ describe('Lti13ExerciseLaunchComponent', () => {
 
         comp.ngOnInit();
         await vi.waitFor(() => {
-            expect(httpStub).toHaveBeenCalledWith('api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
+            expect(httpStub).toHaveBeenCalledWith('/api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
         });
         await fixture.whenStable();
 
@@ -186,9 +187,38 @@ describe('Lti13ExerciseLaunchComponent', () => {
 
         expect(identitySpy).toHaveBeenCalled();
         expect(httpStub).toHaveBeenCalled();
-        expect(httpStub).toHaveBeenCalledWith('api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
+        expect(httpStub).toHaveBeenCalledWith('/api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
         expect(replaceWindowSpy).toHaveBeenCalled();
         expect(comp.redirectUserToTargetLink).toHaveBeenCalled();
+    });
+
+    it('stops the launch when a signed-in user gets no target link with the sign-in answer', async () => {
+        const replaceWindowSpy = vi.spyOn(comp, 'replaceWindowLocationWrapper').mockImplementation(() => {});
+        const captureSpy = vi.spyOn(ErrorReporting, 'captureException').mockImplementation(() => '');
+        vi.spyOn(comp, 'handleLtiLaunchError');
+        simulateLtiLaunchError(http, 401, {}, { targetLinkUri: undefined });
+        vi.spyOn(accountService, 'identity').mockReturnValue(Promise.resolve({ id: 3, login: 'lti_user' } as User));
+
+        comp.ngOnInit();
+        await vi.waitFor(() => {
+            expect(comp.handleLtiLaunchError).toHaveBeenCalled();
+        });
+
+        expect(captureSpy).toHaveBeenCalledWith('No LTI targetLinkUri received for a launch that requires sign-in');
+        expect(replaceWindowSpy).not.toHaveBeenCalled();
+        expect(comp.isLaunching()).toBe(false);
+        expect(sessionStorageService.retrieve('state')).toBeUndefined();
+    });
+
+    it.each([undefined, { id: 3, login: 'lti_user' } as User])('stops the launch when the server refuses it without a body, user: %o', async (user) => {
+        vi.spyOn(accountService, 'identity').mockResolvedValue(user);
+
+        comp.ngOnInit();
+        TestBed.inject(HttpTestingController).expectOne('/api/lti/public/lti13/auth-login').flush(null, { status: 401, statusText: 'Unauthorized' });
+        await fixture.whenStable();
+
+        expect(comp.isLaunching()).toBe(false);
+        expect(navigateSpy).not.toHaveBeenCalled();
     });
 
     it('should redirect user to target link after user logged in', async () => {
@@ -210,7 +240,7 @@ describe('Lti13ExerciseLaunchComponent', () => {
         expect(identitySpy).toHaveBeenCalled();
         expect(authStateSpy).not.toHaveBeenCalled();
         expect(httpStub).toHaveBeenCalled();
-        expect(httpStub).toHaveBeenCalledWith('api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
+        expect(httpStub).toHaveBeenCalledWith('/api/lti/public/lti13/auth-login', expect.anything(), expect.anything());
         expect(navigateSpy).toHaveBeenCalled();
         expect(comp.redirectUserToLoginThenTargetLink).toHaveBeenCalled();
     });
@@ -308,18 +338,12 @@ describe('Lti13ExerciseLaunchComponent', () => {
     });
 
     it('should send request with proper parameters', () => {
-        const httpSpy = vi.spyOn(http, 'post').mockReturnValue(of({ targetLinkUri: 'test' }));
-        vi.spyOn(comp, 'replaceWindowLocationWrapper').mockImplementation(() => {});
-
         comp.sendRequest();
 
-        expect(httpSpy).toHaveBeenCalledWith(
-            'api/lti/public/lti13/auth-login',
-            'state=state&id_token=id_token',
-            expect.objectContaining({
-                headers: expect.anything(),
-            }),
-        );
+        const { request } = TestBed.inject(HttpTestingController).expectOne('/api/lti/public/lti13/auth-login');
+        expect(request.method).toBe('POST');
+        expect(request.headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
+        expect(request.body).toBe('state=state&id_token=id_token');
     });
 
     describe('sign-in through the identity provider', () => {
@@ -557,7 +581,7 @@ describe('Lti13ExerciseLaunchComponent with the HTTP interceptors', () => {
     });
 
     const answerLaunch = (body: object) =>
-        httpTesting.expectOne('api/lti/public/lti13/auth-login').flush(body, { status: 401, statusText: 'Unauthorized', headers: { ltiSuccessLoginRequired: 'learner' } });
+        httpTesting.expectOne('/api/lti/public/lti13/auth-login').flush(body, { status: 401, statusText: 'Unauthorized', headers: { ltiSuccessLoginRequired: 'learner' } });
 
     it('keeps the sign-in prompt in a frame that is signed in as another account', () => {
         const broadcast = vi.spyOn(eventManager, 'broadcast');

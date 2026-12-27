@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MockComponent, MockPipe } from 'ng-mocks';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExamExerciseImportDialogComponent } from 'app/exam/manage/exercise-groups/exercise-import-dialog/exam-exercise-import-dialog.component';
 import { ExerciseImportComponent } from 'app/exercise/import/exercise-import.component';
-import { ExerciseImportFromFileComponent } from 'app/exercise/import/from-file/exercise-import-from-file.component';
-import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 describe('ExamExerciseImportDialogComponent', () => {
@@ -19,8 +19,8 @@ describe('ExamExerciseImportDialogComponent', () => {
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         })
             .overrideComponent(ExamExerciseImportDialogComponent, {
-                remove: { imports: [ExerciseImportComponent, ExerciseImportFromFileComponent, ArtemisTranslatePipe] },
-                add: { imports: [MockComponent(ExerciseImportComponent), MockComponent(ExerciseImportFromFileComponent), MockPipe(ArtemisTranslatePipe, (key: string) => key)] },
+                remove: { imports: [ExerciseImportComponent, ArtemisTranslatePipe] },
+                add: { imports: [MockComponent(ExerciseImportComponent), MockPipe(ArtemisTranslatePipe, (key: string) => key)] },
             })
             .compileComponents();
 
@@ -49,30 +49,17 @@ describe('ExamExerciseImportDialogComponent', () => {
         expect(component['headerKey']()).toBe(headerKey);
     });
 
-    it.each([ExerciseType.PROGRAMMING, ExerciseType.QUIZ, ExerciseType.TEXT])('should show the existing %s exercises first and the file import after switching the tab', (type) => {
-        open(type);
-        expect(document.body.querySelector('[data-testid="exercise-import-tabs"]')).not.toBeNull();
-        expect(document.body.querySelector('jhi-exercise-import')).not.toBeNull();
-        expect(document.body.querySelector('jhi-exercise-import-from-file')).toBeNull();
+    it('should offer the import from a file and pass on the chosen exercise', () => {
+        const imported = vi.fn();
+        component.imported.subscribe(imported);
+        open(ExerciseType.QUIZ);
 
-        component['selectTab']('file');
-        fixture.detectChanges();
-
-        expect(document.body.querySelector('jhi-exercise-import')).toBeNull();
-        expect(document.body.querySelector('jhi-exercise-import-from-file')).not.toBeNull();
-    });
-
-    it('should start on the existing exercises again after the dialog was closed on the file tab', () => {
-        open(ExerciseType.PROGRAMMING);
-        component['selectTab']('file');
-        fixture.detectChanges();
-
-        component.visible.set(false);
-        fixture.detectChanges();
-        component.visible.set(true);
-        fixture.detectChanges();
-
-        expect(document.body.querySelector('jhi-exercise-import')).not.toBeNull();
-        expect(document.body.querySelector('jhi-exercise-import-from-file')).toBeNull();
+        const exerciseImport = fixture.debugElement.query(By.directive(ExerciseImportComponent)).componentInstance as ExerciseImportComponent;
+        expect(exerciseImport.exerciseType()).toBe(ExerciseType.QUIZ);
+        expect(exerciseImport.courseId()).toBe(3);
+        expect(exerciseImport.fileImport()).toBe(true);
+        const exercise = { id: 7 } as Exercise;
+        exerciseImport.selected.emit(exercise);
+        expect(imported).toHaveBeenCalledExactlyOnceWith(exercise);
     });
 });

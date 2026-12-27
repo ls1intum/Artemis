@@ -552,6 +552,7 @@ model/locked-submission-result.ts
 model/lti-oidc-sign-in-completion.ts
 model/lti-platform-configuration-update.ts
 model/lti-platform-configuration.ts
+model/lti13authentication-response.ts
 model/metis-answer-request.ts
 model/metis-check-status.ts
 model/metis-check.ts
