@@ -54,7 +54,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.api.ProgrammingDemoApi;
 import de.tum.cit.aet.artemis.quiz.api.QuizDemoApi;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.api.TextDemoApi;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -64,7 +64,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds first and stays correct regardless of what ran before it, because seeding is idempotent and the demo course
  * persists in the shared test database. The methods must not run in parallel, which the resource lock of the base class prevents.
  */
-class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The title identifies the demo exam on every startup, so it is spelled out here: renaming it would create the exam a second time on existing demo instances.
     private static final String DEMO_EXAM_TITLE = "Practice Exam: Software Engineering Fundamentals";

@@ -36,6 +36,7 @@ public class GlobalCleanupListener implements TestExecutionListener {
         // Must happen here and not in a @BeforeAll: installing a JGit SystemReader resets JGit's static platform detection caches,
         // which makes git operations of already running test classes fail. See JGitSystemReaderInitializer.
         JGitSystemReaderInitializer.configureOnce();
+        SharedTestResources.prepareInBackground(testPlan);
         CpuUsageMonitor.start();
     }
 

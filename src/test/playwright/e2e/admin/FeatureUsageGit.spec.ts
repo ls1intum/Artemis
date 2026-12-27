@@ -1,13 +1,12 @@
 import { Page, expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin, studentOne } from '../../support/users';
-import { ProgrammingLanguage } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 import { GitExerciseParticipation } from '../../support/pageobjects/exercises/programming/GitExerciseParticipation';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import cAllSuccessful from '../../fixtures/exercise/programming/c/all_successful/submission.json';
 
-const course = { id: SEED_COURSES.programmingParticipation.id } as any;
+const course = SEED_COURSES.programmingParticipation;
 
 /**
  * End-to-end coverage of the one part of the feature usage analysis that no unit test can reach: git.
@@ -28,7 +27,7 @@ test.describe('Feature usage records git operations', { tag: '@slow' }, () => {
 
     test.beforeEach('Create a programming exercise', async ({ login, exerciseAPIRequests }) => {
         await login(admin);
-        exercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
+        exercise = await exerciseAPIRequests.createProgrammingExercise({ course });
     });
 
     test('Counts a clone and a push of an assignment repository', async ({ page, login, programmingExerciseOverview }) => {

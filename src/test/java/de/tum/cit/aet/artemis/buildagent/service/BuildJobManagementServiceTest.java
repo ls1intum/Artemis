@@ -24,6 +24,8 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -45,14 +47,12 @@ import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@Execution(ExecutionMode.CONCURRENT)
 class BuildJobManagementServiceTest {
 
     private static final String BUILD_JOB_ID = "build-job-1";
 
-    /**
-     * Kept well below the pull duration so that a build budget exhausted by the pull would fail the test.
-     */
-    private static final int BUILD_TIMEOUT_SECONDS = 2;
+    private static final int BUILD_TIMEOUT_SECONDS = 1;
 
     @Mock
     private BuildJobRunner buildJobRunner;
@@ -94,17 +94,20 @@ class BuildJobManagementServiceTest {
     void awaitBuildResult_doesNotTimeOutWhileTheImageIsStillBeingPulled() throws Exception {
         setUpService();
 
-        // The pull takes longer than the whole build budget, but only ~200 ms of the wait happens outside the pull.
-        long pullEndNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        when(buildJobRunner.isFetchingImage(BUILD_JOB_ID)).thenAnswer(invocation -> System.nanoTime() < pullEndNanos);
-
+        // The pull alone takes longer than the whole build budget. The build ends right after the pull, so only its time outside the pull may count.
+        int budgetSeconds = 2;
         BuildResult expectedResult = someBuildResult();
-        Future<BuildResult> future = executor.submit(() -> {
-            Thread.sleep(3200);
-            return expectedResult;
+        CompletableFuture<BuildResult> future = new CompletableFuture<>();
+        long pullEndNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500);
+        when(buildJobRunner.isFetchingImage(BUILD_JOB_ID)).thenAnswer(_ -> {
+            boolean pulling = System.nanoTime() < pullEndNanos;
+            if (!pulling) {
+                future.complete(expectedResult);
+            }
+            return pulling;
         });
 
-        BuildResult result = buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, BUILD_TIMEOUT_SECONDS);
+        BuildResult result = buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, budgetSeconds);
 
         assertThat(result).isSameAs(expectedResult);
         assertThat(future).isNotCancelled();

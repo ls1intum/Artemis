@@ -34,7 +34,7 @@ const ANSWER_A = 'ALPHA_ANSWER_MARKER: my answer to the alpha exercise.';
 const ANSWER_B = 'BETA_ANSWER_MARKER: my answer to the beta exercise.';
 const ANSWER_C = 'GAMMA_ANSWER_MARKER: my answer to the gamma exercise.';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 test.describe('Exam free-text summary isolation', { tag: '@slow' }, () => {
     let exam: Exam;
@@ -110,8 +110,5 @@ test.describe('Exam free-text summary isolation', { tag: '@slow' }, () => {
         await expect(getExercise(page, exerciseA.id!).locator('.markdown-preview')).not.toContainText('GAMMA_PROBLEM_STATEMENT_MARKER');
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });

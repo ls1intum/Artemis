@@ -178,10 +178,12 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
 
     @Test
     void testBuildAgentConcurrentBuilds() throws IOException {
+        CountDownLatch bothBuildsObserved = new CountDownLatch(1);
         StartContainerCmd startContainerCmd = mock(StartContainerCmd.class);
         when(dockerClient.startContainerCmd(anyString())).thenReturn(startContainerCmd);
         doAnswer(invocation -> {
-            Thread.sleep(1000);
+            // both builds stay in this step until the test has seen them running at the same time
+            bothBuildsObserved.await(30, TimeUnit.SECONDS);
             return null;
         }).when(startContainerCmd).exec();
         // For this test, we need to return different test result streams for different containers. This is necessary since the first job would close the stream
@@ -218,6 +220,8 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
                     && (buildAgent.runningBuildJobs().getFirst().id().equals(queueItem.id()) || buildAgent.runningBuildJobs().getFirst().id().equals(queueItem2.id()))
                     && (buildAgent.runningBuildJobs().getLast().id().equals(queueItem.id()) || buildAgent.runningBuildJobs().getLast().id().equals(queueItem2.id()));
         });
+
+        bothBuildsObserved.countDown();
 
         // Poll only when both results are there. A result that is polled before the other one arrives would be lost.
         await().atMost(30, TimeUnit.SECONDS).until(() -> resultQueue.size() == 2);
@@ -490,6 +494,9 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
             var buildAgent = buildAgentInformation.get(buildAgentShortName);
             return buildAgent != null && buildAgent.status() == BuildAgentStatus.SELF_PAUSED;
         });
+
+        // Two jobs can fail at the same time, and both then ask for the pause. A request that arrives after the resume would pause the agent again.
+        await().atMost(30, TimeUnit.SECONDS).until(() -> buildJobManagementService.getRunningBuildJobIds().isEmpty());
 
         // resume and wait for unpause not interfere with other tests
         resumeBuildAgentTopic.publish(buildAgentShortName);

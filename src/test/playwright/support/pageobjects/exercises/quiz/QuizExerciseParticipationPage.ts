@@ -13,12 +13,12 @@ export class QuizExerciseParticipationPage {
      * @param batchPassword The password of the batch to join.
      */
     async joinQuizBatch(batchPassword: string) {
-        await this.page.locator('[data-testid="join-patch-password"]').fill(batchPassword);
-        await this.page.locator('[data-testid="join-batch"]').click();
+        await this.page.getByTestId('join-patch-password').fill(batchPassword);
+        await this.page.getByTestId('join-batch').click();
     }
 
     async startIndividualQuizBatch() {
-        await this.page.locator('[data-testid="start-batch"]').click();
+        await this.page.getByTestId('start-batch').click();
     }
 
     /**
@@ -26,7 +26,7 @@ export class QuizExerciseParticipationPage {
      */
     async startQuizBatch() {
         const responsePromise = this.page.waitForResponse(`${BASE_API}/quiz/quiz-exercises/*/join`);
-        await this.page.locator('[data-testid="start-batch"]').click();
+        await this.page.getByTestId('start-batch').click();
         await responsePromise;
     }
 

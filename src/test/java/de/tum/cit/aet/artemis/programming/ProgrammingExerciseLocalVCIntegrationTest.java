@@ -4,7 +4,6 @@ import java.io.IOException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -35,7 +34,6 @@ class ProgrammingExerciseLocalVCIntegrationTest extends AbstractProgrammingInteg
         return TEST_PREFIX;
     }
 
-    @Disabled // TODO figure out a way to correctly mock repo URLs, alternatively: implement https://github.com/ls1intum/Artemis/issues/10318 which should fix the core issue too
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testValidateValidAuxiliaryRepository() throws Exception {
@@ -78,14 +76,12 @@ class ProgrammingExerciseLocalVCIntegrationTest extends AbstractProgrammingInteg
         programmingExerciseIntegrationTestService.testValidateAuxiliaryRepositoryWithInvalidCheckoutDirectory();
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testValidateAuxiliaryRepositoryWithoutCheckoutDirectory() throws Exception {
         programmingExerciseIntegrationTestService.testValidateAuxiliaryRepositoryWithoutCheckoutDirectory();
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testValidateAuxiliaryRepositoryWithBlankCheckoutDirectory() throws Exception {
@@ -116,7 +112,6 @@ class ProgrammingExerciseLocalVCIntegrationTest extends AbstractProgrammingInteg
         programmingExerciseIntegrationTestService.testValidateAuxiliaryRepositoryWithTooLongDescription();
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testValidateAuxiliaryRepositoryWithoutDescription() throws Exception {

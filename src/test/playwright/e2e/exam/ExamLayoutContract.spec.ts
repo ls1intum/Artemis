@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { ExerciseType, ProgrammingLanguage } from '../../support/constants';
+import { ExerciseType } from '../../support/constants';
 import {
     BUTTON_HEIGHT,
     COURSE_SHELL_MIN_WIDTH,
@@ -26,7 +26,7 @@ import { expectAligned, expectGap, expectHeight, expectInset, expectSameValue, f
 import { SEED_COURSES } from '../../support/seedData';
 import { admin, studentTwo } from '../../support/users';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /** One exercise of every type, in the order the sidebar lists them after the overview. Only some of the pages carry the save button in their title row; the programming page carries its own actions there. */
 const EXERCISES = [
@@ -71,12 +71,11 @@ test.describe('Exam layout contract', { tag: '@slow' }, () => {
         groupTitles = [];
         for (const { type } of EXERCISES) {
             // The exercises are only created: the layout does not depend on a build, so the programming exercise is neither built nor submitted to.
-            const additionalData = type === ExerciseType.PROGRAMMING ? { programmingLanguage: ProgrammingLanguage.C } : {};
             const exercise = await examExerciseGroupCreation.handleAddGroupWithExercise(
                 exam,
                 `Layout ${type}${type === ExerciseType.PROGRAMMING ? LONG_GROUP_TITLE_SUFFIX : ''}`,
                 type,
-                additionalData,
+                {},
             );
             groupTitles.push(exercise!.exerciseGroup!.title!);
         }
@@ -85,10 +84,7 @@ test.describe('Exam layout contract', { tag: '@slow' }, () => {
         await examAPIRequests.prepareExerciseStartForExam(exam);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The welcome page, every page of the running exam, the hand-in page and the summary keep the layout contract', async ({
         page,

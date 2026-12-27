@@ -77,6 +77,7 @@ describe('TextUnitFormComponent', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
@@ -123,7 +124,6 @@ describe('TextUnitFormComponent', () => {
         markdownEditor.markdownChange.emit(exampleMarkdown);
 
         textUnitFormComponentFixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 500));
         expect(textUnitFormComponent.form.valid).toBe(true);
 
         const submitFormSpy = vi.spyOn(textUnitFormComponent, 'submitForm');
@@ -185,11 +185,13 @@ describe('TextUnitFormComponent', () => {
         await textUnitFormComponentFixture.whenStable();
 
         const exampleMarkdown = 'Lorem Ipsum';
+        vi.useFakeTimers();
         // Call the component's onMarkdownChange directly to test the debounced storage update
         textUnitFormComponent.onMarkdownChange(''); // first change, sets firstMarkdownChangeHappened = true
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        vi.advanceTimersByTime(500);
+        expect(mockLocalStorageService.retrieve(fakeUrl)).toBeUndefined();
         textUnitFormComponent.onMarkdownChange(exampleMarkdown); // second change, should save
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        vi.advanceTimersByTime(500);
 
         const savedCache = mockLocalStorageService.retrieve<MarkdownCache>(fakeUrl);
         expect(savedCache).not.toBeNull();

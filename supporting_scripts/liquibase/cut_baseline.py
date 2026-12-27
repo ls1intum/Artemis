@@ -567,9 +567,8 @@ MASTER_TEMPLATE = """<?xml version="1.0" encoding="utf-8"?>
                     changeset is recorded rather than executed and its rows would simply be missing.
 
         The history comes first so that this changelog is correct on its own. Applied by a plain
-        SpringLiquibase to an empty database (which is what test harnesses that build their own do,
-        Zonky's embedded-database provider among them) the history executes, and the baseline then
-        finds the schema already there and marks itself as ran. Same schema, just the slower way round.
+        SpringLiquibase to an empty database the history executes, and the baseline then finds the
+        schema already there and marks itself as ran. Same schema, just the slower way round.
         That makes the changelog-sync an optimisation rather than something correctness depends on.
     -->
 

@@ -80,8 +80,7 @@ class AthenaRepositoryExportServiceTest extends AbstractSpringIntegrationLocalCI
         // Athena grading feedback is only offered for manually assessed programming exercises; automatically
         // assessed ones rely on unit-test feedback.
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         var programmingExerciseWithId = programmingExerciseRepository.save(programmingExercise);
 
         seedRepository(programmingExerciseWithId, RepositoryType.SOLUTION, "Solution.java");
@@ -114,8 +113,7 @@ class AthenaRepositoryExportServiceTest extends AbstractSpringIntegrationLocalCI
         // Athena grading feedback is only offered for manually assessed programming exercises; automatically
         // assessed ones rely on unit-test feedback.
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         var programmingExerciseWithId = programmingExerciseRepository.save(programmingExercise);
 
         seedRepository(programmingExerciseWithId, RepositoryType.TEMPLATE, "Template.java");

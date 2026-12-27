@@ -27,7 +27,7 @@ export class CourseManagementExercisesPage {
     private async clickRowAction(exerciseID: number, actionId: string) {
         const row = this.getExercise(exerciseID);
         await row.waitFor({ state: 'attached' });
-        const inlineAction = row.locator(`[data-testid="exercise-action-${actionId}"]`);
+        const inlineAction = row.getByTestId(`exercise-action-${actionId}`);
         if (await inlineAction.isVisible()) {
             await inlineAction.click();
             return;
@@ -56,21 +56,16 @@ export class CourseManagementExercisesPage {
         }
     }
 
-    async clickDeleteExercise(exerciseID: number) {
-        await this.clickRowAction(exerciseID, 'delete');
-    }
-
     /**
      * Opens the "Create Variant with AI" wizard for the given exercise (the `create-variant-ai` row action,
      * shown to at-least-editors). Resolves the action whether it is inline or collapsed into the overflow menu.
      */
     async openCreateVariantWithAi(exerciseID: number) {
-        await this.waitForExerciseCardAttached(exerciseID);
         await this.clickRowAction(exerciseID, 'create-variant-ai');
     }
 
     async clickExampleSubmissionsButton() {
-        await this.page.locator('[data-testid="example-submissions-button"]').click();
+        await this.page.getByTestId('example-submissions-button').click();
     }
 
     getExerciseTitle(exerciseTitle: string) {
@@ -104,15 +99,7 @@ export class CourseManagementExercisesPage {
 
     async deleteProgrammingExercise(exercise: Exercise) {
         await this.deleteExerciseViaRowAction(exercise, PROGRAMMING_EXERCISE_BASE);
-        // The list reloads when the deletion finished. If the card is still rendered, reload once to force a fresh render, and assert
-        // again afterwards so a card that is really still there surfaces as a test failure instead of being swallowed.
-        try {
-            await expect(this.getExercise(exercise.id!)).not.toBeAttached({ timeout: 5000 });
-        } catch {
-            await this.page.reload();
-            await this.page.waitForLoadState('domcontentloaded');
-            await expect(this.getExercise(exercise.id!)).not.toBeAttached({ timeout: 5000 });
-        }
+        await expect(this.getExercise(exercise.id!)).not.toBeAttached();
     }
 
     async deleteFileUploadExercise(exercise: Exercise) {
@@ -208,41 +195,17 @@ export class CourseManagementExercisesPage {
         await endResponse;
     }
 
-    async shouldContainExerciseWithName(exerciseID: number) {
-        const exerciseElement = this.getExercise(exerciseID);
-        await exerciseElement.scrollIntoViewIfNeeded();
-        await expect(exerciseElement).toBeVisible();
-    }
-
     async openExerciseParticipations(exerciseId: number) {
-        await this.waitForExerciseCardAttached(exerciseId);
         await this.clickRowAction(exerciseId, 'participations');
     }
 
     /**
      * Opens the edit form of the given exercise from the exercises list.
-     * <p>
-     * Robust against the multi-node "freshly-created exercise not yet visible on the routed node" race: waits for the
-     * exercise's Edit link in short bursts, reloading the list (which re-issues the exercise-list GET) between attempts.
-     * Without this, clicking the Edit link of a card that only a reload would surface auto-waits until the whole test
-     * times out. The per-attempt timeouts are kept short so the total stays within the fast-test budget.
      *
      * @param exerciseId - The ID of the exercise to edit.
      */
     async openExerciseEditForm(exerciseId: number): Promise<void> {
-        for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-                await this.getExercise(exerciseId).waitFor({ state: 'visible', timeout: 10_000 });
-                await this.clickRowAction(exerciseId, 'edit');
-                return;
-            } catch (error) {
-                if (attempt === 2) {
-                    throw error;
-                }
-                // The freshly-created exercise card has not surfaced on the routed node yet — re-issue the list GET.
-                await this.page.reload({ waitUntil: 'domcontentloaded' });
-            }
-        }
+        await this.clickRowAction(exerciseId, 'edit');
     }
 
     async openQuizExerciseDetailsPage(exerciseId: number) {
@@ -261,30 +224,6 @@ export class CourseManagementExercisesPage {
     }
 
     async openExerciseTeams(exerciseId: number) {
-        await this.waitForExerciseCardAttached(exerciseId);
         await this.clickRowAction(exerciseId, 'teams');
-    }
-
-    /**
-     * Wait for the given exercise card to be attached, reloading once if necessary.
-     * Under heavy parallel multi-node load, the exercise-list GET that the page issues
-     * on first render occasionally returns an empty list right after a sibling create —
-     * the freshly-created exercise has not yet become visible through the routed node
-     * (eventual visibility across the load-balancer + caches). A single reload re-issues
-     * the GET and reliably surfaces the card on the second attempt.
-     */
-    private async waitForExerciseCardAttached(exerciseId: number): Promise<void> {
-        const card = this.getExercise(exerciseId);
-        const attachedWithin = async (timeout: number): Promise<boolean> =>
-            card
-                .waitFor({ state: 'attached', timeout })
-                .then(() => true)
-                .catch(() => false);
-        if (await attachedWithin(15_000)) {
-            return;
-        }
-        await this.page.reload();
-        await this.page.waitForLoadState('load');
-        await card.waitFor({ state: 'attached', timeout: 60_000 });
     }
 }

@@ -2,6 +2,8 @@ import { test as base } from './baseFixtures';
 import { LoginPage } from './pageobjects/LoginPage';
 import { admin, UserCredentials } from './users';
 import { createAuthenticatedApiContext } from './authenticatedApiContext';
+import { Cleanup } from './cleanup';
+import { DELETION_COMPLETION_TIMEOUT } from './timeouts';
 import { NavigationBar } from './pageobjects/NavigationBar';
 import { CourseManagementAPIRequests } from './requests/CourseManagementAPIRequests';
 import { CourseManagementPage } from './pageobjects/course/CourseManagementPage';
@@ -26,7 +28,6 @@ import { ExamExerciseGroupCreationPage } from './pageobjects/exam/ExamExerciseGr
 import { ExamNavigationBar } from './pageobjects/exam/ExamNavigationBar';
 import { ExamParticipationPage } from './pageobjects/exam/ExamParticipationPage';
 import { ExamStartEndPage } from './pageobjects/exam/ExamStartEndPage';
-import { CoursesPage } from './pageobjects/course/CoursesPage';
 import { ExamAssessmentPage } from './pageobjects/assessment/ExamAssessmentPage';
 import { CourseAssessmentDashboardPage } from './pageobjects/assessment/CourseAssessmentDashboardPage';
 import { ExerciseAssessmentDashboardPage } from './pageobjects/assessment/ExerciseAssessmentDashboardPage';
@@ -54,7 +55,6 @@ import { DragAndDropQuiz } from './pageobjects/exercises/quiz/DragAndDropQuiz';
 import { ModelingExerciseFeedbackPage } from './pageobjects/exercises/modeling/ModelingExerciseFeedbackPage';
 import { ProgrammingExerciseAssessmentPage } from './pageobjects/assessment/ProgrammingExerciseAssessmentPage';
 import { ProgrammingExerciseFeedbackPage } from './pageobjects/exercises/programming/ProgrammingExerciseFeedbackPage';
-import { CodeAnalysisGradingPage } from './pageobjects/exercises/programming/CodeAnalysisGradingPage';
 import { ScaFeedbackModal } from './pageobjects/exercises/programming/ScaFeedbackModal';
 import { ExerciseFormPage } from './pageobjects/exercises/ExerciseFormPage';
 import { FileUploadExerciseCreationPage } from './pageobjects/exercises/file-upload/FileUploadExerciseCreationPage';
@@ -76,11 +76,11 @@ import { AccountManagementAPIRequests } from './requests/AccountManagementAPIReq
 import { ProgrammingExerciseSubmissionsPage } from './pageobjects/exercises/programming/ProgrammingExercisesSubmissionsPage';
 import { ProgrammingExerciseExportDialog } from './pageobjects/exercises/programming/ProgrammingExerciseExportDialog';
 import type { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import { annotateRecovery } from './recovery';
 
 // Define custom types for fixtures
 export type ArtemisCommands = {
     login: (credentials: UserCredentials, url?: string) => Promise<void>;
-    waitForExerciseBuildToFinish: (exerciseId: number, interval?: number, timeout?: number, minResults?: number) => Promise<void>;
     waitForParticipationBuildToFinish: (participationId: number, interval?: number, timeout?: number, initialResultId?: number | null) => Promise<StudentParticipationDTO>;
     toggleSidebar: () => Promise<void>;
     createCompetency: (
@@ -109,7 +109,6 @@ export type ArtemisPageObjects = {
     presentationAssessmentManagement: PresentationAssessmentManagementPage;
     courseManagementExercises: CourseManagementExercisesPage;
     courseCreation: CourseCreationPage;
-    courseList: CoursesPage;
     courseOverview: CourseOverviewPage;
     courseMessages: CourseMessagesPage;
     courseCommunication: CourseCommunicationPage;
@@ -144,7 +143,6 @@ export type ArtemisPageObjects = {
     programmingExerciseOverview: ProgrammingExerciseOverviewPage;
     programmingExerciseParticipations: ProgrammingExerciseParticipationsPage;
     programmingExerciseRepository: RepositoryPage;
-    programmingExercisesScaConfig: CodeAnalysisGradingPage;
     programmingExerciseScaFeedback: ScaFeedbackModal;
     programmingExerciseSubmissions: ProgrammingExerciseSubmissionsPage;
     programmingExerciseExportDialog: ProgrammingExerciseExportDialog;
@@ -176,7 +174,20 @@ export type ArtemisRequests = {
 /**
  * Custom test object extended to use Artemis related fixtures.
  */
-export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRequests & { recoverNavigation: boolean }>({
+export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRequests & { recoverNavigation: boolean }, { cleanup: Cleanup }>({
+    /** Deletes test data in the background, for all afterEach and afterAll hooks of a worker. See {@link Cleanup}. */
+    cleanup: [
+        async ({ playwright }, use, workerInfo) => {
+            const cleanup = new Cleanup(
+                () => createAuthenticatedApiContext(playwright.request, workerInfo.project.use.baseURL!, admin, ['ROLE_ADMIN', 'ROLE_SUPER_ADMIN']),
+                () => test.info().titlePath[0],
+            );
+            await use(cleanup);
+            await cleanup.finish();
+        },
+        // The last deletion may start just before the worker ends, and has its own timeout.
+        { scope: 'worker', timeout: DELETION_COMPLETION_TIMEOUT + 30_000 },
+    ],
     // Navigation/request-count contracts must be able to observe one unmodified navigation.
     recoverNavigation: [true, { option: true }],
     /**
@@ -247,6 +258,7 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
                     // Catch a throwing reload (a transient navigation abort / "frame was detached" can
                     // make reload() itself reject) so it counts as a failed attempt and the loop keeps
                     // retrying, instead of escaping to the outer catch and skipping the remaining tries.
+                    annotateRecovery(`page.goto: the navigation bar did not appear at ${urlAfterWait}; reloading`);
                     await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => undefined);
                     attached = await page
                         .locator('#account-menu')
@@ -259,6 +271,7 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
                 // this; we re-issue the original goto so the caller actually lands on the
                 // URL they asked for. Reuses the single drift heuristic from `Commands`.
                 if (typeof url === 'string' && Commands.driftedToCoursesFallback(url, page.url())) {
+                    annotateRecovery(`page.goto: landed on /courses instead of ${url}; navigating again`);
                     await originalGoto(url, options);
                 }
             } catch {
@@ -281,11 +294,6 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
     toggleSidebar: async ({ page }, use) => {
         await use(async () => {
             await Commands.toggleSidebar(page);
-        });
-    },
-    waitForExerciseBuildToFinish: async ({ page, exerciseAPIRequests }, use) => {
-        await use(async (exerciseId: number, interval?, timeout?, minResults?) => {
-            await Commands.waitForExerciseBuildToFinish(page, exerciseAPIRequests, exerciseId, interval, timeout, minResults);
         });
     },
     waitForParticipationBuildToFinish: async ({ exerciseAPIRequests }, use) => {
@@ -334,9 +342,6 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
     },
     courseCreation: async ({ page }, use) => {
         await use(new CourseCreationPage(page));
-    },
-    courseList: async ({ page }, use) => {
-        await use(new CoursesPage(page));
     },
     courseOverview: async ({ page }, use) => {
         await use(new CourseOverviewPage(page));
@@ -440,9 +445,6 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
     },
     programmingExerciseRepository: async ({ page }, use) => {
         await use(new RepositoryPage(page));
-    },
-    programmingExercisesScaConfig: async ({ page }, use) => {
-        await use(new CodeAnalysisGradingPage(page));
     },
     programmingExerciseScaFeedback: async ({ page }, use) => {
         await use(new ScaFeedbackModal(page));

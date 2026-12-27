@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.atlas.competency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.AssertionsForClassTypes.within;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Clock;
@@ -1069,7 +1069,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
             var result = assertThatDb(
                     () -> request.getList("/api/atlas/courses/" + course.getId() + "/course-competencies/course-progress", HttpStatus.OK, CourseCompetencyProgressDTO.class))
-                    .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+                    .hasBeenCalledAtMostTimes(5);
 
             assertThat(result).hasSize(6).contains(new CourseCompetencyProgressDTO(secondCompetency.getId(), 2, 1, 0));
             assertThat(result).filteredOn(dto -> dto.competencyId() == courseCompetency.getId()).singleElement()

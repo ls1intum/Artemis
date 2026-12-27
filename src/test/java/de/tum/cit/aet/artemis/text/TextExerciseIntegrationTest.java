@@ -856,11 +856,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         request.putWithResponseBody("/api/text/text-exercises", body, ObjectNode.class, HttpStatus.OK);
         ObjectNode reloaded = request.get("/api/text/text-exercises/" + textExercise.getId(), HttpStatus.OK, ObjectNode.class);
         var criteria = reloaded.path("gradingCriteria");
-        assertThat(criteria.size()).isEqualTo(2);
+        assertThat(criteria).hasSize(2);
         assertThat(criteria.get(0).path("id").asLong()).isNotEqualTo(criteria.get(1).path("id").asLong());
         for (var row : criteria) {
             var instructions = row.path("structuredGradingInstructions");
-            assertThat(instructions.size()).isEqualTo(2);
+            assertThat(instructions).hasSize(2);
             assertThat(instructions.get(0).path("id").asLong()).isNotEqualTo(instructions.get(1).path("id").asLong());
         }
     }
