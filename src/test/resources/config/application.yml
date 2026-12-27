@@ -226,6 +226,8 @@ spring:
         allow-bean-definition-overriding: false
         allow-circular-references: false
         lazy-initialization: true
+        # The contexts live until the test JVM ends, and so do their containers. Closing each context there only delays the end of the run by up to 30 seconds.
+        register-shutdown-hook: false
     messages:
         basename: i18n/messages
         cache-duration: PT1S # 1 second, see the ISO 8601 standard
