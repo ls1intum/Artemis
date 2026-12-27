@@ -188,6 +188,8 @@ export const courseRoutes: Routes = [
                     {
                         matcher: matchExerciseDetails,
                         data: {
+                            // Keep the panel across the quiz redirect, but never carry the previous exercise into a new one.
+                            dontReuseOnParamChange: true,
                             authorities: IS_AT_LEAST_STUDENT,
                             pageTitle: 'overview.exercises',
                             hasSidebar: true,
