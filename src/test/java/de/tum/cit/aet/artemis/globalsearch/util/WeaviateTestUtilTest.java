@@ -35,6 +35,8 @@ import org.awaitility.core.ConditionTimeoutException;
 import org.awaitility.core.ThrowingRunnable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.MockedStatic;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
@@ -47,6 +49,7 @@ import de.tum.cit.aet.artemis.globalsearch.service.WeaviateOutboxDispatcher;
  * Unit tests for the wait helper {@link WeaviateTestUtil#awaitIndexing}. No Spring context and no Weaviate are needed,
  * because the helper only wraps Awaitility.
  */
+@Execution(ExecutionMode.CONCURRENT)
 class WeaviateTestUtilTest {
 
     private static final Duration OUTER_CEILING = Duration.ofSeconds(3);

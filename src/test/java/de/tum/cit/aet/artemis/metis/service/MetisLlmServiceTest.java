@@ -42,6 +42,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -71,6 +73,7 @@ import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Mode;
 import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Pipeline;
 import de.tum.cit.aet.artemis.metis.util.MetisTestProperties;
 
+@Execution(ExecutionMode.CONCURRENT)
 class MetisLlmServiceTest {
 
     private static final MetisLlmService.Attribution ATTRIBUTION = new MetisLlmService.Attribution(11L, 22L, 33L);
