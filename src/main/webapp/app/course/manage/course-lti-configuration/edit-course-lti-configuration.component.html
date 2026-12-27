@@ -7,10 +7,19 @@
                         @let isUserPrefixInvalid = userPrefix.invalid && (userPrefix.dirty || userPrefix.touched);
                         <tumaet-ui-form-field controlId="field_userPrefix" [required]="true" [invalid]="isUserPrefixInvalid">
                             <span tumAetUiFormFieldLabel class="flex items-center gap-1">
-                                <span jhiTranslate="artemisApp.lti.userPrefix"></span>
+                                <span id="field_userPrefix-label" jhiTranslate="artemisApp.lti.userPrefix"></span>
                                 <jhi-help-icon text="artemisApp.lti.edit.userPrefixTooltip" />
                             </span>
-                            <input required type="text" tumAetUiInput class="w-full" name="userPrefix" id="field_userPrefix" formControlName="userPrefix" />
+                            <input
+                                required
+                                type="text"
+                                tumAetUiInput
+                                class="w-full"
+                                name="userPrefix"
+                                id="field_userPrefix"
+                                aria-labelledby="field_userPrefix-label"
+                                formControlName="userPrefix"
+                            />
                             <ng-container tumAetUiFormFieldError>
                                 @for (reason of invalidReasons; track reason.translateKey) {
                                     <span [jhiTranslate]="reason.translateKey"></span>
