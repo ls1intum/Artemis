@@ -37,7 +37,7 @@ Known limitations, all of which err towards silence rather than a false red buil
     today; ALLOWLIST is the escape hatch if one ever does.
 
 Run it directly (`python3 supporting_scripts/check_dead_code.py`) or with `--self-test` to check the
-detection logic itself against synthetic sources. CI runs both, in .github/workflows/ci-dead-code.yml.
+detection logic itself against synthetic sources. CI runs both, in .github/workflows/ci-repository-checks.yml.
 """
 
 from __future__ import annotations
