@@ -1,4 +1,5 @@
 import { LectureUnitApi } from 'app/openapi/api/lecture-unit-api';
+import type { CompetencyProgress } from 'app/openapi/model/competency-progress';
 import type { LectureUnitCombinedStatus } from 'app/openapi/model/lecture-unit-combined-status';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { LectureUnit, LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
@@ -15,13 +16,13 @@ export class LectureUnitService {
     private lectureUnitApi = inject(LectureUnitApi);
     private alertService = inject(AlertService);
 
-    completeLectureUnit(lecture: Lecture, event: LectureUnitCompletionEvent, onSuccess?: () => void): void {
+    completeLectureUnit(lecture: Lecture, event: LectureUnitCompletionEvent, onSuccess?: (progress?: CompetencyProgress) => void, competencyId?: number): void {
         if (event.lectureUnit.visibleToStudents && event.lectureUnit.completed !== event.completed) {
-            this.lectureUnitApi.completeLectureUnit(event.lectureUnit.id!, lecture.id!, event.completed).subscribe({
-                next: () => {
+            this.lectureUnitApi.completeLectureUnit(event.lectureUnit.id!, lecture.id!, event.completed, competencyId).subscribe({
+                next: (progress) => {
                     event.lectureUnit.completed = event.completed;
                     // Callers hold the unit in a signal; the callback lets them publish a new reference so the UI updates (zoneless change detection).
-                    onSuccess?.();
+                    onSuccess?.(progress);
                 },
                 error: (res: HttpErrorResponse) => onError(this.alertService, res),
             });

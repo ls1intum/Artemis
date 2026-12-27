@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
 import de.tum.cit.aet.artemis.communication.dto.UserConversationInfo;
@@ -105,27 +106,46 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
             """)
     List<GeneralConversationInfo> getGeneralInformationForConversations(@Param("conversationIds") Iterable<Long> conversationIds);
 
+    // A reply can raise the unread counter without creating a new top-level post.
     @Query("""
-            SELECT COUNT(p.id) > 0
-            FROM Conversation c
-                JOIN c.posts p
-                LEFT JOIN ConversationParticipant cp ON c.id = cp.conversation.id AND cp.user.id = :userId
-                LEFT JOIN Channel ch ON c.id = ch.id
-                LEFT JOIN ch.exercise exercise
-                LEFT JOIN ch.exam exam
-            WHERE c.course.id = :courseId
-                AND p.author.id <> :userId
-                AND (cp.id IS NULL OR cp.isMuted = FALSE)
-                AND (
-                    p.creationDate > cp.lastRead OR
-                    (ch.isCourseWide = TRUE AND cp.id IS NULL)
+            SELECT EXISTS (
+                SELECT 1 FROM Conversation c
+                    LEFT JOIN c.conversationParticipants cp ON cp.user.id = :userId
+                    LEFT JOIN Channel ch ON c.id = ch.id
+                    LEFT JOIN ch.exercise exercise
+                    LEFT JOIN ch.exam exam
+                WHERE c.course.id = :courseId
+                    AND (cp.id IS NULL OR cp.isMuted = FALSE)
+                    AND (:isTutor = TRUE OR (
+                        (exercise.id IS NULL OR (exercise.exerciseGroup IS NULL AND (exercise.releaseDate IS NULL OR exercise.releaseDate < :now)))
+                        AND (exercise.id IS NOT NULL OR exam.id IS NULL OR exam.visibleDate < :now)
+                    ))
+                    AND (cp.unreadMessagesCount > 0 OR EXISTS (
+                        SELECT 1 FROM c.posts p
+                        WHERE p.author.id <> :userId
+                            AND (p.creationDate > cp.lastRead OR (ch.isCourseWide = TRUE AND cp.id IS NULL))
+                    ))
             )
-                AND (:isTutor = TRUE OR (
-                    (exercise.id IS NULL OR (exercise.exerciseGroup IS NULL AND (exercise.releaseDate IS NULL OR exercise.releaseDate < :now)))
-                    AND (exercise.id IS NOT NULL OR exam.id IS NULL OR exam.visibleDate < :now)
-            ))
             """)
-    boolean userHasUnreadMessageInCourse(@Param("courseId") Long courseId, @Param("userId") Long userId, @Param("isTutor") boolean isTutor, @Param("now") ZonedDateTime now);
+    boolean userHasUnreadMessageInCourse(long courseId, long userId, boolean isTutor, ZonedDateTime now);
+
+    // Empty direct chats are only visible to the creator. Keep direct chats first as in the two separate lists.
+    @Query("""
+            SELECT chat.id, chat.creationDate, chat.lastMessageDate,
+                creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
+                chatMember.id, chatMember.login, chatMember.firstName, chatMember.lastName, chatMember.imageUrl, memberRole.role,
+                (TYPE(chat) = GroupChat), TREAT(chat AS GroupChat).name
+            FROM Conversation chat
+                JOIN chat.conversationParticipants requestingParticipant ON requestingParticipant.user.id = :userId
+                JOIN chat.conversationParticipants participant
+                JOIN participant.user chatMember
+                LEFT JOIN chatMember.courseRoles memberRole ON memberRole.course.id = :courseId
+                LEFT JOIN chat.creator creator
+            WHERE chat.course.id = :courseId
+                AND (TYPE(chat) = GroupChat OR (TYPE(chat) = OneToOneChat AND (chat.lastMessageDate IS NOT NULL OR chat.creator.id = :userId)))
+            ORDER BY CASE WHEN TYPE(chat) = OneToOneChat THEN 0 ELSE 1 END, chat.lastMessageDate DESC
+            """)
+    List<ChatListEntry> findVisibleChatListEntries(long courseId, long userId);
 
     @Query("""
             SELECT DISTINCT c

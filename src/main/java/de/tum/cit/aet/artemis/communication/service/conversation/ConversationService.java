@@ -47,8 +47,6 @@ import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRe
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ConversationRepository;
-import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
-import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
@@ -80,11 +78,7 @@ public class ConversationService {
 
     private final WebsocketMessagingService websocketMessagingService;
 
-    private final OneToOneChatRepository oneToOneChatRepository;
-
     private final PostRepository postRepository;
-
-    private final GroupChatRepository groupChatRepository;
 
     private final AuthorizationCheckService authorizationCheckService;
 
@@ -92,17 +86,14 @@ public class ConversationService {
 
     public ConversationService(ConversationDTOService conversationDTOService, UserRepository userRepository, ChannelRepository channelRepository,
             ConversationParticipantRepository conversationParticipantRepository, ConversationRepository conversationRepository, WebsocketMessagingService websocketMessagingService,
-            OneToOneChatRepository oneToOneChatRepository, PostRepository postRepository, GroupChatRepository groupChatRepository,
-            AuthorizationCheckService authorizationCheckService, CourseRepository courseRepository) {
+            PostRepository postRepository, AuthorizationCheckService authorizationCheckService, CourseRepository courseRepository) {
         this.conversationDTOService = conversationDTOService;
         this.userRepository = userRepository;
         this.channelRepository = channelRepository;
         this.conversationParticipantRepository = conversationParticipantRepository;
         this.conversationRepository = conversationRepository;
         this.websocketMessagingService = websocketMessagingService;
-        this.oneToOneChatRepository = oneToOneChatRepository;
         this.postRepository = postRepository;
-        this.groupChatRepository = groupChatRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.courseRepository = courseRepository;
     }
@@ -205,9 +196,7 @@ public class ConversationService {
     public List<ConversationDTO> getConversationsOfUser(Course course, User requestingUser) {
         Map<Long, List<ChatListEntry>> chatsById = Map.of();
         if (course.getCourseInformationSharingConfiguration().isMessagingEnabled()) {
-            var directChats = oneToOneChatRepository.findVisibleChatListEntries(course.getId(), requestingUser.getId());
-            var groupChats = groupChatRepository.findVisibleChatListEntries(course.getId(), requestingUser.getId());
-            chatsById = Stream.concat(directChats.stream(), groupChats.stream())
+            chatsById = conversationRepository.findVisibleChatListEntries(course.getId(), requestingUser.getId()).stream()
                     .collect(Collectors.groupingBy(ChatListEntry::chatId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
         }
 
@@ -257,9 +246,7 @@ public class ConversationService {
      * @return true if the user has unread messages in that course, false otherwise
      */
     public boolean userHasUnreadMessages(Long courseId, CourseViewerDTO viewer) {
-        ZonedDateTime now = ZonedDateTime.now();
-        return conversationRepository.userHasUnreadMessageInCourse(courseId, viewer.userId(), viewer.staff(), now)
-                || conversationParticipantRepository.userHasConversationWithUnreadCountInCourse(courseId, viewer.userId(), viewer.staff(), now);
+        return conversationRepository.userHasUnreadMessageInCourse(courseId, viewer.userId(), viewer.staff(), ZonedDateTime.now());
     }
 
     /**
