@@ -620,6 +620,23 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void reseatingTheLastStudentOfARoomDoesNotMoveThemBack() throws Exception {
+        uploadFourRoomsAndDistributeStudentsInExam1(1);
+        reloadExam1WithExamUsers();
+        ExamUser onlyStudent = exam1.getExamUsers().iterator().next();
+        assertThat(onlyStudent.getPlannedRoom()).isNotBlank();
+
+        ReseatInformationDTO reseatInformation = new ReseatInformationDTO(onlyStudent.getId(), "SOME.ROOM", "SOME.SEAT");
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/reseat-student", reseatInformation, HttpStatus.OK);
+
+        // the gap in the old room is filled with its last student, which must not be the student who just left
+        ExamUser reseatedStudent = examUserRepository.findById(onlyStudent.getId()).orElseThrow();
+        assertThat(reseatedStudent.getPlannedRoom()).isEqualTo("SOME.ROOM");
+        assertThat(reseatedStudent.getPlannedSeat()).isEqualTo("SOME.SEAT");
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void occupiedSeatReportsOnlyTheConflictingLoginAndLeavesBothRegistrationsInPlace() throws Exception {
         uploadFourRoomsAndDistributeStudentsInExam1(NUMBER_OF_STUDENTS);
         reloadExam1WithExamUsers();
