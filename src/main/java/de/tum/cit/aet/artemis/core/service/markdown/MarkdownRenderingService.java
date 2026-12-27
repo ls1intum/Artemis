@@ -322,15 +322,21 @@ public class MarkdownRenderingService {
                 "data-display-mode");
         // The formatting that the Markdown editor offers and that the web app has always shown.
         safelist.addTags("del", "s", "ins", "mark", "kbd", "center", "font", "hr", "details", "summary", "video", "audio", "source", "abbr", "samp", "var", "dfn", "time", "bdi",
-                "bdo", "wbr", "figure", "figcaption", "picture", "section", "article", "aside", "header", "footer", "main", "nav", "address");
-        safelist.addAttributes(":all", "class", "id", "title", "dir", "lang", "role", "tabindex");
+                "bdo", "wbr", "figure", "figcaption", "picture", "section", "article", "aside", "header", "footer", "main", "nav", "address", "big", "tt", "menu");
+        safelist.addAttributes(":all", "class", "id", "title", "dir", "lang", "role", "tabindex", "aria-label", "hidden");
         // The number of a source in an answer of Iris, which the web app makes clickable.
         safelist.addAttributes("sup", "data-n");
         safelist.addAttributes("a", "name");
         safelist.addAttributes("font", "color", "size", "face");
-        for (String tag : List.of("div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "td", "th")) {
+        for (String tag : List.of("div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "table", "thead", "tbody", "tfoot", "tr", "td", "th")) {
             safelist.addAttributes(tag, "align");
         }
+        for (String tag : List.of("table", "thead", "tbody", "tfoot", "tr", "td", "th")) {
+            safelist.addAttributes(tag, "valign", "bgcolor", "height");
+        }
+        safelist.addAttributes("table", "border", "cellpadding", "cellspacing").addAttributes("hr", "width");
+        safelist.addAttributes("audio", "loop", "muted", "autoplay").addAttributes("video", "loop", "muted", "autoplay");
+        safelist.addAttributes("a", "download");
         safelist.addAttributes("ol", "reversed").addAttributes("li", "value");
         safelist.addProtocols("img", "src", "data");
         safelist.addAttributes("audio", "src", "controls").addProtocols("audio", "src", "http", "https");

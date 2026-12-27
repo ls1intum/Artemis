@@ -72,6 +72,12 @@ class MarkdownRenderingServiceTest {
     }
 
     @Test
+    void shouldKeepTheAttributesThatChangeHowATableLooks() {
+        String html = render("<table border=\"1\"><tr bgcolor=\"red\"><td valign=\"top\">a</td></tr></table>\n\n<p hidden>b</p>").getFirst().html();
+        assertThat(html).contains("border=\"1\"", "bgcolor=\"red\"", "valign=\"top\"", "<p hidden");
+    }
+
+    @Test
     void shouldNotCallTheFormulaServiceWithoutFormulas() {
         assertThat(render("**a**").getFirst().html()).isEqualTo("<p><strong>a</strong></p>");
         verifyNoInteractions(math);

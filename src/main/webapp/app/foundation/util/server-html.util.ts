@@ -49,6 +49,8 @@ const ALLOWED_TAGS = [
     'nav',
     'address',
     'tt',
+    'big',
+    'menu',
     'source',
     'b',
     'i',
@@ -111,6 +113,17 @@ const ALLOWED_ATTRIBUTES = [
     'value',
     'role',
     'tabindex',
+    'aria-label',
+    'hidden',
+    'valign',
+    'bgcolor',
+    'border',
+    'cellpadding',
+    'cellspacing',
+    'loop',
+    'muted',
+    'autoplay',
+    'download',
 ];
 
 /** The styles that the server writes for a formula and its image. No other element may set layout properties. */
