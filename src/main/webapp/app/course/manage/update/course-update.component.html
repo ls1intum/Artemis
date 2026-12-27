@@ -35,12 +35,12 @@
                         <div class="flex flex-wrap items-start gap-5">
                             <!-- Course icon -->
                             <div class="flex shrink-0 flex-col items-start">
-                                <span class="form-field-label" jhiTranslate="artemisApp.course.courseIcon"></span>
+                                <span class="form-field-label" jhiTranslate="artemisApp.course.form.fields.courseIcon"></span>
                                 <input
                                     type="file"
                                     #fileInput
                                     class="hidden"
-                                    [attr.aria-label]="'artemisApp.course.courseIcon' | artemisTranslate"
+                                    [attr.aria-label]="'artemisApp.course.form.fields.courseIcon' | artemisTranslate"
                                     accept="image/*"
                                     (change)="setCourseImage($event)"
                                 />
@@ -116,7 +116,7 @@
                             </tumaet-ui-form-field>
                             <tumaet-ui-form-field class="min-w-0 flex-[1_1_10rem]" required controlId="field_shortName" [invalid]="showError('shortName')">
                                 <span tumAetUiFormFieldLabel class="flex items-center gap-1">
-                                    <span jhiTranslate="artemisApp.course.shortName"></span>
+                                    <span jhiTranslate="artemisApp.course.form.fields.shortName"></span>
                                     <jhi-help-icon [text]="course.id ? 'artemisApp.course.form.shortname.hintReadOnly' : 'artemisApp.course.form.shortname.hint'" />
                                 </span>
                                 <input
@@ -126,7 +126,7 @@
                                     class="w-full"
                                     name="shortName"
                                     id="field_shortName"
-                                    [attr.aria-label]="'artemisApp.course.shortName' | artemisTranslate"
+                                    [attr.aria-label]="'artemisApp.course.form.fields.shortName' | artemisTranslate"
                                     formControlName="shortName"
                                     [readOnly]="course.id"
                                     [attr.maxlength]="COURSE_SHORT_NAME_MAX_LENGTH"
@@ -158,10 +158,14 @@
                                 <jhi-color-selector (selectedColor)="onSelectedColor($event)" />
                             </div>
                         </div>
-                        <tumaet-ui-form-field [label]="'artemisApp.course.description' | artemisTranslate" controlId="field_description" [invalid]="showError('description')">
+                        <tumaet-ui-form-field
+                            [label]="'artemisApp.course.form.fields.description' | artemisTranslate"
+                            controlId="field_description"
+                            [invalid]="showError('description')"
+                        >
                             <textarea
                                 id="field_description"
-                                [attr.aria-label]="'artemisApp.course.description' | artemisTranslate"
+                                [attr.aria-label]="'artemisApp.course.form.fields.description' | artemisTranslate"
                                 tumAetUiTextarea
                                 class="w-full"
                                 rows="2"
@@ -185,7 +189,7 @@
                         <div class="flex flex-wrap gap-x-7 gap-y-3">
                             <div class="flex items-center gap-2">
                                 <tumaet-ui-checkbox inputId="field_testCourse" name="testCourse" formControlName="testCourse" (changed)="changeTestCourseEnabled()" />
-                                <label jhiTranslate="artemisApp.course.testCourse.title" for="field_testCourse"></label>
+                                <label jhiTranslate="artemisApp.course.form.fields.testCourse" for="field_testCourse"></label>
                                 <jhi-help-icon text="artemisApp.course.testCourse.description" />
                             </div>
 
@@ -286,10 +290,9 @@
                                     }
                                 </ng-container>
                             </tumaet-ui-form-field>
-                            <!-- Optional until a course has a time zone: the server keeps it from then on, so it cannot be cleared again. -->
+                            <!-- Not marked as required, because a course can have no time zone. Once it has one, the error says that it cannot be removed. -->
                             <tumaet-ui-form-field
                                 controlId="timeZone"
-                                [required]="!!originalTimeZone()"
                                 [invalid]="showError('timeZone')"
                                 [error]="
                                     (courseForm.get('timeZone')?.hasError('timeZoneRequired')
@@ -299,13 +302,12 @@
                                 "
                             >
                                 <span tumAetUiFormFieldLabel class="flex items-center gap-1">
-                                    <span jhiTranslate="artemisApp.forms.configurationForm.timeZoneInput.label"></span>
+                                    <span jhiTranslate="artemisApp.course.form.fields.timeZone"></span>
                                     <jhi-help-icon text="artemisApp.forms.configurationForm.timeZoneInput.explanation" />
                                 </span>
                                 <tumaet-ui-autocomplete
                                     inputId="timeZone"
                                     formControlName="timeZone"
-                                    [required]="!!originalTimeZone()"
                                     [suggestions]="filteredTimeZones()"
                                     (searchRequested)="onTimeZoneSearch($event)"
                                     [minLength]="3"
@@ -374,7 +376,11 @@
                                     formControlName="accuracyOfScores"
                                 />
                             </tumaet-ui-form-field>
-                            <tumaet-ui-form-field class="min-w-0" [label]="'artemisApp.course.defaultProgrammingLanguage' | artemisTranslate" controlId="programmingLanguage">
+                            <tumaet-ui-form-field
+                                class="min-w-0"
+                                [label]="'artemisApp.course.form.fields.defaultProgrammingLanguage' | artemisTranslate"
+                                controlId="programmingLanguage"
+                            >
                                 <tumaet-ui-select
                                     class="block w-full"
                                     inputId="programmingLanguage"
@@ -552,7 +558,7 @@
 
                             <div class="block" id="field_codeOfConduct" tabindex="-1">
                                 <span class="form-field-label flex items-center gap-1">
-                                    <span jhiTranslate="artemisApp.codeOfConduct.title"></span>
+                                    <span jhiTranslate="artemisApp.course.form.fields.codeOfConduct"></span>
                                     <jhi-help-icon text="artemisApp.codeOfConduct.tooltip" />
                                 </span>
                                 <jhi-markdown-editor-monaco
@@ -609,7 +615,7 @@
                                 <tumaet-ui-form-field
                                     #enrollmentStartDateField
                                     class="min-w-0"
-                                    [label]="'artemisApp.course.enrollmentStartDate' | artemisTranslate"
+                                    [label]="'artemisApp.course.form.fields.enrollmentStartDate' | artemisTranslate"
                                     controlId="field_enrollmentStartDate_input"
                                     [invalid]="!isValidEnrollmentPeriod"
                                     [error]="'artemisApp.course.form.enrollmentStartDate.invalid' | artemisTranslate"
@@ -628,7 +634,7 @@
                                 <tumaet-ui-form-field
                                     #enrollmentEndDateField
                                     class="min-w-0"
-                                    [label]="'artemisApp.course.enrollmentEndDate' | artemisTranslate"
+                                    [label]="'artemisApp.course.form.fields.enrollmentEndDate' | artemisTranslate"
                                     controlId="field_enrollmentEndDate_input"
                                     [invalid]="!isValidEnrollmentPeriod"
                                     [error]="'artemisApp.course.form.enrollmentEndDate.invalid' | artemisTranslate"
@@ -668,7 +674,7 @@
                                     <tumaet-ui-form-field
                                         #unenrollmentEndDateField
                                         class="min-w-0"
-                                        [label]="'artemisApp.course.unenrollmentEndDate' | artemisTranslate"
+                                        [label]="'artemisApp.course.form.fields.unenrollmentEndDate' | artemisTranslate"
                                         controlId="field_unenrollmentEndDate_input"
                                         [invalid]="!isValidUnenrollmentEndDate"
                                         [error]="'artemisApp.course.form.unenrollmentEndDate.invalid' | artemisTranslate"
@@ -690,7 +696,7 @@
                         @if (isAdmin()) {
                             <div>
                                 <span class="form-field-label flex items-center gap-1">
-                                    <span jhiTranslate="artemisApp.course.organizations"></span>
+                                    <span jhiTranslate="artemisApp.course.form.fields.organizations"></span>
                                     <jhi-help-icon text="artemisApp.course.form.organizations.description" />
                                 </span>
                                 <div class="flex flex-wrap items-center gap-2">
@@ -760,7 +766,7 @@
     </form>
 </ng-template>
 
-<tumaet-ui-dialog [visible]="!!imageToCrop()" (visibleChange)="imageToCrop.set(undefined)" [header]="'artemisApp.course.courseIcon' | artemisTranslate" size="small">
+<tumaet-ui-dialog [visible]="!!imageToCrop()" (visibleChange)="imageToCrop.set(undefined)" [header]="'artemisApp.course.form.fields.courseIcon' | artemisTranslate" size="small">
     @if (imageToCrop(); as file) {
         <jhi-image-cropper-modal [uploadFile]="file" (cropped)="onImageCropped($event)" (cancelled)="imageToCrop.set(undefined)" />
     }
