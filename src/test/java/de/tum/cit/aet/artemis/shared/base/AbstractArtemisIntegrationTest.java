@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -83,6 +84,9 @@ import io.zonky.test.db.AutoConfigureEmbeddedDatabase;
 @Import({ TestRepositoryConfiguration.class, JacksonDeserializerInitializationConfig.class, AsyncWorkTrackingConfiguration.class, MockChatModelLlmConfiguration.class })
 @AutoConfigureEmbeddedDatabase
 public abstract class AbstractArtemisIntegrationTest implements MockDelegate {
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @Value("${artemis.version-control.default-branch:main}")
     protected String defaultBranch;
@@ -219,6 +223,14 @@ public abstract class AbstractArtemisIntegrationTest implements MockDelegate {
     @AfterEach
     void stopQuizScheduler() {
         scheduleService.clearAllTasks();
+    }
+
+    /**
+     * Waits until the asynchronous work that the test has started so far is done. Use it before checking that something did not happen, see
+     * {@link AsyncWorkDrainExtension#awaitAsyncWork}.
+     */
+    protected void awaitAsyncWork() {
+        AsyncWorkDrainExtension.awaitAsyncWork(applicationContext);
     }
 
     protected void resetSpyBeans() {

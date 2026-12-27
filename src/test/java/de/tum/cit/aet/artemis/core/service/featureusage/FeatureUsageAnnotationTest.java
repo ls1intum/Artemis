@@ -343,7 +343,7 @@ class FeatureUsageAnnotationTest extends AbstractArchitectureTest {
         Map<UserFeature, Set<String>> recorders = new EnumMap<>(UserFeature.class);
         for (JavaFieldAccess access : catalogue.getFieldAccessesToSelf()) {
             JavaClass origin = access.getOriginOwner();
-            if (origin.isEquivalentTo(UserFeature.class) || !callsTheCollector(origin)) {
+            if (origin.isEquivalentTo(UserFeature.class) || !productionClasses.contain(origin.getName()) || !callsTheCollector(origin)) {
                 continue;
             }
             UserFeature feature = Arrays.stream(UserFeature.values()).filter(constant -> constant.name().equals(access.getName())).findFirst().orElse(null);

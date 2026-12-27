@@ -698,7 +698,7 @@ export class ExamAPIRequests {
     /**
      * Ends an exam that a student has already handed in and makes it ready for assessment: the exam ends a moment from now,
      * its results are published right after the end, and the student review period opens for five minutes.
-     * Returns once the exam is over including its grace period.
+     * The grace period is dropped, because nobody hands in after this point. Returns once the exam is over.
      * <p>
      * Setting the deadline only after the participation lets the participation take as long as it needs; a deadline fixed
      * at creation time had to be guessed, and a slow or loaded run would either cut the participation short or wait needlessly.
@@ -714,6 +714,7 @@ export class ExamAPIRequests {
         const resultDate = end.add(1, 'second');
         const concluded = await this.updateExam(exam, {
             endDate: dayjsToString(end),
+            gracePeriod: 0,
             workingTime: current.examMode !== ExamMode.REAL ? current.workingTime : end.diff(dayjs(current.startDate as any), 'seconds'),
             publishResultsDate: publishResults ? dayjsToString(resultDate) : null,
             examStudentReviewStart: publishResults ? dayjsToString(resultDate) : null,

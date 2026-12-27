@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { APIResponse, Page } from '@playwright/test';
+import { APIResponse, Page, expect } from '@playwright/test';
 
 import type { Course } from 'app/course/shared/entities/course.model';
 import type { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -29,14 +29,13 @@ import {
     UPLOAD_EXERCISE_BASE,
 } from '../constants';
 import { asModelDate, dayjsToString, generateUUID, titleLowercase } from '../utils';
-import { BUILD_FINISH_TIMEOUT } from '../timeouts';
+import { API_POLLING_INTERVAL, BUILD_FINISH_TIMEOUT } from '../timeouts';
 import { awaitDeletion } from '../deletion';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import type { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
-import { FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload-submission.model';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -55,9 +54,14 @@ type PatchProgrammingExerciseTestVisibilityDto = {
     visibility: Visibility;
 }[];
 
-const RETRY_DELAY: number = 3000;
+const RETRY_DELAY: number = API_POLLING_INTERVAL;
 // Align with BUILD_FINISH_TIMEOUT so solution builds have enough time to complete even under CI load
 const MAX_RETRIES: number = Math.ceil(BUILD_FINISH_TIMEOUT / RETRY_DELAY);
+
+/** Formats the given dates for the server and leaves out the ones that are not set. */
+function toDateStrings(dates: Record<string, dayjs.Dayjs | undefined>): Record<string, string> {
+    return Object.fromEntries(Object.entries(dates).flatMap(([name, date]) => (date ? [[name, dayjsToString(date)]] : [])));
+}
 
 function fileUploadDateToString(date: dayjs.Dayjs | string | undefined): string | undefined {
     return date === undefined || typeof date === 'string' ? date : dayjsToString(date);
@@ -337,6 +341,41 @@ export class ExerciseAPIRequests {
             ...this.toExerciseReference(body),
         };
         return this.withKnownExerciseGroup(await this.postTextExercise(textExercise), 'exerciseGroup' in body ? body.exerciseGroup : undefined);
+    }
+
+    /**
+     * Moves the due date and/or the assessment due date of a text exercise of a course. A test that needs a date to have passed creates the
+     * exercise with a date far in the future and moves it to now once its preparation is done, so it neither waits for the date nor races it.
+     *
+     * @param exercise - The exercise as the server returned it, with the ID of its course.
+     * @param dates - The dates to change; a date that is left out keeps its value.
+     * @returns the updated exercise
+     */
+    async updateTextExerciseDates(exercise: TextExercise, dates: { dueDate?: dayjs.Dayjs; assessmentDueDate?: dayjs.Dayjs }): Promise<TextExercise> {
+        const data = { ...exercise, courseId: exercise.course!.id, ...toDateStrings(dates) };
+        const response = await this.page.request.put(TEXT_EXERCISE_BASE, { data });
+        if (!response.ok()) {
+            throw new Error(`Failed to update the dates of text exercise ${exercise.id}: ${response.status()} ${await response.text()}`);
+        }
+        return response.json();
+    }
+
+    /**
+     * Moves the due date and/or the assessment due date of a programming exercise, see {@link updateTextExerciseDates}.
+     *
+     * @param exercise - The exercise as the server returned it.
+     * @param dates - The dates to change; a date that is left out keeps its value.
+     * @returns the updated exercise
+     */
+    async updateProgrammingExerciseDates(exercise: ProgrammingExercise, dates: { dueDate?: dayjs.Dayjs; assessmentDueDate?: dayjs.Dayjs }): Promise<ProgrammingExercise> {
+        // The endpoint clears a date that is missing from the request, so the current ones are sent along.
+        const { id, releaseDate, startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate, buildAndTestStudentSubmissionsAfterDueDate } = exercise;
+        const current = { id, releaseDate, startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate, buildAndTestStudentSubmissionsAfterDueDate };
+        const response = await this.page.request.put(`${PROGRAMMING_EXERCISE_BASE}/timeline`, { data: { ...current, ...toDateStrings(dates) } });
+        if (!response.ok()) {
+            throw new Error(`Failed to update the dates of programming exercise ${exercise.id}: ${response.status()} ${await response.text()}`);
+        }
+        return response.json();
     }
 
     /**
@@ -763,44 +802,6 @@ export class ExerciseAPIRequests {
     }
 
     /**
-     * Reads the current user's file upload submission for a participation.
-     *
-     * Recovery path for a submission made through the UI: the upload is a file-backed multipart POST, so
-     * its response body cannot be held in Node and Chrome can drop it from its bounded network buffer
-     * before the test reads it (see readResponseJson). This GET re-derives the same submission without
-     * repeating the upload. It is the endpoint the file upload editor itself loads, so a student may call
-     * it for their own participation.
-     *
-     * @param participationId - The ID of the student's participation in the file upload exercise.
-     */
-    async getFileUploadSubmissionForParticipation(participationId: number): Promise<FileUploadSubmission> {
-        const response = await this.page.request.get(`api/fileupload/participations/${participationId}/file-upload-editor`);
-        return await response.json();
-    }
-
-    /**
-     * Looks a quiz exercise up by its title within a course.
-     *
-     * Recovery path for a quiz created through the UI: that POST carries a disk-backed background image,
-     * so its response body cannot be held in Node and Chrome discards it when the editor navigates away
-     * on save (see readResponseJson). This GET re-derives the created quiz without repeating the create.
-     *
-     * @param courseId - The ID of the course the quiz belongs to.
-     * @param title - The exact title the quiz was created with.
-     * @throws if no quiz with that title exists in the course, which would otherwise surface later as a
-     *         confusing "undefined id" failure.
-     */
-    async getQuizExerciseByTitle(courseId: number, title: string): Promise<QuizExercise> {
-        const response = await this.page.request.get(`api/quiz/courses/${courseId}/quiz-exercises`);
-        const quizzes: QuizExercise[] = await response.json();
-        const quiz = quizzes.find((candidate) => candidate.title === title);
-        if (!quiz) {
-            throw new Error(`No quiz titled "${title}" found in course ${courseId}. Available titles: ${quizzes.map((candidate) => candidate.title).join(', ') || '(none)'}`);
-        }
-        return quiz;
-    }
-
-    /**
      * Deletes a quiz exercise with the specified exercise ID.
      *
      * @param exerciseId - The ID of the quiz exercise to be deleted.
@@ -1010,8 +1011,7 @@ export class ExerciseAPIRequests {
      * This is faster than configuring through the UI.
      */
     async configureScaCategoriesViaApi(exerciseId: number) {
-        const MAX_SCA_RETRIES = 20;
-        const SCA_RETRY_DELAY = 3000;
+        const MAX_SCA_RETRIES = 60;
 
         for (let attempt = 0; attempt < MAX_SCA_RETRIES; attempt++) {
             const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/static-code-analysis-categories`);
@@ -1026,7 +1026,7 @@ export class ExerciseAPIRequests {
                 return;
             }
 
-            await this.page.waitForTimeout(SCA_RETRY_DELAY);
+            await this.page.waitForTimeout(RETRY_DELAY);
         }
         throw new Error(`SCA categories not found after ${MAX_SCA_RETRIES} retries`);
     }
@@ -1049,6 +1049,23 @@ export class ExerciseAPIRequests {
             await this.page.waitForTimeout(RETRY_DELAY);
         }
         throw new Error(`Test cases not found after ${MAX_RETRIES} retries — solution build may not have completed`);
+    }
+
+    /**
+     * Waits until no student has a submission left that is still waiting for its build result. The server ignores a build trigger for a
+     * participation that already has a build in the queue, so a test that needs a new build has to wait for the earlier one first.
+     */
+    async waitForPendingSubmissions(exerciseId: number) {
+        for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+            const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/latest-pending-submissions`);
+            expect(response.status(), `the pending submissions of exercise ${exerciseId} are readable`).toBe(200);
+            const participations: { submission?: unknown }[] = await response.json();
+            if (participations.every((participation) => !participation.submission)) {
+                return;
+            }
+            await this.page.waitForTimeout(RETRY_DELAY);
+        }
+        throw new Error(`Exercise ${exerciseId} still has submissions without a result after ${MAX_RETRIES} retries`);
     }
 
     /**

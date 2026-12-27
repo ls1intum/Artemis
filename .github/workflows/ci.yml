@@ -601,6 +601,8 @@ jobs:
       # `!= 'false'`, so that an output that went missing runs the suite instead of silently skipping it.
       run_server_tests: ${{ needs.detect-changes.outputs.run_server_tests != 'false' }}
       run_client_tests: ${{ needs.detect-changes.outputs.run_client_tests != 'false' }}
+      # `quality` runs the same architecture tests under exactly this condition, so the full suite leaves them out then.
+      run_architecture_tests: ${{ needs.detect-changes.outputs.build_relevant != 'true' }}
       pr_author: ${{ github.event.pull_request.user.login || '' }}
 
   # In-run coverage table for INTERNAL PRs — posts as soon as `test` finishes (~28 min) instead of

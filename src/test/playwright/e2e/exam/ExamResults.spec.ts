@@ -102,7 +102,6 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         await expect.poll(() => new ModelingEditor(page).getModelNodeCount(exercises['modeling'].id!)).toBeGreaterThanOrEqual(3);
         await examNavigation.openOrSaveExerciseByTitle(exerciseEntries[0][1].exerciseGroup!.title!);
         await examParticipation.handInEarly();
-        await examStartEnd.pressShowSummary();
         await page.close();
     });
 

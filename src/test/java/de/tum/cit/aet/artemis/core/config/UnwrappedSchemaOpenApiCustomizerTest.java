@@ -129,6 +129,15 @@ class UnwrappedSchemaOpenApiCustomizerTest {
     }
 
     @Test
+    void ignoresAnEmbeddingThatTheApiDoesNotDescribe() {
+        Map<String, Schema> schemas = schemas(Map.of("BatchDTO", batch()));
+
+        UnwrappedSchemaOpenApiCustomizer.composeUnwrappedSchemas(schemas, Map.of("BatchWithPasswordDTO", "BatchDTO"));
+
+        assertThat(schemas).containsOnlyKeys("BatchDTO");
+    }
+
+    @Test
     void leavesAUnionItselfAlone() {
         Schema<?> union = batch().discriminator(new Discriminator().propertyName("type"));
         Map<String, Schema> schemas = schemas(Map.of("BatchDTO", batch(), "ResponseDTO", union));

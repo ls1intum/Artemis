@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.service.competency;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -112,6 +113,19 @@ class CompetencyProgressSchedulerTest {
 
         verify(cursors).findChanges(START, 128, NOW.minusSeconds(5), PAGE);
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void handlesDeletionsWhileNoResultIsOldEnoughToBeRead() {
+        var pending = List.of(new PendingRefresh(10, 4, "first"));
+        when(cursor.getModifiedAt()).thenReturn(NOW);
+        when(progress.findPendingRefreshes(PAGE)).thenReturn(pending);
+
+        scheduler.refresh();
+
+        verify(service).refreshCompetencies(Map.of(10L, Set.of(4L)), false);
+        verify(progress).acknowledgeRefreshes(pending);
+        verify(cursors, never()).findChanges(any(), anyLong(), any(), any());
     }
 
     @Test

@@ -110,7 +110,7 @@ test.describe('Exam access', { tag: '@slow' }, () => {
         await examParticipation.makeTextExerciseSubmission(exercise.id!, textFixture);
         await examNavigation.openOrSaveExerciseByTitle(exerciseGroup.title!);
         await examParticipation.handInEarly();
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary();
 
         const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
         expect(summary.submitted).toBe(true);

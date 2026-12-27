@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { DATE_TIME_PICKER_FORMAT, Exercise, ExerciseType, ProgrammingExerciseAssessmentType, ProgrammingLanguage, TIME_FORMAT } from './constants';
 import * as fs from 'fs';
 import { dirname } from 'path';
-import { Browser, BrowserContext, Locator, Page, Request, Response, expect } from '@playwright/test';
+import { Browser, BrowserContext, Locator, Page, Response, expect } from '@playwright/test';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamAPIRequests } from './requests/ExamAPIRequests';
@@ -57,255 +57,75 @@ function isResponseBodyEvicted(error: unknown): boolean {
     return message.includes('getResponseBody') || message.includes('No data found for resource');
 }
 
-/**
- * Node-held bodies of non-GET /api responses, captured by {@link installApiResponseCapture}.
- * Keyed by the Request instance — the same object `readResponseJson` sees via `response.request()`,
- * so lookups are exact and entries are garbage-collected with their Request. Node memory is immune
- * to Chromium's DevTools buffer eviction, making this the only reliable source for non-GET
- * create/update/delete bodies, which must never be replayed read-side (side effects).
- */
-const capturedApiResponseBodies = new WeakMap<Request, Buffer>();
+/** Response header that names the copy of a body in {@link apiResponseBodies}. Only the test sees a use for it, the app ignores it. */
+const CAPTURED_BODY_HEADER = 'x-e2e-captured-body';
+
+/** Bodies of the non-GET /api responses of a browser context, held in Node and released together with the context. */
+const apiResponseBodies = new WeakMap<BrowserContext, Map<string, Buffer>>();
 
 /**
- * In-flight reads of response bodies for requests we continued instead of replaying (see
- * {@link captureBodyWithoutReplaying}). Keyed by the same Request instance {@link readResponseJson}
- * sees via `response.request()`.
+ * Keeps a copy of every JSON answer to a non-GET /api request in Node, for {@link readResponseJson}.
+ *
+ * Chromium holds response bodies in a bounded buffer per renderer and drops them under parallel load or when the page navigates. A lost
+ * answer to a create or update cannot be requested again without repeating the side effect. The copy is therefore taken while the browser
+ * still holds the response back from the page: a test that sees the response always finds its body.
+ *
+ * This listens on the DevTools protocol instead of using `context.route()` for two reasons:
+ *  - Playwright disables the HTTP cache of a context as soon as one route is registered on it. Every page load then fetched the whole
+ *    client bundle again, which was the largest single cost of the suite. Do not register a route for all tests.
+ *  - The browser sends the request itself. A route has to send it again from Node, which loses the content of files attached from disk.
  */
-const pendingApiResponseBodies = new WeakMap<Request, Promise<Buffer | undefined>>();
-
-/**
- * Largest multipart request body we re-issue from Node in {@link installApiResponseCapture}, inclusive:
- * a body of exactly this size is still captured, anything larger is not.
- * Multipart requests up to this size are the metadata-carrying ones whose response bodies tests
- * actually read — course create/update post a small JSON blob plus an optional course icon. Genuine
- * large file uploads stay on `route.continue()`: buffering megabytes through Node costs memory and
- * buys nothing, because those tests do not read the response body.
- */
-const MAX_CAPTURED_MULTIPART_BODY_BYTES = 1024 * 1024;
-
-/**
- * Size of a request body in bytes, or `undefined` when it cannot be determined. Prefers the
- * `content-length` header (already parsed, no buffer materialisation) and falls back to the post
- * data. An unknown size is treated as "too large" by the caller, keeping the conservative default.
- */
-function requestBodySizeInBytes(request: Request): number | undefined {
-    const contentLength = Number(request.headers()['content-length']);
-    if (Number.isFinite(contentLength) && contentLength >= 0) {
-        return contentLength;
-    }
-    return request.postDataBuffer()?.length;
+export async function installApiResponseCapture(context: BrowserContext): Promise<void> {
+    apiResponseBodies.set(context, new Map());
+    // A page can close while it is being attached. Its responses are gone then as well, so there is nothing left to capture.
+    context.on('page', (page) => void captureApiResponses(page).catch(() => {}));
+    await Promise.all(context.pages().map(captureApiResponses));
 }
 
-/**
- * Whether `route.fetch()` can faithfully re-send this request's multipart body.
- *
- * `route.fetch()` replays the body Playwright holds in Node, i.e. `postDataBuffer()`. For a
- * `FormData` assembled purely in memory (a JSON blob, a cropped-image blob) that buffer is
- * byte-complete. For a part backed by a **file on disk** — anything a test attaches with
- * `setInputFiles()` — it is not: Chromium streams those parts from disk and never hands the bytes to
- * the driver, so the buffer contains the part's headers but an empty payload (387 B for an 11 KB
- * PDF). Replaying that sends a part with a `filename` and no content, and the server rejects it —
- * `FileUploadSubmissionResource` answers 400 "The uploaded file is empty", which made the
- * file-upload participation and assessment tests fail deterministically.
- *
- * Detect exactly that signature: a part declaring a `filename` whose payload is empty. Note we
- * cannot compare against `content-length` — Chromium does not expose it on these requests (it is
- * added further down the network stack), so it reads as `undefined` for in-memory `FormData` too and
- * would disable the capture wholesale, reopening the eviction gap it exists to close.
- *
- * Anything unparseable is treated as not replayable, so the caller falls back to `route.continue()`:
- * the browser then sends the untouched request and we merely forgo the Node-held response body,
- * which degrades robustness instead of corrupting the upload.
- */
-function isBodyFaithfullyReplayable(request: Request): boolean {
-    const body = request.postDataBuffer();
-    if (!body) {
-        return false;
-    }
-    const boundary = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(request.headers()['content-type'] ?? '');
-    const delimiter = (boundary?.[1] ?? boundary?.[2])?.trim();
-    if (!delimiter) {
-        return false;
-    }
-    // latin1 keeps one char per byte, so payload lengths measured here are byte-exact.
-    const segments = body.toString('latin1').split(`--${delimiter}`);
-    return segments.every((segment) => {
-        const headerEnd = segment.indexOf('\r\n\r\n');
-        if (headerEnd === -1) {
-            return true; // preamble, epilogue or a segment without headers: nothing to verify
+async function captureApiResponses(page: Page): Promise<void> {
+    const bodies = apiResponseBodies.get(page.context())!;
+    const session = await page.context().newCDPSession(page);
+    session.on('Fetch.requestPaused', async ({ requestId, request, responseStatusCode, responseHeaders = [] }) => {
+        const contentType = responseHeaders.find(({ name }) => name.toLowerCase() === 'content-type')?.value ?? '';
+        try {
+            // Everything else continues unread. This matters for event streams, whose body does not end while the page needs it.
+            if (request.method === 'GET' || !contentType.includes('json')) {
+                await session.send('Fetch.continueRequest', { requestId });
+                return;
+            }
+            const { body, base64Encoded } = await session.send('Fetch.getResponseBody', { requestId });
+            const id = String(bodies.size + 1);
+            bodies.set(id, Buffer.from(body, base64Encoded ? 'base64' : 'utf-8'));
+            await session.send('Fetch.continueResponse', {
+                requestId,
+                responseCode: responseStatusCode,
+                responseHeaders: [...responseHeaders, { name: CAPTURED_BODY_HEADER, value: id }],
+            });
+        } catch {
+            // The page was closed or has navigated away, so nobody waits for this response. If it still exists, let it pass unchanged.
+            await session.send('Fetch.continueRequest', { requestId }).catch(() => {});
         }
-        if (!/;\s*filename\s*=/i.test(segment.slice(0, headerEnd))) {
-            return true; // plain field, always carried in full
-        }
-        return segment.slice(headerEnd + 4).replace(/\r\n$/, '').length > 0;
+    });
+    await session.send('Fetch.enable', {
+        patterns: (['XHR', 'Fetch'] as const).map((resourceType) => ({ urlPattern: '*/api/*', resourceType, requestStage: 'Response' as const })),
     });
 }
 
 /**
- * Hold the response body for a request we deliberately did NOT replay through `route.fetch()`.
+ * Reads the body of a Playwright {@link Response} as JSON, even when Chromium has dropped it ("Network.getResponseBody: No data found").
  *
- * Skipping the replay keeps a file-backed upload intact, but it also gives up the Node-held body that
- * {@link readResponseJson} relies on — and a non-GET response cannot be recovered read-side, because
- * replaying it would repeat the side effect. Under parallel CI load Chromium then evicts the body from
- * its bounded per-renderer network buffer before the test reads it, which failed the file-upload
- * submission POST and the drag-and-drop quiz creation POST (its background image is a disk-backed file,
- * so it takes this same path). Reading the body here, as soon as the response arrives, closes that gap
- * without touching the request the browser sent.
+ * Use this for every response of a page instead of `response.json()`:
+ *   1. a non-GET /api response is read from the copy that {@link installApiResponseCapture} holds in Node;
+ *   2. any other response is read from Chromium, which usually has been done already by the `response` listener in baseFixtures;
+ *   3. a GET whose body was dropped is requested again, which has no side effect.
  *
- * Best-effort by design: any failure leaves the entry absent and `readResponseJson` behaves exactly as
- * it would have without this call, so this can only ever add robustness.
+ * Do not enlarge the network buffer of Chromium and do not keep bodies for a whole run: both crashed the browser under parallel load.
  */
-function captureBodyWithoutReplaying(request: Request): void {
-    const read = request
-        .response()
-        .then((response) => (response && response.status() < 300 ? response.body() : undefined))
-        .catch(() => undefined);
-    // Store the in-flight read, not its result: `waitForResponse` resolves at the same moment this
-    // promise is created, so a test that immediately calls readResponseJson would otherwise race ahead
-    // of the buffer being stored, issue its own second CDP read, and hit the eviction anyway. Handing
-    // out the promise makes the test await this single earliest-possible read.
-    pendingApiResponseBodies.set(request, read);
-}
-
-/**
- * Capture non-GET /api response bodies at the network layer for a whole browser context:
- * `route.fetch()` performs the request from Node, we keep the body in Node memory for
- * {@link readResponseJson}, and fulfill the page with the same response. This only works because
- * `serviceWorkers: 'block'` (playwright.config.ts) keeps the Angular service worker from handling
- * /api fetches — Playwright routing never sees service-worker-handled requests, which is what
- * defeated an earlier page-scoped version of this capture.
- *
- * Scope guards: only `/api/` URLs are routed at all (see the glob below — it must stay a string so
- * Playwright does not widen interception to every request), GETs are continued untouched (SSE — GET
- * text/event-stream, e.g. Iris — must not be fetched from Node, and GET evictions are recoverable
- * read-side by replay), and multipart bodies
- * are only captured up to {@link MAX_CAPTURED_MULTIPART_BODY_BYTES} inclusive **and** only when
- * Playwright's copy of the body is byte-complete (see {@link isBodyFaithfullyReplayable}). Multipart
- * was previously skipped outright, which left course create/update (Angular posts them as `FormData`)
- * with no Node-held body: a POST/PUT cannot be replayed read-side, so an eviction there fails the test
- * outright rather than degrading. `route.fetch()` re-sends the body buffer Playwright holds and
- * preserves the `content-type` header including its multipart boundary — so for an in-memory
- * `FormData` the server sees the same request, but a file-backed part would arrive empty, which is
- * exactly what the fidelity guard excludes.
- *
- * Error semantics matter here: `route.continue()` is only safe while the request has NOT been
- * dispatched. Once `route.fetch()` has sent the request to the server, any failure afterwards must
- * abort the routed request — continuing would dispatch it a second time and duplicate a
- * non-idempotent side effect (e.g. create a second entity).
- */
-export async function installApiResponseCapture(context: BrowserContext): Promise<void> {
-    await context.route(
-        // A STRING GLOB, deliberately — not the equivalent `(url) => url.pathname.includes('/api/')`
-        // predicate. Playwright can only push a URL pattern down to the browser when EVERY matcher
-        // registered on the context is a string: `RouteHandler.prepareInterceptionPatterns` sets
-        // `all = true` for any function/RegExp matcher and then returns `[{ glob: '**/*' }]`. With the
-        // predicate, every request in every E2E context therefore round-tripped through this handler
-        // just to be waved through — measured over 12 Iris test attempts: 20334 `route.continue()`
-        // calls with `**/*` versus 326 with this glob, i.e. ~1700 driver round-trips per attempt of
-        // pure overhead. That is dead weight everywhere and it is not free on a CPU-saturated CI
-        // runner (issue #13383).
-        //
-        // What this does NOT buy: HTTP caching. Playwright disables Chromium's cache whenever any
-        // interception is registered at all (`_updateProtocolRequestInterceptionForSession` sends
-        // `Network.setCacheDisabled: <interception enabled>`), so narrowing the pattern changes
-        // nothing there — the same 12 attempts re-fetched the `max-age=31536000,immutable`
-        // `vite/deps/*` bundles 24x either way. Restoring cacheability would mean not routing these
-        // contexts at all, which is a separate question from this pattern.
-        '**/api/**',
-        async (route) => {
-            const request = route.request();
-            // The glob above is the browser-side filter; this is the exact predicate it approximates,
-            // so a URL that merely resembles an API path can never take the capture path below.
-            if (request.method() === 'GET' || !new URL(request.url()).pathname.includes('/api/')) {
-                await route.continue();
-                return;
-            }
-            const requestContentType = request.headers()['content-type'] ?? '';
-            if (requestContentType.includes('multipart/form-data')) {
-                const bodySize = requestBodySizeInBytes(request);
-                // Size cap first (cheap), then the fidelity check: a file-backed part is invisible to
-                // Playwright, so replaying it would upload an empty file. See isBodyFaithfullyReplayable.
-                if (bodySize === undefined || bodySize > MAX_CAPTURED_MULTIPART_BODY_BYTES || !isBodyFaithfullyReplayable(request)) {
-                    await route.continue();
-                    // Fire-and-forget: awaiting here would hold the route handler open until the response
-                    // arrives, delaying Playwright's routing for no benefit — the read cannot start earlier.
-                    void captureBodyWithoutReplaying(request);
-                    return;
-                }
-            }
-            let apiResponse;
-            try {
-                // maxRedirects: 0 — fulfill the page with the raw response (including any 3xx) so the
-                // browser handles redirects itself; Node must not transparently follow a non-GET redirect.
-                apiResponse = await route.fetch({ maxRedirects: 0 });
-            } catch {
-                // route.fetch() rejected. We cannot distinguish a pre-dispatch failure from a transport
-                // failure that occurred after the server already received (and possibly executed) the
-                // request, so route.continue() is unsafe here — it would re-dispatch and could duplicate a
-                // non-idempotent side effect (e.g. create a second entity). Per the invariant documented
-                // above, any failure once route.fetch() has been called must abort; the page then sees a
-                // network error and Playwright retries the test.
-                await route.abort('failed').catch(() => {});
-                return;
-            }
-            try {
-                capturedApiResponseBodies.set(request, await apiResponse.body());
-                await route.fulfill({ response: apiResponse });
-            } catch {
-                // The server has already executed the request via route.fetch(); continue() would dispatch
-                // it a second time. Abort so the page sees a network error instead of a duplicated action.
-                await route.abort('failed').catch(() => {});
-            }
-        },
-    );
-}
-
-/**
- * Read a Playwright {@link Response} body as JSON, resilient to Chrome's CDP
- * "Network.getResponseBody: No data found for resource" failure.
- *
- * Two mechanisms feed this (see {@link installApiResponseCapture} and baseFixtures):
- * `serviceWorkers: 'block'` removes the service-worker-served responses whose bodies CDP frequently
- * cannot return at all, and the network-layer capture holds every non-GET /api body in Node memory.
- * What remains is the rare genuine eviction of a just-arrived body from Chrome's bounded
- * per-renderer network buffer under parallel E2E load. This helper hardens the common
- * `await response.json()` pattern:
- *   0. use the Node-held captured body when present — immune to CDP eviction;
- *   1. read the body as JSON (fast path — the eager response-event read in baseFixtures usually
- *      already memoized the buffer in Node);
- *   2. on an eviction error, re-read the raw body once — catches a transient (non-eviction) CDP hiccup;
- *   3. for idempotent **GET** requests, replay the request to fetch a fresh body — the only read-side
- *      recovery from a true eviction (a non-idempotent request must not be replayed: it would repeat
- *      the side effect, e.g. create a second entity);
- *   4. for a non-GET, use the caller's `recoverIdempotently` callback if one was supplied — see below;
- *   5. otherwise throw a clear, retryable error so Playwright's test-level retry can absorb it.
- *
- * `recoverIdempotently` exists for one unavoidable gap. A multipart request with a **file-backed** part
- * cannot be replayed from Node (Chromium streams those bytes from disk and never hands them to the
- * driver), so its response body lives only in Chrome and the capture above has to fall back to a CDP
- * read. When the page then navigates — as the quiz editor does on a successful save — Chrome discards
- * the body of the document being left, and CDP answers "Response body is not available for a response
- * that was navigated away from". That is a race no read-side retry can win, because the bytes are gone.
- * A caller that can re-derive the same information with an **idempotent GET** (looking the just-created
- * entity up by title, say) passes a callback here and stops depending on the discarded body.
- * Only ever pass something side-effect-free: it runs in place of reading a response, not in place of
- * making the request.
- *
- * Historical note: an enlarged CDP network buffer and whole-run body retention were both reverted
- * (they OOM-crashed Chromium under parallel CI load) — do not reintroduce those. A page-scoped
- * route capture was also once removed because the service worker bypassed it; the context-scoped
- * capture above works only in combination with `serviceWorkers: 'block'`.
- */
-export async function readResponseJson<T = any>(response: Response, recoverIdempotently?: () => Promise<T>): Promise<T> {
-    const capturedBody = capturedApiResponseBodies.get(response.request());
+export async function readResponseJson<T = any>(response: Response): Promise<T> {
+    const request = response.request();
+    const capturedBody = apiResponseBodies.get(response.frame().page().context())?.get(response.headers()[CAPTURED_BODY_HEADER]);
     if (capturedBody) {
         return JSON.parse(capturedBody.toString('utf-8')) as T;
-    }
-    // A request we deliberately continued rather than replayed (a file-backed upload) has no Node-held
-    // body, but its read was started the moment the response arrived. Await that one instead of racing it.
-    const pendingBody = await pendingApiResponseBodies.get(response.request());
-    if (pendingBody) {
-        return JSON.parse(pendingBody.toString('utf-8')) as T;
     }
     try {
         return (await response.json()) as T;
@@ -313,26 +133,11 @@ export async function readResponseJson<T = any>(response: Response, recoverIdemp
         if (!isResponseBodyEvicted(error)) {
             throw error;
         }
-        try {
-            return JSON.parse((await response.body()).toString('utf-8')) as T;
-        } catch (bodyError) {
-            if (!isResponseBodyEvicted(bodyError)) {
-                throw bodyError;
-            }
-        }
-        const request = response.request();
         if (request.method() === 'GET') {
             const replay = await response.frame().page().request.fetch(request);
             return (await replay.json()) as T;
         }
-        if (recoverIdempotently) {
-            return await recoverIdempotently();
-        }
-        throw new Error(
-            `Response body for ${request.method()} ${request.url()} was evicted from Chrome's network buffer before it could be read ` +
-                `(CDP Network.getResponseBody). A non-idempotent response cannot be recovered read-side; failing so Playwright retries.`,
-            { cause: error },
-        );
+        throw new Error(`Chromium dropped the body of ${request.method()} ${request.url()}, and no copy was captured. The request must not be repeated.`, { cause: error });
     }
 }
 
@@ -446,8 +251,8 @@ export function dayjsToString(day: dayjs.Dayjs) {
 
 export const BUILD_AND_TEST_AFTER_DUE_DATE_BUFFER_SECONDS = 10;
 
-/** The grace period `prepareExam` configures, kept short so tests do not have to wait out the server default of 180s. */
-const EXAM_GRACE_PERIOD_IN_SECONDS = 10;
+/** The grace period `prepareExam` configures: none, because its student hands in early and every test would only wait it out. */
+const EXAM_GRACE_PERIOD_IN_SECONDS = 0;
 
 export function getExamBuildAndTestAfterDueDate(exam: Exam) {
     return getExamEndDateWithGrace(exam).add(BUILD_AND_TEST_AFTER_DUE_DATE_BUFFER_SECONDS, 'seconds');
@@ -475,8 +280,15 @@ export async function waitForExamBuildAndTestAfterDueDate(exam: Exam, page: Page
     if (!programmingExercise?.id) {
         return;
     }
+    // A build is scored with the test cases that the solution build registers, so a build that finishes earlier ends with 0%.
+    await exerciseAPIRequests.waitForSolutionBuild(programmingExercise.id);
+    // The build of the last commit started before the exam ended and leaves out the tests that run after the due date. While it is in the
+    // queue, the server ignores the trigger below, and this build would be the only one.
+    await exerciseAPIRequests.waitForPendingSubmissions(programmingExercise.id);
+    // Counted before the trigger: a build that finishes right away must not be mistaken for one that was there already.
+    const resultsBefore = Commands.countBuildResults(await exerciseAPIRequests.getProgrammingExerciseParticipation(programmingExercise.id, 'exam'));
     await exerciseAPIRequests.triggerInstructorBuildForAll(programmingExercise.id);
-    await Commands.waitForExerciseBuildToFinish(page, exerciseAPIRequests, programmingExercise.id, undefined, undefined, undefined, 'exam');
+    await Commands.waitForExerciseBuildToFinish(page, exerciseAPIRequests, programmingExercise.id, undefined, undefined, resultsBefore + 1, 'exam');
     // Two builds are in flight here: the after-due-date one the server scheduled for ten seconds after the exam
     // ended, and the instructor trigger above. The wait returns after whichever lands first, so without settling
     // the second result is still being written while the caller starts assessing - and the manual submit is then
@@ -620,10 +432,12 @@ export async function setMonacoEditorContent(page: Page, containerSelector: stri
  * @param page - Playwright Page instance
  * @param containerLocator - Locator for the container element that contains the Monaco editor
  * @param text - The text to set in the editor
+ * @param formMayStillLoad - Whether the editor belongs to a form that may still be filled from the server and would then replace the text. The
+ *     text is watched for two seconds in this case. Pass false for an editor whose content does not come from the server, or has already arrived.
  */
 // `.monaco-editor` is Monaco's own root element. Monaco renders it itself, so there is no hook to add;
 // scope it through a test id on the surrounding component rather than through further Monaco classes.
-export async function setMonacoEditorContentByLocator(page: Page, containerLocator: Locator, text: string) {
+export async function setMonacoEditorContentByLocator(page: Page, containerLocator: Locator, text: string, { formMayStillLoad = true } = {}) {
     // Wait for the Monaco editor to be visible
     await containerLocator.waitFor({ state: 'visible' });
     const monacoEditor = containerLocator.locator('.monaco-editor').first();
@@ -707,14 +521,10 @@ export async function setMonacoEditorContentByLocator(page: Page, containerLocat
                 { editorNode: editorHandle },
             );
 
-        let stable = true;
-        for (let i = 0; i < 7; i++) {
+        let stable = (await readValue()) === text;
+        for (let i = 0; formMayStillLoad && stable && i < 7; i++) {
             await page.waitForTimeout(300);
-            const v = await readValue();
-            if (v !== text) {
-                stable = false;
-                break;
-            }
+            stable = (await readValue()) === text;
         }
         if (stable) {
             return;
@@ -780,7 +590,13 @@ export async function addE2EInitScript(page: Page) {
             // written either: the replacement renders through the CDK, whose backdrop carries the same
             // cdk-overlay-dark-backdrop class as every other dialog, so hiding it would also hide the
             // dialogs tests legitimately drive. The localStorage suppression below is the mechanism.
-            style.textContent = ['jhi-course-notification-popup-overlay { display: none !important; }'].join('\n');
+            // An alert stays for 15 seconds on top of the page and covers the buttons below it, for example the code button of an exercise.
+            // A click on such a button would wait until the alert is gone, so alerts stay visible but let clicks through. Their own buttons still work.
+            style.textContent = [
+                'jhi-course-notification-popup-overlay { display: none !important; }',
+                'jhi-alert-overlay [data-testid="alert"] { pointer-events: none !important; }',
+                'jhi-alert-overlay :is(button, jhi-close-circle) { pointer-events: auto !important; }',
+            ].join('\n');
             document.head.appendChild(style);
         };
         if (document.head) {

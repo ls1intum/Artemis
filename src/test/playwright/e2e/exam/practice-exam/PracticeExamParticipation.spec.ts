@@ -70,7 +70,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
                 await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
             }
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary(true);
 
             const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
             expect(summary.submitted).toBe(true);
@@ -87,7 +87,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
                 await examNavigation.openOverview();
             }
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary(true);
 
             // Only browsing through the exercises must neither lose nor invent answers.
             const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
@@ -151,7 +151,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             await examParticipation.checkYourFullname(studentFourName);
             const response = await examStartEnd.finishExam();
             expect(response.status()).toBe(200);
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary(true);
             await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
             await examParticipation.checkExamTitle(examTitle);
 

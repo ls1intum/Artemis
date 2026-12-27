@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.assessment.architecture;
+package de.tum.cit.aet.artemis.assessment.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,9 +21,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ValueConstants;
 
 import de.tum.cit.aet.artemis.OpenAPIConfiguration;
-import de.tum.cit.aet.artemis.assessment.config.ComplaintQueryOpenApiCustomizer;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
-import de.tum.cit.aet.artemis.shared.architecture.AbstractArchitectureTest;
+import de.tum.cit.aet.artemis.assessment.web.ComplaintResource;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -41,15 +40,13 @@ import io.swagger.v3.oas.models.parameters.Parameter;
  * operations springdoc produces. Each path must end with one required query object whose shapes are exactly the query parameters of
  * the {@code ComplaintResource} handlers mapped to it, and every schema it references must survive the DTO suffix stripping.
  */
-class ComplaintQueryOpenApiArchitectureTest extends AbstractArchitectureTest {
+class ComplaintQueryOpenApiCustomizerTest {
 
     private static final String COMPLAINTS_PATH = "/api/assessment/complaints";
 
     private static final String COMPLAINTS_FOR_TUTOR_PATH = "/api/assessment/complaints/for-tutor";
 
     private static final String SCHEMA_REFERENCE_PREFIX = "#/components/schemas/";
-
-    private static final String COMPLAINT_RESOURCE = ARTEMIS_PACKAGE + ".assessment.web.ComplaintResource";
 
     private static final Map<String, String> OPERATION_IDS = Map.of(COMPLAINTS_PATH, "Complaint_getComplaints", COMPLAINTS_FOR_TUTOR_PATH, "Complaint_getComplaintsForTutor");
 
@@ -122,7 +119,7 @@ class ComplaintQueryOpenApiArchitectureTest extends AbstractArchitectureTest {
      */
     private static Set<String> handlerQueries(String path) {
         Set<String> queries = new TreeSet<>();
-        for (Method method : productionClasses.get(COMPLAINT_RESOURCE).reflect().getDeclaredMethods()) {
+        for (Method method : ComplaintResource.class.getDeclaredMethods()) {
             GetMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, GetMapping.class);
             if (mapping == null || Arrays.stream(mapping.value()).noneMatch(value -> ("/api/assessment/" + value).equals(path))) {
                 continue;
