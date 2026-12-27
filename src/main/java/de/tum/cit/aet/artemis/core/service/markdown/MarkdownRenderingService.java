@@ -59,10 +59,12 @@ public class MarkdownRenderingService {
 
     private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
 
-    /** The start of an HTML element or comment, but not of an address in angle brackets. */
-    private static final Pattern HTML_START = Pattern.compile("<(?=[a-zA-Z/!?])(?![a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\\s<>]*>)");
+    private static final Parser PARSER_WITHOUT_HTML = HtmlAsTextParser.configure(Parser.builder().extensions(EXTENSIONS)).build();
 
     private static final Parser CODE_ONLY_PARSER = Parser.builder().enabledBlockTypes(Set.of(FencedCodeBlock.class)).inlineParserFactory(_ -> new CodeOnlyInlineParser()).build();
+
+    /** Stands for an opening bracket in a text about code, in which the parser would otherwise read and remove definitions of links. */
+    private static final char BRACKET = '\uE000';
 
     private final MathRenderingService mathRenderingService;
 
@@ -133,14 +135,9 @@ public class MarkdownRenderingService {
             List<String> drawings = new ArrayList<>();
             int firstFormula = formulas.size();
             // NUL delimits the placeholders, so a text cannot bring its own
-            String source = MarkdownCodeMask.mask(text.markdown().replace('\0', '\uFFFD'), code);
-            if (text.format() != MarkdownFormat.NO_HTML) {
-                source = extractDrawings(source, drawings);
-            }
+            String source = text.markdown().replace('\0', '\uFFFD');
+            source = text.format() == MarkdownFormat.NO_HTML ? MarkdownCodeMask.maskWithoutHtml(source, code) : extractDrawings(MarkdownCodeMask.mask(source, code), drawings);
             source = MathFormulaExtractor.extract(MathFormulaExtractor.applyCompatibility(source), formulas);
-            if (text.format() == MarkdownFormat.NO_HTML) {
-                source = HTML_START.matcher(source).replaceAll("&lt;");
-            }
             formulas.subList(firstFormula, formulas.size()).replaceAll(formula -> new Formula(MarkdownCodeMask.restore(formula.latex(), code), formula.displayMode()));
             source = markFormulas(MarkdownCodeMask.restore(source, code), marker, formulas.size());
             documents.add(insertDrawings(toHtml(source, text.format()), drawings));
@@ -162,8 +159,12 @@ public class MarkdownRenderingService {
      * @return the sanitized HTML
      */
     public String toHtml(String markdown, MarkdownFormat format) {
-        String html = (format == MarkdownFormat.LINE_BREAKS ? rendererWithLineBreaks : renderer)
-                .render((format == MarkdownFormat.CODE_ONLY ? CODE_ONLY_PARSER : PARSER).parse(markdown));
+        String html = switch (format) {
+            case STANDARD -> renderer.render(PARSER.parse(markdown));
+            case LINE_BREAKS -> rendererWithLineBreaks.render(PARSER.parse(markdown));
+            case NO_HTML -> renderer.render(PARSER_WITHOUT_HTML.parse(markdown));
+            case CODE_ONLY -> renderer.render(CODE_ONLY_PARSER.parse(markdown.replace('[', BRACKET))).replace(BRACKET, '[');
+        };
         // Without this setting, the sanitizer joins the spaces and line breaks of the text, which some pages show as typed.
         var output = new Document.OutputSettings().prettyPrint(false);
         // The sanitizer makes every address absolute. A link to a section of the text has to stay on the page.
@@ -179,7 +180,7 @@ public class MarkdownRenderingService {
 
     /** @return the start of a placeholder that no author can guess, so that a text cannot ask for the image of another formula */
     public static String newFormulaMarker() {
-        return "<span data-formula=\"" + UUID.randomUUID() + "-";
+        return HtmlAsTextParser.FORMULA_START + UUID.randomUUID() + "-";
     }
 
     /**
@@ -316,17 +317,15 @@ public class MarkdownRenderingService {
 
     private static Safelist buildSafelist() {
         Safelist safelist = Safelist.relaxed();
-        safelist.addAttributes("div", "class", "data-diagram-id", "data-result");
-        safelist.addAttributes("span", "class", "data-task-name", "data-test-ids", "data-test-refs", "data-test-status", "data-feedback", "data-svg-index", "data-formula",
+        safelist.addAttributes("div", "data-diagram-id", "data-result");
+        safelist.addAttributes("span", "data-task-name", "data-test-ids", "data-test-refs", "data-test-status", "data-feedback", "data-svg-index", "data-formula",
                 "data-display-mode");
-        safelist.addAttributes("code", "class");
-        safelist.addAttributes("pre", "class");
-        safelist.addAttributes("p", "class");
-        safelist.addAttributes("i", "class");
         // The formatting that the Markdown editor offers and that the web app has always shown.
         safelist.addTags("del", "s", "ins", "mark", "kbd", "center", "font", "hr", "details", "summary", "video", "audio", "source", "abbr", "samp", "var", "dfn", "time", "bdi",
                 "bdo", "wbr", "figure", "figcaption", "picture", "section", "article", "aside", "header", "footer", "main", "nav", "address");
-        safelist.addAttributes(":all", "id", "title", "dir", "lang");
+        safelist.addAttributes(":all", "class", "id", "title", "dir", "lang", "role", "tabindex");
+        // The number of a source in an answer of Iris, which the web app makes clickable.
+        safelist.addAttributes("sup", "data-n");
         safelist.addAttributes("a", "name");
         safelist.addAttributes("font", "color", "size", "face");
         for (String tag : List.of("div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "td", "th")) {

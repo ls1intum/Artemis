@@ -17,6 +17,8 @@ import java.util.stream.IntStream;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.support.StaticMessageSource;
 
 import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService.RenderedText;
@@ -63,6 +65,13 @@ class MarkdownRenderingServiceTest {
     }
 
     @Test
+    void shouldKeepWhatMakesTheSourcesOfAnAnswerClickableAndTheClassesOfEveryElement() {
+        String source = "<sup class=\"iris-cite\" data-n=\"2\" role=\"link\" tabindex=\"0\">2</sup>";
+        assertThat(render("A sentence." + source).getFirst().html()).isEqualTo("<p>A sentence." + source + "</p>");
+        assertThat(render("<ul class=\"a\"><li class=\"b\">c</li></ul>").getFirst().html()).contains("<ul class=\"a\">", "<li class=\"b\">");
+    }
+
+    @Test
     void shouldNotCallTheFormulaServiceWithoutFormulas() {
         assertThat(render("**a**").getFirst().html()).isEqualTo("<p><strong>a</strong></p>");
         verifyNoInteractions(math);
@@ -96,6 +105,29 @@ class MarkdownRenderingServiceTest {
         assertThat(body.select("b, i, svg, img")).isEmpty();
         assertThat(body.select("a[href=https://example.org]")).hasSize(1);
         assertThat(body.select("strong")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            \\<br/> not a tag                | <br/> not a tag
+            <foo@example.org> writes        | foo@example.org writes
+            <b>`<host>`</b>                | <b><host></b>
+            [a](<b)c> and <a href="`">`     | [a](<b)c> and <a href="">
+            $x$ <span data-formula="0"> a   | $x$ <span data-formula="0"> a
+            """)
+    void shouldReadHtmlAsOrdinaryCharacters(String markdown, String expected) {
+        answerFormulasWith(new Outcome(null, 0, 0, 0, "UNSUPPORTED"));
+        String html = service.render(List.of(new Text(markdown, MarkdownFormat.NO_HTML)), Locale.ENGLISH, false).getFirst().html();
+
+        assertThat(Jsoup.parseBodyFragment(html).text()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldKeepLinesThatLookLikeDefinitionsOfLinksInTextsAboutCode() {
+        String text = "[0]: value\n\n`a[0]`";
+        String html = service.render(List.of(new Text(text, MarkdownFormat.CODE_ONLY)), Locale.ENGLISH, false).getFirst().html();
+
+        assertThat(html).isEqualTo("<p>[0]: value</p>\n<p><code>a[0]</code></p>");
     }
 
     @Test

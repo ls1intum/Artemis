@@ -15,13 +15,19 @@ import org.commonmark.parser.Parser;
 /** Protects code from Artemis extensions before the final CommonMark pass in both HTML and PDF. */
 public final class MarkdownCodeMask {
 
-    private static final Parser PARSER = Parser.builder().extensions(List.of(TablesExtension.create())).includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build();
+    private static final Parser PARSER = parserBuilder().build();
+
+    private static final Parser PARSER_WITHOUT_HTML = HtmlAsTextParser.configure(parserBuilder()).build();
 
     private static final String PLACEHOLDER_PREFIX = "\u0000CODE_BLOCK_";
 
     private static final String PLACEHOLDER_SUFFIX = "\u0000";
 
     private MarkdownCodeMask() {
+    }
+
+    private static Parser.Builder parserBuilder() {
+        return Parser.builder().extensions(List.of(TablesExtension.create())).includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES);
     }
 
     /**
@@ -33,6 +39,17 @@ public final class MarkdownCodeMask {
      */
     public static String mask(String markdown, List<String> code) {
         return mask(markdown, code, index -> PLACEHOLDER_PREFIX + index + PLACEHOLDER_SUFFIX);
+    }
+
+    /**
+     * Like {@link #mask(String, List)} for a text in which HTML has no meaning, so that code between tags is code as well.
+     *
+     * @param markdown the original Markdown, without NUL characters
+     * @param code     the list to append the original code fragments to
+     * @return the text with code masked
+     */
+    static String maskWithoutHtml(String markdown, List<String> code) {
+        return mask(PARSER_WITHOUT_HTML, markdown, code, index -> PLACEHOLDER_PREFIX + index + PLACEHOLDER_SUFFIX);
     }
 
     /**
@@ -56,8 +73,12 @@ public final class MarkdownCodeMask {
      * @return the text with code masked
      */
     public static String mask(String markdown, List<String> code, IntFunction<String> marker) {
+        return mask(PARSER, markdown, code, marker);
+    }
+
+    private static String mask(Parser parser, String markdown, List<String> code, IntFunction<String> marker) {
         var pending = new ArrayDeque<Node>();
-        pending.push(PARSER.parse(markdown));
+        pending.push(parser.parse(markdown));
         var masked = new StringBuilder(markdown.length());
         int cursor = 0;
         // Walk in source order without recursing on user-controlled nesting.

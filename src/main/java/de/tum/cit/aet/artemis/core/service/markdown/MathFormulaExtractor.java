@@ -35,7 +35,7 @@ public final class MathFormulaExtractor {
 
     public static final String PLACEHOLDER_SUFFIX = "\u0000";
 
-    private static final Pattern BLANK_LINES = Pattern.compile("(?>\\R)(?:[ \\t]*(?>\\R))+");
+    private static final Pattern BLANK_LINES = Pattern.compile("(?>\\R)\\s*\\R");
 
     private static final Parser BLOCK_PARSER = Parser.builder().extensions(List.of(TablesExtension.create())).includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build();
 

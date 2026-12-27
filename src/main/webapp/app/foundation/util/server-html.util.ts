@@ -109,6 +109,8 @@ const ALLOWED_ATTRIBUTES = [
     'size',
     'face',
     'value',
+    'role',
+    'tabindex',
 ];
 
 /** The styles that the server writes for a formula and its image. No other element may set layout properties. */

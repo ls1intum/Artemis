@@ -99,6 +99,11 @@ class MathFormulaExtractorTest {
     }
 
     @Test
+    void shouldRemoveThousandsOfBlankLinesInsideAFormula() {
+        assertThat(extract("$\na\n" + "  \n".repeat(30_000) + "b\n$")).containsExactly(new Formula("a\nb", true));
+    }
+
+    @Test
     void shouldNotHangOnAnUnclosedFormulaWithThousandsOfDollarSigns() {
         StringBuilder result = new StringBuilder();
         String markdown = "$$" + "a$".repeat(5_000);
