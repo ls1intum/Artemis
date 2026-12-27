@@ -19,6 +19,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { PlagiarismComparison, PlagiarismSplitViewComparison } from '../../shared/entities/PlagiarismComparison';
 import { FromToElement, PlagiarismSubmissionElement } from '../../shared/entities/PlagiarismSubmissionElement';
 import { TumAetUiSplitterComponent } from '@tumaet/ui-angular/splitter';
+import { PlagiarismCaseExercise } from 'app/plagiarism/shared/entities/PlagiarismCase';
 
 describe('Plagiarism Split View Component', () => {
     let comp: PlagiarismSplitViewComponent;
@@ -393,6 +394,154 @@ describe('Plagiarism Split View Component', () => {
         for (const viewer of viewers) {
             expect(viewer.componentInstance.viewingPurpose()).toBe(forStudent ? 'owner' : 'staff-preview');
         }
+    });
+
+    describe('fetching, swapping and pane control', () => {
+        const elements = [0, 1, 2].map((id) => ({ id, file: 'Main.java', column: 1, line: id + 1, length: 1 }) as PlagiarismSubmissionElement);
+
+        const fetchedComparison = (overrides: Partial<PlagiarismSplitViewComparison> = {}) =>
+            ({
+                id: 3,
+                similarity: 50,
+                status: PlagiarismStatus.NONE,
+                submissionA: { studentLogin: 'first', elements: [...elements] } as PlagiarismSubmission,
+                submissionB: { studentLogin: 'second', elements: [...elements] } as PlagiarismSubmission,
+                matches: [{ startA: 1, startB: 2, length: 1 }],
+                ...overrides,
+            }) as PlagiarismSplitViewComparison;
+
+        const load = (exercise: Exercise | PlagiarismCaseExercise, body: PlagiarismSplitViewComparison, sortByStudentLogin?: string) => {
+            const fetchSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockReturnValue(of(body));
+            fixture.componentRef.setInput('sortByStudentLogin', sortByStudentLogin);
+            fixture.componentRef.setInput('exercise', exercise);
+            fixture.componentRef.setInput('comparison', { id: body.id } as PlagiarismComparison);
+            fixture.detectChanges();
+            return fetchSpy;
+        };
+
+        it.each([
+            { type: ExerciseType.PROGRAMMING, expected: true },
+            { type: ExerciseType.MODELING, expected: false },
+        ])('should only show the submission viewers for programming or text exercises ($type)', ({ type, expected }) => {
+            fixture.componentRef.setInput('exercise', { type } as Exercise);
+
+            expect(comp.isProgrammingOrTextExercise()).toBe(expected);
+        });
+
+        it('should not show the submission viewers without an exercise', () => {
+            expect(comp.isProgrammingOrTextExercise()).toBe(false);
+        });
+
+        it('should load the comparison from the course of a plagiarism case exercise', () => {
+            const fetchSpy = load({ id: 9, type: ExerciseType.TEXT, courseId: 5 } as PlagiarismCaseExercise, fetchedComparison());
+
+            expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(5, 3);
+        });
+
+        it('should fall back to the course of the exercise when the course id is unset', () => {
+            const fetchSpy = load({ id: 9, type: ExerciseType.TEXT, courseId: undefined, course: { id: 1 } } as unknown as Exercise, fetchedComparison());
+
+            expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(1, 3);
+        });
+
+        it.each([undefined, 'first', 'someone-else'])('should keep the order of the submissions when sorting by %s', (sortByStudentLogin) => {
+            load(textExercise, fetchedComparison(), sortByStudentLogin);
+
+            expect(comp.getTextSubmissionA()?.studentLogin).toBe('first');
+            expect(comp.getTextSubmissionB()?.studentLogin).toBe('second');
+            expect(comp.plagiarismComparison()!.matches![0]).toEqual({ startA: 1, startB: 2, length: 1 });
+        });
+
+        it('should swap the submissions of a comparison without matches and show no matches', () => {
+            load(textExercise, fetchedComparison({ matches: undefined }), 'second');
+
+            expect(comp.getTextSubmissionA()?.studentLogin).toBe('second');
+            expect(comp.getTextSubmissionB()?.studentLogin).toBe('first');
+            expect(comp.matchesA()).toEqual(new Map());
+            expect(comp.matchesB()).toEqual(new Map());
+        });
+
+        it('should not parse matches for other exercise types', () => {
+            load({ id: 9, type: ExerciseType.MODELING, course: { id: 1 } } as Exercise, fetchedComparison());
+
+            expect(comp.plagiarismComparison()!.id).toBe(3);
+            expect(comp.matchesA()).toBeUndefined();
+            expect(comp.matchesB()).toBeUndefined();
+        });
+
+        it('should order the matches of each submission by their start', () => {
+            const mapSpy = vi.spyOn(comp, 'mapMatchesToElements').mockReturnValue(new Map<string, FromToElement[]>());
+            const matches: PlagiarismMatch[] = [
+                { startA: 10, startB: 0, length: 2 },
+                { startA: 0, startB: 10, length: 3 },
+            ];
+
+            comp.parseTextMatches({ submissionA, submissionB, matches } as PlagiarismComparison);
+
+            expect(mapSpy).toHaveBeenNthCalledWith(1, [new SimpleMatch(0, 3), new SimpleMatch(10, 2)], submissionA);
+            expect(mapSpy).toHaveBeenNthCalledWith(2, [new SimpleMatch(0, 2), new SimpleMatch(10, 3)], submissionB);
+        });
+
+        it('should group the matches by the file of their first element and span them to their last element', () => {
+            const fileElements = [
+                { id: 3, file: 'B.java', line: 1, column: 1, length: 1 },
+                { id: 0, file: 'A.java', line: 1, column: 1, length: 1 },
+                { id: 2, file: 'A.java', line: 3, column: 1, length: 1 },
+                { id: 1, file: 'A.java', line: 2, column: 1, length: 1 },
+            ] as PlagiarismSubmissionElement[];
+
+            const result = comp.mapMatchesToElements([new SimpleMatch(0, 3), new SimpleMatch(3, 1)], { elements: fileElements } as PlagiarismSubmission);
+
+            expect([...result.keys()]).toEqual(['A.java', 'B.java']);
+            expect(result.get('A.java')![0].from.id).toBe(0);
+            expect(result.get('A.java')![0].to.id).toBe(2);
+            expect(result.get('B.java')![0].from.id).toBe(3);
+            expect(result.get('B.java')![0].to.id).toBe(3);
+        });
+
+        it('should follow the split control of the header', () => {
+            const controlSubject = new Subject<string>();
+            fixture.componentRef.setInput('splitControlSubject', controlSubject);
+
+            comp.ngOnInit();
+            controlSubject.next('left');
+
+            expect(comp.collapsedSide()).toBe('right');
+        });
+
+        it('should start without a split control', () => {
+            fixture.componentRef.setInput('splitControlSubject', undefined);
+
+            expect(() => comp.ngOnInit()).not.toThrow();
+        });
+
+        it('should complete the subjects shared with the panes when destroyed', () => {
+            const completed: string[] = [];
+            comp.fileSelectedSubject.subscribe({ complete: () => completed.push('fileSelected') });
+            comp.showFilesSubject.subscribe({ complete: () => completed.push('showFiles') });
+            comp.dropdownHoverSubject.subscribe({ complete: () => completed.push('dropdownHover') });
+
+            comp.ngOnDestroy();
+
+            expect(completed).toEqual(['fileSelected', 'showFiles', 'dropdownHover']);
+        });
+
+        it('should move the lock-files control back to the centre when the panes are reset', () => {
+            comp.onSizesChange([30, 70]);
+
+            comp.handleSplitControl('even');
+
+            expect(comp.splitPercent()).toBe(50);
+        });
+
+        it('should keep the minimum size for the other pane when leaving the collapsed state at the far edge', () => {
+            comp.handleSplitControl('right');
+
+            comp.onResizeEnd([97, 3]);
+
+            expect(comp.panelSizes()).toEqual([90, 10]);
+            expect(comp.splitPercent()).toBe(90);
+        });
     });
 
     describe('when the selected comparison changes', () => {
