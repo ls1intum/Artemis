@@ -762,7 +762,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
      */
     private routeToStartedPracticeParticipation(participation: StudentParticipation): void {
         const exercise = this.exercise;
-        if (!exercise || this.routedParticipationId() === participation.id) {
+        if (this.learningPathMode || !exercise || this.routedParticipationId() === participation.id) {
             return;
         }
         const segments = participationChildRouteSegments(exercise, participation);
