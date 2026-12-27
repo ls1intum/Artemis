@@ -1846,7 +1846,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     }
 
     @Query("""
-            SELECT u.id, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0
+            SELECT u.id, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0,
+                   COUNT(r.role) FILTER (WHERE r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR) > 0
             FROM User u
                 LEFT JOIN UserCourseRole r ON r.user = u AND r.course.id = :courseId
             WHERE u.login = :login

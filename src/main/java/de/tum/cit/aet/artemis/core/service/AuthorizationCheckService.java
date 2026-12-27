@@ -1360,8 +1360,8 @@ public class AuthorizationCheckService {
     public CourseViewerDTO getCurrentCourseViewerElseThrow(long courseId) {
         var viewer = userRepository.findCourseViewer(userRepository.getCurrentUserLogin(), courseId, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))
                 .orElseThrow(() -> new EntityNotFoundException("User"));
-        if (!viewer.staff() && isCurrentUserAdminAccessEnabled()) {
-            return new CourseViewerDTO(viewer.userId(), viewer.member(), true);
+        if (!viewer.instructor() && isCurrentUserAdminAccessEnabled()) {
+            return new CourseViewerDTO(viewer.userId(), viewer.member(), true, true);
         }
         if (!viewer.member()) {
             throw new AccessForbiddenException("Course", courseId);
