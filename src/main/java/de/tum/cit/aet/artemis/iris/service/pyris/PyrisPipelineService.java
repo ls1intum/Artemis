@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.struggle.PyrisStruggleInter
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.struggle.PyrisStruggleSignalDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.StruggleInterventionJob;
+import de.tum.cit.aet.artemis.iris.service.session.IrisChatTrigger;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
 
 /**
@@ -161,21 +162,20 @@ public class PyrisPipelineService {
      * Execute the chat pipeline for any chat session context.
      * The caller provides a DTO builder lambda that constructs the context-specific {@link PyrisChatPipelineExecutionDTO}.
      *
-     * @param variant       the variant of the pipeline
-     * @param supportLevel  the instructional support level ("low" / "moderate" / "high")
-     * @param session       the chat session
-     * @param eventVariant  the event variant to trigger, if any
-     * @param clientId      identifies the browser tab the run was started from, so a mid-pipeline command can be addressed back to it; null when there is no originating client
-     * @param userMessageId the chat message anchoring this run, or null for a run no student message
-     *                          caused, such as an event-triggered one
-     * @param dtoBuilder    a function that receives the base execution DTO, the persisted user and the feature-gated Pyris user DTO
+     * @param variant      the variant of the pipeline
+     * @param supportLevel the instructional support level ("low" / "moderate" / "high")
+     * @param session      the chat session
+     * @param eventVariant the event variant to trigger, if any
+     * @param trigger      the user message and originating browser tab, or null for a run without a user message
+     * @param dtoBuilder   a function that receives the base execution DTO, the persisted user and the feature-gated Pyris user DTO
      * @return whether Pyris accepted the execution request
      */
-    public boolean executeChatPipeline(String variant, String supportLevel, IrisChatSession session, Optional<String> eventVariant, String clientId, @Nullable Long userMessageId,
+    public boolean executeChatPipeline(String variant, String supportLevel, IrisChatSession session, Optional<String> eventVariant, @Nullable IrisChatTrigger trigger,
             ChatPipelineDTOBuilder dtoBuilder) {
         var user = userRepository.findByIdElseThrow(session.getUserId());
         var pyrisUser = toPyrisUserDTO(user);
-        var runId = pyrisJobService.addChatJob(session.getCourseId(), session.getId(), session.getEntityId(), userMessageId, clientId);
+        var runId = pyrisJobService.addChatJob(session.getCourseId(), session.getId(), session.getEntityId(), trigger == null ? null : trigger.messageId(),
+                trigger == null ? null : trigger.clientId());
         try {
             materialVersionService.capture(runId, session.getCourseId());
             return executePipeline("chat", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, eventVariant, runId,
@@ -355,16 +355,16 @@ public class PyrisPipelineService {
     }
 
     /**
-     * Load the course with the participation of the student and set the participations on the exercises.
-     * <p>
-     * Spring Boot 3 does not support conditional left joins, so we have to load the participations separately.
+     * Attach chat content and the student's participations to the course already selected for the session.
      *
-     * @param courseId  the id of the course
+     * @param course    the course selected for this chat
      * @param studentId the id of the student
-     * @return the course with exercises, lectures, and student participations loaded
      */
-    public Course loadCourseWithParticipationOfStudent(long courseId, long studentId) {
-        Course course = courseLoadService.loadCourseWithExercisesLecturesLectureUnitsCompetenciesPrerequisitesAndExams(courseId);
+    public void loadCourseWithParticipationOfStudent(Course course, long studentId) {
+        courseLoadService.loadContentForChat(course);
+        if (course.getExercises().isEmpty()) {
+            return;
+        }
         List<StudentParticipation> participations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentId,
                 course.getExercises());
 
@@ -378,7 +378,5 @@ public class PyrisPipelineService {
             Set<StudentParticipation> exerciseParticipations = participationMap.getOrDefault(exercise.getId(), Set.of());
             exercise.setStudentParticipations(exerciseParticipations);
         });
-
-        return course;
     }
 }

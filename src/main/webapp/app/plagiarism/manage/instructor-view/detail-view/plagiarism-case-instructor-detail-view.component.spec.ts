@@ -4,12 +4,12 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { PlagiarismCaseInstructorDetailViewComponent } from 'app/plagiarism/manage/instructor-view/detail-view/plagiarism-case-instructor-detail-view.component';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateDefaultParser, TranslateService } from '@ngx-translate/core';
 import { PlagiarismCase, PlagiarismCaseExercise, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { Observable, ReplaySubject, of } from 'rxjs';
+import { ReplaySubject, of, throwError } from 'rxjs';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { CommunicationService } from 'app/communication/service/communication.service';
@@ -23,6 +23,10 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
+import { canEditMessageVisually, escapeMessageText } from 'app/communication/message-editor/message-editor-conversion';
+import { MAX_CONTENT_LENGTH } from 'app/communication/directive/posting-create-edit.directive';
+import enPlagiarism from '../../../../../i18n/en/plagiarism.json';
+import dePlagiarism from '../../../../../i18n/de/plagiarism.json';
 
 describe('Plagiarism Cases Instructor View Component', () => {
     let component: PlagiarismCaseInstructorDetailViewComponent;
@@ -66,7 +70,7 @@ describe('Plagiarism Cases Instructor View Component', () => {
         fixture = TestBed.createComponent(PlagiarismCaseInstructorDetailViewComponent);
         component = fixture.componentInstance;
         plagiarismCasesService = TestBed.inject(PlagiarismCasesService);
-        vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForInstructor').mockReturnValue(of({ body: plagiarismCase }) as Observable<HttpResponse<PlagiarismCase>>);
+        vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForInstructor').mockReturnValue(of(plagiarismCase));
         saveVerdictSpy = vi.spyOn(plagiarismCasesService, 'saveVerdict');
     });
 
@@ -133,52 +137,97 @@ describe('Plagiarism Cases Instructor View Component', () => {
         expect(() => component.saveNoPlagiarismVerdict()).toThrow(Error);
     });
 
+    const verdictBy = { id: 8, login: 'instructor', name: 'Instructor' };
+    const verdictDate = '2026-11-03T10:00:00Z';
+
+    function verdictResponse(verdict: PlagiarismVerdict, fields: { verdictMessage?: string; verdictPointDeduction?: number } = {}): PlagiarismCaseVerdictResponse {
+        return { verdict, verdictMessage: fields.verdictMessage, verdictPointDeduction: fields.verdictPointDeduction ?? 0, verdictBy, verdictDate };
+    }
+
     it('should save plagiarism case plagiarism verdict', async () => {
-        saveVerdictSpy.mockReturnValue(of({ body: { verdict: PlagiarismVerdict.PLAGIARISM } }) as Observable<HttpResponse<PlagiarismCaseVerdictResponse>>);
+        saveVerdictSpy.mockReturnValue(of(verdictResponse(PlagiarismVerdict.PLAGIARISM)));
         component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
-        component.courseId.set(1);
-        component.plagiarismCaseId = 1;
+        component.courseId.set(3);
+        component.plagiarismCaseId = 5;
         component.plagiarismCase.set({ id: 1 });
         component.saveVerdict();
+        // toStrictEqual also fails on a field sent as undefined that the verdict does not use.
+        expect(saveVerdictSpy.mock.calls).toStrictEqual([[3, 5, { verdict: PlagiarismVerdict.PLAGIARISM }]]);
         await Promise.resolve();
-        expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.PLAGIARISM });
+        expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.PLAGIARISM, verdictBy, verdictDate });
     });
 
     it('should save plagiarism case warning verdict', async () => {
-        saveVerdictSpy.mockReturnValue(of({ body: { verdict: PlagiarismVerdict.WARNING, verdictMessage: 'message' } }) as Observable<HttpResponse<PlagiarismCaseVerdictResponse>>);
+        saveVerdictSpy.mockReturnValue(of(verdictResponse(PlagiarismVerdict.WARNING, { verdictMessage: 'message' })));
         component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
-        component.courseId.set(1);
-        component.plagiarismCaseId = 1;
+        component.courseId.set(3);
+        component.plagiarismCaseId = 5;
         component.plagiarismCase.set({ id: 1 });
         component.verdictMessage.set('message');
         component.saveWarningVerdict();
+        expect(saveVerdictSpy.mock.calls).toStrictEqual([[3, 5, { verdict: PlagiarismVerdict.WARNING, verdictMessage: 'message' }]]);
         await Promise.resolve();
-        expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.WARNING, verdictMessage: 'message' });
+        expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.WARNING, verdictMessage: 'message', verdictBy, verdictDate });
     });
 
     it('should save plagiarism case point deduction verdict', async () => {
-        saveVerdictSpy.mockReturnValue(
-            of({ body: { verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 80 } }) as Observable<HttpResponse<PlagiarismCaseVerdictResponse>>,
-        );
+        saveVerdictSpy.mockReturnValue(of(verdictResponse(PlagiarismVerdict.POINT_DEDUCTION, { verdictPointDeduction: 80 })));
         component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
-        component.courseId.set(1);
-        component.plagiarismCaseId = 1;
+        component.courseId.set(3);
+        component.plagiarismCaseId = 5;
         component.plagiarismCase.set({ id: 1 });
         component.verdictPointDeduction.set(80);
         component.savePointDeductionVerdict();
+        expect(saveVerdictSpy.mock.calls).toStrictEqual([[3, 5, { verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 80 }]]);
         await Promise.resolve();
-        expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 80 });
+        expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 80, verdictBy, verdictDate });
     });
 
     it('should save plagiarism case no plagiarism verdict', async () => {
-        saveVerdictSpy.mockReturnValue(of({ body: { verdict: PlagiarismVerdict.NO_PLAGIARISM } }) as Observable<HttpResponse<PlagiarismCaseVerdictResponse>>);
+        saveVerdictSpy.mockReturnValue(of(verdictResponse(PlagiarismVerdict.NO_PLAGIARISM)));
+        component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
+        component.courseId.set(3);
+        component.plagiarismCaseId = 5;
+        component.plagiarismCase.set({ id: 1 });
+        component.saveNoPlagiarismVerdict();
+        expect(saveVerdictSpy.mock.calls).toStrictEqual([[3, 5, { verdict: PlagiarismVerdict.NO_PLAGIARISM }]]);
+        await Promise.resolve();
+        expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.NO_PLAGIARISM, verdictBy, verdictDate });
+    });
+
+    it.each([
+        ['saveVerdict', (c: PlagiarismCaseInstructorDetailViewComponent) => c.saveVerdict()],
+        ['saveWarningVerdict', (c: PlagiarismCaseInstructorDetailViewComponent) => c.saveWarningVerdict()],
+        ['savePointDeductionVerdict', (c: PlagiarismCaseInstructorDetailViewComponent) => c.savePointDeductionVerdict()],
+        ['saveNoPlagiarismVerdict', (c: PlagiarismCaseInstructorDetailViewComponent) => c.saveNoPlagiarismVerdict()],
+    ])('should show the saved verdict when %s finds that another instructor determined one', (_name, save) => {
+        const getCaseSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForInstructor');
+        saveVerdictSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorKey: 'verdictAlreadyDetermined' } })));
         component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
         component.courseId.set(1);
         component.plagiarismCaseId = 1;
         component.plagiarismCase.set({ id: 1 });
-        component.saveNoPlagiarismVerdict();
-        await Promise.resolve();
-        expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.NO_PLAGIARISM });
+
+        save(component);
+
+        expect(getCaseSpy).toHaveBeenCalledWith(1, 1);
+        expect(component.plagiarismCase()).toEqual(plagiarismCase);
+    });
+
+    it('should reload the notification when the student is no longer notified', () => {
+        const getFilteredPostsSpy = vi.spyOn(fixture.debugElement.injector.get(CommunicationService), 'getFilteredPosts');
+        const getCaseSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForInstructor');
+        saveVerdictSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'studentNotNotified' } })));
+        component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
+        component.courseId.set(1);
+        component.plagiarismCaseId = 1;
+        component.plagiarismCase.set({ id: 1 });
+
+        component.saveVerdict();
+
+        expect(getFilteredPostsSpy).toHaveBeenCalledWith({ plagiarismCaseId: 1 }, true);
+        expect(getCaseSpy).not.toHaveBeenCalled();
+        expect(component.plagiarismCase()).toEqual({ id: 1 });
     });
 
     it('should create student notification for course exercise', () => {
@@ -203,6 +252,47 @@ describe('Plagiarism Cases Instructor View Component', () => {
                 courseOrExam: exercise.courseTitle,
             }),
         );
+    });
+
+    it('should escape names and titles in the body of the notification, but not in its title', () => {
+        const translateService = TestBed.inject(TranslateService);
+        const translateServiceSpy = vi.spyOn(translateService, 'instant');
+
+        component.plagiarismCase.set({ ...plagiarismCase, exercise: { ...plagiarismCase.exercise, title: 'Costs in $' }, student: { name: 'Max_Muster' } });
+        component.currentAccount = { id: 99, name: 'Dr. <b>' } as User;
+        component.createEmptyPost();
+
+        expect(translateServiceSpy).toHaveBeenCalledWith('artemisApp.plagiarism.plagiarismCases.notification.title', { exercise: 'Costs in $' });
+        expect(translateServiceSpy).toHaveBeenCalledWith(
+            'artemisApp.plagiarism.plagiarismCases.notification.body',
+            expect.objectContaining({
+                student: String.raw`Max\_Muster`,
+                instructor: String.raw`Dr. \<b>`,
+                exercise: String.raw`Costs in \$`,
+            }),
+        );
+    });
+
+    it.each([
+        ['en', enPlagiarism],
+        ['de', dePlagiarism],
+    ])('should produce a %s notification that the message editor can edit and send', (_language, translations) => {
+        const notification = translations.artemisApp.plagiarism.plagiarismCases.notification;
+        // the longest values createEmptyPost passes: 70 characters after abbreviation, with characters that need escaping
+        const worstCaseValue = escapeMessageText('$x$ <b> #3 *a* _b_ & ~c~ '.repeat(3).slice(0, 69) + '…');
+        const body = new TranslateDefaultParser().interpolate(notification.body, {
+            student: worstCaseValue,
+            instructor: worstCaseValue,
+            exercise: worstCaseValue,
+            inCourseOrExam: notification.inExam,
+            courseOrExam: worstCaseValue,
+            cocLink: '/public/documents/student-code-of-conduct.pdf',
+            apsoLink: '/public/documents/apso.pdf',
+            dueDate: '31.12.2026',
+        })!;
+
+        expect(canEditMessageVisually(body)).toBe(true);
+        expect(body.length).toBeLessThanOrEqual(MAX_CONTENT_LENGTH);
     });
 
     it('should create student notification for exam exercise', () => {

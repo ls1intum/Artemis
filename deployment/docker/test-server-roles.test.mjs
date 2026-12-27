@@ -56,6 +56,10 @@ test('test servers render role-specific images and profiles with Ansible overrid
             const cores = Object.entries(services).filter(([, service]) => service.image === 'ghcr.io/ls1intum/artemis-core:' + tag);
             assert.equal(cores.length, multi ? 2 : 1, stack);
             assert.equal('artemis-app-aiworker' in services, false);
+            // the renderer receives complete exams, so it is reachable for the cores only
+            assert.equal(services['artemis-app-exam-pdf'].image, 'ghcr.io/ls1intum/artemis-exam-pdf:' + tag);
+            assert.deepEqual(Object.keys(services['artemis-app-exam-pdf'].networks), ['documents']);
+            assert.equal(services['artemis-app-exam-pdf'].ports, undefined);
             const agent = services['artemis-app-buildagent'];
             assert.equal(Boolean(agent), localci);
             for (const [serviceName, core] of cores) {
@@ -67,6 +71,8 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 assert(!core.volumes.some(({ target }) => target.includes('docker.sock')));
                 assert(core.healthcheck.test.join(' ').includes('/management/health/readiness'));
                 assert(services.nginx.depends_on[serviceName]);
+                assert.equal(core.environment.ARTEMIS_EXAMPDF_URL, 'http://exam-pdf:8080');
+                assert(Object.hasOwn(core.networks, 'artemis') && Object.hasOwn(core.networks, 'documents'));
                 if (localci) {
                     const expected = multi
                         ? serviceName.endsWith('1')

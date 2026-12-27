@@ -52,14 +52,14 @@ func serve() error {
 	pool := newPool(parallel, queueSize)
 	defer pool.close()
 	srv := http.Server{Addr: address, Handler: routes(pool), ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 10 * time.Second, WriteTimeout: 55 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+		ReadTimeout: readLimit, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
 	select {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+		shutdown, cancel := context.WithTimeout(context.Background(), shutdownLimit)
 		defer cancel()
 		return srv.Shutdown(shutdown)
 	}

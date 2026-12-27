@@ -7,14 +7,14 @@ span.clickable {
 }
 
 span:hover.clickable {
-    background: var(--textblock-assessment-span-hover-background);
+    background: var(--raised-bg);
     padding: 2px 4px;
     border-radius: 4px;
 }
 
 span.highlighted {
-    color: var(--textblock-assessment-text-feedback-highlighted-color);
-    background-color: var(--textblock-assessment-text-feedback-highlighted-background);
+    color: var(--body-color);
+    background-color: var(--primary-bg);
 }
 
 span.text-with-feedback {
@@ -27,33 +27,33 @@ span.text-with-feedback.active {
 }
 
 span.text-with-feedback.positive-feedback {
-    color: var(--textblock-assessment-text-feedback-positive-color);
-    background-color: var(--textblock-assessment-text-feedback-positive-background);
+    color: var(--success);
+    background-color: var(--success-bg);
 }
 
 span.text-with-feedback.positive-feedback.active {
     text-decoration-style: double;
-    text-decoration-color: var(--textblock-assessment-text-feedback-positive-active-decoration);
+    text-decoration-color: var(--success);
 }
 
 span.text-with-feedback.negative-feedback {
-    color: var(--textblock-assessment-text-feedback-negative-color);
-    background-color: var(--textblock-assessment-text-feedback-negative-background);
+    color: var(--danger);
+    background-color: var(--danger-bg);
 }
 
 span.text-with-feedback.negative-feedback.active {
     text-decoration-style: wavy;
-    text-decoration-color: var(--textblock-assessment-text-feedback-negative-active-decoration);
+    text-decoration-color: var(--danger);
 }
 
 span.text-with-feedback.neutral-feedback {
-    color: var(--textblock-assessment-text-feedback-neutral-color);
-    background-color: var(--textblock-assessment-text-feedback-neutral-background);
+    color: var(--body-color);
+    background-color: var(--raised-bg);
 }
 
 span.text-with-feedback.neutral-feedback.active {
     text-decoration-style: dashed;
-    text-decoration-color: var(--textblock-assessment-text-feedback-neutral-active-decoration);
+    text-decoration-color: var(--body-color);
 }
 
 jhi-text-block-feedback-editor {
@@ -62,5 +62,5 @@ jhi-text-block-feedback-editor {
 }
 
 jhi-text-block-feedback-editor.active {
-    border: 2px var(--textblock-assessment-textblock-feedback-editor-active-border) solid;
+    border: 2px var(--text-body-secondary) solid;
 }

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- A series groups the instances of one recurring course (for example one course per semester). The previous instance of a course is
+         not stored: it is the course of the same series with the latest earlier start date. -->
+    <changeSet id="20261203144748-01-create-course-series" author="krusche">
+        <createTable tableName="course_series">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="title" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- series_id links a course to its series. main_course_id is set on test courses only and points at the course they exist for.
+         Both are references, not parents: deleting the referenced row only clears the link. Existing courses stay unlinked. -->
+    <changeSet id="20261203144748-02-add-course-links" author="krusche">
+        <addColumn tableName="course">
+            <column name="series_id" type="bigint"/>
+            <column name="main_course_id" type="bigint"/>
+        </addColumn>
+        <addForeignKeyConstraint constraintName="fk_course_series" baseTableName="course" baseColumnNames="series_id"
+                                 referencedTableName="course_series" referencedColumnNames="id" onDelete="SET NULL"/>
+        <addForeignKeyConstraint constraintName="fk_course_main_course" baseTableName="course" baseColumnNames="main_course_id"
+                                 referencedTableName="course" referencedColumnNames="id" onDelete="SET NULL"/>
+        <createIndex tableName="course" indexName="idx_course_series_id">
+            <column name="series_id"/>
+        </createIndex>
+        <createIndex tableName="course" indexName="idx_course_main_course_id">
+            <column name="main_course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- A check sees one row only, so it cannot forbid that the main course is a test course itself: the course link service
+         validates that. MySQL refuses a check on the auto-increment id and on columns that have a foreign key with a referential
+         action (errors 3818 and 3823), so only PostgreSQL, which production uses, gets the check. The service enforces the same rule. -->
+    <changeSet id="20261203144748-03-check-course-test-course-link" author="krusche" dbms="postgresql">
+        <sql>ALTER TABLE course ADD CONSTRAINT CHECK_COURSE_TEST_COURSE_LINK
+            CHECK (main_course_id IS NULL OR (test_course = TRUE AND series_id IS NULL AND main_course_id &lt;&gt; id));</sql>
+        <rollback>
+            <sql>ALTER TABLE course DROP CONSTRAINT CHECK_COURSE_TEST_COURSE_LINK;</sql>
+        </rollback>
+    </changeSet>
+
+    <!-- A requester can say which earlier course the requested course continues. -->
+    <changeSet id="20261203144748-04-add-course-request-previous-course" author="krusche">
+        <addColumn tableName="course_request">
+            <column name="previous_course_id" type="bigint"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

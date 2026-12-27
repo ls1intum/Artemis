@@ -60,13 +60,12 @@ import de.tum.cit.aet.artemis.programming.service.TestCasePointsService;
  * <p>
  * The zip file has to contain exactly one {@code assessment-scores.csv} file and one {@code .txt} file per graded participant. The CSV file identifies each participant by the
  * repository-export identifier {@code <participationId>-<login>} in its first column and provides the manual points in a {@code Manual points} column. Each {@code .txt} file
- * is
- * named after the exported repository folder of the participant (e.g. {@code Course-Exercise-<participationId>-<login>.txt}) and its content becomes the manual feedback.
+ * is named after the exported repository folder of the participant (e.g. {@code Course-Exercise-<participationId>-<login>.txt}) and its content becomes the manual feedback.
  * <p>
  * The upload is processed all-or-nothing: the whole zip is validated first and, only if no {@link AssessmentUploadErrorType error} is found, the assessments are
  * created. Every check that can reject the upload — including the complaint check, which needs the stored results — runs before the first write, so a rejected upload never
- * persists anything. An existing manual assessment of a participant is overwritten in place — its score and feedback are replaced while the assessment itself is kept, so ratings,
- * participant scores and complaints that reference it stay valid. A participant whose current manual assessment has an open complaint is rejected instead of overwritten.
+ * persists anything. An existing manual assessment of a participant is overwritten in place — its score and feedback are replaced while the assessment itself is kept, so ratings
+ * and complaints that reference it stay valid. A participant whose current manual assessment has an open complaint is rejected instead of overwritten.
  *
  * @see AssessmentUploadResultDTO
  */
@@ -510,7 +509,7 @@ public class AssessmentUploadService {
 
         // Second pass, reached only once the upload is guaranteed to succeed (so a rejected upload persists nothing): edit the participant's existing manual assessment in place,
         // or — for a participant assessed for the first time — create one on the latest submission, creating and persisting a submitted external submission for a participant
-        // without one. Editing instead of deleting and re-creating keeps everything that references the assessment (ratings, participant scores, complaints on superseded
+        // without one. Editing instead of deleting and re-creating keeps everything that references the assessment (ratings, complaints on superseded
         // results) intact and mirrors how the assessment editor updates an existing assessment.
         final List<Result> newResults = new ArrayList<>();
         final List<Result> updatedResults = new ArrayList<>();
@@ -694,8 +693,7 @@ public class AssessmentUploadService {
      * Overwrites an existing manual assessment with the uploaded score and feedback instead of deleting and re-creating it.
      * <p>
      * The previous feedback is cleared from the result's own feedback collection, which cascades and orphan-removes it (including its long feedback text). Everything that
-     * references the result itself — ratings, participant scores and complaints on it — keeps pointing at a valid assessment, and the {@code @PostUpdate}
-     * {@link de.tum.cit.aet.artemis.assessment.ResultListener} schedules the participant-score recomputation.
+     * references the result itself — ratings, complaints on it — keeps pointing at a valid assessment.
      * <p>
      * <b>Preconditions:</b> all parameters are non-{@code null}, {@code result} is a persisted manual result of {@code exercise} whose submission belongs to the row's
      * participation, and {@code row} contains validated assessment data for the exercise.

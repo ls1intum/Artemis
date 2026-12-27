@@ -1,10 +1,12 @@
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, linkedSignal, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { filter, map } from 'rxjs/operators';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { onError } from 'app/foundation/util/global.utils';
@@ -45,6 +47,7 @@ export class ExamManagementComponent implements OnInit, OnDestroy, SidebarView {
     private eventManager = inject(EventManager);
     private alertService = inject(AlertService);
     private router = inject(Router);
+    private readonly breakpoints = inject(BreakpointObserver);
     public courseTitleBarService = inject(CourseTitleBarService);
 
     protected readonly ExamMode = ExamMode;
@@ -60,14 +63,23 @@ export class ExamManagementComponent implements OnInit, OnDestroy, SidebarView {
     readonly course = signal<Course>(undefined!);
     readonly exams = signal<Exam[]>(undefined!);
 
+    private readonly desktopCollapsed = signal(false);
+    // As in the lectures of a course: a phone shows the sidebar or the page, the page first, and leaves the sidebar of a wide window as it was.
+    // A form with sections has a panel of its own beside it, so the sidebar is closed there as well until it is opened.
+    protected readonly narrow = toSignal(this.breakpoints.observe('(max-width: 655px)').pipe(map((state) => state.matches)), { initialValue: false });
+    private readonly hasFormSections = signal(false);
+    private readonly isPageFirst = computed(() => this.narrow() || this.hasFormSections());
+    private readonly pageFirstCollapsed = linkedSignal<boolean, boolean>({ source: this.isPageFirst, computation: () => true });
+
     // SidebarView requirements
-    readonly isCollapsed = signal<boolean>(false);
+    readonly isCollapsed = computed(() => (this.isPageFirst() ? this.pageFirstCollapsed() : this.desktopCollapsed()));
 
     // exam that is currently in view
     readonly currentExam = signal<Exam | undefined>(undefined);
 
     toggleSidebar(): void {
-        this.isCollapsed.update((state) => !state);
+        const collapsed = this.isPageFirst() ? this.pageFirstCollapsed : this.desktopCollapsed;
+        collapsed.update((state) => !state);
     }
 
     /**
@@ -86,8 +98,11 @@ export class ExamManagementComponent implements OnInit, OnDestroy, SidebarView {
 
         this.routerSubscription = this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => {
             this.updateCurrentExam();
+            this.updateHasFormSections();
+            this.pageFirstCollapsed.set(true);
         });
         this.updateCurrentExam();
+        this.updateHasFormSections();
     }
 
     /**
@@ -103,12 +118,21 @@ export class ExamManagementComponent implements OnInit, OnDestroy, SidebarView {
         this.routerSubscription?.unsubscribe();
     }
 
-    private updateCurrentExam(): void {
+    /** The route of the page that is shown beside the sidebar. */
+    private getPageRoute(): ActivatedRouteSnapshot {
         let child = this.route.snapshot;
         while (child.firstChild) {
             child = child.firstChild;
         }
-        const examId = Number(child.paramMap.get('examId'));
+        return child;
+    }
+
+    private updateHasFormSections(): void {
+        this.hasFormSections.set(!!this.getPageRoute().data?.hasFormSections);
+    }
+
+    private updateCurrentExam(): void {
+        const examId = Number(this.getPageRoute().paramMap.get('examId'));
 
         // Do not set the current exam to the source exam when importing
         const isExamImport = this.route.snapshot.firstChild?.routeConfig?.path === 'import/:examId';
@@ -125,8 +149,8 @@ export class ExamManagementComponent implements OnInit, OnDestroy, SidebarView {
      */
     loadAllExamsForCourse() {
         this.examManagementService.findAllExamsForCourse(this.course().id!).subscribe({
-            next: (res: HttpResponse<Exam[]>) => {
-                this.exams.set(res.body!);
+            next: (exams: Exam[]) => {
+                this.exams.set(exams);
                 this.updateCurrentExam();
             },
             error: (res: HttpErrorResponse) => onError(this.alertService, res),

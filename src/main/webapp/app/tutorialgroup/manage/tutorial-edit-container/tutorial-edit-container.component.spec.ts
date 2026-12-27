@@ -4,7 +4,8 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockComponent } from 'ng-mocks';
+import { MockComponent, MockDirective } from 'ng-mocks';
+import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TutorialGroupApi } from 'app/openapi/api/tutorial-group-api';
 import { TutorialEditContainerComponent } from 'app/tutorialgroup/manage/tutorial-edit-container/tutorial-edit-container.component';
@@ -72,8 +73,8 @@ describe('TutorialEditContainerComponent', () => {
             ],
         })
             .overrideComponent(TutorialEditContainerComponent, {
-                remove: { imports: [TutorialCreateOrEditComponent, LoadingIndicatorOverlayComponent] },
-                add: { imports: [MockComponent(TutorialCreateOrEditComponent), LoadingIndicatorOverlayStubComponent] },
+                remove: { imports: [TutorialCreateOrEditComponent, LoadingIndicatorOverlayComponent, TranslateDirective] },
+                add: { imports: [MockComponent(TutorialCreateOrEditComponent), LoadingIndicatorOverlayStubComponent, MockDirective(TranslateDirective)] },
             })
             .compileComponents();
 
@@ -186,6 +187,18 @@ describe('TutorialEditContainerComponent', () => {
         expect(component.tutorialGroup()).toBeUndefined();
     });
 
+    it('should show the form only once the group is loaded, because it would create a group otherwise', () => {
+        tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(of(createSchedule()));
+        createComponent();
+        const form = () => fixture.nativeElement.querySelector('jhi-tutorial-edit');
+        expect(form()).toBeNull();
+
+        tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
+        fixture.detectChanges();
+
+        expect(form()).not.toBeNull();
+    });
+
     it('cancels a previous schedule request when the route switches groups', () => {
         const first = new Subject<TutorialGroupSchedule>();
         const second = new Subject<TutorialGroupSchedule>();
@@ -202,6 +215,28 @@ describe('TutorialEditContainerComponent', () => {
         expect(component.schedule()?.location).toBe('Second group');
     });
 
+    it('should not show the form without the schedule of the group, because saving would delete the schedule', () => {
+        const schedule$ = new Subject<TutorialGroupSchedule>();
+        tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(schedule$);
+        tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
+        createComponent();
+        const form = () => fixture.nativeElement.querySelector('jhi-tutorial-edit');
+        expect(form()).toBeNull();
+
+        schedule$.error(new Error('network error'));
+        fixture.detectChanges();
+
+        expect(form()).toBeNull();
+    });
+
+    it('should show the form of a group that has no schedule', () => {
+        tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(of(undefined));
+        tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
+        createComponent();
+
+        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).not.toBeNull();
+    });
+
     it('should show an error alert when loading the schedule fails on init', () => {
         const schedule$ = new Subject<TutorialGroupSchedule>();
         tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(schedule$.asObservable());
@@ -212,9 +247,27 @@ describe('TutorialEditContainerComponent', () => {
 
         schedule$.error(new Error('network error'));
 
-        expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.pages.createOrEditTutorialGroup.networkError.fetchSchedule');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
         expect(component.schedule()).toBeUndefined();
         expect(component.isScheduleLoading()).toBe(false);
+    });
+
+    it('retries a failed schedule read before allowing the group to be edited', () => {
+        tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
+        tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValueOnce(throwError(() => new Error('offline'))).mockReturnValueOnce(of(createSchedule()));
+        createComponent();
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).toBeNull();
+        fixture.nativeElement.querySelector('[data-testid="tutorial-schedule-retry"]').click();
+        fixture.detectChanges();
+        fixture.detectChanges();
+
+        expect(tutorialGroupApiService.getTutorialGroupSchedule).toHaveBeenCalledTimes(2);
+        expect(component.schedule()).toEqual(createSchedule());
+        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="tutorial-schedule-retry"]')).toBeNull();
     });
 
     it('should update the tutorial group, refresh it, and return to the tutorial groups overview on success', async () => {
@@ -274,7 +327,8 @@ describe('TutorialEditContainerComponent', () => {
 
         createComponent();
 
-        expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.pages.createOrEditTutorialGroup.networkError.fetchSchedule');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
         expect(component.isScheduleLoading()).toBe(false);
     });
 });

@@ -8,7 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
 import java.util.Comparator;
-import java.util.Set;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -230,7 +230,7 @@ class IrisResponseNotificationIntegrationTest extends AbstractIrisChatSessionTes
     private String latestNotificationParameter(String key) {
         CourseNotification latest = courseNotificationTestRepository.findAll().stream().filter(notification -> IRIS_RESPONSE_TYPE.equals(notification.getType()))
                 .max(Comparator.comparing(CourseNotification::getId)).orElseThrow();
-        Set<CourseNotificationParameterDTO> parameters = courseNotificationParameterRepository.findByCourseNotificationIdEquals(latest.getId());
+        var parameters = courseNotificationParameterRepository.findParametersByNotificationIds(List.of(latest.getId()));
         return parameters.stream().filter(parameter -> parameter.key().equals(key)).map(CourseNotificationParameterDTO::value).findFirst().orElseThrow();
     }
 

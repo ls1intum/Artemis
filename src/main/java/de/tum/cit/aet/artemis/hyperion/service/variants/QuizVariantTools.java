@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.hyperion.service.variants;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -214,9 +215,6 @@ class QuizVariantTools implements VariantToolset {
             return "question index " + index + " is out of range — the quiz has " + questions.size() + " question(s) (indices 0-" + (questions.size() - 1) + ").";
         }
         QuizQuestion existing = questions.get(index);
-        if (existing == null) {
-            return "there is no question at index " + index + " (the question list has a gap at this position).";
-        }
         QuizQuestion updated;
         try {
             updated = objectMapper.readValue(questionJson, QuizQuestion.class);
@@ -243,11 +241,12 @@ class QuizVariantTools implements VariantToolset {
             return "the updated question is not valid (check: non-empty title/text, at least one correct multiple-choice option, "
                     + "consistent drag-and-drop/short-answer mappings, valid scoring type). Fix the question and try again.";
         }
-        questions.set(index, updated);
-        // The child side owns the FK here (question -> exercise), and that back-reference is @JsonIgnore'd, so it
-        // is null on the deserialized instance. Saving without restoring it writes a NULL FK: the question row is
-        // orphaned and the @OrderColumn list comes back with a null gap (observed as an NPE in VERIFYING).
-        reconnectReplacedQuestion(quiz, updated);
+        var replacements = new ArrayList<>(questions);
+        replacements.set(index, updated);
+        quiz.setQuizQuestions(replacements);
+        if (updated instanceof ShortAnswerQuestion shortAnswerQuestion) {
+            reconnectShortAnswerMappings(shortAnswerQuestion);
+        }
         return null;
     }
 
@@ -293,11 +292,6 @@ class QuizVariantTools implements VariantToolset {
         List<QuizQuestion> questions = quiz.getQuizQuestions();
         for (int i = 0; i < questions.size(); i++) {
             QuizQuestion question = questions.get(i);
-            if (question == null) {
-                // A null element means the @OrderColumn list has a gap (a question row lost its exercise FK).
-                report.append("Question ").append(i).append(": MISSING — the question list has a gap at this position.\n");
-                continue;
-            }
             report.append("Question ").append(i).append(" (").append(question.getClass().getSimpleName()).append(", \"").append(question.getTitle()).append("\"): ")
                     .append(question.isValid() ? "valid" : "INVALID").append('\n');
         }
@@ -341,21 +335,6 @@ class QuizVariantTools implements VariantToolset {
         question.getDragItems().stream().filter(item -> item.getId() != null && item.getPictureFilePath() != null)
                 .forEach(item -> pathsByItemId.put(item.getId(), item.getPictureFilePath()));
         return pathsByItemId;
-    }
-
-    /**
-     * Restores the @JsonIgnore'd child-to-parent pointer of one deserialized question so it is written correctly on
-     * save. Answer options / drop locations / drag items / correct mappings / spots / solutions no longer carry a
-     * back-reference (they are stored id-based inside the question's {@code content} JSON column, see
-     * {@code QuizConfiguration.reconnectJSONIgnoreAttributes}); only the parent exercise still needs reconnecting.
-     */
-    private static void reconnectReplacedQuestion(QuizExercise quiz, QuizQuestion question) {
-        question.setExercise(quiz);
-        switch (question) {
-            case ShortAnswerQuestion saQuestion -> reconnectShortAnswerMappings(saQuestion);
-            default -> {
-            }
-        }
     }
 
     /**

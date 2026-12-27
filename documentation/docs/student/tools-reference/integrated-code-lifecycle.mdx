@@ -2,7 +2,7 @@
 id: integrated-code-lifecycle
 title: Integrated Code Lifecycle
 sidebar_label: Integrated Code Lifecycle
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -46,7 +46,7 @@ group runs up to and including the commit Artemis built, so it is usually one pu
 are numbered `3.2`, `3.3` and so on. The **Commits** column counts them. Groups open expanded; **Collapse all**
 folds each one down to its first row and **Expand all** opens them again.
 
-<Image src={commitHistory} alt="The commit history, with three groups, the last carrying three commits numbered 3, 3.2 and 3.3" size={ImageSize.large} caption="Three groups, the oldest holding three commits and ending at the template" />
+<Image src={commitHistory} alt="The commit history, with three groups and their results, the last carrying three commits numbered 3, 3.2 and 3.3" size={ImageSize.large} caption="Three groups, the oldest holding three commits and ending at the template" />
 
 **A result belongs to the group, not to each commit in it.** A push of five commits produces one result, against
 the commit that was built, and the other four rows leave the **Result** column empty. That is also why a push still
@@ -86,7 +86,7 @@ You can also click **Show Alternatives** to reveal other ways to open your repos
 
 <Callout variant={CalloutVariant.info}>
 
-  No **Code** button on an exercise means your instructor has not enabled **Allow Offline IDE** for it. Work on that
+  No **Code** button on an exercise means your instructor has not enabled **Local IDE** for it. Work on that
   exercise in the online editor.
 
 </Callout>
@@ -226,7 +226,7 @@ The first time you clone over SSH, whether from a terminal or through an IDE, yo
 server's fingerprint and ask whether to trust it. Before accepting, make sure the fingerprint matches one shown
 in the Artemis dialog. To open it, go to **Credentials → SSH Keys** in User Settings and click **Server Fingerprints**.
 
-<Image src={sshFingerprints} alt="The SSH Server Fingerprints dialog showing an ECDSA host key fingerprint" size={ImageSize.large} />
+<Image src={sshFingerprints} alt="The SSH Server Fingerprints dialog showing the fingerprints of an RSA, an ECDSA and an Ed25519 host key" size={ImageSize.large} />
 
 If none match, or if your Git software later informs you that the fingerprint has changed,
 please do not proceed and contact your instructor.

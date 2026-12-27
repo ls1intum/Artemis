@@ -218,14 +218,14 @@ export class TutorEffortStatisticsComponent extends PlagiarismAndTutorEffortDire
     }
 
     /**
-     * Sets the color of the bar representing the median to a dark blue in order to highlight it
+     * Sets the color of the bar representing the median to the text color in order to highlight it
      * @param medianValue the median amount of time spent for correcting this exercise
      */
     private highlightMedian(medianValue: number) {
         const index = this.determineIndex(medianValue);
         const colors: string[] = Array(this.chartLabels.length).fill(GraphColors.LIGHT_BLUE);
         if (this.chartEntries()[index].value > 0) {
-            colors[index] = GraphColors.BLUE;
+            colors[index] = GraphColors.BLACK;
             this.showMedianLegend.set(true);
         } else {
             this.showMedianLegend.set(false);

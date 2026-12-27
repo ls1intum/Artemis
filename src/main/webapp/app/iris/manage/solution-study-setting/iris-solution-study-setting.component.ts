@@ -7,15 +7,14 @@ import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.mod
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 /** Existing exercises cannot join a study because students may already have started them. */
 @Component({
     selector: 'jhi-iris-solution-study-setting',
     template: `
         @if (visible()) {
-            <hr class="mb-12" />
-            <section>
-                <h3 jhiTranslate="artemisApp.iris.solutionStudySetting.title" id="artemisApp.iris.solutionStudySetting.title"></h3>
+            <jhi-form-section titleKey="artemisApp.iris.solutionStudySetting.title">
                 <p jhiTranslate="artemisApp.iris.solutionStudySetting.message"></p>
                 <div class="mb-4 flex items-center gap-2">
                     <tumaet-ui-checkbox
@@ -32,10 +31,12 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
                 @if (teamExercise()) {
                     <p class="text-muted-color" data-testid="iris-solution-study-team-hint" jhiTranslate="artemisApp.iris.solutionStudySetting.teamExercise"></p>
                 }
-            </section>
+            </jhi-form-section>
         }
     `,
-    imports: [FormsModule, TumAetUiCheckboxComponent, TranslateDirective, HelpIconComponent],
+    imports: [FormsModule, TumAetUiCheckboxComponent, TranslateDirective, HelpIconComponent, FormSectionComponent],
+    // An empty box would add a gap to the form.
+    host: { '[class.hidden]': '!visible()' },
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IrisSolutionStudySettingComponent {

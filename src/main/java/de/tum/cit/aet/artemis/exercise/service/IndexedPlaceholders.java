@@ -1,5 +1,8 @@
 package de.tum.cit.aet.artemis.exercise.service;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 
 /**
@@ -51,6 +54,43 @@ final class IndexedPlaceholders {
         }
         result.append(text, copiedUpTo, text.length());
         return result.toString();
+    }
+
+    /**
+     * Cuts the text at its placeholders.
+     *
+     * @param text            the text holding the placeholders
+     * @param prefix          the placeholder prefix, immediately followed by the decimal index
+     * @param suffix          the placeholder suffix
+     * @param count           how many placeholders were handed out; a higher index is not one of ours and stays as text
+     * @param textPart        makes a part from the text between two placeholders; it is not called for an empty text
+     * @param placeholderPart makes a part from the index of a placeholder
+     * @param <T>             the type of the parts
+     * @return the parts in the order of the text
+     */
+    static <T> List<T> split(String text, String prefix, String suffix, int count, Function<String, T> textPart, IntFunction<T> placeholderPart) {
+        List<T> parts = new ArrayList<>();
+        int copiedUpTo = 0;
+        int start = count == 0 ? -1 : text.indexOf(prefix);
+        while (start >= 0) {
+            int indexStart = start + prefix.length();
+            int indexEnd = text.indexOf(suffix, indexStart);
+            int index = indexEnd < 0 ? -1 : parseIndex(text, indexStart, indexEnd, count);
+            if (index < 0) {
+                start = text.indexOf(prefix, indexStart);
+                continue;
+            }
+            if (start > copiedUpTo) {
+                parts.add(textPart.apply(text.substring(copiedUpTo, start)));
+            }
+            parts.add(placeholderPart.apply(index));
+            copiedUpTo = indexEnd + suffix.length();
+            start = text.indexOf(prefix, copiedUpTo);
+        }
+        if (copiedUpTo < text.length()) {
+            parts.add(textPart.apply(text.substring(copiedUpTo)));
+        }
+        return parts;
     }
 
     /**

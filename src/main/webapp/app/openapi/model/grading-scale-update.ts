@@ -8,9 +8,9 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { GradingScaleUpdateGradeStep } from './grading-scale-update-grade-step';
 import type { GradeType } from './grade-type';
 import type { BonusStrategy } from './bonus-strategy';
-import type { GradeStep } from './grade-step';
 
 export interface GradingScaleUpdate {
     gradeType: GradeType;
@@ -19,7 +19,7 @@ export interface GradingScaleUpdate {
     noParticipationGrade?: string;
     presentationsNumber?: number;
     presentationsWeight?: number;
-    gradeSteps?: Array<GradeStep>;
+    gradeSteps?: Array<GradingScaleUpdateGradeStep>;
     courseMaxPoints?: number;
     coursePresentationScore?: number;
     examMaxPoints?: number;

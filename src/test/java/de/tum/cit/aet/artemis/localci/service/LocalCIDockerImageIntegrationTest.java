@@ -474,10 +474,6 @@ class LocalCIDockerImageIntegrationTest extends AbstractProgrammingIntegrationLo
         try {
             await().atMost(BUILD_TIMEOUT).pollInterval(Duration.ofMillis(500)).until(() -> {
                 localCIResultListenerService.processQueuedResults();
-                participantScoreScheduleService.executeScheduledTasks();
-                if (!participantScoreScheduleService.isIdle()) {
-                    return false;
-                }
                 return resultRepository.findFirstWithSubmissionsByParticipationIdOrderByCompletionDateDesc(participationId).isPresent();
             });
 

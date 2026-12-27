@@ -108,7 +108,7 @@ export interface TableConfig {
     showSearch: boolean;
     /** Translation key for the search input placeholder. Default: 'artemisApp.course.exercise.search.searchPlaceholder' */
     searchPlaceholder: string;
-    /** Search input size. Default: 'small', the height that fits the 40px toolbar of the table layout (a large field is 42px and is clipped by it). */
+    /** Search input size. Default: 'small'. The height is the same for both, see content/css/controls.css. */
     searchSize?: 'small' | 'large';
     /** Translation key for the message shown when the table has no rows. Default: 'artemisApp.dataTable.search.noResults' */
     emptyMessageTranslation: string;

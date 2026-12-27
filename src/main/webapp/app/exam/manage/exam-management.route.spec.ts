@@ -77,6 +77,15 @@ describe('examManagementRoutes', () => {
         expect(canMatch({} as Route, segmentsOf(`${detailUrl}/submissions/new/assessment`), snapshot)).toBe(true);
     });
 
+    it('marks exactly the forms with sections, so that the list of exams is closed beside them', () => {
+        const marked = shellRoute!.children!.filter((route) => route.data?.hasFormSections).map((route) => route.path!);
+
+        expect(marked).toEqual(expect.arrayContaining(['new', ':examId/edit', 'import/:examId']));
+        expect(marked.filter((path) => path.includes('-exercises/'))).toHaveLength(16);
+        expect(marked).toHaveLength(19);
+        expect(marked.every((path) => /(^|\/)(new|edit|import\/:\w+|import-from-file)$/.test(path))).toBe(true);
+    });
+
     it('keeps the exercise detail pages of the other exercise types inside the shell', () => {
         const detailPaths = [
             ':examId/exercise-groups/:exerciseGroupId/modeling-exercises/:exerciseId',

@@ -4,8 +4,8 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { CompetencyLectureUnitLink, CourseCompetencyProgress } from 'app/atlas/shared/entities/competency.model';
@@ -161,5 +161,26 @@ describe('EditPrerequisiteComponent', () => {
 
         expect(updatedSpy).toHaveBeenCalledWith(expect.objectContaining(changedUnit), 1);
         expect(navigateSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should stay on the page and keep the input after a failed update', () => {
+        const router = TestBed.inject(Router);
+        const prerequisiteService = TestBed.inject(PrerequisiteService);
+        const stored: Prerequisite = { id: 1, title: 'Stored title' };
+        vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(new HttpResponse({ body: stored })));
+        vi.spyOn(prerequisiteService, 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
+        vi.spyOn(prerequisiteService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        const navigateSpy = vi.spyOn(router, 'navigate');
+        editPrerequisiteComponentFixture.detectChanges();
+        const form = () => editPrerequisiteComponentFixture.debugElement.query(By.directive(PrerequisiteFormComponent))?.componentInstance;
+        const formBeforeSaving = form();
+
+        formBeforeSaving.formSubmitted.emit({ title: 'New title' });
+        editPrerequisiteComponentFixture.detectChanges();
+
+        expect(navigateSpy).not.toHaveBeenCalled();
+        // The same form, so whatever the user typed is still in it.
+        expect(form()).toBe(formBeforeSaving);
+        expect(editPrerequisiteComponent.isSaving()).toBe(false);
     });
 });

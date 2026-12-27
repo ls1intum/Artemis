@@ -17,7 +17,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             tumAetUiButton
             severity="secondary"
             variant="outlined"
-            class="py-1.5!"
             type="button"
             (click)="moveUp.emit()"
             [tumAetUiTooltip]="'artemisApp.quizExercise.re-evaluate.moveUp' | artemisTranslate"
@@ -30,7 +29,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             tumAetUiButton
             severity="secondary"
             variant="outlined"
-            class="py-1.5!"
             type="button"
             (click)="moveDown.emit()"
             [tumAetUiTooltip]="'artemisApp.quizExercise.re-evaluate.moveDown' | artemisTranslate"
@@ -43,7 +41,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             tumAetUiButton
             severity="secondary"
             variant="outlined"
-            class="py-1.5!"
             type="button"
             (click)="resetQuestion.emit()"
             [tumAetUiTooltip]="'artemisApp.quizExercise.re-evaluate.resetQuestion' | artemisTranslate"

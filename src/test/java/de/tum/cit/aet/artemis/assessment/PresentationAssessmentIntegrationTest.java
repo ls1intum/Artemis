@@ -128,9 +128,9 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
         assertThat(searchUserRepository.findUserIdsByLoginOrNameInCourseWithRoles(prefix, course.getId(), roles, pageable)).containsExactlyInAnyOrder(firstStudentId,
                 secondStudentId);
         assertThat(searchUserRepository.countUsersByLoginOrNameInCourseWithRoles(prefix, course.getId(), roles)).isEqualTo(2);
-        assertThat(searchUserRepository.findUserIdsByLoginOrNameInCourseWithRolesNotUserId(prefix, course.getId(), roles, firstStudentId, pageable))
-                .containsExactly(secondStudentId);
-        assertThat(searchUserRepository.countUsersByLoginOrNameInCourseWithRolesNotUserId(prefix, course.getId(), roles, firstStudentId)).isEqualTo(1);
+        var page = searchUserRepository.findUserIdsByLoginOrNameInCourseWithRolesNotUserId(prefix, course.getId(), roles, firstStudentId, PageRequest.of(0, 1));
+        assertThat(page.getContent()).containsExactly(secondStudentId);
+        assertThat(page.getTotalElements()).isOne();
     }
 
     @Test

@@ -4,6 +4,9 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { isCommunicationEnabled } from 'app/course/shared/entities/course.model';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { CHANNEL_NAME_FIELD, TITLE_FIELD } from 'app/exercise/util/exercise-validation.util';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 const CHANNEL_NAME_PREFIX = 'lecture-';
@@ -26,7 +29,7 @@ export function formatLectureChannelName(name: string, allowDuplicateHyphens = t
 @Component({
     selector: 'jhi-lecture-title-channel-name',
     templateUrl: './lecture-title-channel-name.component.html',
-    imports: [TumAetUiFormFieldComponent, TumAetUiInputDirective, ArtemisTranslatePipe],
+    imports: [TumAetUiFormFieldComponent, TumAetUiInputDirective, HelpIconComponent, ArtemisTranslatePipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LectureTitleChannelNameComponent {
@@ -58,7 +61,19 @@ export class LectureTitleChannelNameComponent {
     protected readonly isTitleValid = computed(() => !!this.title()?.trim());
     protected readonly isChannelNameValid = computed(() => !!this.channelName());
 
-    readonly isValid = computed(() => this.isTitleValid() && (this.hideChannelNameInput() || this.isChannelNameValid()));
+    /** What has to be filled in, in the order of the fields. */
+    readonly invalidReasons = computed<ValidationReason[]>(() => {
+        const reasons: ValidationReason[] = [];
+        if (!this.isTitleValid()) {
+            reasons.push({ translateKey: 'artemisApp.exercise.form.title.undefined', translateValues: {}, field: TITLE_FIELD });
+        }
+        if (!this.hideChannelNameInput() && !this.isChannelNameValid()) {
+            reasons.push({ translateKey: 'artemisApp.exercise.form.channelName.empty', translateValues: {}, field: CHANNEL_NAME_FIELD });
+        }
+        return reasons;
+    });
+
+    readonly isValid = computed(() => this.invalidReasons().length === 0);
 
     onTitleInput(newTitle: string): void {
         this.title.set(newTitle);

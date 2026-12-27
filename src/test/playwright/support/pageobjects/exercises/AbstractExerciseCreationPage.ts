@@ -1,12 +1,15 @@
 import { Locator, Page } from '@playwright/test';
 import { Dayjs } from 'dayjs';
 import { enterDate, setMonacoEditorContentByLocator } from '../../utils';
+import { ExerciseFormPage } from './ExerciseFormPage';
 
 export class AbstractExerciseCreationPage {
     protected readonly page: Page;
+    protected readonly form: ExerciseFormPage;
 
     constructor(page: Page) {
         this.page = page;
+        this.form = new ExerciseFormPage(page);
     }
 
     async setTitle(title: string) {

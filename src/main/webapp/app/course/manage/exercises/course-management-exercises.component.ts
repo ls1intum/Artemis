@@ -2,7 +2,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Observable, Subject, Subscription, catchError, forkJoin, map, of } from 'rxjs';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -56,6 +56,7 @@ import {
 import { CourseExerciseCard, ExerciseManagementView, buildCourseExerciseCards } from 'app/course/manage/exercises/course-exercise-cards';
 import { ExerciseGroupSyncService } from 'app/course/manage/exercises/exercise-group-sync.service';
 import { ExerciseTableComponent, TableGroupChange } from 'app/course/manage/exercises/exercise-row/exercise-table.component';
+import { CREATE_EXERCISE_GROUP } from 'app/course/manage/exercises/create-exercise-group';
 import { AddModalMode, ExerciseAddModalComponent } from 'app/course/manage/exercises/create-modal/exercise-add-modal.component';
 import { ExerciseGroupEditModalComponent } from 'app/course/manage/exercises/group-edit-modal/exercise-group-edit-modal.component';
 import { SearchFilterComponent } from 'app/shared-ui/search-filter/search-filter.component';
@@ -117,6 +118,7 @@ const VIEW_STORAGE_KEY = 'artemis.exerciseManagement.view';
 })
 export class CourseManagementExercisesComponent implements OnInit {
     private readonly route = inject(ActivatedRoute);
+    private readonly router = inject(Router);
     private readonly courseManagementService = inject(CourseManagementService);
     private readonly courseExerciseService = inject(CourseExerciseService);
     private readonly quizExerciseService = inject(QuizExerciseService);
@@ -229,6 +231,8 @@ export class CourseManagementExercisesComponent implements OnInit {
     private courseExercisesSubscription?: Subscription;
     private buildResultsSubscription?: Subscription;
     private courseContextVersion = 0;
+    /** Whether the course overview opened this page to create an exercise group. */
+    private createGroupAfterLoading = this.router.currentNavigation()?.extras.info === CREATE_EXERCISE_GROUP;
     private readonly participationResultSubscriptions = new Map<number, { subscription: Subscription; exercise: Exercise }>();
 
     private readonly groupDeleteError = new Subject<string>();
@@ -304,6 +308,10 @@ export class CourseManagementExercisesComponent implements OnInit {
                     this.loaded.set(true);
                     this.loadQuizBatches(courseId);
                     this.loadProgrammingBuildResults(courseId);
+                    if (this.createGroupAfterLoading) {
+                        this.createGroupAfterLoading = false;
+                        this.onAddModalGroupCreate();
+                    }
                 },
             });
     }

@@ -26,22 +26,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface UserCourseRoleRepository extends ArtemisJpaRepository<UserCourseRole, UserCourseRole.UserCourseRoleId> {
 
     /**
-     * Returns the (non-deleted) users holding the given role in the given course. Selects the {@link User} directly so
-     * callers do not pay the hydration cost of the intermediate {@link UserCourseRole} wrapper entities.
-     *
-     * @param courseId the id of the course
-     * @param role     the role to filter by
-     * @return the set of non-deleted users with that role in the course
-     */
-    @Query("""
-            SELECT ucr.user
-            FROM UserCourseRole ucr
-            WHERE ucr.course.id = :courseId AND ucr.role = :role AND ucr.user.deleted = FALSE
-            """)
-    Set<User> findUsersByCourse_IdAndRole(@Param("courseId") Long courseId, @Param("role") CourseRole role);
-
-    /**
-     * Batch variant of {@link #findUsersByCourse_IdAndRole} that matches any of the given roles, e.g. to fetch all
+     * Returns non-deleted users holding any of the given roles, e.g. to fetch all
      * staff (teaching assistants, editors, instructors) of a course in a single query.
      *
      * @param courseId the id of the course

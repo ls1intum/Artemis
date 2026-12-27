@@ -23,7 +23,6 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamSubmissionGateDTO;
-import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
@@ -49,17 +48,13 @@ public class ExamSubmissionService {
 
     private static final Logger log = LoggerFactory.getLogger(ExamSubmissionService.class);
 
-    private final ExamRepository examRepository;
-
     private final StudentExamRepository studentExamRepository;
 
     private final ParticipationService participationService;
 
     private final AuthorizationCheckService authorizationCheckService;
 
-    public ExamSubmissionService(ExamRepository examRepository, StudentExamRepository studentExamRepository, ParticipationService participationService,
-            AuthorizationCheckService authorizationCheckService) {
-        this.examRepository = examRepository;
+    public ExamSubmissionService(StudentExamRepository studentExamRepository, ParticipationService participationService, AuthorizationCheckService authorizationCheckService) {
         this.studentExamRepository = studentExamRepository;
         this.participationService = participationService;
         this.authorizationCheckService = authorizationCheckService;
@@ -116,7 +111,7 @@ public class ExamSubmissionService {
         }
 
         // Check that the submission is in time
-        return isSubmissionInTime(exercise, submissionGate, withGracePeriod);
+        return isSubmissionInTime(submissionGate, withGracePeriod);
     }
 
     /**
@@ -238,14 +233,9 @@ public class ExamSubmissionService {
         return null;
     }
 
-    private boolean isSubmissionInTime(Exercise exercise, StudentExamSubmissionGateDTO submissionGate, boolean withGracePeriod) {
-        // The exam has to be re-read rather than taken from exercise.getExerciseGroup().getExam(): callers may hold an
-        // exercise that was loaded before the exam dates were last changed, and this check has to see the current dates.
-        // ExamSubmissionServiceTest#testCheckSubmissionAllowance_isSubmissionInTime covers exactly that case.
-        // Read only the dates, not the exam entity: this gate uses nothing else, and loading the entity also hydrates the
-        // course through an eager association.
-        ExamScheduleDTO examSchedule = examRepository.findScheduleById(exercise.getExerciseGroup().getExam().getId())
-                .orElseThrow(() -> new EntityNotFoundException("Exam", exercise.getExerciseGroup().getExam().getId()));
+    private boolean isSubmissionInTime(StudentExamSubmissionGateDTO submissionGate, boolean withGracePeriod) {
+        // The caller's exercise may predate a schedule change. The gate reads the current dates with the attempt.
+        ExamScheduleDTO examSchedule = submissionGate.schedule();
         ZonedDateTime calculatedEndDate = withGracePeriod ? examSchedule.endDate().plusSeconds(Objects.requireNonNullElse(examSchedule.gracePeriod(), 0)) : examSchedule.endDate();
         if (submissionGate.hasWorkingTime()) {
             calculatedEndDate = submissionGate.individualEndDate(examSchedule, withGracePeriod);

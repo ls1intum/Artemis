@@ -2,13 +2,10 @@ package main
 
 import (
 	"bytes"
-	"compress/zlib"
 	"context"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"hash/crc32"
 	"image"
 	"image/png"
 	"io"
@@ -38,12 +35,21 @@ hide empty methods
 
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "worker" {
-		if filepath.Base(os.Args[0]) == "stalled-worker" {
+		switch filepath.Base(os.Args[0]) {
+		case "stalled-worker":
 			// Simulates a library call that never observes context cancellation.
 			_, _ = io.Copy(io.Discard, os.Stdin)
 			os.Exit(0)
+		case "growing-worker":
+			// Report exactly the soft limit, then one byte more. A real large allocation can hit
+			// RLIMIT_DATA before the worker gets a chance to send its reply on Linux.
+			usage := uint64(softMemoryLimit - 1)
+			os.Exit(workerMain(func() uint64 {
+				usage++
+				return usage
+			}))
 		}
-		os.Exit(workerMain())
+		os.Exit(workerMain(mappedMemory))
 	}
 	os.Exit(m.Run())
 }
@@ -210,13 +216,19 @@ func TestRasterWithViewBoxDimensions(t *testing.T) {
 	}
 }
 
-func TestWorkerCancellation(t *testing.T) {
-	stalled := filepath.Join(t.TempDir(), "stalled-worker")
-	if err := os.Symlink(os.Args[0], stalled); err != nil {
+func testWorkerPool(t *testing.T, name string) *workerPool {
+	t.Helper()
+	executable := filepath.Join(t.TempDir(), name)
+	if err := os.Symlink(os.Args[0], executable); err != nil {
 		t.Fatal(err)
 	}
-	p := newPool(stalled, 1)
-	defer p.close()
+	p := newPool(executable, 1)
+	t.Cleanup(p.close)
+	return p
+}
+
+func TestWorkerCancellation(t *testing.T) {
+	p := testWorkerPool(t, "stalled-worker")
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	if _, err := p.run(ctx, job{Path: "/validate", Source: sorting}); !errors.Is(err, context.DeadlineExceeded) {
@@ -229,39 +241,13 @@ func TestWorkerCancellation(t *testing.T) {
 	}
 }
 
-// inlineImageWithoutPixels is a diagram with an inline PNG that declares 5500 x 5500 pixels but holds none. Its decoder
-// allocates the whole image, 115 MiB, before it finds the pixels missing: more than a worker's soft memory limit, less
-// than its hard one, so the worker replies.
-func inlineImageWithoutPixels(t *testing.T) string {
-	t.Helper()
-	var image bytes.Buffer
-	image.WriteString("\x89PNG\r\n\x1a\n")
-	chunk := func(kind string, data []byte) {
-		image.Write(binary.BigEndian.AppendUint32(nil, uint32(len(data))))
-		image.WriteString(kind)
-		image.Write(data)
-		image.Write(binary.BigEndian.AppendUint32(nil, crc32.ChecksumIEEE(append([]byte(kind), data...))))
-	}
-	// 8-bit RGBA
-	chunk("IHDR", append(binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, 5500), 5500), 8, 6, 0, 0, 0))
-	var pixels bytes.Buffer
-	compressor := zlib.NewWriter(&pixels)
-	if _, err := compressor.Write(make([]byte, 16)); err != nil || compressor.Close() != nil {
-		t.Fatal("cannot compress the pixel data")
-	}
-	chunk("IDAT", pixels.Bytes())
-	chunk("IEND", nil)
-	return "@startuml\nrectangle \"<img:data:image/png;base64," + base64.StdEncoding.EncodeToString(image.Bytes()) + ">\" as R\n@enduml"
-}
-
 // The runtime keeps the memory of a large allocation mapped, and on Linux RLIMIT_DATA counts it, so a worker could fail the
 // next request, which may come from someone else.
-func TestWorkerReplacedAfterLargeAllocation(t *testing.T) {
-	p := newPool(os.Args[0], 1)
-	defer p.close()
-	kept := func(source string) bool {
+func TestWorkerReplacedAboveMemoryLimit(t *testing.T) {
+	p := testWorkerPool(t, "growing-worker")
+	kept := func() bool {
 		t.Helper()
-		res, err := p.run(context.Background(), job{Path: "/render/svg", Source: source})
+		res, err := p.run(context.Background(), job{Path: "/render/svg", Source: sorting})
 		if err != nil || res.Status != 200 {
 			t.Fatalf("render: %d %v", res.Status, err)
 		}
@@ -269,14 +255,15 @@ func TestWorkerReplacedAfterLargeAllocation(t *testing.T) {
 		defer func() { p.idle <- w }()
 		return w.cmd != nil
 	}
-	if !kept(sorting) {
-		t.Fatal("worker replaced after an ordinary render")
+	if !kept() {
+		t.Fatal("worker replaced at the soft memory limit")
 	}
-	if kept(inlineImageWithoutPixels(t)) {
-		t.Fatal("worker kept after a render that left most of its memory limit mapped")
+	if kept() {
+		t.Fatal("worker kept above the soft memory limit")
 	}
-	if !kept(sorting) {
-		t.Fatal("replacement worker did not render")
+	p.executable = os.Args[0]
+	if !kept() {
+		t.Fatal("replacement worker discarded after an ordinary render")
 	}
 }
 

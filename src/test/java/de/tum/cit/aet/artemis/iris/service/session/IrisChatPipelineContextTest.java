@@ -33,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -72,6 +73,7 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseChatDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
@@ -127,7 +129,7 @@ class IrisChatPipelineContextTest {
             var message = session.getMessages().stream().filter(candidate -> candidate.getId().equals(call.getArgument(1))).findFirst().orElseThrow();
             return IrisSolutionOffer.locate(message).orElseThrow().respond(call.getArgument(2));
         });
-        when(pipelines.executeChatPipeline(any(), any(), any(), any(), any(), any(), any())).thenReturn(true);
+        when(pipelines.executeChatPipeline(any(), any(), any(), any(), any(), any())).thenReturn(true);
         settings = new IrisCourseSettings(true, null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, null, null);
         group = IrisSolutionGroup.OFFER;
         var study = mock(IrisSolutionStudyService.class);
@@ -144,13 +146,72 @@ class IrisChatPipelineContextTest {
         lecture.setCourse(course);
         session = new IrisChatSession(lecture, user);
         session.setId(4L);
+        var question = new IrisMessage();
+        question.setId(1L);
+        session.setMessages(List.of(question));
+    }
+
+    @Test
+    void aConcurrentSwitchDoesNotChangeTheLectureOrPromptOfAnAcceptedMessage() {
+        var marker = new IrisMessage();
+        marker.setId(8L);
+        var accepted = new IrisMessage();
+        accepted.setId(9L);
+        var concurrent = new IrisMessage();
+        concurrent.setId(10L);
+
+        // Another tab switched to course chat. The node that wrote the marker had a faster clock.
+        var reloaded = new IrisChatSession(course, user);
+        reloaded.setId(session.getId());
+        reloaded.setMessages(List.of(accepted, concurrent, marker));
+        when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(reloaded);
+        when(courses.findByIdElseThrow(1L)).thenReturn(course);
+        var lecture = new Lecture();
+        lecture.setId(3L);
+        when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
+
+        var dto = runChatPipeline(accepted.getId());
+        verify(pipelines).loadCourseWithParticipationOfStudent(course, 2L);
+        assertThat(dto.lecture()).isNotNull();
+        assertThat(dto.lecture().id()).isEqualTo(3L);
+        verify(dtoService).toPyrisMessageDTOList(List.of(marker, accepted));
+    }
+
+    @Test
+    void earlierMessagesKeepDisplayOrderAndLaterSendsCannotBecomeThePrompt() {
+        var firstByTime = new IrisMessage();
+        firstByTime.setId(7L);
+        var secondByTime = new IrisMessage();
+        secondByTime.setId(6L);
+        var prompt = new IrisMessage();
+        prompt.setId(8L);
+        var subsequentSend = new IrisMessage();
+        subsequentSend.setId(9L);
+
+        var transcript = new IrisChatTrigger(8L, "tab").historyThroughMessage(List.of(firstByTime, subsequentSend, secondByTime, prompt));
+        assertThat(transcript).containsExactly(firstByTime, secondByTime, prompt);
+    }
+
+    @Test
+    void onlyARetryIncludesSummariesAlreadySavedWhenItWasAccepted() {
+        var prompt = session.getMessages().getFirst();
+        var summary = new IrisMessage();
+        summary.setId(2L);
+        summary.setSender(IrisMessageSender.SUMMARY);
+        var laterSummary = new IrisMessage();
+        laterSummary.setId(3L);
+        laterSummary.setSender(IrisMessageSender.SUMMARY);
+        var history = List.of(laterSummary, prompt, summary);
+
+        assertThat(new IrisChatTrigger(1L, "tab").historyThroughMessage(history)).containsExactly(prompt);
+        assertThat(new IrisChatTrigger(1L, "tab", 2L).historyThroughMessage(history)).containsExactly(prompt, summary);
+        assertThatThrownBy(() -> new IrisChatTrigger(4L, "tab").historyThroughMessage(history)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void lectureContextRejectsUnknownAndMismatchingUnitsAndPreservesValidNestedContext() {
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(session);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         var lecture = new Lecture();
         lecture.setId(3L);
         var text = new TextUnit();
@@ -170,9 +231,9 @@ class IrisChatPipelineContextTest {
         List<IrisMessageContextDTO> context = List.of(slides, videoContext, onlySlides, onlyVideo, both, new IrisVideoContextDTO(99L, 0.0), new IrisSlidesContextDTO(99L, 1),
                 new IrisCombinedViewContextDTO(null, null), new IrisCombinedViewContextDTO(slides, videoContext),
                 new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(99L, 1), null), new IrisCombinedViewContextDTO(null, new IrisVideoContextDTO(99L, 0.0)));
-        service.execute(session, Optional.empty(), Optional.of(settings), Optional.empty(), Map.of(), context, "tab", null, null);
+        service.execute(session, Optional.empty(), Optional.of(settings), Optional.empty(), Map.of(), context, new IrisChatTrigger(1L, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
-        verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
+        verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         var dto = builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
         assertThat(dto.context()).containsExactly(slides, videoContext, onlySlides, onlyVideo, both);
         assertThat(dto.lectureUnitId()).isEqualTo(5L);
@@ -183,7 +244,6 @@ class IrisChatPipelineContextTest {
     void unreleasedLectureUnitsAreOnlyForwardedForStaff() {
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(session);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         var lecture = new Lecture();
         lecture.setId(3L);
         var released = new TextUnit();
@@ -195,10 +255,10 @@ class IrisChatPipelineContextTest {
         lecture.setLectureUnits(List.of(released, unreleased));
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
-        assertThat(runChatPipeline().lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L);
+        assertThat(runChatPipeline(1L).lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L);
 
         when(authCheck.isAtLeastTeachingAssistantInCourse(course, user)).thenReturn(true);
-        assertThat(runChatPipeline().lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L, 6L);
+        assertThat(runChatPipeline(1L).lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L, 6L);
     }
 
     @Test
@@ -212,13 +272,29 @@ class IrisChatPipelineContextTest {
         unreleased.setId(11L);
         unreleased.setReleaseDate(ZonedDateTime.now().plusDays(1));
         course.setExercises(new HashSet<>(Set.of(released, unreleased)));
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         var lecture = new Lecture();
         lecture.setId(3L);
         lecture.setLectureUnits(List.of());
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
-        assertThat(runChatPipeline().course().exercises()).extracting(exercise -> exercise.id()).containsExactly(10L);
+        assertThat(runChatPipeline(1L).course().exercises()).extracting(exercise -> exercise.id()).containsExactly(10L);
+    }
+
+    @Test
+    void rejectsExamProgrammingMetadataBeforeStartingThePipeline() {
+        var exercise = new ProgrammingExercise();
+        exercise.setId(20L);
+        exercise.setCourse(course);
+        var programmingSession = new IrisChatSession(exercise, user, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
+        programmingSession.setId(4L);
+        when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(programmingSession);
+        when(courses.findByIdElseThrow(1L)).thenReturn(course);
+        when(programmingExercises.findChatMetadataById(20L))
+                .thenReturn(Optional.of(new ProgrammingExerciseChatDTO(20L, "title", null, "", null, null, exercise.getMode(), 5L, null)));
+
+        assertThatThrownBy(() -> service.execute(programmingSession, Optional.empty(), Optional.of(settings), Optional.empty(), Map.of(), List.of()))
+                .isInstanceOf(ConflictException.class);
+        verify(pipelines, never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -228,20 +304,19 @@ class IrisChatPipelineContextTest {
         exercise.setCourse(course);
         var programmingSession = new IrisChatSession(exercise, user, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
         programmingSession.setId(4L);
+        programmingSession.setMessages(session.getMessages());
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(programmingSession);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
-        when(exercises.findByIdElseThrow(20L)).thenReturn(exercise);
-        when(programmingExercises.findByIdWithTemplateAndSolutionParticipationElseThrow(20L)).thenReturn(exercise);
-        when(dtoService.toPyrisProgrammingExerciseMetadataDTO(exercise))
-                .thenReturn(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "", null, null));
+        when(programmingExercises.findChatMetadataById(20L))
+                .thenReturn(Optional.of(new ProgrammingExerciseChatDTO(20L, "title", null, "", null, null, exercise.getMode(), null, null)));
 
-        service.execute(programmingSession, Optional.empty(), Optional.of(settings), Optional.empty(), Map.of(), List.of(), "tab", null, null);
+        service.execute(programmingSession, Optional.empty(), Optional.of(settings), Optional.empty(), Map.of(), List.of(), new IrisChatTrigger(1L, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
-        verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
-        builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
-
-        verify(dtoService).toPyrisProgrammingExerciseMetadataDTO(exercise);
+        verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
+        var payload = builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
+        assertThat(payload.programmingExercise()).isEqualTo(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "", null, null));
+        verify(programmingExercises).findChatMetadataById(20L);
+        verify(pipelines).loadCourseWithParticipationOfStudent(course, 2L);
         verify(dtoService, never()).toPyrisProgrammingExerciseDTO(any());
     }
 
@@ -249,13 +324,19 @@ class IrisChatPipelineContextTest {
     private PyrisChatPipelineExecutionDTO runChatPipeline() {
         var anchor = clickedChoice == null ? session.getMessages().reversed().stream().filter(message -> message.getSender() == IrisMessageSender.USER).findFirst()
                 : session.getMessages().stream().filter(message -> Long.valueOf(10L).equals(message.getId())).findFirst();
-        return runChatPipeline(Optional.empty(), anchor.orElse(null));
+        return runChatPipeline(Optional.empty(), anchor.orElseThrow().getId());
     }
 
-    private PyrisChatPipelineExecutionDTO runChatPipeline(Optional<String> event, @Nullable IrisMessage userMessage) {
-        service.execute(session, event, Optional.of(settings), Optional.empty(), Map.of(), List.of(), "tab", userMessage == null ? null : userMessage.getId(), clickedChoice);
+    private PyrisChatPipelineExecutionDTO runChatPipeline(long messageId) {
+        return runChatPipeline(Optional.empty(), messageId);
+    }
+
+    /** An event answers no message, so it has no trigger. */
+    private PyrisChatPipelineExecutionDTO runChatPipeline(Optional<String> event, @Nullable Long messageId) {
+        IrisChatTrigger trigger = messageId == null ? null : clickedChoice == null ? new IrisChatTrigger(messageId, "tab") : new IrisChatTrigger(messageId, "tab", clickedChoice);
+        service.execute(session, event, Optional.of(settings), Optional.empty(), Map.of(), List.of(), trigger);
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
-        verify(pipelines, atLeastOnce()).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
+        verify(pipelines, atLeastOnce()).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         return builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
     }
 
@@ -311,14 +392,14 @@ class IrisChatPipelineContextTest {
         if ("OTHER_EXERCISE".equals(situation)) {
             session.getMessages().getLast().setContent(new ArrayList<>(List.of(solutionOffer(session.getMode(), 99L, SOLUTION_CHOICES))));
         }
-        session.getMessages().add(reply("Show me"));
+        addMessage(reply("Show me"));
         var solution = message(IrisMessageSender.LLM, "Here is the solution.");
         markAnswered(IrisSolutionChoice.SHOW_SOLUTION, solution);
-        session.getMessages().add(solution);
+        addMessage(solution);
         if ("SUMMARY_OFFERED".equals(situation)) {
             var acknowledgement = message(IrisMessageSender.LLM, "Your tests pass now.");
             acknowledgement.addContent(solutionOffer(session.getMode(), session.getEntityId(), SUMMARY_CHOICES));
-            session.getMessages().add(acknowledgement);
+            addMessage(acknowledgement);
         }
         if ("CONTROL_GROUP".equals(situation)) {
             group = IrisSolutionGroup.CONTROL;
@@ -330,9 +411,9 @@ class IrisChatPipelineContextTest {
         }
         else {
             service.execute(session, Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(settings), Optional.empty(), Map.of(), List.of());
-            verify(pipelines, never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
+            verify(pipelines, never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
         }
-        session.getMessages().add(reply("Can you adapt this solution?"));
+        addMessage(reply("Can you adapt this solution?"));
         assertThat(runChatPipeline().solution().deliveredSolutionMessageId()).isNull();
     }
 
@@ -360,9 +441,9 @@ class IrisChatPipelineContextTest {
             appendOffer("SUMMARY".equals(offer) ? SUMMARY_CHOICES : SOLUTION_CHOICES);
         }
         if ("SOLUTION_THEN_HINT".equals(offer)) {
-            session.getMessages().add(message(IrisMessageSender.LLM, "Your tests still fail; start with the sort method."));
+            addMessage(message(IrisMessageSender.LLM, "Your tests still fail; start with the sort method."));
         }
-        session.getMessages().add(reply("yes"));
+        addMessage(reply("yes"));
         var result = runChatPipeline();
         assertThat(result.solution().answeredOffer() != null).isEqualTo(answersOffer);
         assertThat(JsonMapper.builder().build().writeValueAsString(result)).doesNotContain("reservedOfferId");
@@ -383,10 +464,10 @@ class IrisChatPipelineContextTest {
         appendOffer(SOLUTION_CHOICES);
         var offer = session.getMessages().getLast();
         var reply = reply("yes");
-        session.getMessages().add(reply);
-        when(pipelines.executeChatPipeline(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("job registration failed"));
+        addMessage(reply);
+        when(pipelines.executeChatPipeline(any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("job registration failed"));
 
-        assertThatThrownBy(() -> runChatPipeline(Optional.empty(), reply)).hasMessage("job registration failed");
+        assertThatThrownBy(() -> runChatPipeline(Optional.empty(), reply.getId())).hasMessage("job registration failed");
 
         var response = IrisSolutionOffer.read(offer).orElseThrow().response();
         verify(sessions).releaseSolutionOffer(session.getId(), offer.getId(), response);
@@ -399,21 +480,21 @@ class IrisChatPipelineContextTest {
     void messageAfterTheSummaryRequestExplainsTheSolutionUnlessTheContextSwitchedSince(IrisSolutionChoice answered, String between, boolean explains) {
         prepareProgrammingReferenceContext();
         appendOffer(SUMMARY_CHOICES);
-        session.getMessages().add(message(IrisMessageSender.USER, "ok"));
+        addMessage(message(IrisMessageSender.USER, "ok"));
         var answer = message(IrisMessageSender.LLM, "Then explain in your own words: why does it start at 1?");
         markAnswered(answered, answer);
         var marker = message(IrisMessageSender.CTXSWAP, "{\"transition\":\"switched\"}");
         if ("BEFORE_RESPONSE".equals(between)) {
-            session.getMessages().add(marker);
+            addMessage(marker);
         }
-        session.getMessages().add(answer);
+        addMessage(answer);
         if ("AFTER_RESPONSE".equals(between)) {
-            session.getMessages().add(marker);
+            addMessage(marker);
         }
         if ("HINT_AFTER_RESPONSE".equals(between)) {
-            session.getMessages().add(message(IrisMessageSender.LLM, "Your tests pass now."));
+            addMessage(message(IrisMessageSender.LLM, "Your tests pass now."));
         }
-        session.getMessages().add(message(IrisMessageSender.USER, "The loop skips the first element."));
+        addMessage(message(IrisMessageSender.USER, "The loop skips the first element."));
         var result = runChatPipeline();
         assertThat(result.solution().explainsSolution()).isEqualTo(explains);
         assertThat(result.solution().answeredOffer()).isNull();
@@ -426,14 +507,14 @@ class IrisChatPipelineContextTest {
         appendClick(IrisSolutionChoice.SHOW_SOLUTION);
         var offer = session.getMessages().getLast();
         offer.setContent(new ArrayList<>(List.of(solutionOffer(session.getMode(), session.getEntityId() + 1, SOLUTION_CHOICES))));
-        assertThatThrownBy(() -> runChatPipeline(Optional.empty(), offer)).hasMessageContaining("no longer available in this context");
+        assertThatThrownBy(() -> runChatPipeline(Optional.empty(), offer.getId())).hasMessageContaining("no longer available in this context");
     }
 
     @Test
     void eventTriggeredRunNeverContinuesTheStudentsChoice() {
         prepareProgrammingReferenceContext();
         appendClick(IrisSolutionChoice.SHOW_SOLUTION);
-        var result = runChatPipeline(Optional.of("build_failed"), session.getMessages().getLast());
+        var result = runChatPipeline(Optional.of("build_failed"), null);
         assertThat(result.solution().answeredOffer()).isNull();
         assertThat(result.solution().solutionChoice()).isNull();
         assertThat(result.programmingExercise().solutionRepository()).isEmpty();
@@ -449,11 +530,9 @@ class IrisChatPipelineContextTest {
         session.setId(4L);
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(session);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
-        when(exercises.findByIdElseThrow(20L)).thenReturn(exercise);
+        when(programmingExercises.findChatMetadataById(20L))
+                .thenReturn(Optional.of(new ProgrammingExerciseChatDTO(20L, "title", null, "task", null, null, exercise.getMode(), null, SolutionStudyStatus.ACTIVE)));
         when(programmingExercises.findByIdWithTemplateAndSolutionParticipationElseThrow(20L)).thenReturn(exercise);
-        when(dtoService.toPyrisProgrammingExerciseMetadataDTO(exercise))
-                .thenReturn(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "task", null, null));
         when(dtoService.toPyrisProgrammingExerciseWithSolutionDTO(exercise))
                 .thenReturn(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of("Main.java", "INSTRUCTOR SOLUTION"), Map.of(), "task", null, null));
         return exercise;
@@ -475,7 +554,7 @@ class IrisChatPipelineContextTest {
 
     private void appendTypedReply(List<IrisSolutionChoice> choices) {
         appendOffer(choices);
-        session.getMessages().add(reply("yes"));
+        addMessage(reply("yes"));
     }
 
     /** A student message as stored right after the offer: marked as the reply to it. */
@@ -487,7 +566,13 @@ class IrisChatPipelineContextTest {
         var offer = message(IrisMessageSender.LLM, "Trying it yourself is worth it here.");
         offer.setId(10L);
         offer.addContent(solutionOffer(session.getMode(), session.getEntityId(), choices));
-        session.getMessages().add(offer);
+        addMessage(offer);
+    }
+
+    private void addMessage(IrisMessage message) {
+        var messages = new ArrayList<>(session.getMessages());
+        messages.add(message);
+        session.setMessages(messages);
     }
 
     private long nextMessageId = 100;

@@ -16,7 +16,7 @@ describe('createExerciseUpdateRoute', () => {
             path: 'new',
             loadComponent,
             resolve,
-            data: { authorities: IS_AT_LEAST_EDITOR, pageTitle: 'title' },
+            data: { authorities: IS_AT_LEAST_EDITOR, pageTitle: 'title', hasFormSections: true },
             canActivate: [UserRouteAccessService],
         });
     });

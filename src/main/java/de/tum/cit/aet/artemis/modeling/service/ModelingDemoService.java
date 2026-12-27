@@ -319,7 +319,7 @@ public class ModelingDemoService {
         SecurityUtils.runAs(student, () -> {
             StudentParticipation participation = participationService.startExercise(exercise, student, true);
             ModelingSubmission submission = new ModelingSubmission();
-            submission.setId(submissionRepository.findLatestSubmissionByParticipationId(participation.getId()).orElseThrow().getId());
+            submission.setId(submissionRepository.findLatestSubmissionIdByParticipationId(participation.getId()).orElseThrow());
             submission.setModel(model);
             submission.setSubmitted(true);
             // Every request of the editor loads the exercise anew, and the submission path strips the exercise of what students must not see.

@@ -20,6 +20,7 @@ import { PlagiarismSubmissionElement } from 'app/plagiarism/shared/entities/Plag
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { PlagiarismFileElement } from '../../../shared/entities/PlagiarismFileElement';
+import { toPlagiarismCaseFromDetail } from 'app/plagiarism/shared/services/plagiarism-api.mapper';
 
 describe('Text Submission Viewer Component', () => {
     let comp: TextSubmissionViewerComponent;
@@ -53,7 +54,7 @@ describe('Text Submission Viewer Component', () => {
         repositoryService = TestBed.inject(CodeEditorRepositoryFileService);
         textSubmissionService = TestBed.inject(TextSubmissionService);
 
-        fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 1 } as PlagiarismSubmission);
+        fixture.componentRef.setInput('plagiarismSubmission', { id: 4, submissionId: 1 } as PlagiarismSubmission);
         fixture.componentRef.setInput('exercise', { type: ExerciseType.TEXT } as Exercise);
         fixture.componentRef.setInput('fileSelectedSubject', new Subject<PlagiarismFileElement>());
         fixture.componentRef.setInput('showFilesSubject', new Subject<boolean>());
@@ -83,10 +84,10 @@ describe('Text Submission Viewer Component', () => {
         vi.spyOn(repositoryService, 'getRepositoryContentForPlagiarismView').mockReturnValue(of({}));
 
         // The constructor effect reloads whenever plagiarismSubmission() changes (replaces the former ngOnChanges).
-        fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 2 } as PlagiarismSubmission);
+        fixture.componentRef.setInput('plagiarismSubmission', { id: 5, submissionId: 2 } as PlagiarismSubmission);
         fixture.detectChanges();
 
-        expect(repositoryService.getRepositoryContentForPlagiarismView).toHaveBeenCalledOnce();
+        expect(repositoryService.getRepositoryContentForPlagiarismView).toHaveBeenCalledExactlyOnceWith([DomainType.PARTICIPATION, { id: 2 }], 5);
         expect(comp.isProgrammingExercise()).toBe(true);
         expect(comp.cannotLoadFiles()).toBe(false);
     });
@@ -167,6 +168,28 @@ describe('Text Submission Viewer Component', () => {
         expect(downloadFileSpy).toHaveBeenCalledWith('Main.java', '234_student_Main.java');
     });
 
+    it.each([
+        [undefined, '234_student_image.png'],
+        ['short', 'short_student_image.png'],
+    ])('names the download of a plagiarism case exercise with short name %s as %s', (shortName, expectedFileName) => {
+        const downloadFileSpy = vi.spyOn(repositoryService, 'downloadFile');
+        // The exercise of a plagiarism case reaches the viewer through the API mapper, so build it the same way.
+        const plagiarismCase = toPlagiarismCaseFromDetail({
+            id: 1,
+            exercise: { id: 234, type: 'programming', shortName },
+            plagiarismSubmissionCount: 1,
+            createdByContinuousPlagiarismControl: false,
+            verdictPointDeduction: 0,
+        });
+        fixture.componentRef.setInput('exercise', plagiarismCase.exercise);
+        fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 1, studentLogin: 'student' } as PlagiarismSubmission);
+        comp.currentFile.set('image.png');
+
+        comp.downloadCurrentFile();
+
+        expect(downloadFileSpy).toHaveBeenCalledWith('image.png', expectedFileName);
+    });
+
     it('handles file selection', async () => {
         const submissionId = 1;
 
@@ -181,7 +204,7 @@ describe('Text Submission Viewer Component', () => {
         fixture.changeDetectorRef.detectChanges();
 
         const expectedDomain: DomainChange = [DomainType.PARTICIPATION, { id: submissionId }];
-        expect(repositoryService.getFileForPlagiarismView).toHaveBeenCalledWith(fileName, expectedDomain);
+        expect(repositoryService.getFileForPlagiarismView).toHaveBeenCalledWith(fileName, expectedDomain, 4);
         expect(comp.currentFile()).toEqual(fileName);
         expect(comp.fileContent()).toBe('if(current&gt;max)');
     });

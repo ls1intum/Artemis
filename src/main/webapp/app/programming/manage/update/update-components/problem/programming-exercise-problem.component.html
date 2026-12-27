@@ -1,66 +1,96 @@
-<section>
-    <h3 jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.problemStepTitle" id="artemisApp.programmingExercise.wizardMode.detailedSteps.problemStepTitle"></h3>
-    <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.problemStepMessage"></p>
-    <!-- User Prompt Input -->
-    @if (hyperionEnabled) {
-        <div class="mb-4">
-            <div class="flex items-center mb-2">
-                <label for="userPrompt" class="mb-0" jhiTranslate="artemisApp.programmingExercise.problemStatement.yourRequirements"></label>
-                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.problemStatement.generateDraftDescription" />
-            </div>
-            <div class="textarea-counter-wrapper">
-                <textarea
-                    id="userPrompt"
-                    [ngModel]="userPrompt()"
-                    (ngModelChange)="userPrompt.set($event)"
-                    tumAetUiTextarea
-                    tumAetUiInputId="userPrompt"
-                    rows="4"
-                    [placeholder]="getTranslatedPlaceholder()"
-                    [disabled]="isAiApplying()"
-                    [maxlength]="MAX_USER_PROMPT_LENGTH"
-                    class="textarea-with-counter w-full"
-                ></textarea>
-                <span class="textarea-char-count" [class.textarea-char-count--near-limit]="isPromptNearLimit()">{{ userPrompt()?.length || 0 }}/{{ MAX_USER_PROMPT_LENGTH }}</span>
-            </div>
-        </div>
-        <div class="flex items-center gap-2 mb-4">
+<!-- An imported exercise only shows a preview of its statement, so the AI has nothing to write into. -->
+@let isPreview = programmingExerciseCreationConfig().isImportFromExistingExercise;
+<jhi-form-section
+    titleKey="artemisApp.exercise.form.sections.problem"
+    [helpKey]="isPreview ? undefined : 'artemisApp.programmingExercise.wizardMode.detailedSteps.problemStepMessage'"
+>
+    <ng-container ngProjectAs="[formSectionActions]">
+        @if (hyperionEnabled && !isPreview) {
             <button
+                #aiToggle
                 tumAetUiButton
                 type="button"
                 severity="primary"
                 variant="outlined"
-                [disabled]="!userPrompt()?.trim() || isAiApplying()"
-                (click)="handleProblemStatementAction()"
+                size="small"
+                data-testid="problem-ai-toggle"
+                [attr.aria-expanded]="aiPanelOpen()"
+                [attr.aria-controls]="aiPanelOpen() ? 'problem-ai-panel' : null"
+                [disabled]="isAiApplying()"
+                (click)="aiPanelRequested.set(!aiPanelOpen())"
             >
-                @if (isAiApplying()) {
-                    <fa-icon [icon]="faSpinner" animation="spin" />
-                } @else {
-                    <fa-icon [icon]="facArtemisIntelligence" />
-                }
-                @if (shouldShowGenerateButton()) {
-                    <span class="ms-2" jhiTranslate="artemisApp.programmingExercise.problemStatement.generationAssistance"></span>
-                } @else {
-                    <span class="ms-2" jhiTranslate="artemisApp.programmingExercise.problemStatement.refinementAssistance"></span>
-                }
+                <fa-icon [icon]="facArtemisIntelligence" />
+                <span [jhiTranslate]="'artemisApp.programmingExercise.problemStatement.' + (shouldShowGenerateButton() ? 'draftWithAi' : 'refineWithAi')"></span>
             </button>
-            <button
-                tumAetUiButton
-                type="button"
-                id="cancel-generation"
-                severity="secondary"
-                variant="outlined"
-                (click)="cancelAiOperation()"
-                [disabled]="!isGeneratingOrRefining()"
-            >
-                <fa-icon [icon]="faBan" class="me-1" />
-                <span jhiTranslate="entity.action.cancel"></span>
-            </button>
+        }
+    </ng-container>
+    @if (hyperionEnabled && !isPreview && aiPanelOpen()) {
+        <div id="problem-ai-panel" class="mb-4 rounded-md bg-primary/10 p-3" data-testid="problem-ai-panel">
+            <div class="mb-2 flex items-center">
+                <label
+                    for="userPrompt"
+                    class="mb-0"
+                    [jhiTranslate]="'artemisApp.programmingExercise.problemStatement.' + (shouldShowGenerateButton() ? 'draftPrompt' : 'refinePrompt')"
+                ></label>
+                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.problemStatement.generateDraftDescription" />
+            </div>
+            <textarea
+                #promptField
+                [ngModel]="userPrompt()"
+                (ngModelChange)="userPrompt.set($event)"
+                tumAetUiTextarea
+                id="userPrompt"
+                rows="4"
+                [placeholder]="getTranslatedPlaceholder()"
+                [disabled]="isAiApplying()"
+                [maxlength]="MAX_USER_PROMPT_LENGTH"
+                class="w-full"
+            ></textarea>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                    tumAetUiButton
+                    type="button"
+                    severity="primary"
+                    size="small"
+                    data-testid="problem-ai-submit"
+                    [disabled]="!userPrompt()?.trim() || isAiApplying()"
+                    (click)="handleProblemStatementAction()"
+                >
+                    @if (isAiApplying()) {
+                        <fa-icon [icon]="faSpinner" animation="spin" />
+                    } @else {
+                        <fa-icon [icon]="facArtemisIntelligence" />
+                    }
+                    <span [jhiTranslate]="'artemisApp.programmingExercise.problemStatement.' + (shouldShowGenerateButton() ? 'generateDraft' : 'refine')"></span>
+                </button>
+                @if (isGeneratingOrRefining()) {
+                    <button tumAetUiButton type="button" id="cancel-generation" severity="secondary" variant="outlined" size="small" (click)="cancelAiOperation()">
+                        <fa-icon [icon]="faBan" />
+                        <span jhiTranslate="entity.action.cancel"></span>
+                    </button>
+                } @else {
+                    <button
+                        tumAetUiButton
+                        type="button"
+                        severity="secondary"
+                        variant="text"
+                        size="small"
+                        data-testid="problem-ai-close"
+                        [disabled]="isAiApplying()"
+                        (click)="closeAiPanel()"
+                    >
+                        <span jhiTranslate="entity.action.close"></span>
+                    </button>
+                }
+                <span class="ms-auto text-sm" [class]="isPromptNearLimit() ? 'text-state-danger' : 'text-muted-color'">
+                    {{ userPrompt()?.length || 0 }}/{{ MAX_USER_PROMPT_LENGTH }}
+                </span>
+            </div>
         </div>
     }
     @if (isEditFieldDisplayedRecord()?.problemStatement) {
-        <div class="mb-4" id="field_problemStatement" name="problemStatement">
-            <label for="field_problemStatement" jhiTranslate="artemisApp.programmingExercise.problemStatement.title"></label>
+        <!-- The editor has no id of its own. The next Tab leads from this container into it. -->
+        <div class="mb-4" id="field_problemStatement" role="group" aria-labelledby="artemisApp.exercise.form.sections.problem" tabindex="-1">
             @if (programmingExerciseCreationConfig().isImportFromExistingExercise || programmingExerciseCreationConfig().isImportFromFile) {
                 <tumaet-ui-message severity="warn">
                     <span class="font-bold">
@@ -90,6 +120,10 @@
                 <!-- Single Unified Editor - switches between normal and diff modes -->
                 @if (showDiff()) {
                     <jhi-diff-review-banner
+                        #reviewBanner
+                        tabindex="-1"
+                        role="group"
+                        [attr.aria-label]="'artemisApp.programmingExercise.problemStatement.reviewChanges' | artemisTranslate"
                         [(allowSplitView)]="allowSplitView"
                         [actionsDisabled]="isAiApplying()"
                         [addedLineCount]="addedLineCount()"
@@ -103,23 +137,18 @@
                     [canonicalBaseIsolation]="canonicalBaseIsolation()"
                     [exercise]="programmingExercise()!"
                     [initialEditorHeight]="MarkdownEditorHeight.MEDIUM"
-                    [showStatus]="!!programmingExercise()?.id"
-                    [editMode]="!!programmingExercise()?.id"
+                    [inForm]="true"
                     [isGeneratingOrRefining]="isGeneratingOrRefining() || editingLocked()"
-                    [beforeSave]="beforeStatementSave()"
                     [mode]="showDiff() ? 'diff' : 'normal'"
-                    (hasUnsavedChanges)="programmingExerciseCreationConfig().hasUnsavedChanges = $event"
                     (instructionChange)="onInstructionChange($event)"
-                    (canonicalProblemStatementSaved)="problemStatementSaved.emit($event)"
                     (onInlineRefinement)="onInlineRefinement($event)"
                     [renderSideBySide]="allowSplitView()"
+                    [aiActionsVisible]="aiPanelOpen()"
                     (diffLineChange)="onDiffLineChange($event)"
                     [forceRender]="programmingExerciseCreationConfig().rerenderSubject"
-                    class="form__editable-instructions"
-                />
-                <div class="flex justify-end mt-1">
-                    <small [class.text-state-danger]="isProblemStatementTooLong()"> {{ problemStatementLength() }}/{{ maxProblemStatementLength }} </small>
-                </div>
+                >
+                    <span editorStatus [class.text-state-danger]="isProblemStatementTooLong()">{{ problemStatementLength() }}/{{ maxProblemStatementLength }}</span>
+                </jhi-programming-exercise-editable-instructions>
 
                 @if (isProblemStatementTooLong()) {
                     <tumaet-ui-message severity="error" class="w-full mt-2">
@@ -130,29 +159,45 @@
         </div>
 
         @if (hyperionEnabled && (programmingExercise()?.course?.id ?? programmingExercise()?.exerciseGroup?.exam?.course?.id) !== null) {
-            <jhi-checklist-panel
-                [exercise]="programmingExercise()!"
-                [courseId]="(programmingExercise()?.course?.id ?? programmingExercise()?.exerciseGroup?.exam?.course?.id)!"
-                [problemStatement]="programmingExercise()?.problemStatement ?? ''"
-                [declaredDifficulty]="programmingExercise()?.difficulty"
-                [showCompetencies]="!!isEditFieldDisplayedRecord()?.linkedCompetencies && !programmingExerciseCreationConfig().isExamMode"
-                [competencyLinks]="activeCompetencyLinks()"
-                (problemStatementDiffRequest)="onChecklistActionDiffRequest($event)"
-                (competencyLinksChange)="onCompetencyLinksChange($event)"
-                (difficultyChange)="onDifficultyChange($event)"
-            />
+            <jhi-form-fold
+                titleKey="artemisApp.programmingExercise.instructorChecklist.title"
+                [summary]="checklist.analysisResult() ? undefined : ('artemisApp.programmingExercise.instructorChecklist.notAnalyzed' | artemisTranslate)"
+                data-testid="instructor-checklist-fold"
+            >
+                <jhi-checklist-panel
+                    #checklist
+                    [exercise]="programmingExercise()!"
+                    [courseId]="(programmingExercise()?.course?.id ?? programmingExercise()?.exerciseGroup?.exam?.course?.id)!"
+                    [problemStatement]="programmingExercise()?.problemStatement ?? ''"
+                    [suggestionOpen]="showDiff()"
+                    [declaredDifficulty]="programmingExercise()?.difficulty"
+                    [showCompetencies]="!!isEditFieldDisplayedRecord()?.linkedCompetencies && !programmingExerciseCreationConfig().isExamMode"
+                    [competencyLinks]="activeCompetencyLinks()"
+                    (problemStatementDiffRequest)="onChecklistActionDiffRequest($event)"
+                    (competencyLinksChange)="onCompetencyLinksChange($event)"
+                    (difficultyChange)="onDifficultyChange($event)"
+                />
+            </jhi-form-fold>
         }
     }
     @if (isEditFieldDisplayedRecord()?.linkedCompetencies && !programmingExerciseCreationConfig().isExamMode) {
-        <div class="mb-4">
+        <!-- The picker is empty for a course without competencies. Until it has loaded them, only existing links show that there are some. -->
+        <jhi-form-fold
+            titleKey="artemisApp.competency.competencies"
+            [summary]="'artemisApp.exercise.form.folds.linked' | artemisTranslate: { count: picker.selectedCompetencyLinks()?.length ?? 0 }"
+            [hidden]="!(competencyCount() ?? activeCompetencyLinks().length)"
+            data-testid="competencies-fold"
+        >
             <jhi-competency-selection
+                #picker
                 id="competencies"
                 [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
                 [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
                 [ngModel]="programmingExercise()?.competencyLinks"
                 (valueChange)="onCompetencyLinksChange($event)"
+                (availableCount)="competencyCount.set($event)"
                 name="competencyLinks"
             />
-        </div>
+        </jhi-form-fold>
     }
-</section>
+</jhi-form-section>

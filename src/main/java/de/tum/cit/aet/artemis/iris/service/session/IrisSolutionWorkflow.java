@@ -31,9 +31,8 @@ public final class IrisSolutionWorkflow {
     }
 
     /** Resolve the run against the message it answers. Only a typed reply needs a reservation, since clicks are claimed when they arrive. */
-    static SolutionTurnDTO prepareTurn(IrisChatSession chat, @Nullable IrisSolutionGroup group, boolean reflection, int runMessage, @Nullable IrisSolutionChoice choice,
-            IrisSessionRepository sessions) {
-        var messages = chat.getMessages();
+    static SolutionTurnDTO prepareTurn(IrisChatSession chat, List<IrisMessage> messages, @Nullable IrisSolutionGroup group, boolean reflection, int runMessage,
+            @Nullable IrisSolutionChoice choice, IrisSessionRepository sessions) {
         boolean canReply = group == IrisSolutionGroup.OFFER && runMessage >= 0
                 && messages.subList(runMessage + 1, messages.size()).stream().noneMatch(message -> message.getSender() == IrisMessageSender.CTXSWAP);
         if (choice != null) {

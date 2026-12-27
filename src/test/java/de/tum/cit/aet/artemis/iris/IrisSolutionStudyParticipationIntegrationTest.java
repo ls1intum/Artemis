@@ -251,12 +251,13 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
         delayed.addContent(new IrisTextMessageContent("Delayed study answer"), IrisJsonMessageContent.of(new IrisSolutionRequestDTO(IrisSolutionRequestDTO.TYPE,
                 IrisChatMode.PROGRAMMING_EXERCISE_CHAT, programmingExercise.getId(), IrisSolutionRequestStatus.DETECTED, firstQuestion.getId())));
         irisMessageService.saveMessage(delayed, first, IrisMessageSender.LLM);
-        saveMessage(first, "Private course chat");
+        saveMessage(irisChatSessionRepository.findByIdElseThrow(first.getId()), "Private course chat");
 
         var second = irisChatSessionRepository.save(IrisChatSessionFactory.createTextExerciseChatSessionForUser(textExercise, student));
         saveMessage(second, "Other exercise");
         irisSessionRepository.switchContextAndAppendMarker(second.getId(), IrisChatMode.PROGRAMMING_EXERCISE_CHAT, programmingExercise.getId(), course.getId(),
                 programmingExercise.getTitle());
+        second = irisChatSessionRepository.findByIdElseThrow(second.getId());
         var question = saveMessage(second, "Second study question");
         var summary = new IrisMessage();
         summary.addContent(new IrisTextMessageContent("Internal summary"));

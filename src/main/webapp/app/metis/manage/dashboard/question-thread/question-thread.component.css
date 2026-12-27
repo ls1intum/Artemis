@@ -1,0 +1,7 @@
+/* Layout is Tailwind in the template; the box around an answer comes from the Artemis theme properties. */
+.metis-answer {
+    padding: 0.5rem 0.75rem;
+    background: var(--module-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 0.5rem;
+}
