@@ -1145,7 +1145,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         ChannelDTO exerciseChannel = assertThatDb(
                 () -> request.get("/api/communication/courses/" + exampleCourseId + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(8);
         assertThat(exerciseChannel.getId()).isEqualTo(publicExerciseChannel.getId());
         assertThat(exerciseChannel.getSubTypeReferenceId()).isEqualTo(exercise.getId());
         assertThat(exerciseChannel.getSubType()).isEqualTo(ChannelSubType.EXERCISE);
@@ -1174,7 +1174,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/mark-as-read", null, HttpStatus.OK);
         var openedChannel = assertThatDb(
                 () -> request.get("/api/communication/courses/" + exampleCourseId + "/lectures/" + lecture.id() + "/channel", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(8);
         assertThat(openedChannel.getId()).isEqualTo(channel.getId());
         assertThat(openedChannel.getIsMember()).isTrue();
     }

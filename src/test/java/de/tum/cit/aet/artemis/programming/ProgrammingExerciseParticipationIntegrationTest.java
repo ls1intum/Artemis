@@ -1657,7 +1657,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         ProgrammingSubmission submission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(61L));
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
         String url = participationsBaseUrl + submission.getParticipation().getId() + "/latest-pending-submission";
-        var pending = assertThatDb(() -> request.get(url, HttpStatus.OK, ProgrammingSubmission.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(2);
+        var pending = assertThatDb(() -> request.get(url, HttpStatus.OK, ProgrammingSubmission.class)).hasBeenCalledAtMostTimes(2);
         assertThat(pending.getId()).isEqualTo(submission.getId());
     }
 
