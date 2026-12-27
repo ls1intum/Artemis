@@ -100,9 +100,6 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     // injection the agent's results would pile up in the queue unprocessed and no result would ever finalize.
     @SuppressWarnings("unused")
     @Autowired
-    private LocalCIResultProcessingService localCIResultProcessingService;
-
-    @Autowired
     private TestCaseFeedbackRepository testCaseFeedbackRepository;
 
     private LocalVCTestRepository studentAssignmentRepository;

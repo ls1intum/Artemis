@@ -65,9 +65,6 @@ class ProgrammingExerciseDeletionBuildResultRaceIntegrationTest extends Abstract
     private ProgrammingExerciseDeletionService programmingExerciseDeletionService;
 
     // The service is lazy and registers its listener on the result queue when it is created, so it has to be requested for results to be processed at all.
-    @Autowired
-    private LocalCIResultProcessingService localCIResultProcessingService;
-
     @Override
     protected String getTestPrefix() {
         return TEST_PREFIX;
