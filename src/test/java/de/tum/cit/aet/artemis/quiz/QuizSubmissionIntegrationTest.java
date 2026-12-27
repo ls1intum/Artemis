@@ -548,13 +548,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
                 HttpStatus.OK);
 
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from result "));
-        if (quizMode == QuizMode.SYNCHRONIZED) {
-            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_batch "));
-            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join quiz_batch ")).hasSize(1);
-        }
-        else {
-            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).hasSize(1);
-        }
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).hasSize(1);
 
         MvcResult participationResponse = request.performMvcRequest(post("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation")).andExpect(status().isOk())
                 .andReturn();
