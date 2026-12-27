@@ -218,7 +218,7 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
 
         test('Instructor can see complaint and reject it', async ({ login, textExerciseAssessment }) => {
             await login(instructor, `/course-management/${course.id}/complaints`);
-            const response = await textExerciseAssessment.acceptComplaint('Makes sense', false);
+            const response = await textExerciseAssessment.acceptComplaint('Makes sense', false, exercise.title!);
             expect(response.status()).toBe(200);
         });
     });
