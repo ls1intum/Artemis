@@ -270,8 +270,8 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         competencyProgressUtilService.createCompetencyProgress(competencies[1], student, 69, 1);
         queryInterceptor.startQueryCount();
         request.put("/api/atlas/courses/" + course.getId() + "/learning-paths/generate-missing", null, HttpStatus.OK);
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).hasSize(1);
-        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("update learning_path "));
+        // The mastery is read only by the one update after the insert. An earlier read would miss a result that arrives in between.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).singleElement().asString().startsWith("update learning_path ");
         var path = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
         assertThat(path.getProgress()).isEqualTo(20);
         var profile = courseLearnerProfileRepository.findByUserIdAndCourseId(student.getId(), course.getId()).orElseThrow();

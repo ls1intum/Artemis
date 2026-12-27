@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -28,7 +27,6 @@ import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathHealthDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathInformationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationOverviewDTO;
-import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
@@ -136,20 +134,9 @@ public class LearningPathService {
             return;
         }
 
-        // Include prerequisites just as for individual generation. Only new paths receive initial progress.
-        var thresholds = Stream.concat(course.getCompetencies().stream(), course.getPrerequisites().stream())
-                .collect(Collectors.toMap(CourseCompetency::getId, CourseCompetency::getMasteryThreshold));
-        var userIds = missing.stream().map(User::getId).collect(Collectors.toSet());
-        Map<Long, Long> mastered = thresholds.isEmpty() ? Map.of()
-                : competencyProgressRepository.findProgressForRefresh(thresholds.keySet(), userIds).stream()
-                        .filter(row -> CompetencyProgressService.calculateMastery(row.progress(), row.confidence()) >= thresholds.get(row.competencyId()))
-                        .collect(Collectors.groupingBy(MasteryProgressDTO::userId, Collectors.counting()));
-        var paths = missing.stream().map(student -> {
-            var path = newPath(course, student);
-            path.setProgress(progressPercentage(mastered.getOrDefault(student.getId(), 0L), thresholds.size()));
-            return path;
-        }).toList();
-        learningPathRepository.saveAll(paths);
+        learningPathRepository.saveAll(missing.stream().map(student -> newPath(course, student)).toList());
+        // Calculate the progress after the insert, so that a result arriving in the meantime is not lost.
+        learningPathRepository.refreshProgress(course.getId(), missing.stream().map(User::getId).collect(Collectors.toSet()));
     }
 
     private static LearningPath newPath(Course course, User user) {
@@ -159,10 +146,6 @@ public class LearningPathService {
         path.addCompetencies(course.getCompetencies());
         path.addCompetencies(course.getPrerequisites());
         return path;
-    }
-
-    private static int progressPercentage(float completed, int total) {
-        return total == 0 ? 0 : Math.round(completed * 100 / total);
     }
 
     /**
@@ -210,7 +193,7 @@ public class LearningPathService {
 
         final float completed = competencyProgresses.stream().filter(CompetencyProgressService::isMastered).count();
         final var numberOfCompetencies = learningPath.getCompetencies().size();
-        int progress = progressPercentage(completed, numberOfCompetencies);
+        int progress = numberOfCompetencies == 0 ? 0 : Math.round(completed * 100 / numberOfCompetencies);
         learningPathRepository.updateProgress(learningPath.getId(), progress);
         learningPath.setProgress(progress);
         log.debug("Updated LearningPath (id={}) for user (id={})", learningPath.getId(), userId);
