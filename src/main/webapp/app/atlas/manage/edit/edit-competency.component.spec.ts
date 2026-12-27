@@ -149,6 +149,25 @@ describe('EditCompetencyComponent', () => {
         expect(navigateSpy).toHaveBeenCalledOnce();
     });
 
+    it('should keep the stored mastery threshold when only the title changes', () => {
+        const competencyService = TestBed.inject(CompetencyService);
+        const stored = new Competency();
+        stored.id = 1;
+        stored.title = 'Stored title';
+        stored.masteryThreshold = 75;
+        vi.spyOn(competencyService, 'findById').mockReturnValue(of(stored));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
+        const updateSpy = vi.spyOn(competencyService, 'update').mockReturnValue(of(stored));
+        editCompetencyComponentFixture.detectChanges();
+        const form = editCompetencyComponentFixture.debugElement.query(By.directive(CompetencyFormComponent)).componentInstance;
+        const loaded = form.formData();
+        expect(loaded.masteryThreshold).toBe(75);
+
+        form.formSubmitted.emit({ ...loaded, title: 'New title' });
+
+        expect(updateSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'New title', masteryThreshold: 75 }), 1);
+    });
+
     it('should stay on the page and keep the input after a failed update', () => {
         const router = TestBed.inject(Router);
         const competencyService = TestBed.inject(CompetencyService);

@@ -154,6 +154,25 @@ describe('EditPrerequisiteComponent', () => {
         expect(navigateSpy).toHaveBeenCalledOnce();
     });
 
+    it('should keep the stored mastery threshold when only the title changes', () => {
+        const prerequisiteService = TestBed.inject(PrerequisiteService);
+        const stored = new Prerequisite();
+        stored.id = 1;
+        stored.title = 'Stored title';
+        stored.masteryThreshold = 75;
+        vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(stored));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
+        const updateSpy = vi.spyOn(prerequisiteService, 'update').mockReturnValue(of(stored));
+        editPrerequisiteComponentFixture.detectChanges();
+        const form = editPrerequisiteComponentFixture.debugElement.query(By.directive(PrerequisiteFormComponent)).componentInstance;
+        const loaded = form.formData();
+        expect(loaded.masteryThreshold).toBe(75);
+
+        form.formSubmitted.emit({ ...loaded, title: 'New title' });
+
+        expect(updateSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'New title', masteryThreshold: 75 }), 1);
+    });
+
     it('should stay on the page and keep the input after a failed update', () => {
         const router = TestBed.inject(Router);
         const prerequisiteService = TestBed.inject(PrerequisiteService);
