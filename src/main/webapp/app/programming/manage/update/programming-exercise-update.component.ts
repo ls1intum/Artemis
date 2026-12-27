@@ -1211,9 +1211,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return language;
     }
 
-    /** In simple mode a new exercise gets a generated package name that fits the selected language, until the instructor types their own. */
+    /** A new exercise gets a generated package name that fits the selected language, until the instructor types their own. */
     private updateDefaultPackageName() {
-        if (this.isSimpleMode() && this.isCreate && !this.packageNameEditedByUser) {
+        if (this.isCreate && !this.packageNameEditedByUser) {
             this.exerciseState.patch('packageName', deriveDefaultPackageName(this.programmingExercise) ?? this.programmingExercise.packageName);
         }
     }
@@ -1368,7 +1368,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (simple !== this.preferredSimpleMode()) {
             this.preferredSimpleMode.set(simple);
             this.localStorageService.store(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, simple);
-            this.updateDefaultPackageName();
         }
     }
 

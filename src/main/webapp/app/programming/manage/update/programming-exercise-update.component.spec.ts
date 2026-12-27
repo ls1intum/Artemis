@@ -1627,13 +1627,14 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.packageName).toBe('de.tum.cit.aet.itp.bubblesort');
         });
 
-        it('should follow a short name of the advanced mode when switching back to simple mode', () => {
+        it('should follow a short name that is typed in the advanced mode', async () => {
             comp.selectMode(false);
-            comp.programmingExercise.shortName = 'BubbleSort';
-            comp['onInformationChange'](comp.programmingExercise);
-            expect(comp.programmingExercise.packageName).toBe('de.tum.cit.aet.itp.sorting');
+            fixture.detectChanges();
+            await fixture.whenStable();
 
-            comp.selectMode(true);
+            const shortNameInput: HTMLInputElement = fixture.nativeElement.querySelector('#field_shortName');
+            shortNameInput.value = 'BubbleSort';
+            shortNameInput.dispatchEvent(new Event('input'));
 
             expect(comp.programmingExercise.packageName).toBe('de.tum.cit.aet.itp.bubblesort');
         });

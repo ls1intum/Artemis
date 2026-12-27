@@ -13180,6 +13180,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+        shortName: {type: string}
         defaultProgrammingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
         accuracyOfScores: {type: integer, format: int32}
     ExamForExerciseGroup:
