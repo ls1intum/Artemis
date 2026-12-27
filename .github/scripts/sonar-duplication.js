@@ -5,18 +5,37 @@ const metrics = ['new_duplicated_lines', 'new_duplicated_blocks', 'new_lines'];
 // Keep these roots aligned with sonar.sources in gradle/sonar.gradle.
 const sourcePath = /^src\/main\/(?:java|resources|webapp)(?:\/|$)/;
 
-async function hasNoSonarSourceChanges(github, repo, pull) {
+async function hasNoSonarSourceChanges(github, repo, pull, fetchImpl) {
     // GitHub's pull request files endpoint lists at most 3,000 files.
     const expected = pull.changed_files;
     if (!Number.isInteger(expected) || expected < 1 || expected >= 3000 || !/^[a-f0-9]{40}$/.test(pull.base?.sha ?? '')) return false;
 
     const files = await github.paginate(github.rest.pulls.listFiles, { ...repo, pull_number: pull.number, per_page: 100 });
     if (files.length !== expected || new Set(files.map((file) => file.filename)).size !== expected) return false;
+    if (files.some((file) => file.status === 'renamed' && !file.previous_filename)) return false;
 
-    return files.every(({ filename, previous_filename: previous }) => {
-        if (typeof filename !== 'string' || filename.length === 0 || sourcePath.test(filename)) return false;
-        return previous === undefined || (typeof previous === 'string' && previous.length > 0 && !sourcePath.test(previous));
-    });
+    const paths = files.flatMap(({ filename, previous_filename: previous }) => (previous === undefined ? [filename] : [filename, previous]));
+    if (paths.some((path) => typeof path !== 'string' || path.length === 0)) return false;
+    const sources = paths.filter((path) => sourcePath.test(path));
+    if (sources.length === 0) return true;
+
+    // Sonar analyzes some YAML resources (e.g. application.yml) but omits others. Check the PR's
+    // file tree independently of the missing metrics. One leaf is enough to rule out an empty analysis.
+    if (!sources.every((path) => /^src\/main\/resources\/.+\.ya?ml$/.test(path))) return false;
+    const query = new URLSearchParams({ component: project, pullRequest: String(pull.number), strategy: 'leaves', ps: '1' });
+    const response = await fetchImpl('https://sonarcloud.io/api/components/tree?' + query, { cache: 'no-store', signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw new Error('Cannot read Sonar file list: HTTP ' + response.status);
+    const { baseComponent, paging, components } = await response.json();
+    return (
+        baseComponent?.key === project &&
+        baseComponent.pullRequest === String(pull.number) &&
+        baseComponent.qualifier === 'TRK' &&
+        paging?.pageIndex === 1 &&
+        paging.pageSize === 1 &&
+        paging.total === 0 &&
+        Array.isArray(components) &&
+        components.length === 0
+    );
 }
 
 function count(measures, metric) {
@@ -53,8 +72,8 @@ async function checkPullRequestDuplication({ github, context, sha, pullRequest, 
         throw new Error('Invalid Sonar duplication response');
     const measures = data.component.measures;
     // Sonar omits all three metrics when the PR diff contains no analyzed source.
-    const emptyOutsideSource = measures.length === 0 && (await hasNoSonarSourceChanges(github, context.repo, pull));
-    const result = emptyOutsideSource
+    const noAnalyzedSource = measures.length === 0 && (await hasNoSonarSourceChanges(github, context.repo, pull, fetchImpl));
+    const result = noAnalyzedSource
         ? { duplicatedLines: 0, duplicatedBlocks: 0, newLines: 0 }
         : {
               duplicatedLines: count(measures, 'new_duplicated_lines'),
@@ -63,7 +82,7 @@ async function checkPullRequestDuplication({ github, context, sha, pullRequest, 
           };
     const after = await verifyFork({ pull: await currentPull(), fetchImpl });
     if (before.analysisDate !== after.analysisDate) throw new Error('Sonar analysis changed while reading duplication metrics; rerun verification');
-    if (emptyOutsideSource) {
+    if (noAnalyzedSource) {
         const latestPull = await currentPull();
         if (latestPull.base.sha !== pull.base.sha || latestPull.changed_files !== pull.changed_files) {
             throw new Error('GitHub PR comparison changed while verifying empty Sonar metrics');
