@@ -101,12 +101,13 @@ export abstract class CourseCompetency extends BaseCompetency {
     protected constructor(type: CourseCompetencyType) {
         super();
         this.type = type;
-        this.masteryThreshold = DEFAULT_MASTERY_THRESHOLD;
     }
 }
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction. */
 export class Competency extends CourseCompetency {
+    override masteryThreshold: number = DEFAULT_MASTERY_THRESHOLD;
+
     constructor() {
         super(CourseCompetencyType.COMPETENCY);
     }
@@ -170,13 +171,6 @@ export class CourseCompetencyProgress {
     averageStudentScore?: number;
 }
 
-export interface CompetencyRelation extends BaseEntity {
-    id?: number;
-    tailCompetency?: CourseCompetency;
-    headCompetency?: CourseCompetency;
-    type?: CompetencyRelationType;
-}
-
 export interface CourseCompetencyImportOptionsDTO {
     competencyIds: number[];
     sourceCourseId?: number;
@@ -192,20 +186,6 @@ export interface CompetencyRelationDTO extends BaseEntity {
     tailCompetencyId?: number;
     headCompetencyId?: number;
     relationType?: CompetencyRelationType;
-}
-
-/**
- * Converts a CompetencyRelationDTO to a CompetencyRelation
- * @param competencyRelationDTO
- */
-export function dtoToCompetencyRelation(competencyRelationDTO: CompetencyRelationDTO) {
-    const relation: CompetencyRelation = {
-        id: competencyRelationDTO.id,
-        tailCompetency: { id: competencyRelationDTO.tailCompetencyId },
-        headCompetency: { id: competencyRelationDTO.headCompetencyId },
-        type: competencyRelationDTO.relationType,
-    };
-    return relation;
 }
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction. */
