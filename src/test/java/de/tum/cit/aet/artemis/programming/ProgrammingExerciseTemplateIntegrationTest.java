@@ -47,20 +47,21 @@ import org.apache.maven.shared.invoker.MavenInvocationException;
 import org.gradle.tooling.BuildLauncher;
 import org.gradle.tooling.GradleConnector;
 import org.gradle.tooling.ProjectConnection;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -71,9 +72,6 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
-// ExecutionMode.SAME_THREAD ensures that all tests within this class are executed sequentially in the same thread, rather than in parallel or in a different thread.
-// This is important in the context of Maven because it avoids potential race conditions or inconsistencies that could arise if multiple test methods are executed simultaneously.
-@Execution(ExecutionMode.SAME_THREAD)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingIntegrationJenkinsLocalVCTemplateTest {
 
@@ -98,6 +96,19 @@ class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingInte
      * The JDK the template builds run on. The Java templates compile for Java 25, which is the JDK this test runs on as well.
      */
     private static final File JAVA_HOME = new File(System.getProperty("java.home"));
+
+    /**
+     * Holds the local Maven repository and the Gradle user home of the template builds. The builds of this class run one after the other and
+     * share them, so the dependencies and the Gradle distribution are downloaded once and not again for each of the eight builds. They are
+     * separate from the caches of the runner, so a build can neither be broken by them nor break them.
+     */
+    private Path buildCaches;
+
+    /** Connects to the Gradle daemon that runs all Gradle builds of this class, and stops it in the end. */
+    private final GradleConnector gradleConnector = GradleConnector.newConnector();
+
+    @Autowired
+    private TempFileUtilService tempFileUtilService;
 
     private ProgrammingExercise exercise;
 
@@ -126,6 +137,17 @@ class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingInte
         catch (Exception e) {
             log.debug("maven home not found", e);
         }
+    }
+
+    @BeforeAll
+    void createBuildCaches() throws IOException {
+        buildCaches = tempFileUtilService.createTempDirectory("artemis-template-build-caches");
+    }
+
+    @AfterAll
+    void deleteBuildCaches() {
+        gradleConnector.disconnect();
+        FileUtils.deleteQuietly(buildCaches.toFile());
     }
 
     private static boolean isMavenHomeSet() {
@@ -625,10 +647,7 @@ class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingInte
         }
         log.info("Found assignment/src at: {}", assignmentSrc);
 
-        // Use a fresh local Maven repository to avoid cache interference between tests
-        Path localMavenRepo = testRepositoryPath.resolve(".m2-test-repo");
-        Files.createDirectories(localMavenRepo);
-        log.info("Using isolated Maven local repository: {}", localMavenRepo);
+        Path localMavenRepo = buildCaches.resolve("maven");
 
         InvocationRequest mvnRequest = new DefaultInvocationRequest();
         mvnRequest.setJavaHome(JAVA_HOME);
@@ -754,21 +773,16 @@ class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingInte
     private int invokeGradle(Path testRepositoryPath) {
         log.info("Invoking Gradle in directory: {}", testRepositoryPath);
 
-        // Each Gradle invocation gets its own Gradle user home to prevent cache corruption
-        // when multiple test methods run in parallel and share /root/.gradle/caches
-        Path gradleUserHome = testRepositoryPath.resolve(".gradle-home-" + UUID.randomUUID().toString().substring(0, 8));
-
         // Use ExecutorService to enforce a timeout on Gradle builds
         // This prevents indefinite hangs in slow CI environments
         ExecutorService executor = Executors.newSingleThreadExecutor();
         Future<Integer> future = null;
         try {
             future = executor.submit(() -> {
-                try (ProjectConnection connector = GradleConnector.newConnector().forProjectDirectory(testRepositoryPath.toFile()).useBuildDistribution().connect()) {
+                try (ProjectConnection connector = gradleConnector.forProjectDirectory(testRepositoryPath.toFile()).useBuildDistribution().connect()) {
                     BuildLauncher launcher = connector.newBuild();
                     launcher.setJavaHome(JAVA_HOME);
-                    // Isolate Gradle user home to avoid transform cache corruption from parallel builds
-                    launcher.addArguments("-g", gradleUserHome.toAbsolutePath().toString());
+                    launcher.addArguments("-g", buildCaches.resolve("gradle").toAbsolutePath().toString());
                     // Resolve through the Maven Central mirror instead of Maven Central itself, which rate-limits CI runners.
                     launcher.addArguments("-I", writeGradleInitScriptUsingMirror(testRepositoryPath).getAbsolutePath());
                     String[] tasks = new String[] { "clean", "test" };
@@ -801,13 +815,6 @@ class ProgrammingExerciseTemplateIntegrationTest extends AbstractProgrammingInte
         }
         finally {
             executor.shutdownNow();
-            // Clean up the isolated Gradle user home to free disk space
-            try {
-                FileUtils.deleteDirectory(gradleUserHome.toFile());
-            }
-            catch (IOException e) {
-                log.warn("Could not clean up Gradle user home: {}", gradleUserHome, e);
-            }
         }
     }
 

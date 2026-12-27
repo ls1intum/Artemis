@@ -17,8 +17,6 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
@@ -56,7 +54,6 @@ import io.micrometer.registry.otlp.OtlpMeterRegistry;
  * Uses GreenMail to verify template rendering, i18n resolution, and SMTP delivery
  * for account-related emails and security notification emails.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final int EMAIL_TIMEOUT_MS = 5000;
