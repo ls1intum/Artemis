@@ -1,6 +1,5 @@
-import { HttpResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { Observable, defer } from 'rxjs';
+import { Observable } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
 import { toCompetencyWithTailRelation, toCourseCompetencyRequestDTO, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
 import { CompetencyWithTailRelationDTO, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
@@ -12,41 +11,39 @@ import { CompetencyWithTailRelation } from 'app/openapi/model/competency-with-ta
 import { CourseCompetencyResponse } from 'app/openapi/model/course-competency-response';
 
 @Service()
-export class PrerequisiteService extends CourseCompetencyService {
+export class PrerequisiteService {
     private readonly prerequisiteApi = inject(PrerequisiteApi);
+    private readonly courseCompetencyService = inject(CourseCompetencyService);
 
-    override getAllForCourse(courseId: number): Observable<HttpResponse<Prerequisite[]>> {
+    getAllForCourse(courseId: number): Observable<Prerequisite[]> {
         return this.prerequisiteApi.getPrerequisitesWithProgress(courseId).pipe(
-            // Preserve the response shape shared with CourseCompetencyService for body-only operations.
-            map((body) => new HttpResponse({ body: body?.map((dto) => this.hydrate(dto)) ?? [] })),
-            tap((response) => response.body?.forEach((value) => this.sendTitlesToEntityTitleService(value))),
+            map((dtos) => dtos.map((dto) => this.hydrate(dto))),
+            tap((prerequisites) => prerequisites.forEach((prerequisite) => this.courseCompetencyService.sendTitlesToEntityTitleService(prerequisite))),
         );
     }
 
-    override findById(prerequisiteId: number, courseId: number): Observable<HttpResponse<Prerequisite>> {
+    findById(prerequisiteId: number, courseId: number): Observable<Prerequisite> {
         return this.prerequisiteApi.getPrerequisite(prerequisiteId, courseId).pipe(
-            map((body) => new HttpResponse({ body: body ? this.hydrate(body) : null })),
-            tap((response) => this.sendTitlesToEntityTitleService(response.body)),
+            map((dto) => this.hydrate(dto)),
+            tap((prerequisite) => this.courseCompetencyService.sendTitlesToEntityTitleService(prerequisite)),
         );
     }
 
-    create(prerequisite: Prerequisite, courseId: number): Observable<HttpResponse<Prerequisite>> {
-        return defer(() => this.prerequisiteApi.createPrerequisite(courseId, toCourseCompetencyRequestDTO(prerequisite))).pipe(
-            map((response) => response.clone({ body: response.body ? this.hydrate(response.body) : null })),
-        );
+    create(prerequisite: Prerequisite, courseId: number): Observable<Prerequisite> {
+        return this.prerequisiteApi.createPrerequisite(courseId, toCourseCompetencyRequestDTO(prerequisite)).pipe(map((dto) => this.hydrate(dto)));
     }
 
-    importBulk(courseCompetencies: CourseCompetency[], courseId: number, importRelations: boolean) {
+    importBulk(courseCompetencies: CourseCompetency[], courseId: number, importRelations: boolean): Observable<CompetencyWithTailRelationDTO[]> {
         const payload: CompetencyImportOptions = {
             competencyIds: courseCompetencies.map((competency) => competency.id).filter((id): id is number => id !== undefined),
             importRelations,
             importExercises: false,
             importLectures: false,
         };
-        return this.prerequisiteApi.importPrerequisites(courseId, payload).pipe(map((response) => this.mapImportResponse(response)));
+        return this.prerequisiteApi.importPrerequisites(courseId, payload).pipe(map((dtos) => this.hydrateImported(dtos)));
     }
 
-    override importAll(courseId: number, sourceCourseId: number, importRelations: boolean) {
+    importAll(courseId: number, sourceCourseId: number, importRelations: boolean): Observable<CompetencyWithTailRelationDTO[]> {
         const payload: CompetencyImportOptions = {
             competencyIds: [],
             sourceCourseId,
@@ -54,17 +51,15 @@ export class PrerequisiteService extends CourseCompetencyService {
             importExercises: false,
             importLectures: false,
         };
-        return this.prerequisiteApi.importAllPrerequisitesFromCourse(courseId, payload).pipe(map((response) => this.mapImportResponse(response)));
+        return this.prerequisiteApi.importAllPrerequisitesFromCourse(courseId, payload).pipe(map((dtos) => this.hydrateImported(dtos)));
     }
 
     importStandardizedCompetencies(competencyIdsToImport: number[], courseId: number) {
         return this.prerequisiteApi.importStandardizedPrerequisites(courseId, competencyIdsToImport);
     }
 
-    update(prerequisite: Prerequisite, courseId: number): Observable<HttpResponse<Prerequisite>> {
-        return defer(() => this.prerequisiteApi.updatePrerequisite(courseId, toCourseCompetencyRequestDTO(prerequisite))).pipe(
-            map((body) => new HttpResponse({ body: body ? this.hydrate(body) : null })),
-        );
+    update(prerequisite: Prerequisite, courseId: number): Observable<Prerequisite> {
+        return this.prerequisiteApi.updatePrerequisite(courseId, toCourseCompetencyRequestDTO(prerequisite)).pipe(map((dto) => this.hydrate(dto)));
     }
 
     delete(prerequisiteId: number, courseId: number) {
@@ -73,11 +68,11 @@ export class PrerequisiteService extends CourseCompetencyService {
 
     private hydrate(dto: CourseCompetencyResponse): Prerequisite {
         const prerequisite = toPrerequisite(dto);
-        this.postProcessCompetency(prerequisite);
+        this.courseCompetencyService.postProcessCompetency(prerequisite);
         return prerequisite;
     }
 
-    private mapImportResponse(response: HttpResponse<CompetencyWithTailRelation[]>): HttpResponse<CompetencyWithTailRelationDTO[]> {
-        return response.clone({ body: response.body?.map((dto) => toCompetencyWithTailRelation(dto, (competency) => this.hydrate(competency))) ?? [] });
+    private hydrateImported(dtos: CompetencyWithTailRelation[]): CompetencyWithTailRelationDTO[] {
+        return dtos.map((dto) => toCompetencyWithTailRelation(dto, (competency) => this.hydrate(competency)));
     }
 }
