@@ -492,7 +492,7 @@ public class ProgrammingExerciseParticipationResource {
         var viewer = hasAccessToParticipationElseThrow(participation);
         checkParticipantRepositoryVisibilityElseThrow(participation);
         var commits = programmingExerciseParticipationService.getCommitInfos(participation.getVcsRepositoryUri());
-        var exercise = participation.getProgrammingExercise();
+        var exercise = participation.getProgrammingExerciseElseThrow();
         boolean teaches = authCheckService.isAtLeastTeachingAssistantForExercise(exercise, viewer);
         List<ProgrammingSubmissionWithResultsDTO> submissions = List.of();
         if (!commits.isEmpty() && !participationAuthCheckService.shouldHideExamExerciseResults(participation)) {
