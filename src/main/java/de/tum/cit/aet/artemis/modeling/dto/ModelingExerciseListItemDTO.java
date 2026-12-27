@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.util.ModelingDtoCollections;
@@ -31,6 +32,18 @@ public record ModelingExerciseListItemDTO(Long id, String title, String shortNam
         ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore,
         Boolean presentationScoreEnabled, Boolean teamMode, Set<String> categories, List<GradingCriterionDTO> gradingCriteria, Long courseId, CourseRefDTO course, Long examId,
         String examTitle, ModelingExerciseExamGroupDTO exerciseGroup) implements Serializable {
+
+    /**
+     * @param row        the exercise and its course
+     * @param categories all categories of the exercise
+     * @return the course management list item
+     */
+    public static ModelingExerciseListItemDTO forCourse(CourseExerciseListRowDTO row, Set<String> categories) {
+        var type = ExerciseType.MODELING;
+        return new ModelingExerciseListItemDTO(row.id(), row.title(), row.shortName(), type.getValue(), type, row.diagramType(), row.releaseDate(), row.dueDate(),
+                row.assessmentDueDate(), row.maxPoints(), row.bonusPoints(), row.includedInOverallScore(), row.presentationScoreEnabled(), row.mode() == ExerciseMode.TEAM,
+                categories, null, row.courseId(), row.course(), null, null, null);
+    }
 
     /**
      * Creates a {@link ModelingExerciseListItemDTO} from the given {@link ModelingExercise}.

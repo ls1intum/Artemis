@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Component } from '@angular/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { By } from '@angular/platform-browser';
-import { NgClass } from '@angular/common';
+import { Location, NgClass } from '@angular/common';
 import { Router, RouterModule, RouterOutlet } from '@angular/router';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { of } from 'rxjs';
@@ -36,6 +36,21 @@ import { LLMSelectionDecision, LLM_MODAL_DISMISSED } from 'app/account/user/shar
 import { AccountService } from 'app/core/auth/account.service';
 import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
 import { User } from 'app/account/user/user.model';
+
+/** A page that keeps the navigation away while it has unsaved changes. */
+@Component({ template: '' })
+class PageWithUnsavedChangesComponent {}
+
+@Component({ template: '' })
+class LandingStubComponent {
+    static created = 0;
+
+    constructor() {
+        LandingStubComponent.created++;
+    }
+}
+
+let leaveAllowed = true;
 
 class MockThemeService {
     initialize() {
@@ -73,6 +88,8 @@ describe('AppComponent', () => {
                         children: [{ path: 'child', component: EmptyRouteComponent }],
                     },
                     { path: 'regular-page', component: EmptyRouteComponent },
+                    { path: 'unsaved-changes', component: PageWithUnsavedChangesComponent, canDeactivate: [() => leaveAllowed] },
+                    { path: '', pathMatch: 'full', component: LandingStubComponent },
                 ]),
             ],
             providers: [
@@ -124,6 +141,68 @@ describe('AppComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+        leaveAllowed = true;
+        document.body.classList.remove('transparent-background');
+    });
+
+    describe('skeleton', () => {
+        const shownPage = () => fixture.debugElement.query(By.directive(PageWithUnsavedChangesComponent))?.componentInstance;
+
+        it('keeps the page and its unsaved changes when its guard cancels a navigation to the landing page', async () => {
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/unsaved-changes'));
+            await fixture.whenStable();
+            const page = shownPage();
+            expect(page).toBeDefined();
+            leaveAllowed = false;
+
+            const navigated = await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/'));
+            await fixture.whenStable();
+
+            expect(navigated).toBe(false);
+            expect(comp.showSkeleton()).toBe(true);
+            expect(document.body.classList).not.toContain('transparent-background');
+            expect(shownPage()).toBe(page);
+        });
+
+        it.each([
+            ['/', false],
+            ['/courses/1/exercises/2/problem-statement', false],
+            ['/courses', true],
+        ])('decides from the URL %s whether to show the skeleton before the first navigation has ended', (url, shown) => {
+            vi.spyOn(TestBed.inject(Location), 'path').mockReturnValue(url);
+            document.body.classList.remove('transparent-background');
+            const created = TestBed.createComponent(AppComponent);
+
+            created.detectChanges();
+
+            expect(created.componentInstance.showSkeleton()).toBe(shown);
+            expect(created.debugElement.query(By.css('jhi-footer')) !== null).toBe(shown);
+            expect(document.body.classList.contains('transparent-background')).toBe(!shown);
+        });
+
+        it('hides the skeleton once the navigation to the landing page has ended', async () => {
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/unsaved-changes'));
+            await fixture.whenStable();
+
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/'));
+            await fixture.whenStable();
+
+            expect(comp.showSkeleton()).toBe(false);
+            expect(document.body.classList).toContain('transparent-background');
+        });
+
+        it('creates the page only once when the skeleton changes with the navigation to it', async () => {
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/unsaved-changes'));
+            await fixture.whenStable();
+            LandingStubComponent.created = 0;
+
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/'));
+            await fixture.whenStable();
+
+            expect(comp.showSkeleton()).toBe(false);
+            expect(LandingStubComponent.created).toBe(1);
+            expect(fixture.debugElement.queryAll(By.directive(LandingStubComponent))).toHaveLength(1);
+        });
     });
 
     it('should display footer if there is no exam', () => {

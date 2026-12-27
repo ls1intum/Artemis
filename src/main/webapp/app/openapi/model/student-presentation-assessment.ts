@@ -9,6 +9,7 @@
  */
 
 import type { PresentationAssessment } from './presentation-assessment';
+import type { PresentationAssessmentMode } from './presentation-assessment-mode';
 
 export interface StudentPresentationAssessment {
     presentationAssessment?: PresentationAssessment;
@@ -18,17 +19,8 @@ export interface StudentPresentationAssessment {
     passed?: boolean;
     rubricScore?: number;
     language?: string;
-    mode?: StudentPresentationAssessmentModeEnum;
+    mode?: PresentationAssessmentMode;
     location?: string;
     meetingLink?: string;
     remark?: string;
 }
-
-export type StudentPresentationAssessmentModeEnum = 'ONLINE' | 'IN_PERSON';
-
-export const StudentPresentationAssessmentModeEnum = {
-    Online: 'ONLINE' as const,
-    InPerson: 'IN_PERSON' as const,
-} as const;
-
-export const StudentPresentationAssessmentModeEnumValues = ['ONLINE', 'IN_PERSON'] as const;

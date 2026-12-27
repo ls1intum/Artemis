@@ -28,7 +28,7 @@ describe('Component Tests', () => {
         describe('PasswordStrengthBarComponents', () => {
             it('should initialize with default values', () => {
                 expect(comp.calculateStrengthScore('')).toBe(0);
-                expect(comp.strengthColors).toEqual(['#F00', '#F90', '#FF0', '#9F0', '#0F0']);
+                expect(comp.strengthColors).toEqual(['var(--danger)', 'var(--danger)', 'var(--warning)', 'var(--success)', 'var(--success)']);
                 expect(comp.getStrengthColorAndLevel(0).filledSegments).toBe(1);
                 expect(comp.getStrengthColorAndLevel(0).color).toBe(comp.strengthColors[0]);
             });
@@ -51,9 +51,9 @@ describe('Component Tests', () => {
             it('should set color in correct amount on password change', () => {
                 const testValues = ['aa', 'aabb^65+', 'Aa090(**)+-07365'];
                 const expectedResults = [
-                    { filledSegments: 1, color: 'rgb(255, 0, 0)' },
-                    { filledSegments: 4, color: 'rgb(153, 255, 0)' },
-                    { filledSegments: 5, color: 'rgb(0, 255, 0)' },
+                    { filledSegments: 1, color: 'var(--danger)' },
+                    { filledSegments: 4, color: 'var(--success)' },
+                    { filledSegments: 5, color: 'var(--success)' },
                 ];
 
                 testValues.forEach((testValue, index) => {

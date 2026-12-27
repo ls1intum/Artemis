@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.programming.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.util.TimeLogUtil.formatDurationFrom;
 
-import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
@@ -52,13 +51,11 @@ public class PlantUmlResource {
      * @param plantuml     PlantUML command(s)
      * @param useDarkTheme whether the dark theme should be used
      * @return ResponseEntity PNG stream
-     * @throws IOException if generateImage can't create the PNG
      */
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @GetMapping("png")
     @EnforceAtLeastStudent
-    public ResponseEntity<byte[]> generatePng(@RequestParam("plantuml") String plantuml, @RequestParam(value = "useDarkTheme", defaultValue = "false") boolean useDarkTheme)
-            throws IOException {
+    public ResponseEntity<byte[]> generatePng(@RequestParam("plantuml") String plantuml, @RequestParam(value = "useDarkTheme", defaultValue = "false") boolean useDarkTheme) {
         long start = System.nanoTime();
         final var png = plantUmlService.generatePng(plantuml, useDarkTheme);
         log.debug("PlantUml.generatePng took {}", formatDurationFrom(start));
@@ -66,19 +63,17 @@ public class PlantUmlResource {
     }
 
     /**
-     * Generate svn diagram for given PlantUML commands
+     * Generate SVG diagram for given PlantUML commands
      *
      * @param plantuml     PlantUML command(s)
      * @param useDarkTheme whether the dark theme should be used
-     * @return ResponseEntity PNG stream
-     * @throws IOException if generateImage can't create the PNG
+     * @return the SVG text
      */
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @GetMapping("svg")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
-    public ResponseEntity<String> generateSvg(@RequestParam("plantuml") String plantuml, @RequestParam(value = "useDarkTheme", defaultValue = "false") boolean useDarkTheme)
-            throws IOException {
+    public ResponseEntity<String> generateSvg(@RequestParam("plantuml") String plantuml, @RequestParam(value = "useDarkTheme", defaultValue = "false") boolean useDarkTheme) {
         long start = System.nanoTime();
         final var svg = plantUmlService.generateSvg(plantuml, useDarkTheme);
         log.debug("PlantUml.generateSvg took {}", formatDurationFrom(start));

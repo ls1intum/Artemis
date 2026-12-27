@@ -1,12 +1,12 @@
 jhi-iris-citation-text {
     /* Base z-index for citation layering */
-    --iris-citation-bg: var(--iris-tertiary-background);
-    --iris-citation-summary-bg: var(--iris-tertiary-background);
-    --iris-citation-agg-bg: color-mix(in srgb, var(--iris-accent-background) 60%, var(--iris-accent-border-color));
-    --iris-citation-agg-text: var(--iris-primary-background);
-    --iris-citation-icon-bg: var(--iris-label-color);
-    --iris-citation-source-color: var(--iris-label-color);
-    --iris-citation-lecture-color: var(--iris-label-color);
+    --iris-citation-bg: var(--raised-bg);
+    --iris-citation-summary-bg: var(--raised-bg);
+    --iris-citation-agg-bg: var(--text-body-secondary);
+    --iris-citation-agg-text: var(--module-bg);
+    --iris-citation-icon-bg: var(--text-body-secondary);
+    --iris-citation-source-color: var(--text-body-secondary);
+    --iris-citation-lecture-color: var(--text-body-secondary);
 }
 
 jhi-iris-citation-text .iris-citation-group,
@@ -22,6 +22,7 @@ jhi-iris-citation-text .iris-citation__count {
     align-items: center;
     padding: 2px 6px;
     border-radius: 999px;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.85em;
     line-height: 1.2;
 }
@@ -93,6 +94,7 @@ jhi-iris-citation-text .iris-citation__summary--flipped {
 
 jhi-iris-citation-text .iris-citation-group .iris-citation__summary,
 jhi-iris-citation-text .iris-citation-single .iris-citation__summary {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.85em;
 }
 
@@ -153,6 +155,7 @@ jhi-iris-citation-text .iris-citation__summary-item--clickable:active {
 
 jhi-iris-citation-text .iris-citation__summary-text {
     display: block;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.9rem;
 }
 
@@ -167,7 +170,7 @@ jhi-iris-citation-text .iris-citation__summary-meta {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     line-height: 1.2;
     color: var(--iris-citation-lecture-color);
 }
@@ -188,6 +191,7 @@ jhi-iris-citation-text .iris-citation__nav {
     justify-content: space-between;
     gap: 8px;
     padding-top: 6px;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.9em;
     align-self: center;
     transform: translateX(calc(0px - var(--iris-citation-shift, 0px)));

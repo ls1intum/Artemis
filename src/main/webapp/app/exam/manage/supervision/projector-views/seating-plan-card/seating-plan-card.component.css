@@ -20,7 +20,7 @@
     align-items: center;
     gap: 8px;
     margin: 0;
-    font-size: 20px;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
@@ -48,7 +48,7 @@
 .seating-plan-card-legend,
 .seating-plan-card-label {
     padding: 0;
-    font-size: 16px;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 

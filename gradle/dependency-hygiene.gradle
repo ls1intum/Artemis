@@ -139,6 +139,9 @@ ext.registerClasspathHygieneCheck = { String taskName, String classpathName ->
         def forbidden = forbiddenRuntimeModules
         def allowed = allowedDuplicateClassJars
 
+        // The jars of the project dependencies (the JPlag client) must be built before the task opens them.
+        inputs.files(configurations.named(classpathName)).withPropertyName('classpathJars').withNormalizer(ClasspathNormalizer)
+
         doLast {
             verifyDuplicateClassScanner()
             def problems = []

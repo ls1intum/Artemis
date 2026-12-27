@@ -2,52 +2,18 @@ package de.tum.cit.aet.artemis.core.config;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mockStatic;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
-import org.junit.jupiter.api.parallel.ResourceLock;
-import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.env.MockEnvironment;
 
 import de.tum.cit.aet.artemis.core.exception.ConflictingPasskeyConfigurationException;
 import de.tum.cit.aet.artemis.core.exception.InvalidAdminConfigurationException;
-import net.sourceforge.plantuml.security.SecurityProfile;
-import net.sourceforge.plantuml.security.SecurityUtils;
 
-@Isolated("Changes PlantUML JVM security properties during validation.")
-@ResourceLock(Resources.SYSTEM_PROPERTIES)
 class ConfigurationValidatorBoundaryTest {
-
-    private MockedStatic<SecurityUtils> diagramSecurity;
-
-    private String originalProfile;
-
-    @BeforeEach
-    void setUp() {
-        originalProfile = System.getProperty("PLANTUML_SECURITY_PROFILE");
-        System.setProperty("PLANTUML_SECURITY_PROFILE", "SANDBOX");
-        diagramSecurity = mockStatic(SecurityUtils.class);
-        diagramSecurity.when(SecurityUtils::getSecurityProfile).thenReturn(SecurityProfile.SANDBOX);
-    }
-
-    @AfterEach
-    void restoreProfile() {
-        diagramSecurity.close();
-        if (originalProfile == null) {
-            System.clearProperty("PLANTUML_SECURITY_PROFILE");
-        }
-        else {
-            System.setProperty("PLANTUML_SECURITY_PROFILE", originalProfile);
-        }
-    }
 
     @ParameterizedTest
     @NullAndEmptySource

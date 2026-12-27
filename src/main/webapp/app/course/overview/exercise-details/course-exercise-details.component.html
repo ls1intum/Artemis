@@ -24,6 +24,7 @@
             (newParticipation)="onNewParticipation($event)"
             (toggleSidebar)="toggleSidebar()"
             (showsPillsChange)="titleBarShowsPills.set($event)"
+            [(displayedResult)]="displayedHistoryResult"
         />
 
         <jhi-programming-exercise-build-window-notice [exercise]="exercise" [participation]="activeParticipation()" [practiceMode]="participationMode() === 'practice'" />
@@ -34,11 +35,13 @@
             [participationMode]="participationMode()"
             [studentParticipation]="activeParticipation()"
             [irisEnabled]="irisEnabled() && irisChatEnabled()"
+            [metisEnabled]="metisEnabled()"
             [courseId]="courseId"
             [gradedStudentParticipation]="gradedStudentParticipation()"
             [practiceParticipation]="practiceStudentParticipation()"
             [plagiarismCaseInfo]="plagiarismCaseInfo()"
             [latestRatedResult]="latestRatedResult()"
+            [latestTutorAssessment]="latestTutorAssessment()"
             [resultWithComplaint]="resultWithComplaint()"
             [allowComplaintsForAutomaticAssessments]="allowComplaintsForAutomaticAssessments()"
             [exampleSolutionInfo]="exampleSolutionInfo()"
@@ -46,6 +49,7 @@
             [athenaEnabled]="athenaEnabled"
             [quizLiveStatus]="participationMode() === 'graded' ? liveQuizStatus() : undefined"
             [titleBarShowsPills]="titleBarShowsPills()"
+            [(displayedResult)]="displayedHistoryResult"
             [collapseSidePanels]="focusMode() ?? false"
             (quizSubmitted)="onQuizSubmitted($event)"
             (liveQuizStatusChange)="onLiveQuizStatusChange($event)"

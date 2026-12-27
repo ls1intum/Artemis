@@ -74,6 +74,19 @@ describe('Landing informational sections', () => {
             expectSafeExternalLinks(Array.from(fixture.nativeElement.querySelectorAll('a.hero-action')));
         });
 
+        it('should link students and instructors to their respective Metis walkthroughs', async () => {
+            const fixture = await render(LandingHeroComponent);
+            const links = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('a[href$="/comprehension-checks"]'));
+
+            expectSafeExternalLinks(links);
+            expect(links.map((link) => link.href)).toEqual([
+                'https://docs.artemis.tum.de/student/exercises/comprehension-checks',
+                'https://docs.artemis.tum.de/instructor/exercises/programming-exercise/comprehension-checks',
+            ]);
+            expect(links[0].textContent).toContain('landing.hero.metis.student');
+            expect(links[1].textContent).toContain('landing.hero.metis.instructor');
+        });
+
         it('should navigate to the sign-in page when the primary action is used', async () => {
             const fixture = await render(LandingHeroComponent);
             const router = TestBed.inject(Router);

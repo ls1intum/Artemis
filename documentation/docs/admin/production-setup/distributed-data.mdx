@@ -2,7 +2,7 @@
 id: distributed-data
 title: Distributed Data with Redis or Valkey
 sidebar_label: Distributed Data with Redis or Valkey
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -62,7 +62,7 @@ Redis and Valkey retain shared state across an Artemis restart. The following st
 that already use either store.
 
 Artemis assigns a schema version to its Redis or Valkey data. Stored structures use versioned keys such as
-`artemis:v2:{buildJobQueue}`. The metadata keys are deliberately readable without an Artemis-specific codec:
+`artemis:v3:{buildJobQueue}`. The metadata keys are deliberately readable without an Artemis-specific codec:
 
 ```text
 artemis:distributed-data-schema
@@ -83,22 +83,41 @@ startup, so a store that has never been migrated goes from `0` through `1` to th
 
 </Callout>
 
-1. Schedule a maintenance window in which no Artemis or build-agent node uses the distributed store.
-2. Stop every Artemis core, dedicated build agent and AI worker connected to that store.
-3. Prevent process supervisors or orchestration platforms from restarting an old node automatically.
-4. Create and retain a consistent Redis or Valkey backup according to the product's backup procedure.
-5. Verify that no old Artemis process remains connected.
-6. Start one core node with the new Artemis release and wait until it is ready.
-7. Verify the migration as described below.
-8. Start the remaining cores, dedicated build agents and AI workers with exactly the same Artemis release.
+1. Schedule a maintenance window. Suspend new submissions, scheduled builds and manual rebuilds. Keep the old core
+   nodes and build agents running so they can finish the work already in the queues.
+2. Wait until **Queued Build Jobs** and **Running Build Jobs** both show zero in the build overview. Leave the agents
+   available until the queue is empty. **Pause All Agents** prevents agents from picking up queued jobs.
+3. As an administrator, check that `GET /api/admin/queued-results` returns an empty list (`[]`). This endpoint
+   includes deferred results. Recheck it along with `GET /api/admin/queued-jobs` and `GET /api/admin/running-jobs`
+   after the last build finishes. All three must return empty lists. If work remains, let it finish. Clearing a
+   queue discards its contents.
+4. Keep every old core and build agent running while Artemis finishes grading. A result leaves the queue before
+   grading starts. A solution build can then schedule a template build on another thread, even when all three
+   lists are empty. On each core, wait for a fresh `Result executor health` log entry after the last result with
+   `active=0`, `queueSize=0` and `resultQueue=0`. Artemis logs these counts every five minutes.
+5. Check that the follow-up builds have finished. On each core, use a JVM thread dump that includes virtual
+   threads (for example, `jcmd <pid> Thread.dump_to_file <path>`) and wait until no `local-ci-result-follow-up`
+   thread remains. Recheck all three endpoints from step 3. If any build or result appeared, repeat steps 2–5
+   before stopping any node.
+6. If you use AI workers, wait for generation and pending deliveries to finish.
+7. Prevent automatic restarts and stop every old core node, dedicated build agent and AI worker. Verify that no old
+   Artemis process remains connected to the store.
+8. Create and retain a consistent Redis or Valkey backup according to the product's backup procedure.
+9. Start one core node with the new Artemis release and wait until it is ready.
+10. Verify the migration as described below. Start the remaining cores, dedicated build agents and AI workers with
+   exactly the same release. Resume submissions and scheduled builds once the agents are available.
 
 Starting several new nodes together is safe because they coordinate migration with a distributed lock. Starting one
 node first makes failures and migration progress easier to diagnose.
 
 ## What the migration preserves
 
-Every migration moves the data that cannot be reconstructed safely. The initial schema `0` to `1` migration carries
-these structures:
+Each step preserves only the structures listed for that step. If you skip a release, check every step on the
+upgrade path.
+
+### Schema `0` to `1`
+
+The initial migration preserves the following structures.
 
 | Structure | Why it is preserved |
 |---|---|
@@ -108,11 +127,9 @@ these structures:
 | `features` | Contains runtime feature-toggle changes made by an administrator. |
 | `pyris-job-map` | Tracks in-flight Iris jobs and their remaining expiry time. |
 
-`deferredBuildResultQueue` was introduced after schema `1`. It holds results awaiting exercise result-processing admission;
-future schema migrations must preserve it alongside `buildResultQueue`. Deferred results remain visible in the admin
-result-queue listing and are retried every five seconds without queue-listener events. The admin clear operation
-clears both result queues. Before downgrading to a release without deferred-result support, let the current release
-drain both queues; the older release cannot process the deferred queue.
+`deferredBuildResultQueue` holds results waiting for Artemis to admit them for processing. The administrator's result
+queue includes both these results and those in `buildResultQueue`. Artemis retries deferred results every five seconds.
+The clear operation discards both queues.
 
 Result writers share 256 named permits per exercise across the cluster. Deletion closes admission, cancels builds and
 waits for every permit before removing exercise data; ordinary results can otherwise be graded concurrently. A deletion
@@ -122,18 +139,14 @@ The permits use the configured provider's ordinary AP locks and inherit their pa
 
 Do not mix this permit protocol with an earlier release that used one result-processing mutex: stop all old core
 processes before starting replacements, including any core that can process results or delete exercises. Keep admission
-closed during the transition. Neither the retained result queues nor the distributed-data schema needs to be cleared.
+closed during the transition. Let the queues drain before upgrading.
 
 ### Schema `1` to `2`
 
-Schema `2` stores the class of every test in the build result. Both result queues hold build results in the old layout, which
-the new release cannot read, so the migration **discards** them: `buildResultQueue` and `deferredBuildResultQueue`.
-A finished build whose result had not yet been written to the database at the moment of the upgrade loses its feedback,
-and the student needs a new build (a new push, or a retrigger by the instructor). To avoid this, first stop new builds from starting
-(**Pause All Agents** in the build agent administration), then wait until the running builds (`processingJobs`) have finished and both result queues are empty,
-and only then stop the old nodes. A build that is still running can add a result to a queue after you checked it. Builds that are queued stay queued
-and run after the upgrade. A build that was still running on a node you stopped is not continued: it is marked as missing and rebuilt automatically, which takes about
-five to ten minutes with the default `artemis.continuous-integration.retry-missing-jobs-interval-seconds`. The structures whose types did not change move over unchanged:
+Schema `2` stores the class of every test in the build result. This step discards `buildResultQueue` and
+`deferredBuildResultQueue` because Artemis cannot read the old result format. Feedback that has yet to reach the
+database requires a new build. This step preserves the following structures. If your target release uses schema
+`3`, the next step runs in the same startup and discards queued and running builds as well.
 
 | Structure | Why it is preserved |
 |---|---|
@@ -141,25 +154,44 @@ five to ten minutes with the default `artemis.continuous-integration.retry-missi
 | `processingJobs` | Tracks builds that are already assigned to an agent. |
 | `features` | Contains runtime feature-toggle changes made by an administrator. |
 | `pyris-job-map-v2` | Tracks in-flight Iris jobs and their remaining expiry time. |
+| `pyris-chat-job-client-id-map`, `pyris-chat-material-version-map`, `pyris-global-search-material-version-map` | Preserve the browser tab and material versions needed by Iris callbacks. |
 
-Everything else starts empty, as in the first migration. A store that has never been migrated goes through `0` and `1` and
-ends at `2` in the same startup.
+### Schema `2` to `3`
 
-Other distributed structures start empty in the initial schema `0` to `1` migration. They contain reconstructible or transient state such as
-build-agent registrations, websocket presence, caches, and topic messages. A user whose short-lived operation was in
-progress, for example an LTI launch, may need to retry it after the maintenance window.
+<Callout variant={CalloutVariant.warning}>
+
+  This migration discards queued builds, running job records and pending results, including those for exercises
+  with a single container. [Drain all four structures before stopping the old nodes](#prepare-an-upgrade).
+
+</Callout>
+
+Schema `3` adds build group information to each job. The following structures contain jobs in the previous format
+and start empty after the migration.
+
+| Structure | Work to finish before shutdown |
+|---|---|
+| `buildJobQueue` | Jobs waiting for an agent |
+| `processingJobs` | Jobs already assigned to an agent |
+| `buildResultQueue` | Finished builds awaiting result processing |
+| `deferredBuildResultQueue` | Results waiting for another processing attempt |
+
+If the upgrade interrupted a build, check that its submission has a completed result. Artemis can retry missing jobs
+during the first hour after submission, subject to the retry limit. If a submission still lacks a result, ask the
+instructor to trigger a new build.
+
+Artemis carries over runtime feature toggles, pending Iris jobs and their callback data, and the saved Hyperion
+generation artifacts, transcripts, file changes and usage data. Expiring entries keep their remaining lifetime.
 
 Entries are moved incrementally, and the schema version is published only after migration finishes. If the migrating
 node stops, start it again with the same new release. The migration resumes safely.
 
 ## Verify the migration
 
-The first new node logs messages similar to:
+For an upgrade from schema `2` to `3`, the first new node logs these messages.
 
 ```text
-Distributed store predates schema versions, treating its contents as version 0
-Migrating distributed data from schema version 0 to 1
-Distributed data is now at schema version 1
+Migrating distributed data from schema version 2 to 3
+Distributed data is now at schema version 3
 ```
 
 A store that is already at a numbered version logs only the steps that are still missing.
@@ -169,10 +201,10 @@ Read the metadata with `redis-cli` or the equivalent `valkey-cli` commands:
 ```bash
 redis-cli GET artemis:distributed-data-schema
 redis-cli GET artemis:distributed-data-schema:release
-redis-cli --scan --pattern 'artemis:v2:*'
+redis-cli --scan --pattern 'artemis:v3:*'
 ```
 
-The first command must report the schema expected by the release. The second reports the Artemis release that last
+The first command must report `3` for this release. The second reports the Artemis release that last
 completed a migration. Use `SCAN`, not `KEYS`, when inspecting a production store.
 
 Do not edit the schema metadata or move keys manually. A node refuses to start when it encounters malformed metadata,

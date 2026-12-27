@@ -1,23 +1,8 @@
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-    AfterViewInit,
-    Component,
-    DestroyRef,
-    ElementRef,
-    HostListener,
-    OnDestroy,
-    ViewEncapsulation,
-    computed,
-    effect,
-    inject,
-    input,
-    output,
-    signal,
-    viewChild,
-} from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewEncapsulation, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { EMPTY, Observable, Subject, Subscription, defer, of } from 'rxjs';
-import { catchError, finalize, map, switchMap, take, tap } from 'rxjs/operators';
+import { EMPTY, Observable, Subject, Subscription, of } from 'rxjs';
+import { catchError, finalize, map, switchMap, tap } from 'rxjs/operators';
 import { ProgrammingExerciseTestCase } from 'app/programming/shared/entities/programming-exercise-test-case.model';
 import { ProblemStatementAnalysis } from 'app/programming/manage/instructions-editor/analysis/programming-exercise-instruction-analysis.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -75,6 +60,7 @@ import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
     styleUrls: ['./programming-exercise-editable-instruction.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
+        NgTemplateOutlet,
         MarkdownEditorMonacoComponent,
         FaIconComponent,
         TranslateDirective,
@@ -87,7 +73,6 @@ import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
     ],
 })
 export class ProgrammingExerciseEditableInstructionComponent implements AfterViewInit, OnDestroy {
-    private readonly destroyRef = inject(DestroyRef);
     private programmingExerciseService = inject(ProgrammingExerciseService);
     private alertService = inject(AlertService);
     private programmingExerciseParticipationService = inject(ProgrammingExerciseParticipationService);
@@ -150,9 +135,8 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
     readonly markdownEditorMonaco = viewChild(MarkdownEditorMonacoComponent);
     private readonly markdownEditorHost = viewChild<MarkdownEditorMonacoComponent, ElementRef<HTMLElement>>(MarkdownEditorMonacoComponent, { read: ElementRef });
 
-    readonly showStatus = input<boolean>(true);
-    // If the programming exercise is being created, some features have to be disabled (saving the problemStatement & querying test cases).
-    readonly editMode = input<boolean>(true);
+    /** In a form the editor is one of its fields, in a frame and saved with the form. Elsewhere it saves the statement itself, with a button, a status and Ctrl+S. */
+    readonly inForm = input(false);
     readonly canonicalBaseIsolation = input(false);
     readonly awaitingCanonicalSync = signal(false);
     readonly enableResize = input<boolean>(true);
@@ -162,8 +146,6 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
      * Use this when embedding in a layout that controls height (e.g., code editor view).
      */
     readonly externalHeight = input<boolean>(false);
-    readonly showSaveButton = input<boolean>(false);
-    readonly beforeSave = input<(() => Observable<boolean>) | undefined>();
     /**
      * Whether to show the preview button and default preview in the markdown editor.
      * Set to false when using an external preview component (e.g., in the code editor).
@@ -173,6 +155,8 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
     readonly enableExerciseReviewComments = input<boolean>(false);
 
     readonly isGeneratingOrRefining = input<boolean>(false);
+    /** Whether the editor offers its own AI actions: the menu in the toolbar and the button beside a selection. */
+    readonly aiActionsVisible = input(true);
 
     readonly mode = input<MonacoEditorMode>('normal');
 
@@ -188,7 +172,6 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
     readonly hasUnsavedChanges = output<boolean>();
     readonly instructionChange = output<string>();
     readonly onProblemStatementSaved = output<void>();
-    readonly canonicalProblemStatementSaved = output<string | undefined>();
     readonly onNavigateToReviewCommentLocation = output<ReviewThreadLocation>();
     generateHtmlSubject: Subject<void> = new Subject<void>();
 
@@ -218,6 +201,12 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
             if (activeElement instanceof HTMLElement && this.markdownEditorHost()?.nativeElement.contains(activeElement)) {
                 activeElement.blur();
             }
+        });
+
+        // The AI area of the page opens and closes above the editor, so the position that was stored for the current selection is wrong afterwards.
+        effect(() => {
+            this.aiActionsVisible();
+            this.hideInlineRefinementButton();
         });
 
         /**
@@ -303,38 +292,18 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
     }
 
     private persistProblemStatement(): Observable<void> {
-        if (this.isGeneratingOrRefining() || this.awaitingCanonicalSync()) return EMPTY;
-        const beforeSave = this.beforeSave();
-        if (!beforeSave) return this.persistRevalidatedProblemStatement();
-        if (this.savingInstructions()) return EMPTY;
-        this.savingInstructions.set(true);
-        return defer(beforeSave).pipe(
-            take(1),
-            takeUntilDestroyed(this.destroyRef),
-            switchMap((allowed) => (allowed ? this.persistRevalidatedProblemStatement() : EMPTY)),
-            finalize(() => this.savingInstructions.set(false)),
-            catchError(() => {
-                this.alertService.error('artemisApp.programmingExercise.problemStatementCouldNotBeUpdated');
-                return EMPTY;
-            }),
-        );
-    }
-
-    private persistRevalidatedProblemStatement(): Observable<void> {
         if (this.isGeneratingOrRefining() || this.awaitingCanonicalSync()) {
             return EMPTY;
         }
         this.savingInstructions.set(true);
         const currentProblemStatement = this.getCurrentContent() ?? this.exercise().problemStatement;
         const problemStatementToSave = currentProblemStatement?.trim() || undefined;
-        const exerciseId = this.exercise().id;
         const submittedRevision = this.problemStatementRevision;
         const acknowledgeCanonicalSave = this.createCanonicalSaveAcknowledgement();
         return this.programmingExerciseService.updateProblemStatement(this.exercise().id!, problemStatementToSave).pipe(
             tap((response) => {
                 if (response.body) {
                     acknowledgeCanonicalSave(response.body.problemStatement);
-                    if (this.exercise().id === exerciseId) this.canonicalProblemStatementSaved.emit(response.body.problemStatement);
                 }
                 if (submittedRevision === this.problemStatementRevision && (this.getCurrentContent() ?? this.exercise().problemStatement) === currentProblemStatement) {
                     this.unsavedChanges = false;
@@ -354,7 +323,7 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
 
     @HostListener('document:keydown.control.s', ['$event'])
     saveOnControlAndS(event: Event) {
-        if (!navigator.userAgent.includes('Mac')) {
+        if (!this.inForm() && !navigator.userAgent.includes('Mac')) {
             event.preventDefault();
             this.saveInstructions(event);
         }
@@ -362,7 +331,7 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
 
     @HostListener('document:keydown.meta.s', ['$event'])
     saveOnCommandAndS(event: Event) {
-        if (navigator.userAgent.includes('Mac')) {
+        if (!this.inForm() && navigator.userAgent.includes('Mac')) {
             event.preventDefault();
             this.saveInstructions(event);
         }
@@ -408,34 +377,31 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
             this.testCaseSubscription.unsubscribe();
         }
 
-        // Only set up a subscription for test cases if the exercise already exists.
-        if (this.editMode()) {
-            this.testCaseSubscription = this.testCaseService
-                .subscribeForTestCases(this.exercise().id!)
-                .pipe(
-                    switchMap((testCases: ProgrammingExerciseTestCase[] | undefined) => {
-                        // If there are test cases, map them to their names, sort them and use them for the markdown editor.
-                        if (testCases) {
-                            const sortedTestCaseNames = testCases
-                                .filter((testCase) => testCase.active)
-                                .map((testCase) => testCase.testName!)
-                                .sort((a, b) => a.localeCompare(b));
-                            return of(sortedTestCaseNames);
-                        } else if (this.exercise().templateParticipation) {
-                            // Legacy case: If there are no test cases, but a template participation, use its feedbacks for generating test names.
-                            return this.loadTestCasesFromTemplateParticipationResult(this.exercise().templateParticipation!.id!);
-                        }
-                        return of();
-                    }),
-                    tap((testCaseNames: string[]) => {
-                        this.exerciseTestCases.set(testCaseNames);
-                        const cases = this.exerciseTestCases().map((value) => ({ value, id: value }));
-                        this.testCaseAction.setValues(cases);
-                    }),
-                    catchError(() => of()),
-                )
-                .subscribe();
-        }
+        this.testCaseSubscription = this.testCaseService
+            .subscribeForTestCases(this.exercise().id!)
+            .pipe(
+                switchMap((testCases: ProgrammingExerciseTestCase[] | undefined) => {
+                    // If there are test cases, map them to their names, sort them and use them for the markdown editor.
+                    if (testCases) {
+                        const sortedTestCaseNames = testCases
+                            .filter((testCase) => testCase.active)
+                            .map((testCase) => testCase.testName!)
+                            .sort((a, b) => a.localeCompare(b));
+                        return of(sortedTestCaseNames);
+                    } else if (this.exercise().templateParticipation) {
+                        // Legacy case: If there are no test cases, but a template participation, use its feedbacks for generating test names.
+                        return this.loadTestCasesFromTemplateParticipationResult(this.exercise().templateParticipation!.id!);
+                    }
+                    return of();
+                }),
+                tap((testCaseNames: string[]) => {
+                    this.exerciseTestCases.set(testCaseNames);
+                    const cases = this.exerciseTestCases().map((value) => ({ value, id: value }));
+                    this.testCaseAction.setValues(cases);
+                }),
+                catchError(() => of()),
+            )
+            .subscribe();
     }
 
     /**
@@ -671,7 +637,7 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
      * @param initialText The initial problem statement content used for seeding.
      */
     private initializeProblemStatementSync(exerciseId: number, initialText: string) {
-        if (!this.editMode() || this.problemStatementBinding) {
+        if (this.problemStatementBinding) {
             return;
         }
         if (!this.markdownEditorMonaco()?.monacoEditor?.()) {

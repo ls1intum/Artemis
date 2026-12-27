@@ -114,13 +114,13 @@
                             <dl class="m-0 flex flex-wrap gap-x-8 gap-y-3">
                                 <div>
                                     <dt class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.estimate"></dt>
-                                    <dd class="m-0 text-xl font-semibold tabular-nums" data-testid="pool-setup-estimate">{{ firstPlan.missing }}</dd>
+                                    <dd class="m-0 text-lg font-semibold tabular-nums" data-testid="pool-setup-estimate">{{ firstPlan.missing }}</dd>
                                 </div>
                                 @let unitCount = setupSourceUnitCount();
                                 @if (unitCount !== undefined) {
                                     <div>
                                         <dt class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.sources"></dt>
-                                        <dd class="m-0 text-xl font-semibold tabular-nums" data-testid="pool-setup-sources">{{ unitCount }}</dd>
+                                        <dd class="m-0 text-lg font-semibold tabular-nums" data-testid="pool-setup-sources">{{ unitCount }}</dd>
                                     </div>
                                 }
                             </dl>
@@ -273,15 +273,14 @@
                                     </h2>
                                     <jhi-help-icon class="shrink-0" [text]="practiceDescriptionKey" data-testid="pool-student-practice-info" />
                                 </div>
-                                <div class="w-60 max-w-full shrink-0">
-                                    <jhi-enabled-toggle
-                                        [enabled]="courseSettings.studentPracticeEnabled"
-                                        [disabled]="isSavingSettings() || isStartingBuild()"
-                                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate"
-                                        testId="pool-student-practice-toggle"
-                                        (enabledChange)="setStudentPractice($event)"
-                                    />
-                                </div>
+                                <jhi-enabled-toggle
+                                    class="shrink-0"
+                                    [enabled]="courseSettings.studentPracticeEnabled"
+                                    [disabled]="isSavingSettings() || isStartingBuild()"
+                                    [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate"
+                                    testId="pool-student-practice-toggle"
+                                    (enabledChange)="setStudentPractice($event)"
+                                />
                             </div>
                         </section>
                         <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-overnight-title">
@@ -292,15 +291,14 @@
                                     </h2>
                                     <jhi-help-icon class="shrink-0" text="artemisApp.hyperion.quizQuestionPool.access.overnightDescription" data-testid="pool-overnight-info" />
                                 </div>
-                                <div class="w-60 max-w-full shrink-0">
-                                    <jhi-enabled-toggle
-                                        [enabled]="courseSettings.poolGenerationEnabled"
-                                        [disabled]="isSavingSettings() || isStartingBuild()"
-                                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.overnight' | artemisTranslate"
-                                        testId="pool-overnight-toggle"
-                                        (enabledChange)="setOvernightGeneration($event)"
-                                    />
-                                </div>
+                                <jhi-enabled-toggle
+                                    class="shrink-0"
+                                    [enabled]="courseSettings.poolGenerationEnabled"
+                                    [disabled]="isSavingSettings() || isStartingBuild()"
+                                    [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.overnight' | artemisTranslate"
+                                    testId="pool-overnight-toggle"
+                                    (enabledChange)="setOvernightGeneration($event)"
+                                />
                             </div>
                         </section>
                     }

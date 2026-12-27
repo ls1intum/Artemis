@@ -9,7 +9,7 @@ import { LoadingNotificationService } from 'app/core/loading-notification/loadin
     selector: 'jhi-loading-notification',
     imports: [TumAetUiProgressSpinnerComponent, ArtemisTranslatePipe],
     // The spinner sits on the dark navbar in both themes; the component draws in the primary colour and has no colour input.
-    styles: ':host { display: flex; --tumaet-ui-primary-color: var(--white); }',
+    styles: ':host { display: flex; --tumaet-ui-primary-color: var(--text-on-dark); }',
     template: `
         @if (isLoading()) {
             <tumaet-ui-progress-spinner style="width: 18px; height: 18px" [ariaLabel]="'loading' | artemisTranslate" />

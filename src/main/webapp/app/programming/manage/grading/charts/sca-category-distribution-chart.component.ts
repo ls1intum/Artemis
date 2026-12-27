@@ -35,7 +35,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
                 </div>
                 <p [innerHTML]="'artemisApp.programmingExercise.configureGrading.charts.categoryDistribution.description' | artemisTranslate"></p>
             </div>
-            <div class="chart bg-(--light) dark:bg-white/5">
+            <div class="chart bg-(--raised-bg)">
                 <tumaet-ui-bar-chart
                     [labels]="chartData().labels"
                     [series]="chartData().series"

@@ -2,6 +2,9 @@
 # Artemis-Dev-Postgres Setup
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app:
         extends:
@@ -21,6 +24,8 @@ services:
             - ./artemis/config/dev.env
             - ./artemis/config/postgres.env
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
     postgres:

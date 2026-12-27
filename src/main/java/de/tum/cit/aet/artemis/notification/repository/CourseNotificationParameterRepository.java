@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.notification.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.Set;
+import java.util.List;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -23,19 +23,13 @@ import de.tum.cit.aet.artemis.notification.dto.CourseNotificationParameterDTO;
 public interface CourseNotificationParameterRepository extends ArtemisJpaRepository<CourseNotificationParameter, Long> {
 
     /**
-     * Get the placeholders of one notification. Cached until the notification is deleted.
-     * <p>
-     * Answers with the key and value alone, so that the store never holds an entity: the entity references the
-     * {@code CourseNotification} it belongs to, which reaches the rest of the domain model.
-     *
-     * @param notificationId to query for
-     *
-     * @return The placeholders of the notification.
+     * @param notificationIds the IDs from the current user's page of visible notifications
+     * @return the parameter rows for these notifications
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.notification.dto.CourseNotificationParameterDTO(p.paramKey, p.paramValue)
+            SELECT p.courseNotification.id, p.paramKey, p.paramValue
             FROM CourseNotificationParameter p
-            WHERE p.courseNotification.id = :notificationId
+            WHERE p.courseNotification.id IN :notificationIds
             """)
-    Set<CourseNotificationParameterDTO> findByCourseNotificationIdEquals(@Param("notificationId") Long notificationId);
+    List<CourseNotificationParameterDTO> findParametersByNotificationIds(@Param("notificationIds") List<Long> notificationIds);
 }

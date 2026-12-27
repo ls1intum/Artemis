@@ -3,12 +3,12 @@
     position: absolute;
     top: 0;
     right: 0;
-    color: var(--close-circle-color);
+    color: var(--body-color);
     border-radius: 20px;
-    background: var(--close-circle-background);
+    background: var(--module-bg);
     width: 20px;
     height: 20px;
-    border: 1px solid var(--close-circle-border);
+    border: 1px solid var(--text-body-secondary);
     text-align: center;
     vertical-align: center;
     padding: 4.5px 0;
@@ -29,5 +29,5 @@
 
 :host:hover {
     opacity: 1;
-    background: var(--close-circle-background);
+    background: var(--module-bg);
 }

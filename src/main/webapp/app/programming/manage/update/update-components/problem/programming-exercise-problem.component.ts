@@ -1,5 +1,22 @@
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
-import { Component, DestroyRef, Injector, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+    Component,
+    DestroyRef,
+    ElementRef,
+    Injector,
+    OnDestroy,
+    OnInit,
+    afterNextRender,
+    computed,
+    effect,
+    inject,
+    input,
+    linkedSignal,
+    output,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
@@ -29,16 +46,18 @@ import { ChecklistPanelComponent } from 'app/hyperion/problem-statement/checklis
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH } from 'app/foundation/constants/input.constants';
 
-import { Observable } from 'rxjs';
 import { LineChange } from 'app/programming/shared/utils/diff.utils';
 import { ProblemStatementAiOperationsHelper } from 'app/hyperion/problem-statement/problem-statement-ai-operations.helper';
 import { DiffReviewBannerComponent } from 'app/programming/shared/diff-review-banner/diff-review-banner.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 @Component({
     selector: 'jhi-programming-exercise-problem',
     templateUrl: './programming-exercise-problem.component.html',
-    styleUrls: ['../../../../shared/programming-exercise-form.css', './programming-exercise-problem.component.css'],
     imports: [
+        FormSectionComponent,
+        FormFoldComponent,
         TranslateDirective,
         ProgrammingExerciseInstructionComponent,
         ProgrammingExerciseEditableInstructionComponent,
@@ -53,9 +72,11 @@ import { DiffReviewBannerComponent } from 'app/programming/shared/diff-review-ba
         ChecklistPanelComponent,
         DiffReviewBannerComponent,
     ],
+    host: { class: 'contents' },
 })
 export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     private translateService = inject(TranslateService);
+    private readonly injector = inject(Injector);
     /** Shared helper that encapsulates all AI-powered problem statement operations. */
     readonly aiOps = new ProblemStatementAiOperationsHelper(
         inject(ProblemStatementService),
@@ -63,19 +84,20 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         inject(ArtemisIntelligenceService),
         inject(ProfileService),
         inject(DestroyRef),
-        inject(Injector),
+        this.injector,
     );
 
     protected readonly MarkdownEditorHeight = MarkdownEditorHeight;
     protected readonly MAX_USER_PROMPT_LENGTH = MAX_USER_PROMPT_LENGTH;
 
     programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
+    /** Separate from the creation config, which keeps its identity when a field changes and therefore cannot notify this component. */
+    readonly problemStatementLoaded = input.required<boolean>();
+    /** Whether the loaded statement is the template of the language, as in a new exercise. */
+    readonly startsWithTemplate = input(false);
     isEditFieldDisplayedRecord = input<Record<ProgrammingExerciseInputField, boolean>>();
     programmingExercise = input<ProgrammingExercise>();
     readonly editingLocked = input(false);
-    readonly beforeStatementSave = input<(() => Observable<boolean>) | undefined>();
-    problemStatementChange = output<string>();
-    readonly problemStatementSaved = output<string | undefined>();
     programmingExerciseChange = output<ProgrammingExercise>();
 
     /** Tracks the authoritative competency links state, updated whenever links change from any source. */
@@ -103,6 +125,23 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     readonly shouldShowGenerateButton = this.aiOps.shouldShowGenerateButton;
     readonly maxProblemStatementLength = MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH;
 
+    /** Whether the user opened the AI area. A suggestion takes its place, so that only the review is above the editor. */
+    protected readonly aiPanelRequested = linkedSignal<boolean, boolean>({
+        source: this.showDiff,
+        computation: (showDiff, previous) => !showDiff && (previous?.value ?? false),
+    });
+    /** A running request keeps the AI area open, because it can only be cancelled there. */
+    protected readonly aiPanelOpen = computed(() => this.aiPanelRequested() || this.isAiApplying());
+    private readonly checklistPanel = viewChild(ChecklistPanelComponent);
+    /** Whether the AI is writing a new statement, for the AI area or for a fix from the checklist. */
+    readonly isAiRequestRunning = computed(() => this.isAiApplying() || !!this.checklistPanel()?.isApplyingAction());
+    private readonly aiToggle = viewChild('aiToggle', { read: ElementRef<HTMLButtonElement> });
+    private readonly promptField = viewChild('promptField', { read: ElementRef<HTMLTextAreaElement> });
+    private readonly reviewBanner = viewChild('reviewBanner', { read: ElementRef<HTMLElement> });
+
+    /** How many competencies the course offers. Undefined until they are loaded. */
+    protected readonly competencyCount = signal<number | undefined>(undefined);
+
     // Icons
     facArtemisIntelligence = facArtemisIntelligence;
     faSpinner = faSpinner;
@@ -110,11 +149,31 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
 
     constructor() {
         this.aiOps.setChangeHandler({
-            onContentChanged: (content, exercise) => {
-                this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
-                this.problemStatementChange.emit(content);
-                this.programmingExerciseChange.emit(exercise);
-            },
+            onContentChanged: (_content, exercise) => this.programmingExerciseChange.emit(exercise),
+        });
+        // The template of a new exercise arrives after ngOnInit and is written onto the same exercise object.
+        effect(() => {
+            if (this.problemStatementLoaded()) {
+                const exercise = untracked(this.programmingExercise);
+                const problemStatement = exercise?.problemStatement ?? '';
+                this.aiOps.currentProblemStatement.set(problemStatement);
+                if (untracked(this.startsWithTemplate)) {
+                    // A suggestion that is still open belongs to the statement that the template replaces.
+                    this.showDiff.set(false);
+                    this.aiOps.templateProblemStatement.set(problemStatement);
+                    this.aiOps.templateLoaded.set(true);
+                } else {
+                    // The language or project type may have changed, and an untouched template must still count as one.
+                    untracked(() => this.aiOps.loadTemplate(exercise));
+                }
+            }
+        });
+        // The suggestion takes the place of the button that asked for it. Do not take the focus from a field the user went on to.
+        effect(() => {
+            const banner = this.reviewBanner()?.nativeElement;
+            if (banner && (!document.activeElement || document.activeElement === document.body)) {
+                banner.focus();
+            }
         });
     }
 
@@ -122,15 +181,21 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         const exercise = this.programmingExercise();
         this.activeCompetencyLinks.set([...(exercise?.competencyLinks ?? [])]);
         this.aiOps.currentProblemStatement.set(exercise?.problemStatement ?? '');
-        this.aiOps.loadTemplate(exercise);
     }
 
     ngOnDestroy(): void {
         this.aiOps.destroy();
     }
 
+    protected closeAiPanel(): void {
+        this.aiPanelRequested.set(false);
+        this.aiToggle()?.nativeElement.focus();
+    }
+
     cancelAiOperation(): void {
         this.aiOps.cancelAiOperation();
+        // The cancel button is gone after rendering. NgModel enables the prompt again one microtask later.
+        afterNextRender(() => queueMicrotask(() => this.promptField()?.nativeElement.focus()), { injector: this.injector });
     }
 
     handleProblemStatementAction(): void {
@@ -172,7 +237,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
             exercise.competencyLinks = updatedLinks;
             // Update the reactive signal so the checklist panel badges update immediately.
             this.activeCompetencyLinks.set(updatedLinks);
-            this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
             this.programmingExerciseChange.emit(exercise);
             this.refreshCompetencySelection(competencyLinks ?? []);
         }
@@ -196,7 +260,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
                 return;
             }
             exercise.difficulty = level;
-            this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
             this.programmingExerciseChange.emit(exercise);
         }
     }
@@ -214,12 +277,10 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         const previousContent = this.aiOps.currentProblemStatement();
         this.aiOps.currentProblemStatement.set(problemStatement);
         if (problemStatement !== previousContent) {
-            this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
             if (exercise) {
                 exercise.problemStatement = problemStatement;
                 this.programmingExerciseChange.emit(exercise);
             }
-            this.problemStatementChange.emit(problemStatement);
         }
     }
 

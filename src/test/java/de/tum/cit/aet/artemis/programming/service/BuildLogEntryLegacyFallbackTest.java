@@ -1,10 +1,13 @@
 package de.tum.cit.aet.artemis.programming.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -87,6 +91,43 @@ class BuildLogEntryLegacyFallbackTest {
         withRows.setId(SUBMISSION_ID);
         withRows.setBuildLogEntries(Set.of(new BuildLogEntry(ZonedDateTime.parse("2200-01-10T12:00:00Z"), "the earlier failure")));
         when(programmingSubmissionRepository.findWithEagerBuildLogEntriesById(SUBMISSION_ID)).thenReturn(Optional.of(withRows));
+    }
+
+    @Test
+    void unreadableAggregateLogsAreRetriedInsteadOfClearingTheAssessment() {
+        ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setId(SUBMISSION_ID);
+        Result aggregate = new Result();
+        aggregate.setId(FAILED_RESULT_ID);
+        aggregate.setExerciseId(EXERCISE_ID);
+        Result assessment = new Result();
+        assessment.setId(FAILED_RESULT_ID - 1);
+        var failure = new UncheckedIOException(new IOException("read failed"));
+        when(failedBuildLogService.readBuildLogsForUpdate(EXERCISE_ID, SUBMISSION_ID, FAILED_RESULT_ID)).thenThrow(failure);
+
+        assertThatThrownBy(() -> buildLogEntryService.copyContainerBuildLogs(submission, aggregate, assessment, true)).isSameAs(failure);
+        verify(buildLogEntryRepository, never()).deleteByProgrammingSubmissionId(SUBMISSION_ID);
+    }
+
+    @Test
+    void failedAssessmentLogWriteKeepsTheAggregateAndLegacyLogsForRetry() {
+        ProgrammingSubmission submission = submissionWithLegacyRows(true);
+        Result aggregate = new Result().completionDate(ZonedDateTime.parse("2026-09-16T10:15:30Z"));
+        aggregate.setId(FAILED_RESULT_ID);
+        aggregate.setExerciseId(EXERCISE_ID);
+        Result assessment = new Result();
+        assessment.setId(FAILED_RESULT_ID - 1);
+        List<BuildLogEntry> logs = List.of(new BuildLogEntry(aggregate.getCompletionDate(), "compilation failed"));
+        when(failedBuildLogService.readBuildLogsForUpdate(EXERCISE_ID, SUBMISSION_ID, FAILED_RESULT_ID)).thenReturn(Optional.of(logs));
+        when(failedBuildLogService.saveBuildLogs(EXERCISE_ID, SUBMISSION_ID, assessment.getId(), aggregate.getCompletionDate(), logs))
+                .thenThrow(new UncheckedIOException(new IOException("disk full"))).thenReturn(logs);
+
+        assertThat(buildLogEntryService.copyContainerBuildLogs(submission, aggregate, assessment, true)).isFalse();
+        verify(failedBuildLogService, never()).deleteBuildLogs(EXERCISE_ID, SUBMISSION_ID, FAILED_RESULT_ID);
+        verify(buildLogEntryRepository, never()).deleteByProgrammingSubmissionId(SUBMISSION_ID);
+
+        assertThat(buildLogEntryService.copyContainerBuildLogs(submission, aggregate, assessment, true)).isTrue();
+        verify(buildLogEntryRepository).deleteByProgrammingSubmissionId(SUBMISSION_ID);
     }
 
     @Test

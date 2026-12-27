@@ -11,7 +11,7 @@ import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.uti
 import { pageCount } from 'app/exam/manage/supervision/seating-plan/seating-plan-paging';
 import { SECONDS_DEFAULT, SECONDS_MAX, SECONDS_MIN, clampSeconds, isValidSeconds } from 'app/exam/manage/supervision/seating-plan/seating-plan-parameters';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
-import type { ExamSupervisionSeatingPlanIdentifierEnum } from 'app/openapi/model/exam-supervision-seating-plan';
+import type { SeatingPlanIdentifier } from 'app/openapi/model/seating-plan-identifier';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 /**
@@ -19,7 +19,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
  * whose format is not obvious, the translation key of an example shown behind the label.
  */
 interface IdentifierOption {
-    value: ExamSupervisionSeatingPlanIdentifierEnum;
+    value: SeatingPlanIdentifier;
     labelKey: string;
     exampleKey?: string;
 }
@@ -73,7 +73,7 @@ export class SeatingPlanCardComponent {
     readonly offline = input.required<boolean>();
 
     /** The identifier the projector window will show, `NAME` until the user chooses another one. */
-    readonly identifier = signal<ExamSupervisionSeatingPlanIdentifierEnum>('NAME');
+    readonly identifier = signal<SeatingPlanIdentifier>('NAME');
     /** The requested seconds per page, clamped into the allowed range when the window is opened. */
     readonly seconds = signal<number>(SECONDS_DEFAULT);
 
@@ -92,7 +92,7 @@ export class SeatingPlanCardComponent {
     readonly openDisabled = computed(() => this.offline() || this.students() === 0);
 
     /** Selects the identifier the plan will be requested with; this never triggers a request. */
-    protected selectIdentifier(value: ExamSupervisionSeatingPlanIdentifierEnum): void {
+    protected selectIdentifier(value: SeatingPlanIdentifier): void {
         this.identifier.set(value);
     }
 

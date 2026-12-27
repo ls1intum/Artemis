@@ -197,7 +197,7 @@ class AtlasAgentToolsServiceTest {
         undated.setId(3L);
         undated.setTitle("Optional reading");
         undated.setMaxPoints(5.0);
-        when(exerciseRepository.findByCourseIds(java.util.Set.of(1L))).thenReturn(new java.util.LinkedHashSet<>(java.util.List.of(dated, undated)));
+        when(exerciseRepository.findByCourseIdIn(java.util.Set.of(1L))).thenReturn(new java.util.LinkedHashSet<>(java.util.List.of(dated, undated)));
         var listing = mapper.readTree(toolsService.getExercisesListed(1L));
         assertThat(listing.get("courseId").asLong()).isEqualTo(1L);
         assertThat(listing.get("exercises")).hasSize(2);

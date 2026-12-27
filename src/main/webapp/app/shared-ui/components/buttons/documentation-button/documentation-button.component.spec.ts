@@ -2,7 +2,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { MockPipe, MockProvider } from 'ng-mocks';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { By } from '@angular/platform-browser';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { TranslateService } from '@ngx-translate/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +34,11 @@ describe('DocumentationButtonComponent', () => {
     it('should initialize', () => {
         fixture.detectChanges();
         expect(comp).not.toBeNull();
+    });
+
+    it('should show a book, not the sign of an information', () => {
+        fixture.detectChanges();
+        expect(fixture.debugElement.query(By.directive(FaIconComponent)).componentInstance.icon()).toBe(faBookOpen);
     });
 
     it('should return the correct translation string', () => {

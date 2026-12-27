@@ -8,6 +8,7 @@ import {
     OnDestroy,
     ViewContainerRef,
     afterNextRender,
+    computed,
     effect,
     inject,
     input,
@@ -36,7 +37,12 @@ import { AttachmentAction } from 'app/editor/monaco-editor/model/actions/attachm
 import { BulletedListAction } from 'app/editor/monaco-editor/model/actions/bulleted-list.action';
 import { StrikethroughAction } from 'app/editor/monaco-editor/model/actions/strikethrough.action';
 import { OrderedListAction } from 'app/editor/monaco-editor/model/actions/ordered-list.action';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faGripLines } from '@fortawesome/free-solid-svg-icons/faGripLines';
+import { faObjectGroup } from '@fortawesome/free-solid-svg-icons/faObjectGroup';
+import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
@@ -103,6 +109,10 @@ export type TextWithDomainAction = { text: string; action?: TextEditorDomainActi
  */
 const BORDER_WIDTH_OFFSET = 3;
 const BORDER_HEIGHT_OFFSET = 2;
+/** The height (in px) that is left for the text in a frame, below the toolbar. */
+const MIN_TEXT_HEIGHT_IN_FRAME = 160;
+/** The width (in px) of a framed editor below which the toolbar shows only the essential buttons, as on a phone. */
+const COMPACT_TOOLBAR_MAX_WIDTH = 560;
 const PROBLEM_STATEMENT_FILE_PATH = 'problem_statement.md';
 const REVIEW_COMMENT_HOVER_BUTTON_CLASS = 'monaco-add-review-comment-button';
 
@@ -235,6 +245,8 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     readonly colorAction = input<ColorAction | undefined>(new ColorAction());
     readonly domainActions = input<TextEditorDomainAction[]>([]);
     readonly artemisIntelligenceActions = input<TextEditorAction[]>([]);
+    /** Hides the menu with the AI actions. The actions are only read once, so removing them later has no effect. */
+    readonly showArtemisIntelligence = input(true);
     readonly metaActions = input<TextEditorAction[]>([new FullscreenAction()]);
 
     readonly enableExerciseReviewComments = input<boolean>(false);
@@ -253,6 +265,11 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
 
     readonly isAiLoading = input<boolean>(false);
     readonly showMarkdownInfoText = input<boolean>(true);
+    /**
+     * Shows the editor as a field of a form: one frame around the toolbar, the text and a single row for the attachments, the Markdown help
+     * and what is projected as `editorStatus`.
+     */
+    readonly framed = input(false);
     /** Whether the editor is read-only */
     readonly isReadOnly = input<boolean>(false);
 
@@ -324,6 +341,28 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
         meta: [],
     });
 
+    /** Whether a framed editor is so narrow that the toolbar shows the essential buttons and the tabs as icons. */
+    protected readonly compactToolbar = signal(false);
+    /** Whether the compact toolbar shows all buttons, in one line that scrolls. */
+    protected readonly toolbarExpanded = signal(false);
+    protected readonly toolbarToggleLabel = computed(() => 'artemisApp.markdownEditor.' + (this.toolbarExpanded() ? 'fewerOptions' : 'moreOptions'));
+    protected readonly toolbarActionsId = computed(() => 'markdown-toolbar-' + this.uniqueMarkdownEditorId());
+    protected readonly toolbarActions = computed<MarkdownActionsByGroup>(() => {
+        const actions = this.displayedActions();
+        if (!this.compactToolbar() || this.toolbarExpanded()) {
+            return actions;
+        }
+        return {
+            style: actions.style.filter((action) => [BoldAction, ItalicAction, BulletedListAction].some((essential) => action instanceof essential)),
+            standard: [],
+            header: [],
+            color: undefined,
+            domain: { withoutOptions: [], withOptions: [] },
+            artemisIntelligence: [],
+            meta: [],
+        };
+    });
+
     /**
      * Color mapping from hex codes to CSS class names.
      */
@@ -347,7 +386,12 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     // Icons
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faSpinner = faSpinner;
+    protected readonly faChevronLeft = faChevronLeft;
+    protected readonly faEllipsis = faEllipsis;
+    protected readonly faEye = faEye;
     protected readonly faGripLines = faGripLines;
+    protected readonly faObjectGroup = faObjectGroup;
+    protected readonly faPen = faPen;
     protected readonly facArtemisIntelligence = facArtemisIntelligence;
     // We cannot reference these static fields in the template, so we expose them here.
     protected readonly TAB_EDIT = MarkdownEditorMonacoComponent.TAB_EDIT;
@@ -471,7 +515,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     ngAfterContentInit(): void {
         // Affects the template - done in this method to avoid ExpressionChangedAfterItHasBeenCheckedErrors.
         this.targetWrapperHeight.set(!this.externalHeight() ? this.initialEditorHeight().valueOf() : undefined);
-        this.minWrapperHeight.set(this.resizableMinHeight().valueOf());
+        this.minWrapperHeight.set(this.getMinWrapperHeight());
         // Snapshot the displayed actions once, in lock-step with the registration performed in ngAfterViewInit.
         this.displayedActions.set(this.buildDisplayedActions());
     }
@@ -531,8 +575,8 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
             .flat()
             .forEach((action) => {
                 if (action instanceof FullscreenAction) {
-                    // We include the full element if the initial height is set to 'external' so the editor is resized to fill the screen.
-                    action.element = this.isHeightManagedExternally() ? this.fullElement().nativeElement : this.wrapper().nativeElement;
+                    // We include the full element if the initial height is set to 'external' so the editor is resized to fill the screen, and in a frame to keep its last row.
+                    action.element = this.isHeightManagedExternally() || this.framed() ? this.fullElement().nativeElement : this.wrapper().nativeElement;
                 } else if (this.enableFileUpload() && action instanceof AttachmentAction) {
                     action.setUploadCallback(this.embedFiles.bind(this));
                     action.setOpenFileDialogCallback(this.openFilePicker.bind(this));
@@ -625,7 +669,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     constrainDragPosition = (pointerPosition: Point): Point => {
         // We do not want to drag past the minimum or maximum height.
         // x is not used, so we can ignore it.
-        const minY = this.wrapper().nativeElement.getBoundingClientRect().top + this.resizableMinHeight();
+        const minY = this.wrapper().nativeElement.getBoundingClientRect().top + this.getMinWrapperHeight();
         const maxY = this.wrapper().nativeElement.getBoundingClientRect().top + this.resizableMaxHeight();
         return {
             x: pointerPosition.x,
@@ -716,11 +760,19 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
      */
     onContentHeightChanged(newContentHeight: number | undefined): void {
         // Upon switching back from the preview tab, the file upload footer will briefly have a height of 0. We ignore this case to avoid an incorrect height.
-        if (this.linkEditorHeightToContentHeight() && !(this.enableFileUpload() && this.getElementClientHeight(this.fileUploadFooter()) === 0)) {
+        if (this.linkEditorHeightToContentHeight() && !(this.fileUploadFooter() && this.getElementClientHeight(this.fileUploadFooter()) === 0)) {
             const totalHeight = (newContentHeight ?? 0) + this.getElementClientHeight(this.fileUploadFooter()) + this.getElementClientHeight(this.actionPalette());
             // Clamp the height so it is between the minimum and maximum height.
-            this.targetWrapperHeight.set(Math.max(this.resizableMinHeight(), Math.min(this.resizableMaxHeight(), totalHeight)));
+            this.targetWrapperHeight.set(Math.max(this.getMinWrapperHeight(), Math.min(this.resizableMaxHeight(), totalHeight)));
         }
+    }
+
+    /**
+     * Computes the minimum height of the toolbar and the text together. In a frame it grows with the toolbar, so that the text never disappears.
+     */
+    private getMinWrapperHeight(): number {
+        const minHeight = this.resizableMinHeight().valueOf();
+        return this.framed() ? Math.max(minHeight, this.getElementClientHeight(this.actionPalette()) + MIN_TEXT_HEIGHT_IN_FRAME) : minHeight;
     }
 
     /**
@@ -751,10 +803,18 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
         return this.wrapper().nativeElement.clientWidth - BORDER_WIDTH_OFFSET;
     }
 
+    /** An editor that has no width yet, as in a hidden part of the page, does not count as narrow. */
+    private isNarrow(): boolean {
+        const width = this.wrapper().nativeElement.clientWidth;
+        return width > 0 && width < COMPACT_TOOLBAR_MAX_WIDTH;
+    }
+
     /**
      * Adjust the dimensions of the editor to fit the available space.
      */
     adjustEditorDimensions(): void {
+        this.compactToolbar.set(this.framed() && this.isNarrow());
+        this.minWrapperHeight.set(this.getMinWrapperHeight());
         this.onContentHeightChanged(this.monacoEditor()!.getContentHeight());
         const editorHeight = this.getEditorHeight();
         this.monacoEditor()!.layoutWithFixedSize(this.getEditorWidth(), editorHeight);

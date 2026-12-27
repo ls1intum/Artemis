@@ -69,6 +69,11 @@ public class CompetencyProgress implements Serializable {
     @JsonIgnore
     private Instant lastModifiedDate;
 
+    // A deletion can no longer be discovered by scanning results. Owned exclusively by the refresh queries.
+    @Column(name = "refresh_token", insertable = false, updatable = false)
+    @JsonIgnore
+    private String refreshToken;
+
     public CompetencyUserId getId() {
         return id;
     }

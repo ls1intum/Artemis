@@ -275,8 +275,10 @@ describe('DragAndDropQuestionEditComponent', () => {
         const file2 = { name: 'newFile2.png' } as File;
         const event = { target: { files: [file1, file2] } } as unknown as Event;
 
+        questionUpdatedSpy.mockClear();
         component.setBackgroundFile(event);
 
+        expect(questionUpdatedSpy).toHaveBeenCalledOnce();
         expect(component.question().backgroundFilePath).toMatch(/\.jpg$/);
         expect(addFileSpy).toHaveBeenCalledOnce();
         expect(createObjectURLStub).toHaveBeenCalledOnce();
@@ -407,7 +409,10 @@ describe('DragAndDropQuestionEditComponent', () => {
         const dropLocation = { posX: 10, posY: 10, width: 0, height: 0 } as DropLocation;
         component.question().dropLocations = [];
 
+        questionUpdatedSpy.mockClear();
         component.duplicateDropLocation(dropLocation);
+
+        expect(questionUpdatedSpy).toHaveBeenCalledOnce();
 
         const duplicatedDropLocation = component.question().dropLocations![0];
         expect(duplicatedDropLocation.posX).toBe(dropLocation.posX! + 3);
@@ -788,8 +793,10 @@ describe('DragAndDropQuestionEditComponent', () => {
         component.backupQuestion = new DragAndDropQuestion();
         component.backupQuestion.dragItems = [secondItem];
 
+        questionUpdatedSpy.mockClear();
         component.resetDragItem(firstItem);
 
+        expect(questionUpdatedSpy).toHaveBeenCalledOnce();
         expect(component.question().dragItems![2].invalid).toBe(false);
     });
 
@@ -807,8 +814,10 @@ describe('DragAndDropQuestionEditComponent', () => {
         component.backupQuestion = new DragAndDropQuestion();
         component.backupQuestion.dropLocations = [secondItem];
 
+        questionUpdatedSpy.mockClear();
         component.resetDropLocation(firstItem);
 
+        expect(questionUpdatedSpy).toHaveBeenCalledOnce();
         expect(component.question().dropLocations![2].invalid).toBe(false);
     });
 

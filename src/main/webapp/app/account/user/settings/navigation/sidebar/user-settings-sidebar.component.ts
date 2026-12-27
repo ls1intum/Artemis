@@ -3,6 +3,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
 import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
+import { faDesktop } from '@fortawesome/free-solid-svg-icons/faDesktop';
 import { faKey } from '@fortawesome/free-solid-svg-icons/faKey';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
@@ -56,6 +57,11 @@ export class UserSettingsSidebarComponent {
                 routerLink: '/user-settings/credentials',
                 icon: faKey,
                 translation: 'artemisApp.userSettings.navigation.credentials',
+            },
+            {
+                routerLink: '/user-settings/sessions',
+                icon: faDesktop,
+                translation: 'artemisApp.userSettings.navigation.sessions',
             },
         ];
 
