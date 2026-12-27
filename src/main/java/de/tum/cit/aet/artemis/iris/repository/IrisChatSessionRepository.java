@@ -20,7 +20,6 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.dao.IrisChatSessionDAO;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
-import de.tum.cit.aet.artemis.iris.dto.export.IrisChatExportRowDTO;
 
 @Lazy
 @Repository
@@ -154,21 +153,6 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
      * @return the number of chat sessions in the course
      */
     long countByCourseId(long courseId);
-
-    /**
-     * @param courseId course being archived
-     * @return sessions by creation time, preserving the stored message and content order within each session
-     */
-    @Query("""
-            SELECT s.id, s.userId, s.creationDate, m.id, m.sentAt, m.sender, m.helpful, part.id,
-                COALESCE(TREAT(part AS IrisTextMessageContent).textContent, TREAT(part AS IrisJsonMessageContent).jsonContent)
-            FROM IrisChatSession s
-                LEFT JOIN s.messages m
-                LEFT JOIN m.content part
-            WHERE s.courseId = :courseId
-            ORDER BY s.creationDate ASC NULLS LAST, s.id, m.sentAt, m.id, part.sortOrder, part.id
-            """)
-    List<IrisChatExportRowDTO> findChatRowsForCourseExport(@Param("courseId") long courseId);
 
     /**
      * Deletes all chat sessions for a given course.

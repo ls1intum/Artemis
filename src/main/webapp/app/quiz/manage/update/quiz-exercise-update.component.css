@@ -52,6 +52,7 @@ jhi-quiz-question-list-edit {
 button.global-refinement-fab {
     border-radius: 50%;
     box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+    /* stylelint-disable-next-line rule-selector-property-disallowed-list -- a floating button */
     height: 3rem;
     width: 3rem;
 }
@@ -72,6 +73,7 @@ button.global-refinement-fab {
 button.global-refinement-fab-action-button {
     border-radius: 50%;
     flex-shrink: 0;
+    /* stylelint-disable-next-line rule-selector-property-disallowed-list -- as high as the text field beside it */
     height: 2.75rem;
     width: 2.75rem;
 }

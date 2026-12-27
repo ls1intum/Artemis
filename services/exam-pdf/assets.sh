@@ -22,7 +22,8 @@ NOTO_COMMIT=1b7533d520de10deaac4179bd5c4735410868e2f
 NOTO_CJK_COMMIT=f8d157532fbfaeda587e826d4cd5b21a49186f7c
 
 fetch() { # url file sha256
-	curl -fsSL --retry 3 -o "$2" "$1"
+	# curl waits 1, 2, 4, ... seconds between the attempts, about a minute in total.
+	curl -fsSL --retry 6 -o "$2" "$1" || { echo "Download failed: $1" >&2; exit 1; }
 	echo "$3  $2" | sha256sum -c - >/dev/null
 }
 

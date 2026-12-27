@@ -639,6 +639,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     boolean existsBySubmissionId(long submissionId);
 
     /**
+     * Checks whether a result was replaced by the answer to a complaint about it: the complaint is answered and its submission has a newer, completed manual or
+     * semi-automatic result. Answering a complaint with an assessment update creates such a copy, which holds the outcome of the complaint, so the old one must not be
+     * assessed again. Both types count because saving the copy can change one into the other. Build and Athena results, and unfinished copies, do not count.
+     *
+     * @param resultId the id of the result to check
+     * @return true if the complaint about the result is answered and a newer, completed manual or semi-automatic result of the same submission exists
+     */
+    @Query("""
+            SELECT COUNT(newerResult) > 0
+            FROM Complaint complaint, Result newerResult
+            WHERE complaint.result.id = :resultId
+                AND complaint.accepted IS NOT NULL
+                AND newerResult.submission.id = complaint.result.submission.id
+                AND newerResult.id > :resultId
+                AND newerResult.assessmentType IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.MANUAL, de.tum.cit.aet.artemis.assessment.domain.AssessmentType.SEMI_AUTOMATIC)
+                AND newerResult.completionDate IS NOT NULL
+            """)
+    boolean isReplacedAfterAnsweredComplaint(@Param("resultId") long resultId);
+
+    /**
      * Checks if the given submission has a manual result (manual or semi-automatic) for the given correction round.
      *
      * @param submissionId    the ID of the submission to check.
@@ -885,16 +905,36 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
-     * This function is used for submitting a manual assessment/result.
-     * It updates the completion date and saves the updated result in the database.
+     * Submit the stored assessment in the same persistence context that loads its feedback. Dirty checking
+     * only writes the changed result fields, without merging all the feedback and long texts again.
      *
-     * @param result the result that should be submitted
-     * @return the updated result
+     * @param resultId saved assessment
+     * @param exercise exercise used to calculate the score
+     * @return the completed result with its submission and participants
      */
-    default Result submitManualAssessment(Result result) {
-        result.setCompletionDate(ZonedDateTime.now());
-        save(result);
+    @Transactional
+    default Result submitStoredAssessment(long resultId, Exercise exercise) {
+        Result result = findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(resultId);
+        prepareForSubmission(result, exercise);
         return result;
+    }
+
+    @EntityGraph(attributePaths = { "feedbacks", "feedbacks.longFeedbackText" })
+    Optional<Result> findForAssessmentUpdateById(long id);
+
+    /**
+     * Prefetch the previous feedback and its optional long texts in one query so Hibernate can reconcile
+     * the submitted collection and remove missing entries without fetching each child separately.
+     *
+     * @param result the incoming assessment
+     * @return persisted result
+     */
+    @Transactional
+    default Result saveAssessmentWithFeedback(Result result) {
+        if (result.getId() != null) {
+            findForAssessmentUpdateById(result.getId());
+        }
+        return save(result);
     }
 
     /**
@@ -905,6 +945,14 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return the saved result
      */
     default Result submitResult(Result result, Exercise exercise) {
+        prepareForSubmission(result, exercise);
+        Result savedResult = saveAssessmentWithFeedback(result);
+        // Workaround to prevent the assessor or participant turning into a proxy object after saving
+        savedResult.setAssessor(result.getAssessor());
+        return savedResult;
+    }
+
+    private void prepareForSubmission(Result result, Exercise exercise) {
         // Exam results, manual programming results and example submissions are always rated.
         if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || Boolean.TRUE.equals(result.isExampleResult())) {
             result.setRated(true);
@@ -915,11 +963,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
         result.setCompletionDate(ZonedDateTime.now());
         calculateScoreFromFeedback(result, exercise);
-
-        Result savedResult = save(result);
-        // Workaround to prevent the assessor or participant turning into a proxy object after saving
-        savedResult.setAssessor(result.getAssessor());
-        return savedResult;
     }
 
     /**
@@ -1027,6 +1070,20 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return getValueElseThrow(findWithSubmissionAndFeedbackAndTeamStudentsById(resultId), resultId);
     }
 
+    /**
+     * Load the saved programming assessment for delivery before completing it. A failed read leaves the
+     * draft intact. The tutor's score is already calculated, so only the completion date changes here.
+     *
+     * @param resultId ID of the saved assessment
+     * @return the completed assessment with submission, feedback and assessment note
+     */
+    @Transactional
+    default Result completeProgrammingAssessment(long resultId) {
+        Result assessment = findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(resultId);
+        assessment.setCompletionDate(ZonedDateTime.now());
+        return assessment;
+    }
+
     default Result findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(long resultId) {
         return getValueElseThrow(findWithEagerSubmissionAndFeedbackAndAssessmentNoteById(resultId), resultId);
     }
@@ -1061,32 +1118,4 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                )
             """)
     Set<Result> findLatestResultsWithAssessmentNoteBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
-
-    @Query("""
-            SELECT r
-            FROM Submission s
-                JOIN s.results r
-                LEFT JOIN FETCH r.feedbacks f
-            WHERE s.id = :submissionId
-                AND r.id IN (
-                    SELECT MAX(r2.id)
-                    FROM Submission s2
-                        JOIN s2.results r2
-                    WHERE s2.id = :submissionId
-                        AND (
-                            (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
-                            OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
-                            OR (
-                                r2.completionDate IS NOT NULL
-                                AND (
-                                    s2.participation.exercise.assessmentDueDate IS NULL
-                                    OR s2.participation.exercise.assessmentDueDate < :dateTime
-                                )
-                            )
-                        )
-                    GROUP BY CASE WHEN r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
-                )
-            ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
-            """)
-    List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(@Param("submissionId") long submissionId, @Param("dateTime") ZonedDateTime dateTime);
 }

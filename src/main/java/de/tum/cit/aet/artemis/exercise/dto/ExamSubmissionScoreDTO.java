@@ -16,12 +16,12 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
  * @param submissionId    identifies the correction rounds
  * @param score           display score of the latest result, or null until it is complete and grade relevant
  * @param type            whether a programming submission was manual
- * @param text            text answer
- * @param filePath        uploaded file
- * @param model           modeling answer
- * @param explanationText optional explanation of the model
+ * @param hasText         non-blank text answer
+ * @param hasFile         uploaded file
+ * @param model           modeling answer when the explanation alone did not establish that it is non-empty
+ * @param hasExplanation  non-blank explanation of the model
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExamSubmissionScoreDTO(long studentId, long exerciseId, long participationId, long submissionId, @Nullable Double score, @Nullable SubmissionType type,
-        @Nullable String text, @Nullable String filePath, @Nullable String model, @Nullable String explanationText) {
+        boolean hasText, boolean hasFile, @Nullable String model, boolean hasExplanation) {
 }

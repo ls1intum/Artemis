@@ -94,6 +94,19 @@ public interface UserCourseNotificationSettingPresetRepository extends ArtemisJp
      */
     UserCourseNotificationSettingPreset findUserCourseNotificationSettingPresetByUserIdAndCourseId(Long userId, Long courseId);
 
+    /**
+     * Publish the preset together with the corresponding channel changes. A retry after a failed conversion
+     * must still see the previous preset so that it can copy all inherited choices.
+     *
+     * @param preset               the user's new choice
+     * @param updateSpecifications persist the custom channels or remove them when leaving Custom
+     */
+    @Transactional // ok because the preset and its specifications form one setting
+    default void saveWithSpecifications(UserCourseNotificationSettingPreset preset, Runnable updateSpecifications) {
+        save(preset);
+        updateSpecifications.run();
+    }
+
     /***
      * Saving will clear the user's cached settings.
      *
