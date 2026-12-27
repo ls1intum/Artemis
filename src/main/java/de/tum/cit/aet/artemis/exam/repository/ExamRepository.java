@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForQuestionPoolDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreAccessDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
@@ -782,6 +783,17 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             WHERE exam.id = :examId
             """)
     Optional<Long> findCourseIdById(@Param("examId") long examId);
+
+    @Query("""
+            SELECT u.id, COUNT(r.role) > 0, c.accuracyOfScores, e.course.id
+            FROM Course c
+                JOIN User u ON u.login = :login
+                LEFT JOIN UserCourseRole r ON r.user = u AND r.course = c AND r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
+                LEFT JOIN Exam e ON e.id = :examId
+            WHERE c.id = :courseId
+            GROUP BY u.id, c.accuracyOfScores, e.course.id
+            """)
+    Optional<ExamScoreAccessDTO> findScoreAccess(long courseId, long examId, String login);
 
     /**
      * @param ids items to label

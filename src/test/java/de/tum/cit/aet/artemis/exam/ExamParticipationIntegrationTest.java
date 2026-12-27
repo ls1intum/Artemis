@@ -1280,8 +1280,11 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         var row = page.rows().getFirst();
         assertThat(scores.studentResults()).contains(row);
         String sort = "exerciseGroupIdToExerciseResult." + scores.exerciseGroups().getFirst().id() + ".achievedPoints";
+        queryInterceptor.startQueryCount();
         var filtered = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, sort, false, row.login(), null, null, row.submitted(), page.snapshot()), ExamPage.class,
                 HttpStatus.OK, null);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).singleElement()
+                .satisfies(sql -> assertThat(sql).contains("user_course_role", "join exam").doesNotContain("password_hash"));
         assertThat(filtered.rows()).contains(row);
         assertThat(filtered.summary()).isNull();
         assertThat(filtered.snapshot()).isEqualTo(page.snapshot());

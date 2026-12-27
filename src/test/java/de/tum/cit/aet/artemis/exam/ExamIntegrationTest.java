@@ -2489,6 +2489,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamScore_wrongCourseAndMissingExam() throws Exception {
+        var page = Map.of("page", 0, "size", 50, "sort", "name", "ascending", true);
+        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/scores/page", page, HttpStatus.CONFLICT);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/999999999/scores/page", page, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor6", roles = "USER")
     void testGetExamScore_tutorNotInCourse_forbidden() throws Exception {
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/scores", HttpStatus.FORBIDDEN, ExamScoresDTO.class);
