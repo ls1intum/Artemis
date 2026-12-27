@@ -290,7 +290,64 @@ describe('Plagiarism Inspector Component', () => {
         expect(comp.showRunDetails()).toBe(true);
     });
 
+    it('should show the run details of a later result without comparisons', () => {
+        comp.handlePlagiarismResult(textPlagiarismResultDTO);
+        comp.selectComparisonWithID(comparisons[0].id!);
+        expect(comp.showRunDetails()).toBe(false);
+
+        comp.handlePlagiarismResult({ plagiarismResult: { id: 124 } as PlagiarismResult, plagiarismResultStats: {} } as PlagiarismResultDTO);
+
+        expect(comp.showRunDetails()).toBe(true);
+    });
+
+    it('should keep the run details open when they are reloaded for a result without comparisons', () => {
+        vi.spyOn(comp, 'getLatestPlagiarismResult').mockImplementation(() => {});
+        comp.showSimilarityDistribution(true);
+
+        comp.handlePlagiarismResult({ plagiarismResult: { id: 124 } as PlagiarismResult, plagiarismResultStats: {} } as PlagiarismResultDTO);
+
+        expect(comp.showRunDetails()).toBe(true);
+    });
+
+    it('should drop the chart filter of the previous result when a new result arrives', () => {
+        comp.handlePlagiarismResult(textPlagiarismResultDTO);
+        comp.chartFilterApplied.set(true);
+        comp.sidebarOffset.set(1);
+        comp.visibleComparisons.set([]);
+
+        comp.handlePlagiarismResult(textPlagiarismResultDTO);
+
+        expect(comp.visibleComparisons()).toEqual(comparisons);
+        expect(comp.chartFilterApplied()).toBe(false);
+        expect(comp.sidebarOffset()).toBe(0);
+    });
+
+    it('should render a translated download menu and a secondary reset filter button', () => {
+        fixture.detectChanges();
+        comp.plagiarismResult.set(textPlagiarismResult);
+        comp.chartFilterApplied.set(true);
+        // keeps the result body, which is not under test here, out of the page
+        comp.detectionInProgress.set(true);
+        fixture.detectChanges();
+
+        const downloadLabel = fixture.nativeElement.querySelector('#download-plagiarism span');
+        expect(downloadLabel.getAttribute('jhiTranslate')).toBe('entity.action.download');
+        const resetFilterButton = fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.plagiarism.resetFilter"]').closest('button');
+        expect(resetFilterButton.getAttribute('severity')).toBe('secondary');
+    });
+
     describe('test chart interactivity', () => {
+        it('should filter by chart for a result without comparisons', () => {
+            // the server omits an empty list of comparisons
+            comp.plagiarismResult.set({ id: 124 } as PlagiarismResult);
+
+            comp.filterByChart(new Range(90, 100));
+
+            expect(comp.visibleComparisons()).toEqual([]);
+            expect(comp.sidebarOffset()).toBe(0);
+            expect(comp.chartFilterApplied()).toBe(true);
+        });
+
         it('should apply filter and reset it', () => {
             const filterComparisonsMock = vi.spyOn(inspectorService, 'filterComparisons').mockReturnValue([]);
             const range = new Range(20, 30);

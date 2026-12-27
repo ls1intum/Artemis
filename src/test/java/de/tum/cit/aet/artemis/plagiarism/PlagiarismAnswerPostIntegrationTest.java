@@ -2,6 +2,9 @@ package de.tum.cit.aet.artemis.plagiarism;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Collection;
 import java.util.List;
@@ -11,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -155,6 +159,19 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
         assertThat(answerPostRepository.findById(createdAnswerPost.id())).isPresent();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "", "   " })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCreateAnswerPost_blankContent_badRequest(String content) throws Exception {
+        Post parentPost = existingPostsWithAnswers.getFirst();
+        PlagiarismAnswerPostCreateRequestDTO createRequest = new PlagiarismAnswerPostCreateRequestDTO(new ParentPostDTO(parentPost.getId()), content, false);
+        var answerPostCount = answerPostRepository.count();
+
+        request.postWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts", createRequest, AnswerPostResponseDTO.class, HttpStatus.BAD_REQUEST);
+
+        assertThat(answerPostRepository.count()).isEqualTo(answerPostCount);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testCreateAnswerPost_asTutor_forbidden() throws Exception {
@@ -242,11 +259,21 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetPlagiarismPostsForCourse_BadRequest() throws Exception {
+    void testGetPlagiarismPostsForCourse_withConversation_badRequest() throws Exception {
         var params = new LinkedMultiValueMap<String, String>();
+        params.add("plagiarismCaseId", existingPostsWithAnswers.getFirst().getPlagiarismCase().getId().toString());
+        params.add("conversationIds", "1");
 
-        List<PostResponseDTO> returnedPosts = request.getList("/api/plagiarism/courses/" + courseId + "/posts", HttpStatus.BAD_REQUEST, PostResponseDTO.class, params);
-        assertThat(returnedPosts).isNull();
+        request.performMvcRequest(get("/api/plagiarism/courses/" + courseId + "/posts").params(params)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorKey").value("moreThanOneContext"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetPlagiarismPostsForCourse_BadRequest() throws Exception {
+        request.performMvcRequest(get("/api/plagiarism/courses/" + courseId + "/posts")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorKey").value("noPlagiarismCase"))
+                .andExpect(jsonPath("$.title").value("The plagiarismCaseId is required to get the posts of a plagiarism case"));
     }
 
     // UPDATE
@@ -402,6 +429,23 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
         AnswerPostResponseDTO notResolvingAnswerPost = request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId(),
                 new PlagiarismAnswerPostUpdateRequestDTO(answerPost.getContent(), false), AnswerPostResponseDTO.class, HttpStatus.OK);
         assertThat(notResolvingAnswerPost.resolvesPost()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testToggleResolvesPostWithContentOfOtherAuthor_forbidden_postStaysUnresolved() throws Exception {
+        // author of the associated original post is instructor1, author of the answer post is student1
+        AnswerPost answerPost = existingAnswerPosts.getFirst();
+        assertThat(postRepository.findPostByIdElseThrow(answerPost.getPost().getId()).isResolved()).isFalse();
+
+        request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId(),
+                new PlagiarismAnswerPostUpdateRequestDTO(answerPost.getContent() + " changed", true), AnswerPostResponseDTO.class, HttpStatus.FORBIDDEN);
+
+        // the refused request must not have changed the parent post or the answer
+        assertThat(postRepository.findPostByIdElseThrow(answerPost.getPost().getId()).isResolved()).isFalse();
+        AnswerPost persistedAnswerPost = answerPostRepository.findByIdElseThrow(answerPost.getId());
+        assertThat(persistedAnswerPost.doesResolvePost()).isFalse();
+        assertThat(persistedAnswerPost.getContent()).isEqualTo(answerPost.getContent());
     }
 
     @Test

@@ -13,7 +13,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 })
 export class PlagiarismCaseVerdictComponent {
     plagiarismCase = input.required<PlagiarismCase>();
-    hideDetails = input<boolean>(false);
     readonly plagiarismVerdict = PlagiarismVerdict;
 
     get verdictTranslationString(): string {

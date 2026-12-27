@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.plagiarism.web;
 
 import java.util.Objects;
 
+import jakarta.validation.Valid;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -102,7 +104,7 @@ public class PlagiarismResource {
     @PutMapping("courses/{courseId}/plagiarism-comparisons/{comparisonId}/status")
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<Void> updatePlagiarismComparisonStatus(@PathVariable("courseId") long courseId, @PathVariable("comparisonId") long comparisonId,
-            @RequestBody PlagiarismComparisonStatusDTO statusDTO) {
+            @Valid @RequestBody PlagiarismComparisonStatusDTO statusDTO) {
         log.info("REST request to update the status {} of the plagiarism comparison with id: {}", statusDTO.status(), comparisonId);
         var comparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(comparisonId);
         var exercise = comparison.getPlagiarismResult().getExercise();

@@ -355,12 +355,14 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
 
         if (result?.plagiarismResult?.comparisons) {
             this.sortComparisonsForResult(result.plagiarismResult);
-            this.showRunDetails.set(true);
         }
+        // a result opens its run details, also one without comparisons, which has no comparison to show instead
+        this.showRunDetails.set(true);
 
         this.plagiarismResult.set(result?.plagiarismResult);
         this.plagiarismResultStats.set(result?.plagiarismResultStats);
-        this.visibleComparisons.set(result?.plagiarismResult?.comparisons);
+        // a chart filter belongs to the previous result
+        this.resetFilter();
     }
 
     sortComparisonsForResult(result: PlagiarismResult) {
@@ -455,7 +457,7 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
     filterByChart(range: Range): void {
         const visibleComparisons = this.inspectorService.filterComparisons(range, this.plagiarismResult()?.comparisons);
         this.visibleComparisons.set(visibleComparisons);
-        const index = this.plagiarismResult()?.comparisons.indexOf(visibleComparisons[0]) ?? 0;
+        const index = this.plagiarismResult()?.comparisons?.indexOf(visibleComparisons[0]) ?? 0;
         this.sidebarOffset.set(index !== -1 ? index : 0);
         this.chartFilterApplied.set(true);
     }

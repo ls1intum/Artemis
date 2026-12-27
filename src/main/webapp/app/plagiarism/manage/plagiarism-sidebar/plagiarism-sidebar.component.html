@@ -11,7 +11,7 @@
         (keydown.space)="$event.target === $event.currentTarget ? $event.preventDefault() : undefined"
         (keyup.space)="$event.target === $event.currentTarget ? keyboardAction2.click() : undefined"
     >
-        <span>Run details</span>
+        <span jhiTranslate="artemisApp.plagiarism.runDetails"></span>
         <fa-icon [icon]="faChevronRight" />
     </div>
     @if (casesFiltered()) {

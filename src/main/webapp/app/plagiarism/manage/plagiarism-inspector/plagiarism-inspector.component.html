@@ -24,7 +24,7 @@
             </div>
             <div class="plagiarism-header-top-right">
                 @if (chartFilterApplied()) {
-                    <button type="button" tumAetUiButton severity="info" class="check-plagiarism" (click)="resetFilter()">
+                    <button type="button" tumAetUiButton severity="secondary" class="check-plagiarism" (click)="resetFilter()">
                         <span jhiTranslate="artemisApp.plagiarism.resetFilter"></span>
                     </button>
                 }
@@ -72,7 +72,7 @@
                 }
                 @if (plagiarismResult()) {
                     <button type="button" tumAetUiButton severity="secondary" id="download-plagiarism" [tumAetUiMenuTrigger]="downloadMenu">
-                        <span>Download</span>
+                        <span jhiTranslate="entity.action.download"></span>
                         <fa-icon [icon]="faChevronDown" />
                     </button>
                     <ng-template #downloadMenu>

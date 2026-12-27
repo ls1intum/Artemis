@@ -114,14 +114,14 @@ public class PlagiarismPostResource {
     @GetMapping("courses/{courseId}/posts")
     @EnforceAtLeastStudent
     public ResponseEntity<List<PostResponseDTO>> getPostsInCourse(PostContextFilterDTO postContextFilter) {
-        Page<Post> coursePosts;
-        if (postContextFilter.plagiarismCaseId() != null) {
-            coursePosts = new PageImpl<>(plagiarismPostService.getAllPlagiarismCasePosts(postContextFilter));
+        if (postContextFilter.plagiarismCaseId() == null) {
+            throw new BadRequestAlertException("The plagiarismCaseId is required to get the posts of a plagiarism case", plagiarismPostService.getEntityName(), "noPlagiarismCase");
         }
-        else {
+        if (postContextFilter.conversationIds() != null && postContextFilter.conversationIds().length > 0) {
             throw new BadRequestAlertException("A post cannot be associated with more than one context if plagiarismCaseId is set", plagiarismPostService.getEntityName(),
-                    "noPlagiarismCase");
+                    "moreThanOneContext");
         }
+        Page<Post> coursePosts = new PageImpl<>(plagiarismPostService.getAllPlagiarismCasePosts(postContextFilter));
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), coursePosts);
 
         List<PostResponseDTO> body = coursePosts.getContent().stream().map(PostResponseDTO::from).toList();

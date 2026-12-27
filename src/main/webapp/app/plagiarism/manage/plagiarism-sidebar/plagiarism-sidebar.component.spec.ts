@@ -23,6 +23,13 @@ describe('Plagiarism Sidebar Component', () => {
         comp.pageSize = 10;
     });
 
+    it('translates the run details tab', () => {
+        fixture.detectChanges();
+
+        const label = fixture.nativeElement.querySelector('.plagiarism-info-tab span');
+        expect(label.getAttribute('jhiTranslate')).toBe('artemisApp.plagiarism.runDetails');
+    });
+
     it('displays the run details', () => {
         vi.spyOn(comp.showRunDetailsChange, 'emit');
 
