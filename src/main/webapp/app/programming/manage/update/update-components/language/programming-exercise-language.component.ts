@@ -81,6 +81,12 @@ export class ProgrammingExerciseLanguageComponent {
     protected readonly MAX_PACKAGE_NAME_LENGTH = MAX_PACKAGE_NAME_LENGTH;
     protected readonly packageNameErrorId = 'package-name-error';
 
+    protected onPackageNameTyped(packageName: string) {
+        this.programmingExercise().packageName = packageName;
+        this.programmingExerciseCreationConfig().onPackageNameEdited();
+        this.programmingExerciseChange.emit(this.programmingExercise());
+    }
+
     /** A missing name only marks the field. The footer names it. */
     protected isPackageNameErrorShown(packageName: NgModel): boolean {
         return !!packageName.invalid && !!(packageName.dirty || packageName.touched) && !packageName.errors?.['required'];

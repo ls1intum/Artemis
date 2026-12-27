@@ -24,7 +24,7 @@ describe('ExerciseGroupService.find wire contract', () => {
             id: 2,
             examMode: 'PRACTICE_WITH_SUPERVISED_SESSION',
             exampleSolutionPublicationDate: '2026-03-04T10:15:30.123Z',
-            course: { id: 1, defaultProgrammingLanguage: 'PYTHON', accuracyOfScores: 2 },
+            course: { id: 1, shortName: 'itp', defaultProgrammingLanguage: 'PYTHON', accuracyOfScores: 2 },
         },
     };
 
