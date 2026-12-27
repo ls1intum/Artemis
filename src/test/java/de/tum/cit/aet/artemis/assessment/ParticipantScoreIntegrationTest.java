@@ -771,7 +771,16 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         queryInterceptor.startQueryCount();
         var overview = request.get("/api/course/courses/" + courseId + "/exercises-for-overview", HttpStatus.OK, CourseExercisesForOverviewDTO.class);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("initialization_state")).hasSize(2);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from course ")).singleElement()
+                .satisfies(sql -> assertThat(sql).contains("user_course_role").doesNotContain("password_hash", "course_icon"));
         return overview.totalScores().studentScores().absoluteScore();
+    }
+
+    @Test
+    @WithMockUser(username = "outside" + TEST_PREFIX, roles = "USER")
+    void exerciseOverviewRequiresMembership() throws Exception {
+        userUtilService.createAndSaveUser("outside" + TEST_PREFIX);
+        request.get("/api/course/courses/" + course.getId() + "/exercises-for-overview", HttpStatus.FORBIDDEN, CourseExercisesForOverviewDTO.class);
     }
 
     @Test

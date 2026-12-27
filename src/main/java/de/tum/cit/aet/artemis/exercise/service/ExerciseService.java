@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.exam.api.ExamLiveEventsApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
@@ -273,6 +274,31 @@ public class ExerciseService {
         stats.setFeedbackRequestEnabled(course.getRequestMoreFeedbackEnabled());
 
         return stats;
+    }
+
+    /**
+     * Enrich already authorized lecture exercises with the same participation rows as the dashboard.
+     * The lecture owns the exercise details and competency links, so neither needs a second fetch.
+     *
+     * @param exercises visible exercises keyed by ID
+     * @param user      lecture viewer
+     */
+    public void enrichLectureExercises(Map<Long, Exercise> exercises, User user) {
+        if (exercises.isEmpty()) {
+            return;
+        }
+        var categories = exerciseRepository.findCategoriesForCourseOverview(exercises.keySet()).stream()
+                .collect(Collectors.groupingBy(ExerciseCategoryDTO::exerciseId, Collectors.mapping(ExerciseCategoryDTO::category, Collectors.toSet())));
+        var participations = DashboardExerciseMapper.groupByExercise(studentParticipationRepository.findDashboardRows(user.getId(), exercises), exercises);
+        boolean student = !authCheckService.isAtLeastTeachingAssistantInCourse(exercises.values().iterator().next().getCourseViaExerciseGroupOrCourseMember(), user);
+        for (var exercise : exercises.values()) {
+            exercise.setCategories(categories.getOrDefault(exercise.getId(), Set.of()));
+            filterExerciseForCourseDashboard(exercise, participations.get(exercise.getId()), student);
+            if (student) {
+                exercise.filterSensitiveInformation();
+            }
+        }
+        setAssignedTeamIds(exercises.values(), user.getId());
     }
 
     /**

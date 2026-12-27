@@ -3,9 +3,7 @@ package de.tum.cit.aet.artemis.course.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,9 +45,7 @@ import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.dto.DashboardExerciseRowDTO;
-import de.tum.cit.aet.artemis.exercise.dto.DashboardParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.DashboardExerciseMapper;
@@ -159,14 +155,7 @@ public class CourseService {
 
     private void attachDashboardParticipations(Collection<Course> courses, long userId, Set<Long> staffCourseIds) {
         var exercises = courses.stream().flatMap(course -> course.getExercises().stream()).collect(Collectors.toMap(Exercise::getId, exercise -> exercise));
-        var idsByMode = exercises.values().stream().collect(Collectors.groupingBy(Exercise::getMode, Collectors.mapping(Exercise::getId, Collectors.toSet())));
-        List<DashboardParticipationRowDTO> rows = new ArrayList<>();
-        if (idsByMode.containsKey(ExerciseMode.INDIVIDUAL)) {
-            rows.addAll(studentParticipationRepository.findIndividualDashboardRows(userId, idsByMode.get(ExerciseMode.INDIVIDUAL)));
-        }
-        if (idsByMode.containsKey(ExerciseMode.TEAM)) {
-            rows.addAll(studentParticipationRepository.findTeamDashboardRows(userId, idsByMode.get(ExerciseMode.TEAM)));
-        }
+        var rows = studentParticipationRepository.findDashboardRows(userId, exercises);
         var participationsByExercise = DashboardExerciseMapper.groupByExercise(rows, exercises);
         // the exercises are also filtered for a user without any participation
         for (Course course : courses) {

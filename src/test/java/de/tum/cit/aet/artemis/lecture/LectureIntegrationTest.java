@@ -447,6 +447,7 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         assertThat(receivedLectureWithDetails.lectureUnits()).hasSize(4);
         LectureDetailsDTO.ExerciseUnitDTO exerciseUnitDTO = (LectureDetailsDTO.ExerciseUnitDTO) receivedLectureWithDetails.lectureUnits().stream()
                 .filter(unit -> unit instanceof LectureDetailsDTO.ExerciseUnitDTO).toList().getFirst();
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("problem_statement")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_exercise ")).singleElement()
                 .satisfies(sql -> assertThat(sql).doesNotContain(" join exercise ", " join course "));
         assertThat(exerciseUnitDTO.competencyLinks()).singleElement().satisfies(link -> {

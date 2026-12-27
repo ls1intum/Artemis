@@ -29,13 +29,13 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.ErrorConstants;
-import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
 import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;
@@ -208,13 +208,15 @@ public class CourseOverviewResource {
     public ResponseEntity<CourseExercisesForOverviewDTO> getCourseExercisesForOverview(@PathVariable long courseId) {
         long timeNanoStart = System.nanoTime();
         log.debug("REST request to get the exercises of course {} for the course overview", courseId);
-        User user = userRepository.getUserWithCourseRolesAndAuthorities();
-
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
-        CourseExercisesForOverviewDTO overview = courseOverviewExerciseService.getCourseExercisesForOverview(course, user);
+        var viewer = courseRepository.findExerciseOverviewContext(courseId, userRepository.getCurrentUserLogin(), CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))
+                .orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        boolean staff = viewer.staff() || authCheckService.isCurrentUserAdminAccessEnabled();
+        if (!viewer.member() && !staff) {
+            throw new AccessForbiddenException("Course", courseId);
+        }
+        var overview = courseOverviewExerciseService.getCourseExercisesForOverview(courseId, viewer, staff);
         log.info("courses/{}/exercises-for-overview finished in {} for {} exercise(s) for user {}", courseId, TimeLogUtil.formatDurationFrom(timeNanoStart),
-                overview.exercises().size(), user.getLogin());
+                overview.exercises().size(), viewer.login());
         return ResponseEntity.ok(overview);
     }
 

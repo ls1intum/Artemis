@@ -33,7 +33,12 @@ public final class DashboardExerciseMapper {
     private DashboardExerciseMapper() {
     }
 
-    /** Build an unmanaged input for the existing dashboard visibility, solution publication and grading rules. Never persisted. */
+    /**
+     * Build an unmanaged input for the existing dashboard visibility, solution publication and grading rules. Never persisted.
+     *
+     * @param row projected dashboard fields
+     * @return exercise for the dashboard rules
+     */
     public static Exercise toDashboardExercise(DashboardExerciseRowDTO row) {
         var details = row.details();
         Exercise exercise = switch (details.type()) {
@@ -93,6 +98,10 @@ public final class DashboardExerciseMapper {
     /**
      * Assemble only the unmanaged inputs of the existing assessment visibility and grading rules.
      * Tied submission dates and pending assessments can yield several rows for one participation.
+     *
+     * @param rows      latest participation rows for the viewer
+     * @param exercises visible exercises keyed by ID
+     * @return participations grouped by exercise ID
      */
     public static Map<Long, Set<StudentParticipation>> groupByExercise(List<DashboardParticipationRowDTO> rows, Map<Long, Exercise> exercises) {
         Map<Long, Set<StudentParticipation>> byExercise = new HashMap<>();

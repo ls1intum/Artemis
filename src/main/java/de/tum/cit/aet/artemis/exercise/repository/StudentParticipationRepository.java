@@ -5,6 +5,7 @@ import static java.util.stream.Collectors.toMap;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -1344,6 +1345,25 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 ))
             """)
     List<StudentParticipation> findAllForPlagiarism(@Param("exerciseId") long exerciseId, @Param("minimumScore") int minimumScore);
+
+    /**
+     * Fetch the latest participation data only for the given visible exercises.
+     *
+     * @param userId    dashboard viewer
+     * @param exercises visible exercises keyed by ID
+     * @return individual and team rows for the viewer
+     */
+    default List<DashboardParticipationRowDTO> findDashboardRows(long userId, Map<Long, Exercise> exercises) {
+        var idsByMode = exercises.values().stream().collect(Collectors.groupingBy(Exercise::getMode, Collectors.mapping(Exercise::getId, Collectors.toSet())));
+        List<DashboardParticipationRowDTO> rows = new ArrayList<>();
+        if (idsByMode.containsKey(ExerciseMode.INDIVIDUAL)) {
+            rows.addAll(findIndividualDashboardRows(userId, idsByMode.get(ExerciseMode.INDIVIDUAL)));
+        }
+        if (idsByMode.containsKey(ExerciseMode.TEAM)) {
+            rows.addAll(findTeamDashboardRows(userId, idsByMode.get(ExerciseMode.TEAM)));
+        }
+        return rows;
+    }
 
     // Keep individual and team membership reads separate so each uses its own index. The latest candidate
     // predicates mirror the entity reads below, without selecting the exercise a second time.

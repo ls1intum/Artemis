@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseQuizRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
+import de.tum.cit.aet.artemis.course.dto.ExerciseOverviewContextDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -65,6 +66,17 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Lazy
 @Repository
 public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, CourseDefaultConfigurationsRepository {
+
+    @Query("""
+            SELECT u.id, u.login, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0,
+                   c.onlineCourse, c.accuracyOfScores, c.presentationScore
+            FROM Course c
+                JOIN User u ON u.login = :login
+                LEFT JOIN UserCourseRole r ON r.user = u AND r.course = c
+            WHERE c.id = :courseId
+            GROUP BY u.id, u.login, c.onlineCourse, c.accuracyOfScores, c.presentationScore
+            """)
+    Optional<ExerciseOverviewContextDTO> findExerciseOverviewContext(long courseId, String login, Collection<CourseRole> staffRoles);
 
     /**
      * Records a completed archive without merging the course snapshot loaded before the export.
