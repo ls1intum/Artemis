@@ -111,7 +111,7 @@ export class PrerequisiteApi {
 
     /**
      * Import several prerequisites
-     * Copies the given prerequisites from other courses into this one. competencyIds must hold at least one id. The caller must be at least an editor in every course they come from. sourceCourseId is not used.
+     * Copies the given prerequisites from other courses into this one. competencyIds must hold at least one id. Ids that no longer exist are skipped. The caller must be at least an editor in every course they come from. sourceCourseId is not used.
      * @param courseId
      * @param competencyImportOptions
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name

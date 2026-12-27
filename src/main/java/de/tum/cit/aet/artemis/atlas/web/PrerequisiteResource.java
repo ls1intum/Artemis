@@ -245,8 +245,9 @@ public class PrerequisiteResource {
     @PostMapping("courses/{courseId}/prerequisites/import/bulk")
     @EnforceAtLeastEditorInCourse
     @Operation(summary = "Import several prerequisites", description = """
-            Copies the given prerequisites from other courses into this one. competencyIds must hold at least one id. The \
-            caller must be at least an editor in every course they come from. sourceCourseId is not used.""")
+            Copies the given prerequisites from other courses into this one. competencyIds must hold at least one id. Ids that no \
+            longer exist are skipped. The caller must be at least an editor in every course they come from. sourceCourseId is \
+            not used.""")
     @ApiResponse(responseCode = "201", description = "The prerequisites were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importPrerequisites(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
