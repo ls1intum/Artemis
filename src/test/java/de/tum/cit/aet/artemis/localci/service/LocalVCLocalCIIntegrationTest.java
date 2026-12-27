@@ -297,17 +297,19 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
 
     /**
      * The log as it is shown, one entry per operation. The advertisement of an operation is stored first and is left out once its transfer is there, so an entry that is only
-     * an advertisement means that the operation is still running.
+     * an advertisement means that the operation is still running. The entries of the build agent, which have no user, are left out: a push starts a build, and the agent can
+     * clone the repository at any time after it.
      */
     private List<VcsAccessLog> shownAccessLogs(long participationId) {
-        return VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogRepository.findAllByParticipationId(participationId));
+        return VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogRepository.findAllByParticipationId(participationId)).stream().filter(entry -> entry.getUser() != null)
+                .toList();
     }
 
     private List<VcsAccessLog> awaitAccessLogs(long participationId, int count) {
         await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(200)).until(() -> {
             var shown = shownAccessLogs(participationId);
-            return shown.size() >= count && shown.stream().map(VcsAccessLog::getRepositoryActionType)
-                    .noneMatch(action -> action == RepositoryActionType.READ || action == RepositoryActionType.WRITE);
+            return shown.size() >= count
+                    && shown.stream().map(VcsAccessLog::getRepositoryActionType).noneMatch(action -> action == RepositoryActionType.READ || action == RepositoryActionType.WRITE);
         });
         return shownAccessLogs(participationId);
     }
