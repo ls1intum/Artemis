@@ -451,8 +451,7 @@ public class UserUtilService {
     /**
      * Creates and saves a User with instructor authorities, if no User with the given username exists.
      * Course membership is managed via {@code user_course_role}; callers should use
-     * {@link de.tum.cit.aet.artemis.core.util.CourseTestService#enrollPrefixedUsersInCourse} or
-     * {@link de.tum.cit.aet.artemis.core.repository.userCourseRoleTestRepository} to enrol this user.
+     * {@link #enrollPrefixedUsersInCourse} to enrol this user.
      *
      * @param instructorName The login of the instructor
      */
@@ -466,8 +465,7 @@ public class UserUtilService {
     /**
      * Creates and saves a User with editor authorities, if no User with the given username exists.
      * Course membership is managed via {@code user_course_role}; callers should use
-     * {@link de.tum.cit.aet.artemis.core.util.CourseTestService#enrollPrefixedUsersInCourse} or
-     * {@link de.tum.cit.aet.artemis.core.repository.userCourseRoleTestRepository} to enrol this user.
+     * {@link #enrollPrefixedUsersInCourse} to enrol this user.
      *
      * @param editorName The login of the editor
      */
@@ -481,8 +479,7 @@ public class UserUtilService {
     /**
      * Creates and saves a User with tutor authorities, if no User with the given username exists.
      * Course membership is managed via {@code user_course_role}; callers should use
-     * {@link de.tum.cit.aet.artemis.core.util.CourseTestService#enrollPrefixedUsersInCourse} or
-     * {@link de.tum.cit.aet.artemis.core.repository.userCourseRoleTestRepository} to enrol this user.
+     * {@link #enrollPrefixedUsersInCourse} to enrol this user.
      *
      * @param taName The login of the teaching assistant
      */
@@ -496,8 +493,7 @@ public class UserUtilService {
     /**
      * Creates and saves a User with student authorities, if no User with the given username exists.
      * Course membership is managed via {@code user_course_role}; callers should use
-     * {@link de.tum.cit.aet.artemis.core.util.CourseTestService#enrollPrefixedUsersInCourse} or
-     * {@link de.tum.cit.aet.artemis.core.repository.userCourseRoleTestRepository} to enrol this user.
+     * {@link #enrollPrefixedUsersInCourse} to enrol this user.
      *
      * @param studentName The login of the student
      */
