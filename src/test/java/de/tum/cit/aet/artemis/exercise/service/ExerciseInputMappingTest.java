@@ -25,7 +25,6 @@ import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
-import de.tum.cit.aet.artemis.text.dto.ImportTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 
 class ExerciseInputMappingTest {
@@ -65,7 +64,7 @@ class ExerciseInputMappingTest {
 
     @Test
     void transientCompetencyLinksCarryOwnerIdAndWeightWithoutTrustingAiProvenance() {
-        var dto = JsonObjectMapper.get().readValue("{\"competencyLinks\":[{\"competency\":{\"id\":123},\"weight\":0.5,\"generatedByAi\":true}]}", ImportTextExerciseDTO.class);
+        var dto = JsonObjectMapper.get().readValue("{\"competencyLinks\":[{\"competency\":{\"id\":123},\"weight\":0.5,\"generatedByAi\":true}]}", UpdateTextExerciseDTO.class);
         var exercise = new TextExercise();
         assertThat(CompetencyExerciseLinkService.toTransientLinks(dto, exercise, "textExercise")).singleElement().satisfies(link -> {
             assertThat(link.getExercise()).isSameAs(exercise);
@@ -73,7 +72,7 @@ class ExerciseInputMappingTest {
             assertThat(link.getWeight()).isEqualTo(0.5);
             assertThat(link.isGeneratedByAi()).isFalse();
         });
-        var invalid = JsonObjectMapper.get().readValue("{\"competencyLinks\":[{\"weight\":0.5}]}", ImportTextExerciseDTO.class);
+        var invalid = JsonObjectMapper.get().readValue("{\"competencyLinks\":[{\"weight\":0.5}]}", UpdateTextExerciseDTO.class);
         assertThatThrownBy(() -> CompetencyExerciseLinkService.toTransientLinks(invalid, exercise, "textExercise")).isInstanceOf(BadRequestAlertException.class)
                 .hasMessage("Each competency link must include a competency.");
     }
@@ -84,6 +83,6 @@ class ExerciseInputMappingTest {
     }
 
     private static Stream<Arguments> importInputs() {
-        return Stream.of(Arguments.of(ImportTextExerciseDTO.class, new TextExercise()), Arguments.of(UpdateModelingExerciseDTO.class, new ModelingExercise()));
+        return Stream.of(Arguments.of(UpdateTextExerciseDTO.class, new TextExercise()), Arguments.of(UpdateModelingExerciseDTO.class, new ModelingExercise()));
     }
 }
