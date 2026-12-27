@@ -51,8 +51,8 @@ export function getNumberOfPlagiarismCasesForExerciseResource(courseId: Signal<n
  * @param courseId
  * @param exerciseId
  */
-export function getPlagiarismCaseForExerciseForStudentResource(courseId: Signal<number | undefined> | number, exerciseId: Signal<number | undefined> | number): HttpResourceRef<PlagiarismCaseInfo | undefined> {
-    return httpResource<PlagiarismCaseInfo>(() => {
+export function getPlagiarismCaseForExerciseForStudentResource(courseId: Signal<number | undefined> | number, exerciseId: Signal<number | undefined> | number): HttpResourceRef<(PlagiarismCaseInfo) | null | undefined> {
+    return httpResource<(PlagiarismCaseInfo) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;
