@@ -677,7 +677,9 @@ than 3,000 changed files when GitHub confirms that the complete diff is outside 
 roots. The comparison must still match after the final Sonar request. Missing or invalid response
 bodies, partial metrics, unavailable APIs, changed analyses, and source or target mismatches fail
 verification. Sonar tracks the existing default-branch duplication while the PR guard checks
-additions within the configured analysis scope.
+additions within the configured analysis scope. The generated OpenAPI client
+(`src/main/webapp/app/openapi/`) is excluded from duplication detection through
+`sonar.cpd.exclusions` in `gradle/sonar.gradle`; all other rules still apply to it.
 
 ### Scope, coverage and runner cost
 

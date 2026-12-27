@@ -1,8 +1,8 @@
 import { Service, inject } from '@angular/core';
 import type { TextAssessmentRouteData } from 'app/text/manage/assess/service/text-submission-assessment-resolve.service';
 import { ActivatedRoute } from '@angular/router';
-import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
-import { TextAssessmentEvent, TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
+import { TextAssessmentEventApi } from 'app/openapi/api/text-assessment-event-api';
+import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { TextBlockType } from 'app/text/shared/entities/text-block.model';
@@ -11,11 +11,11 @@ import { Location } from '@angular/common';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 
 /**
- * A service used to manage sending TextAssessmentEvent's to the server
+ * A service used to manage sending text assessment events to the server
  */
 @Service()
 export class TextAssessmentAnalytics {
-    private assessmentsService = inject(TextAssessmentService);
+    private textAssessmentEventApi = inject(TextAssessmentEventApi);
     private accountService = inject(AccountService);
     private location = inject(Location);
     private profileService = inject(ProfileService);
@@ -35,7 +35,7 @@ export class TextAssessmentAnalytics {
     }
 
     /**
-     * Checks if artemis analytics is enabled, and then submits the prepared event to the server through the TextAssessmentService.
+     * Checks if artemis analytics is enabled, and then submits the prepared event to the server.
      * @param eventType type of the event to be sent
      * @param feedbackType type of the feedback to be sent. It is undefined by default to support simple events too.
      * @param textBlockType type of the text block to be sent. It is undefined by default to support simple events too.
@@ -52,12 +52,19 @@ export class TextAssessmentAnalytics {
         if (!participation?.id || !submissionId || !userId) {
             return;
         }
-        const event = new TextAssessmentEvent(userId, Number(params['courseId']), Number(params['exerciseId']), participation.id, submissionId);
-        event.setEventType(eventType);
-        event.setFeedbackType(feedbackType);
-        event.setSegmentType(textBlockType);
-        this.assessmentsService.addTextAssessmentEvent(event).subscribe({
-            error: (e) => captureException('Error sending statistics: ' + e.message),
-        });
+        this.textAssessmentEventApi
+            .addAssessmentEvent({
+                userId,
+                courseId: Number(params['courseId']),
+                textExerciseId: Number(params['exerciseId']),
+                participationId: participation.id,
+                submissionId,
+                eventType,
+                feedbackType,
+                segmentType: textBlockType,
+            })
+            .subscribe({
+                error: (e) => captureException('Error sending statistics: ' + e.message),
+            });
     }
 }

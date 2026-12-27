@@ -10,9 +10,7 @@ import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { toFeedbackRequest } from 'app/assessment/shared/util/example-submission-request.util';
 import { ModelingAssessmentApi } from 'app/openapi/api/modeling-assessment-api';
 import type { ComplaintResponseRequest } from 'app/openapi/model/complaint-response-request';
-import type { Feedback as FeedbackRequest } from 'app/openapi/model/feedback';
 import type { Result as ResultResponse } from 'app/openapi/model/result';
-import { VisibilityValues } from 'app/openapi/model/visibility';
 
 /** The longest feedback `text` the server stores; a longer description has to go into `detailText`. */
 export const MAX_FEEDBACK_TEXT_LENGTH = 500;
@@ -35,13 +33,13 @@ export class ModelingAssessmentService {
 
     saveAssessment(resultId: number, feedbacks: Feedback[], submissionId: number, assessmentNote?: string, submit = false): Observable<Result> {
         return this.modelingAssessmentApi
-            .saveModelingAssessment(submissionId, resultId, { feedbacks: feedbacks.map(toModelingFeedbackRequest), assessmentNote }, submit || undefined)
+            .saveModelingAssessment(submissionId, resultId, { feedbacks: feedbacks.map(toFeedbackRequest), assessmentNote }, submit || undefined)
             .pipe(map((response) => this.convertResult(toResult(response))));
     }
 
     saveExampleAssessment(feedbacks: Feedback[], exampleSubmissionId: number): Observable<Result> {
         return this.modelingAssessmentApi
-            .saveModelingExampleAssessment(exampleSubmissionId, feedbacks.map(toModelingFeedbackRequest))
+            .saveModelingExampleAssessment(exampleSubmissionId, feedbacks.map(toFeedbackRequest))
             .pipe(map((response) => this.convertResult(toResult(response))));
     }
 
@@ -51,7 +49,7 @@ export class ModelingAssessmentService {
      */
     updateAssessmentAfterComplaint(feedbacks: Feedback[], complaintResponse: ComplaintResponse, submissionId: number, assessmentNote?: string): Observable<Result> {
         const assessmentUpdate = {
-            feedbacks: feedbacks.map(toModelingFeedbackRequest),
+            feedbacks: feedbacks.map(toFeedbackRequest),
             complaintResponse: toComplaintResponseRequest(complaintResponse),
             assessmentNote,
         };
@@ -152,16 +150,6 @@ function toResult(response: ResultResponse): Result {
         result.successful = undefined;
     }
     return result;
-}
-
-/**
- * Picks the feedback fields the server reads. The client model does not declare the visibility, but feedback loaded from
- * the server carries it, and the server writes it back, so it is sent along as before.
- */
-function toModelingFeedbackRequest(feedback: Feedback): FeedbackRequest {
-    const request = toFeedbackRequest(feedback);
-    request.visibility = 'visibility' in feedback ? VisibilityValues.find((visibility) => visibility === feedback.visibility) : undefined;
-    return request;
 }
 
 /** Picks the fields of a complaint response the server reads: the lock id, the answer and the decision on the complaint. */
