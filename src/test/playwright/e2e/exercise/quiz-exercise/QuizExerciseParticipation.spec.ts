@@ -273,10 +273,12 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
         });
 
         test('Student can participate in scheduled quiz when working time arrives', async ({ login, exerciseAPIRequests, quizExerciseParticipation }) => {
-            const secondsUntilStart = 15;
+            // Enough time to create the quiz and to open it before it starts, also on a busy runner.
+            const secondsUntilStart = 30;
             await login(admin);
             const quizExercise = await createScheduledQuiz(exerciseAPIRequests, secondsUntilStart);
             await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id}`);
+            await expect(quizExerciseParticipation.getWaitingForStartAlert()).toBeVisible({ timeout: secondsUntilStart * 1000 });
             // The page starts the quiz by itself when the working time arrives; nothing is reloaded here.
             await expect(quizExerciseParticipation.getQuizQuestion(0)).toBeVisible({ timeout: (secondsUntilStart + 10) * 1000 });
             await expect(quizExerciseParticipation.getWaitingForStartAlert()).not.toBeVisible();

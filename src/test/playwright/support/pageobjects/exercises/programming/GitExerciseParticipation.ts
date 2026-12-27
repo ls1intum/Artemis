@@ -18,11 +18,9 @@ export class GitExerciseParticipation {
         commitMessage: string,
         {
             cloneMethod = GitCloneMethod.httpsWithToken,
-            sshAlgorithm = SshEncryptionAlgorithm.ecdsa,
             codeButton,
         }: {
             cloneMethod?: GitCloneMethod;
-            sshAlgorithm?: SshEncryptionAlgorithm;
             /** The button to use on a page that shows the repositories of several participations. */
             codeButton?: Locator;
         } = {},
@@ -38,7 +36,7 @@ export class GitExerciseParticipation {
         let exerciseRepo;
         try {
             if (cloneMethod == GitCloneMethod.ssh) {
-                exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName, SSH_KEY_NAMES[sshAlgorithm]);
+                exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName, SSH_KEY_NAMES[SshEncryptionAlgorithm.ecdsa]);
             } else {
                 exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName);
             }

@@ -368,7 +368,7 @@ test.describe('Programming exercise team participation', { tag: '@slow' }, () =>
         await expect(programmingExerciseOverview.getExerciseDetails().getByText('Not graded')).toBeVisible();
     });
 
-    test('Team members make git submissions, and the instructor sees them in the participation of the team', async ({
+    test('Team members submit with Git and the online editor, and the instructor sees all commits in the participation of the team', async ({
         login,
         page,
         courseOverview,
@@ -393,6 +393,8 @@ test.describe('Programming exercise team participation', { tag: '@slow' }, () =>
         await courseOverview.openExerciseById(course.id!, exercise.id!);
         await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, secondSubmission.student, secondSubmission.submission, secondSubmission.commitMessage);
         await programmingExerciseOverview.checkResultScoreAfterBuild(course.id!, exercise.id!, secondSubmission.submission.expectedResult);
+        // The same student commits through the endpoint of the online editor. The commit history below waits for the result.
+        await exerciseAPIRequests.makeProgrammingExerciseSubmission(participationId, cAllSuccessful);
 
         await login(studentThree, '/');
         await page.waitForURL(/\/courses/);
@@ -413,7 +415,10 @@ test.describe('Programming exercise team participation', { tag: '@slow' }, () =>
             await programmingExerciseParticipations.checkParticipationStudents(team.name!, studentUsernames);
             const programmingExerciseRepository = await programmingExerciseParticipations.openRepositoryOnNewPage(team.name!);
             await programmingExerciseRepository.openCommitHistory();
-            const commits: ExerciseCommit[] = submissions.map(({ submission, commitMessage }) => ({ message: commitMessage, result: submission.expectedResult }));
+            const commits: ExerciseCommit[] = [
+                ...submissions.map(({ submission, commitMessage }) => ({ message: commitMessage, result: submission.expectedResult })),
+                { message: 'Changes by Online Editor', result: cAllSuccessful.expectedResult },
+            ];
             await programmingExerciseRepository.checkCommitHistory(commits);
         });
     });
