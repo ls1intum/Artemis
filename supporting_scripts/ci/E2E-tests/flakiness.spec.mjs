@@ -178,7 +178,6 @@ describe('required E2E gate', () => {
         const env = {
             PATH: process.env.PATH,
             GITHUB_OUTPUT: output,
-            DETERMINE_JOB: 'success',
             IS_PR: 'true',
             RUN_FULL_SUITE: 'false',
             RUN_ALL_TESTS: 'false',
