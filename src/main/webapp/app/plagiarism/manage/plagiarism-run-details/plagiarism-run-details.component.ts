@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { GraphColors } from 'app/exercise/shared/entities/statistics.model';
 import { Range, round } from 'app/foundation/util/utils';
 import { PlagiarismComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
@@ -11,7 +11,8 @@ import { singleSeriesChart } from 'app/shared-ui/chart/tum-aet-ui-chart-adapters
 import { DatePipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
-import { PlagiarismAndTutorEffortDirective } from 'app/plagiarism/manage/plagiarism-run-details/plagiarism-and-tutor-effort.directive';
+import { yAxisTickFormatting } from 'app/exercise/statistics-graph/util/statistics-graph.utils';
+import { ChartSeriesEntry } from 'app/shared-ui/chart/chart-data.model';
 import { PlagiarismInspectorService } from 'app/plagiarism/manage/plagiarism-inspector/plagiarism-inspector.service';
 import { PlagiarismResult } from 'app/plagiarism/shared/entities/PlagiarismResult';
 import { TumAetUiBarChartComponent, TumAetUiBarChartConfig, TumAetUiChartSelectEvent } from '@tumaet/ui-angular/chart';
@@ -28,7 +29,7 @@ interface SimilarityRangeComparisonStateDTO {
     templateUrl: './plagiarism-run-details.component.html',
     imports: [TranslateDirective, HelpIconComponent, TumAetUiBarChartComponent, DatePipe, ArtemisTranslatePipe, ArtemisDatePipe],
 })
-export class PlagiarismRunDetailsComponent extends PlagiarismAndTutorEffortDirective {
+export class PlagiarismRunDetailsComponent {
     private inspectorService = inject(PlagiarismInspectorService);
     private translateService = inject(TranslateService);
 
@@ -42,6 +43,15 @@ export class PlagiarismRunDetailsComponent extends PlagiarismAndTutorEffortDirec
     readonly plagiarismResultStats = input<PlagiarismResultStatsDTO>();
     readonly similaritySelected = output<Range>();
 
+    /** The fixed labels of the chart: the 10 intervals the similarities are grouped into. */
+    chartLabels = ['[0%-10%)', '[10%-20%)', '[20%-30%)', '[30%-40%)', '[40%-50%)', '[50%-60%)', '[60%-70%)', '[70%-80%)', '[80%-90%)', '[90%-100%]'];
+    /** One color per interval; the two highest intervals are highlighted. */
+    readonly chartColors: string[] = [...Array(8).fill(GraphColors.LIGHT_BLUE), ...Array(2).fill(GraphColors.RED)];
+    /** The similarity distribution that is visualized in a bar chart; one entry per bar. */
+    readonly chartEntries = signal<ChartSeriesEntry[]>([]);
+    /** Formats the value axis ticks so that only integer values are displayed. */
+    readonly yAxisTickFormatting = (tick: number | string) => yAxisTickFormatting(String(tick));
+
     /** Shows at least five pairs, so that a single pair does not fill the whole chart. */
     readonly yScaleMax = computed(() => Math.max(5, ...this.chartEntries().map((entry) => entry.value)));
     totalDetectedPlagiarisms = 0;
@@ -49,9 +59,7 @@ export class PlagiarismRunDetailsComponent extends PlagiarismAndTutorEffortDirec
 
     readonly round = round;
 
-    private readonly resolvedColors = computed(() => this.chartColors());
-
-    readonly chartData = computed(() => singleSeriesChart(this.chartEntries(), this.resolvedColors()));
+    readonly chartData = computed(() => singleSeriesChart(this.chartEntries(), this.chartColors));
     readonly chartConfig = computed<TumAetUiBarChartConfig>(() => ({
         yAxis: { max: this.yScaleMax(), tickFormatter: this.yAxisTickFormatting },
         tooltip: {
@@ -79,13 +87,6 @@ export class PlagiarismRunDetailsComponent extends PlagiarismAndTutorEffortDirec
     }));
 
     constructor() {
-        super();
-        /**
-         * The labels of the chart are fixed and represent the 10 intervals we group the similarities into.
-         */
-        this.chartLabels = ['[0%-10%)', '[10%-20%)', '[20%-30%)', '[30%-40%)', '[40%-50%)', '[50%-60%)', '[60%-70%)', '[70%-80%)', '[80%-90%)', '[90%-100%]'];
-        this.chartColors.set([...Array(8).fill(GraphColors.LIGHT_BLUE), ...Array(2).fill(GraphColors.RED)]);
-
         // Replaces ngOnChanges: rebuild the chart buckets and dataset whenever the plagiarism result changes.
         // The writes to bucketDTOs/chartEntries run untracked so only plagiarismResult() retriggers the effect.
         effect(() => {

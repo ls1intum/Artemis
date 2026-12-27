@@ -23,7 +23,6 @@
 <!-- Display Feedback Editor -->
 @if (textBlockRef().feedback || selected()) {
     <jhi-text-block-feedback-editor
-        [textBlock]="textBlockRef().block!"
         [feedback]="textBlockRef().feedback!"
         (click)="select(false)"
         (onFocus)="select(false)"
