@@ -13,6 +13,7 @@ import java.util.Set;
 import jakarta.persistence.LockModeType;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -298,6 +299,25 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
             return result;
         }).toList();
     }
+
+    record QuizEntry(QuizSubmission submission, @Nullable Result result) {
+    }
+
+    // Limit the IDs before joining the collection. Without a rated result the oldest submission is the live one.
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository$QuizEntry(s, r)
+            FROM (
+                SELECT sub.id AS submissionId, rated.id AS resultId
+                FROM QuizSubmission sub LEFT JOIN sub.results rated ON rated.rated = TRUE
+                WHERE sub.participation.id = :participationId
+                ORDER BY CASE WHEN rated.id IS NULL THEN 1 ELSE 0 END, rated.completionDate DESC, sub.id
+                LIMIT 1
+            ) selected
+                JOIN QuizSubmission s ON s.id = selected.submissionId
+                LEFT JOIN Result r ON r.id = selected.resultId
+                LEFT JOIN FETCH s.submittedAnswers
+            """)
+    List<QuizEntry> findQuizEntry(long participationId);
 
     @EntityGraph(type = LOAD, attributePaths = { "submittedAnswers" })
     QuizSubmission findWithEagerSubmittedAnswersById(long submissionId);

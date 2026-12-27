@@ -61,8 +61,8 @@ class AssessmentDashboardIntegrationTest extends AbstractSpringIntegrationIndepe
             var student = userUtilService.getUserByLogin(TEST_PREFIX + "student" + i);
             var submission = textExerciseUtilService.createSubmissionForTextExercise(exercise, student, "Answer");
             var result = participationUtilService.addResultToSubmission(submission, AssessmentType.MANUAL, tutor).getLatestResult();
-            var complaint = complaintRepository
-                    .save(new Complaint().participant(student).result(result).complaintType(i == 3 ? ComplaintType.MORE_FEEDBACK : ComplaintType.COMPLAINT));
+            var complaint = complaintRepository.save(new Complaint().participant(student).result(result).accepted(i == 1 ? Boolean.TRUE : null)
+                    .complaintType(i == 3 ? ComplaintType.MORE_FEEDBACK : ComplaintType.COMPLAINT));
             if (i <= 2) {
                 var response = complaintUtilService.createInitialEmptyResponse(tutor.getLogin(), complaint);
                 if (i == 1) {
@@ -81,6 +81,12 @@ class AssessmentDashboardIntegrationTest extends AbstractSpringIntegrationIndepe
         assertThat(exercise.getNumberOfOpenMoreFeedbackRequests()).isOne();
         assertThat(exercise.getAverageRating()).isNull();
         assertThat(exercise.getNumberOfRatings()).as("Completed assessments without ratings").isZero();
+        queryInterceptor.startQueryCount();
+        assertThat(complaintRepository.countForExerciseDashboard(exercise.getId(), false)).isEqualTo(new ComplaintRepository.DashboardCounts(2, 1, 1, 0));
+        assertThat(complaintRepository.countByAssessorForExercise(exercise.getId())).containsExactly(new ComplaintRepository.AssessorCounts(tutor.getId(), 2, 1, 1, 1));
+        assertThat(complaintRepository.countByReviewerForExercise(exercise.getId())).containsExactly(new ComplaintRepository.ReviewerCounts(tutor.getId(), 1, 0));
+        assertThat(queryInterceptor.getQueryCount()).isEqualTo(3);
+
         var current = state.get(exercise.getId());
         assertThat(current.tutorId()).isEqualTo(tutor.getId());
         assertThat(current.id()).isEqualTo(participation.getId());

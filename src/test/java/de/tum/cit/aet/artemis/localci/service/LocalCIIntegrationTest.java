@@ -691,7 +691,7 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testBuildJobTimingInfo() {
         // Pause build agent processing
         sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
-        programmingExerciseBuildStatisticsRepository.save(new ProgrammingExerciseBuildStatistics(programmingExercise.getId(), 20, 100));
+        programmingExerciseBuildStatisticsRepository.save(new ProgrammingExerciseBuildStatistics(programmingExercise, 20, 100));
         ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
 

@@ -89,6 +89,7 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCIL
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildStatistics;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
@@ -493,6 +494,9 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         programmingExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, programmingExercise, 1)));
         programmingExerciseRepository.save(programmingExercise);
         long exerciseId = programmingExercise.getId();
+        // A finished build saves the statistics with a reference to the exercise, which it does not load
+        programmingExerciseBuildStatisticsRepository.save(new ProgrammingExerciseBuildStatistics(programmingExerciseRepository.getReferenceById(exerciseId), 20, 100));
+        assertThat(programmingExerciseBuildStatisticsRepository.findByExerciseId(exerciseId)).isPresent();
 
         // Delete the exercise
         var params = new LinkedMultiValueMap<String, String>();
@@ -509,6 +513,7 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         LocalVCRepositoryUri testsRepositoryUri = new LocalVCRepositoryUri(programmingExercise.getTestRepositoryUri());
         assertThat(testsRepositoryUri.getLocalRepositoryPath(localVCBasePath)).doesNotExist();
         verify(competencyProgressApi).updateProgressByCompetencyAsync(eq(competency));
+        assertThat(programmingExerciseBuildStatisticsRepository.findByExerciseId(exerciseId)).as("the build statistics are removed with their exercise").isEmpty();
 
         assertExerciseNotInWeaviate(weaviateService, exerciseId);
     }

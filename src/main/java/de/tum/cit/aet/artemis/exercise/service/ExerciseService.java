@@ -26,14 +26,12 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
@@ -106,8 +104,6 @@ public class ExerciseService {
 
     private final TutorLeaderboardService tutorLeaderboardService;
 
-    private final ComplaintResponseRepository complaintResponseRepository;
-
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
     private final GradingCriterionRepository gradingCriterionRepository;
@@ -133,10 +129,9 @@ public class ExerciseService {
     public ExerciseService(ExerciseRepository exerciseRepository, AuthorizationCheckService authCheckService, AuditEventRepository auditEventRepository,
             TeamRepository teamRepository, ProgrammingExerciseRepository programmingExerciseRepository, StudentParticipationRepository studentParticipationRepository,
             ResultRepository resultRepository, SubmissionRepository submissionRepository, Optional<LtiApi> ltiApi, UserRepository userRepository,
-            ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService, ComplaintResponseRepository complaintResponseRepository,
-            GradingCriterionRepository gradingCriterionRepository, FeedbackRepository feedbackRepository, RatingService ratingService,
-            ExampleSubmissionRepository exampleSubmissionRepository, Optional<ExamLiveEventsApi> examLiveEventsApi,
-            GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
+            ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService, GradingCriterionRepository gradingCriterionRepository,
+            FeedbackRepository feedbackRepository, RatingService ratingService, ExampleSubmissionRepository exampleSubmissionRepository,
+            Optional<ExamLiveEventsApi> examLiveEventsApi, GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
             ParticipationFilterService participationFilterService, TestCasePointsService testCasePointsService,
             ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
         this.exerciseRepository = exerciseRepository;
@@ -150,7 +145,6 @@ public class ExerciseService {
         this.userRepository = userRepository;
         this.complaintRepository = complaintRepository;
         this.tutorLeaderboardService = tutorLeaderboardService;
-        this.complaintResponseRepository = complaintResponseRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.feedbackRepository = feedbackRepository;
@@ -262,27 +256,11 @@ public class ExerciseService {
         final DueDateStat numberOfAutomaticAssistedAssessments = resultRepository.countNumberOfAutomaticAssistedAssessmentsForExercise(exerciseId);
         stats.setNumberOfAutomaticAssistedAssessments(numberOfAutomaticAssistedAssessments);
 
-        final long numberOfMoreFeedbackRequests = complaintRepository.countComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.MORE_FEEDBACK);
-        stats.setNumberOfMoreFeedbackRequests(numberOfMoreFeedbackRequests);
-
-        long numberOfComplaints;
-        if (examMode) {
-            numberOfComplaints = complaintRepository.countByResultParticipationExerciseIdAndComplaintTypeIgnoreTestRuns(exerciseId, ComplaintType.COMPLAINT);
-        }
-        else {
-            numberOfComplaints = complaintRepository.countComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.COMPLAINT);
-        }
-        stats.setNumberOfComplaints(numberOfComplaints);
-
-        long numberOfComplaintResponses = complaintResponseRepository.countComplaintResponseByExerciseIdAndComplaintTypeAndSubmittedTimeIsNotNull(exerciseId,
-                ComplaintType.COMPLAINT);
-
-        stats.setNumberOfOpenComplaints(numberOfComplaints - numberOfComplaintResponses);
-
-        long numberOfMoreFeedbackComplaintResponses = complaintResponseRepository.countComplaintResponseByExerciseIdAndComplaintTypeAndSubmittedTimeIsNotNull(exerciseId,
-                ComplaintType.MORE_FEEDBACK);
-
-        stats.setNumberOfOpenMoreFeedbackRequests(numberOfMoreFeedbackRequests - numberOfMoreFeedbackComplaintResponses);
+        var counts = complaintRepository.countForExerciseDashboard(exerciseId, examMode);
+        stats.setNumberOfComplaints(counts.complaints());
+        stats.setNumberOfOpenComplaints(counts.complaints() - counts.answeredComplaints());
+        stats.setNumberOfMoreFeedbackRequests(counts.feedbackRequests());
+        stats.setNumberOfOpenMoreFeedbackRequests(counts.feedbackRequests() - counts.answeredFeedbackRequests());
 
         stats.setNumberOfRatings(ratingService.countRatingsByExerciseId(exerciseId));
 

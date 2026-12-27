@@ -1277,8 +1277,10 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         for (Course course : courses) {
             var tutors = findTutors(course);
             for (Exercise exercise : course.getExercises()) {
+                queryInterceptor.startQueryCount();
                 StatsForDashboardDTO stats = request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.OK,
                         StatsForDashboardDTO.class);
+                assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(3);
                 assertThat(stats.getTotalNumberOfAssessments()).as("Number of in-time assessments is correct").isZero();
 
                 assertThat(stats.getTutorLeaderboardEntries()).as("Number of tutor leaderboard entries is correct").hasSameSizeAs(tutors);

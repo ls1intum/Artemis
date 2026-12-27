@@ -484,7 +484,10 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         Lecture lecture = LectureFactory.generateLecture(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course1);
         lecture = lectureRepository.save(lecture);
         AttachmentVideoUnit unit = lectureUtilService.createAttachmentVideoUnitWithSlides(lecture, 4);
-        lectureUtilService.addLectureUnitsToLecture(lecture, List.of(unit));
+        AttachmentVideoUnit second = lectureUtilService.createAttachmentVideoUnitWithSlides(lecture, 2);
+        second.getAttachment().setDisplayPageNumbers(List.of(1, 2));
+        attachmentRepository.save(second.getAttachment());
+        lectureUtilService.addLectureUnitsToLecture(lecture, List.of(unit, second));
 
         // Full-deck display page numbers, indexed by slide number (index 0 = slide 1).
         unit.getAttachment().setDisplayPageNumbers(List.of(10, 5, 12, 7));
@@ -495,7 +498,11 @@ class LectureIntegrationTest extends AbstractSpringIntegrationIndependentBatchTe
         hiddenSlide.setHidden(ZonedDateTime.now().plusDays(1));
         slideRepository.save(hiddenSlide);
 
+        queryInterceptor.startQueryCount();
         LectureDetailsDTO receivedLectureWithDetails = request.get("/api/lecture/lectures/" + lecture.getId() + "/details", HttpStatus.OK, LectureDetailsDTO.class);
+
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from slide ")).hasSize(1);
+        assertThat(((LectureDetailsDTO.AttachmentUnitDTO) receivedLectureWithDetails.lectureUnits().getLast()).attachment().displayPageNumbers()).containsExactly(1, 2);
 
         LectureDetailsDTO.AttachmentUnitDTO attachmentUnitDTO = receivedLectureWithDetails.lectureUnits().stream().filter(LectureDetailsDTO.AttachmentUnitDTO.class::isInstance)
                 .map(LectureDetailsDTO.AttachmentUnitDTO.class::cast).filter(candidate -> candidate.id().equals(unit.getId())).findFirst().orElseThrow();

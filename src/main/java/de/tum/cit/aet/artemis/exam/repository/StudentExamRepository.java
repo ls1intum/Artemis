@@ -91,15 +91,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Optional<StudentExam> findWithStudentParticipationsById(long studentExamId);
 
     /**
-     * Append the already persisted attempts in exercise order. Managing the owning collection is enough to
+     * Append the already persisted attempts. Managing the owning collection is enough to
      * write the join rows without merging the detached exam, exercises and participations.
      *
      * @param studentExamId the practice exam attempt
      * @param generated     newly initialized participations
      * @return all participations linked to this attempt
      */
-    @Transactional // ok because the ordered association must be updated on the managed student exam
-    default List<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+    @Transactional // ok because the association must be updated on the managed student exam
+    default Set<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
         var studentExam = getValueElseThrow(findWithStudentParticipationsById(studentExamId), studentExamId);
         var linked = studentExam.getStudentParticipations();
         if (!linked.isEmpty()) {
@@ -109,7 +109,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
         }
         linked.addAll(generated);
-        return new ArrayList<>(linked);
+        return new HashSet<>(linked);
     }
 
     @Query("""
@@ -186,7 +186,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
      * @param userId     the student
      * @param examId     the exam being conducted
      * @param exerciseId the exercise being saved
-     * @return the attempts linked to the student's latest participation, or none before preparation
+     * @return the attempt linked to the student's latest participation, or none before preparation
      */
     @Query("""
             SELECT se.id
@@ -203,7 +203,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                     LIMIT 1
                 )
             """)
-    Set<Long> findAttemptIdsForLatestParticipation(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId);
+    Optional<Long> findAttemptIdForLatestParticipation(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId);
 
     /**
      * Finds students with multiple regular attempts, including unsubmitted attempts.
