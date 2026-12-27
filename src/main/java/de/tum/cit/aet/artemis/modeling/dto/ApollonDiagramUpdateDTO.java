@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 
@@ -23,20 +24,21 @@ public record ApollonDiagramUpdateDTO(@Nullable Long id, @Nullable String title,
      * Creates a new ApollonDiagram entity from this DTO.
      * Used for create operations.
      *
+     * @param course the course the new diagram belongs to
      * @return a new ApollonDiagram entity
      */
-    public ApollonDiagram toEntity() {
+    public ApollonDiagram toEntity(Course course) {
         ApollonDiagram diagram = new ApollonDiagram();
         diagram.setTitle(title);
         diagram.setJsonRepresentation(jsonRepresentation);
         diagram.setDiagramType(diagramType);
-        diagram.setCourseId(courseId);
+        diagram.setCourse(course);
         return diagram;
     }
 
     /**
      * Applies the DTO values to an existing ApollonDiagram entity.
-     * This updates the managed entity with values from the DTO.
+     * This updates the managed entity with values from the DTO. A diagram stays in its course, so the course is not changed.
      *
      * @param diagram the existing diagram to update
      */
@@ -44,6 +46,5 @@ public record ApollonDiagramUpdateDTO(@Nullable Long id, @Nullable String title,
         diagram.setTitle(title);
         diagram.setJsonRepresentation(jsonRepresentation);
         diagram.setDiagramType(diagramType);
-        diagram.setCourseId(courseId);
     }
 }

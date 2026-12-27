@@ -33,9 +33,9 @@ import de.tum.cit.aet.artemis.notification.dto.CourseNotificationSettingSpecific
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationSettingPresetTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationSettingSpecificationTestRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
-class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "ucntest";
 

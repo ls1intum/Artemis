@@ -346,10 +346,6 @@
                         "name": "Tutor training",
                         "description": "Example submissions with example assessments for training tutors."
                     },
-                    "TUTOR_EFFORT": {
-                        "name": "Tutor effort",
-                        "description": "Statistics on the time tutors spend assessing."
-                    },
                     "GRADING_KEYS": {
                         "name": "Grading keys",
                         "description": "Grade steps of courses and exams."

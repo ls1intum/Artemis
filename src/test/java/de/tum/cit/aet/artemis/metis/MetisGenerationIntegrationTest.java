@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.metis.config.MetisProperties;
@@ -74,11 +75,12 @@ import de.tum.cit.aet.artemis.metis.service.MetisQuestionGenerationService.Outco
 import de.tum.cit.aet.artemis.metis.service.MetisQuestionReviewService;
 import de.tum.cit.aet.artemis.metis.util.MetisLlmTestResponses;
 import de.tum.cit.aet.artemis.metis.util.MetisUtilService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
@@ -93,7 +95,13 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
  * lane shares one dispatcher and one database, so the dispatcher is reset before every method and every configuration a method switched on is switched off
  * again afterwards, which keeps its checks and answers away from the claims of later methods.
  */
-class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class MetisGenerationIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
+
+    @Autowired
+    private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
 
     private static final String TEST_PREFIX = "metisgeneration";
 

@@ -1,21 +1,21 @@
 import { expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
-import { admin, instructor } from '../../support/users';
+import { instructor } from '../../support/users';
 import { newBrowserPage, prepareEndedExam } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { Commands } from '../../support/commands';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * What an instructor sees and can do with the student exam of a student who has taken and handed in an exam that is over: the
  * participation status, the possibility to change the submission state, and the sessions that were recorded while the student took the exam.
  */
-test.describe.serial('Student exam management of an ended exam', { tag: '@slow' }, () => {
-    test.describe.configure({ timeout: 180_000 });
+test.describe('Student exam management of an ended exam', { tag: '@slow' }, () => {
+    // Both tests look at the same exam, so one worker runs them.
+    test.describe.configure({ mode: 'default', timeout: 180_000 });
 
     let exam: Exam;
     let studentExamId: number;
@@ -28,12 +28,7 @@ test.describe.serial('Student exam management of an ended exam', { tag: '@slow' 
         await page.close();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test.beforeEach(async ({ login, page }) => {
         await login(instructor, `/course-management/${course.id}/exams/${exam.id}/student-exams/${studentExamId}`);

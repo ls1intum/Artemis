@@ -17,8 +17,8 @@ describe('ExamTimerComponent', () => {
     const now = dayjs();
     const inFuture = dayjs().add(100, 'ms');
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ExamTimerComponent, MockPipe(ArtemisTranslatePipe)],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient()],
         }).compileComponents();

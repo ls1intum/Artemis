@@ -1,22 +1,27 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { SystemNotification, SystemNotificationType } from 'app/admin/system-notification-management/system-notification.model';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { DatePickerControlDirective } from 'app/shared-ui/date-picker-control/date-picker-control.directive';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AdminSystemNotificationService } from 'app/core/notification/system-notification/admin-system-notification.service';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+
 /**
  * Form structure for system notification editing.
  * Note: FormControl values can be null when initialized with undefined.
@@ -29,6 +34,15 @@ interface SystemNotificationForm {
     notificationDate: FormControl<dayjs.Dayjs | null | undefined>;
     expireDate: FormControl<dayjs.Dayjs | null | undefined>;
 }
+
+/** The controls that can keep the notification from being saved, in the order of the form. */
+const VALIDATED_FIELDS: readonly (ValidationField & { control: keyof SystemNotificationForm })[] = [
+    { control: 'title', labelKey: 'artemisApp.systemNotification.title', elementId: 'title' },
+    { control: 'type', labelKey: 'artemisApp.systemNotification.type', elementId: 'type' },
+    { control: 'text', labelKey: 'artemisApp.systemNotification.text', elementId: 'text' },
+    { control: 'notificationDate', labelKey: 'artemisApp.systemNotification.notificationDate', elementId: 'notificationDate' },
+    { control: 'expireDate', labelKey: 'artemisApp.systemNotification.expireDate', elementId: 'expireDate' },
+];
 
 /**
  * Component for creating and updating system notifications.
@@ -43,12 +57,15 @@ interface SystemNotificationForm {
         TranslateDirective,
         TumAetUiDatePickerComponent,
         DatePickerControlDirective,
-        FaIconComponent,
         AdminTitleBarTitleDirective,
+        ArtemisTranslatePipe,
+        CdkScrollable,
+        FormFooterComponent,
+        FormSectionComponent,
+        TumAetUiFormFieldComponent,
         TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
         TumAetUiSelectComponent,
-        TumAetUiButtonDirective,
         TumAetUiMessageComponent,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,11 +87,7 @@ export class SystemNotificationManagementUpdateComponent implements OnInit {
     /** Number of instructors who would receive the maintenance email */
     readonly recipientCount = signal<number | undefined>(undefined);
 
-    /** Available notification types for the dropdown */
-    protected readonly systemNotificationTypes = [
-        { name: 'INFO', value: SystemNotificationType.INFO },
-        { name: 'WARNING', value: SystemNotificationType.WARNING },
-    ];
+    protected readonly SystemNotificationType = SystemNotificationType;
 
     /** The reactive form for editing notification properties */
     readonly form = new FormGroup<SystemNotificationForm>(
@@ -91,10 +104,19 @@ export class SystemNotificationManagementUpdateComponent implements OnInit {
 
     protected readonly titleControl = this.form.controls.title;
     protected readonly textControl = this.form.controls.text;
+    protected readonly expireDateControl = this.form.controls.expireDate;
 
-    /** Icons */
-    protected readonly faSave = faSave;
-    protected readonly faBan = faBan;
+    protected readonly generalSectionKey = formSectionKey('general');
+    protected readonly scheduleSectionKey = formSectionKey('schedule');
+    protected readonly currentTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    private readonly formEvent = toSignal(this.form.events);
+
+    /** The fields that keep the notification from being saved, for the footer. */
+    protected readonly invalidReasons = computed<ValidationReason[]>(() => {
+        this.formEvent();
+        return VALIDATED_FIELDS.filter(({ control }) => this.form.controls[control].invalid).map((field) => ({ translateKey: field.labelKey, translateValues: {}, field }));
+    });
 
     /**
      * Loads notification from route data and initializes the form.
@@ -128,40 +150,22 @@ export class SystemNotificationManagementUpdateComponent implements OnInit {
     }
 
     /**
-     * Validates that the expire date is after the notification date.
-     * Sets errors on both date controls if validation fails.
+     * Validates that the expire date is after the notification date. The error is set on the expire date, which the form then marks.
      */
     private validateDates(): null {
-        const notificationDateControl = this.form?.get('notificationDate');
-        const expireDateControl = this.form?.get('expireDate');
-        const notificationDate = notificationDateControl?.value;
+        const notificationDate = this.form?.controls.notificationDate.value;
+        const expireDateControl = this.form?.controls.expireDate;
         const expireDate = expireDateControl?.value;
 
-        if (!notificationDate || !expireDate || expireDate.isAfter(notificationDate)) {
-            // Valid: clear the custom error from both controls
-            [notificationDateControl, expireDateControl].forEach((control) => {
-                if (control?.errors?.['expireMustBeAfterNotification']) {
-                    const errors = deepClone(control.errors);
-                    delete errors['expireMustBeAfterNotification'];
-                    const isEmpty = Object.keys(errors).length === 0;
-                    control.setErrors(isEmpty ? null : errors);
-                }
-            });
-        } else {
-            // Invalid: set custom error on both controls
-            [notificationDateControl, expireDateControl].forEach((control) => {
-                const errors = cloneWith(control?.errors ?? {}, { expireMustBeAfterNotification: true });
-                control?.setErrors(errors);
-            });
+        if (notificationDate && expireDate && !expireDate.isAfter(notificationDate)) {
+            expireDateControl.setErrors(cloneWith(expireDateControl.errors ?? {}, { expireMustBeAfterNotification: true }));
+        } else if (expireDateControl?.hasError('expireMustBeAfterNotification')) {
+            // Keep the other errors: the picker holds its last valid date while the typed text is not a date.
+            const errors = deepClone(expireDateControl.errors!);
+            delete errors['expireMustBeAfterNotification'];
+            expireDateControl.setErrors(Object.keys(errors).length ? errors : null);
         }
         return null;
-    }
-
-    /**
-     * Returns the expire date form control for template access.
-     */
-    get expireDate(): FormControl<dayjs.Dayjs | null | undefined> | null {
-        return this.form.get('expireDate') as FormControl<dayjs.Dayjs | null | undefined> | null;
     }
 
     /**

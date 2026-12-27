@@ -17,8 +17,9 @@ import { Router } from '@angular/router';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { regexValidator } from 'app/shared-ui/form/shortname-validator.directive';
 import { LOGIN_PATTERN, LTI_USER_PREFIX_MAX_LENGTH } from 'app/foundation/constants/input.constants';
-import { MockHasAnyAuthorityDirective } from 'test/helpers/mocks/directive/mock-has-any-authority.directive';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountService } from 'app/core/auth/account.service';
@@ -38,14 +39,15 @@ describe('Edit Course LTI Configuration Component', () => {
         userPrefix: 'prefix',
         requireExistingUser: false,
     } satisfies OnlineCourseConfiguration;
-    const course = {
-        id: 123,
-        title: 'Course Title',
-        isAtLeastInstructor: true,
-        onlineCourseConfiguration,
-    } as Course;
+    let courseData: Course;
 
     beforeEach(async () => {
+        courseData = {
+            id: 123,
+            title: 'Course Title',
+            isAtLeastInstructor: true,
+            onlineCourseConfiguration,
+        } as Course;
         await TestBed.configureTestingModule({
             imports: [EditCourseLtiConfigurationComponent],
             providers: [
@@ -55,7 +57,7 @@ describe('Edit Course LTI Configuration Component', () => {
                     {},
                     {},
                     {
-                        course,
+                        course: courseData,
                     },
                     {},
                 ),
@@ -71,9 +73,10 @@ describe('Edit Course LTI Configuration Component', () => {
                         MockModule(ReactiveFormsModule),
                         MockDirective(TranslateDirective),
                         MockPipe(ArtemisTranslatePipe),
-                        MockDirective(MockHasAnyAuthorityDirective),
-                        MockComponent(FaIconComponent),
+                        MockComponent(FormFooterComponent),
+                        MockComponent(FormSectionComponent),
                         MockComponent(HelpIconComponent),
+                        MockComponent(TumAetUiMessageComponent),
                     ],
                 },
             })
@@ -97,8 +100,8 @@ describe('Edit Course LTI Configuration Component', () => {
         it('should load course with online course configuration', () => {
             comp.ngOnInit();
 
-            expect(comp.course()).toEqual(course);
-            expect(comp.onlineCourseConfiguration()).toEqual(course.onlineCourseConfiguration);
+            expect(comp.course()).toEqual(courseData);
+            expect(comp.onlineCourseConfiguration()).toEqual(courseData.onlineCourseConfiguration);
             expect(comp.onlineCourseConfigurationForm.get(['id'])?.value).toBe(onlineCourseConfiguration.id);
             expect(comp.onlineCourseConfigurationForm.get(['userPrefix'])?.value).toBe(onlineCourseConfiguration.userPrefix);
             expect(comp.onlineCourseConfigurationForm.get(['requireExistingUser'])?.value).toBe(onlineCourseConfiguration.requireExistingUser);
@@ -126,7 +129,7 @@ describe('Edit Course LTI Configuration Component', () => {
         expect(updatedStub).toHaveBeenCalledOnce();
         expect(updatedStub).toHaveBeenCalledWith(123, changedConfiguration);
         expect(navigateSpy).toHaveBeenCalledOnce();
-        expect(navigateSpy).toHaveBeenCalledWith(['course-management', course.id!.toString(), 'lti-configuration']);
+        expect(navigateSpy).toHaveBeenCalledWith(['course-management', courseData.id!.toString(), 'lti-configuration']);
     });
 
     describe('loading the LTI platforms', () => {
@@ -141,7 +144,7 @@ describe('Edit Course LTI Configuration Component', () => {
         });
 
         it('should not request the platforms for users who are not administrators', () => {
-            vi.spyOn(TestBed.inject(AccountService), 'isAdmin').mockReturnValue(false);
+            (TestBed.inject(AccountService) as unknown as MockAccountService).isAdmin.set(false);
             const querySpy = vi.spyOn(TestBed.inject(LtiConfigurationService), 'query');
 
             fixture.detectChanges();
@@ -150,76 +153,61 @@ describe('Edit Course LTI Configuration Component', () => {
         });
     });
 
-    describe('LTI Platform Methods', () => {
-        it('should set platform correctly', () => {
+    describe('choosing the LTI platform', () => {
+        const moodle = { id: 1, customName: 'Moodle', originalUrl: 'https://moodle.example.edu' } as LtiPlatformConfiguration;
+        const edx = { id: 2, originalUrl: 'https://edx.example.edu' } as LtiPlatformConfiguration;
+
+        const loadPlatforms = (platforms: LtiPlatformConfiguration[]) =>
+            vi.spyOn(TestBed.inject(LtiConfigurationService), 'query').mockReturnValue(of(new HttpResponse<LtiPlatformConfiguration[]>({ body: platforms, status: 200 })));
+
+        it('should offer the platforms with their name and URL', () => {
+            loadPlatforms([moodle, edx]);
+
             fixture.detectChanges();
-            const platform = { id: 1, customName: 'Test Platform', originalUrl: 'https://test.com' } as LtiPlatformConfiguration;
 
-            comp.setPlatform(platform);
-
-            expect(comp.onlineCourseConfiguration().ltiPlatformConfiguration).toEqual(platform);
-            expect(comp.onlineCourseConfigurationForm.get('ltiPlatformConfiguration')?.value).toEqual(platform);
+            expect(comp.platformOptions()).toEqual([
+                { platform: moodle, label: 'Moodle https://moodle.example.edu' },
+                { platform: edx, label: 'https://edx.example.edu' },
+            ]);
         });
 
-        it('should get LTI platform display string with both customName and originalUrl', () => {
-            const platform = { customName: 'Test Platform', originalUrl: 'https://test.com' } as LtiPlatformConfiguration;
+        it('should offer the platform of the course once, as the object the form holds', () => {
+            const current = { ...edx } as LtiPlatformConfiguration;
+            courseData.onlineCourseConfiguration = { ...onlineCourseConfiguration, ltiPlatformConfiguration: current };
+            loadPlatforms([moodle, edx]);
 
-            const result = comp.getLtiPlatform(platform);
+            fixture.detectChanges();
 
-            expect(result).toBe('Test Platform https://test.com');
-        });
-
-        it('should get LTI platform display string with only customName', () => {
-            const platform = { customName: 'Test Platform' } as LtiPlatformConfiguration;
-
-            const result = comp.getLtiPlatform(platform);
-
-            expect(result).toBe('Test Platform ');
-        });
-
-        it('should get LTI platform display string with only originalUrl', () => {
-            const platform = { originalUrl: 'https://test.com' } as LtiPlatformConfiguration;
-
-            const result = comp.getLtiPlatform(platform);
-
-            expect(result).toBe(' https://test.com');
-        });
-
-        it('should get LTI platform display string with neither customName nor originalUrl', () => {
-            const platform = {} as LtiPlatformConfiguration;
-
-            const result = comp.getLtiPlatform(platform);
-
-            expect(result).toBe(' ');
+            expect(comp.platformOptions().map(({ platform }) => platform.id)).toEqual([2, 1]);
+            expect(comp.platformOptions()[0].platform).toBe(comp.onlineCourseConfigurationForm.get('ltiPlatformConfiguration')?.value);
         });
     });
 
-    describe('transition', () => {
-        it('should navigate with query params', () => {
-            fixture.detectChanges();
-            const navigateSpy = vi.spyOn(router, 'navigate');
+    it('should show a message instead of the form for a course without a configuration', () => {
+        courseData.onlineCourseConfiguration = undefined;
+        const querySpy = vi.spyOn(TestBed.inject(LtiConfigurationService), 'query');
 
-            comp.transition();
+        fixture.detectChanges();
 
-            expect(navigateSpy).toHaveBeenCalledWith(['/admin/lti-configuration'], {
-                queryParams: {
-                    page: comp.page(),
-                    sort: ['id', 'asc'],
-                },
-            });
-        });
+        expect(fixture.nativeElement.querySelector('[data-testid="no-lti-configuration"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('form')).toBeNull();
+        expect(querySpy).not.toHaveBeenCalled();
     });
 
-    describe('onPageChange', () => {
-        it('should convert the 0-indexed paginator page to the 1-indexed page and transition', () => {
-            fixture.detectChanges();
-            const transitionSpy = vi.spyOn(comp, 'transition').mockImplementation(() => {});
+    it('should name the user prefix as what keeps the form from being saved', () => {
+        fixture.detectChanges();
+        const reasonKeys = () => comp['invalidReasons'].map((reason) => reason.translateKey);
+        expect(reasonKeys()).toEqual([]);
 
-            comp.onPageChange(2);
+        comp.userPrefix.setValue('');
+        expect(reasonKeys()).toEqual(['entity.validation.required']);
+        expect(comp['invalidReasons'][0].field?.elementId).toBe('field_userPrefix');
 
-            expect(comp.page()).toBe(3);
-            expect(transitionSpy).toHaveBeenCalledOnce();
-        });
+        comp.userPrefix.setValue('no spaces');
+        expect(reasonKeys()).toEqual(['artemisApp.lti.edit.form.userPrefix.forbidden']);
+
+        comp.userPrefix.setValue('p'.repeat(LTI_USER_PREFIX_MAX_LENGTH + 1));
+        expect(reasonKeys()).toEqual(['artemisApp.lti.edit.form.userPrefix.maxlength']);
     });
 
     describe('userPrefix getter', () => {

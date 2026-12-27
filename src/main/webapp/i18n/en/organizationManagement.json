@@ -4,6 +4,7 @@
             "title": "Organization Management",
             "name": "Name",
             "shortName": "Short Name",
+            "shortNameInvalid": "The short name may only contain letters and digits.",
             "url": "URL",
             "description": "Description",
             "logoUrl": "Logo URL",
@@ -14,7 +15,7 @@
                 "question": "Are you sure you want to delete the <strong>{{ title }}</strong> organization?"
             },
             "addLabel": "Add organization",
-            "addOrEditLabel": "Add or Edit organization",
+            "editLabel": "Edit organization",
             "detail": {
                 "title": "Organization"
             },
@@ -37,7 +38,8 @@
                 "noOrganizations": "No organizations available. ",
                 "manageOrganizations": "Manage organizations"
             },
-            "patternChangeWarning": "Changing the email pattern will trigger a re-assignment of all users to this organization"
+            "patternChangeWarning": "If you change the email pattern, the members of the organization are replaced by all users whose email address matches the new pattern. Users who were added by hand are removed if their address does not match.",
+            "patternCreateInfo": "All users whose email address matches the pattern are added to the organization. Example for all addresses of example.org: .*@example\\.org"
         },
         "organization": {
             "updated": "Organization updated!",

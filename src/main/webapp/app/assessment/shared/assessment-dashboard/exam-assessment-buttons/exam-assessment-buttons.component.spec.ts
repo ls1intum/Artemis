@@ -80,7 +80,7 @@ describe('ExamAssessmentButtons', () => {
         { provide: TranslateService, useClass: MockTranslateService },
     ];
 
-    beforeEach(() => {
+    beforeEach(async () => {
         course = new Course();
         course.id = 1;
 
@@ -100,17 +100,15 @@ describe('ExamAssessmentButtons', () => {
         studentExamOne.workingTime = 70;
         studentExamOne.user = studentOne;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [ExamAssessmentButtonsComponent, MockDirective(MockHasAnyAuthorityDirective), MockPipe(ArtemisTranslatePipe), MockRouterLinkDirective],
             providers,
-        })
-            .compileComponents()
-            .then(() => {
-                examAssessmentButtonsFixture = TestBed.createComponent(ExamAssessmentButtonsComponent);
-                examAssessmentButtonsComponent = examAssessmentButtonsFixture.componentInstance;
-                examApi = TestBed.inject(ExamApi);
-                studentExamApi = TestBed.inject(StudentExamApi);
-            });
+        }).compileComponents();
+
+        examAssessmentButtonsFixture = TestBed.createComponent(ExamAssessmentButtonsComponent);
+        examAssessmentButtonsComponent = examAssessmentButtonsFixture.componentInstance;
+        examApi = TestBed.inject(ExamApi);
+        studentExamApi = TestBed.inject(StudentExamApi);
     });
 
     afterEach(() => {

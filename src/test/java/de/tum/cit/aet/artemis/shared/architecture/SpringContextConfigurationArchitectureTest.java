@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -195,6 +196,21 @@ class SpringContextConfigurationArchitectureTest extends AbstractArchitectureTes
                         + "Instead, clean up test state manually or use appropriate test isolation techniques. "
                         + "See the developer documentation on 'Spring Boot Server Starts and Context Configuration' for details.")
                 .check(filteredClasses);
+    }
+
+    /**
+     * Ensures that no test classes outside the allowed base classes use {@code @Execution}.
+     * <p>
+     * The resource lock of a base class already runs all tests of its Spring context one after the other. {@code SAME_THREAD} does not add protection. It moves the whole class
+     * to the main thread of JUnit, where it also waits for the classes of all other contexts and for all unit tests.
+     */
+    @Test
+    void testNoExecutionModeOutsideAllowedClasses() {
+        var integrationTestClasses = testClasses.that(assignableTo(AbstractArtemisIntegrationTest.class).or(assignableTo(AbstractArtemisBuildAgentTest.class)))
+                .that(not(belongToAnyOf(ALLOWED_BASE_CLASSES)));
+
+        noClasses().should().beAnnotatedWith(Execution.class).because("the resource lock of the base test class already runs the tests of a Spring context one after the other. "
+                + "@Execution only makes the class wait for the tests of all other contexts.").check(integrationTestClasses);
     }
 
     /**

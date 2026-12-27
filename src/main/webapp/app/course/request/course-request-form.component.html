@@ -1,178 +1,207 @@
-<ng-container [formGroup]="form()">
-    <div class="flex flex-col gap-2 mb-4">
-        <label class="font-semibold" [for]="idPrefix() + 'title'" jhiTranslate="artemisApp.courseRequest.form.title"></label>
-        <input
-            [id]="idPrefix() + 'title'"
-            [tumAetUiInputId]="idPrefix() + 'title'"
-            type="text"
-            tumAetUiInput
-            class="w-full"
-            formControlName="title"
-            [tumAetUiInputInvalid]="(form().get('title')?.invalid && form().get('title')?.touched) ?? false"
-            maxlength="255"
-        />
-        @if (form().get('title')?.invalid && form().get('title')?.touched) {
-            <small class="text-state-danger" jhiTranslate="entity.validation.required"></small>
-        }
-    </div>
-
-    <div class="flex flex-col gap-2 mb-4">
-        <label class="font-semibold" [for]="idPrefix() + 'shortName'" jhiTranslate="artemisApp.courseRequest.form.shortName"></label>
-        <input
-            [id]="idPrefix() + 'shortName'"
-            [tumAetUiInputId]="idPrefix() + 'shortName'"
-            type="text"
-            tumAetUiInput
-            class="w-full"
-            formControlName="shortName"
-            [pattern]="SHORT_NAME_PATTERN.source"
-            [tumAetUiInputInvalid]="(form().get('shortName')?.invalid && form().get('shortName')?.touched) ?? false"
-            maxlength="10"
-        />
-        <div class="flex justify-between items-start mt-1">
-            <small class="text-muted-color" jhiTranslate="artemisApp.courseRequest.form.shortNameHint"></small>
-            <button
-                type="button"
-                tumAetUiButton
-                size="small"
-                variant="outlined"
-                severity="secondary"
-                (click)="generateShortName()"
-                jhiTranslate="artemisApp.courseRequest.form.generate"
-            ></button>
-        </div>
-        @if (form().get('shortName')?.touched) {
-            @if (form().get('shortName')?.hasError('required')) {
-                <small class="text-state-danger" jhiTranslate="entity.validation.required"></small>
-            } @else if (form().get('shortName')?.hasError('minlength')) {
-                <small class="text-state-danger" jhiTranslate="artemisApp.courseRequest.form.shortNameTooShort"></small>
-            } @else if (form().get('shortName')?.hasError('regexInvalid') || form().get('shortName')?.hasError('pattern')) {
-                <small class="text-state-danger" jhiTranslate="artemisApp.courseRequest.form.shortNameInvalid"></small>
-            }
-        }
-    </div>
-
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4 mb-4">
-        <tumaet-ui-form-field [controlId]="idPrefix() + 'semester'" [invalid]="(form().get('semester')?.invalid && form().get('semester')?.touched) ?? false">
-            <span tumAetUiFormFieldLabel class="text-sm font-semibold" jhiTranslate="artemisApp.courseRequest.form.semester"></span>
-            <tumaet-ui-select class="w-full" [options]="semesters()" formControlName="semester" />
-            <small tumAetUiFormFieldError jhiTranslate="entity.validation.required"></small>
+<div class="flex flex-col gap-5" [formGroup]="form()">
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] items-start gap-x-5 gap-y-4">
+        <tumaet-ui-form-field
+            [controlId]="idPrefix() + 'title'"
+            [label]="'artemisApp.courseRequest.form.title' | artemisTranslate"
+            [required]="true"
+            [invalid]="(form().get('title')?.invalid && form().get('title')?.touched) ?? false"
+            [error]="'entity.validation.required' | artemisTranslate"
+        >
+            <input [id]="idPrefix() + 'title'" type="text" tumAetUiInput class="w-full" formControlName="title" maxlength="255" />
         </tumaet-ui-form-field>
-        <div class="flex flex-col gap-2">
+
+        <tumaet-ui-form-field
+            [controlId]="idPrefix() + 'shortName'"
+            [label]="'artemisApp.courseRequest.form.shortName' | artemisTranslate"
+            [required]="true"
+            [hint]="'artemisApp.courseRequest.form.shortNameHint' | artemisTranslate"
+            [invalid]="(form().get('shortName')?.invalid && form().get('shortName')?.touched) ?? false"
+        >
+            <div class="flex items-center gap-2">
+                <input
+                    [id]="idPrefix() + 'shortName'"
+                    type="text"
+                    tumAetUiInput
+                    class="min-w-0 flex-1"
+                    formControlName="shortName"
+                    [pattern]="SHORT_NAME_PATTERN.source"
+                    maxlength="10"
+                />
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="outlined"
+                    severity="secondary"
+                    (click)="generateShortName()"
+                    jhiTranslate="artemisApp.courseRequest.form.generate"
+                ></button>
+            </div>
+            <ng-container tumAetUiFormFieldError>
+                @if (form().get('shortName')?.hasError('required')) {
+                    <span jhiTranslate="entity.validation.required"></span>
+                } @else if (form().get('shortName')?.hasError('minlength')) {
+                    <span jhiTranslate="artemisApp.courseRequest.form.shortNameTooShort"></span>
+                } @else {
+                    <span jhiTranslate="artemisApp.courseRequest.form.shortNameInvalid"></span>
+                }
+            </ng-container>
+        </tumaet-ui-form-field>
+    </div>
+
+    <!-- A date picker is at least 15rem wide, so the semester gives way for the three to fit in a row of the dialog. -->
+    <div class="flex flex-wrap items-start gap-x-5 gap-y-4">
+        <tumaet-ui-form-field
+            class="flex-[1_1_10rem]"
+            [controlId]="idPrefix() + 'semester'"
+            [label]="'artemisApp.courseRequest.form.semester' | artemisTranslate"
+            [required]="true"
+            [invalid]="(form().get('semester')?.invalid && form().get('semester')?.touched) ?? false"
+            [error]="'entity.validation.required' | artemisTranslate"
+        >
+            <tumaet-ui-select class="w-full" [options]="semesters()" formControlName="semester" />
+        </tumaet-ui-form-field>
+        <tumaet-ui-form-field
+            #startDateField
+            class="flex-[1_1_15rem]"
+            [controlId]="idPrefix() + 'startDate-input'"
+            [label]="'artemisApp.courseRequest.form.startDate' | artemisTranslate"
+            [required]="true"
+            [hint]="'entity.timeZoneWarning' | artemisTranslate: { timeZone: currentTimeZone }"
+            [invalid]="isDateMissing('startDate')"
+        >
             <tumaet-ui-date-picker
                 [id]="idPrefix() + 'startDate'"
                 [inputId]="idPrefix() + 'startDate-input'"
-                labelName="artemisApp.courseRequest.form.startDate"
                 formControlName="startDate"
-                [invalid]="dateRangeInvalid() || isDateMissing('startDate')"
+                [hideLabelName]="true"
+                [ariaLabelledBy]="startDateField.labelId()"
+                [ariaDescribedBy]="startDateField.describedBy()"
                 [ariaRequired]="true"
-                [ariaDescribedBy]="isDateMissing('startDate') ? idPrefix() + 'startDate-missing' : undefined"
+                [shouldDisplayTimeZoneWarning]="false"
+                [invalid]="dateRangeInvalid() || isDateMissing('startDate')"
             />
-            @if (isDateMissing('startDate')) {
-                <small
-                    [id]="idPrefix() + 'startDate-missing'"
-                    class="text-state-danger"
-                    jhiTranslate="entity.dateMissingOrNotValid"
-                    [translateValues]="{ labelName: 'artemisApp.courseRequest.form.startDate' | artemisTranslate }"
-                ></small>
-            }
-        </div>
-        <div class="flex flex-col gap-2">
+            <ng-container tumAetUiFormFieldError>
+                @if (isDateMissing('startDate')) {
+                    <span
+                        [id]="idPrefix() + 'startDate-missing'"
+                        jhiTranslate="entity.dateMissingOrNotValid"
+                        [translateValues]="{ labelName: 'artemisApp.courseRequest.form.startDate' | artemisTranslate }"
+                    ></span>
+                }
+            </ng-container>
+        </tumaet-ui-form-field>
+        <tumaet-ui-form-field
+            #endDateField
+            class="flex-[1_1_15rem]"
+            [controlId]="idPrefix() + 'endDate-input'"
+            [label]="'artemisApp.courseRequest.form.endDate' | artemisTranslate"
+            [required]="true"
+            [invalid]="dateRangeInvalid() || isDateMissing('endDate')"
+        >
             <tumaet-ui-date-picker
                 [id]="idPrefix() + 'endDate'"
                 [inputId]="idPrefix() + 'endDate-input'"
-                labelName="artemisApp.courseRequest.form.endDate"
                 formControlName="endDate"
-                [invalid]="dateRangeInvalid() || isDateMissing('endDate')"
+                [hideLabelName]="true"
+                [ariaLabelledBy]="endDateField.labelId()"
+                [ariaDescribedBy]="endDateField.describedBy()"
                 [ariaRequired]="true"
-                [ariaDescribedBy]="isDateMissing('endDate') ? idPrefix() + 'endDate-missing' : undefined"
+                [shouldDisplayTimeZoneWarning]="false"
+                [invalid]="dateRangeInvalid() || isDateMissing('endDate')"
             />
-            @if (isDateMissing('endDate')) {
-                <small
-                    [id]="idPrefix() + 'endDate-missing'"
-                    class="text-state-danger"
-                    jhiTranslate="entity.dateMissingOrNotValid"
-                    [translateValues]="{ labelName: 'artemisApp.courseRequest.form.endDate' | artemisTranslate }"
-                ></small>
-            }
+            <ng-container tumAetUiFormFieldError>
+                @if (isDateMissing('endDate')) {
+                    <span
+                        [id]="idPrefix() + 'endDate-missing'"
+                        jhiTranslate="entity.dateMissingOrNotValid"
+                        [translateValues]="{ labelName: 'artemisApp.courseRequest.form.endDate' | artemisTranslate }"
+                    ></span>
+                } @else if (dateRangeInvalid()) {
+                    <span jhiTranslate="artemisApp.courseRequest.form.dateError"></span>
+                }
+            </ng-container>
+        </tumaet-ui-form-field>
+    </div>
+
+    <div class="flex flex-col gap-3">
+        <div class="flex items-center gap-2">
+            <tumaet-ui-checkbox [inputId]="idPrefix() + 'testCourse'" name="testCourse" formControlName="testCourse" />
+            <label class="mb-0" [for]="idPrefix() + 'testCourse'" jhiTranslate="artemisApp.courseRequest.form.testCourse"></label>
         </div>
-    </div>
-    @if (dateRangeInvalid()) {
-        <div class="text-state-danger mb-4" jhiTranslate="artemisApp.courseRequest.form.dateError"></div>
-    }
 
-    <div class="flex items-center gap-2 mb-4">
-        <tumaet-ui-checkbox [inputId]="idPrefix() + 'testCourse'" name="testCourse" formControlName="testCourse" />
-        <label [for]="idPrefix() + 'testCourse'" jhiTranslate="artemisApp.courseRequest.form.testCourse"></label>
-    </div>
+        @if (!isTestCourse()) {
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center gap-2">
+                    <tumaet-ui-checkbox
+                        [inputId]="idPrefix() + 'additionalTestCourse'"
+                        name="additionalTestCourse"
+                        formControlName="additionalTestCourse"
+                        [ariaDescribedBy]="idPrefix() + 'additionalTestCourseHint'"
+                    />
+                    <label class="mb-0" [for]="idPrefix() + 'additionalTestCourse'" jhiTranslate="artemisApp.courseRequest.form.additionalTestCourse"></label>
+                </div>
+                <span
+                    [id]="idPrefix() + 'additionalTestCourseHint'"
+                    class="ms-7 text-sm text-muted-color"
+                    jhiTranslate="artemisApp.courseRequest.form.additionalTestCourseHint"
+                ></span>
+            </div>
+        }
 
-    @if (!isTestCourse()) {
-        <div class="flex flex-col gap-1 mb-4">
+        <div class="flex flex-col gap-1">
             <div class="flex items-center gap-2">
                 <tumaet-ui-checkbox
-                    [inputId]="idPrefix() + 'additionalTestCourse'"
-                    name="additionalTestCourse"
-                    formControlName="additionalTestCourse"
-                    [ariaDescribedBy]="idPrefix() + 'additionalTestCourseHint'"
+                    [inputId]="idPrefix() + 'gradeRelevant'"
+                    name="gradeRelevant"
+                    [checked]="gradeRelevantChecked()"
+                    [disabled]="isTestCourse()"
+                    [ariaDescribedBy]="idPrefix() + 'gradeRelevantHint'"
+                    (changed)="onGradeRelevantChange($event.checked)"
                 />
-                <label [for]="idPrefix() + 'additionalTestCourse'" jhiTranslate="artemisApp.courseRequest.form.additionalTestCourse"></label>
+                <label class="mb-0" [for]="idPrefix() + 'gradeRelevant'" jhiTranslate="artemisApp.courseRequest.form.gradeRelevant"></label>
             </div>
-            <small [id]="idPrefix() + 'additionalTestCourseHint'" class="text-muted-color" jhiTranslate="artemisApp.courseRequest.form.additionalTestCourseHint"></small>
+            <span
+                [id]="idPrefix() + 'gradeRelevantHint'"
+                class="ms-7 text-sm text-muted-color"
+                [jhiTranslate]="isTestCourse() ? 'artemisApp.courseRequest.form.gradeRelevantTestCourseHint' : 'artemisApp.courseRequest.form.gradeRelevantHint'"
+            ></span>
         </div>
-    }
-
-    @if (showPreviousCourse()) {
-        <div class="flex flex-col gap-1 mb-4" data-testid="previous-course">
-            <tumaet-ui-form-field [controlId]="idPrefix() + 'previousCourseId'">
-                <span tumAetUiFormFieldLabel class="text-sm font-semibold" jhiTranslate="artemisApp.courseRequest.form.previousCourse"></span>
-                <tumaet-ui-select
-                    class="w-full"
-                    [options]="previousCourseChoices()"
-                    optionLabel="label"
-                    optionValue="id"
-                    [showClear]="true"
-                    [filter]="true"
-                    (filterTextChange)="previousCourseSearch.emit($event)"
-                    formControlName="previousCourseId"
-                />
-            </tumaet-ui-form-field>
-            <small class="text-muted-color" jhiTranslate="artemisApp.courseRequest.form.previousCourseHint"></small>
-        </div>
-    }
-
-    <div class="flex flex-col gap-1 mb-4">
-        <div class="flex items-center gap-2">
-            <tumaet-ui-checkbox
-                [inputId]="idPrefix() + 'gradeRelevant'"
-                name="gradeRelevant"
-                [checked]="gradeRelevantChecked()"
-                [disabled]="isTestCourse()"
-                [ariaDescribedBy]="idPrefix() + 'gradeRelevantHint'"
-                (changed)="onGradeRelevantChange($event.checked)"
-            />
-            <label [for]="idPrefix() + 'gradeRelevant'" jhiTranslate="artemisApp.courseRequest.form.gradeRelevant"></label>
-        </div>
-        <small
-            [id]="idPrefix() + 'gradeRelevantHint'"
-            class="text-muted-color"
-            [jhiTranslate]="isTestCourse() ? 'artemisApp.courseRequest.form.gradeRelevantTestCourseHint' : 'artemisApp.courseRequest.form.gradeRelevantHint'"
-        ></small>
     </div>
 
-    <div class="flex flex-col gap-2 mb-4">
-        <label class="font-semibold" [for]="idPrefix() + 'reason'" jhiTranslate="artemisApp.courseRequest.form.reason"></label>
+    @if (showPreviousCourse()) {
+        <tumaet-ui-form-field
+            data-testid="previous-course"
+            [controlId]="idPrefix() + 'previousCourseId'"
+            [label]="'artemisApp.courseRequest.form.previousCourse' | artemisTranslate"
+            [hint]="'artemisApp.courseRequest.form.previousCourseHint' | artemisTranslate"
+        >
+            <tumaet-ui-select
+                class="w-full"
+                [options]="previousCourseChoices()"
+                optionLabel="label"
+                optionValue="id"
+                [showClear]="true"
+                [filter]="true"
+                (filterTextChange)="previousCourseSearch.emit($event)"
+                formControlName="previousCourseId"
+            />
+        </tumaet-ui-form-field>
+    }
+
+    <tumaet-ui-form-field
+        [controlId]="idPrefix() + 'reason'"
+        [label]="'artemisApp.courseRequest.form.reason' | artemisTranslate"
+        [required]="true"
+        [invalid]="(form().get('reason')?.invalid && form().get('reason')?.touched) ?? false"
+        [error]="'entity.validation.required' | artemisTranslate"
+    >
         <textarea
             [id]="idPrefix() + 'reason'"
-            [tumAetUiInputId]="idPrefix() + 'reason'"
             tumAetUiTextarea
             class="w-full"
             formControlName="reason"
             rows="4"
-            [tumAetUiInputInvalid]="(form().get('reason')?.invalid && form().get('reason')?.touched) ?? false"
             [placeholder]="showReasonPlaceholder() ? ('artemisApp.courseRequest.form.reasonPlaceholder' | artemisTranslate) : ''"
         ></textarea>
-        @if (form().get('reason')?.invalid && form().get('reason')?.touched) {
-            <small class="text-state-danger" jhiTranslate="entity.validation.required"></small>
-        }
-    </div>
-</ng-container>
+    </tumaet-ui-form-field>
+</div>

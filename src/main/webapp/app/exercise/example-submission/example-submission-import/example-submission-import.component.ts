@@ -1,6 +1,6 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
 import { TumAetUiTableDirective, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -13,7 +13,6 @@ import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { getLatestResultOfStudentParticipation } from 'app/exercise/participation/participation.utils';
 import { ExampleSubmissionService } from 'app/assessment/shared/services/example-submission.service';
 import { ImportComponent } from 'app/shared-ui/import/import.component';
-import { FormsModule } from '@angular/forms';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 
@@ -29,9 +28,8 @@ import { ExampleSubmissionImportPagingService } from 'app/exercise/example-submi
         TumAetUiButtonDirective,
         TumAetUiTooltipDirective,
         TumAetUiPaginatorComponent,
-        TumAetUiInputDirective,
+        TumAetUiSearchFieldComponent,
         TumAetUiTableDirective,
-        FormsModule,
         TranslateDirective,
         TumAetUiTableLayoutComponent,
         TumAetUiTableSortableColumnComponent,
@@ -77,12 +75,5 @@ export class ExampleSubmissionImportComponent extends ImportComponent<Submission
 
     protected override createOptions(): object | undefined {
         return { exerciseId: this.exercise().id! };
-    }
-
-    /**
-     * Dismisses the modal dialog without any action.
-     */
-    dismiss(): void {
-        this.dialogRef?.close();
     }
 }

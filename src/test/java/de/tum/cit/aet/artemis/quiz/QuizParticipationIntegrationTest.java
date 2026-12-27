@@ -74,7 +74,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         assertThat(participationJson.get("quizQuestionsType").asString()).isEqualTo("after-quiz-end");
 
         JsonNode results = firstSubmissionResults(content);
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isFalse();
         assertThat(results.get(0).has("id")).isTrue();
     }
@@ -91,7 +91,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         String content = request.get(resultUrl(quizExercise, participation), HttpStatus.OK, String.class, params);
 
         JsonNode results = firstSubmissionResults(content);
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isFalse();
         // a real (persisted) result is returned, not the empty fallback: the empty fallback also serializes rated=false
         // (primitive default) but carries no id/score, so these assertions are what actually guard against the bug.
@@ -111,7 +111,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         String content = request.get(resultUrl(quizExercise, participation), HttpStatus.OK, String.class);
 
         JsonNode results = firstSubmissionResults(content);
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isFalse();
         assertThat(results.get(0).get("score").asDouble()).isEqualTo(80D);
     }
@@ -132,7 +132,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         String content = request.get(resultUrl(quizExercise, participation), HttpStatus.OK, String.class);
 
         JsonNode results = firstSubmissionResults(content);
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isTrue();
         assertThat(results.get(0).get("score").asDouble()).isEqualTo(90D);
     }
@@ -156,9 +156,9 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         JsonNode json = objectMapper.readTree(content);
         JsonNode submissions = json.get("submissions");
         assertThat(submissions).isNotNull();
-        assertThat(submissions.size()).isEqualTo(1);
+        assertThat(submissions).hasSize(1);
         JsonNode results = submissions.get(0).get("results");
-        assertThat(results.size()).isEqualTo(1);
+        assertThat(results).hasSize(1);
         assertThat(results.get(0).get("rated").asBoolean()).isFalse();
         // the empty fallback result also serializes rated=false, so assert a real persisted result is returned
         assertThat(results.get(0).has("id")).isTrue();
@@ -200,7 +200,7 @@ class QuizParticipationIntegrationTest extends AbstractSpringIntegrationIndepend
         JsonNode json = objectMapper.readTree(content);
         JsonNode submissions = json.get("submissions");
         assertThat(submissions).isNotNull();
-        assertThat(submissions.size()).isEqualTo(1);
+        assertThat(submissions).hasSize(1);
         return submissions.get(0).get("results");
     }
 }

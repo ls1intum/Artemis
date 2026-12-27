@@ -13,13 +13,13 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { LtiPlatformConfigurationUpdate } from '../model/lti-platform-configuration-update';
 import { LtiPlatformConfiguration } from '../model/lti-platform-configuration';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class AdminLtiConfigurationApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -60,7 +60,8 @@ export class AdminLtiConfigurationApi {
         appendQueryParam(queryParams, 'size', size);
         appendQueryParam(queryParams, 'sort', sort);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lti/admin/lti-platforms${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lti/admin/lti-platforms${query}`;
         return this.http.get<Array<LtiPlatformConfiguration>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
@@ -87,7 +88,8 @@ export class AdminLtiConfigurationApi {
         appendQueryParam(queryParams, 'openid_configuration', openidConfiguration);
         appendQueryParam(queryParams, 'registration_token', registrationToken);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lti/admin/lti13/dynamic-registration${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lti/admin/lti13/dynamic-registration${query}`;
         return this.http.post<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

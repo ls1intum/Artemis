@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { AccountService } from 'app/core/auth/account.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -6,6 +7,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { Course } from 'app/course/shared/entities/course.model';
 import { matchesRegexFully } from 'app/foundation/util/regex.util';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { onError } from 'app/foundation/util/global.utils';
 import { ConfirmAutofocusButtonComponent } from 'app/shared-ui/components/buttons/confirm-autofocus-button/confirm-autofocus-button.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 
@@ -54,9 +56,7 @@ export class CourseRegistrationButtonComponent implements OnInit {
                 this.alertService.success('artemisApp.studentDashboard.enroll.enrollSuccessful');
                 this.onRegistration.emit();
             },
-            error: (error: string) => {
-                this.alertService.error(error);
-            },
+            error: (error: HttpErrorResponse) => onError(this.alertService, error),
         });
     }
 }

@@ -64,6 +64,7 @@ import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryReposito
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.structureoraclegenerator.OracleGenerator;
 
@@ -127,6 +128,8 @@ public class ProgrammingExerciseCreationUpdateService {
 
     private final RepositoryReopenService repositoryReopenService;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private static final int MAX_PROBLEM_STATEMENT_LENGTH = 100_000;
 
     /**
@@ -162,9 +165,10 @@ public class ProgrammingExerciseCreationUpdateService {
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, StaffGitTokenService staffGitTokenService,
             TeamAssignmentConfigRepository teamAssignmentConfigRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
             ExerciseConfigurationService exerciseConfigurationService, CourseConfigurationRepository courseConfigurationRepository,
-            RepositoryReopenService repositoryReopenService) {
+            RepositoryReopenService repositoryReopenService, SubmissionPolicyRepository submissionPolicyRepository) {
         this.courseConfigurationRepository = courseConfigurationRepository;
         this.repositoryReopenService = repositoryReopenService;
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.exerciseConfigurationService = exerciseConfigurationService;
@@ -271,12 +275,13 @@ public class ProgrammingExerciseCreationUpdateService {
         // We save once in order to generate an id for the programming exercise. The build configuration names the
         // exercise, so it is written afterwards rather than before.
         var savedProgrammingExercise = programmingExerciseRepository.save(programmingExercise);
-        // Like the build configuration, the team assignment and plagiarism detection configuration name the exercise, so they
-        // are written afterwards. The re-fetches below do not carry them, so the stored ones are put back on the exercise
-        // that is returned.
+        // Like the build configuration, the team assignment and plagiarism detection configuration and the submission policy
+        // name the exercise, so they are written afterwards. The re-fetches below do not carry them, so the stored ones are
+        // put back on the exercise that is returned.
         exerciseConfigurationService.initialize(savedProgrammingExercise, programmingExercise.getTeamAssignmentConfig(), programmingExercise.getPlagiarismDetectionConfig());
         final var storedTeamAssignmentConfig = savedProgrammingExercise.getStoredTeamAssignmentConfig();
         final var storedPlagiarismDetectionConfig = savedProgrammingExercise.getPlagiarismDetectionConfig();
+        final var storedSubmissionPolicy = submissionPolicyRepository.createFor(savedProgrammingExercise, programmingExercise.getSubmissionPolicy());
 
         buildConfig.setBranch(defaultBranch);
         var savedBuildConfig = programmingExerciseBuildConfigRepository.saveForExercise(buildConfig, savedProgrammingExercise);
@@ -323,6 +328,7 @@ public class ProgrammingExerciseCreationUpdateService {
         }
         createdProgrammingExercise.setTeamAssignmentConfig(storedTeamAssignmentConfig);
         createdProgrammingExercise.setPlagiarismDetectionConfig(storedPlagiarismDetectionConfig);
+        createdProgrammingExercise.setSubmissionPolicy(storedSubmissionPolicy);
 
         // Pre-provision repository-scoped VCS access tokens for all current course staff for the exercise's base repositories. Done asynchronously (after the exercise is saved) so
         // exercise creation does not block on token generation for potentially many staff members; the clone-dialog lazy fallback covers the brief window before the tokens exist.
@@ -340,9 +346,10 @@ public class ProgrammingExerciseCreationUpdateService {
     public ProgrammingExercise setupBuildPlansAndTriggerInitialBuilds(ProgrammingExercise programmingExercise) {
         programmingSubmissionService.createInitialSubmissions(programmingExercise);
         programmingExerciseBuildPlanService.setupBuildPlansForNewExercise(programmingExercise);
-        // The re-fetch does not carry the team assignment and plagiarism detection settings, so the stored ones are put back.
+        // The re-fetch does not carry the team assignment and plagiarism detection settings and the submission policy, so the stored ones are put back.
         var refetched = programmingExerciseRepository.findForCreationByIdElseThrow(programmingExercise.getId());
         exerciseConfigurationService.carryOver(programmingExercise, refetched);
+        refetched.setSubmissionPolicy(programmingExercise.getSubmissionPolicy());
         return refetched;
     }
 

@@ -32,21 +32,15 @@ ci.yml                                                            (single entry 
 ├── detect-changes               (current-head check + dorny/paths-filter, emits per-area booleans)
 │
 │   REQUIRED — gated by `All required CI Passed` (run when relevant):
-├── build           ── uses ci-build.yml          (the .war + Docker image)
+├── build           ── uses ci-build.yml          (the .war + Docker images; selects the E2E tests of a pull request)
 ├── test            ── uses ci-test.yml           (server + client + AI worker sandbox tests; deferred on draft PRs)
-├── quality         ── uses ci-quality.yml        (server + client style/lint/type-check, Java analyses)
+├── quality         ── uses ci-quality.yml        (server + client style/lint/type-check, Java analyses, eager-chunk report)
 ├── gradle-wrapper  ── uses ci-gradle-wrapper.yml (if has_gradle; wrapper-jar integrity)
 ├── docs            ── uses ci-docs.yml           (if has_docs, or on every develop push; builds the site)
-├── translation     ── uses ci-translation.yml    (if has_i18n)
-├── workflows       ── uses ci-workflows.yml      (if .github changed; actionlint)
-├── version-consistency ─ uses ci-version-consistency.yml (if has_version; build.gradle/openapi/README in sync)
+├── workflows       ── uses ci-workflows.yml      (if .github changed; actionlint, tests of the CI and deployment scripts)
 ├── bean-instantiations ─ uses ci-bean-instantiations.yml (if has_beans; boots the app, checks startup bean metrics)
-├── skills          ── uses ci-skills.yml         (if has_skills; every path an agent skill cites still resolves)
-├── exercise-images ── uses ci-exercise-images.yml (if has_exercise_images; the Java, Kotlin, Rust, JavaScript, TypeScript, Swift, Ruby, Dart, C#, Go and Haskell templates pin only versions their default image holds, compared without Docker or downloads)
 ├── helm            ── uses ci-helm.yml           (if has_helm; deployment/helm/artemis lints, renders in its variants and validates against the Kubernetes schemas, without a cluster)
-├── docs-checks     ── uses ci-docs-checks.yml    (always; sidebars, paths, class names, properties and labels in the docs exist, review dates, diagrams match their generator; advises which pages a PR may have made wrong)
-├── terminology     ── uses ci-terminology.yml    (always, incl. docs-only PRs; repo-wide component-naming gate)
-├── dead-code       ── uses ci-dead-code.yml      (always; unreachable Java classes; unreachable client files are checked in quality, if build_relevant)
+├── repository-checks ─ uses ci-repository-checks.yml (checks that only read the sources, one step each on one runner. Always: unreachable Java classes, terminology, documentation; if their inputs changed: translation keys, version, agent skills, exercise templates against their image, changelog layout)
 ├── liquibase       ── uses ci-liquibase.yml      (if has_liquibase; changelogs, seed data and baseline replayed on PostgreSQL and MySQL)
 ├── sonar           ── uses ci-sonar.yml          (after test; required PR/new-code gate; GitHub-hosted)
 ├── e2e             ── uses ci-e2e.yml            (after build; required; known-flaky-only failures are exonerated when history is available)
@@ -78,8 +72,8 @@ Its only permission is `actions: read` (the timeline reads the jobs API).
 ### Required vs. advisory
 
 The single required check is `CI / All required CI Passed`. It includes change detection and
-the relevant build, tests, quality, wrapper, translation, docs, workflow, version, bean, skill,
-terminology, dead-code and migration checks, plus **Sonar** and **E2E**.
+the relevant build, tests, quality, wrapper, docs, workflow, repository, bean, Helm and migration
+checks, plus **Sonar** and **E2E**.
 
 Sonar waits for measured test coverage and the server-side quality-gate verdict, so it can add merge
 latency. E2E also gates merges, with a flakiness-aware verdict that exonerates failures known to be
@@ -122,13 +116,13 @@ flakes; without history, the ordinary Playwright verdict applies:
   test steps are `continue-on-error`, so the honest verdict is decided once in `report-results`, not
   by any single phase job.
 
-  Helios is optional. A missing secret, HTTP 401/403, outage, timeout or invalid response produces a
-  warning and falls back to Playwright: passing tests (including those recovered by its existing
-  retries) pass, while failures after retries remain blocking. Tests without matching history are
-  classified as `unknown`, not as confirmed regressions or known flakes. An unknown failure cannot
-  be exonerated by a known-flaky failure in another phase, and an unknown Phase 1 failure stops
-  Phase 2. Infrastructure failures and missing results remain blocking. The history request has a
-  ten-second deadline covering the complete response.
+    Helios is optional. A missing secret, HTTP 401/403, outage, timeout or invalid response produces a
+    warning and falls back to Playwright: passing tests (including those recovered by its existing
+    retries) pass, while failures after retries remain blocking. Tests without matching history are
+    classified as `unknown`, not as confirmed regressions or known flakes. An unknown failure cannot
+    be exonerated by a known-flaky failure in another phase, and an unknown Phase 1 failure stops
+    Phase 2. Infrastructure failures and missing results remain blocking. The history request has a
+    ten-second deadline covering the complete response.
 
 `codeql` is deliberately **advisory** (not in the gate's `needs:`): it runs for signal and reds the
 run on a genuine failure, but never blocks merge.
@@ -156,11 +150,29 @@ context, so it never needs touching again.
 
 - **One trigger surface.** Path filters, branch filters, and concurrency live in one place.
 - **No `workflow_run` chain.** E2E is a direct `needs: [build]` dependency, never a separate
-  `workflow_run`-triggered workflow. A `workflow_run` listener executes the *default-branch*
+  `workflow_run`-triggered workflow. A `workflow_run` listener executes the _default-branch_
   copy of the workflow file — so a PR editing E2E couldn't test its own changes — and needs a
   hand-rolled cancellation workaround for queue-stacking. Keep E2E a direct `needs:` edge.
 - **Stable required check.** Branch protection requires exactly one job:
   `CI / All required CI Passed`. Renaming or adding child jobs does not require updating it.
+
+### One runner for several short checks
+
+Every job waits for a runner of the shared GitHub-hosted pool and then spends 15 to 40 seconds on the checkout and the
+tools before its first check starts. A check of a few seconds is therefore a **step** of an existing job and not a job of
+its own: `ci-repository-checks.yml`, `security-scans.yml` and the `workflow-checks` job of `ci-workflows.yml` collect
+them. In these jobs
+
+- every check is a step with a name of its own and `if: ${{ !cancelled() }}`, so that a failed check does not hide the
+  result of the next one, and
+- `ci-repository-checks.yml` ends with a step that names the failed checks as annotations on the page of the run.
+
+A job of its own is right for a check that takes minutes, needs other permissions, or must not delay another job. For the
+same reason `build-war` selects the E2E tests: it has the history and Node.js anyway, and E2E starts after it.
+
+A job that compares commits needs the history (`fetch-depth: 0`). Add `filter: blob:none`, so that it downloads the
+commits without the contents of old files: 51 MB instead of 721 MB. Leave the filter out where old contents are read, as in
+the secret scan.
 
 ### Cancellation of superseded pull request runs
 
@@ -173,6 +185,10 @@ merged. Because the security scans, the Android E2E tests and the title check ar
 cancels them too. It looks up the exact `ci-pr-{N}` concurrency group and confirms the PR is still closed
 before requesting cancellation. The closure workflow uses trusted base code and leaves the CI
 run for the resulting `develop` push in its own group.
+
+For pull requests, `build-war` runs on the self-hosted `aet-large-ubuntu` runners, so that a change reaches a test server
+quickly. Pushes and releases build the `.war` on a fresh GitHub-hosted runner, because the self-hosted runners are
+persistent and run the code of all pull requests.
 
 Before reserving build or self-hosted test capacity, a step in the existing `detect-changes` job
 checks that the PR is open and the run's head is current. It calls `.github/scripts/pr-ready.js`
@@ -196,9 +212,9 @@ See [GitHub's cancellation reference](https://docs.github.com/en/actions/referen
 ### Why `build_relevant` uses ignore-semantics
 
 `detect-changes` decides whether the required `build`, `test`, and `quality` jobs run. It uses
-**ignore-semantics**: they run unless *every* changed file is clearly irrelevant
+**ignore-semantics**: they run unless _every_ changed file is clearly irrelevant
 (markdown, `LICENSE`, or under `documentation/`). A new code or config path therefore causes
-an *over-run* (safe), never a silent skip of a required check (which would merge unbuilt
+an _over-run_ (safe), never a silent skip of a required check (which would merge unbuilt
 code). This is implemented as a dedicated `dorny/paths-filter` step with
 `predicate-quantifier: every` and negation patterns — under the action's default `some`
 quantifier the negations are inert, so the area filters (positive allow-lists) live in a
@@ -224,7 +240,7 @@ Area filtering can skip the Test stage for documentation-only changes. Enable **
 detection and run every job** to request complete validation regardless of the diff.
 
 For ready PRs, the server suite is by far the largest consumer of the self-hosted `aet-large-ubuntu` runners
-(seven shards per run), and E2E is the slowest stage, so a **pull request** skips what it cannot
+(four shards per run), and E2E is the slowest stage, so a **pull request** skips what it cannot
 affect. `detect-changes` emits `run_server_tests` and `run_client_tests`, which `ci.yml` passes to
 `ci-test.yml`, and `run_e2e`, which gates the `e2e` job. The skipped jobs report `skipped`; the `test` call as a whole still reports `success` when the other
 suite passes, which is all the gate sees. A skipped or affected suite produces no full-coverage
@@ -280,8 +296,11 @@ relative to the merge base with the actual PR target; missing history falls back
   individual classes. Mandatory architecture and source-scanning guards remain included and count
   toward the breadth limit. The plan's exact classes reach Gradle through `artemis.test.classes`;
   execution jobs need only a shallow checkout. Shared contracts, core/configuration, ambiguous wiring,
-  unknown inputs and broad selections retain the seven-shard suite. `get_changed_modules.sh` retains
+  unknown inputs and broad selections retain the four-shard suite. `get_changed_modules.sh` retains
   its conservative CSV interface for other callers.
+  The full suite leaves out the tests tagged `ArchitectureTest` when `quality` runs, because its
+  **Server Code Style** job runs the same tests for the same commit. A change that starts the Test stage but
+  not `quality` keeps them.
 - **Client:** `pnpm run test:ci:affected --base-ref <fetched-pr-target-ref>` expands changed Angular templates
   and styles to their TypeScript owners, including stylesheet imports, then uses Vitest's transitive dependency
   graph for both ordinary and Monaco specs. Specs importing Node's filesystem APIs always run because
@@ -397,21 +416,21 @@ Most `ci-*.yml` files have `on: workflow_call:` and are invoked only by `ci.yml`
 
 These workflows are intentionally NOT folded into the umbrella:
 
-| Workflow | Reason |
-|---|---|
-| `codeql-analysis.yml` | Holds only the weekly `schedule:` cron (cron cannot live in a `workflow_call` child). The PR/push CodeQL signal is folded into the umbrella as the advisory `codeql` job (→ `ci-codeql.yml`), which the scheduled remnant also reuses. |
-| `publish-hyperion-sandbox-image.yml` | Manual publication of independently versioned Hyperion toolchain images; separate from Artemis application releases. |
-| `test-mysql.yml` | Manual-only (`workflow_dispatch`). Sibling DB engine to PostgreSQL. |
-| `nightly-lti-interop.yml` | Scheduled default-branch interop check; not part of PR/push CI. |
-| `nightly-exercise-images.yml` | Scheduled (daily, 05:00 UTC) and manually dispatchable offline build of the Java, Kotlin, Rust, JavaScript, TypeScript, Swift, Ruby, Dart, C#, Python, R, C, C++, Go, OCaml, Bash, VHDL, Assembler and Haskell exercise templates in their configured images, including the project type image of C (no network, so a missing dependency fails); opens a tracking issue on failure; not part of PR/push CI. |
-| `nightly-iris-e2e.yml`, `nightly-hyperion-e2e.yml` | Scheduled (daily, 02:00 and 04:00 UTC) and manually dispatchable E2E checks of the latest `develop` with a mocked LLM (Iris against the real Pyris service, Hyperion with a local mock); non-blocking monitoring, not part of PR/push CI. |
-| `dependency-submission.yml` | Submits the Gradle dependency graph on `develop` pushes that change a build file, weekly, and on demand (`workflow_dispatch`). Replaces the repository setting "Automatic dependency submission", which ran on every branch and pull request although GitHub discards a snapshot of any non-default branch. Keep that setting off. |
-| `docs-maintenance.yml` | Weekly `schedule:` cron (cannot live in a `workflow_call` child). Keeps one issue open for the pages that were not reviewed for a year and one for external links that no longer work, and closes them when the problem is gone. |
-| `deploy-documentation.yml` | **Split:** the automatic develop-push docs deploy is now ci.yml's `deploy-docs` job (reusing `ci-docs.yml`'s build); this file is the `workflow_dispatch` manual-redeploy fallback. Both share the `pages` concurrency group. |
-| `testserver-deployment.yml`, `prod-like-deployment.yml` | Manual deploy workflows. |
-| `pullrequest-coverage-reporter.yml` | **Fork PRs only.** Posts the coverage table for fork PRs (where an in-run token can't write); hardened against a `workflow_run` pwn-request. Internal PRs use `ci.yml`'s in-run `coverage-report` job instead, so the table appears at ~test time rather than after the run. |
-| `pr-automation.yml` | The single `pull_request_target` workflow: labels, author assignment, the `ready for review` label, the `ready to merge` and description validators and the cancellation of a closed PR's CI. These jobs need a write token or secrets, which a fork's `pull_request` run never gets. Each job's `if` selects the event actions it handles, so every pull request event starts this workflow at most once. GitHub always runs the default branch's copy, so a pull request cannot test its own changes to it. |
-| All `issues` / `schedule` workflows | Run on different trigger surfaces. |
+| Workflow                                                | Reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `codeql-analysis.yml`                                   | Holds only the weekly `schedule:` cron (cron cannot live in a `workflow_call` child). The PR/push CodeQL signal is folded into the umbrella as the advisory `codeql` job (→ `ci-codeql.yml`), which the scheduled remnant also reuses.                                                                                                                                                                                                                                                                        |
+| `publish-hyperion-sandbox-image.yml`                    | Manual publication of independently versioned Hyperion toolchain images; separate from Artemis application releases.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `test-mysql.yml`                                        | Manual-only (`workflow_dispatch`). Sibling DB engine to PostgreSQL.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `nightly-lti-interop.yml`                               | Scheduled default-branch interop check; not part of PR/push CI.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `nightly-exercise-images.yml`                           | Scheduled (daily, 05:00 UTC) and manually dispatchable offline build of the Java, Kotlin, Rust, JavaScript, TypeScript, Swift, Ruby, Dart, C#, Python, R, C, C++, Go, OCaml, Bash, VHDL, Assembler and Haskell exercise templates in their configured images, including the project type image of C (no network, so a missing dependency fails); opens a tracking issue on failure; not part of PR/push CI.                                                                                                   |
+| `nightly-iris-e2e.yml`, `nightly-hyperion-e2e.yml`      | Scheduled (daily, 02:00 and 04:00 UTC) and manually dispatchable E2E checks of the latest `develop` with a mocked LLM (Iris against the real Pyris service, Hyperion with a local mock); non-blocking monitoring, not part of PR/push CI.                                                                                                                                                                                                                                                                     |
+| `dependency-submission.yml`                             | Submits the Gradle dependency graph on `develop` pushes that change a build file, weekly, and on demand (`workflow_dispatch`). Replaces the repository setting "Automatic dependency submission", which ran on every branch and pull request although GitHub discards a snapshot of any non-default branch. Keep that setting off.                                                                                                                                                                            |
+| `docs-maintenance.yml`                                  | Weekly `schedule:` cron (cannot live in a `workflow_call` child). Keeps one issue open for the pages that were not reviewed for a year and one for external links that no longer work, and closes them when the problem is gone.                                                                                                                                                                                                                                                                              |
+| `deploy-documentation.yml`                              | **Split:** the automatic develop-push docs deploy is now ci.yml's `deploy-docs` job (reusing `ci-docs.yml`'s build); this file is the `workflow_dispatch` manual-redeploy fallback. Both share the `pages` concurrency group.                                                                                                                                                                                                                                                                                 |
+| `testserver-deployment.yml`, `prod-like-deployment.yml` | Manual deploy workflows.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `pullrequest-coverage-reporter.yml`                     | **Fork PRs only.** Posts the coverage table for fork PRs (where an in-run token can't write); hardened against a `workflow_run` pwn-request. Internal PRs use `ci.yml`'s in-run `coverage-report` job instead, so the table appears at ~test time rather than after the run.                                                                                                                                                                                                                                  |
+| `pr-automation.yml`                                     | The single `pull_request_target` workflow: labels, author assignment, the `ready for review` label, the `ready to merge` and description validators and the cancellation of a closed PR's CI. These jobs need a write token or secrets, which a fork's `pull_request` run never gets. Each job's `if` selects the event actions it handles, so every pull request event starts this workflow at most once. GitHub always runs the default branch's copy, so a pull request cannot test its own changes to it. |
+| All `issues` / `schedule` workflows                     | Run on different trigger surfaces.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 The documentation maintenance link check resolves root-relative site URLs against the checked-out documentation
 root before filtering to external HTTP(S) links. Maintenance issue bodies stay below GitHub's limit; oversized
@@ -432,7 +451,20 @@ through the Dockerfile's `external_builder` stage instead of building the applic
   release tag name and `sha-<commit>`. For releases and `develop`, `main` and `release/*` pushes,
   `sign-mainline-image` signs it; merge-group and manual images stay unsigned.
 
-Each image therefore holds exactly the `.war` that E2E tests and that a release uploads, and a release or mainline
+### Docker layer cache
+
+All caches of the repository share 10 GB, and GitHub evicts the entries that were not used for the longest time.
+
+- **The Artemis images use no layer cache.** Most of their layers hold the `.war`, which is new in every commit. Writing
+  the layers took 50 to 220 seconds per image, a hit saved less than 50, and the layers of a few pull requests filled
+  the 10 GB, so that the Gradle and pnpm caches were gone when the next run needed them (3 minutes more per Gradle job).
+- **The renderers, the JPlag worker and the Apollon converter use one**, because their sources rarely change and an
+  uncached build takes up to 15 minutes. Only `develop` writes it. Every other run reads it, so a pull request that does
+  not change such a service gets its image within a minute. `ci-policy.test.cjs` checks this rule.
+
+### What the images hold
+
+Each image holds exactly the `.war` that E2E tests and that a release uploads, and a release or mainline
 image carries the SBOM because `build-war` builds those with `-Psbom`. The Dockerfile's own `builder` stage remains
 for local builds and for `testserver-deployment.yml`, which builds an image itself when CI has not published one for
 the commit.
@@ -479,7 +511,8 @@ All nodes in the multi-node stack use the same verified image.
 Nginx waits for healthy application services. Before authenticating users or warming caches,
 Playwright global setup polls `/management/health/readiness` on the configured base URL and
 every direct core-node URL in `MULTI_NODE_URLS`. Each must report HTTP 200 and status `UP`
-within a shared two-minute readiness budget; failure lists each unavailable URL and its last
+within a shared readiness budget of ten minutes in CI, because the test container installs its
+dependencies while the server still starts; failure lists each unavailable URL and its last
 probe result. This uses the readiness group so an unrelated external connector does not block
 startup. JUnit reporting jobs receive `checks: write` from the umbrella and narrow that
 permission to the jobs that create report check runs.
@@ -499,7 +532,7 @@ image comes through it:
   its original name, so compose files and the Artemis build agent find it under the name they ask for. Images of other
   registries (`ghcr.io`, `quay.io`, ...) are pulled directly. The E2E jobs use it for the exercise images and for all
   images of the compose stack (with `--refresh`, in place of `docker compose pull`); the Android job uses it for the
-  MySQL image.
+  MySQL image. It pulls all images it is given at the same time.
 - `.github/actions/testcontainers-registry-proxy` pulls the Ryuk image and sets `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX`
   for the server test jobs, so Testcontainers sends all its Docker Hub pulls to the cache. It also provisions the two
   exercise images that `LocalCIDockerImageIntegrationTest` preloads, under their original names: with the prefix set,
@@ -539,12 +572,12 @@ their own allowance.
 
 ## Concurrency model
 
-| Event | Group key | Cancel in progress? |
-|---|---|---|
-| `pull_request` | `ci-pr-{N}` | yes |
-| `merge_group` | `ci-mq-{head_sha}` | no |
-| `release` | `ci-release-{tag}` | no |
-| `push` / `workflow_dispatch` | `ci-{github.ref}-{github.sha}` | no |
+| Event                        | Group key                      | Cancel in progress? |
+| ---------------------------- | ------------------------------ | ------------------- |
+| `pull_request`               | `ci-pr-{N}`                    | yes                 |
+| `merge_group`                | `ci-mq-{head_sha}`             | no                  |
+| `release`                    | `ci-release-{tag}`             | no                  |
+| `push` / `workflow_dispatch` | `ci-{github.ref}-{github.sha}` | no                  |
 
 Concurrency is configured on the umbrella and its calling jobs. Reusables share the umbrella's `run_id`, so the
 parent's concurrency lock applies transitively. **Never** add a `concurrency:` block to a
@@ -597,7 +630,7 @@ than publishing a worse one:
    coverage — tests that never ran cover nothing — so it is never published.
 2. `compute-coverage-badge.mjs` refuses a report that is missing, truncated, or measured/covered
    zero lines. Truncation matters more than it sounds: the parser anchors on the last `</package>`,
-   so a report cut short mid-package would otherwise read a *sourcefile*-level counter and publish a
+   so a report cut short mid-package would otherwise read a _sourcefile_-level counter and publish a
    small but entirely plausible wrong number. It therefore asserts that nothing but report-level
    counters separates that anchor from `</report>`.
 3. It refuses a value whose combined line **total** collapsed below half the published total. That
@@ -607,7 +640,7 @@ than publishing a worse one:
 Every rejection is a no-op: the job exits 0 without committing, and GitHub keeps serving the last
 good SVG. Nothing about the badge can turn `develop` red.
 
-**Guard 3 latches, by construction.** It compares against the last *published* total, which only
+**Guard 3 latches, by construction.** It compares against the last _published_ total, which only
 advances when something is published. So a legitimate halving of the combined line total — a large
 module deleted, or Vitest's `include` narrowed — trips it on every subsequent develop push rather
 than settling. That is why the script exits **4** for a tripped guard and **3** for the routine
@@ -669,11 +702,16 @@ one newly duplicated line remains. The job summary records new duplicated lines,
 new lines. This verification performs only metadata/measure reads; it does not start another scan
 or repeat tests. It applies to scanned PRs and secretless verification of maintainer-published
 fork analyses. A valid Sonar response with `component.measures: []` can pass for a PR with fewer
-than 3,000 changed files when GitHub confirms that the complete diff is outside Sonar's source
-roots. The comparison must still match after the final Sonar request. Missing or invalid response
+than 3,000 changed files when GitHub confirms that every changed path is outside Sonar's source
+roots or is an excluded `.spec.ts` file. If the remaining paths are all YAML files in
+`src/main/resources/`, the check accepts empty metrics only when Sonar's file tree for that PR
+confirms zero analyzed files.
+The comparison must still match after the final Sonar request. Missing or invalid response
 bodies, partial metrics, unavailable APIs, changed analyses, and source or target mismatches fail
 verification. Sonar tracks the existing default-branch duplication while the PR guard checks
-additions within the configured analysis scope.
+additions within the configured analysis scope. The generated OpenAPI client
+(`src/main/webapp/app/openapi/`) is excluded from duplication detection through
+`sonar.cpd.exclusions` in `gradle/sonar.gradle`; all other rules still apply to it.
 
 ### Scope, coverage and runner cost
 
@@ -744,21 +782,21 @@ server-side verdict directly.
 1. Create a new reusable `ci-<name>.yml` with `on: workflow_call:` (no concurrency block).
 2. Add a job in `ci.yml` (the `permissions:` block is mandatory — the workflow defaults to
    `{}`, so a job without it cannot even `checkout`):
-   ```yaml
-   <name>:
-     name: <Human-readable name>
-     needs: detect-changes
-     if: needs.detect-changes.outputs.<flag> == 'true'
-     uses: ./.github/workflows/ci-<name>.yml
-     permissions:
-       contents: read  # widen to whatever the reusable's jobs actually need
-   ```
+    ```yaml
+    <name>:
+        name: <Human-readable name>
+        needs: detect-changes
+        if: needs.detect-changes.outputs.<flag> == 'true'
+        uses: ./.github/workflows/ci-<name>.yml
+        permissions:
+            contents: read # widen to whatever the reusable's jobs actually need
+    ```
 3. Wire it into the two terminal jobs:
-   - Add `<name>` to the `needs:` list of `all-required-ci-passed` (for a **required** check) —
-     the gate accepts `success` and `skipped`, so path-filtered skips pass naturally. No
-     branch-protection change is needed; the gate's `name:` field is what's required.
-   - Add `<name>` to `ci-summary`'s `needs:` so it appears in the Summary table. For an
-     **advisory** check, add it to `ci-summary`'s `ADVISORY` env **instead of** the gate's `needs:`.
+    - Add `<name>` to the `needs:` list of `all-required-ci-passed` (for a **required** check) —
+      the gate accepts `success` and `skipped`, so path-filtered skips pass naturally. No
+      branch-protection change is needed; the gate's `name:` field is what's required.
+    - Add `<name>` to `ci-summary`'s `needs:` so it appears in the Summary table. For an
+      **advisory** check, add it to `ci-summary`'s `ADVISORY` env **instead of** the gate's `needs:`.
 
 ### Hyperion sandbox image
 

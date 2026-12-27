@@ -24,6 +24,8 @@ import { RepositoryReopenService } from 'app/programming/shared/services/reposit
 import { CourseAdminService } from 'app/course/manage/services/course-admin.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
+import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
+import { CourseLinksComponent } from 'app/course/manage/course-links/course-links.component';
 import { By } from '@angular/platform-browser';
 import { typeIntoInputNumber } from 'src/test/javascript/spec/helpers/input-number-test-helpers';
 import { EventManager } from 'app/foundation/service/event-manager.service';
@@ -50,6 +52,8 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 // real HTTP request when Atlas is active — otherwise the HttpTestingController.verify() blocks would
 // see an unexpected GET /api/atlas/orchestrator/defaults. Individual tests re-spy for specific values.
 beforeEach(() => {
+    // jsdom does not lay out the page, so it cannot scroll to a field.
+    Element.prototype.scrollTo = vi.fn();
     vi.spyOn(CompetencyOrchestrationApiService.prototype, 'getDefaults').mockResolvedValue({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 });
 });
 
@@ -376,16 +380,16 @@ describe('Course Management Update Component', () => {
             expect(comp.courseForm.get(['defaultProgrammingLanguage'])?.value).toBe(course.defaultProgrammingLanguage);
             expect(comp.courseForm.get(['testCourse'])?.value).toBe(course.testCourse);
             expect(comp.courseForm.get(['onlineCourse'])?.value).toBe(course.onlineCourse);
-            expect(comp.courseForm.get(['complaintsEnabled'])?.value).toBe(course.complaintsEnabled);
-            expect(comp.courseForm.get(['requestMoreFeedbackEnabled'])?.value).toBe(course.requestMoreFeedbackEnabled);
+            expect(comp.complaintsEnabled()).toBe(course.complaintsEnabled);
+            expect(comp.requestMoreFeedbackEnabled()).toBe(course.requestMoreFeedbackEnabled);
             expect(comp.courseForm.get(['maxComplaints'])?.value).toBe(course.maxComplaints);
             expect(comp.courseForm.get(['maxTeamComplaints'])?.value).toBe(course.maxTeamComplaints);
             expect(comp.courseForm.get(['maxComplaintTimeDays'])?.value).toBe(course.maxComplaintTimeDays);
             expect(comp.courseForm.get(['maxComplaintTextLimit'])?.value).toBe(course.maxComplaintTextLimit);
             expect(comp.courseForm.get(['maxComplaintResponseTextLimit'])?.value).toBe(course.maxComplaintResponseTextLimit);
             expect(comp.courseForm.get(['maxRequestMoreFeedbackTimeDays'])?.value).toBe(course.maxRequestMoreFeedbackTimeDays);
-            expect(comp.messagingEnabled).toBe(isMessagingEnabled(course));
-            expect(comp.communicationEnabled).toBe(isCommunicationEnabled(course));
+            expect(comp.messagingEnabled()).toBe(isMessagingEnabled(course));
+            expect(comp.communicationEnabled()).toBe(isCommunicationEnabled(course));
             expect(comp.courseForm.get(['enrollmentEnabled'])?.value).toBe(course.enrollmentEnabled);
             expect(comp.courseForm.get(['enrollmentConfirmationMessage'])?.value).toBe(course.enrollmentConfirmationMessage);
             expect(comp.courseForm.get(['color'])?.value).toBe(course.color);
@@ -489,7 +493,7 @@ describe('Course Management Update Component', () => {
         it('should list the description as an issue and keep the save button aria-disabled (never hard disabled) when over the limit', () => {
             comp.courseForm.get('description')!.setValue('a'.repeat(2001));
             fixture.detectChanges();
-            expect(comp.issues().some((issue) => issue.control === 'description')).toBe(true);
+            expect(comp.issues().some((issue) => issue.targetId === 'field_description')).toBe(true);
             expect(saveButton().getAttribute('aria-disabled')).toBe('true');
             expect(saveButton().hasAttribute('disabled')).toBe(false);
         });
@@ -824,9 +828,12 @@ describe('Course Management Update Component', () => {
         it('should disable enrollment enabled if course becomes online', () => {
             comp.course = new Course();
             comp.course.onlineCourse = false;
+            comp.course.enrollmentEnabled = true;
             comp.courseForm = new FormGroup({
                 onlineCourse: new FormControl(false),
                 enrollmentEnabled: new FormControl(true),
+                enrollmentStartDate: new FormControl(),
+                enrollmentEndDate: new FormControl(),
             });
             expect(comp.courseForm.controls['enrollmentEnabled'].value).toBe(true);
             expect(comp.courseForm.controls['onlineCourse'].value).toBe(false);
@@ -922,8 +929,8 @@ describe('Course Management Update Component', () => {
         });
 
         it('should update course information sharing code of conduct when communication is enabled and messaging disabled', () => {
-            comp.communicationEnabled = true;
-            comp.messagingEnabled = false;
+            comp.communicationEnabled.set(true);
+            comp.messagingEnabled.set(false);
             comp.course = new Course();
             comp.courseForm = new FormGroup({
                 courseInformationSharingMessagingCodeOfConduct: new FormControl(),
@@ -1002,8 +1009,8 @@ describe('Course Management Update Component', () => {
             comp.updateCourseInformationSharingMessagingCodeOfConduct('x'.repeat(comp.CODE_OF_CONDUCT_LIMIT + 1));
             fixture.detectChanges();
 
-            const issueControls = comp.issues().map((issue) => issue.control);
-            expect(issueControls).toContain('courseInformationSharingMessagingCodeOfConduct');
+            const issueTargets = comp.issues().map((issue) => issue.targetId);
+            expect(issueTargets).toContain('field_codeOfConduct');
         });
 
         it('blocks save through the submit guard when the code of conduct is over the limit', () => {
@@ -1653,7 +1660,7 @@ describe('Course Management Update Component', () => {
             const dialog = fixture.debugElement
                 .queryAll(By.directive(TumAetUiDialogComponent))
                 .map((debugElement) => debugElement.componentInstance as TumAetUiDialogComponent)
-                .find((dialogComponent) => dialogComponent.header() === 'artemisApp.course.courseIcon')!;
+                .find((dialogComponent) => dialogComponent.header() === 'artemisApp.course.form.fields.courseIcon')!;
             expect(dialog.size()).toBe('small');
 
             comp.onImageCropped(croppedImageResult);
@@ -1720,7 +1727,7 @@ describe('Course Management Update Component', () => {
             const codeOfConduct = '# Code of Conduct Template';
             vi.spyOn(fileService, 'getTemplateCodeOfConduct').mockReturnValue(of(new HttpResponse({ body: codeOfConduct })));
 
-            comp.communicationEnabled = true;
+            comp.communicationEnabled.set(true);
             comp.course = new Course();
             comp.course.courseInformationSharingMessagingCodeOfConduct = undefined;
             comp.courseForm = new FormGroup({
@@ -1737,7 +1744,7 @@ describe('Course Management Update Component', () => {
             const existingCodeOfConduct = '# Existing Code of Conduct';
             const getTemplateSpy = vi.spyOn(fileService, 'getTemplateCodeOfConduct');
 
-            comp.communicationEnabled = true;
+            comp.communicationEnabled.set(true);
             comp.course = new Course();
             comp.course.courseInformationSharingMessagingCodeOfConduct = existingCodeOfConduct;
             comp.courseForm = new FormGroup({
@@ -1753,22 +1760,22 @@ describe('Course Management Update Component', () => {
         it('should disable messaging when communication is enabled', async () => {
             const disableMessagingSpy = vi.spyOn(comp, 'disableMessaging');
 
-            comp.communicationEnabled = true;
-            comp.messagingEnabled = true;
+            comp.communicationEnabled.set(true);
+            comp.messagingEnabled.set(true);
             comp.course = new Course();
             comp.course.courseInformationSharingMessagingCodeOfConduct = '# Code of Conduct';
 
             await comp.changeCommunicationEnabled();
 
             expect(disableMessagingSpy).toHaveBeenCalledOnce();
-            expect(comp.messagingEnabled).toBeFalsy();
+            expect(comp.messagingEnabled()).toBeFalsy();
         });
 
         it('should not disable messaging when communication is disabled', async () => {
             const disableMessagingSpy = vi.spyOn(comp, 'disableMessaging');
 
-            comp.communicationEnabled = false;
-            comp.messagingEnabled = true;
+            comp.communicationEnabled.set(false);
+            comp.messagingEnabled.set(true);
             comp.course = new Course();
 
             await comp.changeCommunicationEnabled();
@@ -1852,8 +1859,6 @@ describe('Course Management Update Component', () => {
     });
 
     describe('form issues and submission', () => {
-        const scrollIntoView = Element.prototype.scrollIntoView;
-
         beforeEach(() => {
             // A course that can be saved as it is; each test breaks the part it is about.
             course.startDate = dayjs('2026-10-01T00:00:00');
@@ -1862,12 +1867,6 @@ describe('Course Management Update Component', () => {
             course.timeZone = validTimeZone;
             course.onlineCourse = false;
             vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
-            // jsdom does not lay out the page, so it has no scrollIntoView.
-            Element.prototype.scrollIntoView = vi.fn();
-        });
-
-        afterEach(() => {
-            Element.prototype.scrollIntoView = scrollIntoView;
         });
 
         it('reports nothing for a course that can be saved', () => {
@@ -1889,7 +1888,7 @@ describe('Course Management Update Component', () => {
             course.startDate = dayjs('2027-04-01T00:00:00');
             comp.ngOnInit();
 
-            expect(comp.issues()).toEqual([{ control: 'startDate', labelKey: 'artemisApp.course.startDate', targetId: 'field_startDate_input' }]);
+            expect(comp.issues()).toEqual([expect.objectContaining({ section: 'schedule', targetId: 'field_startDate_input' })]);
         });
 
         it('follows the form as it changes', () => {
@@ -1973,8 +1972,8 @@ describe('Course Management Update Component', () => {
             const saveButton: HTMLButtonElement = fixture.nativeElement.querySelector('#save-entity');
             expect(saveButton.disabled).toBe(false);
             expect(saveButton.getAttribute('aria-disabled')).toBe('true');
-            expect(saveButton.getAttribute('aria-describedby')).toBe('course-form-status');
-            expect(fixture.nativeElement.querySelector('[data-testid="course-form-issues"]').textContent).toContain('artemisApp.course.title');
+            expect(saveButton.getAttribute('aria-describedby')).toBe('form-footer-invalid-reasons');
+            expect(fixture.nativeElement.querySelector('[data-testid="form-footer-hint"]').textContent).toContain('artemisApp.course.title');
         });
 
         it('shows the missing fields when the blocked Save button receives keyboard focus', () => {
@@ -1990,50 +1989,128 @@ describe('Course Management Update Component', () => {
 
                 const reasons = Array.from(document.querySelectorAll('[role="tooltip"] li'), (item) => item.textContent?.trim());
                 expect(reasons).toEqual(['artemisApp.course.title', 'artemisApp.course.semester']);
-                expect(button.getAttribute('aria-describedby')).toBe('course-form-status');
+                expect(button.getAttribute('aria-describedby')).toBe('form-footer-invalid-reasons');
             } finally {
                 vi.useRealTimers();
             }
         });
 
-        it('shows the required legend instead of issues when the course can be saved', () => {
+        it('says in the footer that there are unsaved changes, and asks before the page is left with them', () => {
+            fixture.detectChanges();
+            const unload = () => {
+                const event = new Event('beforeunload', { cancelable: true });
+                window.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
+            expect(comp.canDeactivate()).toBe(true);
+            expect(unload()).toBe(false);
+            expect(fixture.nativeElement.querySelector('[data-testid="form-footer-hint"]')).toBeNull();
+
+            fixture.nativeElement.querySelector('[data-testid="field_presentationAssessmentsEnabled-disable"]').click();
             fixture.detectChanges();
 
-            expect(fixture.nativeElement.querySelector('[data-testid="course-form-issues"]')).toBeNull();
-            expect(fixture.nativeElement.querySelector('#save-entity').getAttribute('aria-disabled')).toBe('false');
-            expect(fixture.nativeElement.querySelector('#course-form-status').textContent).toContain('artemisApp.course.form.requiredLegend');
+            expect(comp.canDeactivate()).toBe(false);
+            expect(unload()).toBe(true);
+            expect(fixture.nativeElement.querySelector('[data-testid="form-footer-hint"]').textContent).toContain('artemisApp.exercise.form.footer.unsavedChanges');
+
+            fixture.nativeElement.querySelector('[data-testid="field_presentationAssessmentsEnabled-enable"]').click();
+            expect(comp.canDeactivate()).toBe(true);
         });
 
-        it('focuses the field of an issue selected in the footer and reveals its message', () => {
+        it('treats an emptied field like one that was never filled, and organizations and communication as changes', () => {
+            comp.ngOnInit();
+            comp.courseForm.get('maxPoints')!.setValue(null);
+            expect(comp.hasUnsavedChanges()).toBe(false);
+
+            comp.messagingEnabled.set(false);
+            expect(comp.hasUnsavedChanges()).toBe(true);
+            comp.messagingEnabled.set(true);
+            expect(comp.hasUnsavedChanges()).toBe(false);
+
+            comp.onOrgSelected({ id: 7 } as Organization);
+            expect(comp.hasUnsavedChanges()).toBe(true);
+        });
+
+        it('does not ask before leaving once the course is saved', () => {
+            comp.ngOnInit();
+            comp.courseForm.get('title')!.setValue('Software Architecture');
+            expect(comp.canDeactivate()).toBe(false);
+            vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: course })));
+
+            comp.save();
+
+            expect(comp.canDeactivate()).toBe(true);
+        });
+
+        it('does not ask before leaving once a change of only the organizations is saved', () => {
+            vi.spyOn(accountService, 'isAdmin').mockReturnValue(true);
+            vi.spyOn(organizationService, 'addCourseToOrganization').mockReturnValue(of(new HttpResponse<void>()));
+            vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: course })));
+            comp.ngOnInit();
+            comp.onOrgSelected({ id: 7 } as Organization);
+            expect(comp.canDeactivate()).toBe(false);
+
+            comp.save();
+
+            expect(comp.canDeactivate()).toBe(true);
+        });
+
+        it('saves a newly chosen previous course together with the course', () => {
             fixture.detectChanges();
-            const description = comp.courseForm.get('description')!;
-            expect(description.touched).toBe(false);
+            const links = fixture.debugElement.query(By.directive(CourseLinksComponent)).componentInstance as CourseLinksComponent;
+            course.testCourse = false;
+            const saveLinks = vi.spyOn(links, 'save').mockImplementation(() => {});
+            const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+            vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: course })));
 
-            comp.focusIssue({ control: 'description', labelKey: 'artemisApp.course.description', targetId: 'field_description' });
+            comp.save();
+            expect(saveLinks).not.toHaveBeenCalled();
+            expect(navigate).toHaveBeenCalledOnce();
+            navigate.mockClear();
 
-            expect(document.activeElement?.id).toBe('field_description');
-            expect(description.touched).toBe(true);
+            Object.defineProperty(links, 'hasUnsavedChoice', { value: () => true });
+            const updateStoredCourse = vi.spyOn(TestBed.inject(CourseStorageService), 'updateCourse');
+            comp.save();
+            expect(saveLinks).toHaveBeenCalledOnce();
+            expect(navigate).not.toHaveBeenCalled();
+            // The settings themselves are saved, so the rest of the application learns about them whatever happens to the link
+            expect(updateStoredCourse).toHaveBeenCalledExactlyOnceWith(course);
+
+            // The server refuses the choice: the page stays open and can be saved again
+            saveLinks.mock.calls[0][0]!(false);
+            expect(navigate).not.toHaveBeenCalled();
+            expect(comp.isSaving()).toBe(false);
+            expect(comp.canDeactivate()).toBe(false);
+
+            comp.save();
+            saveLinks.mock.calls[1][0]!(true);
+            expect(navigate).toHaveBeenCalledOnce();
         });
 
-        it('focuses the footer instead of doing nothing when the field of an issue is not shown', () => {
+        it('asks before the page is closed while a changed title still has the focus', () => {
+            document.body.appendChild(fixture.nativeElement);
             fixture.detectChanges();
+            const title = fixture.nativeElement.querySelector('#field_title') as HTMLInputElement;
+            title.focus();
+            title.value = 'Software Architecture';
+            title.dispatchEvent(new Event('input'));
 
-            comp.focusIssue({ labelKey: 'artemisApp.course.form.invalidForm', targetId: 'field_that_is_not_rendered' });
+            const event = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(event);
 
-            expect(document.activeElement?.id).toBe('course-form-footer');
+            expect(event.defaultPrevented).toBe(true);
         });
 
-        it('keeps the focus on the save button when pressing it does not save', () => {
+        it('marks the sections that hold a problem', () => {
             course.title = undefined;
+            course.semester = undefined;
             fixture.detectChanges();
-            comp.courseForm.get('title')!.setValue('');
-            const saveButton: HTMLButtonElement = fixture.nativeElement.querySelector('#save-entity');
-            saveButton.focus();
-            vi.spyOn(comp, 'focusIssue').mockImplementation(() => {});
 
-            comp.onSubmit();
-
-            expect(document.activeElement).toBe(saveButton);
+            expect(
+                comp['sections']()
+                    .filter((section) => !section.valid)
+                    .map((section) => section.title),
+            ).toEqual(['artemisApp.course.form.sections.general', 'artemisApp.course.form.sections.schedule']);
         });
 
         it('does not keep an enrollment date that could not be parsed once enrollment is switched off', () => {
@@ -2082,7 +2159,6 @@ describe('Course Management Update Component', () => {
 
             expect(timeZone.hasError('timeZoneRequired')).toBe(true);
             expect(comp.issues().map((issue) => issue.targetId)).toContain('timeZone');
-            expect(fixture.nativeElement.querySelector('#timeZone').getAttribute('aria-required')).toBe('true');
         });
 
         it('sends no time zone rather than an empty one', () => {
@@ -2141,82 +2217,6 @@ describe('Course Management Update Component', () => {
             expect(alertService.alerts()).toHaveLength(1);
             expect(alertService.alerts()[0].type).toBe(AlertType.DANGER);
             expect(comp.isSaving()).toBe(false);
-        });
-    });
-
-    describe('organization assignment', () => {
-        const orgWithId = (id: number): Organization => {
-            const organization = new Organization();
-            organization.id = id;
-            return organization;
-        };
-
-        beforeEach(() => {
-            vi.spyOn(accountService, 'isAdmin').mockReturnValue(true);
-        });
-
-        it('starts switched off and without the organization controls when the course has no organizations', () => {
-            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
-            fixture.detectChanges();
-
-            expect(comp.organizationsEnabled()).toBe(false);
-            expect(fixture.nativeElement.querySelector('#field_organizationsEnabled')).not.toBeNull();
-            expect(fixture.nativeElement.querySelector('#addOrganizationButton')).toBeNull();
-
-            comp.setOrganizationsEnabled(true);
-            fixture.detectChanges();
-
-            expect(fixture.nativeElement.querySelector('#addOrganizationButton')).not.toBeNull();
-        });
-
-        it('starts switched on when the course already has organizations', () => {
-            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([orgWithId(1)]));
-            fixture.detectChanges();
-
-            expect(comp.organizationsEnabled()).toBe(true);
-        });
-
-        it('saves the course without organizations while the assignment is switched off', async () => {
-            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([orgWithId(1), orgWithId(2)]));
-            comp.ngOnInit();
-            comp.setOrganizationsEnabled(false);
-            vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: course })));
-            const addStub = vi.spyOn(organizationService, 'addCourseToOrganization');
-            const removeStub = vi.spyOn(organizationService, 'removeCourseFromOrganization').mockReturnValue(of(new HttpResponse<void>({ status: 200 })));
-
-            comp.save();
-            await Promise.resolve();
-
-            expect(addStub).not.toHaveBeenCalled();
-            expect(removeStub).toHaveBeenCalledTimes(2);
-            expect(removeStub).toHaveBeenCalledWith(1, course.id);
-            expect(removeStub).toHaveBeenCalledWith(2, course.id);
-        });
-
-        it('keeps the selection when the assignment is switched off and on again', async () => {
-            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([orgWithId(1)]));
-            comp.ngOnInit();
-            comp.setOrganizationsEnabled(false);
-            comp.setOrganizationsEnabled(true);
-            vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: course })));
-            const addStub = vi.spyOn(organizationService, 'addCourseToOrganization');
-            const removeStub = vi.spyOn(organizationService, 'removeCourseFromOrganization');
-
-            comp.save();
-            await Promise.resolve();
-
-            expect(comp.courseOrganizations()).toEqual([orgWithId(1)]);
-            expect(addStub).not.toHaveBeenCalled();
-            expect(removeStub).not.toHaveBeenCalled();
-        });
-
-        it('switches the assignment on when an organization is selected', () => {
-            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
-            comp.ngOnInit();
-
-            comp.onOrgSelected(orgWithId(3));
-
-            expect(comp.organizationsEnabled()).toBe(true);
         });
     });
 });
@@ -2368,7 +2368,7 @@ describe('Course Management Update Component Create', () => {
         httpMock.expectOne((request) => request.url.endsWith('templates/code-of-conduct')).flush('');
 
         expect(fixture.nativeElement.querySelector('#course-create-title-bar #jhi-course-heading-create')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('#course-create-body #course-form-footer')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('#course-create-body [data-testid="form-footer"]')).not.toBeNull();
         expect(component.issues().map((issue) => issue.targetId)).toEqual(['field_title', 'field_shortName', 'semester', 'field_startDate_input', 'field_endDate_input']);
     });
 

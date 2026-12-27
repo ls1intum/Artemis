@@ -13,9 +13,4 @@ class TextCodeStyleArchitectureTest extends AbstractModuleCodeStyleTest {
     protected int dtoAsAnnotatedRecordThreshold() {
         return 1;
     }
-
-    @Override
-    protected int dtoNameEndingThreshold() {
-        return 1;
-    }
 }

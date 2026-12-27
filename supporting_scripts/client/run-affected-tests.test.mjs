@@ -154,6 +154,7 @@ for (const file of [
     'angular.json',
     '.npmrc',
     'config/testing/vitest.monaco.config.ts',
+    'config/testing/vitest.shared.ts',
     'config/client/tsconfig.spec.json',
     'config/pnpm/patches/dependency.patch',
     'vitest.config.ts',

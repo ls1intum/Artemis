@@ -50,19 +50,21 @@ export class ProgrammingExerciseParticipationService implements IProgrammingExer
             );
     }
 
-    /**
-     * Get the student participation with all results and feedbacks for the given participation id.
-     * @param participationId of the participation to get the student participation for
-     */
-    getStudentParticipationWithAllResults(participationId: number): Observable<ProgrammingExerciseStudentParticipation> {
-        return this.http.get<ProgrammingExerciseStudentParticipation>(this.resourceUrlParticipations + participationId + '/student-participation-with-all-results').pipe(
-            tap((res) => {
-                if (res.exercise) {
-                    this.sendTitlesToEntityTitleService(res);
-                    this.accountService.setAccessRightsForExerciseAndReferencedCourse(res.exercise);
-                }
-            }),
-        );
+    /** Load student commits and their visible badges together. The feedback dialog requests details by result ID. */
+    getCommitHistoryWithResults(participationId: number) {
+        return this.http
+            .get<{ participation: ProgrammingExerciseStudentParticipation; commits?: CommitInfo[] }>(
+                this.resourceUrlParticipations + participationId + '/commit-history-with-results',
+            )
+            .pipe(
+                map(({ participation, commits = [] }) => {
+                    if (participation.exercise) {
+                        this.sendTitlesToEntityTitleService(participation);
+                        this.accountService.setAccessRightsForExerciseAndReferencedCourse(participation.exercise);
+                    }
+                    return { participation, commits };
+                }),
+            );
     }
 
     checkIfParticipationHasResult(participationId: number): Observable<boolean> {

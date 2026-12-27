@@ -5,23 +5,17 @@ import { TextBlockAssessmentCardComponent } from 'app/text/manage/assess/textblo
 import { TextBlockFeedbackEditorComponent } from 'app/text/manage/assess/textblock-feedback-editor/text-block-feedback-editor.component';
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
 import { By } from '@angular/platform-browser';
-import { MockProvider } from 'ng-mocks';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { TextBlock, TextBlockType } from 'app/text/shared/entities/text-block.model';
-import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
-import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
-import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { TranslateService } from '@ngx-translate/core';
-import { ActivatedRoute } from '@angular/router';
 
 /**
  * Test suite for TextBlockAssessmentCardComponent.
  * Tests component creation, selection behavior, autofocus functionality,
- * text block display, feedback editor integration, and assessment event tracking.
+ * text block display and feedback editor integration.
  */
 describe('TextblockAssessmentCardComponent', () => {
     let component: TextBlockAssessmentCardComponent;
@@ -42,13 +36,7 @@ describe('TextblockAssessmentCardComponent', () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [TextBlockAssessmentCardComponent],
-            providers: [
-                StructuredGradingCriterionService,
-                MockProvider(TextAssessmentAnalytics),
-                MockProvider(TextAssessmentService),
-                { provide: ActivatedRoute, useValue: new MockActivatedRoute({ id: 123 }) },
-                { provide: TranslateService, useClass: MockTranslateService },
-            ],
+            providers: [StructuredGradingCriterionService, { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
 
         fixture = TestBed.createComponent(TextBlockAssessmentCardComponent);
@@ -388,18 +376,6 @@ describe('TextblockAssessmentCardComponent', () => {
         expect(component.textBlockRef().feedback).toBeUndefined();
     });
 
-    it('should send assessment event when selecting automatic text block', () => {
-        fixture.componentRef.setInput('selected', false);
-        component.textBlockRef().feedback = {
-            type: FeedbackType.MANUAL,
-        };
-        //@ts-ignore
-        const sendAssessmentEvent = vi.spyOn<any, any>(component.textAssessmentAnalytics, 'sendAssessmentEvent');
-        component.select();
-        fixture.changeDetectorRef.detectChanges();
-        expect(sendAssessmentEvent).toHaveBeenCalledWith(TextAssessmentEventType.ADD_FEEDBACK_AUTOMATICALLY_SELECTED_BLOCK, FeedbackType.MANUAL, TextBlockType.AUTOMATIC);
-    });
-
     /**
      * Deleting feedback from an automatic text block, i.e. a line of the submission, used to be impossible: the click on the
      * close control bubbled to the editor host, whose `(click)="select(false)"` calls `TextBlockRef.initFeedback()` and
@@ -426,18 +402,5 @@ describe('TextblockAssessmentCardComponent', () => {
         deleteButton.nativeElement.click();
 
         expect(textBlockRef.feedback).toBeUndefined();
-    });
-
-    it('should not send assessment event when selecting text block that is unselectable', () => {
-        fixture.componentRef.setInput('selected', false);
-        component.textBlockRef().feedback = {
-            type: FeedbackType.MANUAL,
-        };
-        component.textBlockRef().selectable = false;
-        //@ts-ignore
-        const sendAssessmentEvent = vi.spyOn<any, any>(component.textAssessmentAnalytics, 'sendAssessmentEvent');
-        component.select();
-        fixture.changeDetectorRef.detectChanges();
-        expect(sendAssessmentEvent).not.toHaveBeenCalled();
     });
 });

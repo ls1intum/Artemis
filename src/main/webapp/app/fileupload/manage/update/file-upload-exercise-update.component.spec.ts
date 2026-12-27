@@ -508,7 +508,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             accepted.set(false);
             // The user may close the fold without a correction. The next attempt must lead there again.
             for (const attempt of [1, 2]) {
-                component.save();
+                await component.save();
                 await update();
                 await vi.waitFor(() => expect(focusText).toHaveBeenCalledTimes(attempt));
                 expect(content.scrollTo).toHaveBeenCalledTimes(attempt);

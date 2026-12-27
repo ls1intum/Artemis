@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryReposito
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -56,7 +57,7 @@ class ProgrammingExerciseCreationUpdateServiceTest {
                 mock(TemplateProgrammingExerciseParticipationRepository.class), mock(SolutionProgrammingExerciseParticipationRepository.class),
                 mock(AuxiliaryRepositoryRepository.class), Optional.empty(), mock(GitService.class), mock(CompetencyExerciseLinkService.class), Optional.empty(),
                 mock(StaffGitTokenService.class), mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class),
-                mock(ExerciseConfigurationService.class), mock(CourseConfigurationRepository.class), mock(RepositoryReopenService.class));
+                mock(ExerciseConfigurationService.class), mock(CourseConfigurationRepository.class), mock(RepositoryReopenService.class), mock(SubmissionPolicyRepository.class));
     }
 
     @Test

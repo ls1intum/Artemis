@@ -36,10 +36,10 @@ describe('Exam Navigation Bar Component', () => {
 
     let exercises: Exercise[];
 
-    beforeEach(() => {
+    beforeEach(async () => {
         activeBreakpoints = [];
         breakpointsSubject = new BehaviorSubject<string[]>([]);
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: LayoutService, useValue: mockLayoutService },
                 LocalStorageService,

@@ -5,7 +5,7 @@ import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../support/seedData';
 import { getExercise } from '../../support/utils';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * Regression test for the exam save-state indicators, which tell a student whether their answer has
@@ -39,10 +39,7 @@ test.describe('Exam unsaved changes indicator', { tag: '@slow' }, () => {
         await examAPIRequests.prepareExerciseStartForExam(exam);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('shows unsaved changes as soon as the student edits, and clears it on save', async ({ page, examParticipation, examNavigation }) => {
         await examParticipation.startParticipation(studentOne, course, exam);
@@ -100,10 +97,7 @@ test.describe('Exam unsaved changes indicator of a modeling exercise', { tag: '@
         await examAPIRequests.prepareExerciseStartForExam(exam);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('shows the same state in the overlay of the editor, the sidebar and the save button', async ({ page, examParticipation, examNavigation, modelingExerciseEditor }) => {
         await examParticipation.startParticipation(studentOne, course, exam);
@@ -194,7 +188,7 @@ test.describe('Exam unsaved changes indicator of a modeling exercise', { tag: '@
             const canvas = exercise.locator('.react-flow__pane');
             const canvasBox = (await canvas.boundingBox())!;
             await canvas.click({ position: { x: canvasBox.width * 0.8, y: canvasBox.height * 0.5 } });
-            await exercise.locator('.react-flow__node').first().click({ force: true });
+            await exercise.locator('.react-flow__node').first().click();
             let reports = 0;
             await expect
                 .poll(

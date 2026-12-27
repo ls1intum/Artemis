@@ -1,9 +1,4 @@
-import { Component, effect, inject, input, output, signal } from '@angular/core';
-import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
-import { FeedbackType } from 'app/assessment/shared/entities/feedback.model';
-import { TextBlockType } from 'app/text/shared/entities/text-block.model';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
-import { ActivatedRoute } from '@angular/router';
+import { Component, effect, input, output, signal } from '@angular/core';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { TextBlockRefGroup } from 'app/text/manage/assess/manual-textblock-selection/manual-textblock-selection.component';
 
@@ -21,9 +16,6 @@ const SPACE = ' ';
     styleUrls: ['./manual-text-selection.component.css'],
 })
 export class ManualTextSelectionComponent {
-    protected route = inject(ActivatedRoute);
-    textAssessmentAnalytics = inject(TextAssessmentAnalytics);
-
     textBlockRefGroup = input.required<TextBlockRefGroup>();
     submission = input.required<TextSubmission>();
     didSelectWord = output<wordSelection[]>();
@@ -34,8 +26,6 @@ export class ManualTextSelectionComponent {
     public ready = false;
 
     constructor() {
-        this.textAssessmentAnalytics.setComponentRoute(this.route);
-
         // Effect to compute submissionWords when textBlockRefGroup or submission changes
         effect(() => {
             const textBlockRefGroupValue = this.textBlockRefGroup();
@@ -80,7 +70,6 @@ export class ManualTextSelectionComponent {
 
         if (this.ready) {
             this.didSelectWord.emit(this.selectedWords);
-            this.textAssessmentAnalytics.sendAssessmentEvent(TextAssessmentEventType.ADD_FEEDBACK_MANUALLY_SELECTED_BLOCK, FeedbackType.MANUAL, TextBlockType.MANUAL);
         }
     }
 }

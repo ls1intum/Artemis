@@ -34,8 +34,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -83,11 +81,6 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 // In this case, we want to share the same GitService and UsernamePasswordCredentialsProvider.
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 
-// ExecutionMode.SAME_THREAD ensures that all tests within this class are executed sequentially in the same thread, rather than in parallel or in a different thread.
-// This is important in the context of LocalCI because it avoids potential race conditions or inconsistencies that could arise if multiple test methods are executed
-// concurrently. For example, it prevents overloading the LocalCI's result processing system with too many build job results at the same time, which could lead to flaky tests
-// or timeouts. By keeping everything in the same thread, we maintain more predictable and stable test behavior, while not increasing the test execution time significantly.
-@Execution(ExecutionMode.SAME_THREAD)
 class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 
     private static final Logger log = LoggerFactory.getLogger(LocalCIResourceIntegrationTest.class);
@@ -485,7 +478,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
 
         var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureFinishedJobsSearchDTO(), "pageable");
         var jobs = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class, params))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+                .hasBeenCalledAtMostTimes(3);
         assertThat(jobs).singleElement().satisfies(job -> {
             var exercise = job.submissionResult().participation().exercise();
             assertThat(exercise.id()).isEqualTo(examExercise.getId());
@@ -509,7 +502,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
 
         var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureFinishedJobsSearchDTO(), "pageable");
         var jobs = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class, params))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+                .hasBeenCalledAtMostTimes(3);
         assertThat(jobs).hasSize(3).filteredOn(job -> job.submissionResult() == null).extracting(CourseFinishedBuildJobDTO::id).containsExactly(finishedJobForLogs.getBuildJobId());
         var results = jobs.stream().map(CourseFinishedBuildJobDTO::submissionResult).filter(java.util.Objects::nonNull).toList();
         assertThat(results).extracting(result -> result.participation().type()).containsExactlyInAnyOrder("template", "solution");
@@ -527,7 +520,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         buildJobRepository.saveAll(List.of(finishedJob1, finishedJob2, finishedJob3, finishedJobForLogs));
         PageableSearchDTO<String> pageableSearchDTO = pageableSearchUtilService.configureFinishedJobsSearchDTO();
         var result = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class,
-                pageableSearchUtilService.searchMapping(pageableSearchDTO, "pageable"))).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+                pageableSearchUtilService.searchMapping(pageableSearchDTO, "pageable"))).hasBeenCalledAtMostTimes(3);
         assertThat(result).extracting(CourseFinishedBuildJobDTO::id).containsExactlyInAnyOrder(finishedJob1.getBuildJobId(), finishedJob3.getBuildJobId(),
                 finishedJobForLogs.getBuildJobId());
         assertThat(result.getFirst().id()).isEqualTo(finishedJob1.getBuildJobId());

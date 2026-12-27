@@ -112,8 +112,8 @@
  * its scrollbar, therefore end at the bar, which is always visible, instead of running behind a bar that sticks to the
  * bottom of a region that scrolls as a whole.
  *
- * Inside a content card (`scrollable-content`: the card of the course shell, the content of an exam) the page fills the
- * card, so the bar sits at the bottom edge of the card and the dividers around the card stay as they are. The card stops
+ * Inside a content card (`scrollable-content`: the card of the course shell, the content of an exam; `admin-body`: the one of the
+ * administration) the page fills the card, so the bar sits at the bottom edge of the card and the dividers around the card stay as they are. The card stops
  * scrolling itself then. The page is placed relative to the card rather than sized with a percentage, so it does not
  * depend on the elements between the two. The content takes over the padding of the card, so the headline bar that sticks
  * to the top of the content (`top: -1rem`) behaves as it did when the card scrolled.
@@ -317,12 +317,12 @@ jhi-form-fold + jhi-form-fold {
     }
 }
 
-.scrollable-content:has(.page-scroll-layout) {
+:is(.scrollable-content, .admin-body):has(.page-scroll-layout) {
     position: relative;
     overflow: hidden;
 }
 
-.scrollable-content:has(.page-scroll-layout) .page-scroll-layout {
+:is(.scrollable-content, .admin-body):has(.page-scroll-layout) .page-scroll-layout {
     position: absolute;
     inset: 0;
 }
@@ -495,6 +495,43 @@ jhi-form-fold + jhi-form-fold {
 .scrollable-content {
     height: calc(calc(100vh - var(--sidebar-header-footer-combined-height)) - var(--header-height, 0px));
     overflow-y: auto;
+}
+
+/*
+ * A page with a form that has no course or administration shell around it, such as creating or requesting a course. It brings the
+ * frame of the shells: a title bar above the content card, together filling the space between navbar and footer.
+ */
+.standalone-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--navbar-height) - var(--footer-height) - var(--spacing-divider) - var(--shell-top-spacing, 0px));
+    padding: var(--spacing-divider) var(--spacing-divider) 0;
+}
+
+.standalone-page__title-bar {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: var(--title-bar-height);
+    margin-bottom: var(--spacing-divider);
+    padding: var(--title-bar-padding-block) 1rem;
+    background: var(--module-bg);
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+.standalone-page__title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+/* As high as the window leaves, unlike the card of the course shell. */
+.standalone-page__body.scrollable-content {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
 }
 
 /*

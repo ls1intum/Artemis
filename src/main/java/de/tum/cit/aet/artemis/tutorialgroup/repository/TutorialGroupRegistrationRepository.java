@@ -53,14 +53,23 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
             """)
     List<TutorialGroupRegistrationSummary> findRegistrationSummariesForCourse(@Param("courseId") long courseId, @Param("userId") long userId);
 
+    /**
+     * Deletes the registrations of the given students in the tutorial groups of the course, except the given ones, whose registration date is kept.
+     *
+     * @param students            the students whose registrations are deleted
+     * @param type                the registration type to delete
+     * @param course              the course of the tutorial groups
+     * @param registrationsToKeep the registrations of students who stay in their tutorial group
+     */
     @Transactional // ok because of delete
     @Modifying
     @Query("""
             DELETE FROM TutorialGroupRegistration registration
             WHERE registration.student IN :students AND registration.type = :type
                 AND registration.tutorialGroup IN (SELECT tg FROM TutorialGroup tg WHERE tg.course = :course)
+                AND registration NOT IN :registrationsToKeep
             """)
-    void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course);
+    void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course, Set<TutorialGroupRegistration> registrationsToKeep);
 
     /**
      * Deletes all tutorial group registrations for a given course.

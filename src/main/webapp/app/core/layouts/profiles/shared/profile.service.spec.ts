@@ -38,12 +38,15 @@ describe('ProfileService', () => {
     });
 
     describe('Service methods', () => {
-        it('should call correct URL', () => {
-            service.loadProfileInfo();
+        it('should call correct URL', async () => {
+            const loaded = service.loadProfileInfo();
 
             const req = httpMock.expectOne({ method: 'GET' });
             const infoUrl = 'management/info';
             expect(req.request.url).toEqual(infoUrl);
+
+            req.flush({ activeProfiles: [] });
+            await loaded;
         });
 
         it('should hand the allowed image hosts to the markdown rendering', async () => {

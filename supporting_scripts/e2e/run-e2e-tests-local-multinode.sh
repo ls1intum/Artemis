@@ -403,7 +403,12 @@ if [ $TOTAL_TESTS -gt 0 ]; then
         done
         echo ""
         echo -e "${BLUE}Full container logs:${NC} $LOCAL_DIR/docker-compose.log"
-        echo -e "${BLUE}HTML report:${NC} cd src/test/playwright && pnpm exec playwright show-report test-reports/monocart-report"
+        # Without a test filter, the HTML report is only written with PLAYWRIGHT_COVERAGE=on.
+        for html_report in "$REPORT_DIR"/monocart-report*/; do
+            if [ -d "$html_report" ]; then
+                echo -e "${BLUE}HTML report:${NC} cd src/test/playwright && pnpm exec playwright show-report test-reports/$(basename "$html_report")"
+            fi
+        done
     fi
 else
     echo "  No JUnit test results found in $REPORT_DIR"

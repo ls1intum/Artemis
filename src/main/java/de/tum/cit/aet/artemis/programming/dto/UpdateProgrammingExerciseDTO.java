@@ -104,10 +104,7 @@ public record UpdateProgrammingExerciseDTO(
                 ? PlagiarismDetectionConfigDTO.of(exercise.getPlagiarismDetectionConfig())
                 : null;
 
-        // The submission policy is a lazy one-to-one: on a detached exercise the proxy cannot be unproxied, so map an uninitialized policy to null.
-        // Hibernate.isInitialized(null) is true, so the null check has to stand next to it.
-        var submissionPolicy = exercise.getSubmissionPolicy();
-        SubmissionPolicyDTO submissionPolicyDTO = submissionPolicy != null && Hibernate.isInitialized(submissionPolicy) ? SubmissionPolicyDTO.of(submissionPolicy) : null;
+        SubmissionPolicyDTO submissionPolicyDTO = SubmissionPolicyDTO.of(exercise.getSubmissionPolicy());
 
         return new UpdateProgrammingExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getChannelName(), exercise.getShortName(), exercise.getProblemStatement(),
                 exercise.getCategories(), exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),

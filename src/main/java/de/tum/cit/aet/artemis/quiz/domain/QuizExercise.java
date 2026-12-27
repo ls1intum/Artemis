@@ -280,7 +280,16 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
      * @return the resulting score
      */
     public Double getScoreForSubmission(QuizSubmission quizSubmission) {
-        double score = quizSubmission.getScoreInPoints(getQuizQuestions());
+        return getScoreForPoints(quizSubmission.getScoreInPoints(getQuizQuestions()));
+    }
+
+    /**
+     * Convert already evaluated points using the same percentage calculation as a fresh evaluation.
+     *
+     * @param score points earned across all questions
+     * @return the percentage before course-specific rounding
+     */
+    public double getScoreForPoints(double score) {
         double maxPoints = getOverallQuizPoints();
         // map the resulting score to the 0 to 100 scale
         return 100.0 * score / maxPoints;

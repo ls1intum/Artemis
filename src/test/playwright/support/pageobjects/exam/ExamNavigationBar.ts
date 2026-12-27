@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { annotateRecovery } from '../../utils';
+import { annotateRecovery } from '../../recovery';
 
 /**
  * A class which encapsulates UI selectors and actions for the navigation bar in an open exam.
@@ -43,16 +43,13 @@ export class ExamNavigationBar {
         if (!(await visibleWithin(30000))) {
             annotateRecovery(`openOrSaveExerciseByTitle: '${exerciseGroupTitle}' not visible after 30s at ${this.page.url()}; reloading`);
             await this.page.reload();
-            await this.page.waitForLoadState('load');
             await exerciseLink.waitFor({ state: 'visible', timeout: 30000 });
         }
         await exerciseLink.click();
-        // Wait for page transition to complete
-        await this.page.waitForLoadState('domcontentloaded');
     }
 
     async openFromOverviewByTitle(exerciseGroupTitle: string) {
-        await this.page.getByText(exerciseGroupTitle).locator('xpath=ancestor-or-self::a').click();
+        await this.page.getByTestId('exercise-table').getByRole('button', { name: exerciseGroupTitle }).click();
     }
 
     async openOverview() {
@@ -63,6 +60,6 @@ export class ExamNavigationBar {
      * Presses the hand in early button in the navigation bar.
      */
     async handInEarly() {
-        await this.page.locator('[data-testid="hand-in-early"]').click({ timeout: 30000 });
+        await this.page.getByTestId('hand-in-early').click({ timeout: 30000 });
     }
 }

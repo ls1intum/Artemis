@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
@@ -188,8 +189,7 @@ class HyperionUtilsTest {
 
     @Test
     void validateUserPrompt_acceptsValidPrompt() {
-        HyperionUtils.validateUserPrompt("A valid prompt", "Test");
-        // No exception expected
+        assertThatCode(() -> HyperionUtils.validateUserPrompt("A valid prompt", "Test")).doesNotThrowAnyException();
     }
 
     @Test
@@ -201,8 +201,7 @@ class HyperionUtilsTest {
     @Test
     void validateUserPrompt_acceptsExactlyMaxLength() {
         String maxPrompt = "a".repeat(HyperionUtils.MAX_USER_PROMPT_LENGTH);
-        HyperionUtils.validateUserPrompt(maxPrompt, "Test");
-        // No exception expected
+        assertThatCode(() -> HyperionUtils.validateUserPrompt(maxPrompt, "Test")).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -214,8 +213,7 @@ class HyperionUtilsTest {
 
     @Test
     void validateInstruction_acceptsValidInstruction() {
-        HyperionUtils.validateInstruction("A valid instruction", "Test");
-        // No exception expected
+        assertThatCode(() -> HyperionUtils.validateInstruction("A valid instruction", "Test")).doesNotThrowAnyException();
     }
 
     @Test
@@ -227,8 +225,7 @@ class HyperionUtilsTest {
     @Test
     void validateInstruction_acceptsExactlyMaxLength() {
         String maxInstruction = "a".repeat(HyperionUtils.MAX_INSTRUCTION_LENGTH);
-        HyperionUtils.validateInstruction(maxInstruction, "Test");
-        // No exception expected
+        assertThatCode(() -> HyperionUtils.validateInstruction(maxInstruction, "Test")).doesNotThrowAnyException();
     }
 
     @Test

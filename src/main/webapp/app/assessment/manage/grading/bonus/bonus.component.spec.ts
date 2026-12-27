@@ -343,7 +343,7 @@ describe('BonusComponent', () => {
         expect(findBonusForExamSpy).toHaveBeenCalledWith(courseId, examId);
 
         expect(findWithBonusSpy).toHaveBeenCalledTimes(1);
-        expect(findWithBonusSpy).toHaveBeenCalledWith('', 'ID', 1, 100, 'DESCENDING');
+        expect(findWithBonusSpy).toHaveBeenCalledWith('', 1, 100, 'DESCENDING', 'ID');
 
         expect(findGradeStepsSpy).toHaveBeenCalledTimes(1);
         expect(findGradeStepsSpy).toHaveBeenCalledWith(courseId, examId, 'management');

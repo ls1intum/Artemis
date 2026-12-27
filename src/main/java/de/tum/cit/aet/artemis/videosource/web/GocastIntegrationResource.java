@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.videosource.domain.GocastBindingConnectionStatus;
 import de.tum.cit.aet.artemis.videosource.dto.GocastApprovalStartDTO;
 import de.tum.cit.aet.artemis.videosource.dto.GocastBindingDTO;
 import de.tum.cit.aet.artemis.videosource.service.GocastBindingService;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Lazy
 @Profile(PROFILE_CORE)
@@ -52,6 +53,7 @@ public class GocastIntegrationResource {
 
     @DeleteMapping("binding")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "204", description = "The course was disconnected.")
     public ResponseEntity<Void> unlink(@PathVariable long courseId) {
         requiredService().unlink(courseId);
         return ResponseEntity.noContent().build();

@@ -261,7 +261,7 @@ public class ProgrammingExerciseUpdateResource {
             else {
                 exerciseVersionService.createExerciseVersion(savedProgrammingExercise, user);
             }
-            // The policy is a lazy relation that the update does not load, so the response would show none. It is not part of this update, which leaves it as it is,
+            // An exercise does not carry its policy by itself, so the response would show none. It is not part of this update, which leaves it as it is,
             // and the response carries the stored one.
             savedProgrammingExercise.setSubmissionPolicy(submissionPolicyRepository.findByProgrammingExerciseId(savedProgrammingExercise.getId()));
             return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(savedProgrammingExercise, buildConfig));

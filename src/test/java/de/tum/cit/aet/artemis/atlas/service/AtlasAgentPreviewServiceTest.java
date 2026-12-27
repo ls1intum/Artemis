@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.atlas.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.util.List;
 
@@ -101,8 +102,7 @@ class AtlasAgentPreviewServiceTest {
 
         @Test
         void shouldNotThrowWhenSessionMemoryNull() {
-            // Should not throw
-            previewServiceNullMemory.addAssistantMessageToMemory("session", "message");
+            assertThatCode(() -> previewServiceNullMemory.addAssistantMessageToMemory("session", "message")).doesNotThrowAnyException();
         }
     }
 }

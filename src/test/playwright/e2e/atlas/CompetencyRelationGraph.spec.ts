@@ -45,9 +45,7 @@ test.describe('Competency relation graph (in-house DAG graph)', { tag: '@fast' }
         await courseManagementAPIRequests.createCompetencyRelation(course, recursion.id!, functions.id!, 'MATCHES');
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach(({ cleanup }) => cleanup.deleteCourse(course));
 
     /**
      * Opens the "Edit relations" modal and waits until the graph has finished measuring its nodes.

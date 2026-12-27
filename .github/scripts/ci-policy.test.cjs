@@ -12,6 +12,9 @@ function job(name, source = workflow) {
     const end = rest.slice(1).search(/^  [a-z][a-z-]+:\n/m);
     return end === -1 ? rest : rest.slice(0, end + 1);
 }
+function reusable(file) {
+    return fs.readFileSync(path.join(__dirname, '../workflows', file), 'utf8');
+}
 function expression(text) {
     return new Function('github', 'needs', `return (${text.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replaceAll('needs.detect-changes', 'needs.detect_changes')});`);
 }
@@ -88,8 +91,8 @@ test('only develop pushes share the E2E queue without replacing running or pendi
 });
 
 test('the queued E2E workflow reads the develop tip before requesting a self-hosted runner', (t) => {
-    const reusable = fs.readFileSync(path.join(__dirname, '../workflows/ci-e2e.yml'), 'utf8');
-    const tip = job('develop-e2e-tip', reusable);
+    const workflow = reusable('ci-e2e.yml');
+    const tip = job('develop-e2e-tip', workflow);
     assert.match(tip, /runs-on: ubuntu-latest/);
     const checksTip = expression(tip.match(/    if: (.+)\n/)[1].replace('inputs.is_pr', 'github.is_pr'));
     const push = { event_name: 'push', ref: 'refs/heads/develop', is_pr: false };
@@ -131,7 +134,7 @@ test('the queued E2E workflow reads the develop tip before requesting a self-hos
         assert.equal(result.status, 1);
         assert.equal(result.output, '');
     }
-    const e2e = job('run-e2e-all-non-pr', reusable);
+    const e2e = job('run-e2e-all-non-pr', workflow);
     assert.match(e2e, /needs: develop-e2e-tip/);
     const admits = expression(
         e2e
@@ -158,7 +161,7 @@ test('the queued E2E workflow reads the develop tip before requesting a self-hos
 });
 
 test('drafts keep the client type check on the public quality runner', () => {
-    const quality = fs.readFileSync(path.join(__dirname, '../workflows/ci-quality.yml'), 'utf8');
+    const quality = reusable('ci-quality.yml');
     assert.match(job('quality'), /check_test_types: \$\{\{ github.event_name == 'pull_request' && github.event.pull_request.draft == true \}\}/);
     const step = quality.match(/name: Type Check Client and Angular Signal Rules\n([\s\S]*?)(?=\n      -|$)/)?.[1];
     assert.ok(step, 'Expected the client type check step in ci-quality.yml');
@@ -237,8 +240,7 @@ function changeOutputs({ draft, files, paths, event = 'pull_request', force = fa
     }
 }
 test('populated-data fixtures run against both supported database engines', () => {
-    const reusable = fs.readFileSync(path.join(__dirname, '../workflows/ci-liquibase.yml'), 'utf8');
-    const matrix = job('schema', reusable).match(/^ +database: \[([^\]]+)\]$/m);
+    const matrix = job('schema', reusable('ci-liquibase.yml')).match(/^ +database: \[([^\]]+)\]$/m);
     assert.ok(matrix, 'Expected a database matrix for the Liquibase schema job');
     assert.deepEqual(
         matrix[1]
@@ -252,7 +254,7 @@ test('populated-data fixtures run against both supported database engines', () =
 test('a migration script or its changelog selects only its populated-data test', () => {
     const directory = 'supporting_scripts/liquibase';
     const root = path.join(__dirname, '../..');
-    const reusable = fs.readFileSync(path.join(__dirname, '../workflows/ci-liquibase.yml'), 'utf8');
+    const liquibase = reusable('ci-liquibase.yml');
     for (const script of fs.readdirSync(path.join(root, directory)).filter((file) => /^test_.*_migration\.py$/.test(file))) {
         const area = script.replace(/^test_/, 'migration_').replace(/_migration\.py$/, '');
         const file = directory + '/' + script;
@@ -262,7 +264,7 @@ test('a migration script or its changelog selects only its populated-data test',
             assert.equal(outputs.has_liquibase, 'true', changed);
             assert.deepEqual(JSON.parse(outputs.liquibase_areas), [area], changed);
         }
-        assert.ok(reusable.includes(`if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), '${area}')\n        run: python3 ${file} --database`));
+        assert.ok(liquibase.includes(`if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), '${area}')\n        run: python3 ${file} --database`));
     }
 });
 
@@ -347,6 +349,103 @@ test('manual area filtering can skip Test unless the full-CI override is enabled
     assert.equal(forced.run_client_tests, 'true');
     assert.equal(forced.run_e2e, 'true');
 });
+test('an area filter contains the files that implement its check, so that an edited check runs itself', () => {
+    const checks = '.github/workflows/ci-repository-checks.yml';
+    const implementations = {
+        has_workflows: [
+            '.github/scripts/ci-policy.test.cjs',
+            'supporting_scripts/get_changed_modules.sh',
+            'supporting_scripts/select_server_test_modules.py',
+            'supporting_scripts/tests/test_changed_modules.py',
+            'supporting_scripts/client/run-affected-tests.mjs',
+            'supporting_scripts/ci/E2E-tests/select-tests.mjs',
+        ],
+        has_java: [
+            '.github/workflows/ci-quality.yml',
+            'config/checkstyle/checkstyle.xml',
+            'config/spotless/artemis-spotless-style.xml',
+            'config/pmd/ruleset.xml',
+            'supporting_scripts/analyze_java_files.py',
+            'supporting_scripts/find_slow_queries.py',
+        ],
+        has_docs: ['.github/workflows/ci-docs.yml'],
+        has_i18n: [checks, 'supporting_scripts/ci/translation-file-checker/translation_file_checker.py'],
+        has_gradle: ['.github/workflows/ci-gradle-wrapper.yml'],
+        has_version: [checks, 'supporting_scripts/update_version.sh'],
+        has_beans: ['.github/workflows/ci-bean-instantiations.yml'],
+        has_skills: [checks, 'supporting_scripts/check_skill_references.py'],
+        has_exercise_images: [checks, 'supporting_scripts/check_exercise_image_sync.py'],
+        has_helm: ['.github/workflows/ci-helm.yml', 'supporting_scripts/check_helm_chart.sh'],
+        has_liquibase: [checks, '.github/workflows/ci-liquibase.yml', 'supporting_scripts/liquibase/verify_schema.py'],
+    };
+    for (const [filter, files] of Object.entries(implementations)) {
+        for (const file of filter === 'has_workflows' ? files : ['.github/workflows/ci.yml', ...files]) {
+            assert.ok(matchesPathFilter(filter, [file]), `${filter} must contain ${file}`);
+        }
+    }
+});
+test('every repository check runs even if another one failed, and the last step can name it', () => {
+    const checks = reusable('ci-repository-checks.yml');
+    const steps = checks
+        .slice(checks.indexOf('    steps:\n'))
+        .split(/\n      - (?=name: )/)
+        .slice(1)
+        // Checkout, Python and Node
+        .filter((step) => !step.includes('\n        uses: '));
+    const [first, ...others] = steps.slice(0, -1);
+    assert.match(first, /^name: Dead code of the server\n        id: server-dead-code\n        run:/);
+    for (const step of others) {
+        assert.match(step, /\n        if: \$\{\{ !cancelled\(\)/, step);
+        assert.match(step, /\n        (?:id: [a-z-]+|continue-on-error: true)\n/, step);
+    }
+    assert.match(steps.at(-1), /^name: Name the failed checks\n        if: failure\(\)/);
+});
+test('the build selects the E2E tests exactly for the pull requests that run them', () => {
+    const selects = expression(
+        job('build')
+            .match(/      select_e2e_tests: >-\n((?:        [^\n]*\n)+)/)[1]
+            .trim()
+            .replace(/\s+/g, ' '),
+    );
+    const runs = expression(
+        job('e2e')
+            .match(/    if: >-\n((?:      [^\n]*\n)+)/)[1]
+            .trim()
+            .replace(/\s+/g, ' '),
+    );
+    for (const event of ['pull_request', 'push', 'merge_group']) {
+        for (const fork of [true, false]) {
+            for (const deferred of ['true', 'false']) {
+                for (const runE2e of ['true', 'false', undefined]) {
+                    const github = {
+                        event_name: event,
+                        repository: 'ls1intum/Artemis',
+                        event: { pull_request: { head: { repo: { full_name: fork ? 'fork/Artemis' : 'ls1intum/Artemis' } } } },
+                    };
+                    const values = needs({ deferred });
+                    values.detect_changes.outputs.run_e2e = runE2e;
+                    assert.equal(selects(github, values), event === 'pull_request' && runs(github, values), JSON.stringify({ event, fork, deferred, runE2e }));
+                }
+            }
+        }
+    }
+    for (const output of ['run_all', 'relevant', 'remaining']) {
+        const name = output === 'run_all' ? 'run_all_e2e_tests' : `${output}_e2e_tests`;
+        assert.match(job('e2e'), new RegExp(`      ${output}_tests: \\$\\{\\{ needs\\.build\\.outputs\\.${name} \\}\\}`));
+        assert.match(reusable('ci-build.yml'), new RegExp(`        value: \\$\\{\\{ jobs\\.build-war\\.outputs\\.${name} \\}\\}`));
+    }
+});
+test('only develop writes Docker layers into the Actions cache, which all jobs share', () => {
+    const directory = path.join(__dirname, '../workflows');
+    for (const file of fs.readdirSync(directory).filter((name) => name.endsWith('.yml'))) {
+        const source = fs.readFileSync(path.join(directory, file), 'utf8');
+        for (const [, target] of source.matchAll(/^ +cache-to: (.+)$/gm)) {
+            const writes = expression(target);
+            assert.equal(writes({ ref: 'refs/pull/1/merge' }), '', `${file} must not write layers for a pull request`);
+            assert.match(writes({ ref: 'refs/heads/develop' }), /^type=gha,scope=[a-z-]+,mode=max$/, file);
+        }
+    }
+});
 test('the existing summary records intentional test scope without allocating another job', () => {
     const match = job('ci-summary').match(/      - name: "Test validation scope: (.+?) \(\$\{\{ needs\.test\.result \}\}\)"\n/);
     assert.ok(match, 'Expected run-attempt scope marker in the existing summary');
@@ -360,7 +459,7 @@ test('the existing summary records intentional test scope without allocating ano
     assert.equal(scope({}, values('false', 'failure')), 'unavailable');
 });
 test('client execution reuses the assets prepared by strict test compilation on every scope path', () => {
-    const tests = fs.readFileSync(path.join(__dirname, '../workflows/ci-test.yml'), 'utf8');
+    const tests = reusable('ci-test.yml');
     const client = tests.slice(tests.indexOf('\n  client-tests:\n'));
     const compile = client.indexOf('run: pnpm run compile:tests');
     const execution = client.indexOf('name: TypeScript Test Without Typechecking');
@@ -370,8 +469,8 @@ test('client execution reuses the assets prepared by strict test compilation on 
     for (const call of calls) assert.match(call, /--prebuilt\b/);
 });
 
-function serverPlan(plan, { full = false, exitCode = 0 } = {}) {
-    const tests = fs.readFileSync(path.join(__dirname, '../workflows/ci-test.yml'), 'utf8');
+function serverPlan(plan, { full = false, exitCode = 0, architectureTests = true } = {}) {
+    const tests = reusable('ci-test.yml');
     const script = job('server-test-shards', tests)
         .match(/        run: \|\n((?:          [^\n]*\n|\n)+)/)[1]
         .replace(/^ {10}/gm, '');
@@ -388,6 +487,7 @@ function serverPlan(plan, { full = false, exitCode = 0 } = {}) {
                 ...process.env,
                 PATH: `${directory}${path.delimiter}${process.env.PATH}`,
                 RUN_ALL_TESTS: String(full),
+                RUN_ARCHITECTURE_TESTS: String(architectureTests),
                 DEFAULT_BRANCH: 'develop',
                 SERVER_PLAN: typeof plan === 'string' ? plan : JSON.stringify(plan),
                 SERVER_PLAN_EXIT: String(exitCode),
@@ -418,7 +518,7 @@ test('the actual server planner carries an exact affected-class plan to one exec
     assert.deepEqual(result.outputs.tests.split(',').sort(), [...classes].sort());
     assert.equal(JSON.parse(result.outputs.shards).length, 1);
     assert.match(result.summary, /Quiz service consumers/);
-    const tests = fs.readFileSync(path.join(__dirname, '../workflows/ci-test.yml'), 'utf8');
+    const tests = reusable('ci-test.yml');
     assert.match(job('server-tests', tests), /-Dartemis\.test\.classes="\$SELECTED_TEST_CLASSES"/);
 });
 for (const [name, plan, options] of [
@@ -429,14 +529,37 @@ for (const [name, plan, options] of [
     ['an unsafe class filter', { mode: 'selected', modules: ['quiz'], tests: ['*'] }, {}],
     ['an output-injection class name', { mode: 'selected', modules: ['quiz'], tests: ['de.tum.cit.aet.artemis.quiz.QuizTest\nfull_suite=true'] }, {}],
 ]) {
-    test(`${name} retains all seven server shards`, () => {
+    test(`${name} retains all four server shards`, () => {
         const result = serverPlan(plan, options);
         assert.equal(result.status, 0, result.stderr);
         assert.equal(result.outputs.full_suite, 'true');
-        assert.equal(JSON.parse(result.outputs.shards).length, 7);
+        assert.equal(JSON.parse(result.outputs.shards).length, 4);
         assert.ok(!result.outputs.tests);
     });
 }
+
+test('the shards of a full server suite cover every bucket exactly once', () => {
+    const base = path.join(__dirname, '../../src/test/java/de/tum/cit/aet/artemis/shared/base');
+    const tags = new Set(fs.readdirSync(base).flatMap((file) => [...fs.readFileSync(path.join(base, file), 'utf8').matchAll(/^@Tag\("(Bucket\w+)"\)/gm)].map((match) => match[1])));
+    const shards = JSON.parse(serverPlan('', { full: true }).outputs.shards).map((shard) => shard.bucket);
+    const rest = shards.pop();
+    const assigned = shards.flatMap((bucket) => bucket.split(' | '));
+    assert.equal(new Set(assigned).size, assigned.length, 'No bucket runs in two shards');
+    for (const bucket of assigned) assert.ok(tags.has(bucket), `${bucket} is the tag of a base class`);
+    // The last shard runs what the others do not, so that a new bucket and tests without a bucket are never left out.
+    assert.deepEqual(
+        rest
+            .match(/^!\((.*)\)$/)[1]
+            .split(' | ')
+            .sort(),
+        assigned.sort(),
+    );
+});
+test('the full server suite leaves out the architecture tests only if another job runs them', () => {
+    const buckets = (architectureTests) => JSON.parse(serverPlan('', { full: true, architectureTests }).outputs.shards).map((shard) => shard.bucket);
+    assert.ok(buckets(true).every((bucket) => !bucket.includes('ArchitectureTest')));
+    assert.deepEqual(buckets(false), [...buckets(true).slice(0, -1), `${buckets(true).at(-1)} & !ArchitectureTest`]);
+});
 
 function runGate(results, deferred) {
     const script = job('all-required-ci-passed')

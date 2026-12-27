@@ -53,9 +53,8 @@ There is **no committed baseline file**. With as many PRs merging to `develop` d
 has, a manually-maintained snapshot goes stale fast and either false-positives on unrelated PRs or
 silently stops catching anything — worse than not having the check at all.
 
-Instead, `ci-build.yml`'s `build-war` job (which already runs the real production Angular build on
-**every** PR and **every** push to `develop`) generates a report on every run and uploads it as a
-workflow artifact (`chunk-eager-report`). The `chunk-eager-quality` job (PR runs only) then:
+Instead, the `client` job of `ci-quality.yml`, which runs for every code change on a PR and for every
+push to `develop`, generates a report and uploads it as a workflow artifact (`chunk-eager-report`). The `chunk-eager-quality` job (PR runs only) then:
 
 1. Downloads its own PR's report (same workflow run, no extra build).
 2. Resolves the **merge-base** of the PR head and `develop` via the GitHub compare API — the commit
@@ -81,9 +80,9 @@ workflow artifact (`chunk-eager-report`). The `chunk-eager-quality` job (PR runs
    size limit to speak of, so a huge pull request does not produce an unreadable page in the run.
    The raw reports stay where they always were, as the `chunk-eager-report` artifact of each run.
 
-`build-war` builds the client twice: first with `--optimization=false` only for the metafile of the report, then
-the client that ships. The comparison itself builds nothing, because the baseline is whatever that same job already
-computed when it ran on that `develop` commit. A PR's own report is kept for 14 days, a `develop` report for 90 (the artifact is
+The `client` job builds the client without optimization, only for the metafile of the report. The client that ships is
+built in `build-war` of `ci-build.yml`. The comparison itself builds nothing, because the baseline is whatever the `client`
+job already computed when it ran on that `develop` commit. A PR's own report is kept for 14 days, a `develop` report for 90 (the artifact is
 the baseline for every PR forked from that commit). Chunk identities (`moduleKey`) are stored as
 SHA-1 hashes of the chunk's input paths, and each chunk is stored once however many routes load it,
 which keeps the report around 1 MB. The report carries a `formatVersion`; the diff refuses a
@@ -109,7 +108,7 @@ The diff prints a one-line summary and the changed routes. `--out <file>` writes
 page.
 
 Exits with code 1 if any route is classified `regressed` (0 otherwise, regardless of improvements —
-`ci-build.yml` currently ignores this exit code entirely; see Known limitations). Every report
+`ci-quality.yml` currently ignores this exit code entirely; see Known limitations). Every report
 embeds `meta: { sourceCommit, sourceBranch }` (from `GITHUB_SHA`/`GITHUB_REF_NAME` in CI, or
 `git rev-parse` locally), since any report might later be used as someone else's baseline.
 

@@ -18,7 +18,6 @@ import java.util.zip.ZipOutputStream;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.input.CloseShieldInputStream;
-import org.springframework.core.io.InputStreamResource;
 
 public final class ZipTestUtil {
 
@@ -36,21 +35,6 @@ public final class ZipTestUtil {
             }
         }
         return baos.toByteArray();
-    }
-
-    public static InputStreamResource createMockZipResource(byte[] data, String filename) {
-        return new InputStreamResource(new ByteArrayInputStream(data)) {
-
-            @Override
-            public String getFilename() {
-                return filename;
-            }
-
-            @Override
-            public long contentLength() {
-                return data.length;
-            }
-        };
     }
 
     /**
