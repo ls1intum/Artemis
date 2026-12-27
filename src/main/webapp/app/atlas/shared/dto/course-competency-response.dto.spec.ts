@@ -5,18 +5,17 @@ import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectur
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
 import { toCompetency, toCompetencyRelationDTO } from 'app/atlas/shared/dto/course-competency-response.dto';
 import { toCompetencyExerciseLinkDTO } from 'app/atlas/shared/dto/competency-exercise-link-dto';
-import { CourseCompetencyResponse, CourseCompetencyResponseTaxonomyEnumValues, CourseCompetencyResponseTypeEnumValues } from 'app/openapi/model/course-competency-response';
-import { CompetencyProgressConfidenceReasonEnumValues } from 'app/openapi/model/competency-progress';
-import { CompetencyRelationRelationTypeEnumValues } from 'app/openapi/model/competency-relation';
-import { AttachmentForCompetencyAttachmentTypeEnumValues } from 'app/openapi/model/attachment-for-competency';
-import {
-    ExerciseForCompetency,
-    ExerciseForCompetencyAssessmentTypeEnumValues,
-    ExerciseForCompetencyDifficultyEnumValues,
-    ExerciseForCompetencyIncludedInOverallScoreEnumValues,
-    ExerciseForCompetencyModeEnumValues,
-    ExerciseForCompetencyTypeEnumValues,
-} from 'app/openapi/model/exercise-for-competency';
+import { AssessmentTypeValues } from 'app/openapi/model/assessment-type';
+import { AttachmentTypeValues } from 'app/openapi/model/attachment-type';
+import { CompetencyProgressConfidenceReasonValues } from 'app/openapi/model/competency-progress-confidence-reason';
+import { CompetencyTaxonomyValues } from 'app/openapi/model/competency-taxonomy';
+import { CourseCompetencyResponse, CourseCompetencyResponseTypeEnumValues } from 'app/openapi/model/course-competency-response';
+import { DifficultyLevelValues } from 'app/openapi/model/difficulty-level';
+import { ExerciseForCompetency } from 'app/openapi/model/exercise-for-competency';
+import { ExerciseModeValues } from 'app/openapi/model/exercise-mode';
+import { ExerciseTypeValues } from 'app/openapi/model/exercise-type';
+import { IncludedInOverallScoreValues } from 'app/openapi/model/included-in-overall-score';
+import { RelationTypeValues } from 'app/openapi/model/relation-type';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 
@@ -68,7 +67,7 @@ describe('course competency response mapping', () => {
         expect(competency.lectureUnitLinks).toBeUndefined();
     });
 
-    it.each(CourseCompetencyResponseTaxonomyEnumValues)('maps taxonomy %s', (taxonomy) => {
+    it.each(CompetencyTaxonomyValues)('maps taxonomy %s', (taxonomy) => {
         expect(toCompetency({ ...wireCompetency, taxonomy }).taxonomy).toBe(taxonomy);
     });
 
@@ -76,32 +75,32 @@ describe('course competency response mapping', () => {
         expect(toCompetency({ ...wireCompetency, type }).type).toBe(type);
     });
 
-    it.each(CompetencyProgressConfidenceReasonEnumValues)('maps confidence reason %s', (confidenceReason) => {
+    it.each(CompetencyProgressConfidenceReasonValues)('maps confidence reason %s', (confidenceReason) => {
         expect(toCompetency({ ...wireCompetency, userProgress: [{ confidenceReason }] }).userProgress?.[0].confidenceReason).toBe(confidenceReason);
     });
 
-    it.each(CompetencyRelationRelationTypeEnumValues)('maps relation type %s', (relationType) => {
+    it.each(RelationTypeValues)('maps relation type %s', (relationType) => {
         const relation = { id: 2, tailCompetencyId: 3, headCompetencyId: 4, relationType };
         expect(toCompetencyRelationDTO(relation)).toEqual(relation);
     });
 
-    it.each(ExerciseForCompetencyTypeEnumValues)('maps exercise type %s', (type) => {
+    it.each(ExerciseTypeValues)('maps exercise type %s', (type) => {
         expect(hydrateExercise({ type })?.type).toBe(type);
     });
 
-    it.each(ExerciseForCompetencyAssessmentTypeEnumValues)('maps assessment type %s', (assessmentType) => {
+    it.each(AssessmentTypeValues)('maps assessment type %s', (assessmentType) => {
         expect(hydrateExercise({ type: 'text', assessmentType })?.assessmentType).toBe(assessmentType);
     });
 
-    it.each(ExerciseForCompetencyDifficultyEnumValues)('maps difficulty %s', (difficulty) => {
+    it.each(DifficultyLevelValues)('maps difficulty %s', (difficulty) => {
         expect(hydrateExercise({ type: 'text', difficulty })?.difficulty).toBe(difficulty);
     });
 
-    it.each(ExerciseForCompetencyIncludedInOverallScoreEnumValues)('maps overall-score inclusion %s', (includedInOverallScore) => {
+    it.each(IncludedInOverallScoreValues)('maps overall-score inclusion %s', (includedInOverallScore) => {
         expect(hydrateExercise({ type: 'text', includedInOverallScore })?.includedInOverallScore).toBe(includedInOverallScore);
     });
 
-    it.each(ExerciseForCompetencyModeEnumValues)('maps exercise mode %s', (mode) => {
+    it.each(ExerciseModeValues)('maps exercise mode %s', (mode) => {
         const exercise = hydrateExercise({ type: 'text', mode });
         expect(exercise?.mode).toBe(mode);
         expect(exercise?.teamMode).toBe(mode === 'TEAM');
@@ -114,7 +113,7 @@ describe('course competency response mapping', () => {
         expect(exercise?.categories?.[0]).toBeInstanceOf(ExerciseCategory);
     });
 
-    it.each(AttachmentForCompetencyAttachmentTypeEnumValues)('maps attachment type %s', (attachmentType) => {
+    it.each(AttachmentTypeValues)('maps attachment type %s', (attachmentType) => {
         const competency = toCompetency({
             ...wireCompetency,
             lectureUnitLinks: [{ weight: 1, generatedByAi: false, lectureUnit: { type: 'attachment', attachment: { attachmentType } } }],
