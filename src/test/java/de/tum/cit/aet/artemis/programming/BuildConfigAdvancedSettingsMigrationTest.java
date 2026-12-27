@@ -8,6 +8,7 @@ import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -27,6 +28,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
  * Runs the changeset that moves the branching settings of the build configurations into the {@code advanced_settings} column against both supported databases, with the
  * kinds of rows that exist in an installation, and reads the stored documents back the way the application does.
  */
+@ResourceLock(MigrationTestDatabases.LOCK)
 class BuildConfigAdvancedSettingsMigrationTest {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();

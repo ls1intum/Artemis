@@ -206,7 +206,8 @@ class SpringContextConfigurationArchitectureTest extends AbstractArchitectureTes
      */
     @Test
     void testNoExecutionModeOutsideAllowedClasses() {
-        var integrationTestClasses = testClasses.that(assignableTo(AbstractArtemisIntegrationTest.class)).that(not(belongToAnyOf(ALLOWED_BASE_CLASSES)));
+        var integrationTestClasses = testClasses.that(assignableTo(AbstractArtemisIntegrationTest.class).or(assignableTo(AbstractArtemisBuildAgentTest.class)))
+                .that(not(belongToAnyOf(ALLOWED_BASE_CLASSES)));
 
         noClasses().should().beAnnotatedWith(Execution.class).because("the resource lock of the base test class already runs the tests of a Spring context one after the other. "
                 + "@Execution only makes the class wait for the tests of all other contexts.").check(integrationTestClasses);

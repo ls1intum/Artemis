@@ -96,9 +96,6 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
     private static final String RESULTS_DIRECTORY_REGEX = LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY;
 
-    // The result processing service is lazy and registers its result queue listener in @PostConstruct; without this
-    // injection the agent's results would pile up in the queue unprocessed and no result would ever finalize.
-    @SuppressWarnings("unused")
     @Autowired
     private TestCaseFeedbackRepository testCaseFeedbackRepository;
 

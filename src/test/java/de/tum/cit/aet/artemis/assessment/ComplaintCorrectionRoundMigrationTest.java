@@ -9,6 +9,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -30,6 +31,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
  * The first migration test waits until both databases have started, so it does not hold up the other unit tests, which run one after the other.
  */
 @Execution(ExecutionMode.CONCURRENT)
+@ResourceLock(MigrationTestDatabases.LOCK)
 class ComplaintCorrectionRoundMigrationTest {
 
     @ParameterizedTest
