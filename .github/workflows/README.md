@@ -479,7 +479,8 @@ All nodes in the multi-node stack use the same verified image.
 Nginx waits for healthy application services. Before authenticating users or warming caches,
 Playwright global setup polls `/management/health/readiness` on the configured base URL and
 every direct core-node URL in `MULTI_NODE_URLS`. Each must report HTTP 200 and status `UP`
-within a shared two-minute readiness budget; failure lists each unavailable URL and its last
+within a shared readiness budget of ten minutes in CI, because the test container installs its
+dependencies while the server still starts; failure lists each unavailable URL and its last
 probe result. This uses the readiness group so an unrelated external connector does not block
 startup. JUnit reporting jobs receive `checks: write` from the umbrella and narrow that
 permission to the jobs that create report check runs.
@@ -499,7 +500,7 @@ image comes through it:
   its original name, so compose files and the Artemis build agent find it under the name they ask for. Images of other
   registries (`ghcr.io`, `quay.io`, ...) are pulled directly. The E2E jobs use it for the exercise images and for all
   images of the compose stack (with `--refresh`, in place of `docker compose pull`); the Android job uses it for the
-  MySQL image.
+  MySQL image. It pulls all images it is given at the same time.
 - `.github/actions/testcontainers-registry-proxy` pulls the Ryuk image and sets `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX`
   for the server test jobs, so Testcontainers sends all its Docker Hub pulls to the cache. It also provisions the two
   exercise images that `LocalCIDockerImageIntegrationTest` preloads, under their original names: with the prefix set,

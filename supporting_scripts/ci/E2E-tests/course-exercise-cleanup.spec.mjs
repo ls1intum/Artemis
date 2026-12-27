@@ -34,6 +34,7 @@ const timeouts = loadTypeScript('support/timeouts.ts');
 // Deletions are accepted with 202 and finish in the background; the real helper that follows them is used, only its requests are faked.
 const deletion = loadTypeScript('support/deletion.ts', { './timeouts': timeouts });
 const { ExerciseAPIRequests } = loadTypeScript('support/requests/ExerciseAPIRequests.ts', {
+    '@playwright/test': { expect },
     '../constants': loadTypeScript('support/constants.ts'),
     '../timeouts': timeouts,
     '../deletion': deletion,

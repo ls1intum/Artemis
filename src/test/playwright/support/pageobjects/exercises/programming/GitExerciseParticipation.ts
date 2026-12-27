@@ -1,4 +1,4 @@
-import { BrowserContext } from '@playwright/test';
+import { BrowserContext, Locator } from '@playwright/test';
 import { GitCloneMethod, ProgrammingExerciseOverviewPage } from './ProgrammingExerciseOverviewPage';
 import { UserCredentials } from '../../../users';
 import { gitClient, SSH_KEY_NAMES, SSH_KEYS_PATH, SshEncryptionAlgorithm } from './GitClient';
@@ -16,11 +16,17 @@ export class GitExerciseParticipation {
         student: UserCredentials,
         submission: any,
         commitMessage: string,
-        cloneMethod: GitCloneMethod = GitCloneMethod.httpsWithToken,
-        sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ecdsa,
+        {
+            cloneMethod = GitCloneMethod.httpsWithToken,
+            codeButton,
+        }: {
+            cloneMethod?: GitCloneMethod;
+            /** The button to use on a page that shows the repositories of several participations. */
+            codeButton?: Locator;
+        } = {},
     ) {
-        await programmingExerciseOverview.openCloneMenu(cloneMethod);
-        const repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod);
+        await programmingExerciseOverview.openCloneMenu(cloneMethod, codeButton);
+        const repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod, codeButton);
         await programmingExerciseOverview.closeCloneMenu();
 
         // Mask the embedded credentials when logging the clone URL.
@@ -30,7 +36,7 @@ export class GitExerciseParticipation {
         let exerciseRepo;
         try {
             if (cloneMethod == GitCloneMethod.ssh) {
-                exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName, SSH_KEY_NAMES[sshAlgorithm]);
+                exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName, SSH_KEY_NAMES[SshEncryptionAlgorithm.ecdsa]);
             } else {
                 exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName);
             }
