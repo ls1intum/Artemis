@@ -156,9 +156,9 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             await login(instructor, `/course-management/${course.id}/text-exercises/${exercise.id}/example-submissions`);
             await page.locator('[data-testid="import-example-submission"]').click();
             const modal = page.locator('jhi-example-submission-import');
-            await modal.locator('#searchParticipant').waitFor({ state: 'visible' });
+            await modal.getByRole('searchbox').waitFor({ state: 'visible' });
             // The student-name search is exercise-scoped, so the only participant ("Student One") yields one row.
-            await modal.locator('#searchParticipant').fill('Student');
+            await modal.getByRole('searchbox').fill('Student');
             // Assert on the jhi-result component as a whole: depending on whether the submission landed just before or
             // after the (short) due date, result.component renders the score either as HAS_RESULT or LATE — both show
             // the graded percentage, which is what we are verifying here.
