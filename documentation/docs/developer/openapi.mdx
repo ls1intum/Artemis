@@ -69,7 +69,7 @@ A JSON method returns `T | null` when its documented success response may have n
 `ResponseEntity.ok(null)` when nothing matches, annotate it with `@NullableSuccessBody`. The specification then describes that response as
 `oneOf: [<schema>, {type: 'null'}]`, and only for this operation: the shared schema stays non-nullable. The annotation changes only the documentation.
 
-The generated client files are stored in the `src/main/webapp/app/openapi` directory. Generation uses
+The generated client files are stored in the `src/main/webapp/app/openapi` directory. Commit them together with `config/openapi/openapi.yaml`. Generation uses
 `useHttpResource=true` and `separateResources=true`: Observable methods stay in `api/*-api.ts`, while GET resource factories and
 their query parameter interfaces live in `api/*-resources.ts`. Import each resource from its separate file. Create a resource in
 its component's injection context so Angular destroys it with that component; keep Observable callers for reads that need
@@ -125,7 +125,7 @@ To fix a failure, regenerate the specification and the client as described above
 ./gradlew test --tests QuizOpenApiSpecificationArchitectureTest -x webapp
 ```
 
-The test covers only the quiz operations. The other modules in the specification are not compared. File downloads declared
+The test covers only the quiz operations. For the other modules, only the 2xx codes are compared, by `CommittedOpenApiSpecificationTest`. File downloads declared
 as Spring `Resource` responses use inline binary schemas, not DTO references. Other quiz response objects must use DTOs:
 `pruneOpenApiSpec` removes an operation whose body is an entity, and the test then reports that operation as missing.
 
