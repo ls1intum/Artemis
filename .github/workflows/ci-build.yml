@@ -110,7 +110,10 @@ jobs:
 
   build-war:
     name: Build .war artifact
-    runs-on: ubuntu-latest
+    # A pull request builds on a self-hosted runner, so that its image reaches a test server without waiting for a
+    # GitHub-hosted runner. These runners are persistent and run the code of all pull requests, so pushes and releases
+    # build on a fresh GitHub-hosted runner. Note that prod-like-deployment.yml also accepts the build of a pull request.
+    runs-on: ${{ inputs.is_pr && 'aet-large-ubuntu' || 'ubuntu-latest' }}
     timeout-minutes: 45
     permissions:
       # Read-only: the release-asset upload (which needs `contents: write`) is the separate
@@ -121,6 +124,14 @@ jobs:
       relevant_e2e_tests: ${{ steps.select-e2e-tests.outputs.RELEVANT_TESTS }}
       remaining_e2e_tests: ${{ steps.select-e2e-tests.outputs.REMAINING_TESTS }}
     steps:
+      - name: Return ownership of leftover Playwright output
+        continue-on-error: true
+        run: |
+          for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
+              [ -d "$dir" ] || continue
+              # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.1 chown -R "$(id -u):$(id -g)" /output
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit_sha }}
@@ -128,15 +139,17 @@ jobs:
           # file contents of the checked out commit only: 51 MB instead of 721 MB.
           fetch-depth: 0
           filter: blob:none
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
-        with:
-          run_install: false
+      # The self-hosted runners have no usable npm on PATH, and the installer of pnpm/action-setup needs one: Node comes first.
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '${{ env.node }}'
-          cache: 'pnpm'
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          run_install: false
+          # A self-hosted runner downloads the packages in seconds; restoring the cache takes longer, and saving it over a minute.
+          cache: ${{ !inputs.is_pr }}
       # The selection needs the history and Node.js, which this job has anyway, and E2E waits for this job in any case.
       # Without a separate job for it, E2E starts as soon as the images are there.
       - name: Select the E2E tests that this change needs
@@ -161,7 +174,7 @@ jobs:
       - name: Install pnpm dependencies
         run: pnpm install --frozen-lockfile
       - name: Build Angular Client
-        # Build the Angular client separately so that Node.js/esbuild get full system
+        # On a GitHub-hosted runner, build the Angular client separately so that Node.js/esbuild get full system
         # memory without competing with the Gradle JVM (which reserves up to 4g).
         #
         # The client that goes into the WAR is built by `pnpm run webapp:prod`, the command that the
@@ -178,9 +191,20 @@ jobs:
         # output directory, anything written there before Gradle even starts would be wiped again
         # before the first task runs. build/webapp-dist is not declared as any task's output, so
         # it survives; the `webapp` Gradle task picks it up from there.
+        #
+        # A pull request compiles the server meanwhile, because its self-hosted runner has six cores and `Build .war`
+        # needs the client only after that. `Build .war` continues with the result and reports a compile error, so the
+        # exit code does not matter here. These tasks write nothing below build/resources.
+        env:
+          COMPILE_SERVER_MEANWHILE: ${{ inputs.is_pr }}
         run: |
+          if [ "$COMPILE_SERVER_MEANWHILE" = "true" ]; then
+            ./gradlew -Pprod -Pwar generateQueryIndex compileCoreJava compileAiworkerJava compileBuildagentJava verifyRoleDependencies > "$RUNNER_TEMP/server-compile.log" 2>&1 &
+          fi
           pnpm run webapp:prod
           mv build/resources/main/static build/webapp-dist
+          wait
+          if [ "$COMPILE_SERVER_MEANWHILE" = "true" ]; then tail -n 5 "$RUNNER_TEMP/server-compile.log"; fi
       - name: Build .war
         # SBOM generation (cdxgen + cyclonedxBom) adds ~60s to a cold WAR build and is only
         # needed for release-eligible artifacts, so `-Psbom` is gated behind `is_release_build`
@@ -246,12 +270,15 @@ jobs:
           name: Artemis-role-wars
           path: build/role-wars/
           if-no-files-found: error
+          # A .war is compressed already.
+          compression-level: 0
       - name: Upload Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Artemis.war
           path: build/libs/Artemis-*.war
           if-no-files-found: error
+          compression-level: 0
 
   # Release-asset upload, split out so it is the ONLY job holding write scopes (mirrors the
   # save-docker-tag split). Downloads the WAR `build-war` produced, derives its verifiable

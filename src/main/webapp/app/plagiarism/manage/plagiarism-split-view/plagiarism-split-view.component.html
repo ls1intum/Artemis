@@ -32,6 +32,7 @@
                 @if (plagiarismComparison()) {
                     @if (isProgrammingOrTextExercise()) {
                         <jhi-text-submission-viewer
+                            class="behind-lock-button"
                             [viewingPurpose]="forStudent() ? 'owner' : 'staff-preview'"
                             [fileSelectedSubject]="this.fileSelectedSubject"
                             [exercise]="exercise()"
