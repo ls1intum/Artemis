@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathHealthDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathInformationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationOverviewDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
@@ -112,9 +114,7 @@ public class LearningPathService {
      */
     public void enableLearningPathsForCourse(@NonNull Course course) {
         course.setLearningPathsEnabled(true);
-        Set<User> students = userRepository.getStudentsWithAuthorities(course);
-        courseLearnerProfileService.createCourseLearnerProfiles(course, students);
-        generateLearningPaths(course, students);
+        generateLearningPaths(course);
         courseRepository.save(course);
         log.debug("Enabled learning paths for course (id={})", course.getId());
     }
@@ -127,18 +127,42 @@ public class LearningPathService {
     public void generateLearningPaths(@NonNull Course course) {
         Set<User> students = userRepository.getStudentsWithAuthorities(course);
         courseLearnerProfileService.createCourseLearnerProfiles(course, students);
-        generateLearningPaths(course, students);
+        if (students.isEmpty()) {
+            return;
+        }
+        var existing = learningPathRepository.findPathUserIds(course.getId());
+        var missing = students.stream().filter(student -> !existing.contains(student.getId())).toList();
+        if (missing.isEmpty()) {
+            return;
+        }
+
+        // Include prerequisites just as for individual generation. Only new paths receive initial progress.
+        var thresholds = Stream.concat(course.getCompetencies().stream(), course.getPrerequisites().stream())
+                .collect(Collectors.toMap(CourseCompetency::getId, CourseCompetency::getMasteryThreshold));
+        var userIds = missing.stream().map(User::getId).collect(Collectors.toSet());
+        Map<Long, Long> mastered = thresholds.isEmpty() ? Map.of()
+                : competencyProgressRepository.findProgressForRefresh(thresholds.keySet(), userIds).stream()
+                        .filter(row -> CompetencyProgressService.calculateMastery(row.progress(), row.confidence()) >= thresholds.get(row.competencyId()))
+                        .collect(Collectors.groupingBy(MasteryProgressDTO::userId, Collectors.counting()));
+        var paths = missing.stream().map(student -> {
+            var path = newPath(course, student);
+            path.setProgress(progressPercentage(mastered.getOrDefault(student.getId(), 0L), thresholds.size()));
+            return path;
+        }).toList();
+        learningPathRepository.saveAll(paths);
     }
 
-    /**
-     * Generate learning paths for all students enrolled in the course
-     *
-     * @param course   course the learning paths are created for
-     * @param students students for which the learning paths are generated with eager loaded learner profiles
-     */
-    public void generateLearningPaths(@NonNull Course course, Set<User> students) {
-        students.forEach(student -> generateLearningPathForUser(course, student));
-        log.debug("Successfully created learning paths for all {} students in course (id={})", students.size(), course.getId());
+    private static LearningPath newPath(Course course, User user) {
+        var path = new LearningPath();
+        path.setUser(user);
+        path.setCourse(course);
+        path.addCompetencies(course.getCompetencies());
+        path.addCompetencies(course.getPrerequisites());
+        return path;
+    }
+
+    private static int progressPercentage(float completed, int total) {
+        return total == 0 ? 0 : Math.round(completed * 100 / total);
     }
 
     /**
@@ -154,12 +178,7 @@ public class LearningPathService {
         if (existingLearningPath.isPresent()) {
             return existingLearningPath.get();
         }
-        LearningPath lpToCreate = new LearningPath();
-        lpToCreate.setUser(user);
-        lpToCreate.setCourse(course);
-        lpToCreate.addCompetencies(course.getCompetencies());
-        lpToCreate.addCompetencies(course.getPrerequisites());
-        var persistedLearningPath = learningPathRepository.save(lpToCreate);
+        var persistedLearningPath = learningPathRepository.save(newPath(course, user));
         log.debug("Created LearningPath (id={}) for user (id={}) in course (id={})", persistedLearningPath.getId(), user.getId(), course.getId());
         updateLearningPathProgress(persistedLearningPath);
         return persistedLearningPath;
@@ -191,7 +210,7 @@ public class LearningPathService {
 
         final float completed = competencyProgresses.stream().filter(CompetencyProgressService::isMastered).count();
         final var numberOfCompetencies = learningPath.getCompetencies().size();
-        int progress = numberOfCompetencies == 0 ? 0 : Math.round(completed * 100 / numberOfCompetencies);
+        int progress = progressPercentage(completed, numberOfCompetencies);
         learningPathRepository.updateProgress(learningPath.getId(), progress);
         learningPath.setProgress(progress);
         log.debug("Updated LearningPath (id={}) for user (id={})", learningPath.getId(), userId);
