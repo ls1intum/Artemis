@@ -6,6 +6,7 @@ import static de.tum.cit.aet.artemis.quiz.web.QuizWebsocketTopics.QUIZ_PARTICIPA
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -149,8 +150,7 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         quizSubmission.setSubmissionDate(ZonedDateTime.now());
         // calculate scores
         quizSubmission.calculateAndUpdateScores(quizExercise.getQuizQuestions());
-        // save parent submission object
-        quizSubmission = quizSubmissionRepository.save(quizSubmission);
+        quizSubmission.setParticipation(participation);
 
         // create result
         Result result = new Result();
@@ -158,17 +158,10 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         result.setRated(false);
         result.setAssessmentType(AssessmentType.AUTOMATIC);
         result.setCompletionDate(ZonedDateTime.now());
-        // The result owns the foreign key to its submission, so it is set before the result is written. This used to
-        // save the result first and attach the submission afterwards, which stored a result without a submission.
-        result.setSubmission(quizSubmission);
-        // calculate score and update result accordingly
-        result.evaluateQuizSubmission(quizExercise);
+        // Persist the new submission, its answers and the unrated result together. The participation
+        // has already been saved by startPracticeMode and is unchanged by scoring.
         quizSubmission.addResult(result);
-        quizSubmission.setParticipation(participation);
-
-        // Save the result before the submission. The submission holds it in a collection that cascades, so saving the
-        // submission while the result is still unsaved would let the cascade write one row and this save another.
-        result = resultRepository.save(result);
+        result.evaluateQuizSubmission(quizExercise);
         quizSubmissionRepository.save(quizSubmission);
 
         // Statistics are calculated on demand. Notify open instructor pages after the result and its score are durable.
@@ -420,14 +413,14 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         // only the foreign key is needed from the gate's participation, which its id gives without a load
         StudentParticipation participation = participationFromExamGate != null ? StudentParticipation.idOnlyReference(participationFromExamGate.id())
                 : this.getParticipation(quizExercise, quizSubmission, user);
-        // The save merges, so a client-supplied id has to belong to the resolved participation before it can drive an update.
+        // A client-supplied id has to belong to the resolved participation before it can drive an update.
         // The exam gate already replaced the id with its participation's own submission when it resolved the participation.
         if (participationFromExamGate == null && quizSubmission.getId() != null
                 && !quizSubmissionRepository.existsByIdAndParticipationId(quizSubmission.getId(), participation.getId())) {
             throw new AccessForbiddenException();
         }
         quizSubmission.setParticipation(participation);
-        QuizSubmission savedQuizSubmission = quizSubmissionRepository.saveUpdatingStoredAnswers(quizSubmission, null);
+        QuizSubmission savedQuizSubmission = quizSubmissionRepository.saveUpdatingStoredAnswers(quizSubmission);
         savedQuizSubmission.filterForStudentsDuringQuiz();
         return savedQuizSubmission;
     }
@@ -719,7 +712,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
     private DragAndDropSubmittedAnswer buildDragAndDropSubmittedAnswer(DragAndDropSubmittedAnswerFromLiveClientDTO dto, DragAndDropQuestion question) {
         DragAndDropSubmittedAnswer answer = new DragAndDropSubmittedAnswer();
         answer.setQuizQuestion(question);
-        Set<DragAndDropMapping> mappings = new HashSet<>();
+        // Keeps the order of the DTO, which is the same for the same answer. The mappings have no id and thus the same hash code, so a HashSet could reorder them on every save.
+        Set<DragAndDropMapping> mappings = new LinkedHashSet<>();
         if (dto.mappings() != null && !dto.mappings().isEmpty()) {
             Map<Long, DragItem> dragItemsById = question.getDragItems().stream().filter(item -> item.getId() != null)
                     .collect(Collectors.toMap(DragItem::getId, Function.identity()));
@@ -749,7 +743,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
     private ShortAnswerSubmittedAnswer buildShortAnswerSubmittedAnswer(ShortAnswerSubmittedAnswerFromLiveClientDTO dto, ShortAnswerQuestion question) {
         ShortAnswerSubmittedAnswer answer = new ShortAnswerSubmittedAnswer();
         answer.setQuizQuestion(question);
-        Set<ShortAnswerSubmittedText> submittedTexts = new HashSet<>();
+        // Keeps the order of the DTO, for the same reason as the drag and drop mappings above.
+        Set<ShortAnswerSubmittedText> submittedTexts = new LinkedHashSet<>();
         if (dto.submittedTexts() != null && !dto.submittedTexts().isEmpty()) {
             Map<Long, ShortAnswerSpot> spotsById = question.getSpots().stream().filter(spot -> spot.getId() != null)
                     .collect(Collectors.toMap(ShortAnswerSpot::getId, Function.identity()));

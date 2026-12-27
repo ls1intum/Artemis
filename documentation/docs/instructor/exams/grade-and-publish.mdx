@@ -47,7 +47,7 @@ department's standard key gets reused rather than retyped.
 
 ### Check an exam grade near a boundary
 
-Artemis rounds each exercise's points and the total to the [course precision](/instructor/course-management/course-configuration#exercises-and-grading).
+Artemis rounds each exercise's points and the total to the [course precision](/instructor/course-management/course-configuration#exercises).
 It divides that total by the exam maximum and multiplies by 100. The grading key uses
 this percentage **before rounding it for display**. A value within 0.01 percentage
 points of a boundary can count as equal to it.
@@ -95,7 +95,7 @@ filters apply across pages and leave the statistics above the table unchanged.
 Each exercise group has a column for the points and percentage. When a score is available,
 hover over it or use the Tab key to see which exercise the student received.
 
-<Image src={examStudentResults} alt="Student results with the assigned exercise title shown above a focused score" size={ImageSize.large} caption="Individual exam results" />
+<Image src={examStudentResults} alt="Student results with a minimum score of 40 percent, and the title of the assigned exercise shown above a score" size={ImageSize.large} caption="Individual exam results" />
 
 **Export** retrieves all attempts as Excel or CSV, even when filters are active. Each row includes the student's name, login, email
 and registration number, overall points and score, submission status and any available exercise results.

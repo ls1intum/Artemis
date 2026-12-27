@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionForCaseDTO;
 
@@ -192,14 +193,12 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     List<PlagiarismCaseOverviewDTO> findOverviewDtosByExamId(@Param("examId") Long examId);
 
     @Query("""
-            SELECT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-                LEFT JOIN FETCH plagiarismCase.post p
-            WHERE plagiarismCase.exercise.id = :exerciseId
-                AND plagiarismCase.student.id = :userId
-                AND p.id IS NOT NULL
+            SELECT pc.id, pc.verdict, pc.createdByContinuousPlagiarismControl
+            FROM PlagiarismCase pc
+                JOIN pc.post post
+            WHERE pc.exercise.id = :exerciseId AND pc.student.id = :userId
             """)
-    Optional<PlagiarismCase> findByStudentIdAndExerciseIdWithPost(@Param("userId") Long userId, @Param("exerciseId") Long exerciseId);
+    Optional<PlagiarismCaseInfoDTO> findNotifiedCaseInfo(long userId, long exerciseId);
 
     @Query("""
             SELECT plagiarismCase
@@ -214,37 +213,23 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     Optional<PlagiarismCase> findByStudentIdAndExerciseIdWithPostAndAnswerPost(@Param("userId") Long userId, @Param("exerciseId") Long exerciseId);
 
     @Query("""
-            SELECT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-            WHERE plagiarismCase.exercise.exerciseGroup.exam.id = :examId
+            SELECT DISTINCT NEW de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO(
+                COALESCE(pc.student.id, teamStudent.id), pc.exercise.id, pc.verdict, pc.verdictPointDeduction)
+            FROM PlagiarismCase pc
+                LEFT JOIN pc.team.students teamStudent
+            WHERE pc.exercise.exerciseGroup.exam.id = :examId
+                AND (pc.student IS NOT NULL OR teamStudent.id IS NOT NULL)
+                AND (:allStudents = TRUE OR COALESCE(pc.student.id, teamStudent.id) IN :studentIds)
             """)
-    List<PlagiarismCase> findByExamId(@Param("examId") Long examId);
-
-    @Query("""
-            SELECT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-            WHERE plagiarismCase.exercise.exerciseGroup.exam.id = :examId
-                AND plagiarismCase.student.id = :studentId
-            """)
-    List<PlagiarismCase> findByExamIdAndStudentId(@Param("examId") Long examId, @Param("studentId") Long studentId);
-
-    // The left join fetches are done on ManyToOne relationships to avoid that Hibernate fetches
-    @Query("""
-            SELECT DISTINCT p
-            FROM PlagiarismCase p
-                LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH p.exercise
-                LEFT JOIN FETCH p.team
-                LEFT JOIN FETCH p.post
-            WHERE p.exercise.course.id = :courseId
-            """)
-    List<PlagiarismCase> findByCourseId(@Param("courseId") Long courseId);
+    List<PlagiarismCaseScoreDTO> findExamScoreInformation(long examId, boolean allStudents, Set<Long> studentIds);
 
     /**
      * Projects the plagiarism fields that affect the course scores of all students in a course, like {@link #findScoreInformationByStudentIdAndExerciseIds} for one student.
      * Team cases are resolved to one entry per team member; a team case without members has no affected student and is left out.
      *
-     * @param courseId the course whose exercises are looked at
+     * @param courseId    the course whose exercises are looked at
+     * @param allStudents whether to include every student in the course
+     * @param studentIds  students to include when allStudents is false
      * @return the score-relevant plagiarism cases of the course exercises
      */
     @Query("""
@@ -256,9 +241,14 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
             FROM PlagiarismCase plagiarismCase
                 LEFT JOIN plagiarismCase.team.students teamStudent
             WHERE plagiarismCase.exercise.course.id = :courseId
+                AND (:allStudents = TRUE OR COALESCE(plagiarismCase.student.id, teamStudent.id) IN :studentIds)
                 AND (plagiarismCase.student IS NOT NULL OR teamStudent.id IS NOT NULL)
             """)
-    List<PlagiarismCaseScoreDTO> findScoreInformationByCourseId(@Param("courseId") long courseId);
+    List<PlagiarismCaseScoreDTO> findCourseScoreInformation(long courseId, boolean allStudents, Set<Long> studentIds);
+
+    default List<PlagiarismCaseScoreDTO> findScoreInformationByCourseId(long courseId) {
+        return findCourseScoreInformation(courseId, true, Set.of());
+    }
 
     /**
      * The plagiarism cases affecting one student in a course, including those attached to their team.

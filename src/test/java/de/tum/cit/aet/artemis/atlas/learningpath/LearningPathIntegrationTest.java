@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +36,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyNameDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressForLearningPathDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathAverageProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyGraphDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
@@ -658,6 +658,19 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
     }
 
     @Test
+    void recommendationEdgesIncludeIncomingMatchesButExcludeIncomingPrerequisites() {
+        var match = new CompetencyRelation();
+        match.setTailCompetency(competencies[4]);
+        match.setHeadCompetency(competencies[1]);
+        match.setType(RelationType.MATCHES);
+        competencyRelationRepository.save(match);
+
+        var edges = competencyRelationRepository.findForRecommendations(Set.of(competencies[1].getId()));
+        assertThat(edges).extracting(CompetencyRelationDTO::tailCompetencyId).containsExactlyInAnyOrder(competencies[1].getId(), competencies[4].getId());
+        assertThat(edges).extracting(CompetencyRelationDTO::relationType).containsExactlyInAnyOrder(RelationType.EXTENDS, RelationType.MATCHES);
+    }
+
+    @Test
     @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
     void testGetLearningPathNavigation() throws Exception {
         course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
@@ -684,46 +697,48 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
 
         competencyProgressService.updateProgressByLearningObjectSync(textUnit, Set.of(student));
 
+        queryInterceptor.startQueryCount();
         final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("competency_relation") || sql.contains("transitive_closure")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from lecture_unit_user ")).hasSize(1);
         verifyNavigationResult(result, textUnit, textExercise, null);
     }
 
-    /**
-     * Provides all possible preferences for the course learner profile that can influence the navigation
-     *
-     * @return all possible combinations for a three tuple with the values between 0 and 5 (inclusive)
-     */
-    static Stream<Arguments> getLearningPathNavigationPreferencesProvider() {
-        return IntStream.range(0, 6 * 6 * 6).mapToObj(i -> Arguments.of(i / 36, i / 6 % 6, i % 6));
-    }
-
-    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
-    @MethodSource("getLearningPathNavigationPreferencesProvider")
+    @Test
     @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
-    void testGetLearningPathNavigationPreferences(int aimForGradeOrBonus, int timeInvestment, int repetitionIntensity) throws Exception {
+    void testGetLearningPathNavigationForAllPreferences() throws Exception {
         course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
-
         final var student = userTestRepository.getUserWithAuthorities(STUDENT1_OF_COURSE);
-        CourseLearnerProfile learnerProfile = courseLearnerProfileRepository.findByUserIdAndCourseId(student.getId(), course.getId()).orElseThrow();
-        learnerProfile.setAimForGradeOrBonus(aimForGradeOrBonus);
-        learnerProfile.setTimeInvestment(timeInvestment);
-        learnerProfile.setRepetitionIntensity(repetitionIntensity);
-        courseLearnerProfileRepository.save(learnerProfile);
-
         createAndLinkTextUnit(lecture, student, competencies[2], false);
         createAndLinkTextExercise(competencies[3], false);
-
         final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
-        final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
 
-        assertThat(result.predecessorLearningObject()).isNotNull();
-        assertThat(result.currentLearningObject()).isNotNull();
-        assertThat(result.successorLearningObject()).isNotNull();
+        // Every combination of the three preferences from 0 to 5. The request only reads, so all combinations share one course.
+        for (int combination = 0; combination < 6 * 6 * 6; combination++) {
+            int aimForGradeOrBonus = combination / 36;
+            int timeInvestment = combination / 6 % 6;
+            int repetitionIntensity = combination % 6;
+            CourseLearnerProfile learnerProfile = courseLearnerProfileRepository.findByUserIdAndCourseId(student.getId(), course.getId()).orElseThrow();
+            learnerProfile.setAimForGradeOrBonus(aimForGradeOrBonus);
+            learnerProfile.setTimeInvestment(timeInvestment);
+            learnerProfile.setRepetitionIntensity(repetitionIntensity);
+            courseLearnerProfileRepository.save(learnerProfile);
 
-        assertThat(result.predecessorLearningObject().completed()).isTrue();
-        assertThat(result.currentLearningObject().completed()).isFalse();
-        assertThat(result.successorLearningObject().completed()).isFalse();
+            final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
+
+            assertThat(result).as("aimForGradeOrBonus = %d, timeInvestment = %d, repetitionIntensity = %d", aimForGradeOrBonus, timeInvestment, repetitionIntensity)
+                    .satisfies(navigation -> {
+                        assertThat(navigation.predecessorLearningObject()).isNotNull();
+                        assertThat(navigation.currentLearningObject()).isNotNull();
+                        assertThat(navigation.successorLearningObject()).isNotNull();
+
+                        assertThat(navigation.predecessorLearningObject().completed()).isTrue();
+                        assertThat(navigation.currentLearningObject().completed()).isFalse();
+                        assertThat(navigation.successorLearningObject().completed()).isFalse();
+                    });
+        }
     }
 
     @Test
@@ -742,11 +757,11 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
         verifyNavigationResult(result, textUnit, secondTextUnit, thirdTextUnit);
 
-        lectureUnitService.setLectureUnitCompletion(secondTextUnit, student, true);
+        lectureUnitService.setLectureUnitCompletion(secondTextUnit.getId(), student.getId(), true);
         result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
         verifyNavigationResult(result, secondTextUnit, thirdTextUnit, null);
 
-        lectureUnitService.setLectureUnitCompletion(thirdTextUnit, student, true);
+        lectureUnitService.setLectureUnitCompletion(thirdTextUnit.getId(), student.getId(), true);
         result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
         verifyNavigationResult(result, thirdTextUnit, null, null);
     }
@@ -1003,7 +1018,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         textUnit = (TextUnit) competencyUtilService.linkLectureUnitToCompetency(competency, textUnit);
 
         if (completed) {
-            lectureUnitService.setLectureUnitCompletion(textUnit, student, true);
+            lectureUnitService.setLectureUnitCompletion(textUnit.getId(), student.getId(), true);
         }
 
         return textUnit;

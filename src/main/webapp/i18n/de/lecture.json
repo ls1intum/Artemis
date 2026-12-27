@@ -49,7 +49,7 @@
                     "SEMESTER": "Semester",
                     "doImport": "Importieren"
                 },
-                "search": "Nach Vorlesung suchen",
+                "search": "Nach Titel oder Kurs suchen",
                 "label": "Vorlesung importieren"
             },
             "sections": {

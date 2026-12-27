@@ -54,7 +54,7 @@ describe('Lecture import picker', () => {
     });
 
     it('sorts search results in both directions through the column control', async () => {
-        const title = fixture.nativeElement.querySelectorAll('thead th')[1] as HTMLElement;
+        const title = fixture.nativeElement.querySelectorAll('thead th')[0] as HTMLElement;
         const sort = title.querySelector('button');
         expect(sort).not.toBeNull();
         sort!.click();
@@ -67,6 +67,10 @@ describe('Lecture import picker', () => {
         await fixture.whenStable();
         expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ sortedColumn: 'TITLE', sortingOrder: 'DESCENDING' }));
         expect(title.getAttribute('aria-sort')).toBe('descending');
+    });
+
+    it('shows the course below the title for small screens, where its column is hidden', () => {
+        expect(fixture.nativeElement.querySelector('tbody jhi-import-row-details').textContent).toBe('Course · WS26');
     });
 
     it('requests the chosen page using one-based paging', async () => {

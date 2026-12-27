@@ -177,7 +177,7 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites/bulk")
     @EnforceAtLeastEditorInCourse
-    public ResponseEntity<List<CourseCompetencyResponseDTO>> createPrerequisite(@PathVariable Long courseId, @Valid @RequestBody List<CourseCompetencyRequestDTO> prerequisites)
+    public ResponseEntity<List<CourseCompetencyResponseDTO>> createPrerequisites(@PathVariable Long courseId, @Valid @RequestBody List<CourseCompetencyRequestDTO> prerequisites)
             throws URISyntaxException {
         log.debug("REST request to create Prerequisites : {}", prerequisites);
         var prerequisiteEntities = prerequisites.stream().map(request -> CourseCompetencyRequestDTO.toEntity(request, Prerequisite::new)).toList();

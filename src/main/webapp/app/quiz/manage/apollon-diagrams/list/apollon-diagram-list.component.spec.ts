@@ -22,9 +22,11 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { isEqual } from 'lodash-es';
 import { UMLDiagramType } from '@tumaet/apollon/model';
+import { ApollonDiagramApi } from 'app/openapi/api/apollon-diagram-api';
 
 describe('ApollonDiagramList Component', () => {
     let apollonDiagramService: ApollonDiagramService;
+    let apollonDiagramApi: ApollonDiagramApi;
     let courseService: CourseManagementService;
     let dialogService: TumAetUiDialogService;
     let fixture: ComponentFixture<ApollonDiagramListComponent>;
@@ -56,6 +58,7 @@ describe('ApollonDiagramList Component', () => {
             .then(() => {
                 fixture = TestBed.createComponent(ApollonDiagramListComponent);
                 apollonDiagramService = fixture.debugElement.injector.get(ApollonDiagramService);
+                apollonDiagramApi = fixture.debugElement.injector.get(ApollonDiagramApi);
                 courseService = fixture.debugElement.injector.get(CourseManagementService);
                 dialogService = fixture.debugElement.injector.get(TumAetUiDialogService);
             });
@@ -67,10 +70,9 @@ describe('ApollonDiagramList Component', () => {
 
     it('should load diagrams and course', () => {
         const apollonDiagrams: ApollonDiagram[] = [new ApollonDiagram(UMLDiagramType.ClassDiagram, course.id!), new ApollonDiagram(UMLDiagramType.ActivityDiagram, course.id!)];
-        const diagramResponse: HttpResponse<ApollonDiagram[]> = new HttpResponse({ body: apollonDiagrams });
         const courseResponse: HttpResponse<Course> = new HttpResponse({ body: course });
 
-        vi.spyOn(apollonDiagramService, 'getDiagramsByCourse').mockReturnValue(of(diagramResponse));
+        vi.spyOn(apollonDiagramService, 'getDiagramsByCourse').mockReturnValue(of(apollonDiagrams));
         vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(courseResponse));
 
         fixture.detectChanges();
@@ -79,8 +81,7 @@ describe('ApollonDiagramList Component', () => {
 
     it('delete', () => {
         // setup
-        const response: HttpResponse<void> = new HttpResponse();
-        vi.spyOn(apollonDiagramService, 'delete').mockReturnValue(of(response));
+        const deleteSpy = vi.spyOn(apollonDiagramApi, 'deleteApollonDiagram').mockReturnValue(of(undefined));
 
         const apollonDiagrams = [];
         for (let i = 0; i < 3; i++) {
@@ -92,6 +93,7 @@ describe('ApollonDiagramList Component', () => {
         const diagramToDelete = apollonDiagrams[0];
         fixture.componentInstance.apollonDiagrams.set(apollonDiagrams);
         fixture.componentInstance.delete(diagramToDelete);
+        expect(deleteSpy).toHaveBeenCalledWith(diagramToDelete.id, course.id);
         expect(fixture.componentInstance.apollonDiagrams().find((diagram) => diagram.id === diagramToDelete.id)).toBeFalsy();
     });
 
@@ -136,7 +138,7 @@ describe('ApollonDiagramList Component', () => {
         const sortService = fixture.debugElement.injector.get(SortService);
         const sortSpy = vi.spyOn(sortService, 'sortByProperty');
         const apollonDiagrams: ApollonDiagram[] = [new ApollonDiagram(UMLDiagramType.ClassDiagram, course.id!)];
-        vi.spyOn(apollonDiagramService, 'getDiagramsByCourse').mockReturnValue(of(new HttpResponse({ body: apollonDiagrams })));
+        vi.spyOn(apollonDiagramService, 'getDiagramsByCourse').mockReturnValue(of(apollonDiagrams));
         vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
 
         fixture.detectChanges();

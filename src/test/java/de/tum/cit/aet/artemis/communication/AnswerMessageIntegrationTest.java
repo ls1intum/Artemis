@@ -188,8 +188,12 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentT
 
         var countBefore = answerPostRepository.count();
 
+        queryInterceptor.startQueryCount();
         AnswerPostResponseDTO createdAnswerPost = request.postWithResponseBody("/api/communication/courses/" + courseId + "/answer-messages", answerPostDTOToSave,
                 AnswerPostResponseDTO.class, HttpStatus.CREATED);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from conversation ") && sql.contains(".id=?")).hasSizeLessThanOrEqualTo(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from saved_post ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from user_course_role ") && sql.startsWith("select exists("));
         conversationUtilService.assertSensitiveInformationHidden(createdAnswerPost);
         // should not be automatically post resolving
         assertThat(createdAnswerPost.resolvesPost()).isFalse();
@@ -1023,7 +1027,8 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentT
         // the reply is accepted and the author of the message gets the regular answer notification, but the token is plain text, so nobody is mentioned
         assertThat(createdAnswer.content()).isEqualTo("@all Check this out!");
         await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> assertThat(notificationRecipientIds(2, createdAnswer.id())).containsExactly(member.getId()));
-        await().atMost(5, TimeUnit.SECONDS).during(500, TimeUnit.MILLISECONDS).untilAsserted(() -> assertThat(notificationRecipientIds(3, createdAnswer.id())).isEmpty());
+        awaitAsyncWork();
+        assertThat(notificationRecipientIds(3, createdAnswer.id())).isEmpty();
     }
 
     @Test
@@ -1136,7 +1141,8 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentT
 
         // the edit is applied, but unlike the creation of a reply it notifies nobody
         assertThat(updatedAnswer.content()).isEqualTo("@all Hello everybody");
-        await().atMost(5, TimeUnit.SECONDS).during(500, TimeUnit.MILLISECONDS).untilAsserted(() -> assertThat(notificationRecipientIds(3, createdAnswer.id())).isEmpty());
+        awaitAsyncWork();
+        assertThat(notificationRecipientIds(3, createdAnswer.id())).isEmpty();
     }
 
     @Test
@@ -1236,7 +1242,8 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentT
 
         // the author of the parent message gets the regular answer notification, the quoted token does not ping the group
         await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> assertThat(notificationRecipientIds(2, createdAnswer.id())).containsExactly(member.getId()));
-        await().atMost(5, TimeUnit.SECONDS).during(500, TimeUnit.MILLISECONDS).untilAsserted(() -> assertThat(notificationRecipientIds(3, createdAnswer.id())).isEmpty());
+        awaitAsyncWork();
+        assertThat(notificationRecipientIds(3, createdAnswer.id())).isEmpty();
     }
 
     @ParameterizedTest

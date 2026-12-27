@@ -2,7 +2,7 @@
  * The colours of Artemis. This file and dark.css are the only places that define a colour.
  * A page uses one of the central colours below. A new colour needs a reason that no central colour can fulfil, and an entry in
  * central-colors.spec.mjs. Lighter variants, such as a tint or an overlay, are mixed from a central colour with `color-mix()`.
- * Guideline: documentation/docs/developer/guidelines/client-theming.mdx
+ * Guideline: documentation/docs/developer/guidelines/client-colors-and-sizes.mdx
  */
 
 :root {

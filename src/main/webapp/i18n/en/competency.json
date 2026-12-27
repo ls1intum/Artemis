@@ -50,27 +50,25 @@
             },
             "import": {
                 "title": "Import Competencies",
-                "searchTableHeader": "Search Competencies",
                 "searchTableEmpty": "Found no competencies matching your search",
-                "selectedTableHeader": "Selected Competencies",
                 "selectedTableEmpty": "No competencies selected to import",
-                "importRelations": "Import Relations?",
+                "importRelations": "Import relations between them",
+                "importRelationsShort": "Relations",
                 "search": {
-                    "title": "Competency Search",
-                    "labelCompetencyTitle": "Competency Title",
                     "labelCompetencyDescription": "Competency Description",
                     "labelCourseTitle": "Course title",
                     "labelCourseSemester": "Semester",
-                    "showAdvancedSearch": "Show advanced search",
-                    "hideAdvancedSearch": "Hide advanced search"
+                    "filter": "Filter"
                 },
                 "table": {
                     "TITLE": "Title",
                     "DESCRIPTION": "Description",
-                    "COURSE_TITLE": "Course Title",
+                    "COURSE_TITLE": "Course",
                     "SEMESTER": "Semester"
                 },
-                "success": "Imported {{ numCompetencies }} competencies."
+                "success": "Imported {{ numCompetencies }} competencies.",
+                "all": "All",
+                "selected": "Selected ({{ count }})"
             },
             "generate": {
                 "title": "Generate Competency Recommendations",
@@ -97,12 +95,10 @@
             },
             "importAll": {
                 "title": "Import all Competencies from another course",
-                "search": "Search for a course",
                 "table": {
                     "TITLE": "Title",
                     "SEMESTER": "Semester",
-                    "SHORT_NAME": "Short Name",
-                    "doImport": "Select"
+                    "SHORT_NAME": "Short Name"
                 },
                 "success": "Imported {{ noOfCompetencies }} competencies from course \"{{ courseTitle }}\".",
                 "warning": "No competencies were found for course \"{{ courseTitle }}\"."
@@ -213,7 +209,6 @@
                 "success": "Imported {{ noOfCompetencies }} competencies and prerequisites from course \"{{ courseTitle }}\".",
                 "warning": "No competencies or prerequisites were found for course \"{{ courseTitle }}\".",
                 "table": {
-                    "title": "Courses",
                     "columns": {
                         "TITLE": "Title",
                         "SHORT_NAME": "Short Name",
@@ -343,7 +338,6 @@
             "import": {
                 "title": "Import Prerequisites",
                 "success": "Imported {{ numPrerequisites }} prerequisites.",
-                "selectedTableHeader": "Selected Prerequisites",
                 "selectedTableEmpty": "No competencies selected to import as prerequisites"
             },
             "create": {

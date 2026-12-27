@@ -3,12 +3,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ApollonDiagramService } from 'app/quiz/manage/apollon-diagrams/services/apollon-diagram.service';
 import { ApollonDiagram } from 'app/modeling/shared/entities/apollon-diagram.model';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { UMLDiagramType } from '@tumaet/apollon/model';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 
-const resourceUrl = 'api/modeling';
+const resourceUrl = '/api/modeling';
 
 describe('ApollonDiagramService', () => {
     let courseId: number;
@@ -35,37 +35,40 @@ describe('ApollonDiagramService', () => {
         const url = `${resourceUrl}/courses/${courseId}/apollon-diagrams`;
         const responseObject = apollonDiagram;
 
-        let response: HttpResponse<ApollonDiagram>;
+        let response: ApollonDiagram | undefined;
 
-        apollonDiagramService.create(apollonDiagram, courseId).subscribe((receivedResponse: HttpResponse<ApollonDiagram>) => {
-            response = receivedResponse;
+        apollonDiagramService.create(apollonDiagram, courseId).subscribe((receivedDiagram) => {
+            response = receivedDiagram;
         });
 
         const requestWrapper = httpTestingController.expectOne({ url });
         requestWrapper.flush(responseObject);
 
         expect(requestWrapper.request.method).toBe('POST');
-        expect(response!.body).toEqual(responseObject);
-        expect(response!.status).toBe(200);
+        expect(requestWrapper.request.body).toEqual({ diagramType: UMLDiagramType.ClassDiagram, courseId });
+        expect(response).toEqual(responseObject);
     });
 
     it('should update a diagram', () => {
         // Set up
         const url = `${resourceUrl}/courses/${courseId}/apollon-diagrams`;
+        apollonDiagram.id = 7;
+        apollonDiagram.title = 'Diagram';
+        apollonDiagram.jsonRepresentation = '{}';
         const responseObject = apollonDiagram;
 
-        let response: HttpResponse<ApollonDiagram>;
+        let response: ApollonDiagram | undefined;
 
-        apollonDiagramService.update(apollonDiagram, courseId).subscribe((receivedResponse: HttpResponse<ApollonDiagram>) => {
-            response = receivedResponse;
+        apollonDiagramService.update(apollonDiagram, courseId).subscribe((receivedDiagram) => {
+            response = receivedDiagram;
         });
 
         const requestWrapper = httpTestingController.expectOne({ url });
         requestWrapper.flush(responseObject);
 
         expect(requestWrapper.request.method).toBe('PUT');
-        expect(response!.body).toEqual(responseObject);
-        expect(response!.status).toBe(200);
+        expect(requestWrapper.request.body).toEqual({ id: 7, title: 'Diagram', jsonRepresentation: '{}', diagramType: UMLDiagramType.ClassDiagram, courseId });
+        expect(response).toEqual(responseObject);
     });
 
     it('should find a diagram', () => {
@@ -74,38 +77,17 @@ describe('ApollonDiagramService', () => {
         const url = `${resourceUrl}/courses/${courseId}/apollon-diagrams/${diagramId}`;
         const responseObject = apollonDiagram;
 
-        let response: HttpResponse<ApollonDiagram>;
+        let response: ApollonDiagram | undefined;
 
-        apollonDiagramService.find(diagramId, courseId).subscribe((receivedResponse: HttpResponse<ApollonDiagram>) => {
-            response = receivedResponse;
+        apollonDiagramService.find(diagramId, courseId).subscribe((receivedDiagram) => {
+            response = receivedDiagram;
         });
 
         const requestWrapper = httpTestingController.expectOne({ url });
         requestWrapper.flush(responseObject);
 
         expect(requestWrapper.request.method).toBe('GET');
-        expect(response!.body).toEqual(responseObject);
-        expect(response!.status).toBe(200);
-    });
-
-    it('should delete a diagram', () => {
-        // Set up
-        const diagramId = 1;
-        const url = `${resourceUrl}/courses/${courseId}/apollon-diagrams/${diagramId}`;
-        const responseObject = apollonDiagram;
-
-        let response: HttpResponse<void>;
-
-        apollonDiagramService.delete(diagramId, courseId).subscribe((receivedResponse: HttpResponse<void>) => {
-            response = receivedResponse;
-        });
-
-        const requestWrapper = httpTestingController.expectOne({ url });
-        requestWrapper.flush(responseObject);
-
-        expect(requestWrapper.request.method).toBe('DELETE');
-        expect(response!.body).toEqual(responseObject);
-        expect(response!.status).toBe(200);
+        expect(response).toEqual(responseObject);
     });
 
     it('should get diagrams by course', () => {
@@ -113,17 +95,16 @@ describe('ApollonDiagramService', () => {
         const url = `${resourceUrl}/courses/${courseId}/apollon-diagrams`;
         const responseObject = [apollonDiagram];
 
-        let response: HttpResponse<ApollonDiagram[]>;
+        let response: ApollonDiagram[] | undefined;
 
-        apollonDiagramService.getDiagramsByCourse(courseId).subscribe((receivedResponse: HttpResponse<ApollonDiagram[]>) => {
-            response = receivedResponse;
+        apollonDiagramService.getDiagramsByCourse(courseId).subscribe((receivedDiagrams) => {
+            response = receivedDiagrams;
         });
 
         const requestWrapper = httpTestingController.expectOne({ url });
         requestWrapper.flush(responseObject);
 
         expect(requestWrapper.request.method).toBe('GET');
-        expect(response!.body).toEqual(responseObject);
-        expect(response!.status).toBe(200);
+        expect(response).toEqual(responseObject);
     });
 });

@@ -5,18 +5,19 @@
 Read the checked-in skill for the task at hand. Installation is optional for reading these files;
 see [Work with AI](documentation/docs/developer/work-with-ai.mdx) for native skill discovery.
 
-| Task                                                          | Guidance                                                   |
-| ------------------------------------------------------------- | ---------------------------------------------------------- |
-| Start a change, or decide which review comments to implement  | [scope-control](skills/scope-control/SKILL.md)             |
-| Run, write, or debug Playwright E2E tests                     | [e2e-pr-check](skills/e2e-pr-check/SKILL.md)               |
-| Diagnose failed, stuck, or missing CI checks                  | [ci-triage](skills/ci-triage/SKILL.md)                     |
-| Change server Java or investigate an architecture violation   | [server-arch-gates](skills/server-arch-gates/SKILL.md)     |
-| Change a database schema or fix a failing changeset           | [liquibase-migration](skills/liquibase-migration/SKILL.md) |
-| Change Angular application code or its TUM AET UI integration | [client-conventions](skills/client-conventions/SKILL.md)   |
-| Write or debug JUnit or Vitest tests                          | [write-tests](skills/write-tests/SKILL.md)                 |
-| Set up, build, or troubleshoot the local application          | [local-setup](skills/local-setup/SKILL.md)                 |
-| Test a change in a local browser across every affected screen | [browser-qa](skills/browser-qa/SKILL.md)                   |
-| Upgrade Spring or an overridden library version               | [spring-upgrade](skills/spring-upgrade/SKILL.md)           |
+| Task                                                           | Guidance                                                   |
+| -------------------------------------------------------------- | ---------------------------------------------------------- |
+| Start a change, or decide which review comments to implement   | [scope-control](skills/scope-control/SKILL.md)             |
+| Run, write, or debug Playwright E2E tests                      | [e2e-pr-check](skills/e2e-pr-check/SKILL.md)               |
+| Diagnose failed, stuck, or missing CI checks                   | [ci-triage](skills/ci-triage/SKILL.md)                     |
+| Change server Java or investigate an architecture violation    | [server-arch-gates](skills/server-arch-gates/SKILL.md)     |
+| Change a database schema or fix a failing changeset            | [liquibase-migration](skills/liquibase-migration/SKILL.md) |
+| Change Angular application code or its TUM AET UI integration  | [client-conventions](skills/client-conventions/SKILL.md)   |
+| Write or debug JUnit or Vitest tests                           | [write-tests](skills/write-tests/SKILL.md)                 |
+| Set up, build, or troubleshoot the local application           | [local-setup](skills/local-setup/SKILL.md)                 |
+| Test a change in a local browser across every affected screen  | [browser-qa](skills/browser-qa/SKILL.md)                   |
+| Upgrade Spring or an overridden library version                | [spring-upgrade](skills/spring-upgrade/SKILL.md)           |
+| Verify a change against the user documentation of its features | [verify-artemis](skills/verify-artemis/SKILL.md)           |
 
 Read the relevant guideline for a rule-governed change. Keep procedures in the matching skill.
 When changing a convention, update its skill and supporting documentation in the same change.
@@ -97,11 +98,16 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   not add them again. If TUM AET UI lacks a reusable feature, extend it in its repository
   ([ls1intum/tum-aet-ui-angular](https://github.com/ls1intum/tum-aet-ui-angular)) on native HTML,
   Angular Aria or stable Angular CDK primitives, then update `@tumaet/ui-angular`. [TUM AET UI](documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx)
-- Use semantic colour tokens, not primitive colours or the class names of the removed libraries.
-  [client theming](documentation/docs/developer/guidelines/client-theming.mdx)
-- Use only the text sizes `text-lg`, `text-sm` and `text-xs`, and never give a button its own height, vertical padding or
-  text size. `localRules/enforce-text-and-button-sizes` and stylelint check this.
-  [text and button sizes](documentation/docs/developer/guidelines/client-theming.mdx#text-and-button-sizes)
+- Colours, text sizes and button sizes are the same on every page, and CI rejects any other.
+  [colors and sizes](documentation/docs/developer/guidelines/client-colors-and-sizes.mdx)
+  - **Colours:** only the central ones, as a class (`text-state-danger`, `bg-surface-raised`, `bg-(--primary-bg)`) or a variable
+    (`var(--border-color)`). Never a value, a colour name or a Tailwind colour (`#fff`, `white`, `text-red-500`, `bg-white`), and no
+    class or variable that you did not find in the guideline (`bg-muted`, `text-foreground`, `var(--brand)`).
+  - **Text:** only `text-lg`, `text-sm` and `text-xs`, or `var(--text-lg)`, `var(--text-sm)` and `var(--text-xs)`. Text and headings
+    have their size already.
+  - **Buttons:** `tumAetUiButton` with a `severity`, also for a link that looks like a button. Never a height, a vertical padding or a
+    text size on it, and no own `<button>` with a border or a background.
+  - Do not add an exception to make a check pass. Use the existing colour or size, or ask.
 
 ### Everywhere
 

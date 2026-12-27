@@ -14,6 +14,7 @@ import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.TeamDTO;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Rich read DTO for a {@link StudentParticipation} as exposed in the tutor assessment views and the text editor
@@ -27,9 +28,9 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * selects the relevant submission (latest for assessment, by id in the editor), mirroring the previous entity payload.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TextParticipationDTO(Long id, String type, boolean testRun, InitializationState initializationState, ZonedDateTime initializationDate,
-        ZonedDateTime individualDueDate, UserNameDTO student, TeamDTO team, TextExerciseResponseDTO exercise, List<TextSubmissionAssessmentDTO> submissions)
-        implements Serializable {
+public record TextParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun,
+        InitializationState initializationState, ZonedDateTime initializationDate, ZonedDateTime individualDueDate, UserNameDTO student, TeamDTO team,
+        TextExerciseResponseDTO exercise, List<TextSubmissionAssessmentDTO> submissions) implements Serializable {
 
     /**
      * Converts a {@link StudentParticipation} into a {@link TextParticipationDTO}, without mapping the exercise (the

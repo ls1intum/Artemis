@@ -64,6 +64,22 @@ export class ExamStartEndPage {
         return await this.pressFinish();
     }
 
+    /**
+     * Opens the summary of the exam that was just handed in by loading the page again, which shows it right away. Use this whenever the test is
+     * about the content of the summary: the button of {@link pressShowSummary} counts down for ten seconds before it can be pressed.
+     * @param practiceExam whether the student took a practice exam, whose attempt has a page of its own that the client moves to first
+     */
+    async openSummary(practiceExam = false) {
+        await expect(this.page.locator('#showExamSummaryButton')).toBeVisible();
+        if (practiceExam) {
+            await this.page.waitForURL(/\/practice-exam\/\d+$/);
+        }
+        const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/student-exams/*/summary`);
+        await this.page.reload();
+        await responsePromise;
+    }
+
+    /** Presses the button that shows the summary after the hand-in. It is only enabled ten seconds after the hand-in, see {@link openSummary}. */
     async pressShowSummary() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/student-exams/*/summary`);
         await this.page.locator('#showExamSummaryButton').click();

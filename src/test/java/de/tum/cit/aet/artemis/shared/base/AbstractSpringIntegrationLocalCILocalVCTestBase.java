@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.PyrisPipelineService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentConfigurationOverrides;
 import de.tum.cit.aet.artemis.localci.service.DockerClientTestService;
+import de.tum.cit.aet.artemis.localci.service.LocalCIResultProcessingService;
 import de.tum.cit.aet.artemis.localci.service.LocalCIService;
 import de.tum.cit.aet.artemis.localci.service.LocalCITriggerService;
 import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
@@ -136,6 +137,13 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
 
     @Autowired
     protected LocalVCService versionControlService;
+
+    /**
+     * Injected here so that this lazy bean listens to the result queue before the first test starts a build. The listener processes one result for each result that arrives,
+     * so a result that arrived before it existed would stay in the queue and hold back the result of every later test.
+     */
+    @Autowired
+    protected LocalCIResultProcessingService localCIResultProcessingService;
 
     @MockitoSpyBean
     protected LocalCIService continuousIntegrationService;
