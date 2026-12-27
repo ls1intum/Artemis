@@ -4,7 +4,10 @@ import java.util.Map;
 
 import de.tum.cit.aet.artemis.aiworker.dto.SandboxPolicyDTO;
 
-final class SandboxTestPolicy {
+public final class SandboxTestPolicy {
+
+    /** Keeps the tests of the sandbox isolation from running next to other tests that start sandboxes. */
+    public static final String SANDBOX_RESOURCE = "docker-sandbox";
 
     private SandboxTestPolicy() {
     }

@@ -220,6 +220,7 @@ jobs:
               - 'supporting_scripts/analyze_java_files.py'
               - 'supporting_scripts/find_slow_queries.py'
             has_sandbox_tests:
+              - '.github/scripts/verify-suites-ran.mjs'
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-test.yml'
               - 'build.gradle'
