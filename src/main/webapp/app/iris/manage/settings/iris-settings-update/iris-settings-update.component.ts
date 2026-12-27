@@ -41,10 +41,13 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { FormToggleComponent } from 'app/shared-ui/form/form-toggle/form-toggle.component';
-import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { IrisLogoComponent } from 'app/iris/overview/iris-logo/iris-logo.component';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+
+const RATE_LIMIT_REQUESTS_FIELD: ValidationField = { labelKey: 'artemisApp.iris.settings.rateLimitRequests', elementId: 'rateLimitRequests' };
+const RATE_LIMIT_TIMEFRAME_FIELD: ValidationField = { labelKey: 'artemisApp.iris.settings.rateLimitTimeframe', elementId: 'rateLimitTimeframe' };
 
 /**
  * Component for editing Iris course-level settings.
@@ -186,7 +189,10 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
 
     /** What keeps the settings from being saved: only the rate limit of the administrators can be invalid. */
     protected readonly invalidReasons = computed<ValidationReason[]>(() =>
-        [...new Set([this.rateLimitRequestsError(), this.rateLimitTimeframeError()])].filter((key) => key !== undefined).map((key) => ({ translateKey: key, translateValues: {} })),
+        [
+            { translateKey: this.rateLimitRequestsError(), field: RATE_LIMIT_REQUESTS_FIELD },
+            { translateKey: this.rateLimitTimeframeError(), field: RATE_LIMIT_TIMEFRAME_FIELD },
+        ].flatMap(({ translateKey, field }) => (translateKey ? [{ translateKey, translateValues: {}, field }] : [])),
     );
 
     // Character limit for custom instructions
@@ -537,49 +543,10 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
         };
     }
 
-    /**
-     * Returns the effective rate limit configuration based on current form state.
-     * Updates live as the user types to provide immediate feedback.
-     */
+    /** The rate limit that applies once the settings are saved: the one that is entered, or the default of the installation while both fields are empty. */
     readonly effectiveRateLimitPreview = computed<IrisRateLimitConfiguration | undefined>(() => {
         const requests = this.rateLimitRequests();
-        const timeframe = this.rateLimitTimeframeHours();
-        const hasRequests = this.hasValue(requests);
-        const hasTimeframe = this.hasValue(timeframe);
-        const defaults = this.applicationDefaults();
-
-        // If both fields are empty, show application defaults
-        if (!hasRequests && !hasTimeframe) {
-            return defaults;
-        }
-
-        // If form is incomplete/invalid, show what's entered so far merged with defaults
-        // This gives visual feedback while typing
-        return {
-            requests: hasRequests ? requests : defaults?.requests,
-            timeframeHours: hasTimeframe ? timeframe : defaults?.timeframeHours,
-        };
-    });
-
-    /**
-     * Checks if the effective rate limit is unlimited (both null/undefined)
-     */
-    readonly isEffectiveRateLimitUnlimited = computed(() => {
-        const preview = this.effectiveRateLimitPreview();
-        return !preview || (preview.requests == null && preview.timeframeHours == null);
-    });
-
-    /**
-     * Checks if the effective requests limit is set (not null/undefined)
-     */
-    readonly hasEffectiveRequestsLimit = computed(() => {
-        return this.effectiveRateLimitPreview()?.requests != null;
-    });
-
-    /**
-     * Checks if the effective timeframe is set (not null/undefined)
-     */
-    readonly hasEffectiveTimeframeLimit = computed(() => {
-        return this.effectiveRateLimitPreview()?.timeframeHours != null;
+        const timeframeHours = this.rateLimitTimeframeHours();
+        return this.hasValue(requests) || this.hasValue(timeframeHours) ? { requests, timeframeHours } : this.applicationDefaults();
     });
 }

@@ -75,10 +75,7 @@
                                 </span>
 
                                 <div class="iris-support-description">
-                                    <span class="font-medium">{{
-                                        'artemisApp.iris.settings.supportLevel.description.' + currentSupportLevel() + '.title' | artemisTranslate
-                                    }}</span>
-                                    <p class="mt-2 mb-2">
+                                    <p class="mb-2">
                                         {{ 'artemisApp.iris.settings.supportLevel.description.' + currentSupportLevel() + '.text' | artemisTranslate }}
                                     </p>
                                     <div class="text-muted-color">
@@ -236,29 +233,22 @@
                                 <div class="mt-1 text-muted-color" jhiTranslate="artemisApp.iris.settings.rateLimitHelp"></div>
                             </div>
 
-                            <!-- Effective Rate Limit Display (live preview) -->
-                            <tumaet-ui-message severity="info" data-testid="iris-settings-effective-rate-limit">
-                                <strong jhiTranslate="artemisApp.iris.settings.effectiveRateLimit"></strong>:
-                                <span>
-                                    @if (isEffectiveRateLimitUnlimited()) {
-                                        <span jhiTranslate="artemisApp.iris.settings.unlimited"></span>
-                                    } @else {
-                                        @if (hasEffectiveRequestsLimit()) {
-                                            {{ effectiveRateLimitPreview()?.requests }}
-                                            <span jhiTranslate="artemisApp.iris.settings.requests"></span>
+                            <!-- The limit that applies once the settings are saved, so not while the fields are incomplete -->
+                            @if (!invalidReasons().length) {
+                                <tumaet-ui-message severity="info" data-testid="iris-settings-effective-rate-limit">
+                                    @let limit = effectiveRateLimitPreview();
+                                    <span>
+                                        <strong jhiTranslate="artemisApp.iris.settings.effectiveRateLimit"></strong>:
+                                        @if ((limit?.requests ?? undefined) === undefined) {
+                                            {{ 'artemisApp.iris.settings.unlimited' | artemisTranslate }}
+                                        } @else if ((limit?.timeframeHours ?? undefined) === undefined) {
+                                            {{ 'artemisApp.iris.settings.requestsInTotal' | artemisTranslate: { requests: limit?.requests } }}
                                         } @else {
-                                            <span jhiTranslate="artemisApp.iris.settings.unlimited"></span>
+                                            {{ 'artemisApp.iris.settings.requestsWithinTimeframe' | artemisTranslate: { requests: limit?.requests, hours: limit?.timeframeHours } }}
                                         }
-                                        <span jhiTranslate="artemisApp.iris.settings.per"></span>
-                                        @if (hasEffectiveTimeframeLimit()) {
-                                            {{ effectiveRateLimitPreview()?.timeframeHours }}
-                                            <span jhiTranslate="artemisApp.iris.settings.hours"></span>
-                                        } @else {
-                                            <span jhiTranslate="artemisApp.iris.settings.unlimitedTime"></span>
-                                        }
-                                    }
-                                </span>
-                            </tumaet-ui-message>
+                                    </span>
+                                </tumaet-ui-message>
+                            }
                         </div>
                     </jhi-form-section>
                 }

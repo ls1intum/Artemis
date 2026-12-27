@@ -68,15 +68,15 @@
                 "periodInput": {
                     "start": "Startdatum",
                     "end": "Enddatum",
-                    "explanation": "Der Zeitraum, in dem die Übungsgruppen im Semester stattfinden. Dies ist der Standardplan für jede Übungsgruppe. Er kann durch individuelle Zeitpläne überschrieben werden. Wenn du hier z.B. '01-01-2020 - 01-06-2020' eingibst, haben alle Übungsgruppen standardmäßig einen Zeitplan von '01-01-2020 - 01-06-2020'. Du kannst dies später für einzelne Übungsgruppen ändern.",
+                    "explanation": "Der Zeitraum, in dem die Übungsgruppen stattfinden. Er ist der Standard für jede Übungsgruppe, und du kannst für einzelne Gruppen später andere Daten wählen.",
                     "requiredValidationError": "Ein Zeitraum muss angegeben werden!",
                     "parseError": "Der Zeitraum muss im Format 'YYYY-MM-DD - YYYY-MM-DD' sein",
                     "invalidRangeError": "Der Zeitraum muss ein gültiger Datumsbereich sein"
                 },
                 "useTutorialGroupChannelsInput": {
-                    "label": "Artemis verwaltete Übungsgruppen-Kommunikationskanäle verwenden",
-                    "channelDeletionWarning": "Wenn diese Option deaktiviert wird, werden alle Übungsgruppen-Kommunikationskanäle gelöscht. Soll das wirklich gemacht werden?",
-                    "explanation": "Wenn diese Option aktiviert ist, erstellt Artemis für jede Übungsgruppe einen eigenen Kanal im Abschnitt 'Kommunikation' des Kurses. Der Kanal kann immer noch manuell verwaltet werden, aber Artemis führt einige allgemeine Verwaltungsaufgaben automatisch aus. Artemis fügt automatisch Studierende zum Kanal hinzu oder entfernt sie aus diesem, wenn sie sich für die Übungsgruppe an- oder abmelden. Der / Die zugewiesene Tutor:in der Übungsgruppe wird zum / zur Moderator:in des Kanals. Der Kanal wird gelöscht, wenn die Übungsgruppe gelöscht wird. Er kann nicht manuell gelöscht werden. Diese Option kann später noch geändert werden."
+                    "label": "Für jede Übungsgruppe einen Kanal erstellen",
+                    "channelDeletionWarning": "Du hast die Kanäle für Übungsgruppen ausgeschaltet. Beim Speichern werden alle Kanäle gelöscht, die Artemis für sie erstellt hat. Möchtest du das wirklich?",
+                    "explanation": "Artemis erstellt für jede Übungsgruppe einen Kanal im Kommunikationsbereich des Kurses. Studierende werden beim An- und Abmelden hinzugefügt und entfernt, und die Tutorin oder der Tutor moderiert den Kanal. Der Kanal wird zusammen mit der Übungsgruppe gelöscht. Du kannst diese Option später ändern."
                 }
             }
         },
@@ -87,7 +87,7 @@
                 "title": "Übungsgruppen-Verwaltung",
                 "freePeriodsButtons": "Freie Tage",
                 "creatTutorialGroupButton": "Neue Übungsgruppe",
-                "editConfigurationButton": "Globale Konfiguration bearbeiten",
+                "editConfigurationButton": "Einstellungen der Übungsgruppen bearbeiten",
                 "configurationRequiredForTutor": "Die Übungsgruppenverwaltung ist erst verfügbar, nachdem Lehrende die Übungsgruppen für diesen Kurs konfiguriert haben.",
                 "notAuthorized": "Du bist nicht berechtigt, auf die Übungsgruppenverwaltung dieses Kurses zuzugreifen.",
                 "deleteDialog": {
@@ -110,7 +110,7 @@
                 "timeZoneExplanation": "Für den Kurs muss eine Zeitzone konfiguriert werden, damit die Übungsgruppen-Termine entsprechend dieser Zeitzone korrekt geplant werden können.",
                 "configurationExplanation": "Der Kurs benötigt eine kursweite Konfiguration für die Übungsgruppen. Diese Konfiguration enthält Standardeinstellungen für alle Übungsgruppen.",
                 "configuration": "Der Kurs hat eine Konfiguration für die Übungsgruppen",
-                "createConfiguration": "Konfiguration erstellen",
+                "createConfiguration": "Übungsgruppen einrichten",
                 "continueToManagement": "Weiter"
             },
             "tutorialGroupRegistrations": {
@@ -385,10 +385,10 @@
                 "title": "Sitzungsverwaltung"
             },
             "createTutorialGroupsConfiguration": {
-                "title": "Globalen Übungsgruppen Konfiguration erstellen"
+                "title": "Übungsgruppen einrichten"
             },
             "editTutorialGroupsConfiguration": {
-                "title": "Globale Konfiguration bearbeiten"
+                "title": "Einstellungen der Übungsgruppen"
             }
         },
         "services": {

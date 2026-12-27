@@ -39,12 +39,12 @@
                 "variant": "Pipeline-Variante",
                 "variantHelp": "Wähle die KI-Pipeline-Variante für diesen Kurs.",
                 "proactiveHelp": "Proaktive Hilfe",
-                "proactiveStruggle": "Proaktive Schwierigkeitserkennung",
-                "proactiveStruggleHelp": "Wenn aktiviert, erkennt Iris in diesem Kurs von sich aus, wenn Studierende nicht weiterkommen, und bietet einen Hinweis an. Standardmäßig aus.",
-                "proactiveStruggleUnavailable": "Ein Administrator hat die proaktive Schwierigkeitserkennung für diese Artemis-Installation abgeschaltet, der Schalter wirkt daher nicht. Die Kurseinstellung bleibt erhalten und gilt wieder, sobald wieder eingeschaltet wird.",
-                "legacyBuildTriggers": "Artemis-eigene Nachrichten bei Build-Ergebnissen",
-                "legacyBuildTriggersHelp": "Artemis schickt von sich aus Iris-Nachrichten, wenn ein Build fehlschlägt oder wenn sich drei Abgaben in Folge nicht verbessern. Standardmäßig an und unabhängig von der Schwierigkeitserkennung. Für Kurse ausschalten, in denen die Schwierigkeitserkennung die build-getriebene Proaktivität allein besitzen soll, damit pro Build ein Eingriff ankommt statt zwei.",
-                "bothProactiveActiveWarning": "Beide proaktiven Mechanismen sind aktiv. Ein einzelner Build kann einen Hinweis der Schwierigkeitserkennung und eine Artemis-Nachricht auslösen, aus verschiedenen Pipelines und ohne Kenntnis voneinander.",
+                "proactiveStruggle": "Hinweise für Studierende, die nicht weiterkommen",
+                "proactiveStruggleHelp": "Iris erkennt, wenn Studierende bei einer Aufgabe nicht weiterkommen, und bietet ungefragt einen Hinweis an. Standardmäßig aus.",
+                "proactiveStruggleUnavailable": "Diese Hinweise sind für diese Artemis-Installation von der Administration abgeschaltet, der Schalter wirkt daher nicht. Deine Einstellung bleibt erhalten und gilt wieder, sobald sie wieder eingeschaltet werden.",
+                "legacyBuildTriggers": "Nachrichten nach erfolglosen Abgaben",
+                "legacyBuildTriggersHelp": "Iris schreibt Studierenden, wenn sich der Code einer Abgabe nicht bauen lässt oder wenn drei Abgaben in Folge das Ergebnis nicht verbessern. Standardmäßig an.",
+                "bothProactiveActiveWarning": "Beide Optionen sind an, daher können Studierende zwei Nachrichten zu derselben Abgabe erhalten. Schalte eine davon aus, um das zu vermeiden.",
                 "rateLimit": "Rate-Limit-Überschreibung",
                 "rateLimitHelp": "Lass beide Felder leer, um Anwendungsstandards zu verwenden. Setze 0 Anfragen, um die Iris-Nutzung zu blockieren. Zeitrahmen muss mindestens 1 Stunde sein.",
                 "rateLimitRequests": "Maximale Anfragen",
@@ -57,11 +57,7 @@
                     "timeframePositive": "Zeitrahmen muss mindestens 1 Stunde sein."
                 },
                 "effectiveRateLimit": "Effektives Rate-Limit",
-                "requests": "Anfragen",
-                "per": "pro",
-                "hours": "Stunden",
                 "unlimited": "unbegrenzt",
-                "unlimitedTime": "∞",
                 "generalTab": "Allgemein",
                 "irisLabel": "Iris",
                 "behavior": "Verhalten",
@@ -193,7 +189,9 @@
                         "placeholder": "Gib benutzerdefinierte Anweisungen für die KI ein (maximal 2048 Zeichen)"
                     }
                 },
-                "title": "Iris Einstellungen"
+                "title": "Iris Einstellungen",
+                "requestsWithinTimeframe": "{{ requests }} Anfragen innerhalb von {{ hours }} h",
+                "requestsInTotal": "insgesamt {{ requests }} Anfragen"
             },
             "error": {
                 "internal": "Ein interner Fehler ist aufgetreten"

@@ -258,7 +258,7 @@
                 "learnMore": "Learn more",
                 "loadFailed": "The Athena configuration of this course could not be loaded. Please reload the page to try again.",
                 "formativeFeedbackEnabled": {
-                    "label": "Formative feedback requests",
+                    "label": "Preliminary feedback requests",
                     "enabledHint": "Students can request preliminary AI feedback on their submissions before the due date.",
                     "disabledHint": "Students cannot request preliminary AI feedback in this course. Once enabled, you can optionally set a feedback style for text exercises."
                 },
@@ -271,7 +271,7 @@
                     "title": "Preliminary Feedback Style for Text Exercises",
                     "hint": "Applies to students' preliminary feedback requests on text exercises if they have not set their own feedback preference. Grading suggestions for tutors are not affected."
                 },
-                "exampleFeedbackLabel": "Example Feedback",
+                "exampleFeedbackLabel": "Example feedback on a partly correct answer",
                 "defaultFeedbackDetail": {
                     "label": "Feedback Detail",
                     "tooltip": "Choose whether your students get brief and straight to the point feedback or detailed feedback with explanations and examples.",
@@ -300,17 +300,17 @@
                     "whatAthenaCanDo": "What Athena can do",
                     "gradingFeedbackTitle": "Grading feedback suggestions",
                     "gradingFeedbackDesc": "Athena drafts feedback suggestions while tutors assess text, programming, and modeling submissions.",
-                    "formativeFeedbackTitle": "Formative feedback requests",
+                    "formativeFeedbackTitle": "Preliminary feedback requests",
                     "formativeFeedbackDesc": "Students can request preliminary AI feedback on their own submission before the due date.",
                     "exerciseTypesTitle": "Works across exercise types",
-                    "exerciseTypesDesc": "Grading suggestions cover text, programming, and modeling exercises. Formative feedback requests do too, but a programming exercise must be assessed semi-automatically.",
+                    "exerciseTypesDesc": "Grading suggestions cover text, programming, and modeling exercises. Preliminary feedback requests do too, but a programming exercise must be assessed semi-automatically.",
                     "whatToExpect": "What to expect",
                     "suggestionsNotGradesTitle": "Suggestions, not final grades",
-                    "suggestionsNotGradesDesc": "Tutors accept, edit, or discard every grading suggestion before they submit an assessment. Formative feedback comes with a provisional score that never counts toward the student's grade.",
+                    "suggestionsNotGradesDesc": "Tutors accept, edit, or discard every grading suggestion before they submit an assessment. Preliminary feedback comes with a provisional score that never counts toward the student's grade.",
                     "requestLimitTitle": "A limited number of requests",
                     "requestLimitDesc": "Students receive only a limited number of AI feedback results per exercise participation; failed requests do not count.",
                     "configurablePerFeatureTitle": "Configurable per feature",
-                    "configurablePerFeatureDesc": "Grading and formative feedback can be switched independently from the settings page."
+                    "configurablePerFeatureDesc": "Grading suggestions and preliminary feedback can be switched independently from the settings page."
                 }
             },
             "autoOrchestration": {

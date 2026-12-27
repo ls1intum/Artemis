@@ -26,7 +26,8 @@
                 "reason": "Reason",
                 "reasonPlaceholder": "Why do you need this course?",
                 "submit": "Submit request",
-                "dateError": "The start date must be before the end date."
+                "dateError": "The start date must be before the end date.",
+                "ready": "Ready to submit"
             },
             "success": "Your course request was submitted successfully. We'll be in touch soon.",
             "error": "The course request could not be submitted.",

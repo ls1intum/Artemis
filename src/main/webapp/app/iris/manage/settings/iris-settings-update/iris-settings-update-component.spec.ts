@@ -866,34 +866,6 @@ describe('IrisSettingsUpdateComponent', () => {
             await fixture.whenStable();
         });
 
-        it('should return application defaults when both fields are empty', async () => {
-            component.rateLimitRequests.set(undefined);
-            component.rateLimitTimeframeHours.set(undefined);
-
-            expect(component.effectiveRateLimitPreview()).toEqual({ requests: 50, timeframeHours: 12 });
-        });
-
-        it('should return entered values when both fields are filled', async () => {
-            component.rateLimitRequests.set(200);
-            component.rateLimitTimeframeHours.set(48);
-
-            expect(component.effectiveRateLimitPreview()).toEqual({ requests: 200, timeframeHours: 48 });
-        });
-
-        it('should merge entered values with defaults when only requests is filled', async () => {
-            component.rateLimitRequests.set(200);
-            component.rateLimitTimeframeHours.set(undefined);
-
-            expect(component.effectiveRateLimitPreview()).toEqual({ requests: 200, timeframeHours: 12 });
-        });
-
-        it('should merge entered values with defaults when only timeframe is filled', async () => {
-            component.rateLimitRequests.set(undefined);
-            component.rateLimitTimeframeHours.set(48);
-
-            expect(component.effectiveRateLimitPreview()).toEqual({ requests: 50, timeframeHours: 48 });
-        });
-
         it('should handle zero requests as a valid value', async () => {
             component.rateLimitRequests.set(0);
             component.rateLimitTimeframeHours.set(24);
@@ -909,75 +881,49 @@ describe('IrisSettingsUpdateComponent', () => {
         });
     });
 
-    describe('isEffectiveRateLimitUnlimited', () => {
+    describe('effective rate limit message', () => {
+        const effectiveRateLimit = () => {
+            fixture.detectChanges();
+            return fixture.nativeElement.querySelector('[data-testid="iris-settings-effective-rate-limit"]')?.textContent.replace(/\s+/g, ' ').trim();
+        };
+
         beforeEach(async () => {
-            routeParamsSubject.next({ courseId: '1' });
-            component.ngOnInit();
+            fixture.detectChanges();
             await fixture.whenStable();
-        });
-
-        it('should return false when defaults have values', async () => {
             component.rateLimitRequests.set(undefined);
             component.rateLimitTimeframeHours.set(undefined);
-            // applicationDefaults is { requests: 50, timeframeHours: 12 }
-
-            expect(component.isEffectiveRateLimitUnlimited()).toBe(false);
         });
 
-        it('should return false when explicit values are set', async () => {
-            component.rateLimitRequests.set(100);
-            component.rateLimitTimeframeHours.set(24);
+        it('should show the limit that is entered, and the defaults while both fields are empty', () => {
+            expect(effectiveRateLimit()).toContain('artemisApp.iris.settings.requestsWithinTimeframe');
+            expect(component.effectiveRateLimitPreview()).toEqual({ requests: 50, timeframeHours: 12 });
 
-            expect(component.isEffectiveRateLimitUnlimited()).toBe(false);
+            component.rateLimitRequests.set(200);
+            component.rateLimitTimeframeHours.set(48);
+
+            expect(effectiveRateLimit()).toContain('artemisApp.iris.settings.requestsWithinTimeframe');
+            expect(component.effectiveRateLimitPreview()).toEqual({ requests: 200, timeframeHours: 48 });
         });
 
-        it('should return true when defaults are null', async () => {
-            // Simulate unlimited defaults
-            component.applicationDefaults.set({ requests: undefined, timeframeHours: undefined });
+        it('should show no limit while the fields are incomplete, and the footer should name the missing field', () => {
+            component.rateLimitRequests.set(200);
+
+            expect(effectiveRateLimit()).toBeUndefined();
+            expect(component['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['rateLimitTimeframe']);
+
             component.rateLimitRequests.set(undefined);
-            component.rateLimitTimeframeHours.set(undefined);
+            component.rateLimitTimeframeHours.set(48);
 
-            expect(component.isEffectiveRateLimitUnlimited()).toBe(true);
-        });
-    });
-
-    describe('hasEffectiveRequestsLimit and hasEffectiveTimeframeLimit', () => {
-        beforeEach(async () => {
-            routeParamsSubject.next({ courseId: '1' });
-            component.ngOnInit();
-            await fixture.whenStable();
+            expect(effectiveRateLimit()).toBeUndefined();
+            expect(component['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['rateLimitRequests']);
         });
 
-        it('should return true when defaults have values and fields are empty', async () => {
-            component.rateLimitRequests.set(undefined);
-            component.rateLimitTimeframeHours.set(undefined);
+        it('should say that the requests are unlimited, or name them alone, when the defaults are incomplete', () => {
+            component.applicationDefaults.set({ requests: undefined, timeframeHours: 12 });
+            expect(effectiveRateLimit()).toBe('artemisApp.iris.settings.effectiveRateLimit: artemisApp.iris.settings.unlimited');
 
-            expect(component.hasEffectiveRequestsLimit()).toBe(true);
-            expect(component.hasEffectiveTimeframeLimit()).toBe(true);
-        });
-
-        it('should return true when explicit values are set', async () => {
-            component.rateLimitRequests.set(100);
-            component.rateLimitTimeframeHours.set(24);
-
-            expect(component.hasEffectiveRequestsLimit()).toBe(true);
-            expect(component.hasEffectiveTimeframeLimit()).toBe(true);
-        });
-
-        it('should return true for requests when requests is 0', async () => {
-            component.rateLimitRequests.set(0);
-            component.rateLimitTimeframeHours.set(24);
-
-            expect(component.hasEffectiveRequestsLimit()).toBe(true);
-        });
-
-        it('should return false when defaults are null and fields are empty', async () => {
-            component.applicationDefaults.set({ requests: undefined, timeframeHours: undefined });
-            component.rateLimitRequests.set(undefined);
-            component.rateLimitTimeframeHours.set(undefined);
-
-            expect(component.hasEffectiveRequestsLimit()).toBe(false);
-            expect(component.hasEffectiveTimeframeLimit()).toBe(false);
+            component.applicationDefaults.set({ requests: 50, timeframeHours: undefined });
+            expect(effectiveRateLimit()).toBe('artemisApp.iris.settings.effectiveRateLimit: artemisApp.iris.settings.requestsInTotal');
         });
     });
 });

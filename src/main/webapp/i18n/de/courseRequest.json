@@ -26,7 +26,8 @@
                 "reason": "Grund",
                 "reasonPlaceholder": "Warum benötigst du diesen Kurs?",
                 "submit": "Anfrage senden",
-                "dateError": "Das Startdatum muss vor dem Enddatum liegen."
+                "dateError": "Das Startdatum muss vor dem Enddatum liegen.",
+                "ready": "Bereit zum Senden"
             },
             "success": "Deine Kursanfrage wurde eingereicht. Wir melden uns in Kürze.",
             "error": "Die Kursanfrage konnte nicht gesendet werden.",

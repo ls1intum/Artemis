@@ -80,7 +80,7 @@
             "requestUserEmailTooltip": "Die E-Mail des Benutzers muss gesendet werden, da sie von Artemis benötigt wird, um den Benutzer zu erstellen oder zu finden",
             "edit": {
                 "noConfiguration": "Dieser Kurs hat keine LTI-Konfiguration. Schalte zuerst \"Onlinekurs (LTI)\" in den Kurseinstellungen ein.",
-                "platform": "LTI-Plattform",
+                "platform": "Plattform",
                 "documentationLink": "Detaillierte Anweisungen zur Konfiguration von LTI-Plattformen findest du in der",
                 "documentationLinkText": "LTI-Konfigurationsdokumentation",
                 "userPrefixTooltip": "Präfix für die neuen Benutzer, die für diesen Kurs erstellt werden. Es wird empfohlen, einen Wert zu verwenden, der die Benutzer eindeutig als Teil dieses Kurses identifiziert.",
@@ -156,10 +156,10 @@
             "selectContentFromCourse": "Wähle Inhalte aus dem Kurs {{ title }} aus",
             "deletePlatformError": "Die LTI-Plattform konnte nicht gelöscht werden",
             "selectContentTooltip": "Wähle deine bevorzugten Übungen aus und klicke dann auf die Schaltfläche Link, um diese in die Plattform zu integrieren.",
-            "externalToolSettings": "Externe Tool-Einstellungen",
-            "externalToolSettingsTooltip": "Ein Externes Tool ist für die Verknüpfung und Teilnahme an Übungen erforderlich und ermöglicht die nahtlose Integration mit externen Ressourcen und Aktivitäten",
-            "editExternalToolSettingsTooltip": "Bitte wähle ein Externes Tool für diesen Kurs, um eine erfolgreiche LTI-Kommunikation zu ermöglichen. Sobald ein vorkonfiguriertes Externes Tool ausgewählt wurde, ist dieser Online-Kurs für die Verknüpfung mit Übungen und die Teilnahme daran verfügbar.",
-            "selectExternalTool": "Wähle ein externes Tool",
+            "externalToolSettings": "LTI-Plattform",
+            "externalToolSettingsTooltip": "Die Lernplattform, zum Beispiel Moodle, mit der dieser Kurs verbunden ist. Sie wird benötigt, um Aufgaben und Vorlesungen von dort aus zu verlinken.",
+            "editExternalToolSettingsTooltip": "Wähle die Lernplattform, zum Beispiel Moodle, mit der dieser Kurs verbunden ist. Seine Aufgaben und Vorlesungen können dann von dort aus verlinkt werden.",
+            "selectExternalTool": "Wähle eine LTI-Plattform",
             "selectCourse": "Kurs wählen",
             "addNewPlatform": "Neue Plattformkonfiguration hinzufügen"
         },
