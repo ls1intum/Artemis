@@ -88,6 +88,25 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         expect(!!fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.exercise.form.packageName.maxlength"]')).toBe(invalid);
     });
 
+    it('should report a package name typed by the instructor, so it is no longer generated', () => {
+        const exercise = new ProgrammingExercise(undefined, undefined);
+        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        const onPackageNameEdited = vi.fn();
+        fixture.componentRef.setInput('programmingExercise', exercise);
+        fixture.componentRef.setInput(
+            'programmingExerciseCreationConfig',
+            Object.assign({}, programmingExerciseCreationConfigMock, { packageNameRequired: true, onPackageNameEdited }),
+        );
+        fixture.detectChanges();
+
+        const packageNameInput: HTMLInputElement = fixture.nativeElement.querySelector('#field_packageName');
+        packageNameInput.value = 'com.example.sorting';
+        packageNameInput.dispatchEvent(new Event('input'));
+
+        expect(onPackageNameEdited).toHaveBeenCalledOnce();
+        expect(exercise.packageName).toBe('com.example.sorting');
+    });
+
     describe('package name', () => {
         const show = async (language: ProgrammingLanguage, projectType: ProjectType | undefined, packageName: string) => {
             const exercise = new ProgrammingExercise(undefined, undefined);
