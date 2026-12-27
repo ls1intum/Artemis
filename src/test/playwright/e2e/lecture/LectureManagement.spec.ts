@@ -96,7 +96,7 @@ test.describe('Lecture management', { tag: '@fast' }, () => {
             const text = await Fixtures.get('loremIpsum-short.txt');
             await lectureManagement.openUnitsPage(lecture.id!);
             await lectureManagement.addTextUnit('Text unit', text!);
-            await expect(page.getByText('Text unit')).toBeVisible();
+            await expect(page.getByTestId('lecture-unit-name').filter({ hasText: /^Text unit$/ })).toBeVisible();
         });
 
         test('Adds an exercise unit to the lecture', async ({ exerciseAPIRequests, lectureManagement, page }) => {

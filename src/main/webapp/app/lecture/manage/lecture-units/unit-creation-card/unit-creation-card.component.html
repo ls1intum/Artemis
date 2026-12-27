@@ -7,7 +7,7 @@
                 <span [jhiTranslate]="option.label"></span>
             </button>
         } @else {
-            <a tumAetUiButton severity="secondary" variant="outlined" size="small" [id]="option.buttonId" [routerLink]="['./', option.route, 'create']">
+            <a tumAetUiButton severity="secondary" variant="outlined" size="small" [id]="option.buttonId" [routerLink]="option.link" [queryParams]="option.queryParams">
                 <fa-icon [icon]="option.icon" />
                 <span [jhiTranslate]="option.label"></span>
             </a>
