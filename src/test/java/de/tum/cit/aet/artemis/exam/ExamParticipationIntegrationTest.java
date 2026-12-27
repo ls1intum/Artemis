@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.withPrecision;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -735,13 +734,12 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // test the query needed for assessment information
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         exam.getExerciseGroups().forEach(group -> {
-            // The server counts the locks of the second round for the first round, so only the sum of both rounds is reliable.
             var locks = group.getExercises().stream()
-                    .flatMap(exercise -> Arrays
-                            .stream(resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2)))
-                    .mapToLong(DueDateStat::inTime).sum();
+                    .map(exercise -> resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2))
+                    .toList();
+            assertThat(locks).as("the first round is assessed completely").allSatisfy(rounds -> assertThat(rounds[0].inTime()).isZero());
             if (group.getExercises().stream().anyMatch(exercise -> !(exercise instanceof QuizExercise))) {
-                assertThat(locks).isEqualTo(studentExams.size());
+                assertThat(locks.stream().mapToLong(rounds -> rounds[1].inTime()).sum()).as("locks of the second round").isEqualTo(studentExams.size());
             }
         });
 
