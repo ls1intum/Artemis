@@ -3,7 +3,9 @@ const { verifyFork } = require('./sonar-pr.js');
 const project = 'ls1intum_Artemis';
 const metrics = ['new_duplicated_lines', 'new_duplicated_blocks', 'new_lines'];
 // Keep these roots aligned with sonar.sources in gradle/sonar.gradle.
-const sourcePath = /^src\/main\/(?:java|resources|webapp)(?:\/|$)/;
+const sourceRoot = /^src\/main\/(?:java|resources|webapp)(?:\/|$)/;
+// The specs lie beside the client code, but sonar.exclusions leaves them out, so Sonar reports no metrics for them.
+const isAnalyzedSource = (file) => sourceRoot.test(file) && !file.endsWith('.spec.ts');
 
 async function hasNoSonarSourceChanges(github, repo, pull) {
     // GitHub's pull request files endpoint lists at most 3,000 files.
@@ -14,8 +16,8 @@ async function hasNoSonarSourceChanges(github, repo, pull) {
     if (files.length !== expected || new Set(files.map((file) => file.filename)).size !== expected) return false;
 
     return files.every(({ filename, previous_filename: previous }) => {
-        if (typeof filename !== 'string' || filename.length === 0 || sourcePath.test(filename)) return false;
-        return previous === undefined || (typeof previous === 'string' && previous.length > 0 && !sourcePath.test(previous));
+        if (typeof filename !== 'string' || filename.length === 0 || isAnalyzedSource(filename)) return false;
+        return previous === undefined || (typeof previous === 'string' && previous.length > 0 && !isAnalyzedSource(previous));
     });
 }
 

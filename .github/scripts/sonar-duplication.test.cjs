@@ -84,6 +84,20 @@ test('accepts empty Sonar measures when the complete PR diff is outside the anal
     assert.deepEqual(await f.run(), { duplicatedLines: 0, duplicatedBlocks: 0, newLines: 0 });
 });
 
+test('accepts empty Sonar measures when only specs changed below the source roots', async () => {
+    const f = fixture();
+    f.state.measures = [];
+    f.state.files[0].filename = 'src/main/webapp/app/shared-ui/button.spec.ts';
+    assert.deepEqual(await f.run(), { duplicatedLines: 0, duplicatedBlocks: 0, newLines: 0 });
+});
+
+test('rejects empty Sonar measures when a source file became a spec', async () => {
+    const f = fixture();
+    f.state.measures = [];
+    f.state.files[0] = { filename: 'src/main/webapp/app/shared-ui/button.spec.ts', previous_filename: 'src/main/webapp/app/shared-ui/button.ts' };
+    await assert.rejects(f.run(), /unavailable Sonar metric/);
+});
+
 test('rejects empty Sonar measures when an analyzed source file changed', async () => {
     const f = fixture();
     f.state.measures = [];
