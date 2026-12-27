@@ -77,7 +77,7 @@
                 }
             </ng-container>
             <ng-container detailMoreActions>
-                @if (exercise.type === ExerciseType.TEXT && (exercise.isAtLeastEditor || exercise.isAtLeastInstructor)) {
+                @if (exercise.type === ExerciseType.TEXT && exercise.isAtLeastEditor) {
                     <button
                         tumAetUiButton
                         type="button"
@@ -92,11 +92,8 @@
                     </button>
                     <ng-template #moreActions
                         ><tumaet-ui-menu>
-                            @if (exercise.isAtLeastEditor) {
-                                <a tumAetUiMenuItem [routerLink]="plagiarismEnabled() ? 'plagiarism' : undefined" [disabled]="!plagiarismEnabled()" id="check-plagiarism-download"
-                                    ><span jhiTranslate="artemisApp.textExercise.checkPlagiarism"></span
-                                ></a>
-                            }</tumaet-ui-menu
+                            <a tumAetUiMenuItem [routerLink]="plagiarismEnabled() ? 'plagiarism' : undefined" [disabled]="!plagiarismEnabled()" id="check-plagiarism-download"
+                                ><span jhiTranslate="artemisApp.textExercise.checkPlagiarism"></span></a></tumaet-ui-menu
                     ></ng-template>
                 }
             </ng-container>

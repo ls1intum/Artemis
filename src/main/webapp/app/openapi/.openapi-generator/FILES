@@ -12,8 +12,6 @@ api/admin-lti-configuration-api.ts
 api/admin-lti-configuration-resources.ts
 api/admin-system-notification-api.ts
 api/admin-system-notification-resources.ts
-api/admin-text-assessment-event-api.ts
-api/admin-text-assessment-event-resources.ts
 api/apollon-conversion-api.ts
 api/apollon-diagram-api.ts
 api/apollon-diagram-resources.ts
@@ -156,8 +154,6 @@ api/student-exam-conduction-api.ts
 api/student-exam-conduction-resources.ts
 api/student-exam-resources.ts
 api/text-assessment-api.ts
-api/text-assessment-event-api.ts
-api/text-assessment-event-resources.ts
 api/text-assessment-resources.ts
 api/text-exercise-api.ts
 api/text-exercise-creation-update-api.ts
@@ -926,9 +922,6 @@ model/team.ts
 model/termination-reason.ts
 model/test-case.ts
 model/test-run-complaints-query.ts
-model/text-assessment-event-input.ts
-model/text-assessment-event-type.ts
-model/text-assessment-event.ts
 model/text-assessment-update.ts
 model/text-assessment.ts
 model/text-block-type.ts

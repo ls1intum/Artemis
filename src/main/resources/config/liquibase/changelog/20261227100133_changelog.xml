@@ -5,9 +5,27 @@
 
     <!--
         The table recorded which tutor clicked what during a text assessment, only to estimate working times. The feature is removed.
-        All nodes must be stopped. Restoring a WAR that uses this table requires the pre-upgrade database backup.
+        All nodes must be stopped. A rollback creates the table again without its rows.
     -->
     <changeSet id="20261227100133-01" author="krusche">
         <dropTable tableName="text_assessment_event"/>
+        <rollback>
+            <createTable tableName="text_assessment_event">
+                <column name="id" type="bigint" autoIncrement="true">
+                    <constraints nullable="false" primaryKey="true"/>
+                </column>
+                <column name="user_id" type="bigint"/>
+                <column name="timestamp" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="event_type" type="varchar(55)"/>
+                <column name="feedback_type" type="varchar(55)"/>
+                <column name="segment_type" type="varchar(55)"/>
+                <column name="course_id" type="bigint"/>
+                <column name="text_exercise_id" type="bigint"/>
+                <column name="participation_id" type="bigint"/>
+                <column name="submission_id" type="bigint"/>
+            </createTable>
+        </rollback>
     </changeSet>
 </databaseChangeLog>
