@@ -138,7 +138,7 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         const renderer = TestBed.inject(ProblemStatementRenderService);
         vi.spyOn(renderer, 'enabled').mockReturnValue(true);
         vi.spyOn(renderer, 'render').mockReturnValue(
-            of('<span class="artemis-task" data-test-ids="1" data-test-refs="&lt;testid&gt;1&lt;/testid&gt;,fails" data-task-name="A">A</span><br>'),
+            of('<span class="artemis-task" data-test-ids="1" data-test-refs="&lt;testid&gt;1&lt;/testid&gt;,fails" data-task-name="A">A</span>\n  <br>'),
         );
         fixture.componentRef.setInput('exercise', { id: 3, problemStatement: '[task][A](<testid>1</testid>,fails)' });
         comp['testCases'] = [{ id: 2, testName: 'fails' }];

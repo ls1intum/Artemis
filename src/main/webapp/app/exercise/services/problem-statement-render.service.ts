@@ -130,7 +130,9 @@ function statementBody(html: string): string | undefined {
         if (
             style &&
             element.matches('span.artemis-math') &&
-            /^font-size:1\.21em;(display:block;text-align:center;overflow-x:auto|display:inline-block;max-width:100%;overflow-x:auto;line-height:0;vertical-align:-?[\d.]+em)$/.test(style)
+            /^font-size:1\.21em;(display:block;text-align:center;overflow-x:auto|display:inline-block;max-width:100%;overflow-x:auto;line-height:0;vertical-align:-?[\d.]+em)$/.test(
+                style,
+            )
         ) {
             element.setAttribute('style', style);
         }

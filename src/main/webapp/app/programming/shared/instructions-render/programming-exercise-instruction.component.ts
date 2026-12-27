@@ -614,8 +614,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                       .map(Number);
             tasks.push({ id, taskName, testIds, completeString: marker.outerHTML });
             // The task component is a block of its own, so the line break of the server would only add an empty line.
-            if (marker.nextSibling instanceof HTMLBRElement) {
-                marker.nextSibling.remove();
+            if (marker.nextElementSibling?.tagName === 'BR') {
+                marker.nextElementSibling.remove();
             }
             const anchor = doc.createElement('span');
             anchor.className = `pe-${this.exercise()?.id}-task-${id} flex`;

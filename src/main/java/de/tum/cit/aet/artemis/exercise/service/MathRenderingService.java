@@ -10,7 +10,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.function.LongSupplier;
@@ -59,12 +58,12 @@ public class MathRenderingService {
 
     private final InFlightRequests<String, String> requests = new InFlightRequests<>();
 
-    public MathRenderingService(@Qualifier("mathRendererRestClient") RestClient client, JsonMapper mapper,
-            @Value("${artemis.math-renderer.url:http://localhost:8077}") String url, CacheManager cacheManager) {
+    public MathRenderingService(@Qualifier("mathRendererRestClient") RestClient client, JsonMapper mapper, @Value("${artemis.math-renderer.url:http://localhost:8077}") String url,
+            CacheManager cacheManager) {
         this.client = client;
         this.mapper = mapper;
         this.url = url;
-        this.cache = Objects.requireNonNull(cacheManager.getCache("mathFormulas"));
+        this.cache = cacheManager.getCache("mathFormulas");
     }
 
     private record Input(int id, String source, boolean display) {

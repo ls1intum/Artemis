@@ -132,8 +132,8 @@ public class ProblemStatementRenderingService {
 
     private static final Safelist HTML_SAFELIST = buildSafelist();
 
-    private static final List<org.commonmark.Extension> COMMONMARK_EXTENSIONS = List.of(TablesExtension.create(), StrikethroughExtension.create(),
-            AutolinkExtension.create(), AlertsExtension.builder().allowCustomTitles(true).build());
+    private static final List<org.commonmark.Extension> COMMONMARK_EXTENSIONS = List.of(TablesExtension.create(), StrikethroughExtension.create(), AutolinkExtension.create(),
+            AlertsExtension.builder().allowCustomTitles(true).build());
 
     private static final Parser COMMONMARK_PARSER = Parser.builder().extensions(COMMONMARK_EXTENSIONS).build();
 

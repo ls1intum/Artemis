@@ -7,8 +7,8 @@ import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.context.support.StaticMessageSource;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.support.StaticMessageSource;
 import org.springframework.web.client.RestClient;
 
 import de.tum.cit.aet.artemis.core.service.FileService;
