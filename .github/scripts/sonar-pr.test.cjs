@@ -542,6 +542,23 @@ for (const artifactName of ['Server JaCoCo XML', 'Vitest Coverage Report']) {
     });
 }
 
+for (const [shardCount, accepted] of [
+    [7, true],
+    [6, false],
+    [3, false],
+]) {
+    test(`Sonar coverage: a server report of ${shardCount} shards is ${accepted ? 'accepted, because a promoted commit can predate the four shards' : 'incomplete'}`, async () => {
+        const f = coverageFixture();
+        f.state.jobs = [
+            { name: 'Test / Server Tests Report', conclusion: 'success' },
+            ...Array.from({ length: shardCount }, (_, index) => ({ name: `Test / Server Tests (${index})`, conclusion: 'success' })),
+        ];
+        f.state.artifacts[0].name = 'Server JaCoCo XML';
+        if (accepted) assert.equal(await f.find(), '52');
+        else await assert.rejects(f.find(), /exact-source/);
+    });
+}
+
 test('Sonar coverage: a foreign revision is rejected before its artifacts are inspected', async () => {
     const f = coverageFixture();
     f.state.runs[0].head_sha = otherSha;

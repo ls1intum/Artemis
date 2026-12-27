@@ -111,6 +111,8 @@ async function findPrCoverage({ github, context, sha, base }) {
     }
     throw new Error('No successful exact-source test run with coverage artifacts and verified current target exists for this promoted PR');
 }
+// The full server suite has four shards. A promoted commit can have an older run, whose full suite had seven.
+const FULL_SUITE_SHARD_COUNTS = [4, 7];
 function coverageArtifacts(jobs, artifacts) {
     const tests = jobs.filter((job) => job.name.startsWith('Test / '));
     if (!tests.length || !tests.every((job) => ['success', 'skipped'].includes(job.conclusion))) return new Set();
@@ -121,7 +123,8 @@ function coverageArtifacts(jobs, artifacts) {
     for (const artifact of artifacts.filter((item) => !item.expired)) {
         if (['Vitest Coverage Report', 'Sonar Client Coverage'].includes(artifact.name) && succeeded('Test / Client Tests')) eligible.add(artifact.name);
         if (artifact.name === 'Sonar Server Coverage' && serverExecuted) eligible.add(artifact.name);
-        if (artifact.name === 'Server JaCoCo XML' && serverExecuted && shards.length === 4 && succeeded('Test / Server Tests Report')) eligible.add(artifact.name);
+        if (artifact.name === 'Server JaCoCo XML' && serverExecuted && FULL_SUITE_SHARD_COUNTS.includes(shards.length) && succeeded('Test / Server Tests Report'))
+            eligible.add(artifact.name);
     }
     if (serverExecuted && !eligible.has('Sonar Server Coverage') && !eligible.has('Server JaCoCo XML')) return new Set();
     return eligible;
