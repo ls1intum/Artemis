@@ -21,7 +21,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 
 import de.tum.cit.aet.artemis.core.config.OpenApiSchemaReferences;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBodyCustomizer;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
+import de.tum.cit.aet.artemis.notification.config.CourseNotificationOpenApiSchema;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -84,6 +87,8 @@ public class OpenAPIConfiguration {
      * </p>
      * <ul>
      * <li>Set the API title, version, and contact information on the OpenAPI {@link Info} object.</li>
+     * <li>Register the course notification payloads and compose the discriminated notification envelopes, see
+     * {@link CourseNotificationOpenApiSchema}. This runs first, so the composed schemas are renamed like every other DTO.</li>
      * <li>Keep the component schemas that are DTOs and strip the “DTO” suffix from their names, and keep enum schemas under their own name,
      * see {@link OpenApiSchemaReferences}. Every {@code $ref} of the document, wherever it is, follows the new name.</li>
      * <li>Remove any resource-name suffix from operation tags.</li>
@@ -100,6 +105,8 @@ public class OpenAPIConfiguration {
             openApi.info(new Info().title("Artemis Application Server API").version(version).contact(new Contact().email("krusche@tum.de").name("Stephan Krusche")));
 
             if (components != null && components.getSchemas() != null) {
+                CourseNotificationOpenApiSchema.registerPayloads(components);
+                CourseNotificationOpenApiSchema.composeEnvelopes(components);
                 Map<String, String> specificationNames = OpenApiSchemaReferences.specificationNames(components.getSchemas());
                 OpenApiSchemaReferences.renameReferences(openApi, specificationNames);
                 components.setSchemas(keepRenamedSchemas(components.getSchemas(), specificationNames));
@@ -191,6 +198,17 @@ public class OpenAPIConfiguration {
 
     private static String withoutResourceSuffix(String tag) {
         return tag.substring(0, tag.length() - RESOURCE_NUMBER_OF_CHARACTERS);
+    }
+
+    /**
+     * Documents the {@code 200} response of every handler annotated with {@link NullableSuccessBody} as possibly empty, so the generated client types it as
+     * {@code T | null}.
+     *
+     * @return the {@link OperationCustomizer} that applies {@link NullableSuccessBody}
+     */
+    @Bean
+    public OperationCustomizer nullableSuccessBodyCustomizer() {
+        return new NullableSuccessBodyCustomizer();
     }
 
     /**

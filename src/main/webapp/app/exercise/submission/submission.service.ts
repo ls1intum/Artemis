@@ -199,14 +199,6 @@ export class SubmissionService {
         return res.clone({ body });
     }
 
-    public convertSubmissionResponseFromServer<T extends Submission>(response: HttpResponse<T>): HttpResponse<T> {
-        const submission = response.body!;
-        setLatestSubmissionResult(submission, getLatestSubmissionResult(submission));
-        this.setSubmissionAccessRights(submission);
-        SubmissionService.convertConnectedParticipationFromServer(submission);
-        return response;
-    }
-
     /**
      * Sets the result and the access rights for the submission.
      *

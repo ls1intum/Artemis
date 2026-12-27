@@ -42,5 +42,4 @@ export interface Channel {
     subTypeReferenceStartDate?: string;
     subTypeReferenceEndDate?: string;
     subTypeReferenceDates?: ChannelSubTypeReferenceDates;
-    subTypeWithReferenceFromChannel?: Channel;
 }
