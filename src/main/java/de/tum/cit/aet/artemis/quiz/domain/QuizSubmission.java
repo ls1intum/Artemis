@@ -188,16 +188,7 @@ public class QuizSubmission extends Submission {
      * @param quizQuestions the quiz questions of the {@link QuizExercise} this submission belongs to. These questions are needed to calculate the score for each submitted answer.
      */
     public void calculateAndUpdateScores(List<QuizQuestion> quizQuestions) {
-        // set scores for all questions
-        for (QuizQuestion quizQuestion : quizQuestions) {
-            // search for submitted answer for this quizQuestion
-            SubmittedAnswer submittedAnswer = getSubmittedAnswerForQuestion(quizQuestion);
-            if (submittedAnswer != null) {
-                submittedAnswer.setScoreInPoints(quizQuestion.scoreForAnswer(submittedAnswer));
-            }
-        }
-        // set total score
-        setScoreInPoints(getScoreInPoints(quizQuestions));
+        setScoreInPoints(calculateScore(quizQuestions, true));
     }
 
     /**
@@ -207,13 +198,21 @@ public class QuizSubmission extends Submission {
      * @return the resulting score
      */
     public Double getScoreInPoints(List<QuizQuestion> quizQuestions) {
+        return calculateScore(quizQuestions, false);
+    }
+
+    private double calculateScore(List<QuizQuestion> quizQuestions, boolean updateAnswers) {
         double score = 0.0;
         // iterate through all quizQuestions of this quiz
         for (QuizQuestion quizQuestion : quizQuestions) {
             // search for submitted answer for this quizQuestion
             SubmittedAnswer submittedAnswer = getSubmittedAnswerForQuestion(quizQuestion);
             if (submittedAnswer != null) {
-                score += quizQuestion.scoreForAnswer(submittedAnswer);
+                double points = quizQuestion.scoreForAnswer(submittedAnswer);
+                if (updateAnswers) {
+                    submittedAnswer.setScoreInPoints(points);
+                }
+                score += points;
             }
         }
         return score;

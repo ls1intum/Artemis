@@ -938,14 +938,11 @@ test('Sonar policy: a manual scan fails before checkout or lookup if its token i
     await assert.rejects(f.prepare({ allowScan: false }), /Sonar token is required/);
     assert.deepEqual(f.calls, []);
 });
-for (const name of ['terminology', 'dead-code']) {
-    test('Sonar metadata: independent ' + name + ' checks skip body edits but still run on retargeting', () => {
-        const body = job(name);
-        const condition = (body.match(/    if: >-\n((?:      [^\n]*\n)+)/) ?? body.match(/    if: (.+)\n/))[1];
-        assert.equal(evaluatePolicy(condition, editEvent()), false);
-        assert.equal(evaluatePolicy(condition, editEvent({ retarget: true })), true);
-    });
-}
+test('Sonar metadata: the repository checks skip body edits but still run on retargeting', () => {
+    const condition = job('repository-checks').match(/    if: (.+)\n/)[1];
+    assert.equal(evaluatePolicy(condition, editEvent()), false);
+    assert.equal(evaluatePolicy(condition, editEvent({ retarget: true })), true);
+});
 for (const file of ['vitest.config.ts', 'config/testing/vitest.monaco.config.ts']) {
     test('Sonar scope: declared configuration inputs include coverage producer ' + file, () => {
         const block = workflow.match(/            has_sonar_config:\n((?:              - [^\n]*\n)+)/)[1];

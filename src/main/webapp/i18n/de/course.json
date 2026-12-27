@@ -172,7 +172,6 @@
             "totalScore": "Gesamtergebnis:",
             "title": "Titel",
             "color": "Farbe",
-            "courseIcon": "Kursicon",
             "shortName": "Kurzname",
             "maxComplaints": {
                 "title": "Max. Anzahl an Beschwerden pro Studierende:n",
@@ -258,16 +257,12 @@
                 "learnMore": "Mehr erfahren",
                 "loadFailed": "Die Athena-Konfiguration dieses Kurses konnte nicht geladen werden. Bitte lade die Seite neu, um es erneut zu versuchen.",
                 "formativeFeedbackEnabled": {
-                    "label": "Formative Feedbackanfragen",
-                    "enabledLabel": "Formative Feedbackanfragen sind aktiviert",
-                    "disabledLabel": "Formative Feedbackanfragen sind deaktiviert",
+                    "label": "Anfragen für vorläufiges Feedback",
                     "enabledHint": "Studierende können vor dem Abgabedatum vorläufiges KI-Feedback zu ihren Abgaben anfordern.",
                     "disabledHint": "Studierende können in diesem Kurs kein vorläufiges KI-Feedback anfordern. Nach dem Aktivieren kannst du optional einen Feedback-Stil für Textaufgaben festlegen."
                 },
                 "gradingFeedbackEnabled": {
                     "label": "Feedbackvorschläge zur Bewertung",
-                    "enabledLabel": "Feedbackvorschläge zur Bewertung sind aktiviert",
-                    "disabledLabel": "Feedbackvorschläge zur Bewertung sind deaktiviert",
                     "enabledHint": "Tutor:innen sehen beim Bewerten von Text-, Programmier- und Modellierungsabgaben Feedbackvorschläge von Athena.",
                     "disabledHint": "Tutor:innen bewerten Abgaben in diesem Kurs ohne Feedbackvorschläge von Athena."
                 },
@@ -275,7 +270,7 @@
                     "title": "Stil des vorläufigen Feedbacks für Textaufgaben",
                     "hint": "Gilt für vorläufige Feedbackanfragen von Studierenden zu Textaufgaben, sofern sie keine eigene Feedback-Präferenz festgelegt haben. Bewertungsvorschläge für Tutor:innen sind davon nicht betroffen."
                 },
-                "exampleFeedbackLabel": "Beispiel-Feedback",
+                "exampleFeedbackLabel": "Beispiel-Feedback zu einer teilweise richtigen Antwort",
                 "defaultFeedbackDetail": {
                     "label": "Feedback-Detailgrad",
                     "tooltip": "Wähle, ob deine Studierenden kurzes und direkt auf den Punkt gebrachtes oder detailliertes Feedback mit Erklärungen und Beispielen erhalten.",
@@ -292,6 +287,8 @@
                 },
                 "settingsPage": {
                     "title": "Athena-Einstellungen",
+                    "general": "Allgemein",
+                    "savedAtOnce": "Änderungen werden sofort gespeichert.",
                     "sidebarTitle": "Athena"
                 },
                 "aboutAthenaModal": {
@@ -302,17 +299,17 @@
                     "whatAthenaCanDo": "Was Athena kann",
                     "gradingFeedbackTitle": "Feedbackvorschläge zur Bewertung",
                     "gradingFeedbackDesc": "Athena entwirft Feedbackvorschläge, während Tutor:innen Text-, Programmier- und Modellierungsabgaben bewerten.",
-                    "formativeFeedbackTitle": "Formative Feedbackanfragen",
+                    "formativeFeedbackTitle": "Anfragen für vorläufiges Feedback",
                     "formativeFeedbackDesc": "Studierende können vor dem Abgabedatum vorläufiges KI-Feedback zu ihrer eigenen Abgabe anfordern.",
                     "exerciseTypesTitle": "Funktioniert bei allen Aufgabentypen",
-                    "exerciseTypesDesc": "Feedbackvorschläge zur Bewertung gibt es für Text-, Programmier- und Modellierungsaufgaben. Formative Feedbackanfragen ebenfalls, Programmieraufgaben müssen dafür aber halbautomatisch bewertet werden.",
+                    "exerciseTypesDesc": "Feedbackvorschläge zur Bewertung gibt es für Text-, Programmier- und Modellierungsaufgaben. Vorläufiges Feedback ebenfalls, Programmieraufgaben müssen dafür aber halbautomatisch bewertet werden.",
                     "whatToExpect": "Was dich erwartet",
                     "suggestionsNotGradesTitle": "Vorschläge, keine endgültigen Bewertungen",
-                    "suggestionsNotGradesDesc": "Tutor:innen übernehmen, bearbeiten oder verwerfen jeden Feedbackvorschlag, bevor sie eine Bewertung abschicken. Formatives Feedback enthält eine vorläufige Punktzahl, die nie in die Note der Studierenden eingeht.",
+                    "suggestionsNotGradesDesc": "Tutor:innen übernehmen, bearbeiten oder verwerfen jeden Feedbackvorschlag, bevor sie eine Bewertung abschicken. Vorläufiges Feedback enthält eine vorläufige Punktzahl, die nie in die Note der Studierenden eingeht.",
                     "requestLimitTitle": "Eine begrenzte Anzahl an Anfragen",
                     "requestLimitDesc": "Pro Aufgabenteilnahme erhalten Studierende nur eine begrenzte Anzahl an KI-Feedbackergebnissen; fehlgeschlagene Anfragen zählen nicht.",
                     "configurablePerFeatureTitle": "Pro Funktion konfigurierbar",
-                    "configurablePerFeatureDesc": "Feedbackvorschläge zur Bewertung und formative Feedbackanfragen können auf der Einstellungsseite unabhängig voneinander geschaltet werden."
+                    "configurablePerFeatureDesc": "Feedbackvorschläge zur Bewertung und vorläufiges Feedback können auf der Einstellungsseite unabhängig voneinander geschaltet werden."
                 }
             },
             "autoOrchestration": {
@@ -470,7 +467,18 @@
                     "maxComplaintTextLimit": "Zeichen pro Beschwerde",
                     "maxComplaintResponseTextLimit": "Zeichen pro Antwort",
                     "maxRequestMoreFeedbackTimeDays": "Tage für Feedbackanfragen",
-                    "enrollmentConfirmationMessage": "Bestätigungsnachricht"
+                    "enrollmentConfirmationMessage": "Bestätigungsnachricht",
+                    "courseIcon": "Kursicon",
+                    "shortName": "Kurzname",
+                    "description": "Kursbeschreibung",
+                    "testCourse": "Testkurs",
+                    "timeZone": "Zeitzone der Übungsgruppen",
+                    "defaultProgrammingLanguage": "Standard-Programmiersprache",
+                    "enrollmentStartDate": "Einschreibungsbeginn",
+                    "enrollmentEndDate": "Einschreibungsende",
+                    "unenrollmentEndDate": "Spätestes Datum zur Austragung",
+                    "organizations": "Organisationen des Kurses",
+                    "codeOfConduct": "Verhaltenskodex"
                 },
                 "toggles": {
                     "complaints": {
@@ -733,7 +741,7 @@
             },
             "studentWelcomeContext": {
                 "label": "Lernansatz",
-                "hint": "Optional",
+                "hint": "Studierende sehen das beim ersten Besuch.",
                 "tooLong": "Verwenden Sie höchstens 2.000 Zeichen.",
                 "help": "Hinweise, wie man in diesem Kurs lernt. Studierende sehen sie beim ersten Besuch der Startseite des Kurses, und sie werden für optionale KI-Begrüßungen verwendet."
             }

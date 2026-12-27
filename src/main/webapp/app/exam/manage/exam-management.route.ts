@@ -280,10 +280,6 @@ export const examManagementRoutes: Routes = [
                 canActivate: [UserRouteAccessService],
             },
             {
-                path: ':examId/exercise-groups/:exerciseGroupId/text-exercises/:exerciseId/tutor-effort-statistics',
-                loadChildren: () => import('app/text/manage/tutor-effort/tutor-effort-statistics.route').then((m) => m.tutorEffortStatisticsRoute),
-            },
-            {
                 path: ':examId/students',
                 loadComponent: () => import('app/exam/manage/students/exam-students.component').then((m) => m.ExamStudentsComponent),
                 resolve: {

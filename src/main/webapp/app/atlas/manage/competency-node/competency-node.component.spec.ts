@@ -43,6 +43,17 @@ describe('CompetencyNodeComponent', () => {
         expect(sizeUpdateEmitSpy).toHaveBeenCalled();
     });
 
+    it('should show the progress of a student as it arrives', () => {
+        expect(fixture.nativeElement.textContent).toContain('71 %');
+    });
+
+    it('should show the average of a course, which arrives as a fraction, as a whole percentage', () => {
+        fixture.componentRef.setInput('competencyNode', { ...competencyNode, value: 0.57142857, valueType: 'AVERAGE_MASTERY_PROGRESS' });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.textContent).toContain('57 %');
+    });
+
     it('should check if competency is green', () => {
         expect(component.isGreen()).toBeFalsy();
     });

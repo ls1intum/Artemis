@@ -55,9 +55,17 @@ public sealed interface SubmittedAnswerAfterEvaluationDTO
      * @return the created SubmittedAnswerAfterEvaluationDTO object
      */
     static SubmittedAnswerAfterEvaluationDTO of(final SubmittedAnswer submittedAnswer) {
+        return of(submittedAnswer, QuizQuestionWithSolutionDTO.of(submittedAnswer.getQuizQuestion()));
+    }
+
+    /**
+     * @param submittedAnswer the student's own answer
+     * @param question        the common question and its solution
+     * @return the answer including the shared question
+     */
+    static SubmittedAnswerAfterEvaluationDTO of(SubmittedAnswer submittedAnswer, QuizQuestionWithSolutionDTO question) {
         Long id = submittedAnswer.getId();
         Double score = submittedAnswer.getScoreInPoints();
-        QuizQuestionWithSolutionDTO question = QuizQuestionWithSolutionDTO.of(submittedAnswer.getQuizQuestion());
         return switch (submittedAnswer) {
             case MultipleChoiceSubmittedAnswer answer ->
                 new MultipleChoiceSubmittedAnswerAfterEvaluationDTO(id, score, question, MultipleChoiceSubmittedAnswerWithSolutionDTO.of(answer));

@@ -689,6 +689,27 @@ describe('UserManagementComponent', () => {
         request.flush({ users: [], totalAffectedObjects: 0, categories: [] });
     });
 
+    it('should keep the selection and the checkbox for all users after the users were loaded again', () => {
+        const createUser = (id: number) => {
+            const user = new User(id);
+            user.login = `user-${id}`;
+            return user;
+        };
+        component.currentAccount.set(createUser(3));
+        component.users.set([createUser(1), createUser(2), createUser(3)]);
+        component.toggleAllUserSelection();
+        expect(component['areAllUsersSelected']()).toBe(true);
+
+        const reloaded = [createUser(1), createUser(2), createUser(3)];
+        component['onSuccess'](reloaded, new HttpHeaders());
+        expect(component.selectedUsers()).toEqual([reloaded[0], reloaded[1]]);
+        expect(component.selectedUsers()[0]).toBe(reloaded[0]);
+        expect(component['areAllUsersSelected']()).toBe(true);
+
+        component['onSuccess']([], new HttpHeaders());
+        expect(component['areAllUsersSelected']()).toBe(false);
+    });
+
     it('should add and remove user from selected users', () => {
         const testUser = new User();
         testUser.login = '1';

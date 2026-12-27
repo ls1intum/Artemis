@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { ActivatedRoute } from '@angular/router';
 import { User } from 'app/account/user/user.model';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
@@ -7,24 +8,20 @@ import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.uti
 import { OrganizationManagementService } from 'app/admin/organization-management/organization-management.service';
 import { OrganizationSelectorComponent } from 'app/admin/organization-selector/organization-selector.component';
 import { Organization } from 'app/admin/organization-management/organization.model';
-import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiChipComponent } from '@tumaet/ui-angular/chip';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { PASSWORD_MAX_BYTES, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PROFILE_JENKINS, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from 'app/app.constants';
-import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AdminUserService } from 'app/account/user/shared/admin-user.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FindLanguageFromKeyPipe } from 'app/foundation/language/find-language-from-key.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
@@ -34,6 +31,20 @@ import { Authority } from 'app/foundation/constants/authority.constants';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { passwordMaxBytesValidator } from 'app/account/shared/password-max-bytes.validator';
 import { UserCourseRolesComponent } from 'app/admin/user-management/course-roles/user-course-roles.component';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+
+/** The controls that can keep the user from being saved, in the order of the form. */
+const VALIDATED_FIELDS: readonly (ValidationField & { control: string })[] = [
+    { control: 'login', labelKey: 'artemisApp.userManagement.login', elementId: 'login' },
+    { control: 'firstName', labelKey: 'artemisApp.userManagement.firstName', elementId: 'firstName' },
+    { control: 'lastName', labelKey: 'artemisApp.userManagement.lastName', elementId: 'lastName' },
+    { control: 'email', labelKey: 'artemisApp.userManagement.email', elementId: 'email' },
+    { control: 'visibleRegistrationNumber', labelKey: 'artemisApp.userManagement.registrationNumber', elementId: 'visibleRegistrationNumber' },
+    { control: 'password', labelKey: 'global.menu.account.password', elementId: 'password' },
+];
 
 @Component({
     selector: 'jhi-user-management-update',
@@ -43,7 +54,9 @@ import { UserCourseRolesComponent } from 'app/admin/user-management/course-roles
         FormsModule,
         ReactiveFormsModule,
         TranslateDirective,
-        TumAetUiTooltipDirective,
+        CdkScrollable,
+        FormFooterComponent,
+        FormSectionComponent,
         HelpIconComponent,
         TumAetUiFormFieldComponent,
         TumAetUiInputDirective,
@@ -51,10 +64,8 @@ import { UserCourseRolesComponent } from 'app/admin/user-management/course-roles
         TumAetUiSelectComponent,
         TumAetUiChipComponent,
         TumAetUiButtonComponent,
-        TumAetUiButtonDirective,
         TumAetUiDialogComponent,
         OrganizationSelectorComponent,
-        FaIconComponent,
         ArtemisTranslatePipe,
         AdminTitleBarTitleDirective,
         UserCourseRolesComponent,
@@ -73,8 +84,7 @@ export class UserManagementUpdateComponent implements OnInit {
     private readonly credentialRevocationConfirmationService = inject(CredentialRevocationConfirmationService);
     private readonly destroyRef = inject(DestroyRef);
 
-    protected readonly faBan = faBan;
-    protected readonly faSave = faSave;
+    protected readonly generalSectionKey = formSectionKey('general');
 
     /** Controls visibility of the declarative organization-selector dialog. */
     readonly orgSelectorVisible = signal(false);
@@ -97,7 +107,7 @@ export class UserManagementUpdateComponent implements OnInit {
     /** Available languages for selection */
     readonly languages = signal<string[]>(undefined!);
 
-    /** Language options ({ label, value }) derived for the PrimeNG select. */
+    /** Language options ({ label, value }) of the language select. */
     readonly languageOptions = computed(() => (this.languages() ?? []).map((language) => ({ label: this.findLanguageFromKeyPipe.transform(language), value: language })));
 
     /** Whether a random password should be generated (new users) or the old password kept (existing users). */
@@ -135,6 +145,9 @@ export class UserManagementUpdateComponent implements OnInit {
 
     /** The reactive form for editing user properties */
     editForm!: FormGroup; // initialized in ngOnInit() via initializeForm()
+
+    /** The fields that keep the user from being saved, for the footer. */
+    protected readonly invalidReasons = signal<ValidationReason[]>([]);
 
     /** Original login for detecting changes */
     private oldLogin?: string;
@@ -327,7 +340,7 @@ export class UserManagementUpdateComponent implements OnInit {
         }
         this.editForm = this.fb.group({
             id: ['', []],
-            login: ['', [Validators.required, Validators.minLength(USERNAME_MIN_LENGTH), Validators.maxLength(USERNAME_MAX_LENGTH)]],
+            login: ['', [Validators.required, Validators.minLength(USERNAME_MIN_LENGTH), Validators.maxLength(USERNAME_MAX_LENGTH), Validators.pattern(/^[_.@A-Za-z0-9-]*$/)]],
             firstName: ['', [Validators.required, Validators.maxLength(USERNAME_MAX_LENGTH)]],
             lastName: ['', [Validators.required, Validators.maxLength(USERNAME_MAX_LENGTH)]],
             password: ['', [Validators.minLength(PASSWORD_MIN_LENGTH), Validators.maxLength(PASSWORD_MAX_LENGTH), passwordMaxBytesValidator]],
@@ -352,7 +365,17 @@ export class UserManagementUpdateComponent implements OnInit {
             .get('internal')
             ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => this.updatePasswordValidators());
+        this.editForm.statusChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.updateInvalidReasons());
         this.editForm.patchValue(this.user());
+        if (this.user().id === undefined && !this.user().langKey) {
+            this.editForm.get('langKey')?.setValue(this.languages()?.[0]); // The server uses the same language when none is given
+        }
+    }
+
+    private updateInvalidReasons(): void {
+        this.invalidReasons.set(
+            VALIDATED_FIELDS.filter(({ control }) => this.editForm.get(control)?.invalid).map((field) => ({ translateKey: field.labelKey, translateValues: {}, field })),
+        );
     }
 
     /**

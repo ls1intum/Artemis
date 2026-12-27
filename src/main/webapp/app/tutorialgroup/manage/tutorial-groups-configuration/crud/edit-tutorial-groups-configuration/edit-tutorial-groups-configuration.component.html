@@ -1,3 +1,9 @@
 <jhi-loading-indicator-container [isLoading]="isLoading()">
-    <jhi-tutorial-groups-configuration-form [formData]="formData()" [isEditMode]="true" (formSubmitted)="updateTutorialGroupsConfiguration($event)" [course]="course()" />
+    <jhi-tutorial-groups-configuration-form
+        [formData]="formData()"
+        [isEditMode]="true"
+        [isSaving]="isLoading()"
+        (formSubmitted)="updateTutorialGroupsConfiguration($event)"
+        [course]="course()"
+    />
 </jhi-loading-indicator-container>

@@ -86,7 +86,7 @@ artemis:
             images:
                 java:
                     # possible overrides: maven, gradle
-                    default: "ls1tum/artemis-maven-template:java25-7"
+                    default: "ls1tum/artemis-maven-template:java25-9"
                     maven_blackbox: "ghcr.io/uni-passau-artemis/artemis-dejagnu:25"
                 kotlin:
                     # possible overrides: maven, gradle
@@ -467,9 +467,6 @@ server:
 # Properties to be exposed on the /management/info endpoint via DeduplicatedEnvironmentInfoContributor.
 # Define keys in camelCase here; INFO_* environment-variable overrides (necessarily all-lowercase) are case-normalized back to these camelCase keys.
 info:
-    # Specifies whether text assessment analytics service (TextAssessmentEventResource) is enabled/disabled
-    # default value set to false
-    textAssessmentAnalyticsEnabled: false
     studentExamStoreSessionData: true
     localLLMDeploymentEnabled: false # Defines whether local on-premise LLMs are available or not
     # Comma separated hosts that images in markdown (posts, problem statements, ...) may be loaded from, for example "images.example.org, *.cdn.example.org".
