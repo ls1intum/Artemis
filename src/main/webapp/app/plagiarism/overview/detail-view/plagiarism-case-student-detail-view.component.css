@@ -8,8 +8,8 @@
 }
 
 .plagiarism-case .case-header {
-    background-color: var(--artemis-dark);
-    color: white;
+    background-color: var(--navbar-bg);
+    color: var(--text-on-dark);
     flex-shrink: 0;
     padding: 1.5rem;
 }

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.dto.WeaviateDateUtil;
 
@@ -27,13 +28,20 @@ public record ExamSearchableEntityDTO(Long examId, Long courseId, String examTit
      * @throws org.hibernate.LazyInitializationException if required relationships are not loaded
      */
     public static ExamSearchableEntityDTO fromExam(Exam exam) {
-        return new ExamSearchableEntityDTO(exam.getId(), exam.getCourse().getId(), exam.getTitle(), buildDescription(exam), exam.getVisibleDate(), exam.getStartDate(),
-                exam.getEndDate(), !exam.getExamMode().isReal());
+        return fromMetadata(new ExamSearchMetadataDTO(exam.getId(), exam.getCourse().getId(), exam.getTitle(), exam.getStartText(), exam.getEndText(), exam.getVisibleDate(),
+                exam.getStartDate(), exam.getEndDate(), exam.getExamMode()));
     }
 
-    private static String buildDescription(Exam exam) {
-        String start = exam.getStartText();
-        String end = exam.getEndText();
+    /**
+     * @param exam projected exam fields
+     * @return the same description and practice flag used when the exam is first indexed
+     */
+    public static ExamSearchableEntityDTO fromMetadata(ExamSearchMetadataDTO exam) {
+        return new ExamSearchableEntityDTO(exam.id(), exam.courseId(), exam.title(), buildDescription(exam.startText(), exam.endText()), exam.visibleDate(), exam.startDate(),
+                exam.endDate(), !exam.examMode().isReal());
+    }
+
+    private static String buildDescription(String start, String end) {
         boolean hasStart = start != null && !start.isBlank();
         boolean hasEnd = end != null && !end.isBlank();
         if (hasStart && hasEnd) {

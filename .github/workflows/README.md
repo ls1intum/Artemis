@@ -8,9 +8,7 @@ children + one required status check**.
 `ci.yml` is the single CI entry point. It registers every trigger that should run the main
 CI pipeline (pull requests, pushes to `develop` / `main` / `release/*`, published Artemis
 releases, merge-queue runs, and a manual `workflow_dispatch`) so that the answer to "what
-runs on event X?" is in exactly one file. Scoped package releases (`@tumaet/*`)
-do not run Artemis builds or Android tests. TUM AET UI uses `release-tum-aet-ui.yml`: a manual run on a
-branch validates; a run on an `@tumaet/ui-angular@<version>` tag validates and stages for npm approval.
+runs on event X?" is in exactly one file.
 
 The one deliberate exception is `ci-gradle-wrapper.yml`: besides being called by `ci.yml` for
 Gradle-related pull requests, it also runs directly on pushes to `develop`, `main`, and `release/*`.
@@ -107,9 +105,9 @@ client — Java/TypeScript style, lint, type-check, architecture, plus the Java-
 (class-dependency caps, query over-fetching). `test` (`ci-test.yml`) runs only the server and
 client test suites and the AI worker sandbox tests. On draft PRs the whole `test` workflow is deferred,
 while `quality` still runs relevant style, lint, architecture and type checks on GitHub-hosted runners.
-On drafts, **Quality / Client Style and Compilation** also compiles the test TypeScript with
-`pnpm exec tsc --project config/client/tsconfig.spec.json` after the existing compilation prebuild,
-so draft test-code type errors remain visible. This split (mirroring Angular/TypeScript/Vite) keeps a 30-second style
+On drafts, **Quality / Client Style and Compilation** also type-checks the client with
+`pnpm run type-check:client` after the existing compilation prebuild, so draft test-code type errors and the
+type-aware Angular signal rules remain visible. This split (mirroring Angular/TypeScript/Vite) keeps a 30-second style
 failure from being buried behind the multi-minute test jobs; the Java analyses are the server
 half of a symmetric `quality` stage, alongside the client checks.
 
@@ -235,11 +233,11 @@ artifact. Coverage reporters show the validation scope and only publish tables f
 - All three outputs are **deny-lists** in the `relevant` step, so a path nobody has classified runs
   the suite. The server suite is skipped only if every changed file is markdown, `LICENSE`,
   documentation, a client file (`src/main/webapp/**`), a client test (`src/test/javascript`,
-  `src/test/vitest`), Playwright (`src/test/playwright`), or under `packages/` or `skills/`. The
+  `src/test/vitest`), Playwright (`src/test/playwright`), or under `skills/`. The
   client suite is skipped only if every changed file is markdown, `LICENSE`, documentation, or under
   `src/main/java`, `src/main/resources`, `src/test/java` or `src/test/resources`. `build.gradle`
-  and `gradle/` are deliberately in neither list: `supporting_scripts/client/prebuild.mjs` reads the
-  app version from `build.gradle`, and the `test:rules` spec reads `gradle/profile_{dev,prod}.gradle`.
+  is deliberately in neither list: `supporting_scripts/client/prebuild.mjs` reads the app version
+  from it.
 - Server tests read some files that the deny-lists (and `build`) treat as irrelevant: the
   translations under `src/main/webapp/i18n/`, `documentation/docs/developer/feature-usage-catalogue.mdx`
   and the markdown templates under `src/main/resources/` (`has_server_test_inputs`). Changing any of
@@ -262,10 +260,9 @@ artifact. Coverage reporters show the validation scope and only publish tables f
   gets no image, because neither E2E nor a deploy needs it, and a deploy of such a commit has no
   `sha-<commit>` image to find.
 - Only `pull_request` events select individual affected suites. When the Test stage is selected,
-  a push to `develop`, a merge group, a manual run and a release other than a `@tumaet/*` one run both suites, because the coverage badge and Sonar read both
+  a push to `develop`, a merge group, a manual run and a release run both suites, because the coverage badge and Sonar read both
   suites' coverage there and `develop` is where anything that slipped past a pull request's own run
-  would show up. `@tumaet/*` release tags skip `detect-changes` and with it `test`, like every other
-  Artemis job. Area filtering can skip an irrelevant Test stage; use the manual bypass to run every job.
+  would show up. Area filtering can skip an irrelevant Test stage; use the manual bypass to run every job.
 - A pull request with 3000 changed files or more expands every suite's relevance: the changed files come from the pulls
   API, which stops at 3000, so the filters may not have seen all of them. That covers the server
   suite, the client suite, E2E, the PR image and the Liquibase checks (`has_liquibase`). Draft test/E2E
@@ -295,8 +292,8 @@ relative to the merge base with the actual PR target; missing history falls back
   generated inputs, configuration, unsupported resources, deletions/renames and graph failures retain
   full validation. Strict test compilation prepares assets once; `--prebuilt` reuses them for test
   execution, including full fallbacks. Standalone callers still prepare assets by default.
-  Ready PRs retain strict test TypeScript compilation and custom ESLint-rule tests in the client suite.
-  Drafts compile test TypeScript in **Quality / Client Style and Compilation**. A selected test failure fails;
+  Ready PRs retain the strict client type check and the custom lint-rule tests in the client suite.
+  Drafts run the type check in **Quality / Client Style and Compilation**. A selected test failure fails;
   it does not retry as a full suite.
 - **E2E:** mapped application changes run their module tests, declared cross-module consumer workflows,
   changed E2E specs and login/logout/system-health smoke specs. The checked-in dependency contract must
@@ -305,7 +302,8 @@ relative to the merge base with the actual PR target; missing history falls back
   exam-management UI fixes do not inherit the shared student-course container's exam dependency.
   A mixed change still unions the broader files' consumers.
   Java/client unit tests and documentation accompanying a bugfix do not force full E2E. Neither do the
-  exact ESLint and Stylelint entrypoints or TUM AET UI stories excluded from the production build.
+  exact ESLint, Oxlint and Stylelint entrypoints. A TUM AET UI version update changes `package.json` and
+  `pnpm-lock.yaml` and therefore always runs the complete client and E2E suites.
   In mixed changes the selector still evaluates the runtime changes and their consumers. Shared runtime,
   configuration, Playwright helpers and unknown dependencies do. The selector resolves exact spec paths
   and computes a disjoint remaining set. Ordinary eligible PRs intentionally omit Phase 2; full callers
@@ -424,6 +422,7 @@ reports link to the full workflow logs, which retain every finding. Transient ex
 `ci-build.yml` builds the server and client once, in `build-war`, and every Docker image packages that `.war`
 through the Dockerfile's `external_builder` stage instead of building the application inside the image:
 
+- `exam-pdf` tests and builds the exam PDF renderer (`ci-exam-pdf.yml`) and publishes it with the tag of the commit, except for forks. E2E and test servers pull that tag.
 - `docker-pr` pushes an amd64 image per role for internal pull requests (`pr-<number>`, `sha-<commit>`), which E2E and test
   server deployments pull.
 - When the build runs for any other event (a push, a merge group, a release or a manual run), `docker-release-platform`
@@ -678,8 +677,8 @@ additions within the configured analysis scope.
 
 ### Scope, coverage and runner cost
 
-Analysis runs on GitHub-hosted `ubuntu-latest` with Java 25, Node 26, client dependencies, the TUM
-AET UI package build and compiled Java bytecode. It skips the Angular application bundle and never
+Analysis runs on GitHub-hosted `ubuntu-latest` with Java 25, Node 26, client dependencies and
+compiled Java bytecode. It skips the Angular application bundle and never
 reruns tests. Drafts, superseded revisions and changes entirely outside Sonar's source/configuration
 scope skip analysis. Unknown scope and the 3,000-file API limit expand validation. Draft promotion
 or PR retargeting starts current validation. Body/title edits neither cancel source validation nor

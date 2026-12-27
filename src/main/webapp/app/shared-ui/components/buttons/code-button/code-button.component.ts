@@ -26,12 +26,7 @@ import { map } from 'rxjs/operators';
 import { notUndefined } from 'app/foundation/util/string-pure.utils';
 import { FeatureToggleDirective } from 'app/foundation/feature-toggle/feature-toggle.directive';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
-
-export enum RepositoryAuthenticationMethod {
-    Password = 'password',
-    Token = 'token',
-    SSH = 'ssh',
-}
+import { RepositoryAuthenticationMethod } from './repository-authentication-method.model';
 
 export type CodeButtonSize = 'small' | 'default';
 
@@ -110,7 +105,7 @@ export class CodeButtonComponent {
     private readonly authenticationMethodDataResource = resource({
         params: ({ chain }) => this.getAuthenticationMethodDataResourceParams(chain),
         loader: ({ params }) => {
-            return this.loadAuthenticationMethodData(params.repositoryUri, params.login, params.tokenUrl);
+            return this.loadAuthenticationMethodData(params.repositoryUri, params.tokenUrl);
         },
     });
     private readonly theiaLinkDataResource = resource({
@@ -199,14 +194,9 @@ export class CodeButtonComponent {
         if (!user) {
             throw new Error('Resolved user resource contained no user');
         }
-        const login = user.login;
-        if (!login) {
-            throw new Error('Resolved user resource contained no login');
-        }
         const tokenUrl = chain(this.tokenUrlResource);
         return {
             repositoryUri: this.repositoryUri(),
-            login,
             tokenUrl,
         };
     }
@@ -287,13 +277,13 @@ export class CodeButtonComponent {
         return { status: 'resolved', value: url };
     }
 
-    private async loadAuthenticationMethodData(repositoryUri: string, login: string, tokenUrl: string | undefined): Promise<NonEmptyArray<AuthenticationMethodData>> {
+    private async loadAuthenticationMethodData(repositoryUri: string, tokenUrl: string | undefined): Promise<NonEmptyArray<AuthenticationMethodData>> {
         const authenticationMethods = this.getAuthenticationMethods();
 
         const authenticationMethodData = (
             await Promise.all(
                 authenticationMethods.map((authenticationMethod) => {
-                    return this.getAuthenticationMethodData(authenticationMethod, repositoryUri, login, tokenUrl);
+                    return this.getAuthenticationMethodData(authenticationMethod, repositoryUri, tokenUrl);
                 }),
             )
         ).filter(notUndefined);
@@ -314,7 +304,6 @@ export class CodeButtonComponent {
     private async getAuthenticationMethodData(
         authenticationMethod: RepositoryAuthenticationMethod,
         repositoryUri: string,
-        login: string,
         tokenUrl: string | undefined,
     ): Promise<AuthenticationMethodData | undefined> {
         switch (authenticationMethod) {
@@ -322,8 +311,6 @@ export class CodeButtonComponent {
                 return this.getSshAuthenticationMethodData(repositoryUri);
             case RepositoryAuthenticationMethod.Token:
                 return this.getTokenAuthenticationMethodData(tokenUrl);
-            case RepositoryAuthenticationMethod.Password:
-                return this.getPasswordAuthenticationMethodData(repositoryUri, login);
         }
     }
 
@@ -442,16 +429,6 @@ export class CodeButtonComponent {
             throw new Error(`Unexpected error during valid ${operation} ${tokenType} token request: Server did not return token in response body.`);
         }
         return token;
-    }
-
-    private getPasswordAuthenticationMethodData(repositoryUri: string, login: string): AuthenticationMethodData {
-        const credentials = `://${login}@`;
-        const url = this.insertCredentialsIntoUrl(repositoryUri, credentials);
-
-        return {
-            authenticationMethod: RepositoryAuthenticationMethod.Password,
-            url,
-        };
     }
 
     /**

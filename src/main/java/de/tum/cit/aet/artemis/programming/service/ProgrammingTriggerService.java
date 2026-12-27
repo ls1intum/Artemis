@@ -516,6 +516,10 @@ public class ProgrammingTriggerService {
      */
     public void triggerTemplateBuildAndNotifyUser(long programmingExerciseId, String commitHash, SubmissionType submissionType, RepositoryType triggeredByPushTo)
             throws EntityNotFoundException {
+        // A newer tests push may have arrived since the solution result was processed.
+        if (submissionType == SubmissionType.TEST && programmingSubmissionRepository.isSupersededTestCommit(programmingExerciseId, commitHash)) {
+            return;
+        }
         TemplateProgrammingExerciseParticipation templateParticipation = programmingExerciseParticipationService
                 .findTemplateParticipationByProgrammingExerciseId(programmingExerciseId);
         // If for some reason the programming exercise does not have a template participation, we can only log and abort.

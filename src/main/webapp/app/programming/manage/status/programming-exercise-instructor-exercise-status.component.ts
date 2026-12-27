@@ -72,7 +72,7 @@ export class ProgrammingExerciseInstructorExerciseStatusComponent implements OnD
             this.templateParticipationSubscription?.unsubscribe();
             if (participation?.id !== undefined) {
                 this.templateParticipationSubscription = this.participationWebsocketService
-                    .subscribeForLatestResultOfParticipation(participation.id, false, this.exercise()?.id)
+                    .subscribeForLatestResultOfParticipation(participation.id, false, this.exercise())
                     .pipe(filter((result) => !!result))
                     .subscribe((result) => this.latestTemplateResult.set(result));
             }
@@ -87,7 +87,7 @@ export class ProgrammingExerciseInstructorExerciseStatusComponent implements OnD
             this.solutionParticipationSubscription?.unsubscribe();
             if (participation?.id !== undefined) {
                 this.solutionParticipationSubscription = this.participationWebsocketService
-                    .subscribeForLatestResultOfParticipation(participation.id, false, this.exercise()?.id)
+                    .subscribeForLatestResultOfParticipation(participation.id, false, this.exercise())
                     .pipe(filter((result) => !!result))
                     .subscribe((result) => this.latestSolutionResult.set(result));
             }

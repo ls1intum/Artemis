@@ -411,6 +411,19 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     /**
+     * A course that never had an icon has no file to serve. That is a missing file, not a server error, whichever filename the client asks for.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetCourseIconOfCourseWithoutIconIsNotFound() throws Exception {
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        assertThat(course.getCourseIcon()).isNull();
+
+        request.get("/api/core/files/courses/" + course.getId() + "/icons/icon.png", HttpStatus.NOT_FOUND, byte[].class);
+        request.get("/api/core/files/course/icons/" + course.getId() + "/icon.png", HttpStatus.NOT_FOUND, byte[].class);
+    }
+
+    /**
      * A client can hold the URL of a profile picture the user has removed since. That is a missing file, not a server error.
      */
     @Test
@@ -1707,6 +1720,29 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         examTestRepository.save(exam);
         userUtilService.changeUser(TEST_PREFIX + "student1");
         assertThat(request.get(examBackgroundUrl(dndQuestion), HttpStatus.OK, byte[].class)).isNotEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetDragAndDropPicturesOfExamQuizAfterTheEndWithoutHandInUntilSummaryIsPublished() throws Exception {
+        var dndQuestion = createExamDragAndDropQuestion(ZonedDateTime.now().minusHours(3), ZonedDateTime.now().minusHours(1));
+        var exam = dndQuestion.getExercise().getExerciseGroup().getExam();
+        exam.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
+        exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
+        examTestRepository.save(exam);
+        // the attempt was not handed in, but its working time is over
+        var studentExam = addStudentExamWithExercise(dndQuestion);
+        long userId = studentExam.getUser().getId();
+        var courseIds = List.of(exam.getCourse().getId());
+
+        request.get(examBackgroundUrl(dndQuestion), HttpStatus.FORBIDDEN, byte[].class);
+        assertThat(studentExamTestRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds, ZonedDateTime.now()))
+                .doesNotContain(dndQuestion.getExercise().getId());
+
+        exam.setExamSummaryPublicationDate(ZonedDateTime.now().minusMinutes(1));
+        examTestRepository.save(exam);
+        assertThat(request.get(examBackgroundUrl(dndQuestion), HttpStatus.OK, byte[].class)).isNotEmpty();
+        assertThat(studentExamTestRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds, ZonedDateTime.now())).contains(dndQuestion.getExercise().getId());
     }
 
     @Test

@@ -2,7 +2,7 @@
 id: database-tips
 title: Useful Database Commands
 sidebar_label: Database Tips
-last_reviewed: 2026-11-14
+last_reviewed: 2026-12-24
 ---
 
 import Callout from '../../src/components/Callout/Callout';
@@ -61,8 +61,61 @@ spring:
 
 2. Stop Artemis.
 
-3. Create a database backup using `mysqldump --databases Artemis > Artemis.sql`.
-   This dump is called `Artemis.sql` in the following steps.
+<Callout variant={CalloutVariant.warning}>
+
+**For version 10.10 or later in steps 1 and 5**, clean up duplicate open quiz submissions
+before taking the conversion dump. PostgreSQL allows at most one open submission per quiz
+participation. If duplicates remain, step 8 stops when it tries to create the unique index.
+If you are migrating an earlier version, skip this cleanup. The first start on PostgreSQL
+with version 10.10 or later handles the duplicates.
+
+The next statements change MySQL data. **Back up and verify the source database before running them.**
+Keep this backup until the migration is complete.
+
+```bash
+mysqldump --databases Artemis > Artemis.before-cleanup.sql.tmp &&
+    mv Artemis.before-cleanup.sql.tmp Artemis.before-cleanup.sql
+```
+
+Run the following SQL on the stopped instance's MySQL database. It keeps the oldest open submission
+by ID for each participation. It deletes empty duplicates and marks duplicates with answers, results
+or versions as submitted so their data survives.
+
+```sql
+DELETE FROM submission
+WHERE id IN (
+    SELECT ranked.id
+    FROM (
+        SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.participation_id ORDER BY s.id) AS row_rank
+        FROM submission s
+        WHERE s.discriminator = 'Q' AND (s.submitted IS NULL OR s.submitted = FALSE) AND s.participation_id IS NOT NULL
+    ) ranked
+    WHERE ranked.row_rank > 1
+      AND NOT EXISTS (SELECT 1 FROM submitted_answer a WHERE a.submission_id = ranked.id)
+      AND NOT EXISTS (SELECT 1 FROM result r WHERE r.submission_id = ranked.id)
+      AND NOT EXISTS (SELECT 1 FROM submission_version v WHERE v.submission_id = ranked.id)
+);
+
+UPDATE submission
+SET submitted = TRUE
+WHERE id IN (
+    SELECT ranked.id
+    FROM (
+        SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.participation_id ORDER BY s.id) AS row_rank
+        FROM submission s
+        WHERE s.discriminator = 'Q' AND (s.submitted IS NULL OR s.submitted = FALSE) AND s.participation_id IS NOT NULL
+    ) ranked
+    WHERE ranked.row_rank > 1
+);
+```
+
+</Callout>
+
+3. Create the MySQL dump for conversion. Keep it separate from the backup made before cleanup.
+
+```bash
+mysqldump --databases Artemis > Artemis.sql.tmp && mv Artemis.sql.tmp Artemis.sql
+```
 
 <Callout variant={CalloutVariant.info}>
 
@@ -71,7 +124,7 @@ Use `--databases Artemis` rather than `--all-databases`, so the dump holds the A
 </Callout>
 
 4. Copy the `docker-compose.yml` file into the same directory as the `Artemis.sql` database dump
-   and run the following commands to convert the `Artemis.sql` dump into `Artemis.pg.sql` that is usable by PostgreSQL.
+   and save `pgloader.load` next to it. Use a fresh project directory on a trusted host with free ports 3306 and 5432.
 
 **docker-compose.yml with helper containers for MySQL and PostgreSQL:**
 
@@ -84,9 +137,9 @@ authentication plugin, which MySQL **disabled by default in 8.4** and **removed 
 against a default MySQL 8.4 (where the plugin can still be switched back on with
 `--mysql-native-password=ON`) and against any MySQL 9.x or 26.x (where it is gone for good), and neither
 `caching_sha2_password` (the default) nor `sha256_password` is a usable alternative.
-This container is a throwaway format converter that only ever talks to `pgloader` on a local Docker
-network, so running an older MySQL here is safe, but do not copy this snippet as a template for a
-real Artemis deployment.
+Use these temporary helpers only on a trusted host. They accept connections without passwords
+from the local host and the migration network. Stop the containers after conversion and keep the
+persistent volumes and dumps protected until you have verified the migration.
 
 </Callout>
 
@@ -97,6 +150,11 @@ services:
         environment:
             - MYSQL_DATABASE=Artemis
             - MYSQL_ALLOW_EMPTY_PASSWORD=yes
+        healthcheck:
+            test: ["CMD", "mysql", "--protocol=tcp", "-h", "127.0.0.1", "-uroot", "-e", "SELECT 1"]
+            interval: 5s
+            timeout: 5s
+            retries: 60
         # Bind to localhost only: this helper runs with an empty root password and TLS disabled,
         # so it must never be reachable from outside the host.
         ports:
@@ -126,6 +184,11 @@ services:
             - POSTGRES_HOST_AUTH_METHOD=trust
             - TZ=UTC
             - PGTZ=UTC
+        healthcheck:
+            test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "root", "-d", "Artemis"]
+            interval: 5s
+            timeout: 5s
+            retries: 60
         # Bind to localhost only: POSTGRES_HOST_AUTH_METHOD=trust accepts any connection without
         # a password, so this must never be reachable from outside the host.
         ports:
@@ -163,29 +226,6 @@ Four details in that file are easy to get wrong and expensive to discover late:
 The named volumes are not in the original snippet either. Without them a container restart discards an import that can take a long time to repeat.
 
 </Callout>
-
-**Commands to transform the MySQL dump into a PostgreSQL one:**
-
-```bash
-   #! /usr/bin/env bash
-
-   # start the temporary MySQL and Postgres containers
-   docker compose up -d
-
-   # import database dump into MySQL
-   docker compose exec -T mysql mysql < Artemis.sql
-
-   # use pgloader to transfer data from MySQL to Postgres
-   docker run --rm --platform linux/amd64 --network=artemis-db-migration \
-       -v "$PWD/pgloader.load:/tmp/pgloader.load:ro" \
-       docker.io/dimitri/pgloader pgloader /tmp/pgloader.load
-
-   # dump the Postgres data in a format that can be imported in the actual database
-   docker compose exec -T postgres pg_dump -Ox Artemis > Artemis.pg.sql
-
-   # clean up
-   docker compose down
-```
 
 **pgloader.load, in the same directory:**
 
@@ -242,6 +282,26 @@ Note that pgloader names the target schema after the source database. The helper
 
 </Callout>
 
+**Convert the MySQL dump**
+
+Run this block in Bash after saving both files. The temporary databases must be ready before the import.
+If a command fails, inspect the logs and correct the problem before continuing. Check the pgloader
+summary for errors and rejected rows before using the dump.
+
+```bash
+(
+    set -eu
+    docker compose up -d --wait
+    docker compose exec -T mysql mysql -uroot < Artemis.sql
+    docker run --rm --platform linux/amd64 --network=artemis-db-migration \
+        -v "$PWD/pgloader.load:/tmp/pgloader.load:ro" \
+        docker.io/dimitri/pgloader pgloader /tmp/pgloader.load
+    docker compose exec -T postgres pg_dump -Ox Artemis > Artemis.pg.sql.tmp
+    mv Artemis.pg.sql.tmp Artemis.pg.sql
+    docker compose down
+)
+```
+
 5. Update the Artemis config to connect to an _empty_ new PostgreSQL database (see [Connecting Artemis to PostgreSQL](#connecting-artemis-to-postgresql)).
    Start Artemis, wait until it has finished starting up and created the schema, and stop it again.
 
@@ -251,176 +311,200 @@ Use the same version `V` that was connected to MySQL before.
 
 </Callout>
 
-6. Dump the schema Artemis has created on the PostgreSQL server in the previous step using
+6. Dump the schema from the new PostgreSQL database after stopping Artemis. Set `PGHOST`, `PGPORT`,
+   `PGUSER` and `PGDATABASE` in your shell for this specific database. Use your normal PostgreSQL
+   authentication method. Verify the connection before you continue.
 
 ```bash
-   pg_dump -Ox Artemis > empty.pg.sql
+psql -X -h "${PGHOST:?}" -p "${PGPORT:?}" -U "${PGUSER:?}" -d "${PGDATABASE:?}" -c '\conninfo'
 ```
 
-7. Now the database schema as created by Artemis (`empty.pg.sql`) and the one containing the actual data migrated from MySQL (`Artemis.pg.sql`) need to be merged.
+```bash
+pg_dump -Ox -h "${PGHOST:?}" -p "${PGPORT:?}" -U "${PGUSER:?}" -d "${PGDATABASE:?}" > empty.pg.sql.tmp &&
+    mv empty.pg.sql.tmp empty.pg.sql
+```
 
-Use the following script like `python3 ./merge.py > merged.pg.sql` to create the merged database dump.
+7. Save the Python script as `merge.py` alongside `empty.pg.sql` and `Artemis.pg.sql`.
+   It takes the schema and Liquibase history from the new database and application data from the converted dump.
+   Run the following command only after saving the script. Continue only if it succeeds.
 
-**merge.py database dump merge script:**
+```bash
+python3 ./merge.py > merged.pg.sql.tmp && mv merged.pg.sql.tmp merged.pg.sql
+```
 
 ```python
-   #! /usr/bin/env python3
+#! /usr/bin/env python3
 
-   """
-   Merges two database dumps
-   - empty.pg.sql
-   - Artemis.pg.sql
-   created from an Artemis database where `empty.pg.sql` contains a fresh DB
-   schema as created by the first start of Artemis from a new database, and
-   `Artemis.pg.sql` is a dump from an Artemis database that was converted from
-   MySQL to PostgreSQL using pgloader.
+"""
+Merges two database dumps
+- empty.pg.sql
+- Artemis.pg.sql
+created from an Artemis database where `empty.pg.sql` contains a fresh DB
+schema as created by the first start of Artemis from a new database, and
+`Artemis.pg.sql` is a dump from an Artemis database that was converted from
+MySQL to PostgreSQL using pgloader.
 
-   It is merged so that the schema definitions are taken from `empty.pg.sql` and
-   the actual data comes from `Artemis.pg.sql`. That is what undoes pgloader's
-   lowercasing of constraint names and its conversion of MySQL enum columns into
-   PostgreSQL enum types.
+It is merged so that the schema definitions are taken from `empty.pg.sql` and
+the actual data comes from `Artemis.pg.sql`. That is what undoes pgloader's
+lowercasing of constraint names and its conversion of MySQL enum columns into
+PostgreSQL enum types.
 
-   Two tables are taken from the schema side as well: databasechangelog and
-   databasechangeloglock. Their contents describe the schema rather than the
-   application's data, and both the list of applied changesets and the checksum
-   recorded for each of them differ between MySQL and PostgreSQL. A changeset
-   written for one database only is absent from the other's list, and a changeset
-   whose content varies by database, either through a dbms attribute or through a
-   property that resolves to a different value, hashes differently.
+Two tables are taken from the schema side as well: databasechangelog and
+databasechangeloglock. Their contents describe the schema rather than the
+application's data, and both the list of applied changesets and the checksum
+recorded for each of them differ between MySQL and PostgreSQL. A changeset
+written for one database only is absent from the other's list, and a changeset
+whose content varies by database, either through a dbms attribute or through a
+property that resolves to a different value, hashes differently.
 
-   Both the empty database dump and the original MySQL data must come from an
-   _identical_ version of Artemis. Otherwise, the data to be inserted might not
-   match the schema definition.
+Both the empty database dump and the original MySQL data must come from an
+_identical_ version of Artemis. Otherwise, the data to be inserted might not
+match the schema definition.
 
-   """
+"""
 
-   import re
-   from pathlib import Path
-   from typing import Iterator, Optional
+import re
+from pathlib import Path
+from typing import Iterator, Optional
 
-   # Tables whose contents describe the schema, not the application's data.
-   SCHEMA_OWNED_TABLES = ("databasechangelog", "databasechangeloglock")
+# Tables whose contents describe the schema, not the application's data.
+SCHEMA_OWNED_TABLES = ("databasechangelog", "databasechangeloglock")
 
-   # Matches: COPY artemis.feedback (id, ...) FROM stdin;
-   _COPY = re.compile(r'^COPY\s+(?:"?(?P<schema>[^".\s]+)"?\.)?"?(?P<table>[^".\s]+)"?\s*\(')
+# Matches: COPY artemis.feedback (id, ...) FROM stdin;
+_COPY = re.compile(r'^COPY\s+(?:"?(?P<schema>[^".\s]+)"?\.)?"?(?P<table>[^".\s]+)"?\s*\(')
 
-   def _copied_table(line: str) -> Optional[str]:
-       match = _COPY.match(line)
-       return match.group("table").lower() if match else None
+def _copied_table(line: str) -> Optional[str]:
+    match = _COPY.match(line)
+    return match.group("table").lower() if match else None
 
-   def _detect_schema(data_file_path: Path) -> str:
-       """pgloader names the schema after the MySQL database it read from."""
-       with open(data_file_path, encoding="utf-8") as data_file:
-           for line in data_file:
-               match = _COPY.match(line)
-               if match and match.group("schema"):
-                   return match.group("schema")
-       raise SystemExit(f"{data_file_path} contains no COPY statement")
+def _detect_schema(data_file_path: Path) -> str:
+    """pgloader names the schema after the MySQL database it read from."""
+    with open(data_file_path, encoding="utf-8") as data_file:
+        for line in data_file:
+            match = _COPY.match(line)
+            if match and match.group("schema"):
+                return match.group("schema")
+    raise SystemExit(f"{data_file_path} contains no COPY statement")
 
-   def _to_public(line: str, schema_prefix: "re.Pattern[str]") -> str:
-       return schema_prefix.sub(r"\1public.", line, count=1)
+def _to_public(line: str, schema_prefix: "re.Pattern[str]") -> str:
+    return schema_prefix.sub(r"\1public.", line, count=1)
 
-   def _schema_prefix(schema: str) -> "re.Pattern[str]":
-       """Matches the schema qualifier pgloader wrote, quoted or not.
+def _schema_prefix(schema: str) -> "re.Pattern[str]":
+    """Matches the schema qualifier pgloader wrote, quoted or not.
 
-       pg_dump quotes an identifier that would not survive being folded to lower
-       case, so a database left under the default lower_case_table_names=0 gives
-       COPY "Artemis".feedback while the helper's setting gives COPY artemis.feedback.
-       """
-       return re.compile(r"(COPY |setval\(')\"?" + re.escape(schema) + r"\"?\.")
+    pg_dump quotes an identifier that would not survive being folded to lower
+    case, so a database left under the default lower_case_table_names=0 gives
+    COPY "Artemis".feedback while the helper's setting gives COPY artemis.feedback.
+    """
+    return re.compile(r"(COPY |setval\(')\"?" + re.escape(schema) + r"\"?\.")
 
-   def _extract_data(data_file_path: Path, schema_prefix: "re.Pattern[str]") -> None:
-       """Print the table data and the sequence positions from the pgloader dump.
+def _extract_data(data_file_path: Path, schema_prefix: "re.Pattern[str]") -> None:
+    """Print the table data and the sequence positions from the pgloader dump.
 
-       COPY blocks are tracked explicitly, because in PostgreSQL's text format
-       every data row is a line of its own: a row whose first column happens to
-       begin with "ALTER TABLE " would otherwise be mistaken for the end of the
-       data section and silently truncate everything after it.
-       """
-       with open(data_file_path, encoding="utf-8") as data_file:
-           data_started = False
-           inside_block = False
-           skipping = False
-           for line in data_file:
-               if inside_block:
-                   block_ended = line.rstrip("\n") == "\\."
-                   if not skipping:
-                       print(line, end="")
-                   if block_ended:
-                       inside_block = False
-                       skipping = False
-                   continue
+    COPY blocks are tracked explicitly, because in PostgreSQL's text format
+    every data row is a line of its own: a row whose first column happens to
+    begin with "ALTER TABLE " would otherwise be mistaken for the end of the
+    data section and silently truncate everything after it.
+    """
+    with open(data_file_path, encoding="utf-8") as data_file:
+        data_started = False
+        inside_block = False
+        skipping = False
+        for line in data_file:
+            if inside_block:
+                block_ended = line.rstrip("\n") == "\\."
+                if not skipping:
+                    print(line, end="")
+                if block_ended:
+                    inside_block = False
+                    skipping = False
+                continue
 
-               table = _copied_table(line)
-               if table is not None:
-                   data_started = True
-                   inside_block = True
-                   skipping = table in SCHEMA_OWNED_TABLES
-                   if not skipping:
-                       print(_to_public(line, schema_prefix), end="")
-                   continue
+            table = _copied_table(line)
+            if table is not None:
+                data_started = True
+                inside_block = True
+                skipping = table in SCHEMA_OWNED_TABLES
+                if not skipping:
+                    print(_to_public(line, schema_prefix), end="")
+                continue
 
-               if not data_started:
-                   continue
-               if line.startswith("ALTER TABLE "):
-                   break
-               print(_to_public(line, schema_prefix), end="")
+            if not data_started:
+                continue
+            if line.startswith("ALTER TABLE "):
+                break
+            print(_to_public(line, schema_prefix), end="")
 
-   def _extract_schema_owned_data(schema_file_path: Path) -> None:
-       """Print databasechangelog and databasechangeloglock from the schema dump."""
-       with open(schema_file_path, encoding="utf-8") as schema_file:
-           inside_block = False
-           for line in schema_file:
-               if inside_block:
-                   print(line, end="")
-                   if line.rstrip("\n") == "\\.":
-                       inside_block = False
-                   continue
-               if _copied_table(line) in SCHEMA_OWNED_TABLES:
-                   inside_block = True
-                   print(line, end="")
+def _extract_schema_owned_data(schema_file_path: Path) -> None:
+    """Print databasechangelog and databasechangeloglock from the schema dump."""
+    with open(schema_file_path, encoding="utf-8") as schema_file:
+        inside_block = False
+        for line in schema_file:
+            if inside_block:
+                print(line, end="")
+                if line.rstrip("\n") == "\\.":
+                    inside_block = False
+                continue
+            if _copied_table(line) in SCHEMA_OWNED_TABLES:
+                inside_block = True
+                print(line, end="")
 
-   def _merge_files(*, schema_file_path: Path, data_file_path: Path) -> None:
-       schema_prefix = _schema_prefix(_detect_schema(data_file_path))
+def _merge_files(*, schema_file_path: Path, data_file_path: Path) -> None:
+    schema_prefix = _schema_prefix(_detect_schema(data_file_path))
 
-       with open(schema_file_path, encoding="utf-8") as schema_file:
-           schema_file_iter: Iterator[str] = iter(schema_file)
-           for line in schema_file_iter:
-               if line.startswith("COPY "):
-                   break
-               print(line, end="")
+    with open(schema_file_path, encoding="utf-8") as schema_file:
+        schema_file_iter: Iterator[str] = iter(schema_file)
+        for line in schema_file_iter:
+            if line.startswith("COPY "):
+                break
+            print(line, end="")
 
-           _extract_data(data_file_path, schema_prefix)
-           _extract_schema_owned_data(schema_file_path)
+        _extract_data(data_file_path, schema_prefix)
+        _extract_schema_owned_data(schema_file_path)
 
-           alter_table_found = False
-           for line in schema_file_iter:
-               if line.startswith("ALTER TABLE "):
-                   alter_table_found = True
-               if alter_table_found:
-                   print(line, end="")
+        alter_table_found = False
+        for line in schema_file_iter:
+            if line.startswith("ALTER TABLE "):
+                alter_table_found = True
+            if alter_table_found:
+                print(line, end="")
 
-   def main() -> None:
-       print("-- ensure fresh schema")
-       print("drop schema if exists public cascade;")
-       print("create schema public;")
-       print()
+def main() -> None:
+    print("-- ensure fresh schema")
+    print("drop schema if exists public cascade;")
+    print("create schema public;")
+    print()
 
-       _merge_files(
-           schema_file_path=Path("empty.pg.sql"), data_file_path=Path("Artemis.pg.sql")
-       )
+    _merge_files(
+        schema_file_path=Path("empty.pg.sql"), data_file_path=Path("Artemis.pg.sql")
+    )
 
-   if __name__ == "__main__":
-       main()
+if __name__ == "__main__":
+    main()
 ```
 
-8. Import the merged database dump `merged.pg.sql` into the production PostgreSQL database using `psql < merged.pg.sql`.
+8. Restore the merged dump into the new PostgreSQL database.
 
-<Callout variant={CalloutVariant.warning}>
+<Callout variant={CalloutVariant.danger}>
 
-The schema `public` of the target database will be deleted and completely overwritten when importing.
+The dump **drops the entire `public` schema and its dependent objects**. Verify your backup and
+rehearse on a disposable copy. Check that the host, port, user and database match step 6 before importing.
+Keep Artemis stopped. [`ON_ERROR_STOP`](https://www.postgresql.org/docs/current/app-psql.html)
+stops the import at the first error. It does not roll back earlier statements. If the import fails,
+investigate and restore a clean target before retrying.
 
 </Callout>
+
+```bash
+psql -X -h "${PGHOST:?}" -p "${PGPORT:?}" -U "${PGUSER:?}" -d "${PGDATABASE:?}" -c '\conninfo'
+```
+
+Once you have confirmed the target, run the import in the same shell.
+
+```bash
+psql -X -h "${PGHOST:?}" -p "${PGPORT:?}" -U "${PGUSER:?}" -d "${PGDATABASE:?}" \
+    --set=ON_ERROR_STOP=1 --file=merged.pg.sql
+```
 
 9. Start Artemis against the new PostgreSQL database and confirm that it reports readiness. Liquibase should apply no changesets at all: the schema came from step 5, and `merge.py` carried over the record of how it was built.
 

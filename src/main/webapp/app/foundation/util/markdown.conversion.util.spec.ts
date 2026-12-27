@@ -455,6 +455,70 @@ describe('markdown.conversion.util', () => {
             });
         });
 
+        it('keeps the exercise stylesheet scope marker reserved for application templates', () => {
+            const html = htmlForMarkdown('<p artemis-exercise-statement class="hint">Hint</p>', [], undefined, ['artemis-exercise-statement', 'class']);
+
+            expect(html).toBe('<p class="hint">Hint</p>');
+        });
+
+        describe('SVG drawing styles', () => {
+            it('preserves exported path strokes as presentation attributes', () => {
+                const container = document.createElement('div');
+                container.innerHTML = htmlForMarkdown(
+                    '<svg><path d="M0 0L1 1" fill="red" style="fill:none;stroke-width:0.3985;stroke-linecap:butt;stroke-linejoin:miter;stroke:rgb(0%,0%,0%);stroke-opacity:1;stroke-miterlimit:10"></path></svg>',
+                );
+
+                const path = container.querySelector('path')!;
+                expect(path.hasAttribute('style')).toBe(false);
+                expect(path.getAttribute('d')).toBe('M0 0L1 1');
+                expect(path.getAttribute('fill')).toBe('none');
+                expect(path.getAttribute('stroke-width')).toBe('0.3985');
+                expect(path.getAttribute('stroke-linecap')).toBe('butt');
+                expect(path.getAttribute('stroke-linejoin')).toBe('miter');
+                expect(path.getAttribute('stroke')).toBe('rgb(0, 0, 0)');
+                expect(path.getAttribute('stroke-opacity')).toBe('1');
+                expect(path.getAttribute('stroke-miterlimit')).toBe('10');
+            });
+
+            it('keeps a group color and drops unsupported declarations and indirect paint values', () => {
+                const container = document.createElement('div');
+                container.innerHTML = htmlForMarkdown(
+                    '<svg><g style="fill:blue;position:fixed"><rect style="fill:url(#gradient);stroke:var(--pen);stroke-width:2px;stroke-miterlimit:0.2"></rect></g></svg>',
+                );
+
+                expect(container.querySelector('g')!.getAttributeNames()).toEqual(['fill']);
+                expect(container.querySelector('g')!.getAttribute('fill')).toBe('blue');
+                const rect = container.querySelector('rect')!;
+                expect(rect.getAttributeNames()).toEqual(['stroke-width']);
+                expect(rect.getAttribute('stroke-width')).toBe('2px');
+            });
+
+            it('only converts drawing styles on SVG graphics', () => {
+                const html = htmlForMarkdown('<span style="fill:red">text</span><svg><desc style="stroke:blue">caption</desc></svg>');
+
+                expect(html).toContain('<span>text</span>');
+                expect(html).toContain('<desc>caption</desc>');
+            });
+
+            it.each(['0.7pt', '2mm', '3cm', '1in', '2pc', '4q', '5%'])('keeps the drawing width %s and numeric or percentage opacities', (width) => {
+                const container = document.createElement('div');
+                container.innerHTML = htmlForMarkdown(`<svg><circle style="stroke-width:${width};opacity:.25;fill-opacity:75%;stroke-opacity:1.5"></circle></svg>`);
+                const circle = container.querySelector('circle')!;
+
+                expect(circle.getAttribute('stroke-width')).toBe(width);
+                expect(circle.getAttribute('opacity')).toBe('0.25');
+                // CSSOM may serialize the percentage as a unit interval number.
+                expect(['75%', '0.75']).toContain(circle.getAttribute('fill-opacity'));
+                expect(circle.hasAttribute('stroke-opacity')).toBe(false);
+            });
+
+            it('checks converted presentation attributes against the caller’s attribute allowlist', () => {
+                const html = htmlForMarkdown('<svg><path style="fill:red;stroke:blue"></path></svg>', [], undefined, ['stroke']);
+
+                expect(html).toContain('<path stroke="blue"></path>');
+            });
+        });
+
         describe('table conversion', () => {
             it('should convert markdown tables with table class', () => {
                 const markdown = '| Header 1 | Header 2 |\n|----------|----------|\n| Cell 1   | Cell 2   |';

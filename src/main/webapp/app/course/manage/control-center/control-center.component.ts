@@ -1,21 +1,39 @@
 import { Component, input, signal } from '@angular/core';
 import { IrisEnabledComponent } from 'app/iris/manage/settings/shared/iris-enabled/iris-enabled.component';
 import { Course } from 'app/course/shared/entities/course.model';
-import { IrisLogoComponent, IrisLogoSize } from 'app/iris/overview/iris-logo/iris-logo.component';
+import { IrisLogoComponent } from 'app/iris/overview/iris-logo/iris-logo.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AboutIrisModalComponent } from 'app/iris/overview/about-iris-modal/about-iris-modal.component';
 import { AthenaEnabledComponent } from 'app/course/manage/control-center/athena-enabled/athena-enabled.component';
 import { AthenaLogoComponent } from 'app/shared-ui/athena-logo/athena-logo.component';
 import { AboutAthenaModalComponent } from 'app/course/manage/control-center/about-athena-modal/about-athena-modal.component';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
+/** The AI features of a course, each with its toggle, a link to its settings and a dialog that explains it. */
 @Component({
     selector: 'jhi-control-center',
-    imports: [IrisEnabledComponent, IrisLogoComponent, AthenaEnabledComponent, AthenaLogoComponent, TranslateDirective, AboutIrisModalComponent, AboutAthenaModalComponent],
+    imports: [
+        IrisEnabledComponent,
+        IrisLogoComponent,
+        AthenaEnabledComponent,
+        AthenaLogoComponent,
+        TranslateDirective,
+        ArtemisTranslatePipe,
+        AboutIrisModalComponent,
+        AboutAthenaModalComponent,
+        FaIconComponent,
+        TumAetUiButtonDirective,
+        TumAetUiTooltipDirective,
+    ],
     templateUrl: './control-center.component.html',
     styleUrls: ['./control-center.component.css'],
 })
 export class ControlCenterComponent {
-    protected readonly IrisLogoSize = IrisLogoSize;
+    protected readonly faQuestionCircle = faQuestionCircle;
 
     course = input.required<Course>();
     irisEnabled = input.required<boolean>();
@@ -23,12 +41,4 @@ export class ControlCenterComponent {
 
     protected readonly aboutIrisModalVisible = signal(false);
     protected readonly aboutAthenaModalVisible = signal(false);
-
-    openAboutIrisModal(): void {
-        this.aboutIrisModalVisible.set(true);
-    }
-
-    openAboutAthenaModal(): void {
-        this.aboutAthenaModalVisible.set(true);
-    }
 }

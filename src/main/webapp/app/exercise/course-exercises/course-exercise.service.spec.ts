@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { ApplicationRef, Component, DestroyRef, inject, viewChild } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Course, Language } from 'app/course/shared/entities/course.model';
-import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
@@ -24,7 +24,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
@@ -175,32 +175,6 @@ describe('Course Management Service', () => {
         requestAndExpectDateConversion('GET', `api/text/courses/${course.id}/text-exercises`, returnedFromService, textExercise);
     });
 
-    it('should find all file upload exercises', () => {
-        returnedFromService = [
-            {
-                id: exerciseId,
-                type: ExerciseType.FILE_UPLOAD,
-                teamMode: false,
-                gradingInstructionFeedbackUsed: false,
-                releaseDate: releaseDateString,
-                dueDate: dueDateString,
-                assessmentDueDate: assessmentDueDateString,
-            },
-        ];
-        let receivedExercise: FileUploadExercise | undefined;
-        service
-            .findAllFileUploadExercisesForCourse(course.id!)
-            .pipe(take(1))
-            .subscribe((res) => {
-                receivedExercise = res.body?.[0];
-                expect(receivedExercise).toBeInstanceOf(FileUploadExercise);
-            });
-
-        const req = httpMock.expectOne({ method: 'GET', url: `api/fileupload/courses/${course.id}/file-upload-exercises` });
-        req.flush(returnedFromService);
-        expectDateConversionToBeDone(receivedExercise!);
-    });
-
     it('should start exercise', () => {
         const participationId = 12345;
         const participationDTO = createProgrammingParticipationDTO(participationId, false);
@@ -244,8 +218,8 @@ describe('Course Management Service', () => {
         const req = httpMock.expectOne({ method: 'POST', url: `api/exercise/exercises/${exerciseId}/participations` });
         req.flush(participationDTO);
         expect(participation?.submissions?.[0]).toBeInstanceOf(TextSubmission);
-        expect((participation?.submissions?.[0] as TextSubmission).text).toBe('Saved exam answer');
-        expect((participation?.submissions?.[0] as TextSubmission).language).toBe(Language.ENGLISH);
+        expect((participation!.submissions![0] as TextSubmission).text).toBe('Saved exam answer');
+        expect((participation!.submissions![0] as TextSubmission).language).toBe(Language.ENGLISH);
     });
 
     it('should restore the file download URL when starting an exercise again', () => {
@@ -271,7 +245,7 @@ describe('Course Management Service', () => {
         const req = httpMock.expectOne({ method: 'POST', url: `api/exercise/exercises/${exerciseId}/participations` });
         req.flush(participationDTO);
         expect(participation?.submissions?.[0]).toBeInstanceOf(FileUploadSubmission);
-        expect((participation?.submissions?.[0] as FileUploadSubmission).filePathUrl).toBe('api/core/files/file-upload-exercises/123/submissions/23456/answer.pdf');
+        expect((participation!.submissions![0] as FileUploadSubmission).filePathUrl).toBe('api/core/files/file-upload-exercises/123/submissions/23456/answer.pdf');
     });
 
     it.each([true, false])('should start practice', (useGradedParticipation: boolean) => {

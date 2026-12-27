@@ -6,7 +6,6 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 
@@ -19,7 +18,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
  *
  * @param id          the id of the exam
  * @param title       the title of the exam
- * @param examMode    the mode of the exam (REAL, TEST, or PRACTICE_WITH_SUPERVISED_SESSION)
+ * @param examMode    the mode of the exam (REAL, PRACTICE, or PRACTICE_WITH_SUPERVISED_SESSION)
  * @param course      the (slim) course the exam belongs to
  * @param visibleDate the date from which the exam is visible to students
  * @param startDate   the date from which students can start the exam
@@ -37,26 +36,10 @@ public record UpcomingExamDTO(Long id, String title, ExamMode examMode, @Nullabl
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record CourseForUpcomingExamDTO(Long id, String title) {
-
-        /**
-         * Builds the slim course projection from a course entity.
-         *
-         * @param course the course
-         * @return the slim course DTO
-         */
-        public static CourseForUpcomingExamDTO of(Course course) {
-            return new CourseForUpcomingExamDTO(course.getId(), course.getTitle());
-        }
     }
 
-    /**
-     * Builds the slim upcoming-exam projection from an exam entity (with its eager course loaded).
-     *
-     * @param exam the exam
-     * @return the slim upcoming-exam DTO
-     */
-    public static UpcomingExamDTO of(Exam exam) {
-        CourseForUpcomingExamDTO courseDTO = exam.getCourse() == null ? null : CourseForUpcomingExamDTO.of(exam.getCourse());
-        return new UpcomingExamDTO(exam.getId(), exam.getTitle(), exam.getExamMode(), courseDTO, exam.getVisibleDate(), exam.getStartDate(), exam.getEndDate());
+    /** Constructs the course link from the two course columns of the upcoming exam query. */
+    public UpcomingExamDTO(Long id, String title, ExamMode examMode, Long courseId, String courseTitle, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate) {
+        this(id, title, examMode, new CourseForUpcomingExamDTO(courseId, courseTitle), visibleDate, startDate, endDate);
     }
 }

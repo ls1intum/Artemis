@@ -32,6 +32,14 @@ class ErrorAnalysisBufferTest {
         return instant.toEpochMilli() / ErrorAnalysisBuffer.MILLIS_PER_HOUR;
     }
 
+    /** Counts as many different errors of a location as it may keep groups, one per second. */
+    private void fillWithGroups(ErrorLocation location, String message) {
+        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION; i++) {
+            buffer.count(location, ErrorSeverity.ERROR, null, message + " " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
+            clock.advance(Duration.ofSeconds(1));
+        }
+    }
+
     @Test
     void groupsErrorsThatDifferOnlyInNumbersAndIdentifiers() {
         buffer.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "ExerciseService: Could not find exercise 17");
@@ -51,6 +59,29 @@ class ErrorAnalysisBufferTest {
             "Timeout after 30 seconds in 3 steps, Timeout after <n> seconds in <n> steps" })
     void replacesWhatTellsErrorsApartByPlaceholders(String message, String expectedPattern) {
         assertThat(ErrorAnalysisBuffer.toPattern(message)).isEqualTo(expectedPattern);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            // a login, the key of a project, the name of a repository and the hash of a commit name one thing
+            "User ab12cde was not found in the database | User <id> was not found in the database",
+            "Fetch failed for /git/COURSE2627W08P03/course2627w08p03-ab12cde.git/info/refs | Fetch failed for /git/<id>/<id>-<id>.git/info/refs",
+            "Could not read files at commit f993704245f0cd151ebe70bf0f4a5e16c013928a for exercise 21216 | Could not read files at commit <id> for exercise <n>",
+            "Rejected the subscription of ab12cde to /topic/exercise/22076/newResults | Rejected the subscription of <id> to /topic/exercise/<n>/newResults",
+            // a word that ends with its number, or that has one digit, keeps its letters
+            "Could not find exercise17 | Could not find exercise<n>", "Base64 input of OAuth2User is invalid | Base<n> input of OAuth<n>User is invalid",
+            // the code of an error names the kind of error
+            "NG0750 | NG0750", "HHH000247: ErrorCode: 0, SQLState: 23505 | HHH000247: ErrorCode: <n>, SQLState: <n>" })
+    void replacesAWordThatNamesOneThingAsAWhole(String message, String expectedPattern) {
+        assertThat(ErrorAnalysisBuffer.toPattern(message)).isEqualTo(expectedPattern);
+    }
+
+    @Test
+    void groupsErrorsThatDifferOnlyInTheLoginOfAUser() {
+        buffer.count(ErrorLocation.SERVER, ErrorSeverity.WARN, null, "AuthenticationProvider: User ab12cde was not found in the database");
+        buffer.count(ErrorLocation.SERVER, ErrorSeverity.WARN, null, "AuthenticationProvider: User xy34zab was not found in the database");
+
+        assertThat(buffer.snapshot().values()).singleElement().satisfies(group -> assertThat(group.perHour).containsExactly(Map.entry(hourOf(START), 2L)));
     }
 
     @Test
@@ -110,36 +141,54 @@ class ErrorAnalysisBufferTest {
 
     @Test
     void keepsAtMostTheAllowedNumberOfGroupsAndForgetsTheOneSeenLongestAgo() {
-        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS; i++) {
-            buffer.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "error kind " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
-            clock.advance(Duration.ofSeconds(1));
-        }
-        assertThat(buffer.snapshot()).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
+        fillWithGroups(ErrorLocation.SERVER, "error kind");
+        assertThat(buffer.snapshot()).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
 
         buffer.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "one more");
 
         Map<String, PendingGroup> groups = buffer.snapshot();
-        assertThat(groups).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
+        assertThat(groups).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
         assertThat(groups.values()).extracting(group -> group.pattern).contains("one more");
         assertThat(groups.values()).extracting(group -> group.firstSeenMillis).doesNotContain(START.toEpochMilli());
     }
 
     @Test
-    void aClientCannotPushTheGroupsOfTheServerOut() {
-        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS; i++) {
-            buffer.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "error kind " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
-            clock.advance(Duration.ofSeconds(1));
-        }
-
-        for (int i = 0; i < 50; i++) {
-            buffer.count(ErrorLocation.CLIENT, ErrorSeverity.ERROR, null, "client error " + (char) ('a' + i % 26) + (char) ('a' + i / 26));
-            clock.advance(Duration.ofSeconds(1));
-        }
+    void theGroupsOfTheServerAndOfTheClientsHavePlacesOfTheirOwn() {
+        fillWithGroups(ErrorLocation.SERVER, "error kind");
+        fillWithGroups(ErrorLocation.CLIENT, "client error");
 
         Map<String, PendingGroup> groups = buffer.snapshot();
-        assertThat(groups).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
-        assertThat(groups.values()).filteredOn(group -> group.location == ErrorLocation.SERVER).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
-        assertThat(groups.values()).filteredOn(group -> group.location == ErrorLocation.CLIENT).isEmpty();
+        assertThat(groups.values()).filteredOn(group -> group.location == ErrorLocation.SERVER).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
+        assertThat(groups.values()).filteredOn(group -> group.location == ErrorLocation.CLIENT).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
+    }
+
+    @Test
+    void aClientCannotPushTheGroupsOfTheServerOut() {
+        fillWithGroups(ErrorLocation.SERVER, "error kind");
+        Instant firstErrorOfAClient = clock.instant();
+
+        fillWithGroups(ErrorLocation.CLIENT, "client error");
+        buffer.count(ErrorLocation.CLIENT, ErrorSeverity.ERROR, null, "one more client error");
+
+        Map<String, PendingGroup> groups = buffer.snapshot();
+        assertThat(groups.values()).filteredOn(group -> group.location == ErrorLocation.SERVER).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
+        // the place for the new group of a client was taken from the group of a client that was seen longest ago
+        assertThat(groups.values()).filteredOn(group -> group.location == ErrorLocation.CLIENT).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION)
+                .extracting(group -> group.firstSeenMillis).doesNotContain(firstErrorOfAClient.toEpochMilli());
+    }
+
+    @Test
+    void theServerCannotPushTheGroupsOfTheClientsOut() {
+        buffer.count(ErrorLocation.CLIENT, ErrorSeverity.ERROR, null, "the only client error");
+        clock.advance(Duration.ofSeconds(1));
+
+        fillWithGroups(ErrorLocation.SERVER, "error kind");
+        buffer.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "one more");
+
+        Map<String, PendingGroup> groups = buffer.snapshot();
+        assertThat(groups.values()).filteredOn(group -> group.location == ErrorLocation.SERVER).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION)
+                .extracting(group -> group.pattern).contains("one more");
+        assertThat(groups.values()).filteredOn(group -> group.location == ErrorLocation.CLIENT).extracting(group -> group.pattern).containsExactly("the only client error");
     }
 
     @Test
@@ -165,19 +214,13 @@ class ErrorAnalysisBufferTest {
 
     @Test
     void restoringAFailedFlushKeepsTheLimitWhileNewGroupsArrive() {
-        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS; i++) {
-            buffer.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "drained " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
-            clock.advance(Duration.ofSeconds(1));
-        }
+        fillWithGroups(ErrorLocation.SERVER, "drained");
         Map<String, PendingGroup> failed = buffer.drain();
-        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS; i++) {
-            buffer.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "arrived " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
-            clock.advance(Duration.ofSeconds(1));
-        }
+        fillWithGroups(ErrorLocation.SERVER, "arrived");
 
         buffer.restore(failed);
 
-        assertThat(buffer.snapshot()).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
+        assertThat(buffer.snapshot()).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
     }
 
     @Test

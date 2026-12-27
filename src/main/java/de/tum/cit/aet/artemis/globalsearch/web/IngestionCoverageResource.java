@@ -30,6 +30,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.core.config.ArtemisConfigHelper;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
@@ -111,7 +112,7 @@ public class IngestionCoverageResource {
     public ResponseEntity<IndexOverviewDTO> getIndexOverview() {
         Health health = weaviateHealthIndicator.orElseThrow().health();
         boolean reachable = health.getStatus() == Status.UP;
-        String address = String.valueOf(health.getDetails().get("Address"));
+        String address = String.valueOf(health.getDetails().get(HealthDetails.URL));
         boolean irisEnabled = artemisConfigHelper.isIrisEnabled(environment);
         // Enabled says the module is switched on; reachable says Iris answered. Reporting only the former reads as
         // healthy while Iris is down, which is the state an admin most needs to see.

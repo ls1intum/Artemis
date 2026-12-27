@@ -17,9 +17,14 @@ export class LocalStorageService {
      * Refer to the comments in the retrieve method to decide how to use this method.
      * @param key The key under which the value will be stored.
      * @param value The value to be stored, which will be stringified.
+     * If the storage is not accessible or full, for example in a private window of some browsers, the value is not stored, like a value the user removed.
      */
     store<T>(key: string, value: T) {
-        localStorage.setItem(key, JSON.stringify(value));
+        try {
+            localStorage.setItem(key, JSON.stringify(value));
+        } catch {
+            // the storage is not accessible, so the value is not kept
+        }
     }
 
     /**

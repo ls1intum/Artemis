@@ -1,5 +1,6 @@
-<div [class]="hideChannelNameInput() ? 'grid gap-6' : 'grid gap-6 lg:grid-cols-2'">
+<div class="form-fields">
     <tumaet-ui-form-field
+        [class.col-span-full]="hideChannelNameInput()"
         controlId="field_title"
         [label]="'artemisApp.lecture.title' | artemisTranslate"
         required
@@ -24,10 +25,10 @@
             controlId="field_channel_name"
             [label]="'artemisApp.lecture.channelName' | artemisTranslate"
             required
-            [hint]="'artemisApp.lecture.channelNameHint' | artemisTranslate"
             [invalid]="channelNameTouched() && !isChannelNameValid()"
             [error]="'entity.validation.required' | artemisTranslate"
         >
+            <jhi-help-icon tumAetUiFormFieldLabel text="artemisApp.lecture.channelNameHint" />
             <input
                 tumAetUiInput
                 id="field_channel_name"

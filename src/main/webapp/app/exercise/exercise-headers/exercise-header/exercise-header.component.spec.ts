@@ -14,7 +14,7 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
@@ -133,6 +133,21 @@ describe('ExerciseHeaderComponent', () => {
 
     afterEach(() => {
         globalThis.ResizeObserver = originalResizeObserver;
+    });
+
+    it('should share the result selected in the pills with the details panel and show the one selected there', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as TextExercise);
+        fixture.componentRef.setInput('courseId', 5);
+        fixture.detectChanges();
+        const pills = fixture.debugElement.query(By.directive(ExerciseHeadersInformationComponent));
+        const selected = { id: 3 } as Result;
+        pills.triggerEventHandler('displayedResultChange', selected);
+        expect(fixture.componentInstance.displayedResult()).toBe(selected);
+
+        const other = { id: 4 } as Result;
+        fixture.componentRef.setInput('displayedResult', other);
+        fixture.detectChanges();
+        expect(pills.componentInstance.displayedResult()).toBe(other);
     });
 
     it('binds build notifications to the active graded or practice participation', () => {

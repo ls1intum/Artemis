@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -45,6 +44,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionVersionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithComplaintDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -130,10 +130,7 @@ public class SubmissionResource {
         }
 
         checkAccessPermissionAtInstructor(submission.get());
-        Set<Result> results = submission.get().getResults();
-        for (Result result : results) {
-            resultService.deleteResult(result, true);
-        }
+        resultService.deleteResultsOfParticipation(submission.get().getResults());
         // We have to set the results to an empty list because otherwise clearing the build log entries does not work correctly
         submission.get().setResults(Set.of());
         if (submission.get() instanceof ProgrammingSubmission programmingSubmission) {
@@ -288,8 +285,9 @@ public class SubmissionResource {
     public ResponseEntity<List<SubmissionVersionDTO>> getSubmissionVersions(@PathVariable long submissionId) {
         var submission = submissionRepository.findByIdElseThrow(submissionId);
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.INSTRUCTOR, submission.getParticipation().getExercise(), userRepository.getUser());
-        var submissionVersions = submissionVersionRepository.findSubmissionVersionBySubmissionIdOrderByCreatedDateAsc(submission.getId());
-        final var dtos = submissionVersions.stream().map(SubmissionVersionDTO::of).toList();
-        return ResponseEntity.ok(dtos);
+        var reference = SubmissionWithParticipationDTO.of(submission);
+        var versions = submissionVersionRepository.findVersionRowsBySubmissionId(submissionId).stream()
+                .map(row -> new SubmissionVersionDTO(row.id(), row.createdDate(), row.content(), reference)).toList();
+        return ResponseEntity.ok(versions);
     }
 }

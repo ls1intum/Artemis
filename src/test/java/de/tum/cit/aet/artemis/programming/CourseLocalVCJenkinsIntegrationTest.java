@@ -416,6 +416,12 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetAllCoursesForDashboardWithoutParticipations() throws Exception {
+        courseTestService.testGetAllCoursesForDashboardWithoutParticipations();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetAllCoursesForDashboard() throws Exception {
         courseTestService.testGetAllCoursesForDashboard();
     }

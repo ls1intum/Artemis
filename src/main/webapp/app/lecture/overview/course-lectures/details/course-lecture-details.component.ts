@@ -42,6 +42,7 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { IrisBaseChatbotComponent } from 'app/iris/overview/base-chatbot/iris-base-chatbot.component';
 import { IrisLogoComponent, IrisLogoSize } from 'app/iris/overview/iris-logo/iris-logo.component';
+import { IrisPanelNotificationsDirective } from 'app/iris/overview/iris-panel-notifications/iris-panel-notifications.directive';
 import { PanelDirective, ResizablePanelsComponent } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
 import { FileService } from 'app/foundation/service/file.service';
 import { ScienceService } from 'app/foundation/science/science.service';
@@ -81,6 +82,7 @@ export interface LectureUnitCompletionEvent {
         IrisLogoComponent,
         ResizablePanelsComponent,
         PanelDirective,
+        IrisPanelNotificationsDirective,
         InformationBoxComponent,
     ],
 })

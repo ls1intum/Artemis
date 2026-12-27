@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.quiz.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 
 /**
  * Spring Data JPA repository for the QuizBatch entity.
@@ -25,6 +27,35 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 @Lazy
 @Repository
 public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Long> {
+
+    @Query("""
+            SELECT q.id, b.id, b.password, b.startTime
+            FROM QuizBatch b
+                JOIN b.quizExercise q
+            WHERE q.course.id = :courseId
+                AND (q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.SYNCHRONIZED
+                    OR (q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.BATCHED AND b.creator = :userId))
+            """)
+    List<QuizExerciseForCourseDTO.BatchRowDTO> findVisibleForCourseList(@Param("courseId") long courseId, @Param("userId") long userId);
+
+    /**
+     * Start a batch once, allowing a scheduled start to be brought forward only if it has not changed since authorization.
+     *
+     * @param batchId       the authorized batch
+     * @param previousStart the observed start time, or null for an unscheduled batch
+     * @param now           the time of the request
+     * @param start         the start time capped by the quiz deadline
+     * @return one if this request started the batch, zero if its start is already effective or changed concurrently
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE QuizBatch b
+            SET b.startTime = :start
+            WHERE b.id = :batchId
+                AND (b.startTime IS NULL OR (b.startTime = :previousStart AND b.startTime > :now))
+            """)
+    int startIfPending(@Param("batchId") long batchId, @Param("previousStart") ZonedDateTime previousStart, @Param("now") ZonedDateTime now, @Param("start") ZonedDateTime start);
 
     Set<QuizBatch> findAllByQuizExercise(QuizExercise quizExercise);
 

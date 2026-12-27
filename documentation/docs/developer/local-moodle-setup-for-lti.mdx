@@ -2,7 +2,7 @@
 id: local-moodle-setup-for-lti
 title: Local Moodle Environment Setup for LTI Development
 sidebar_label: Local Moodle Environment Setup for LTI Development
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
 import Callout from '../../src/components/Callout/Callout';
@@ -28,7 +28,13 @@ Usage of the Moodle™ trademark within this guide does not imply affiliation wi
 
 Moodle requires access to a MySQL or MariaDB database to store information. The local setup uses the pinned MariaDB image defined in the repository root `.env` file.
 
-To initialize your Moodle environment, run the following command from the repository root:
+<Callout variant={CalloutVariant.warning}>
+    This development setup uses public default credentials. Its published ports are accessible on all
+    host interfaces by default. On a shared network, limit the ports to loopback as shown under
+    [Customization](#customization) before starting Moodle. Use sample accounts and data.
+</Callout>
+
+Start Moodle from the repository root.
 
 ```bash
 docker compose --env-file .env -f deployment/docker/moodle/moodle.yml up
@@ -54,14 +60,14 @@ When you start the Moodle image, you can adjust the instance's configuration by 
 
 ## Customization
 
-You can customize the Moodle port number in `deployment/docker/moodle/moodle.yml`.
+For a local trial, replace the two port mappings under `services.moodle` in `deployment/docker/moodle/moodle.yml`. Keep the other settings.
 
 ```yaml
 moodle:
     image: docker.io/bitnamilegacy/moodle:${MOODLE_VERSION}
     ports:
-        - '8085:8080'
-        - '443:8443'
+        - '127.0.0.1:8085:8080'
+        - '127.0.0.1:443:8443'
 ```
 
 ## Accessing Moodle

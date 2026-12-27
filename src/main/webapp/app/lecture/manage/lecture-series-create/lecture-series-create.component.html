@@ -1,127 +1,134 @@
-<div class="frame">
-    <p jhiTranslate="artemisApp.lecture.createSeries.startAndEndDateExplanation"></p>
-    @for (initialLecture of initialLectures(); track initialLecture.id; let index = $index) {
-        <div class="input-row picker-row">
-            <div class="enumerator secondary">
-                {{ index + 1 }}
-            </div>
-            <!-- A datetime needs about 14rem; on a narrow screen the end picker wraps below the start picker instead of truncating the text. -->
-            <div class="flex min-w-0 flex-1 flex-wrap gap-6">
-                <tumaet-ui-date-picker
-                    class="flex-1"
-                    [inputId]="'start-date-' + (index + 1)"
-                    labelName="artemisApp.lecture.createSeries.inputLabel.startDate"
-                    [(value)]="initialLecture.startDate"
-                    [invalid]="initialLecture.isStartDateInvalid()"
-                    (inputValidityChange)="initialLecture.isStartTextValid.set($event)"
-                />
-                <tumaet-ui-date-picker
-                    class="flex-1"
-                    [inputId]="'end-date-' + (index + 1)"
-                    labelName="artemisApp.lecture.createSeries.inputLabel.endDate"
-                    [(value)]="initialLecture.endDate"
-                    [invalid]="initialLecture.isEndDateInvalid()"
-                    (inputValidityChange)="initialLecture.isEndTextValid.set($event)"
-                />
-            </div>
-            @if (initialLectures().length !== 1) {
-                <button
-                    type="button"
-                    tumAetUiButton
-                    variant="outlined"
-                    severity="danger"
-                    size="small"
-                    class="initial-lecture-delete-button"
-                    (click)="removeInitialLecture(initialLecture)"
-                    [attr.aria-label]="'Remove Initial Lecture ' + (index + 1)"
-                >
-                    <fa-icon [icon]="faTrash" />
-                </button>
-            }
-        </div>
-        @if ($last) {
-            <div class="input-row">
-                <div class="enumerator secondary">
-                    {{ index + 2 }}
-                </div>
-                <div>
-                    <button
-                        type="button"
-                        tumAetUiButton
-                        variant="outlined"
-                        severity="primary"
-                        size="small"
-                        (click)="addInitialLecture()"
-                        [attr.aria-label]="'Add Initial Lecture ' + (index + 2)"
-                    >
-                        <fa-icon [icon]="faPlus" />
-                    </button>
-                </div>
-            </div>
-        }
-    }
-    <p jhiTranslate="artemisApp.lecture.createSeries.seriesEndDateExplanation"></p>
-    <tumaet-ui-date-picker
-        class="max-w-xs"
-        inputId="series-end-date"
-        labelName="artemisApp.lecture.createSeries.inputLabel.seriesEndDate"
-        [dateOnly]="true"
-        [shouldDisplayTimeZoneWarning]="false"
-        [(value)]="seriesEndDate"
-        [invalid]="isSeriesEndDateInvalid()"
-        (inputValidityChange)="isSeriesEndTextValid.set($event)"
-    />
-    @let drafts = lectureDrafts();
-    @if (drafts.length > 0) {
-        <h3 jhiTranslate="artemisApp.lecture.createSeries.generatedLecturesHeading"></h3>
-        <div class="w-full px-0">
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                @for (draft of drafts; track draft.id; let index = $index) {
-                    <div class="min-w-0 flex-1">
-                        <div class="draft-card">
-                            <span class="enumerator primary" [ngClass]="{ edited: draft.state === LectureDraftState.EDITED }">
-                                {{ index + 1 }}
-                            </span>
-                            <span class="draft-title">{{ draft.title }}</span>
-                            <button
-                                tumAetUiButton
-                                severity="warn"
-                                variant="text"
-                                size="small"
-                                type="button"
-                                class="draft-action"
-                                (click)="draftEditModal.open(draft)"
-                                [attr.aria-label]="'Edit ' + draft.title"
-                            >
-                                <fa-icon [icon]="faPenToSquare" />
-                            </button>
-                            <button
-                                tumAetUiButton
-                                severity="danger"
-                                variant="text"
-                                size="small"
-                                type="button"
-                                class="draft-action"
-                                (click)="deleteLectureDraft(draft)"
-                                [attr.aria-label]="'Delete ' + draft.title"
-                            >
-                                <fa-icon [icon]="faXmark" />
-                            </button>
+<div class="page-scroll-layout">
+    <div class="form-page">
+        <jhi-form-section-navigation [sections]="formSections()" />
+        <div class="page-scroll-layout__content" cdkScrollable [attr.inert]="isLoading() ? '' : null">
+            <jhi-form-section [titleKey]="SCHEDULE_SECTION" helpKey="artemisApp.lecture.createSeries.scheduleHelp">
+                <div class="flex flex-col gap-4">
+                    <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.lecture.createSeries.firstLectures"></h4>
+                    @for (initialLecture of initialLectures(); track initialLecture.id; let index = $index) {
+                        <div class="flex items-start gap-3">
+                            <div class="form-fields min-w-0 flex-1">
+                                <tumaet-ui-date-picker
+                                    [inputId]="'start-date-' + (index + 1)"
+                                    labelName="artemisApp.lecture.createSeries.inputLabel.startDate"
+                                    [shouldDisplayTimeZoneWarning]="false"
+                                    [(value)]="initialLecture.startDate"
+                                    [invalid]="initialLecture.isStartDateInvalid()"
+                                    (inputValidityChange)="initialLecture.isStartTextValid.set($event)"
+                                />
+                                <tumaet-ui-date-picker
+                                    [inputId]="'end-date-' + (index + 1)"
+                                    labelName="artemisApp.lecture.createSeries.inputLabel.endDate"
+                                    [shouldDisplayTimeZoneWarning]="false"
+                                    [(value)]="initialLecture.endDate"
+                                    [invalid]="initialLecture.isEndDateInvalid()"
+                                    (inputValidityChange)="initialLecture.isEndTextValid.set($event)"
+                                />
+                            </div>
+                            @if (initialLectures().length !== 1) {
+                                <!-- Level with the fields, below the height of their labels. -->
+                                <button
+                                    type="button"
+                                    tumAetUiButton
+                                    variant="outlined"
+                                    severity="danger"
+                                    size="small"
+                                    class="mt-6"
+                                    data-testid="lecture-series-remove-date"
+                                    (click)="removeInitialLecture(initialLecture)"
+                                    [attr.aria-label]="'artemisApp.lecture.createSeries.removeWeeklyDate' | artemisTranslate: { number: index + 1 }"
+                                >
+                                    <fa-icon [icon]="faTrash" />
+                                </button>
+                            }
                         </div>
+                    }
+                    <div>
+                        <button
+                            type="button"
+                            tumAetUiButton
+                            variant="outlined"
+                            severity="secondary"
+                            size="small"
+                            data-testid="lecture-series-add-date"
+                            (click)="addInitialLecture()"
+                        >
+                            <fa-icon [icon]="faPlus" />
+                            <span jhiTranslate="artemisApp.lecture.createSeries.addWeeklyDate"></span>
+                        </button>
+                    </div>
+                    <div class="form-fields">
+                        <tumaet-ui-date-picker
+                            inputId="series-end-date"
+                            labelName="artemisApp.lecture.createSeries.inputLabel.seriesEndDate"
+                            [dateOnly]="true"
+                            [shouldDisplayTimeZoneWarning]="false"
+                            [(value)]="seriesEndDate"
+                            [invalid]="isSeriesEndDateInvalid()"
+                            (inputValidityChange)="isSeriesEndTextValid.set($event)"
+                        />
+                    </div>
+                </div>
+            </jhi-form-section>
+            <jhi-form-section [titleKey]="LECTURES_SECTION">
+                @if (noDraftsGenerated()) {
+                    <p
+                        class="m-0 text-muted-color"
+                        data-testid="lecture-series-empty"
+                        [jhiTranslate]="scheduleReasons().length ? 'artemisApp.lecture.createSeries.scheduleIncomplete' : 'artemisApp.lecture.createSeries.allRemoved'"
+                    ></p>
+                } @else {
+                    <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
+                        @for (draft of lectureDrafts(); track draft.id) {
+                            <div class="flex min-w-0 items-center gap-1 rounded-md border border-(--border-color) px-3 py-2" data-testid="lecture-series-draft">
+                                <div class="min-w-0 flex-1">
+                                    <div class="truncate font-medium">{{ draft.title }}</div>
+                                    <div class="truncate text-muted-color">
+                                        {{ draft.startDate ?? draft.endDate | artemisDate }}
+                                        @if (draft.state === LectureDraftState.EDITED) {
+                                            · <span jhiTranslate="artemisApp.lecture.createSeries.edited"></span>
+                                        }
+                                    </div>
+                                </div>
+                                <button
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="text"
+                                    size="small"
+                                    type="button"
+                                    (click)="draftEditModal.open(draft)"
+                                    [attr.aria-label]="('entity.action.edit' | artemisTranslate) + ' ' + draft.title"
+                                >
+                                    <fa-icon [icon]="faPenToSquare" />
+                                </button>
+                                <button
+                                    tumAetUiButton
+                                    severity="danger"
+                                    variant="text"
+                                    size="small"
+                                    type="button"
+                                    (click)="deleteLectureDraft(draft)"
+                                    [attr.aria-label]="('entity.action.delete' | artemisTranslate) + ' ' + draft.title"
+                                >
+                                    <fa-icon [icon]="faTrash" />
+                                </button>
+                            </div>
+                        }
                     </div>
                 }
-            </div>
+            </jhi-form-section>
         </div>
-    }
-    <div class="save-and-cancel-section">
-        <button type="button" tumAetUiButton severity="secondary" size="small" (click)="cancel()" jhiTranslate="entity.action.cancel"></button>
-        <button type="button" tumAetUiButton size="small" [disabled]="noDraftsGenerated()" (click)="save()" jhiTranslate="entity.action.save"></button>
     </div>
-    @if (isLoading()) {
-        <div class="loading-overlay">
-            <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
-        </div>
-    }
+    <jhi-form-footer
+        [isSaving]="isLoading()"
+        [isCreation]="true"
+        createKey="artemisApp.lecture.createSeries.createLabel"
+        [hasNotification]="false"
+        [invalidReasons]="invalidReasons()"
+        [sections]="formSections()"
+        (save)="save()"
+        (onCancel)="cancel()"
+    />
 </div>
 
 <jhi-lecture-series-draft-edit-modal #draftEditModal />

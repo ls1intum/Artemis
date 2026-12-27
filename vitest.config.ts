@@ -26,9 +26,6 @@ export default defineConfig({
             src: path.resolve(__dirname, 'src'),
             // The Angular test compiler emits root-relative imports for shared component stylesheets.
             '/src': path.resolve(__dirname, 'src'),
-            // Mirrors the tsconfig `paths` entry: the package's own `exports` map only exposes
-            // `./styles.css`, so the bare specifier resolves through the built library instead.
-            '@tumaet/ui-angular': path.resolve(__dirname, 'packages/tum-aet-ui/dist'),
         },
     },
     css: {
@@ -56,7 +53,9 @@ export default defineConfig({
         outputFile: './build/test-results/vitest/junit.xml',
         server: {
             deps: {
-                inline: [/@tumaet\/apollon/, /html-diff-ts/, /monaco-editor/],
+                // @tumaet/ui-angular imports `dayjs/esm`, a directory, which only a bundler resolves: Node rejects directory imports of ES
+                // modules, so Vite has to transform the package instead of leaving it to Node.
+                inline: [/@tumaet\/apollon/, /@tumaet\/ui-angular/, /html-diff-ts/, /monaco-editor/],
             },
         },
         coverage: {

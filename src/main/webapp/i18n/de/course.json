@@ -141,6 +141,12 @@
                 "selectOptions": "Importoptionen auswählen",
                 "searchPlaceholder": "Nach einem Kurs suchen...",
                 "noCourses": "Keine Kurse gefunden",
+                "relation": {
+                    "PREVIOUS_INSTANCE": "Vorherige Durchführung",
+                    "SAME_SERIES": "Gleicher Kurs, anderes Semester",
+                    "TEST_COURSE": "Testkurs",
+                    "MAIN_COURSE": "Hauptkurs"
+                },
                 "selectedCourse": "Importieren von: ",
                 "selectOptionsHint": "Wähle aus, was du aus dem Quellkurs importieren möchtest. Optionen ohne Inhalt sind deaktiviert.",
                 "exercises": "Aufgaben",
@@ -221,6 +227,18 @@
             },
             "defaultProgrammingLanguage": "Standard-Programmiersprache",
             "gradingSystem": "Notenschlüssel",
+            "links": {
+                "title": "Verknüpfte Kurse",
+                "mainCourse": "Dies ist der Testkurs von",
+                "noMainCourse": "Dieser Testkurs ist mit keinem Kurs verknüpft.",
+                "previousCourse": "Vorherige Durchführung dieses Kurses",
+                "previousCourseHint": "Die frühere Durchführung dieses Kurses, zum Beispiel vom Vorjahr. Artemis bietet beim Import zuerst deren Inhalte an und hält die Durchführungen zusammen. Um die Kurse zu verknüpfen, brauchst du in beiden Kursen die Lehrendenrolle.",
+                "save": "Verknüpfung speichern",
+                "removeFromSeries": "Aus der Serie entfernen",
+                "inSeriesAsTestCourse": "Dieser Kurs gehört zu einer Serie, ein Testkurs kann das nicht. Entferne ihn aus der Serie, bevor du speicherst.",
+                "notDirectPrevious": "Diese Kurse gehören zur selben Serie. Die vorherige Durchführung ergibt sich aus den Startdaten, daher wird der gezeigte Kurs als vorherige Durchführung geführt.",
+                "saved": "Die verknüpften Kurse wurden gespeichert."
+            },
             "testCourse": {
                 "title": "Testkurs",
                 "description": "Aktiviere diese Checkbox für Kurse die für Testzwecke sind.",
@@ -254,7 +272,7 @@
                     "enabledLabel": "Formative Feedbackanfragen sind aktiviert",
                     "disabledLabel": "Formative Feedbackanfragen sind deaktiviert",
                     "enabledHint": "Studierende können vor dem Abgabedatum vorläufiges KI-Feedback zu ihren Abgaben anfordern.",
-                    "disabledHint": "Studierende können in diesem Kurs kein vorläufiges KI-Feedback anfordern."
+                    "disabledHint": "Studierende können in diesem Kurs kein vorläufiges KI-Feedback anfordern. Nach dem Aktivieren kannst du optional einen Feedback-Stil für Textaufgaben festlegen."
                 },
                 "gradingFeedbackEnabled": {
                     "label": "Feedbackvorschläge zur Bewertung",
@@ -262,6 +280,25 @@
                     "disabledLabel": "Feedbackvorschläge zur Bewertung sind deaktiviert",
                     "enabledHint": "Tutor:innen sehen beim Bewerten von Text-, Programmier- und Modellierungsabgaben Feedbackvorschläge von Athena.",
                     "disabledHint": "Tutor:innen bewerten Abgaben in diesem Kurs ohne Feedbackvorschläge von Athena."
+                },
+                "feedbackStyle": {
+                    "title": "Stil des vorläufigen Feedbacks für Textaufgaben",
+                    "hint": "Gilt für vorläufige Feedbackanfragen von Studierenden zu Textaufgaben, sofern sie keine eigene Feedback-Präferenz festgelegt haben. Bewertungsvorschläge für Tutor:innen sind davon nicht betroffen."
+                },
+                "exampleFeedbackLabel": "Beispiel-Feedback",
+                "defaultFeedbackDetail": {
+                    "label": "Feedback-Detailgrad",
+                    "tooltip": "Wähle, ob deine Studierenden kurzes und direkt auf den Punkt gebrachtes oder detailliertes Feedback mit Erklärungen und Beispielen erhalten.",
+                    "brief": "Kurz",
+                    "neutral": "Neutral",
+                    "detailed": "Detailliert"
+                },
+                "defaultFeedbackFormality": {
+                    "label": "Feedback-Förmlichkeit",
+                    "tooltip": "Wähle, ob deine Studierenden formelles und professionelles oder freundliches und zugängliches Feedback erhalten.",
+                    "formal": "Formell",
+                    "neutral": "Neutral",
+                    "friendly": "Freundlich"
                 },
                 "settingsPage": {
                     "title": "Athena-Einstellungen",
@@ -475,7 +512,9 @@
                     "general": "Informationen",
                     "mode": "Modus",
                     "enrollment": "Einschreibung",
-                    "messaging": "Nachrichten & Kommunikation"
+                    "messaging": "Kommunikation",
+                    "aiFeatures": "KI-Funktionen",
+                    "statistics": "Statistiken"
                 },
                 "assessmentsTitle": "Insgesamte Bewertungen",
                 "complaintsTitle": "Insgesamte Beschwerden",
@@ -492,8 +531,7 @@
             },
             "overview": "Übersicht",
             "quickActions": {
-                "title": "Schnellaktionen",
-                "description": "Kursinhalte und Teilnehmende auf einen Blick verwalten."
+                "title": "Schnellaktionen"
             },
             "preparation": {
                 "title": "Erste Lehrveranstaltung vorbereiten",

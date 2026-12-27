@@ -133,6 +133,9 @@ public class BuildJobContainerService implements EnvironmentAware {
      */
     private static final String TESTING_DIR = "testing-dir";
 
+    /** Touched right before the build script runs, so that files that existed before the build can be told apart from its results. */
+    public static final String BUILD_START_MARKER_FILE = LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/.build-start";
+
     /**
      * Maximum number of retry attempts for tar archive operations (creation and retrieval).
      * Operations will be retried with exponential backoff before failing permanently.
@@ -268,6 +271,29 @@ public class BuildJobContainerService implements EnvironmentAware {
                     ? ((maxMemorySwap > 0) ? Math.min(convertMemoryFromMBToBytes(memorySwap), convertMemoryFromMBToBytes(maxMemorySwap)) : convertMemoryFromMBToBytes(memorySwap))
                     : defaultHostConfig.getMemorySwap();
 
+            // Docker reads the swap limit as the total of memory and swap and refuses to create a container whose total is
+            // below its memory. A job that sets only its memory inherits the default total, so the total is raised to the
+            // memory, which leaves the job without swap instead of without a container. Where the administrator's maximum
+            // total forbids that, the memory is lowered to the total instead, so neither maximum is exceeded.
+            if (adjustedMemory > 0 && adjustedMemorySwap > 0 && adjustedMemorySwap < adjustedMemory) {
+                long maxTotal = maxMemorySwap > 0 ? convertMemoryFromMBToBytes(maxMemorySwap) : Long.MAX_VALUE;
+                if (adjustedMemory <= maxTotal) {
+                    if (log.isWarnEnabled()) {
+                        log.warn("The memory swap limit {} of container {} is below its memory limit {}; the container runs without swap",
+                                BuildAgentConfiguration.formatMemory(adjustedMemorySwap), containerName, BuildAgentConfiguration.formatMemory(adjustedMemory));
+                    }
+                    adjustedMemorySwap = adjustedMemory;
+                }
+                else {
+                    if (log.isWarnEnabled()) {
+                        log.warn("The memory limit {} of container {} exceeds the maximum total memory and swap limit {} of this build agent; both are set to the maximum",
+                                BuildAgentConfiguration.formatMemory(adjustedMemory), containerName, BuildAgentConfiguration.formatMemory(maxTotal));
+                    }
+                    adjustedMemory = maxTotal;
+                    adjustedMemorySwap = maxTotal;
+                }
+            }
+
             customHostConfig = copyAndAdjustHostConfig(defaultHostConfig, network, adjustedCpuCount, adjustedMemory, adjustedMemorySwap);
         }
 
@@ -345,6 +371,42 @@ public class BuildJobContainerService implements EnvironmentAware {
     }
 
     /**
+     * Records the moment right before the build script runs. Only result files written after it are collected, see {@link #moveResultsToSpecifiedDirectory}.
+     *
+     * @param containerId the id of the container that was populated with the repositories
+     */
+    public void markBuildStart(String containerId) {
+        int exitCode = executeDockerCommand(containerId, null, true, "sh", "-c", buildStartMarkerCommand());
+        if (exitCode != 0) {
+            throw new LocalCIException("Could not record the start of the build in container " + containerId);
+        }
+    }
+
+    /**
+     * Builds the command that writes the build start marker. It returns only once a file written afterwards counts as newer than the marker in the comparison of
+     * {@link #staleResultRemovalCommand}, so that a result file written right at the start of a fast build is not taken for one that was there before. That
+     * comparison is as coarse as the clock of the file system, or whole seconds where {@code find} is the BusyBox one, so this can take up to a second.
+     *
+     * @return the shell command, which exits with a non-zero code if the marker could not be written or no later file counts as newer
+     */
+    public static String buildStartMarkerCommand() {
+        String probe = BUILD_START_MARKER_FILE + ".probe";
+        return "touch " + BUILD_START_MARKER_FILE + " && i=0 && until [ -n \"$(find " + probe + " -newer " + BUILD_START_MARKER_FILE
+                + " 2>/dev/null)\" ]; do i=$((i+1)); if [ $i -gt 300 ]; then exit 1; fi; sleep 0.01 2>/dev/null || sleep 1; touch " + probe + "; done; rm -f " + probe;
+    }
+
+    /**
+     * Builds the command that removes the collected files that were not written by the build, which are those that are not newer than the build start marker.
+     * Folders are kept. Without a marker nothing is removed.
+     *
+     * @param resultsDirectory the folder the result files were moved to
+     * @return the shell command
+     */
+    public static String staleResultRemovalCommand(String resultsDirectory) {
+        return "if [ -e " + BUILD_START_MARKER_FILE + " ]; then find " + resultsDirectory + " -mindepth 1 ! -type d ! -newer " + BUILD_START_MARKER_FILE + " -delete; fi";
+    }
+
+    /**
      * Moves the generated result files to a specified directory so it can easily be retrieved
      *
      * @param containerId     the id of the container which generated the files
@@ -360,6 +422,10 @@ public class BuildJobContainerService implements EnvironmentAware {
             checkPath(sourcePath);
             command = "shopt -s globstar && mv " + sourcePath + " " + destinationPath;
             executeDockerCommand(containerId, null, true, "bash", "-c", command);
+        }
+        int exitCode = executeDockerCommand(containerId, null, true, "bash", "-c", staleResultRemovalCommand(destinationPath));
+        if (exitCode != 0) {
+            throw new LocalCIException("Could not prepare the result files in container " + containerId);
         }
     }
 
@@ -631,7 +697,7 @@ public class BuildJobContainerService implements EnvironmentAware {
      * @param buildJobContainerId                    The identifier for the Docker container being prepared.
      * @param buildJobId                             The identifier for the build job, used for logging purposes.
      * @param assignmentRepositoryPath               The filesystem path to the assignment repository.
-     * @param testRepositoryPath                     The filesystem path to the test repository.
+     * @param testRepositoryPath                     The filesystem path to the test repository, or null if the container does not list it.
      * @param solutionRepositoryPath                 The optional filesystem path to the solution repository; can be null if not applicable.
      * @param auxiliaryRepositoriesPaths             An array of paths for auxiliary repositories to be included in the build process.
      * @param auxiliaryRepositoryCheckoutDirectories An array of directory names within the container where each auxiliary repository should be checked out.
@@ -663,8 +729,10 @@ public class BuildJobContainerService implements EnvironmentAware {
         executeDockerCommand(buildJobContainerId, null, true, "chmod", "-R", "777", LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + TESTING_DIR);
 
         // Copy the test repository to the container and move it to the test checkout path (may be the working directory)
-        addAndPrepareDirectoryAndReplaceContent(buildJobContainerId, testRepositoryPath, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + TESTING_DIR + "/" + testCheckoutPath,
-                buildJobId);
+        if (testRepositoryPath != null) {
+            addAndPrepareDirectoryAndReplaceContent(buildJobContainerId, testRepositoryPath,
+                    LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + TESTING_DIR + "/" + testCheckoutPath, buildJobId);
+        }
         // Copy the assignment repository to the container and move it to the assignment checkout path
         addAndPrepareDirectoryAndReplaceContent(buildJobContainerId, assignmentRepositoryPath,
                 LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + TESTING_DIR + "/" + assignmentCheckoutPath, buildJobId);

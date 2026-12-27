@@ -133,8 +133,12 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe({
                 complete: () => {
                     expect(courseConversationsService.course).toEqual(course);
-                    forkJoin([courseConversationsService.isLoading$, courseConversationsService.activeConversation$, courseConversationsService.conversationsOfUser$]).subscribe({
-                        next: ([isLoading, activeConversation, conversations]) => {
+                    forkJoin({
+                        isLoading: courseConversationsService.isLoading$,
+                        activeConversation: courseConversationsService.activeConversation$,
+                        conversations: courseConversationsService.conversationsOfUser$,
+                    }).subscribe({
+                        next: ({ isLoading, activeConversation, conversations }) => {
                             expect(isLoading).toBe(false);
                             expect(activeConversation).toBeUndefined();
                             expect(conversations).toEqual([groupChat, oneToOneChat, channel]);

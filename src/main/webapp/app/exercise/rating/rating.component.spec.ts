@@ -129,6 +129,86 @@ describe('RatingComponent', () => {
         expect(ratingComponent.rating()).toBe(2);
     });
 
+    it('should ignore the pending rating of a replaced result and show the rating of the new one', () => {
+        ratingComponentFixture.detectChanges();
+        const pendingRequest = http.expectOne(ratingUrl(89));
+
+        ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
+        ratingComponentFixture.detectChanges();
+        expect(pendingRequest.cancelled).toBe(true);
+        http.expectOne(ratingUrl(90)).flush(0);
+
+        expect(ratingComponent.rating()).toBe(0);
+    });
+
+    it('should not keep the rating of a previous result when the new one cannot be rated', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(4);
+
+        ratingComponentFixture.componentRef.setInput('result', undefined);
+        ratingComponentFixture.detectChanges();
+
+        expect(ratingComponent.rating()).toBeUndefined();
+    });
+
+    it('should not save a rating before the stored one of a new result has loaded, and then update it', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(4);
+        ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
+        ratingComponentFixture.detectChanges();
+        const pendingRequest = http.expectOne(ratingUrl(90));
+        expect(ratingComponentFixture.nativeElement.querySelector('.rating').classList).toContain('non-clickable');
+
+        ratingComponent.onRate({ oldValue: 0, newValue: 2 });
+        http.expectNone(`${ratingUrl(90)}/2`);
+
+        pendingRequest.flush(3);
+        ratingComponent.onRate({ oldValue: 3, newValue: 2 });
+        const request = http.expectOne(`${ratingUrl(90)}/2`);
+        expect(request.request.method).toBe('PUT');
+        request.flush(2);
+    });
+
+    it('restores the saved state after a failed first rating so another click creates the rating', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(null);
+        ratingComponent.onRate({ oldValue: 0, newValue: 3 });
+        http.expectOne({ method: 'POST', url: `${ratingUrl(89)}/3` }).flush(null, { status: 500, statusText: 'Internal Server Error' });
+
+        http.expectOne({ method: 'GET', url: ratingUrl(89) }).flush(null);
+        expect(ratingComponent.rating()).toBe(0);
+        ratingComponent.onRate({ oldValue: 0, newValue: 2 });
+        http.expectOne({ method: 'POST', url: `${ratingUrl(89)}/2` }).flush(2);
+        expect(ratingComponent.rating()).toBe(2);
+    });
+
+    it('should load the stored rating again before saving a choice when loading it has failed', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(null, { status: 500, statusText: 'Internal Server Error' });
+
+        ratingComponent.onRate({ oldValue: 0, newValue: 2 });
+        http.expectOne(ratingUrl(89)).flush(3);
+
+        const request = http.expectOne(`${ratingUrl(89)}/2`);
+        expect(request.request.method).toBe('PUT');
+        request.flush(2);
+        expect(ratingComponent.rating()).toBe(2);
+    });
+
+    it('should not show the saved rating of a result that was replaced in the meantime', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(null);
+        ratingComponent.onRate({ oldValue: 0, newValue: 5 });
+        const saveRequest = http.expectOne(`${ratingUrl(89)}/5`);
+
+        ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(90)).flush(1);
+        saveRequest.flush(5);
+
+        expect(ratingComponent.rating()).toBe(1);
+    });
+
     it('should not call loadRating if result ID remains the same', () => {
         ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
         ratingComponentFixture.detectChanges();
@@ -197,6 +277,23 @@ describe('RatingComponent', () => {
 
             expect(stars().readOnly()).toBe(false);
             expect(stars().totalStars()).toBe(5);
+        });
+
+        it('should not let a star be chosen while the rating is loading or being saved', () => {
+            ratingComponentFixture.detectChanges();
+            expect(stars().readOnly()).toBe(true);
+
+            http.expectOne(ratingUrl(89)).flush(null);
+            ratingComponentFixture.detectChanges();
+            expect(stars().readOnly()).toBe(false);
+
+            ratingComponent.onRate({ oldValue: 0, newValue: 2 });
+            ratingComponentFixture.detectChanges();
+            expect(stars().readOnly()).toBe(true);
+
+            http.expectOne(`${ratingUrl(89)}/2`).flush(2);
+            ratingComponentFixture.detectChanges();
+            expect(stars().readOnly()).toBe(false);
         });
 
         it('should show the stored rating in the stars', () => {
@@ -276,5 +373,37 @@ describe('RatingComponent', () => {
             request.flush(2);
             expect(ratingComponent.rating()).toBe(2);
         });
+    });
+});
+
+describe('RatingComponent with its stars', () => {
+    it('should not keep showing a choice that could not be saved because the stored rating did not load', async () => {
+        await TestBed.configureTestingModule({
+            imports: [RatingComponent],
+            providers: [
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                { provide: AccountService, useClass: MockAccountService },
+                { provide: TranslateService, useClass: MockTranslateService },
+            ],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(RatingComponent);
+        const http = TestBed.inject(HttpTestingController);
+        const failLoading = () => {
+            http.expectOne('/api/assessment/results/89/rating').flush(null, { status: 500, statusText: 'Internal Server Error' });
+            fixture.detectChanges();
+        };
+        fixture.componentRef.setInput('result', { id: 89 } as Result);
+        fixture.componentRef.setInput('participation', { id: 1 } as Participation);
+        fixture.detectChanges();
+        failLoading();
+        const starRating = fixture.debugElement.query(By.directive(StarRatingComponent));
+
+        starRating.nativeElement.shadowRoot.querySelector('[data-index="2"]').click();
+        expect(starRating.componentInstance.currentRating).toBe(2);
+        failLoading();
+
+        expect(starRating.componentInstance.currentRating).toBe(0);
+        http.verify();
     });
 });

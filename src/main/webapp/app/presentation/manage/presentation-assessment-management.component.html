@@ -1,7 +1,14 @@
 <div class="presentation-page flex flex-col">
     <div *titleBarActions class="flex items-center justify-end">
         @if (isAtLeastEditor()) {
-            <tumaet-ui-button id="create-presentation-assessment" data-testid="create-presentation-button" size="small" [icon]="faPlus" (clicked)="startCreate()">
+            <tumaet-ui-button
+                id="create-presentation-assessment"
+                data-testid="create-presentation-button"
+                size="small"
+                [icon]="faPlus"
+                [disabled]="!presentationAssessmentsLoaded()"
+                (clicked)="startCreate()"
+            >
                 <span jhiTranslate="artemisApp.presentationAssessment.home.createLabel"></span>
             </tumaet-ui-button>
         }
@@ -139,16 +146,16 @@
                         <section class="presentation-overview">
                             <div class="presentation-statistics" data-testid="presentation-overview-statistics">
                                 <div class="presentation-statistic">
-                                    <strong class="text-base leading-tight text-(--primary)">{{ statistics()?.totalCount ?? '-' }}</strong>
-                                    <span class="text-[0.6875rem] text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.statistics.total"></span>
+                                    <strong class="text-sm leading-tight text-(--primary)">{{ statistics()?.totalCount ?? '-' }}</strong>
+                                    <span class="text-xs text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.statistics.total"></span>
                                 </div>
                                 <div class="presentation-statistic">
-                                    <strong class="text-base leading-tight text-state-success">{{ assessedStudentCount() ?? '-' }}</strong>
-                                    <span class="text-[0.6875rem] text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.assessed"></span>
+                                    <strong class="text-sm leading-tight text-state-success">{{ assessedStudentCount() ?? '-' }}</strong>
+                                    <span class="text-xs text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.assessed"></span>
                                 </div>
                                 <div class="presentation-statistic">
-                                    <strong class="text-base leading-tight text-state-warning">{{ pendingStudentCount() ?? '-' }}</strong>
-                                    <span class="text-[0.6875rem] text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.pending"></span>
+                                    <strong class="text-sm leading-tight text-state-warning">{{ pendingStudentCount() ?? '-' }}</strong>
+                                    <span class="text-xs text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.pending"></span>
                                 </div>
                             </div>
 
@@ -287,7 +294,10 @@
         [closable]="!isSaving()"
         [closeOnEscape]="!isSaving()"
         [dismissableMask]="false"
-        [header]="(dialogInstance() ? 'artemisApp.presentationAssessment.instance.editLabel' : 'artemisApp.presentationAssessment.instance.createLabel') | artemisTranslate"
+        [header]="
+            (dialogInstance() ? 'artemisApp.presentationAssessment.instance.editLabel' : 'artemisApp.presentationAssessment.instance.createLabel')
+                | artemisTranslate: { title: dialogInstancePresentationAssessment()?.title }
+        "
         [closeButtonAriaLabel]="'entity.action.close' | artemisTranslate"
     >
         @if (instanceDialogVisible() && dialogInstancePresentationAssessment(); as presentationAssessment) {
@@ -298,6 +308,7 @@
                 [instance]="dialogInstance()"
                 [initialAssignedStudents]="dialogAssignedStudents()"
                 [isSaving]="isSaving()"
+                [canChooseAssessor]="isAtLeastInstructor()"
                 (saved)="handleInstanceDialogSave($event)"
                 (cancelled)="handleInstanceDialogCancel()"
             />

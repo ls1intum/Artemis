@@ -1,7 +1,11 @@
 <jhi-unified-feedback
+    [assessmentLayout]="true"
+    (applyInstruction)="applyArmedInstruction()"
     [editable]="true"
+    (instructionUnlinked)="didChange()"
     [readOnly]="readOnly()"
     [feedback]="feedback()"
+    [scoreAccuracy]="course()?.accuracyOfScores"
     [showReference]="false"
     [highlightDifferences]="highlightDifferences()"
     [(feedbackTitle)]="feedback().text"
@@ -54,6 +58,7 @@
                                         tumAetUiMenuItem
                                         class="w-full py-1!"
                                         [style.background-color]="getInstrColour(instruction)"
+                                        [disabled]="!canChooseInstruction(instruction)"
                                         (triggered)="updateAssessmentWithDropdown(instruction)"
                                     >
                                         <span class="min-w-11 font-bold">{{ instruction.credits }}P</span>

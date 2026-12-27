@@ -163,7 +163,7 @@ export class ExamScoresAverageScoresGraphComponent implements OnInit {
      */
     private determineColor(isExerciseGroup: boolean, score: number): string {
         if (score >= 50) {
-            return isExerciseGroup ? GraphColors.BLUE : GraphColors.DARK_BLUE;
+            return isExerciseGroup ? GraphColors.GREY : GraphColors.DARK_BLUE;
         } else if (score > 25) {
             return GraphColors.YELLOW;
         } else {

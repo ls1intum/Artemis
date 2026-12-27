@@ -323,4 +323,23 @@ describe('TriggerBuildButtonSpec', () => {
         comp.setupResultSubscription();
         expect(comp.participationBuildCanBeTriggered()).toBe(false);
     });
+
+    it('releases the shared submission state of a participation after its own observer, when the participation changes and on destroy', () => {
+        const observedAtRelease: boolean[] = [];
+        const release = vi
+            .spyOn(submissionService, 'unsubscribeForLatestSubmissionOfParticipation')
+            .mockImplementation(() => observedAtRelease.push(getLatestPendingSubmissionSubject.observed));
+        fixture.componentRef.setInput('exercise', { id: 7 } as ProgrammingExercise);
+        fixture.componentRef.setInput('participation', { id: 8, initializationState: InitializationState.INITIALIZED });
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('participation', { id: 9, initializationState: InitializationState.INITIALIZED });
+        fixture.detectChanges();
+        expect(release).toHaveBeenCalledExactlyOnceWith(8);
+
+        fixture.destroy();
+        expect(release).toHaveBeenLastCalledWith(9);
+        // the service only tears the shared state down once nobody observes it, so the own observer has to leave first
+        expect(observedAtRelease).toEqual([false, false]);
+    });
 });

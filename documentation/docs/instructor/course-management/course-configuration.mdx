@@ -2,7 +2,7 @@
 id: course-configuration
 title: Course Configuration
 sidebar_label: Course Configuration
-last_reviewed: 2026-11-08
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -15,9 +15,12 @@ import additionalFeatures from './assets/course-configuration/additional-feature
 import studentEnrollment from './assets/course-configuration/student-enrollment.png';
 
 Once a course exists — from a [course request](/instructor/course-management/course-requests) or from an
-administrator — **Settings** at the foot of the course sidebar opens everything you can change about it. The page is
-one long form in four sections: general information, exercises and grading, additional course features, and student
-enrollment.
+administrator — instructors can open **Settings** at the foot of the management sidebar to edit the course.
+The form covers general information, exercises and grading, additional course features, and student enrollment.
+
+For tutors and editors without instructor access, **Settings** in the management sidebar opens their personal
+[course notification preferences](/student/getting-started/courses#course-settings). Instructors can reach their own
+notification preferences through **Settings** in the student view.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -108,39 +111,54 @@ form of an existing course. It is not shown while a course is created, so it sta
 
 <Image src={exercisesAndGrading} alt="Exercises and grading section, with the complaint settings" size={ImageSize.large} caption="Exercises and grading" />
 
-**Max. Points for Course** is used for the example calculations in the [grading key](/instructor/assessment-grading/grading).
-It does not itself decide anyone's grade — that comes from the exercise points and the key.
+**Max. Points for Course** is used for examples in the [grading key](/instructor/assessment-grading/grading).
+See [Understanding Course Scores](/instructor/assessment-grading/course-scores) for the points Artemis uses in **Statistics**.
 
-**Decimal Places for Score Calculations** is the precision scores are calculated to, from 0 to 5 places, and defaults
-to 1.
+**Default Programming Language** pre-selects the language on the programming exercise form.
+You can change it for each exercise.
 
-**Default Programming Language** pre-selects the language on the programming exercise form. It is a convenience only
-and can be changed per exercise.
-
-### Complaints
-
-**Enable Complaints** lets students dispute an assessment. It opens five further settings.
+These are the initial values for a new course. Check your course settings before announcing a deadline or grading rule.
 
 | Setting | Default | Effect |
 |---------|---------|--------|
-| **Max. Number of Complaints per Student** | 3 | How many complaints a student may have open or rejected at once |
-| **Max. Number of Complaints per Team** | 3 | The same limit for a team |
-| **Complaint Due Date in Days After Result Date** | 7 | How long after their result a student may complain |
+| **Decimal Places for Score Calculations** | 1 | Choose 1 to 5 decimal places in the course form. This also sets the precision for [manual assessment points](/instructor/assessment-grading/assessment#how-a-manual-assessment-runs) |
+| **Max. Number of Complaints per Student** | 3 | Number of open or rejected individual complaints a student can have |
+| **Max. Number of Complaints per Team** | 3 | Same limit for a team |
+| **Complaint Due Date in Days After Result Date** | 7 | Length of the complaint period in days |
 | **Max. Number of Characters per Complaint** | 2000 | How much a student may write |
 | **Max. Number of Characters per Response** | 2000 | How much the reviewer may write back |
+| **More feedback request due date in days after result date** | 7 | Length of the separate request period in days |
 
-An accepted complaint stops counting against the limit, so the cap only restrains students whose complaints are not
-upheld. See [Assessment and Grading](/instructor/assessment-grading/assessment#complaints) for how a reviewer answers
-one.
+### Complaints
+
+**Enable Complaints** lets students dispute eligible course assessments. Set a positive
+complaint period and allow at least one individual or team complaint. A limit of zero
+disables complaints for that type of work. Open and rejected complaints count towards
+the relevant limit. An accepted complaint frees a place. See [who can respond](/instructor/assessment-grading/assessment#who-can-respond)
+for the difference between individual and team work.
 
 ### More Feedback Requests
 
-**Enable More Feedback Requests** lets a student ask for their marks to be explained rather than changed, with
-**More feedback request due date in days after result date** setting the window, again seven days by default.
+**Enable More Feedback Requests** lets students ask for an explanation of their score.
+You can set this deadline independently of the complaint deadline. Requests leave the
+score and complaint allowance unchanged. Once a student submits a request, they cannot
+complain about the same result.
 
-These requests do not count against the complaint limit and cannot change a score, which makes them the cheaper
-option for a student who is confused rather than aggrieved. They are also exclusive with complaints — Artemis keeps
-one or the other per result — so it is worth telling students which one they want before they choose.
+### When the deadlines fall
+
+For both actions, Artemis counts the configured days from the **latest** of the following
+dates that apply to the student.
+
+- The submission deadline, including an individual extension
+- The assessment due date
+- The date the result was completed
+
+For example, if the submission was due on 3 May, the assessment was due on 8 May and
+the reviewer submitted the result on 10 May, a seven-day complaint period ends on 17 May
+at the time the result was completed. If the result was ready on 6 May, the same period
+ends on 15 May at the time of the assessment deadline.
+
+[Exam complaints](/instructor/exams/review-and-complaints) use the exam's student review period.
 
 ## Additional Course Features
 
@@ -194,11 +212,11 @@ makes for themselves about whether to use AI at all.
 
 ## AI-Assisted Feedback
 
-Athena's AI feedback is not on this form either. The **Athena AI Feedback** panel on the course overview, next to
-Iris, carries a single Enabled/Disabled toggle that switches both kinds of feedback together and takes effect as soon
+Athena's AI feedback is not on this form either. Under **AI features** on the course overview, below
+Iris, the **Enabled**/**Disabled** toggle of **Athena AI Feedback** turns both kinds of feedback on or off together and takes effect as soon
 as you set it — there is nothing to save. **Configure** opens the dedicated Athena settings page, where
 **Formative feedback requests** and **Grading feedback suggestions** can be switched independently; **Athena** in the
-course management sidebar opens the same page. The panel and the sidebar entry appear only where an administrator has
+course management sidebar opens the same page. The toggle and the sidebar entry appear only where an administrator has
 configured Athena for the instance. The general step of the course onboarding wizard
 offers the same two independent switches.
 
@@ -206,7 +224,16 @@ offers the same two independent switches.
 is feedback to learn from rather than a mark, and it does not replace the assessment that follows. With it off,
 students in the course no longer see the button to request AI feedback.
 
-**Grading feedback suggestions** offers Athena's suggestions to tutors while they mark submissions. A suggestion is a
+While formative feedback requests are on, the settings page also shows **Preliminary Feedback Style for Text
+Exercises**: a course default for how detailed and how formal the feedback reads. It applies to students' own requests
+on text exercises, and only to students who have not chosen a feedback style in their own preferences; a student's own
+choice always wins. Until you pick a level, students get the neutral style, which is what both sliders show. Pick a
+level by clicking it, or focus a slider and use the arrow keys. Grading suggestions, and modeling and programming
+feedback, are not affected. Turning formative feedback requests off hides the section but keeps the defaults for when
+you turn it on again.
+
+**Grading feedback suggestions** offers Athena's suggestions to tutors while they mark submissions.
+For requests from the assessment editor, [the reviewer's AI mode](/instructor/assessment-grading/ai-feedback#what-a-reviewer-sees) applies. A suggestion is a
 starting point a person accepts, edits or ignores; nothing reaches a student without a reviewer submitting it. For
 programming and text exercises, turning it on or off also starts or stops Athena's processing of the submissions at
 each exercise's due date.

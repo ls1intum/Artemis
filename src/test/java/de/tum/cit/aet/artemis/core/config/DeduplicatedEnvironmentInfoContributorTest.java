@@ -148,4 +148,16 @@ class DeduplicatedEnvironmentInfoContributorTest {
 
         assertThat(info.get("envonlyflag")).isEqualTo("enabled");
     }
+
+    @Test
+    void shouldLeaveTheOidcBlockToTheOidcInfoContributor() {
+        Map<String, Object> envVars = new HashMap<>();
+        envVars.put("INFO_OIDC_BUTTONLABEL", "TUM Login");
+        envVars.put("INFO_TESTSERVER", "true");
+
+        Info info = contribute(environmentWith(envVars, new HashMap<>()));
+
+        assertThat(info.get(Constants.OIDC_INFO_KEY)).isNull();
+        assertThat(info.get("testserver")).isEqualTo("true");
+    }
 }

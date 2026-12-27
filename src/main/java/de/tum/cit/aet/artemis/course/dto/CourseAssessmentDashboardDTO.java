@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.course.dto;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -11,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
-import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -23,8 +24,9 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 public record CourseAssessmentDashboardDTO(@JsonUnwrapped CourseManagementDTO course, Set<AssessmentExerciseDTO> exercises) {
 
     /** Maps the course after assessment statistics have been generated. */
-    public static CourseAssessmentDashboardDTO of(Course course) {
-        return new CourseAssessmentDashboardDTO(CourseManagementDTO.of(course), course.getExercises().stream().map(AssessmentExerciseDTO::of).collect(Collectors.toSet()));
+    public static CourseAssessmentDashboardDTO of(Course course, Map<Long, DashboardTutorDTO> tutors) {
+        return new CourseAssessmentDashboardDTO(CourseManagementDTO.of(course),
+                course.getExercises().stream().map(exercise -> AssessmentExerciseDTO.of(exercise, tutors.get(exercise.getId()))).collect(Collectors.toSet()));
     }
 
     /** Exercise statistics needed by the assessment dashboard. */
@@ -35,23 +37,19 @@ public record CourseAssessmentDashboardDTO(@JsonUnwrapped CourseManagementDTO co
             @Nullable Long numberOfComplaints, @Nullable Long numberOfOpenComplaints, @Nullable Long numberOfMoreFeedbackRequests, @Nullable Long numberOfOpenMoreFeedbackRequests,
             @Nullable Double averageRating, @Nullable Long numberOfRatings, Set<TutorParticipationDTO> tutorParticipations) {
 
-        private static AssessmentExerciseDTO of(Exercise exercise) {
+        private static AssessmentExerciseDTO of(Exercise exercise, DashboardTutorDTO tutor) {
             DueDateStat[] correctionRounds = exercise.getNumberOfAssessmentsOfCorrectionRounds();
             return new AssessmentExerciseDTO(exercise.getId(), exercise.getType(), exercise.getTitle(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
                     exercise.getIncludedInOverallScore(), exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getSecondCorrectionEnabled(), exercise.isTeamMode(),
                     exercise.getNumberOfSubmissions(), exercise.getTotalNumberOfAssessments(), correctionRounds == null ? List.of() : Arrays.stream(correctionRounds).toList(),
                     exercise.getNumberOfComplaints(), exercise.getNumberOfOpenComplaints(), exercise.getNumberOfMoreFeedbackRequests(),
                     exercise.getNumberOfOpenMoreFeedbackRequests(), exercise.getAverageRating(), exercise.getNumberOfRatings(),
-                    exercise.getTutorParticipations().stream().map(TutorParticipationDTO::of).collect(Collectors.toSet()));
+                    Set.of(new TutorParticipationDTO(tutor.id(), tutor.tutorId(), tutor.status())));
         }
     }
 
     /** Tutor participation state attached to one assessed exercise. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record TutorParticipationDTO(@Nullable Long id, @Nullable Long tutorId, TutorParticipationStatus status) {
-
-        private static TutorParticipationDTO of(TutorParticipation participation) {
-            return new TutorParticipationDTO(participation.getId(), participation.getTutor() == null ? null : participation.getTutor().getId(), participation.getStatus());
-        }
     }
 }

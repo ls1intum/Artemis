@@ -15,10 +15,13 @@ import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons/faUpRightAndDownLeftFromCenter';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Component, HostListener, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, HostListener, Injector, OnInit, computed, inject, runInInjectionContext, signal, viewChild } from '@angular/core';
 import { onError } from 'app/foundation/util/global.utils';
 import { KnowledgeAreaTreeComponent } from 'app/atlas/shared/standardized-competencies/knowledge-area-tree.component';
-import { forkJoin, map } from 'rxjs';
+import { filter, finalize, forkJoin, map, take } from 'rxjs';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { getSourcesResource } from 'app/openapi/api/standardized-competency-resources';
+import { knowledgeAreaForView, sourceForView } from 'app/atlas/shared/standardized-competencies/standardized-competency-api.mapper';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
@@ -45,6 +48,8 @@ interface KnowledgeAreaForImport extends KnowledgeAreaForTree {
     template: '',
 })
 export abstract class CourseImportStandardizedCourseCompetenciesComponent extends StandardizedCompetencyFilterPageComponent implements OnInit, ComponentCanDeactivate {
+    private readonly injector = inject(Injector);
+    private readonly destroyRef = inject(DestroyRef);
     protected router = inject(Router);
     protected activatedRoute = inject(ActivatedRoute);
     protected standardizedCompetencyService = inject(StandardizedCompetencyService);
@@ -85,24 +90,46 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
     ngOnInit(): void {
         this.isLoading.set(true);
         const getKnowledgeAreasObservable = this.standardizedCompetencyService.getAllForTreeView();
-        const getSourcesObservable = this.standardizedCompetencyService.getSources();
-        forkJoin([getKnowledgeAreasObservable, getSourcesObservable]).subscribe({
-            next: ([knowledgeAreasResponse, sourcesResponse]) => {
-                const knowledgeAreas = knowledgeAreasResponse.body!;
-                const knowledgeAreasForImport = knowledgeAreas.map((knowledgeArea) => this.convertToKnowledgeAreaForImport(knowledgeArea));
-                this.dataSource.data = knowledgeAreasForImport;
-                knowledgeAreasForImport.forEach((knowledgeArea) => {
-                    this.addSelfAndDescendantsToMap(knowledgeArea);
-                    this.addSelfAndDescendantsToSelectArray(knowledgeArea);
-                });
-
-                this.sources = sourcesResponse.body!;
-            },
-            error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
-            complete: () => {
-                this.isLoading.set(false);
-            },
+        // This injection context owns both the HTTP resource and its signal bridge. A fresh
+        // component gets a fresh read; the readiness barrier initializes mutable tree state once.
+        const sourcesResource = runInInjectionContext(this.injector, () => getSourcesResource());
+        const sourcesValue = computed(() => {
+            const error = sourcesResource.error();
+            if (error) {
+                throw error;
+            }
+            return sourcesResource.value();
         });
+        const getSourcesObservable = toObservable(sourcesValue, { injector: this.injector }).pipe(
+            filter((sources) => sources !== undefined),
+            take(1),
+        );
+        forkJoin([getKnowledgeAreasObservable, getSourcesObservable])
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => {
+                    sourcesResource.destroy();
+                    this.isLoading.set(false);
+                }),
+            )
+            .subscribe({
+                next: ([knowledgeAreasResponse, sourcesResponse]) => {
+                    const knowledgeAreas = knowledgeAreasResponse.map(knowledgeAreaForView);
+                    const knowledgeAreasForImport = knowledgeAreas.map((knowledgeArea) => this.convertToKnowledgeAreaForImport(knowledgeArea));
+                    this.dataSource.data = knowledgeAreasForImport;
+                    knowledgeAreasForImport.forEach((knowledgeArea) => {
+                        this.addSelfAndDescendantsToMap(knowledgeArea);
+                        this.addSelfAndDescendantsToSelectArray(knowledgeArea);
+                    });
+
+                    this.sources = sourcesResponse.map(sourceForView);
+                },
+                error: (error: HttpErrorResponse) => {
+                    if (!this.alertService.showsHttpErrorAlert(error)) {
+                        onError(this.alertService, error);
+                    }
+                },
+            });
         this.courseId = Number(this.activatedRoute.snapshot.paramMap.get('courseId'));
     }
 
@@ -143,7 +170,10 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
         this.isLoading.set(true);
         service
             .importStandardizedCompetencies(idsToImport, this.courseId)
-            .pipe(map((response) => response.body!.length))
+            .pipe(
+                map((response) => response.body!.length),
+                finalize(() => this.isLoading.set(false)),
+            )
             .subscribe({
                 next: (countImportedCompetencies) => {
                     this.isSubmitted = true;
@@ -151,9 +181,6 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
                     void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
                 },
                 error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
-                complete: () => {
-                    this.isLoading.set(false);
-                },
             });
     }
 

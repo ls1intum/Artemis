@@ -15,23 +15,33 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
  * {@code buildagent.dto.BuildLogDTO} here — that record is the distributed build-agent contract, not the REST wire
  * shape, and coupling the two would let an unrelated change ripple into this endpoint.
  *
- * @param id   the build log entry id
- * @param time when the log line was produced
- * @param log  the log line content
+ * @param id            the build log entry id
+ * @param time          when the log line was produced
+ * @param log           the log line content
+ * @param containerName the build container that produced the line, omitted for students and single-container builds
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record BuildLogEntryDTO(Long id, ZonedDateTime time, String log) implements Serializable {
+public record BuildLogEntryDTO(Long id, ZonedDateTime time, String log, String containerName) implements Serializable {
 
     /**
-     * Converts a {@link BuildLogEntry} into a {@link BuildLogEntryDTO}.
+     * Converts a build log line for a response that may be read by students.
      *
      * @param buildLogEntry the build log entry to convert (may be {@code null})
      * @return the converted DTO, or {@code null} if the input was {@code null}
      */
     public static BuildLogEntryDTO of(BuildLogEntry buildLogEntry) {
+        return of(buildLogEntry, false);
+    }
+
+    /**
+     * @param buildLogEntry        the build log entry to convert
+     * @param includeContainerName whether the caller is authorized to see internal container names
+     * @return the converted DTO, or {@code null} if the input was {@code null}
+     */
+    public static BuildLogEntryDTO of(BuildLogEntry buildLogEntry, boolean includeContainerName) {
         if (buildLogEntry == null) {
             return null;
         }
-        return new BuildLogEntryDTO(buildLogEntry.getId(), buildLogEntry.getTime(), buildLogEntry.getLog());
+        return new BuildLogEntryDTO(buildLogEntry.getId(), buildLogEntry.getTime(), buildLogEntry.getLog(), includeContainerName ? buildLogEntry.getContainerName() : null);
     }
 }

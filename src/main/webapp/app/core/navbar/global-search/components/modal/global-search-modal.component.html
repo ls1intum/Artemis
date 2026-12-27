@@ -9,8 +9,7 @@
     [dismissableMask]="true"
     contentPadding="none"
 >
-    <!-- The kit resets the font size of an overlay to its own base, so the palette pins the application's base size again. -->
-    <div class="flex h-[min(75vh,750px)] w-[min(800px,90dvw)] flex-col overflow-hidden bg-(--module-bg) text-[0.9rem]" data-testid="global-search-dialog">
+    <div class="flex h-[min(75vh,750px)] w-[min(800px,90dvw)] flex-col overflow-hidden bg-(--module-bg) text-sm" data-testid="global-search-dialog">
         <!-- Search Input Container -->
         <jhi-global-search-input
             [searchQuery]="searchQuery()"

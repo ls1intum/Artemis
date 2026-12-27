@@ -5,7 +5,7 @@
  */
 :host {
     display: block;
-    background: var(--onboarding-page-bg, transparent);
+    background: transparent;
     min-height: 100%;
 }
 
@@ -28,12 +28,12 @@
 .onboarding-header h2 {
     margin-bottom: 0.25rem;
     font-weight: 700;
-    font-size: 1.4rem;
+    font-size: var(--text-lg);
 }
 
 .onboarding-header .onboarding-subtitle {
     color: var(--text-body-secondary);
-    font-size: 0.95rem;
+    font-size: var(--text-sm);
     max-width: 700px;
     margin: 0 auto;
 }
@@ -64,9 +64,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
     font-size: 1.05rem;
     color: var(--text-body-secondary);
-    background: var(--onboarding-page-bg, var(--body-bg));
+    background: var(--body-bg);
     transition:
         border-color 0.35s cubic-bezier(0.4, 0, 0.2, 1),
         color 0.35s cubic-bezier(0.4, 0, 0.2, 1),
@@ -78,7 +79,7 @@
 
 .step-item .step-label {
     margin-top: 0.6rem;
-    font-size: 0.73rem;
+    font-size: var(--text-xs);
     text-align: center;
     color: var(--text-body-secondary);
     max-width: 100px;
@@ -91,7 +92,7 @@
 
 .step-item.active .step-circle {
     border-color: var(--primary);
-    color: var(--white);
+    color: var(--text-on-dark);
     background: var(--primary);
     box-shadow:
         0 0 0 5px color-mix(in srgb, var(--primary) 15%, transparent),
@@ -106,7 +107,7 @@
 
 .step-item.completed .step-circle {
     border-color: var(--success);
-    color: var(--white);
+    color: var(--module-bg);
     background: var(--success);
     box-shadow: 0 2px 6px color-mix(in srgb, var(--success) 20%, transparent);
 }
@@ -143,13 +144,13 @@
 
 /* ── Content area ────────────────────────────────────── */
 .onboarding-content {
-    background: var(--onboarding-content-bg, color-mix(in srgb, var(--white) 96%, var(--black)));
+    background: var(--module-bg);
     border: 1px solid var(--border-color);
     border-radius: 0.5rem;
     padding: 0;
     margin-bottom: 1.5rem;
     min-height: 320px;
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--black) 6%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 6%, transparent);
     overflow: hidden;
     animation: fadeSlideIn 0.3s ease-out;
 }
@@ -189,15 +190,7 @@
 }
 
 .onboarding-footer button {
-    padding: 0.5rem 1.25rem;
-    font-weight: 500;
-    border-radius: 0.5rem;
-    transition:
-        background-color 0.2s ease,
-        border-color 0.2s ease,
-        color 0.2s ease,
-        box-shadow 0.2s ease,
-        opacity 0.2s ease;
+    padding-inline: 1.25rem;
 }
 
 /* ── Responsive ──────────────────────────────────────── */
@@ -218,18 +211,13 @@
     }
 
     .step-item {
-        min-width: 56px;
-    }
-
-    .step-item .step-label {
-        font-size: 0.6rem;
-        max-width: 64px;
+        min-width: 5.75rem;
     }
 
     .step-item .step-circle {
         width: 34px;
         height: 34px;
-        font-size: 0.8rem;
+        font-size: var(--text-xs);
     }
 
     .step-line {

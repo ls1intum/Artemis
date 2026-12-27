@@ -857,7 +857,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         const roundResult = getSubmissionResultByCorrectionRound(submission, 0);
         expect(roundResult).toBe(manualResult);
         expect(roundResult?.submission).toBe(submission);
-        expect((roundResult?.submission as ProgrammingSubmission).commitHash).toBe('abc123');
+        expect((roundResult!.submission as ProgrammingSubmission).commitHash).toBe('abc123');
     });
 
     it('should set exam and stats properties', () => {

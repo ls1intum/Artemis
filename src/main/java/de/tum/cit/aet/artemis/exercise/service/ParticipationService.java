@@ -51,10 +51,12 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -191,6 +193,20 @@ public class ParticipationService {
      * @return the `StudentParticipation` connecting the given exercise and participant
      */
     public StudentParticipation startExercise(Exercise exercise, Participant participant, boolean createInitialSubmission, boolean testRun) {
+        return startExercise(exercise, participant, createInitialSubmission, testRun, null);
+    }
+
+    /**
+     * Start an exercise with the prior attempts loaded for this student and exercise during exam preparation.
+     *
+     * @param exercise                the exercise to start
+     * @param participant             the user or team
+     * @param createInitialSubmission whether to attach an empty submission
+     * @param testRun                 whether to start a test run
+     * @param previousAttempts        prior participation ids for a practice exercise, or null for a standalone start
+     * @return the initialized participation
+     */
+    public StudentParticipation startExercise(Exercise exercise, Participant participant, boolean createInitialSubmission, boolean testRun, @Nullable List<Long> previousAttempts) {
 
         StudentParticipation participation;
         Optional<StudentParticipation> optionalStudentParticipation = Optional.empty();
@@ -204,21 +220,15 @@ public class ParticipationService {
         // participation can already carry an initial submission, so it must not be treated as freshly created below.
         boolean participationCreatedConcurrently = false;
 
-        // In case of a practice exam we don't try to find an existing participation, because students can participate multiple times
-        // Instead, all previous participations are marked as finished and a new one is created
+        // Each practice exam start owns a new attempt. Its submissions start empty and initializeSubmission
+        // attaches the first one to this instance. Programming setup writes each checkpoint by id.
         if (exercise.isPracticeExamExercise()) {
-            List<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), participant.getId());
-            participations.forEach(studentParticipation -> studentParticipation.setInitializationState(InitializationState.FINISHED));
-            // An instructor test run of a practice exam takes this branch as well, and its participations have to be stored as test run ones from the first insert.
-            participation = createNewParticipation(exercise, participant, testRun);
-            // A practice exam counts its attempts itself, which already keeps every one of them insertable next to the others.
-            participation.setAttempt(participations.size());
-            participations.add(participation);
-            // NOTE: saveAll rather than a bulk modifying UPDATE plus a save: the new participation has to be persisted in
-            // the same call, and callers read lazy associations off the instance this method returns.
-            studentParticipationRepository.saveAll(participations);
+            var prior = previousAttempts != null ? previousAttempts
+                    : studentParticipationRepository.findPracticeExamAttemptIds(List.of(exercise.getId()), participant.getId()).stream().map(ExerciseAttemptIdDTO::participationId)
+                            .toList();
+            participation = createNewParticipation(exercise, participant, testRun, prior);
+            loadedWithSubmissions = true;
         }
-
         // All other cases, i.e. normal exercises, and regular exam exercises
         else {
             optionalStudentParticipation = findOneByExerciseAndParticipantAndTestRun(exercise, participant, testRun);
@@ -264,7 +274,7 @@ public class ParticipationService {
             if ((optionalStudentParticipation.isEmpty() && !participationCreatedConcurrently) || !submissionRepository.existsByParticipationId(participation.getId())) {
                 // initialize a modeling, text, file upload or quiz submission
                 if (createInitialSubmission) {
-                    submissionRepository.initializeSubmission(participation, exercise, null);
+                    initializeSubmissionUnlessCreatedConcurrently(participation, exercise);
                 }
             }
         }
@@ -285,15 +295,40 @@ public class ParticipationService {
         // field written above (repository uri, branch, build plan id) was persisted by the step that set it. Writing
         // those two columns directly avoids the read that saving a detached entity performs before its write.
         //
-        // Restricted to a participation that was loaded by findOneByExerciseAndParticipantAndTestRun, which fetches the
-        // submissions. Callers read those off the instance this method returns
-        // (StudentExamService#setUpPracticeExamExerciseParticipationsAndSubmissions does), and only that instance is safe to
-        // hand back without going through a merge. A newly created participation still needs a real insert.
+        // Only return a participation with initialized submissions. This includes a freshly persisted
+        // non-programming practice attempt with its initial submission attached above.
         if (loadedWithSubmissions && participation.getId() != null) {
             studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(), participation.getInitializationDate());
             return participation;
         }
         return studentParticipationRepository.saveAndFlush(participation);
+    }
+
+    /**
+     * Creates the initial submission of the participation, or accepts the one a concurrent start created a moment earlier.
+     * <p>
+     * The check for an existing submission and the insert are not atomic, so two starts of the same participation can both pass the check. A client that posts
+     * the start twice on a page load does exactly that. For a quiz, PostgreSQL lets only one of them insert an open submission (see the changelog of
+     * {@code uq_submission_open_quiz_participation}); the other receives a constraint violation. That start only wanted the participation to have a submission,
+     * which the first one has created, so it reads it instead of failing. Where there is no such index, MySQL, both inserts succeed, and every request of the
+     * student resolves to the oldest submission.
+     *
+     * @param participation the participation that needs an initial submission
+     * @param exercise      the exercise of the participation
+     */
+    private void initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
+        try {
+            submissionRepository.initializeSubmission(participation, exercise, null);
+        }
+        catch (DataIntegrityViolationException concurrentStart) {
+            // Only a quiz has the constraint, and a violation of anything else has another cause that has to reach the caller. The same goes for a violation while
+            // there is still no submission, because then it was not the one of the other start that was in the way.
+            if (!(exercise instanceof QuizExercise) || !submissionRepository.existsByParticipationId(participation.getId())) {
+                throw concurrentStart;
+            }
+            // The participation was read before the other start inserted, so its submissions are empty or incomplete. Callers read them off the instance returned.
+            submissionRepository.findAllByParticipationId(participation.getId()).forEach(participation::addSubmission);
+        }
     }
 
     /**
@@ -314,7 +349,7 @@ public class ParticipationService {
     private StartedParticipation createParticipationOrFetchConcurrentlyCreatedOne(Exercise exercise, Participant participant, boolean testRun) {
         for (int attempt = 1;; attempt++) {
             try {
-                return new StartedParticipation(createNewParticipation(exercise, participant, testRun), true);
+                return new StartedParticipation(createNewParticipation(exercise, participant, testRun, List.of()), true);
             }
             catch (DataIntegrityViolationException concurrentStart) {
                 // A lost race explains this: re-read what the other request created.
@@ -343,15 +378,16 @@ public class ParticipationService {
     }
 
     /**
-     * Helper Method to create a new Participation for the
+     * Creates a participation and provisions its student Git token for programming exercises.
      *
      * @param exercise    the exercise for which a participation should be created
      * @param participant the participant for the participation
      * @param testRun     whether the participation belongs to a test run. It is stored with the first insert, so that a setup which fails
      *                        halfway leaves a row that the lookup of the same side finds again on retry
-     * @return a StudentParticipation for the exercise and participant with an optional specified initializationDate
+     * @param previousIds prior participations of the same student and exercise for practice exams
+     * @return the inserted participation
      */
-    private StudentParticipation createNewParticipation(Exercise exercise, Participant participant, boolean testRun) {
+    private StudentParticipation createNewParticipation(Exercise exercise, Participant participant, boolean testRun, List<Long> previousIds) {
         StudentParticipation participation;
         // create a new participation only if no participation can be found
         if (exercise instanceof ProgrammingExercise) {
@@ -364,15 +400,19 @@ public class ParticipationService {
         participation.setExercise(exercise);
         participation.setParticipant(participant);
         participation.setTestRun(testRun);
+        if (exercise.isPracticeExamExercise()) {
+            return studentParticipationRepository.insertPracticeExamAttempt(participation, previousIds, inserted -> provisionGitToken(inserted, participant));
+        }
         participation.setAttempt(firstFreeAttempt(exercise, participant, testRun));
-
         participation = studentParticipationRepository.saveAndFlush(participation);
+        provisionGitToken(participation, participant);
+        return participation;
+    }
 
-        if (exercise instanceof ProgrammingExercise && participant instanceof User user) {
+    private void provisionGitToken(StudentParticipation participation, Participant participant) {
+        if (participation instanceof ProgrammingExerciseStudentParticipation && participant instanceof User user) {
             studentGitTokenService.createStudentGitToken(user, participation);
         }
-
-        return participation;
     }
 
     /**
@@ -744,7 +784,7 @@ public class ParticipationService {
                 participation.setRepositoryUri(newRepoUri.toString());
                 participation.setInitializationState(InitializationState.REPO_COPIED);
 
-                return programmingExerciseStudentParticipationRepository.saveAndFlush(participation);
+                return saveProvisioningStep(participation);
             }
         }
         else {
@@ -780,7 +820,7 @@ public class ParticipationService {
                 participation.setParticipant(teamRepository.findWithStudentsByIdElseThrow(team.getId()));
             }
             participation.setInitializationState(InitializationState.REPO_CONFIGURED);
-            return programmingExerciseStudentParticipationRepository.saveAndFlush(participation);
+            return saveProvisioningStep(participation);
         }
         else {
             return participation;
@@ -800,7 +840,7 @@ public class ParticipationService {
             final var buildPlanId = continuousIntegrationService.orElseThrow().copyBuildPlan(exercise, planName, exercise, buildProjectName, targetPlanName, true);
             participation.setBuildPlanId(buildPlanId);
             participation.setInitializationState(InitializationState.BUILD_PLAN_COPIED);
-            return programmingExerciseStudentParticipationRepository.saveAndFlush(participation);
+            return saveProvisioningStep(participation);
         }
         else {
             return participation;
@@ -817,12 +857,12 @@ public class ParticipationService {
                 // we try to recover from typical edge cases by setting the initialization state back, so that the previous action (copy build plan) is tried again, when
                 // the user again clicks on the start / resume exercise button.
                 participation.setInitializationState(InitializationState.REPO_CONFIGURED);
-                programmingExerciseStudentParticipationRepository.saveAndFlush(participation);
+                saveProvisioningStep(participation);
                 // rethrow
                 throw ex;
             }
             participation.setInitializationState(InitializationState.BUILD_PLAN_CONFIGURED);
-            return programmingExerciseStudentParticipationRepository.saveAndFlush(participation);
+            return saveProvisioningStep(participation);
         }
         else {
             return participation;
@@ -1314,15 +1354,17 @@ public class ParticipationService {
             buildFailed = progSubmission.isBuildFailed();
         }
 
+        // A draft manual assessment still needs the instructor's confirmation before a rebuild, even while a new build is running.
         Boolean lastResultIsManual = null;
         if (latestSubmission != null && !latestSubmission.getResults().isEmpty()) {
-            Result latestResult = latestSubmission.getResults().stream().filter(r -> r.getId() != null).max(Comparator.comparingLong(DomainObject::getId)).orElse(null);
+            Result latestResult = latestSubmission.getResults().stream().filter(r -> r.getId() != null && !r.isBuildInProgress()).max(Comparator.comparingLong(DomainObject::getId))
+                    .orElse(null);
             if (latestResult != null && latestResult.getAssessmentType() != null) {
                 lastResultIsManual = latestResult.getAssessmentType() != AssessmentType.AUTOMATIC && latestResult.getAssessmentType() != AssessmentType.AUTOMATIC_ATHENA;
             }
         }
 
-        // Newest non-Athena result of the latest submission, which the score columns describe
+        // Newest completed non-Athena result of the latest submission, which the score columns describe
         Result latestResult = submissionId != null ? resultBySubmissionId.get(submissionId) : null;
         ZonedDateTime completionDate = latestResult != null ? latestResult.getCompletionDate() : null;
         Long durationInSeconds = null;
@@ -1358,24 +1400,31 @@ public class ParticipationService {
      * @return list of {@link ParticipationNameExportDTO}, one per participation
      */
     public List<ParticipationNameExportDTO> getParticipationNamesForExport(Exercise exercise) {
-        if (exercise.isTeamMode()) {
-            return studentParticipationRepository.findWithTeamInformationByExerciseId(exercise.getId()).stream().map(p -> {
-                Team team = p.getTeam().orElse(null);
-                if (team == null) {
-                    return null;
-                }
-                List<String> studentNames = team.getStudents() != null ? team.getStudents().stream().map(User::getName).filter(Objects::nonNull).sorted().toList() : List.of();
-                return new ParticipationNameExportDTO(team.getName(), team.getShortName(), studentNames);
-            }).filter(Objects::nonNull).toList();
+        if (!exercise.isTeamMode()) {
+            return studentParticipationRepository.findStudentNamesByExerciseId(exercise.getId()).stream()
+                    .map(student -> new ParticipationNameExportDTO(student.name(), student.login(), null)).toList();
         }
-        else {
-            return studentParticipationRepository.findWithStudentByExerciseId(exercise.getId()).stream().map(p -> {
-                User student = p.getStudent().orElse(null);
-                if (student == null) {
-                    return null;
-                }
-                return new ParticipationNameExportDTO(student.getName(), student.getLogin(), null);
-            }).filter(Objects::nonNull).toList();
+
+        var rowsByParticipation = studentParticipationRepository.findTeamNamesByExerciseId(exercise.getId()).stream()
+                .collect(Collectors.groupingBy(TeamParticipationNameRowDTO::participationId));
+        return rowsByParticipation.values().stream().map(rows -> {
+            var team = rows.getFirst();
+            List<String> studentNames = rows.stream().map(TeamParticipationNameRowDTO::studentName).filter(Objects::nonNull).sorted().toList();
+            return new ParticipationNameExportDTO(team.teamName(), team.teamShortName(), studentNames);
+        }).toList();
+    }
+
+    private ProgrammingExerciseStudentParticipation saveProvisioningStep(ProgrammingExerciseStudentParticipation participation) {
+        // A new practice attempt has no earlier submissions. Keep its instance and persist the fields changed by
+        // provisioning without merging its exercise, exam and course again at every Git and build-plan step.
+        if (participation.getInitializationDate() == null && participation.getExercise().isPracticeExamExercise()) {
+            int updated = programmingExerciseStudentParticipationRepository.updatePracticeProvisioning(participation.getId(), participation.getRepositoryUri(),
+                    participation.getBranch(), participation.getBuildPlanId(), participation.getInitializationState());
+            if (updated != 1) {
+                throw new IllegalStateException("Practice participation disappeared during setup: " + participation.getId());
+            }
+            return participation;
         }
+        return programmingExerciseStudentParticipationRepository.saveAndFlush(participation);
     }
 }

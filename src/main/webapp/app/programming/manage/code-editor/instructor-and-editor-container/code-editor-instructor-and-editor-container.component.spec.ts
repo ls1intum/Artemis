@@ -431,10 +431,10 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             settingsFixture.componentRef.setInput('programmingExercise', exercise);
             settingsFixture.componentRef.setInput('programmingExerciseCreationConfig', {
                 ...programmingExerciseCreationConfigMock,
-                problemStatementLoaded: true,
                 templateParticipationResultLoaded: true,
             });
             settingsFixture.componentRef.setInput('isEditFieldDisplayedRecord', { problemStatement: true });
+            settingsFixture.componentRef.setInput('problemStatementLoaded', true);
             vi.spyOn(settingsFixture.componentInstance.aiOps, 'loadTemplate').mockImplementation(() => {});
             settingsFixture.detectChanges();
             const editor = settingsFixture.debugElement.query(By.directive(ProgrammingExerciseEditableInstructionComponent))
@@ -455,10 +455,10 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         settingsFixture.componentRef.setInput('programmingExercise', exercise);
         settingsFixture.componentRef.setInput('programmingExerciseCreationConfig', {
             ...programmingExerciseCreationConfigMock,
-            problemStatementLoaded: true,
             templateParticipationResultLoaded: true,
         });
         settingsFixture.componentRef.setInput('isEditFieldDisplayedRecord', { problemStatement: true });
+        settingsFixture.componentRef.setInput('problemStatementLoaded', true);
         vi.spyOn(settingsFixture.componentInstance.aiOps, 'loadTemplate').mockImplementation(() => {});
         settingsFixture.detectChanges();
         const settingsEditor = settingsFixture.debugElement.query(By.directive(ProgrammingExerciseEditableInstructionComponent))
