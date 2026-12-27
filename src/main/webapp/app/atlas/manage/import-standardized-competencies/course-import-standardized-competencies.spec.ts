@@ -302,6 +302,7 @@ describe('CourseImportStandardizedCompetenciesComponent', () => {
                 { id: 2, optional: false, generatedByAi: false },
             ]),
         );
+        const successSpy = vi.spyOn(TestBed.inject(AlertService), 'success');
         component['selectedCompetencies'] = [
             { id: 11, isVisible: true },
             { id: 12, isVisible: true },
@@ -310,6 +311,7 @@ describe('CourseImportStandardizedCompetenciesComponent', () => {
         component['importCompetencies']();
 
         expect(importSpy).toHaveBeenCalled();
+        expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.standardizedCompetency.courseImport.success', { count: 2 });
         expect(navigateSpy).toHaveBeenCalled();
     });
 
