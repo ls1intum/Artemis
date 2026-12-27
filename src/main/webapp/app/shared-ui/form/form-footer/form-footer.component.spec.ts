@@ -469,6 +469,15 @@ describe('FormFooterComponent', () => {
             expect(query('form-footer-hint')).toBeNull();
         });
 
+        it('says that an existing entity has unsaved changes', async () => {
+            fixture.componentRef.setInput('isCreation', false);
+            fixture.componentRef.setInput('hasNotification', false);
+            fixture.componentRef.setInput('hasUnsavedChanges', true);
+            await fixture.whenStable();
+
+            expect(fixture.nativeElement.querySelector('[data-testid="form-footer-hint"]').textContent).toContain('artemisApp.exercise.form.footer.unsavedChanges');
+        });
+
         it('leaves the space to the message to students while editing, except for a field to correct', async () => {
             await render({ invalidReasons: [] });
             expect(query('form-footer-hint')).toBeNull();

@@ -27,9 +27,9 @@ const BASE_PATH = '';
  */
 export interface GetAllGradingScalesInInstructorGroupOnPageParams {
     searchTerm: string;
-    page?: number;
-    pageSize?: number;
-    sortingOrder?: SortingOrder;
+    page: number;
+    pageSize: number;
+    sortingOrder: SortingOrder;
     sortedColumn: string;
 }
 

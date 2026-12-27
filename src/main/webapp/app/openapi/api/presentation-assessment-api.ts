@@ -107,7 +107,8 @@ export class PresentationAssessmentApi {
         appendQueryParam(queryParams, 'sortField', sortField);
         appendQueryParam(queryParams, 'direction', direction);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/student-rows${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/student-rows${query}`;
         return this.http.get<Array<PresentationAssessmentStudentRow>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -182,7 +183,8 @@ export class PresentationAssessmentApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/assessors${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/assessors${query}`;
         return this.http.get<Array<UserNameAndLogin>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

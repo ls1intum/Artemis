@@ -87,10 +87,10 @@ export interface GetFeedbackDetailsPagedParams {
     filterOccurrence?: Array<string>;
     searchTerm?: string;
     filterErrorCategories?: Array<string>;
-    page?: number;
-    pageSize?: number;
-    sortingOrder?: SortingOrder;
-    sortedColumn?: string;
+    page: number;
+    pageSize: number;
+    sortingOrder: SortingOrder;
+    sortedColumn: string;
 }
 
 /**

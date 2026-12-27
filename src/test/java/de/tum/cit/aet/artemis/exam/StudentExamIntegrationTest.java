@@ -319,20 +319,36 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam1 = examUtilService.addActiveExamWithRegisteredUser(course1, student2);
         exam1 = examRepository.save(exam1);
 
-        exam2 = examUtilService.addExam(course1);
-        exam2.setTitle("Real exam 2");  // Change the name to avoid confusion with 'exam1'
-        exam2 = examRepository.save(exam2);
-        exam2 = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, true, false);
-
         studentExam1 = examUtilService.addStudentExam(exam1);
         studentExam1.setWorkingTime(7200);
         studentExam1.setUser(student1);
         studentExamRepository.save(studentExam1);
-        examUtilService.addStudentExam(exam2);
 
+        userUtilService.createAndSaveUser(OTHER_STUDENT);
+        studentRepos.clear();
+        programmingInitialCommitHashes.clear();
+        programmingUpdatedCommitHashes.clear();
+        // TODO: all parts using programmingExerciseTestService should also be provided for LocalVC+Jenkins
+        programmingExerciseTestService.connect(this, versionControlService);
+        jenkinsRequestMockProvider.enableMockingOfRequests();
+    }
+
+    // The exams below are created by the tests that need them. Storing their exercises takes longer than most tests of this class.
+
+    private void createExam2() {
+        exam2 = examUtilService.addExam(course1);
+        exam2.setTitle("Real exam 2");  // Change the name to avoid confusion with 'exam1'
+        exam2 = examRepository.save(exam2);
+        exam2 = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, true, false);
+        examUtilService.addStudentExam(exam2);
+    }
+
+    private void createActivePracticeExam() {
         practiceExam1 = examUtilService.addActivePracticeExamWithRegisteredUserWithoutStudentExam(course1, student1);
         studentExamForPracticeExam1 = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
+    }
 
+    private void createFinishedPracticeExam() {
         practiceExam2 = examUtilService.addPracticeExamWithRegisteredUser(course1, student1);
         practiceExam2.setVisibleDate(ZonedDateTime.now().minusHours(3));
         practiceExam2.setStartDate(ZonedDateTime.now().minusHours(2));
@@ -343,14 +359,6 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExamForPracticeExam2.setSubmitted(true);
         studentExamForPracticeExam2.setSubmissionDate(ZonedDateTime.now().minusMinutes(65));
         studentExamRepository.save(studentExamForPracticeExam2);
-
-        userUtilService.createAndSaveUser(OTHER_STUDENT);
-        studentRepos.clear();
-        programmingInitialCommitHashes.clear();
-        programmingUpdatedCommitHashes.clear();
-        // TODO: all parts using programmingExerciseTestService should also be provided for LocalVC+Jenkins
-        programmingExerciseTestService.setup(this, versionControlService);
-        jenkinsRequestMockProvider.enableMockingOfRequests();
     }
 
     @AfterEach
@@ -407,6 +415,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void instructorRealConductionRetainsEarlyWindowAndBindsAllIdsWithoutSideEffects() throws Exception {
+        createExam2();
         studentExam1.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"));
         studentExamRepository.save(studentExam1);
         exam1.setStartDate(ZonedDateTime.now().plusHours(2));
@@ -426,6 +435,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void ownerSummaryAndGradeBindAttemptToExamBeforeReading() throws Exception {
+        createExam2();
         studentExam1.setSubmitted(true);
         studentExamRepository.save(studentExam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam1.getId();
@@ -537,6 +547,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void problemStatementUpdateReachesOnlyAttemptsThatStillReceiveContent() throws Exception {
+        createExam2();
         var start = ZonedDateTime.now().minusHours(1).withNano(0);
         Exercise exercise = exam2.getExerciseGroups().getFirst().getExercises().iterator().next();
         exam2.setVisibleDate(start.minusMinutes(30));
@@ -679,6 +690,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetStudentExamForExam_withProgrammingExerciseWithActiveSubmissionPolicy_asInstructor() throws Exception {
+        createExam2();
 
         // set up a programming exercise with a submission policy
         SubmissionPolicy submissionPolicy = new LockRepositoryPolicy();
@@ -794,6 +806,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testStartExercises_practiceExam() throws Exception {
+        createActivePracticeExam();
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/start-exercises", null, HttpStatus.BAD_REQUEST,
                 null);
     }
@@ -970,8 +983,6 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 });
 
         // TODO: test the conduction / submission of the test exams, in particular that the summary includes all submissions
-
-        deleteExamWithInstructor(practiceExam1);
     }
 
     @Test
@@ -1263,6 +1274,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testFindAllTestRunsForExam() throws Exception {
+        createExam2();
         var instructor1 = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         var instructor2 = userUtilService.getUserByLogin(TEST_PREFIX + "instructor2");
         var instructor3 = userUtilService.addInstructorToCourse(TEST_PREFIX + "instructor3", course1);
@@ -1631,6 +1643,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void liveEventHistorySeesExtensionCommittedAfterLoadingAttempt() {
+        createActivePracticeExam();
         var start = ZonedDateTime.now().minusMinutes(40).withNano(0);
         var attempt = studentExamForPracticeExam1;
         attempt.setStartedAndStartDate(start);
@@ -1680,6 +1693,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void liveEventHistorySelectsTheRequestedPracticeExamAttempt() throws Exception {
+        createActivePracticeExam();
         var firstAttempt = studentExamForPracticeExam1;
         var firstStart = ZonedDateTime.now().minusHours(2).withNano(0);
         firstAttempt.setStartedAndStartDate(firstStart);
@@ -1708,6 +1722,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void liveEventHistoryRejectsAttemptsForOtherStudentsOrExams() throws Exception {
+        createActivePracticeExam();
+        createFinishedPracticeExam();
         var otherStudentsAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam1, TEST_PREFIX + "student2");
         var url = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/live-events";
         request.performMvcRequest(get(url).param("studentExamId", otherStudentsAttempt.getId().toString())).andExpect(status().isForbidden());
@@ -1717,6 +1733,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateWorkingTimePracticeExamDoesNotCarrySchedule() throws Exception {
+        createActivePracticeExam();
         // For a test exam the exam start/end dates are only the availability window, not the student's conduction window
         // (which is derived from their individual startedDate). A working time update must therefore NOT carry them, so
         // the client keeps recomputing the timer from the student's startedDate rather than the wrong exam start (#13071).
@@ -1953,6 +1970,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSubmitStudentExam_practiceExamRequiresConduction() throws Exception {
+        createActivePracticeExam();
         String examUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId();
         assertThat(studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId()).getStartedDate()).isNull();
 
@@ -1975,6 +1993,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSubmitStudentExam_practiceExamTriggersBuilds() throws Exception {
+        createActivePracticeExam();
         ExamFactory.generateExerciseGroup(true, practiceExam1);
         practiceExam1 = examRepository.save(practiceExam1);
         ProgrammingExercise programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToExam(practiceExam1, 0);
@@ -4195,6 +4214,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCreateTestRunStudentIsForbiddenBeforePayloadValidation(boolean emptyBody) throws Exception {
+        createExam2();
         Map<String, Long> body = emptyBody ? Map.of() : Map.of("examId", exam2.getId());
         request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/test-runs", body, HttpStatus.FORBIDDEN);
         assertThat(studentExamRepository.findAllByExamId_AndTestRunIsTrue(exam1.getId())).isEmpty();
@@ -4204,6 +4224,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testCreateTestRunTutorIsForbiddenBeforePayloadValidation(boolean emptyBody) throws Exception {
+        createExam2();
         Map<String, Long> body = emptyBody ? Map.of() : Map.of("examId", exam2.getId());
         request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/test-runs", body, HttpStatus.FORBIDDEN);
         assertThat(studentExamRepository.findAllByExamId_AndTestRunIsTrue(exam1.getId())).isEmpty();
@@ -4213,6 +4234,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateTestRunInstructorRejectsMismatchedPayload(boolean emptyBody) throws Exception {
+        createExam2();
         Map<String, Long> body = emptyBody ? Map.of() : Map.of("examId", exam2.getId());
         request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/test-runs", body, HttpStatus.BAD_REQUEST);
         assertThat(studentExamRepository.findAllByExamId_AndTestRunIsTrue(exam1.getId())).isEmpty();
@@ -4671,6 +4693,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_NoStudentExamFound() throws Exception {
+        createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND,
                 StudentExam.class);
     }
@@ -4678,6 +4701,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_NoExamAccess() throws Exception {
+        createActivePracticeExam();
+        createFinishedPracticeExam();
         StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
                 StudentExam.class);
@@ -4697,6 +4722,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_UserIdMismatch() throws Exception {
+        createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction",
                 HttpStatus.FORBIDDEN, StudentExam.class);
     }
@@ -4711,6 +4737,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_success() throws Exception {
+        createActivePracticeExam();
         StudentExam studentExamReceived = request.get(
                 "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK,
                 StudentExam.class);
@@ -4724,6 +4751,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamsForCoursePerUser_NoCourseAccess() throws Exception {
+        createActivePracticeExam();
         examUtilService.addStudentExamForPracticeExam(practiceExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
         request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.FORBIDDEN, StudentExamDTO.class);
     }
@@ -4731,6 +4759,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamsForCoursePerUser_success() throws Exception {
+        createExam2();
+        createActivePracticeExam();
+        createFinishedPracticeExam();
         examUtilService.addStudentExamForPracticeExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         var attempts = assertThatDb(() -> studentExamRepository.findPracticeAttempts(student1.getId(), course1.getId())).hasBeenCalledTimes(1);
@@ -4766,6 +4797,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamsForCoursePerUser_deprecatedPathStillWorks() throws Exception {
+        createExam2();
+        createActivePracticeExam();
         examUtilService.addStudentExamForPracticeExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         List<StudentExamDTO> viaNewPath = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         List<StudentExamDTO> viaDeprecatedPath = request.getList("/api/exam/courses/" + course1.getId() + "/test-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
@@ -4777,12 +4810,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_NoStudentExamFound() throws Exception {
+        createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/summary", HttpStatus.NOT_FOUND, StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_NoCourseAccess() throws Exception {
+        createActivePracticeExam();
         StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam.getId() + "/summary", HttpStatus.FORBIDDEN,
                 StudentExam.class);
@@ -4791,6 +4826,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_NoExamAccess() throws Exception {
+        createActivePracticeExam();
         Exam exam99 = examUtilService.addPracticeExam(course1);
         StudentExam studentExam99 = examUtilService.addStudentExamForPracticeExam(exam99, userUtilService.getUserByLogin(OTHER_STUDENT));
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam99.getId() + "/summary", HttpStatus.FORBIDDEN,
@@ -4800,6 +4836,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_NotVisible() throws Exception {
+        createFinishedPracticeExam();
         Exam exam = examUtilService.addPracticeExam(course1);
         exam.setVisibleDate(ZonedDateTime.now().plusMinutes(60));
         examRepository.save(exam);
@@ -4810,6 +4847,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_UserIdMismatch() throws Exception {
+        createActivePracticeExam();
+        createFinishedPracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam2.getId() + "/summary",
                 HttpStatus.FORBIDDEN, StudentExam.class);
     }
@@ -4825,6 +4864,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_success() throws Exception {
+        createFinishedPracticeExam();
         StudentExam studentExamReceived = request.get(
                 "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam2.getId() + "/student-exams/" + studentExamForPracticeExam2.getId() + "/summary", HttpStatus.OK,
                 StudentExam.class);
@@ -4835,6 +4875,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamForConduction_notRegisteredInCourse() throws Exception {
+        createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN,
                 StudentExam.class);
     }
@@ -4842,6 +4883,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_studentExamNotExistent() throws Exception {
+        createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND,
                 StudentExam.class);
     }
@@ -4849,6 +4891,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_examIdNotMatching() throws Exception {
+        createActivePracticeExam();
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + 2 + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.CONFLICT,
                 StudentExam.class);
     }
@@ -4863,6 +4906,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_successful() throws Exception {
+        createActivePracticeExam();
         StudentExam studentExamRetrieved = request.get(
                 "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK,
                 StudentExam.class);
@@ -4943,6 +4987,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void retryAfterAnotherPracticeAttemptUsesTheSameTextParticipationForConductionAndAutosave() throws Exception {
+        createActivePracticeExam();
         var practice = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
         var text = practice.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).filter(TextExercise.class::isInstance).findFirst().orElseThrow();
         var first = studentExamForPracticeExam1;

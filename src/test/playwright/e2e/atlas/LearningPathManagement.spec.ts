@@ -39,9 +39,7 @@ test.describe('Learning Path Management', { tag: '@fast' }, () => {
         await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}`);
         await courseManagement.openCourseSettings();
 
-        const lpCheckbox = page.locator('#field_learningPathsEnabled');
-        await expect(lpCheckbox).toBeVisible({ timeout: 15000 });
-        await lpCheckbox.click();
+        await page.getByTestId('field_learningPathsEnabled-enable').click({ timeout: 15000 });
         // Wait for the PUT to complete before navigating — without this the next page
         // load can race the server write and see learningPathsEnabled still false.
         const saveResponse = page
@@ -75,14 +73,10 @@ test.describe('Learning Path Management', { tag: '@fast' }, () => {
         await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}`);
         await courseManagement.openCourseSettings();
 
-        // Toggle checkbox off and save. A fresh course defaults to LP disabled, so the toggle
+        // Switch the feature off and save. A fresh course defaults to LP disabled, so the click
         // is typically a no-op — the save still issues a PUT we wait for so the LP management
         // page below sees the committed state.
-        const lpCheckbox = page.locator('#field_learningPathsEnabled');
-        await expect(lpCheckbox).toBeVisible({ timeout: 15000 });
-        if (await lpCheckbox.isChecked()) {
-            await lpCheckbox.click();
-        }
+        await page.getByTestId('field_learningPathsEnabled-disable').click({ timeout: 15000 });
         const saveResponse = page
             .waitForResponse((resp) => resp.url().includes(`/api/course/courses/`) && resp.request().method() === 'PUT' && resp.ok(), { timeout: 15000 })
             .catch(() => undefined);

@@ -7,7 +7,7 @@ import static de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageWeavi
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.dropIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertContent;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertMetadata;
-import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.recreateIrisContentCollections;
+import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.provideEmptyIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.seedUnitWithAttachment;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.seedUnitWithVideoSource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -48,7 +48,7 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
@@ -61,7 +61,7 @@ import io.weaviate.client6.v1.api.WeaviateClient;
  * database, and that the cluster lock makes a recompute a no-op while another holder is running.
  */
 @EnabledIf("isWeaviateEnabled")
-class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     @Autowired
     private CoverageRecomputeService coverageRecomputeService;
@@ -130,7 +130,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
         // keys so one test's successful full projection cannot certify the next test's empty projection.
         distributedDataProvider.<String, Boolean>getExpiringMap("ingestion-coverage-successful-full-recompute", Duration.ofMinutes(15)).clear();
         distributedDataProvider.<String, Boolean>getExpiringMap("ingestion-coverage-failed-recompute", Duration.ofSeconds(30)).clear();
-        recreateIrisContentCollections(weaviateClient);
+        provideEmptyIrisContentCollections(weaviateClient);
 
         ZonedDateTime past = ZonedDateTime.now().minusDays(1);
         ZonedDateTime future = ZonedDateTime.now().plusDays(1);
@@ -159,8 +159,8 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
         insertContent(weaviateService, LECTURE_UNITS_COLLECTION, courseId, pdfUnit.getId(), null);
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
+    @AfterAll
+    static void dropCollections(@Autowired(required = false) WeaviateClient weaviateClient) throws Exception {
         if (weaviateClient != null) {
             dropIrisContentCollections(weaviateClient);
         }

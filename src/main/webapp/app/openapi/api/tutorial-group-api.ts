@@ -92,7 +92,8 @@ export class TutorialGroupApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'fields', fields);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/export/csv${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/export/csv${query}`;
         return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'blob', observe: 'response' });
     }
 
@@ -107,7 +108,8 @@ export class TutorialGroupApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'fields', fields);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/export/json${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/export/json${query}`;
         return this.http.get<Array<TutorialGroupExportData>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -243,7 +245,8 @@ export class TutorialGroupApi {
         appendQueryParam(queryParams, 'pageIndex', pageIndex);
         appendQueryParam(queryParams, 'pageSize', pageSize);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/${tutorialGroupId}/unregistered-students${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/${tutorialGroupId}/unregistered-students${query}`;
         return this.http.get<Array<TutorialGroupStudent>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

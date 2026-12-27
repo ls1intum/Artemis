@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, ParamMap, Router, RouterModule, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -982,7 +982,7 @@ describe('ModelingAssessmentEditorComponent', () => {
                 ),
             );
         } else {
-            serviceSpy.mockReturnValue(of(new HttpResponse({ body: changedResult })));
+            serviceSpy.mockReturnValue(of(changedResult));
         }
 
         component.ngOnInit();

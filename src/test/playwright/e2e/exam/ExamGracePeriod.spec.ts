@@ -66,7 +66,7 @@ test.describe('Exam grace period', { tag: '@slow' }, () => {
         expect(dayjs(studentExam.submissionDate).isBefore(end.add(60, 'seconds')), 'the hand-in was inside the grace period').toBe(true);
 
         // What the student typed before the exam ran out is what was handed in.
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary();
         await examParticipation.verifyTextExerciseOnFinalPage(exercise.id!, textFixture);
     });
 

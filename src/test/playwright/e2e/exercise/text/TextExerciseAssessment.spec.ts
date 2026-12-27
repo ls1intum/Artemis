@@ -22,17 +22,11 @@ const course = { id: SEED_COURSES.textAssessment.id } as any;
 test.describe('Text exercise assessment', { tag: '@slow' }, () => {
     let exercise: TextExercise;
     let participationId: number;
-    let dueDate: dayjs.Dayjs;
-    let assessmentDueDate: dayjs.Dayjs;
     test.beforeAll('Create exercise and make a submission', async ({ browser }) => {
         const page = await newBrowserPage(browser);
         const exerciseAPIRequests = new ExerciseAPIRequests(page);
         await Commands.login(page, admin);
-        // Initialize deadlines after login so the short windows aren't consumed by setup.
-        // Use generous windows to avoid flakiness under CI parallel load.
-        dueDate = dayjs().add(10, 'seconds');
-        assessmentDueDate = dueDate.add(10, 'seconds');
-        exercise = await exerciseAPIRequests.createTextExerciseWithDates({ course }, dayjs(), dueDate, assessmentDueDate);
+        exercise = await exerciseAPIRequests.createTextExerciseWithDates({ course }, dayjs(), dayjs().add(1, 'day'), dayjs().add(2, 'days'));
         await Commands.login(page, studentOne);
         const participationResponse = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
         expect(participationResponse.status()).toBe(201);
@@ -40,10 +34,9 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
         participationId = participation.id;
         const submission = await Fixtures.get('loremIpsum-short.txt');
         await exerciseAPIRequests.makeTextExerciseSubmission(exercise.id!, submission!);
-        const now = dayjs();
-        if (now.isBefore(dueDate)) {
-            await page.waitForTimeout(dueDate.diff(now, 'ms') + 2000);
-        }
+        await Commands.login(page, admin);
+        exercise = await exerciseAPIRequests.updateTextExerciseDates(exercise, { dueDate: dayjs() });
+        await page.close();
     });
 
     test('Tutor sees anonymous participation and score lists without identity search', async ({ login, page }) => {
@@ -93,16 +86,13 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             const page = await newBrowserPage(browser);
             const exerciseAPIRequests = new ExerciseAPIRequests(page);
             await Commands.login(page, admin);
-            const cancelDueDate = dayjs().add(10, 'seconds');
-            cancelExercise = await exerciseAPIRequests.createTextExerciseWithDates({ course }, dayjs(), cancelDueDate, cancelDueDate.add(2, 'hours'));
+            cancelExercise = await exerciseAPIRequests.createTextExerciseWithDates({ course }, dayjs(), dayjs().add(1, 'day'), dayjs().add(2, 'days'));
             await Commands.login(page, studentOne);
             await exerciseAPIRequests.startExerciseParticipation(cancelExercise.id!);
             const submission = await Fixtures.get('loremIpsum-short.txt');
             await exerciseAPIRequests.makeTextExerciseSubmission(cancelExercise.id!, submission!);
-            const now = dayjs();
-            if (now.isBefore(cancelDueDate)) {
-                await page.waitForTimeout(cancelDueDate.diff(now, 'ms') + 2000);
-            }
+            await Commands.login(page, admin);
+            cancelExercise = await exerciseAPIRequests.updateTextExerciseDates(cancelExercise, { dueDate: dayjs() });
             await page.close();
         });
 
@@ -123,7 +113,7 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
     });
 
     test.describe.serial('Feedback', () => {
-        test('Assesses the text exercise submission', async ({ login, page, exerciseAssessment, textExerciseAssessment }) => {
+        test('Assesses the text exercise submission', async ({ login, exerciseAssessment, textExerciseAssessment, exerciseAPIRequests }) => {
             await login(tutor, `/course-management/${course.id}/assessment-dashboard/${exercise.id!}`);
             await exerciseAssessment.clickHaveReadInstructionsButton();
             await exerciseAssessment.clickStartNewAssessment();
@@ -138,41 +128,33 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             await textExerciseAssessment.addNewFeedback(tutorFeedbackPoints, tutorFeedback);
             const response = await textExerciseAssessment.submit();
             expect(response.status()).toBe(200);
+
+            // The tests below need the graded score to be released: before the assessment due date it renders as "waiting for grading".
+            await login(admin);
+            exercise = await exerciseAPIRequests.updateTextExerciseDates(exercise, { assessmentDueDate: dayjs() });
         });
 
         test('Instructor sees the assessed result in the example-submission import modal', async ({ login, page }) => {
-            test.slow();
-            // The student submission was just assessed. Wait until the assessment due date has passed so the graded
-            // score is released (before that it correctly renders as "waiting for grading"), then open the
-            // example-submission import modal as an instructor and verify the score renders through jhi-result — the
-            // only caller that resolves its own result via getLatestResult. Guards the instructor/assessment-view
-            // rendering of result.component end-to-end.
-            const now = dayjs();
-            if (now.isBefore(assessmentDueDate)) {
-                await page.waitForTimeout(assessmentDueDate.diff(now, 'ms') + 2000);
-            }
+            // The student submission was just assessed and its score is released. Open the example-submission import
+            // modal as an instructor and verify the score renders through jhi-result — the only caller that resolves
+            // its own result via getLatestResult. Guards the instructor/assessment-view rendering of result.component
+            // end-to-end.
             const totalPoints = tutorFeedbackPoints + tutorTextFeedbackPoints;
             const percentage = totalPoints * 10;
             await login(instructor, `/course-management/${course.id}/text-exercises/${exercise.id}/example-submissions`);
             await page.locator('[data-testid="import-example-submission"]').click();
             const modal = page.locator('jhi-example-submission-import');
-            await modal.locator('#searchParticipant').waitFor({ state: 'visible' });
+            await modal.getByRole('searchbox').waitFor({ state: 'visible' });
             // The student-name search is exercise-scoped, so the only participant ("Student One") yields one row.
-            await modal.locator('#searchParticipant').fill('Student');
+            await modal.getByRole('searchbox').fill('Student');
             // Assert on the jhi-result component as a whole: depending on whether the submission landed just before or
-            // after the (short) due date, result.component renders the score either as HAS_RESULT or LATE — both show
+            // after the due date, result.component renders the score either as HAS_RESULT or LATE — both show
             // the graded percentage, which is what we are verifying here.
             await expect(modal.locator('jhi-result').first()).toContainText(`${percentage}%`, { timeout: 15000 });
         });
 
         test('Instructor sees the assessed result in the participation table', async ({ login, page }) => {
-            test.slow();
-            // The participation table renders one jhi-result per participation. Wait for the assessment due date
-            // so the score is released, then verify the graded percentage renders for the (only) participant.
-            const now = dayjs();
-            if (now.isBefore(assessmentDueDate)) {
-                await page.waitForTimeout(assessmentDueDate.diff(now, 'ms') + 2000);
-            }
+            // The participation table renders one jhi-result per participation: verify that the graded percentage renders for the (only) participant.
             const percentage = (tutorFeedbackPoints + tutorTextFeedbackPoints) * 10;
             await login(instructor, `/course-management/${course.id}/text-exercises/${exercise.id}/participations`);
             // Only studentOne participated, so the single data row's jhi-result must show the graded score.
@@ -181,10 +163,6 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
 
         test('Instructor sees the assessed result in the participation submissions view', async ({ login, page }) => {
             test.slow();
-            const now = dayjs();
-            if (now.isBefore(assessmentDueDate)) {
-                await page.waitForTimeout(assessmentDueDate.diff(now, 'ms') + 2000);
-            }
             const percentage = (tutorFeedbackPoints + tutorTextFeedbackPoints) * 10;
             // Reach the per-participation submissions view via the participation table's submissions-count link, then
             // verify the result renders through jhi-result there.
@@ -199,14 +177,10 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             // #13921: the badge used to deep-link into `courses/…/text-exercises/…/participate/:participationId/…`,
             // the student exercise page. For an exam exercise that page 403s, and in a course it swaps in the viewer's
             // own participation — so a tutor never saw the student's result. The assessment button beside it does.
-            const now = dayjs();
-            if (now.isBefore(assessmentDueDate)) {
-                await page.waitForTimeout(assessmentDueDate.diff(now, 'ms') + 2000);
-            }
             const dashboard = `/course-management/${course.id}/assessment-dashboard/${exercise.id}`;
             await login(tutor, dashboard);
             // Assert on the jhi-result host rather than on #result-score: depending on whether the submission landed
-            // just before or after the (short) due date the component renders HAS_RESULT or LATE, and only the former
+            // just before or after the due date the component renders HAS_RESULT or LATE, and only the former
             // has that id. Neither may carry the clickable affordance.
             const badge = page.locator('jhi-result').first();
             await expect(badge).toBeVisible({ timeout: 20000 });
@@ -226,10 +200,6 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
         });
 
         test('Student sees feedback after assessment due date and complains', async ({ login, page, courseManagementAPIRequests, exerciseResult, textExerciseFeedback }) => {
-            const now = dayjs();
-            if (now.isBefore(assessmentDueDate)) {
-                await page.waitForTimeout(assessmentDueDate.diff(now, 'ms') + 2000);
-            }
             // Reset complaint limit to avoid "complaint limit reached" on shared seed courses
             await login(admin);
             await courseManagementAPIRequests.updateCourseMaxComplaints(course.id, 999);

@@ -255,7 +255,8 @@ class AthenaFeedbackSendingServiceTest extends AbstractAthenaTest {
     void testEmptyFeedbackNotSending() {
         athenaFeedbackSendingService.sendFeedback(textExercise, textSubmission, List.of());
         athenaFeedbackSendingService.sendFeedback(programmingExercise, programmingSubmission, List.of());
-        await().during(Duration.ofSeconds(2)).untilAsserted(() -> athenaRequestMockProvider.verify()); // Ensure that there was no request
+        awaitAsyncWork();
+        athenaRequestMockProvider.verify(); // Ensure that there was no request
     }
 
     @Test

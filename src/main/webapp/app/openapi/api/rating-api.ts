@@ -50,7 +50,8 @@ export class RatingApi {
         appendQueryParam(queryParams, 'size', size);
         appendQueryParam(queryParams, 'sort', sort);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/rating${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/rating${query}`;
         return this.http.get<Array<RatingListItem>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 

@@ -37,4 +37,32 @@ public interface UserCourseRoleTestRepository extends UserCourseRoleRepository {
     @Query("DELETE FROM UserCourseRole ucr")
     void deleteAllInBulk();
 
+    /**
+     * Enrols all users whose login starts with the prefix followed by "student", "tutor", "editor" or "instructor" in the course, each with the matching role.
+     * Users who already have that role stay as they are.
+     *
+     * @param courseId   the course
+     * @param userPrefix the prefix of the logins
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            INSERT INTO UserCourseRole (user, course, role)
+            SELECT user, course,
+                CASE
+                    WHEN user.login LIKE CONCAT(:userPrefix, 'student%') THEN de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                    WHEN user.login LIKE CONCAT(:userPrefix, 'tutor%') THEN de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT
+                    WHEN user.login LIKE CONCAT(:userPrefix, 'editor%') THEN de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR
+                    ELSE de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
+                END
+            FROM User user, Course course
+            WHERE course.id = :courseId
+                AND (user.login LIKE CONCAT(:userPrefix, 'student%')
+                    OR user.login LIKE CONCAT(:userPrefix, 'tutor%')
+                    OR user.login LIKE CONCAT(:userPrefix, 'editor%')
+                    OR user.login LIKE CONCAT(:userPrefix, 'instructor%'))
+            ON CONFLICT DO NOTHING
+            """)
+    void enrollUsersByLoginPrefix(@Param("courseId") long courseId, @Param("userPrefix") String userPrefix);
+
 }

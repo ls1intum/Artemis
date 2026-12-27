@@ -1,8 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, signal } from '@angular/core';
-import { AbstractControl, FormControl, FormGroup, FormsModule, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
-import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TranslateService } from '@ngx-translate/core';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
+import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { InitialCommitAuthor, InitialCommitAuthorMode } from 'app/course/shared/entities/course-configuration.model';
@@ -92,15 +95,24 @@ export function createInitialCommitAuthorFormGroup(setting?: InitialCommitAuthor
     return new FormGroup({ mode, name, email });
 }
 
+/** The choices, with the part of the translation keys that belongs to each. */
+const MODE_OPTIONS = [
+    { value: InitialCommitAuthorMode.EXERCISE_CREATOR, key: 'creator' },
+    { value: InitialCommitAuthorMode.PLACEHOLDER, key: 'placeholder' },
+    { value: InitialCommitAuthorMode.CUSTOM, key: 'custom' },
+];
+
 /** The course setting that says who authors the first commit of the repositories of new programming exercises. */
 @Component({
     selector: 'jhi-course-initial-commit-author-form',
-    imports: [FormsModule, ReactiveFormsModule, TumAetUiFormFieldComponent, TumAetUiInputDirective, TumAetUiRadioButtonComponent, ArtemisTranslatePipe, TranslateDirective],
+    imports: [ReactiveFormsModule, TumAetUiFormFieldComponent, TumAetUiInputDirective, TumAetUiSelectComponent, ArtemisTranslatePipe, TranslateDirective, HelpIconComponent],
     templateUrl: './course-initial-commit-author-form.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CourseInitialCommitAuthorFormComponent {
-    protected readonly InitialCommitAuthorMode = InitialCommitAuthorMode;
+    private readonly translateService = inject(TranslateService);
+    private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
+
     protected readonly nameMaxLength = INITIAL_COMMIT_AUTHOR_NAME_MAX_LENGTH;
     protected readonly emailMaxLength = INITIAL_COMMIT_AUTHOR_EMAIL_MAX_LENGTH;
 
@@ -109,14 +121,16 @@ export class CourseInitialCommitAuthorFormComponent {
     /** Counts the events of the form, so that the state derived from the controls below is read again after each change, touch and validation. */
     private readonly formRevision = signal(0);
 
-    /**
-     * The mode of the form control. The kit radio buttons only learn about a value that was set by a click on another radio button through the model that they are bound to, so
-     * they are bound to this signal, which follows the control for every change, including a reset or a patch of the group.
-     */
+    /** The mode of the form control, which follows it for every change, including a reset or a patch of the group. */
     protected readonly mode = computed(() => {
         this.formRevision();
         return this.group().controls.mode.value;
     });
+    protected readonly modeOptions = computed(() => {
+        this.currentLocale();
+        return MODE_OPTIONS.map(({ value, key }) => ({ value, label: this.translateService.instant(`artemisApp.course.initialCommitAuthor.${key}.label`) as string }));
+    });
+    protected readonly selectedOptionKey = computed(() => MODE_OPTIONS.find((option) => option.value === this.mode())!.key);
     protected readonly isCustom = computed(() => this.mode() === InitialCommitAuthorMode.CUSTOM);
     protected readonly nameError = computed(() => {
         this.formRevision();
@@ -135,13 +149,6 @@ export class CourseInitialCommitAuthorFormComponent {
         this.formRevision();
         return this.group().controls.email.touched && this.group().controls.email.invalid;
     });
-
-    protected selectMode(mode: InitialCommitAuthorMode): void {
-        const control = this.group().controls.mode;
-        control.setValue(mode);
-        control.markAsDirty();
-        control.markAsTouched();
-    }
 
     constructor() {
         effect((onCleanup) => {

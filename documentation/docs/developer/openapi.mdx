@@ -10,7 +10,7 @@ import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 
 We migrate the Artemis server to an API-driven development approach using OpenAPI specifications. This especially helps us with client generation to avoid subtle bugs that are often unnoticed in code reviews.
 
-The application OpenAPI specification covers the `aiworker`, `globalsearch`, `tutorialgroup`, `hyperion`, `calendar`, `metis`, `quiz`, `athena`, `lecture`, `assessment`, `sandbox`, `exam`, `plagiarism`, `notification`, `fileupload`, and `lti` modules, plus the three standardized competency reads in `atlas` (`/{competencyId}`, `/for-tree-view`, and `/sources` under `/api/atlas/standardized-competencies`) and the four Iris admin dashboard GET endpoints under `iris.web.admin`. Other Atlas and Iris operations remain outside this coverage. The agent specification uses annotation-selected endpoints across all modules. We only support API-driven development for endpoints that are DTO-only and do not return domain objects.
+The application OpenAPI specification covers the `aiworker`, `globalsearch`, `tutorialgroup`, `hyperion`, `calendar`, `metis`, `quiz`, `athena`, `lecture`, `assessment`, `sandbox`, `exam`, `plagiarism`, `notification`, `fileupload`, `lti`, `videosource`, and `modeling` modules, plus the three standardized competency reads in `atlas` (`/{competencyId}`, `/for-tree-view`, and `/sources` under `/api/atlas/standardized-competencies`) and the four Iris admin dashboard GET endpoints under `iris.web.admin`. Other Atlas and Iris operations remain outside this coverage. The agent specification uses annotation-selected endpoints across all modules. We only support API-driven development for endpoints that are DTO-only and do not return domain objects.
 
 <Callout variant={CalloutVariant.info}>
     If you want to make use of the OpenAPI specs, you need to ensure that the endpoint you are working on is a DTO-only endpoint. This means that the endpoint should not return or
@@ -69,7 +69,7 @@ A JSON method returns `T | null` when its documented success response may have n
 `ResponseEntity.ok(null)` when nothing matches, annotate it with `@NullableSuccessBody`. The specification then describes that response as
 `oneOf: [<schema>, {type: 'null'}]`, and only for this operation: the shared schema stays non-nullable. The annotation changes only the documentation.
 
-The generated client files are stored in the `src/main/webapp/app/openapi` directory. Generation uses
+The generated client files are stored in the `src/main/webapp/app/openapi` directory. Commit them together with `config/openapi/openapi.yaml`. Generation uses
 `useHttpResource=true` and `separateResources=true`: Observable methods stay in `api/*-api.ts`, while GET resource factories and
 their query parameter interfaces live in `api/*-resources.ts`. Import each resource from its separate file. Create a resource in
 its component's injection context so Angular destroys it with that component; keep Observable callers for reads that need
@@ -78,8 +78,10 @@ independent subscriptions and cancellation. The ignore file suppresses resource 
 ### Which Schemas Are Part of the Specification
 
 Only DTOs and the enums they use are part of the specification. A DTO is listed under its name without the `DTO` suffix: `TutorialGroupSummaryDTO` becomes `TutorialGroupSummary`. A generic type that has the name of its type arguments appended, such as `SearchTermPageableSearchDTO<String>`, is called `SearchTermPageableSearchDTOString` and keeps that name.
-An enum that a DTO or a parameter uses is part of the specification under its own name, so the generated client has one type per enum.
+An enum that a DTO or a parameter uses is part of the specification under its own name, so the generated client has one type per enum. `pruneOpenApiSpec` removes the enums that nothing in the specification uses.
 `OpenApiSchemaReferences` decides this in one place and updates every `$ref` of the document accordingly, in request bodies, responses, parameters, headers and schema properties.
+
+Two enums with the same simple name, such as a nested `Type` in two DTOs, would share one schema. The generation fails on them, and the server log names both. Give one of them its own name with `@Schema(name = "...")` on the enum.
 
 An operation whose request or response body is not a DTO is left out of the specification on purpose. A DTO property or a parameter that refers to a type that is neither a DTO nor an enum is different: the property or parameter would disappear from the generated client without any sign of why.
 Therefore `pruneOpenApiSpec` fails and names the type and the first place that refers to it. To fix it:
@@ -125,7 +127,7 @@ To fix a failure, regenerate the specification and the client as described above
 ./gradlew test --tests QuizOpenApiSpecificationArchitectureTest -x webapp
 ```
 
-The test covers only the quiz operations. The other modules in the specification are not compared. File downloads declared
+The test covers only the quiz operations. For the other modules, only the 2xx codes are compared, by `CommittedOpenApiSpecificationTest`. File downloads declared
 as Spring `Resource` responses use inline binary schemas, not DTO references. Other quiz response objects must use DTOs:
 `pruneOpenApiSpec` removes an operation whose body is an entity, and the test then reports that operation as missing.
 
