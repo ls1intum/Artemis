@@ -11,12 +11,12 @@
                 <div class="form-fields">
                     <tumaet-ui-form-field
                         controlId="title"
-                        [label]="'artemisApp.systemNotification.title' | artemisTranslate"
                         [required]="true"
                         [invalid]="titleControl.hasError('maxlength') || (titleControl.dirty && titleControl.invalid)"
                         [error]="(titleControl.hasError('maxlength') ? 'artemisApp.systemNotification.titleMaxlength' : 'entity.validation.required') | artemisTranslate"
                     >
-                        <input id="title" type="text" tumAetUiInput class="w-full" formControlName="title" />
+                        <span tumAetUiFormFieldLabel id="title-label" jhiTranslate="artemisApp.systemNotification.title"></span>
+                        <input id="title" aria-labelledby="title-label" type="text" tumAetUiInput class="w-full" formControlName="title" />
                     </tumaet-ui-form-field>
                     <tumaet-ui-form-field controlId="type" [label]="'artemisApp.systemNotification.type' | artemisTranslate" [required]="true">
                         <tumaet-ui-select inputId="type" [options]="systemNotificationTypes" optionLabel="name" optionValue="value" formControlName="type" class="w-full" />
@@ -24,11 +24,11 @@
                     <tumaet-ui-form-field
                         class="col-span-full"
                         controlId="text"
-                        [label]="'artemisApp.systemNotification.text' | artemisTranslate"
                         [invalid]="textControl.invalid"
                         [error]="'artemisApp.systemNotification.textMaxlength' | artemisTranslate"
                     >
-                        <input id="text" type="text" tumAetUiInput class="w-full" formControlName="text" />
+                        <span tumAetUiFormFieldLabel id="text-label" jhiTranslate="artemisApp.systemNotification.text"></span>
+                        <input id="text" aria-labelledby="text-label" type="text" tumAetUiInput class="w-full" formControlName="text" />
                     </tumaet-ui-form-field>
                     @if (!form.controls.id.value) {
                         <div class="col-span-full">

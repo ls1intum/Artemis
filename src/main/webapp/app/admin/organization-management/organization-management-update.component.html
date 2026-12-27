@@ -9,13 +9,9 @@
         <div class="page-scroll-layout__content" cdkScrollable>
             <jhi-form-section [titleKey]="generalSectionKey">
                 <div class="form-fields">
-                    <tumaet-ui-form-field
-                        controlId="name"
-                        [label]="'artemisApp.organizationManagement.name' | artemisTranslate"
-                        [required]="true"
-                        [invalid]="form.controls.name.dirty && form.controls.name.invalid"
-                    >
-                        <input id="name" type="text" tumAetUiInput class="w-full" formControlName="name" />
+                    <tumaet-ui-form-field controlId="name" [required]="true" [invalid]="form.controls.name.dirty && form.controls.name.invalid">
+                        <span tumAetUiFormFieldLabel id="name-label" jhiTranslate="artemisApp.organizationManagement.name"></span>
+                        <input id="name" aria-labelledby="name-label" type="text" tumAetUiInput class="w-full" formControlName="name" />
                         <ng-container tumAetUiFormFieldError>
                             @if (form.controls.name.errors?.required) {
                                 <span jhiTranslate="entity.validation.required"></span>
@@ -25,13 +21,9 @@
                             }
                         </ng-container>
                     </tumaet-ui-form-field>
-                    <tumaet-ui-form-field
-                        controlId="shortName"
-                        [label]="'artemisApp.organizationManagement.shortName' | artemisTranslate"
-                        [required]="true"
-                        [invalid]="form.controls.shortName.dirty && form.controls.shortName.invalid"
-                    >
-                        <input id="shortName" type="text" tumAetUiInput class="w-full" formControlName="shortName" />
+                    <tumaet-ui-form-field controlId="shortName" [required]="true" [invalid]="form.controls.shortName.dirty && form.controls.shortName.invalid">
+                        <span tumAetUiFormFieldLabel id="shortName-label" jhiTranslate="artemisApp.organizationManagement.shortName"></span>
+                        <input id="shortName" aria-labelledby="shortName-label" type="text" tumAetUiInput class="w-full" formControlName="shortName" />
                         <ng-container tumAetUiFormFieldError>
                             @if (form.controls.shortName.errors?.required) {
                                 <span jhiTranslate="entity.validation.required"></span>
@@ -44,22 +36,21 @@
                             }
                         </ng-container>
                     </tumaet-ui-form-field>
-                    <tumaet-ui-form-field controlId="url" [label]="'artemisApp.organizationManagement.url' | artemisTranslate">
-                        <input id="url" type="text" tumAetUiInput class="w-full" formControlName="url" />
+                    <tumaet-ui-form-field controlId="url">
+                        <span tumAetUiFormFieldLabel id="url-label" jhiTranslate="artemisApp.organizationManagement.url"></span>
+                        <input id="url" aria-labelledby="url-label" type="text" tumAetUiInput class="w-full" formControlName="url" />
                     </tumaet-ui-form-field>
-                    <tumaet-ui-form-field controlId="logoUrl" [label]="'artemisApp.organizationManagement.logoUrl' | artemisTranslate">
-                        <input id="logoUrl" type="text" tumAetUiInput class="w-full" formControlName="logoUrl" />
+                    <tumaet-ui-form-field controlId="logoUrl">
+                        <span tumAetUiFormFieldLabel id="logoUrl-label" jhiTranslate="artemisApp.organizationManagement.logoUrl"></span>
+                        <input id="logoUrl" aria-labelledby="logoUrl-label" type="text" tumAetUiInput class="w-full" formControlName="logoUrl" />
                     </tumaet-ui-form-field>
-                    <tumaet-ui-form-field class="col-span-full" controlId="description" [label]="'artemisApp.organizationManagement.description' | artemisTranslate">
-                        <input id="description" type="text" tumAetUiInput class="w-full" formControlName="description" />
+                    <tumaet-ui-form-field class="col-span-full" controlId="description">
+                        <span tumAetUiFormFieldLabel id="description-label" jhiTranslate="artemisApp.organizationManagement.description"></span>
+                        <input id="description" aria-labelledby="description-label" type="text" tumAetUiInput class="w-full" formControlName="description" />
                     </tumaet-ui-form-field>
-                    <tumaet-ui-form-field
-                        controlId="emailPattern"
-                        [label]="'artemisApp.organizationManagement.emailPattern' | artemisTranslate"
-                        [required]="true"
-                        [invalid]="form.controls.emailPattern.dirty && form.controls.emailPattern.invalid"
-                    >
-                        <input id="emailPattern" type="text" tumAetUiInput class="w-full" formControlName="emailPattern" validPattern />
+                    <tumaet-ui-form-field controlId="emailPattern" [required]="true" [invalid]="form.controls.emailPattern.dirty && form.controls.emailPattern.invalid">
+                        <span tumAetUiFormFieldLabel id="emailPattern-label" jhiTranslate="artemisApp.organizationManagement.emailPattern"></span>
+                        <input id="emailPattern" aria-labelledby="emailPattern-label" type="text" tumAetUiInput class="w-full" formControlName="emailPattern" validPattern />
                         <ng-container tumAetUiFormFieldError>
                             @if (form.controls.emailPattern.errors?.required) {
                                 <span jhiTranslate="entity.validation.required"></span>

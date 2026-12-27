@@ -11,7 +11,6 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { CustomPatternValidatorDirective } from 'app/foundation/validators/custom-pattern-validator.directive';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
@@ -46,7 +45,6 @@ const VALIDATED_FIELDS: readonly (ValidationField & { control: string })[] = [
         TranslateDirective,
         CustomPatternValidatorDirective,
         AdminTitleBarTitleDirective,
-        ArtemisTranslatePipe,
     ],
 })
 export class OrganizationManagementUpdateComponent implements OnInit {
