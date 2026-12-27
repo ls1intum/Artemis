@@ -44,7 +44,9 @@ final class SharedTestResources {
         if (integrationTests.stream().anyMatch(testClass -> TESTS_WITH_WEAVIATE.stream().anyMatch(base -> base.isAssignableFrom(testClass)))) {
             CompletableFuture.runAsync(WeaviateTestContainerFactory::getContainer);
         }
-        // JGit measures the resolution of the file timestamps before its first operation on a disk, which takes three seconds.
-        CompletableFuture.runAsync(() -> FS.getFileStoreAttributes(Path.of("build").toAbsolutePath()));
+        // JGit measures the resolution of the file timestamps before its first operation on a disk, which takes three seconds. Temporary folders can be on another disk.
+        for (Path folder : List.of(Path.of("build").toAbsolutePath(), Path.of(System.getProperty("java.io.tmpdir")))) {
+            CompletableFuture.runAsync(() -> FS.getFileStoreAttributes(folder));
+        }
     }
 }

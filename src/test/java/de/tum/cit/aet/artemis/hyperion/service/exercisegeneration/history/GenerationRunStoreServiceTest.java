@@ -18,6 +18,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.redisson.Redisson;
 import org.redisson.config.Config;
 import org.redisson.spring.data.connection.RedissonConnectionFactory;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.redisson.RedissonDistribu
 import de.tum.cit.aet.artemis.hyperion.domain.AuthoringRun;
 import de.tum.cit.aet.artemis.shared.ValkeyTestContainerFactory;
 
+@Execution(ExecutionMode.CONCURRENT)
 class GenerationRunStoreServiceTest {
 
     @Test
