@@ -169,6 +169,48 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(panels.flushLeftPanel()).toBe(false);
     });
 
+    it('keeps the learning path open and links to the selected editor instead of routing inside the path', () => {
+        fixture.componentRef.setInput('learningPathMode', true);
+        fixture.componentRef.setInput('exercise', { id: 4, type: ExerciseType.PROGRAMMING, allowOnlineEditor: true });
+        fixture.componentRef.setInput('studentParticipation', { id: 5 });
+        fixture.detectChanges();
+
+        expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+        expect(component.showEditorPanel()).toBe(false);
+        expect(component.canSubmit()).toBe(false);
+        expect(component.learningPathLink()).toEqual(['/courses', 1, 'exercises', 'programming-exercises', 4, 'code-editor', 5]);
+
+        fixture.componentRef.setInput('studentParticipation', { id: 6, testRun: true });
+        fixture.componentRef.setInput('participationMode', 'practice');
+        fixture.detectChanges();
+        expect(component.learningPathLink()?.at(-1)).toBe(6);
+    });
+
+    it('links to a live quiz without a participation and resumes only the selected practice attempt', () => {
+        fixture.componentRef.setInput('exercise', { id: 4, type: ExerciseType.QUIZ });
+        expect(component.learningPathLink()).toBeUndefined();
+
+        fixture.componentRef.setInput('learningPathMode', true);
+        const quiz = ['/courses', 1, 'exercises', 'quiz-exercises', 4];
+        expect(component.learningPathLink()).toEqual([...quiz, 'live']);
+
+        fixture.componentRef.setInput('participationMode', 'practice');
+        expect(component.learningPathLink()).toEqual([...quiz, 'practice']);
+        fixture.componentRef.setInput('studentParticipation', { id: 5, testRun: false });
+        expect(component.learningPathLink()).toEqual([...quiz, 'practice']);
+        fixture.componentRef.setInput('studentParticipation', { id: 6, testRun: true });
+        expect(component.learningPathLink()).toEqual([...quiz, 'practice', 6]);
+
+        fixture.componentRef.setInput('participationMode', 'graded');
+        expect(component.learningPathLink()).toEqual([...quiz, 'live']);
+    });
+
+    it('omits the learning path editor link until the student has a participation', () => {
+        fixture.componentRef.setInput('learningPathMode', true);
+        fixture.componentRef.setInput('exercise', { id: 4, type: ExerciseType.PROGRAMMING, allowOnlineEditor: true });
+        expect(component.learningPathLink()).toBeUndefined();
+    });
+
     it('navigates only when the target route identity changes, not when the participation object is replaced (prevents the navigate-thrash loop on incoming results, #12976)', () => {
         const navigateSpy = vi.mocked(TestBed.inject(Router).navigate);
 
