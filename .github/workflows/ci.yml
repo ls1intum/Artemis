@@ -47,7 +47,8 @@ jobs:
     if: >-
       github.event.action != 'edited' || github.event.changes.base != null
     name: Detect Changed Areas
-    runs-on: ubuntu-latest
+    # Self-hosted, although it is short: nearly every job waits for this one, so it must not wait for a GitHub-hosted runner.
+    runs-on: aet-large-ubuntu
     timeout-minutes: 10
     permissions:
       contents: read
@@ -78,11 +79,19 @@ jobs:
       run_e2e: ${{ steps.decide.outputs.run_e2e }}
       build_pr_image: ${{ steps.decide.outputs.build_pr_image }}
     steps:
+      - name: Return ownership of leftover Playwright output
+        continue-on-error: true
+        run: |
+          for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
+              [ -d "$dir" ] || continue
+              # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.1 chown -R "$(id -u):$(id -g)" /output
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
-      # Use the existing public runner; no additional checkout/job or timed wait.
+      # Use the runner of this job; no additional checkout/job or timed wait.
       - name: Check current revision and draft scope
         id: ready
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

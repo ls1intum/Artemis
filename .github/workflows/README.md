@@ -186,7 +186,10 @@ cancels them too. It looks up the exact `ci-pr-{N}` concurrency group and confir
 before requesting cancellation. The closure workflow uses trusted base code and leaves the CI
 run for the resulting `develop` push in its own group.
 
-Before reserving build or self-hosted test capacity, a step in the existing `detect-changes` job
+`detect-changes` and `Plan Server Test Shards` run on the self-hosted `aet-large-ubuntu` runners. They are short, but the
+tests wait for them, and the wait for a GitHub-hosted runner is long when many pull requests are open.
+
+Before reserving build or test capacity, a step in the existing `detect-changes` job
 checks that the PR is open and the run's head is current. It calls `.github/scripts/pr-ready.js`
 immediately, reusing that job's runner and checkout. There is no deliberate delay or separate
 readiness job. Non-PR events pass through, and PR concurrency cancels a superseded run when another
@@ -285,7 +288,7 @@ artifact. Coverage reporters show the validation scope and only publish tables f
 Ready PRs use affected selection after the area filters decide a suite is relevant. Selection is
 relative to the merge base with the actual PR target; missing history falls back to complete tests.
 
-- **Server:** the Python source dependency selector emits an explicit class plan on a public runner.
+- **Server:** the Python source dependency selector emits an explicit class plan.
   It follows imports, same-package references and injectable inheritance through both source revisions.
   Type arguments and empty marker interfaces do not connect unrelated implementations. Production
   changes include tests of affected modules and their typed and HTTP endpoint consumers; isolated test edits can select

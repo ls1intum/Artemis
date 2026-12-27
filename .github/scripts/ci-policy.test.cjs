@@ -472,7 +472,7 @@ test('client execution reuses the assets prepared by strict test compilation on 
 function serverPlan(plan, { full = false, exitCode = 0, architectureTests = true } = {}) {
     const tests = reusable('ci-test.yml');
     const script = job('server-test-shards', tests)
-        .match(/        run: \|\n((?:          [^\n]*\n|\n)+)/)[1]
+        .match(/      - id: plan\n[\s\S]*?        run: \|\n((?:          [^\n]*\n|\n)+)/)[1]
         .replace(/^ {10}/gm, '');
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-server-plan-'));
     const output = path.join(directory, 'output');
