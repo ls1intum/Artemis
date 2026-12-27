@@ -29,13 +29,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.util.TestSocketUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.programming.domain.AbstractBaseProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.shared.TestPorts;
 
 @Tag("BucketSmall")
 @ResourceLock("BucketSmall")
@@ -58,7 +58,7 @@ public abstract class AbstractSpringIntegrationLocalVCSamlTest extends AbstractA
 
     @BeforeAll
     static void initPorts() {
-        sshPort = TestSocketUtils.findAvailableTcpPort();
+        sshPort = TestPorts.findFreePort();
     }
 
     @DynamicPropertySource

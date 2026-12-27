@@ -18,9 +18,9 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.util.TestSocketUtils;
 
 import de.tum.cit.aet.artemis.localci.service.TestBuildAgentConfiguration;
+import de.tum.cit.aet.artemis.shared.TestPorts;
 import de.tum.cit.aet.artemis.shared.WeaviateTestConfiguration;
 
 /**
@@ -68,8 +68,8 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCBatchTest extends A
 
     // Static initializer runs before @DynamicPropertySource, ensuring ports are available when Spring context starts
     static {
-        serverPort = TestSocketUtils.findAvailableTcpPort();
-        sshPort = TestSocketUtils.findAvailableTcpPort();
+        serverPort = TestPorts.findFreePort();
+        sshPort = TestPorts.findFreePort();
     }
 
     @DynamicPropertySource

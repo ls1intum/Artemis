@@ -40,7 +40,7 @@ Create only the records that the test compares or counts. The size of a course, 
   So the methods of a class can share their users, and a fixed set of users in the database would not make tests faster.
 - **A second group of users.** Give people outside the course their own prefix and create them with `userUtilService.addFurtherUsers(...)`,
   which keeps the course roles of the first group.
-- **Large sample courses.** `createEnrolledCoursesWithExercisesAndLectures` stores exercises of every type with participations and results.
+- **Large sample courses.** `createEnrolledCoursesWithExercisesAndLectures` stores exercises of every type and, on request, participations and results.
   Use it only if the test looks at that variety. Otherwise start with `addEnrolledEmptyCourse` and add what the test needs.
 
 ### Store an object once {/* #store-an-object-once */}
@@ -143,9 +143,9 @@ For example, the [admin module](https://github.com/ls1intum/Artemis/blob/develop
 accepts `AbstractSpringIntegrationIndependentBatchTest` and both LocalCI with LocalVC variants.
 Pick an allowed base for the services the test needs. Check its actual resource lock before reasoning about isolation.
 
-A base class and its `Batch` variant are two Spring contexts whose tests run at the same time. Their mocks and services differ slightly,
-for example only `AbstractSpringIntegrationIndependentTest` connects to Weaviate. If both fit, choose the one with the shorter wall time in
-`Test Bucket Timing Summary`, because the longer one decides when the job ends.
+A base class and its `Batch` variant are two Spring contexts, which CI runs in different test jobs. Their mocks and services differ slightly.
+For example, `AbstractSpringIntegrationIndependentTest` connects to Weaviate, but its `Batch` variant does not. If both fit, compare the
+`Test Bucket Timing Summary` of the two jobs and choose the context with the shorter wall time.
 
 ### What changes the context? {/* #annotations-that-can-cause-context-pollution */}
 
