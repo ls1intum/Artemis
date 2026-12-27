@@ -257,6 +257,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         newProfileInfo.activeProfiles = [];
         newProfileInfo.activeModuleFeatures = [];
         newProfileInfo.programmingLanguageFeatures = [programmingLanguageFeature];
+        newProfileInfo.packageNamePrefix = 'edu.example';
         vi.spyOn(profileService, 'getProfileInfo').mockReturnValue(newProfileInfo);
 
         comp.preferredSimpleMode.set(false);
@@ -1600,7 +1601,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('should include the course short name once the course is loaded', () => {
-            expect(comp.programmingExercise.packageName).toBe('de.tum.cit.aet.itp.sorting');
+            expect(comp.programmingExercise.packageName).toBe('edu.example.itp.sorting');
         });
 
         it('should follow the title that is entered in the form', async () => {
@@ -1610,21 +1611,21 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             information.updateShortName('Bubble Sort');
             fixture.detectChanges();
             await fixture.whenStable();
-            expect(comp.programmingExercise.packageName).toBe(`de.tum.cit.aet.itp.${comp.programmingExercise.shortName!.toLowerCase()}`);
+            expect(comp.programmingExercise.packageName).toBe(`edu.example.itp.${comp.programmingExercise.shortName!.toLowerCase()}`);
             expect(comp.programmingExercise.shortName).toMatch(/^bubble/i);
 
             information.updateShortName('Merge Sort');
             fixture.detectChanges();
             await fixture.whenStable();
             expect(comp.programmingExercise.shortName).toMatch(/^merge/i);
-            expect(comp.programmingExercise.packageName).toBe(`de.tum.cit.aet.itp.${comp.programmingExercise.shortName!.toLowerCase()}`);
+            expect(comp.programmingExercise.packageName).toBe(`edu.example.itp.${comp.programmingExercise.shortName!.toLowerCase()}`);
         });
 
         it('should follow a new short name', () => {
             comp.programmingExercise.shortName = 'BubbleSort';
             comp['onInformationChange'](comp.programmingExercise);
 
-            expect(comp.programmingExercise.packageName).toBe('de.tum.cit.aet.itp.bubblesort');
+            expect(comp.programmingExercise.packageName).toBe('edu.example.itp.bubblesort');
         });
 
         it('should follow a short name that is typed in the advanced mode', async () => {
@@ -1636,7 +1637,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             shortNameInput.value = 'BubbleSort';
             shortNameInput.dispatchEvent(new Event('input'));
 
-            expect(comp.programmingExercise.packageName).toBe('de.tum.cit.aet.itp.bubblesort');
+            expect(comp.programmingExercise.packageName).toBe('edu.example.itp.bubblesort');
         });
 
         it('should keep a package name the instructor typed', () => {

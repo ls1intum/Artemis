@@ -1214,7 +1214,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     /** A new exercise gets a generated package name that fits the selected language, until the instructor types their own. */
     private updateDefaultPackageName() {
         if (this.isCreate && !this.packageNameEditedByUser) {
-            this.exerciseState.patch('packageName', deriveDefaultPackageName(this.programmingExercise) ?? this.programmingExercise.packageName);
+            const packageName = deriveDefaultPackageName(this.programmingExercise, this.profileService.getProfileInfo().packageNamePrefix);
+            this.exerciseState.patch('packageName', packageName ?? this.programmingExercise.packageName);
         }
     }
 

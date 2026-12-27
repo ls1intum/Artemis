@@ -4,7 +4,9 @@ import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN } from 'app/foundation/constants/input.constants';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
-import { deriveDefaultPackageName } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { deriveDefaultPackageName as deriveWithPrefix } from 'app/programming/manage/update/programming-exercise-update.helper';
+
+const deriveDefaultPackageName = (programmingExercise: ProgrammingExercise) => deriveWithPrefix(programmingExercise, 'de.tum.cit.aet');
 
 function exercise(language: ProgrammingLanguage, shortName: string, title = 'Bubble Sort', courseShortName = 'ITP2026'): ProgrammingExercise {
     const course = new Course();
@@ -20,6 +22,13 @@ function exercise(language: ProgrammingLanguage, shortName: string, title = 'Bub
 describe('deriveDefaultPackageName', () => {
     it('should combine the course and exercise short names for Java', () => {
         expect(deriveDefaultPackageName(exercise(ProgrammingLanguage.JAVA, 'BubbleSort'))).toBe('de.tum.cit.aet.itp2026.bubblesort');
+    });
+
+    it('should start with the prefix that the server configures', () => {
+        const programmingExercise = exercise(ProgrammingLanguage.JAVA, 'BubbleSort');
+        expect(deriveWithPrefix(programmingExercise, 'edu.example')).toBe('edu.example.itp2026.bubblesort');
+        expect(deriveWithPrefix(programmingExercise, '')).toBe('itp2026.bubblesort');
+        expect(deriveWithPrefix(programmingExercise, undefined)).toBe('itp2026.bubblesort');
     });
 
     it('should combine the course and exercise short names for Kotlin', () => {
