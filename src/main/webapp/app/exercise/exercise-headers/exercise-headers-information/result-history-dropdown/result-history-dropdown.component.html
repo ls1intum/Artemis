@@ -1,15 +1,15 @@
 @if (sortedHistoryResults().length > 0) {
     <span #dropdownArrow>
-        <fa-icon [icon]="faAngleDown" class="ms-1 font-bold" style="font-size: 0.875rem" />
+        <fa-icon [icon]="faAngleDown" class="ms-1 text-sm" />
     </span>
 }
 <tumaet-ui-popover #resultsPopover padding="none" [ariaLabel]="'artemisApp.result.progressString.title' | artemisTranslate">
     <div class="flex items-center justify-between px-4 bg-surface-raised border-b" style="height: 40px">
         <div class="flex items-center gap-2">
-            <fa-icon [icon]="faClock" class="text-muted-color" style="font-size: 14px" />
-            <span class="font-medium text-muted-color" style="font-size: 13px" jhiTranslate="artemisApp.result.progressString.title"></span>
+            <fa-icon [icon]="faClock" class="text-sm text-muted-color" />
+            <span class="text-sm font-semibold text-muted-color" jhiTranslate="artemisApp.result.progressString.title"></span>
         </div>
-        <span class="text-muted-color" style="font-size: 12px">{{
+        <span class="text-xs text-muted-color">{{
             (sortedHistoryResults().length === 1 ? 'artemisApp.result.progressString.resultsCount.one' : 'artemisApp.result.progressString.resultsCount.other')
                 | artemisTranslate: { count: sortedHistoryResults().length }
         }}</span>
@@ -28,18 +28,12 @@
                 (keydown.space)="handleRowSpaceKeydown(result, $event)"
             >
                 <div class="rounded-full self-stretch" [class.bg-primary]="result.id === activeResultId()" style="width: 3px"></div>
-                <fa-icon
-                    [icon]="getResultIcon(result)"
-                    [animation]="getResultIconAnimation(result)"
-                    [class]="getResultColorClass(result)"
-                    class="shrink-0"
-                    style="font-size: 14px"
-                />
+                <fa-icon [icon]="getResultIcon(result)" [animation]="getResultIconAnimation(result)" [class]="getResultColorClass(result)" class="shrink-0 text-sm" />
                 <div class="grow flex flex-col overflow-hidden" style="gap: 3px">
                     <div class="flex items-center gap-1">
                         @if (shouldShowResultScore(result)) {
-                            <span class="font-bold" [class]="getResultColorClass(result)" style="font-size: 13px; white-space: nowrap">{{ result.score }}%</span>
-                            <span [class]="getResultColorClass(result)" style="font-size: 13px; white-space: nowrap">-</span>
+                            <span class="text-sm font-bold whitespace-nowrap" [class]="getResultColorClass(result)">{{ result.score }}%</span>
+                            <span class="text-sm" [class]="getResultColorClass(result)">-</span>
                         }
                         @if (isAthenaAIResult(result)) {
                             <fa-icon
@@ -51,7 +45,7 @@
                                 [tumAetUiTooltip]="getAthenaFeedbackTooltip(result) | artemisTranslate"
                             />
                         }
-                        <span class="font-bold truncate" style="font-size: 12px" [class]="getResultColorClass(result)">{{ getResultFeedbackMessage(result) }}</span>
+                        <span class="truncate text-sm font-bold" [class]="getResultColorClass(result)">{{ getResultFeedbackMessage(result) }}</span>
                     </div>
                     @if (shouldShowResultMetadata(result)) {
                         <div class="flex items-center gap-1">

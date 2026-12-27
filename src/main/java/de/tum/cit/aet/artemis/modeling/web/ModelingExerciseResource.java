@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
@@ -65,6 +65,7 @@ import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -347,11 +348,9 @@ public class ModelingExerciseResource {
         ZonedDateTime oldDueDate = originalExercise.getDueDate();
         ZonedDateTime oldAssessmentDueDate = originalExercise.getAssessmentDueDate();
         ZonedDateTime oldReleaseDate = originalExercise.getReleaseDate();
-        Double oldMaxPoints = originalExercise.getMaxPoints();
-        Double oldBonusPoints = originalExercise.getBonusPoints();
         String oldProblemStatement = originalExercise.getProblemStatement();
-        // Capture original competency IDs before update() mutates the entity (L1 cache)
-        Set<Long> originalCompetencyIds = originalExercise.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());
+        // Capture mastery inputs before update() mutates the entity (L1 cache)
+        var originalProgress = ExerciseProgressSnapshotDTO.of(originalExercise);
 
         // whether is exam exercise or course exercise are not changeable
         ModelingExercise updatedExercise = update(updateModelingExerciseDTO, originalExercise);
@@ -372,7 +371,6 @@ public class ModelingExerciseResource {
         plagiarismDetectionConfigRepository.applyTo(persistedExercise, updatedExercise.getPlagiarismDetectionConfig());
 
         exerciseService.logUpdate(updatedExercise, updatedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
-        exerciseService.updatePointsInRelatedParticipantScores(oldMaxPoints, oldBonusPoints, persistedExercise);
 
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(persistedExercise, oldDueDate);
         exerciseService.checkExampleSubmissions(persistedExercise);
@@ -380,7 +378,7 @@ public class ModelingExerciseResource {
         exerciseService.notifyAboutExerciseChanges(oldReleaseDate, oldAssessmentDueDate, oldProblemStatement, persistedExercise, notificationText);
         slideApi.ifPresent(api -> api.handleDueDateChange(oldDueDate, persistedExercise));
 
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, persistedExercise));
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, persistedExercise));
 
         exerciseVersionService.createExerciseVersion(persistedExercise);
 
@@ -403,9 +401,8 @@ public class ModelingExerciseResource {
     @Operation(summary = "List the modeling exercises of a course", description = "Returns a summary of every modeling exercise of the course, with its id, title, dates and points. Get one exercise for all its fields.")
     public ResponseEntity<List<ModelingExerciseListItemDTO>> getModelingExercisesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all ModelingExercises for the course with id : {}", courseId);
-        List<ModelingExercise> exercises = modelingExerciseRepository.findByCourseIdWithCategories(courseId);
-        List<ModelingExerciseListItemDTO> result = exercises.stream().map(ModelingExerciseListItemDTO::of).toList();
-        return ResponseEntity.ok().body(result);
+        var rows = modelingExerciseRepository.findCourseListRows(courseId);
+        return ResponseEntity.ok(CourseExerciseListRowDTO.mapWithCategories(rows, ModelingExerciseListItemDTO::forCourse));
     }
 
     /**
@@ -577,15 +574,11 @@ public class ModelingExerciseResource {
         authCheckService.checkGivenExerciseIdSameForExerciseRequestBodyIdElseThrow(exerciseId, updateModelingExerciseDTO.id());
 
         // Capture ALL original values BEFORE update() mutates the entity via L1 cache.
-        final Double originalMaxPoints = existingExercise.getMaxPoints();
-        final Double originalBonusPoints = existingExercise.getBonusPoints();
         final ZonedDateTime originalDueDate = existingExercise.getDueDate();
         final ZonedDateTime originalReleaseDate = existingExercise.getReleaseDate();
         final ZonedDateTime originalAssessmentDueDate = existingExercise.getAssessmentDueDate();
         final String originalProblemStatement = existingExercise.getProblemStatement();
-        final Set<Long> originalCompetencyIds = Hibernate.isInitialized(existingExercise.getCompetencyLinks())
-                ? existingExercise.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet())
-                : Set.of();
+        final var originalProgress = ExerciseProgressSnapshotDTO.of(existingExercise);
 
         var user = userRepository.getUserWithAuthorities();
         // Apply DTO changes BEFORE re-evaluation so that updated grading criteria take effect.
@@ -601,12 +594,11 @@ public class ModelingExerciseResource {
 
         // Apply all post-save side effects once with the captured originals.
         exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
-        exerciseService.updatePointsInRelatedParticipantScores(originalMaxPoints, originalBonusPoints, savedExercise);
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedExercise, originalDueDate);
         exerciseService.checkExampleSubmissions(savedExercise);
         exerciseService.notifyAboutExerciseChanges(originalReleaseDate, originalAssessmentDueDate, originalProblemStatement, savedExercise, null);
         slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, savedExercise));
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
         // Guarantee exam.course is initialized before mapping: save() merges the detached exercise, and merge can

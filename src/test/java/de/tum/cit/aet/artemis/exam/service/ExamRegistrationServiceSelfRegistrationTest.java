@@ -7,8 +7,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.Optional;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -101,29 +99,44 @@ class ExamRegistrationServiceSelfRegistrationTest {
         student.setId(3L);
         student.setLogin("student");
 
-        when(examRepository.findByIdWithExamUsersElseThrow(practiceExam.getId())).thenReturn(practiceExam);
-        when(examUserRepository.save(any(ExamUser.class))).thenThrow(new DataIntegrityViolationException("duplicate registration"));
+        when(examRepository.findByIdElseThrow(practiceExam.getId())).thenReturn(practiceExam);
     }
 
     @Test
     void registrationOfAConcurrentRequestIsAccepted() {
         // The first lookup finds nothing, the second one, after the failed insert, finds the registration of the other request
-        when(examUserRepository.findByExamIdAndUserId(practiceExam.getId(), student.getId())).thenReturn(Optional.empty(), Optional.of(new ExamUser()));
+        when(examUserRepository.save(any(ExamUser.class))).thenThrow(new DataIntegrityViolationException("duplicate registration"));
+        when(examRepository.isUserRegisteredForExam(practiceExam.getId(), student.getId())).thenReturn(false, true);
 
         service.checkRegistrationOrRegisterStudentToPracticeExam(course, practiceExam.getId(), student);
 
         verify(authorizationCheckService).checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, student);
+        verify(auditEventRepository, never()).add(any());
         verify(examRepository, never()).save(any(Exam.class));
     }
 
     @Test
     void failedInsertWithoutRegistrationIsAnError() {
-        when(examUserRepository.findByExamIdAndUserId(practiceExam.getId(), student.getId())).thenReturn(Optional.empty());
+        when(examUserRepository.save(any(ExamUser.class))).thenThrow(new DataIntegrityViolationException("duplicate registration"));
+        when(examRepository.isUserRegisteredForExam(practiceExam.getId(), student.getId())).thenReturn(false);
 
         assertThatThrownBy(() -> service.checkRegistrationOrRegisterStudentToPracticeExam(course, practiceExam.getId(), student))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(practiceExam.getExamUsers()).isEmpty();
+        verify(auditEventRepository, never()).add(any());
+        verify(examRepository, never()).save(any(Exam.class));
+    }
+
+    @Test
+    void openPracticeExamTwiceRegistersAndAuditsOnce() {
+        when(examRepository.isUserRegisteredForExam(practiceExam.getId(), student.getId())).thenReturn(false, true);
+
+        service.checkRegistrationOrRegisterStudentToPracticeExam(course, practiceExam.getId(), student);
+        service.checkRegistrationOrRegisterStudentToPracticeExam(course, practiceExam.getId(), student);
+
+        verify(examUserRepository).save(any(ExamUser.class));
+        verify(auditEventRepository).add(any());
         verify(examRepository, never()).save(any(Exam.class));
     }
 }

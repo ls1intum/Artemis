@@ -8,8 +8,14 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-footer-hint.component';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
+import { scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+
+vi.mock('app/shared-ui/form/form-section/form-section-scroll', () => ({ scrollToFormField: vi.fn(), scrollToFormSection: vi.fn() }));
 
 describe('FormFooterComponent', () => {
     let fixture: ComponentFixture<FormFooterComponent>;
@@ -49,10 +55,32 @@ describe('FormFooterComponent', () => {
         TestBed.inject(ApplicationRef).tick();
     };
 
+    it('uses the texts of other entities and leaves out the message to the students', async () => {
+        fixture.componentRef.setInput('createKey', 'some.create');
+        fixture.componentRef.setInput('hasNotification', false);
+        fixture.componentRef.setInput('isCreation', true);
+        expect(comp.saveTitle()).toBe('some.create');
+
+        fixture.componentRef.setInput('isCreation', false);
+        await fixture.whenStable();
+        expect(comp.saveTitle()).toBe('entity.action.save');
+        expect(fixture.debugElement.query(By.directive(ExerciseUpdateNotificationComponent))).toBeNull();
+    });
+
+    it('saves with Enter only where the form asks for it', async () => {
+        const button = (): HTMLButtonElement => fixture.nativeElement.querySelector('#save-entity');
+        await fixture.whenStable();
+        expect(button().type).toBe('button');
+
+        fixture.componentRef.setInput('submitsWithEnter', true);
+        await fixture.whenStable();
+        expect(button().type).toBe('submit');
+    });
+
     it('update title depending on input signals', () => {
         fixture.componentRef.setInput('isCreation', true);
         fixture.componentRef.setInput('isImport', false);
-        expect(comp.saveTitle()).toBe('entity.action.generate');
+        expect(comp.saveTitle()).toBe('artemisApp.exercise.form.create');
 
         fixture.componentRef.setInput('isImport', true);
         expect(comp.saveTitle()).toBe('entity.action.import');
@@ -63,13 +91,20 @@ describe('FormFooterComponent', () => {
         expect(comp.saveTitle()).toBe('entity.action.save');
     });
 
+    it.each([true, false])('gives the save button the main color (import: %s)', (isImport) => {
+        fixture.componentRef.setInput('isImport', isImport);
+        fixture.detectChanges();
+        const saveButton = fixture.debugElement.query(By.css('#save-entity'));
+        expect(saveButton.injector.get(TumAetUiButtonDirective).severity()).toBe('primary');
+    });
+
     it('should render the save button label from the resolved title', () => {
         fixture.componentRef.setInput('isCreation', true);
         fixture.componentRef.setInput('isImport', false);
         fixture.detectChanges();
 
         const saveButton = fixture.debugElement.query(By.css('#save-entity')).nativeElement as HTMLElement;
-        expect(saveButton.querySelector('span')?.textContent).toBe('entity.action.generate');
+        expect(saveButton.querySelector('span')?.textContent).toBe('artemisApp.exercise.form.create');
     });
 
     it('should display saving badge when isSaving is true', () => {
@@ -311,5 +346,134 @@ describe('FormFooterComponent', () => {
         expect(fixture.nativeElement.querySelector('#save-entity')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('#cancel-save')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('#generate-with-ai')).toBeNull();
+    });
+
+    describe('hint', () => {
+        const footer = 'artemisApp.exercise.form.footer';
+        const packageName = { translateKey: 'reason.package', translateValues: {}, field: { labelKey: 'label.package', elementId: 'field_packageName' } };
+        const points = { translateKey: 'reason.points', translateValues: {}, field: { labelKey: 'label.points', elementId: 'field_points' } };
+        const withoutField = { translateKey: 'reason', translateValues: {} };
+        const question = (index: number): ValidationReason => ({ translateKey: 'reason.question', translateValues: { index } });
+        const sections: FormSectionStatus[] = [
+            { title: 'general', valid: true },
+            { title: 'grading', valid: false },
+        ];
+
+        const query = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLElement;
+        const render = async (inputs: Record<string, unknown>) => {
+            Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
+            await fixture.whenStable();
+        };
+
+        beforeEach(() => {
+            vi.mocked(scrollToFormField).mockReset().mockReturnValue(true);
+            vi.mocked(scrollToFormSection).mockReset();
+        });
+
+        it('names the first field to correct and jumps to it', async () => {
+            await render({ isCreation: true, invalidReasons: [packageName, points] });
+            const hint = query('form-footer-hint');
+            expect(hint.textContent).toContain('label.package');
+            expect(hint.textContent).not.toContain('label.points');
+            hint.querySelector('button')!.click();
+            expect(scrollToFormField).toHaveBeenCalledExactlyOnceWith('field_packageName');
+            expect(scrollToFormSection).not.toHaveBeenCalled();
+        });
+
+        it('names the next field once the first one is corrected', async () => {
+            await render({ isCreation: true, invalidReasons: [packageName, points] });
+            expect(query('form-footer-hint').textContent).toContain(`${footer}.fieldsToCorrect`);
+            await render({ invalidReasons: [points] });
+            expect(query('form-footer-hint').textContent).toContain(`${footer}.fieldToCorrect`);
+            expect(query('form-footer-hint').textContent).toContain('label.points');
+        });
+
+        it('counts a field with two reasons once', async () => {
+            await render({ isCreation: true, invalidReasons: [packageName, packageName] });
+            expect((fixture.debugElement.query(By.directive(FormFooterHintComponent)).componentInstance as FormFooterHintComponent).fieldCount()).toBe(1);
+        });
+
+        it.each([
+            { reasons: [question(1), question(2)], count: 2 },
+            { reasons: [question(1), question(1)], count: 1 },
+            { reasons: [withoutField, question(1)], count: 2 },
+            // A field counts once, even if the values of its reasons differ.
+            { reasons: [packageName, Object.assign({}, packageName, { translateKey: 'reason.length', translateValues: { max: 5 } })], count: 1 },
+        ])('counts $count for reasons with and without values %#', async ({ reasons, count }) => {
+            await render({ isCreation: true, invalidReasons: reasons, sections });
+            expect((fixture.debugElement.query(By.directive(FormFooterHintComponent)).componentInstance as FormFooterHintComponent).fieldCount()).toBe(count);
+        });
+
+        it('names the question instead of the section for a numbered reason', async () => {
+            const translate = vi.spyOn(TestBed.inject(TranslateService), 'get');
+            await render({ isCreation: true, invalidReasons: [question(3)], sections });
+            const button = query('form-footer-hint').querySelector('button')!;
+            expect(button.textContent).toContain(`${footer}.question`);
+            expect(translate).toHaveBeenCalledWith(`${footer}.question`, { index: 3 });
+            button.click();
+            expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('grading');
+        });
+
+        it('names the section for a reason without a field', async () => {
+            await render({ isCreation: true, invalidReasons: [withoutField], sections });
+            const hint = query('form-footer-hint');
+            expect(hint.textContent).toContain('grading');
+            hint.querySelector('button')!.click();
+            expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('grading');
+            expect(scrollToFormField).not.toHaveBeenCalled();
+        });
+
+        it('names the section when the first reason has no field, although a later one has', async () => {
+            await render({ isCreation: true, invalidReasons: [withoutField, points], sections });
+            const hint = query('form-footer-hint');
+            expect(hint.textContent).toContain('grading');
+            expect(hint.textContent).not.toContain('label.points');
+            hint.querySelector('button')!.click();
+            expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('grading');
+            expect(scrollToFormField).not.toHaveBeenCalled();
+        });
+
+        it('shows the first reason when it has no field and every section is valid, although a later reason has a field', async () => {
+            await render({ isCreation: true, invalidReasons: [withoutField, points], sections: [{ title: 'general', valid: true }] });
+            const hint = query('form-footer-hint');
+            expect(hint.textContent).toContain('reason');
+            expect(hint.textContent).not.toContain('label.points');
+            expect(hint.querySelector('button')).toBeNull();
+        });
+
+        it('jumps to the first invalid section when the field is not in the page', async () => {
+            vi.mocked(scrollToFormField).mockReturnValue(false);
+            await render({ isCreation: true, invalidReasons: [packageName], sections });
+            query('form-footer-hint').querySelector('button')!.click();
+            expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('grading');
+        });
+
+        it('shows the reason itself when neither a field nor a section is known', async () => {
+            await render({ isCreation: true, invalidReasons: [withoutField] });
+            expect(query('form-footer-hint').textContent).toContain('reason');
+            expect(query('form-footer-hint').querySelector('button')).toBeNull();
+        });
+
+        it('says that the exercise can be created when nothing blocks saving', async () => {
+            await render({ isCreation: true, invalidReasons: [], sections: [{ title: 'general', valid: false }] });
+            expect(query('form-footer-hint').textContent).toContain('artemisApp.exercise.form.footer.readyToCreate');
+        });
+
+        it('says that the exercise can be imported when nothing blocks saving', async () => {
+            await render({ isCreation: true, isImport: true, invalidReasons: [] });
+            expect(query('form-footer-hint').textContent).toContain(`${footer}.readyToImport`);
+        });
+
+        it.each(['isDisabled', 'isSaving'])('does not claim to be ready while %s blocks the button', async (input) => {
+            await render({ isCreation: true, invalidReasons: [], [input]: true });
+            expect(query('form-footer-hint')).toBeNull();
+        });
+
+        it('leaves the space to the message to students while editing, except for a field to correct', async () => {
+            await render({ invalidReasons: [] });
+            expect(query('form-footer-hint')).toBeNull();
+            await render({ invalidReasons: [points] });
+            expect(query('form-footer-hint').textContent).toContain('label.points');
+        });
     });
 });

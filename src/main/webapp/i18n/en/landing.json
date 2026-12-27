@@ -9,6 +9,12 @@
             "tagline": "Open source, for universities and educational institutions",
             "title": "Interactive learning with individual feedback.",
             "subtitle": "Artemis is an open-source platform that enables universities to provide scalable, interactive learning experiences with individual feedback, authentic assessment, adaptive learning, and responsible AI support. Institutions run it on their own infrastructure.",
+            "metis": {
+                "title": "Comprehension checks with Metis",
+                "description": "After the deadline, Metis asks students to explain their own code. Students get feedback, and instructors see what to revisit in class. Grades stay the same.",
+                "student": "Answer a check",
+                "instructor": "Set up a check"
+            },
             "actions": {
                 "getStarted": "Get started",
                 "documentation": "Documentation",

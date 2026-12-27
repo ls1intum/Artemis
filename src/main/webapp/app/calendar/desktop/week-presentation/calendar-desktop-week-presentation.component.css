@@ -29,7 +29,7 @@
 }
 
 .frame .header .day-info .day-name {
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 

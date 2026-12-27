@@ -5,6 +5,9 @@
 # This setup is experimental and NOT yet production ready
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app:
         extends:
@@ -26,6 +29,8 @@ services:
         env_file:
             - ./artemis/config/dev-local-vc-local-ci.env
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             mysql:
                 condition: service_healthy
         volumes:

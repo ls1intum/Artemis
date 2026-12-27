@@ -13,7 +13,7 @@
 }
 
 .display.error {
-    color: var(--artemis-alert-danger-color);
-    background-color: var(--artemis-alert-danger-background);
+    color: var(--danger);
+    background-color: var(--danger-bg);
     border-radius: 0.25rem;
 }

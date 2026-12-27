@@ -3,12 +3,20 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
+    <!-- 20261222154356-03 dropped material_changed, which no version used at that time. The pool marks questions with it again, see below. -->
+    <changeSet id="20261206140740-00-add-quiz-question-pool-item-material-changed" author="reyers">
+        <addColumn tableName="quiz_question_pool_item">
+            <column name="material_changed" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
     <!-- Instructors can edit and review the questions of the quiz question pool that the filter accepted.
          - original_question, edited_at, editor_id: the first edit keeps the question as it was generated, or as the filter repaired it, in
            original_question, so that the edit can be reverted; every edit sets edited_at and the account that saved it in editor_id, and
            reverting the edit clears all three. They are NULL while the question is not edited. An edited question survives a change of its
-           lecture unit's material; the existing column material_changed, which no version maps since 20261205193624-05 and which is FALSE on
-           every row since then, marks such a question again.
+           lecture unit's material; the column material_changed, which 20261206140740-00 adds again, marks such a question.
          - reviewed_at, reviewer_id: when an instructor marked the question as reviewed and the account that set the mark. They are NULL while
            the question is not marked, and excluding or editing the question clears them, since a review is always a deliberate mark on the
            question as it stands. The mark is independent of review_state, which still only records whether an instructor excluded the question.

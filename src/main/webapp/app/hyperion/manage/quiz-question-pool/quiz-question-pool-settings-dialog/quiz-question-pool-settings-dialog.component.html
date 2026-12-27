@@ -100,7 +100,7 @@
             <div class="flex flex-col gap-6">
                 @if (draftValue.multipleChoiceEnabled) {
                     <fieldset class="m-0 flex flex-col gap-1 border-0 p-0" aria-describedby="pool-correct-options-help" data-testid="pool-correct-options">
-                        <legend class="float-none mb-1 w-auto p-0 text-base font-semibold">
+                        <legend class="float-none mb-1 w-auto p-0 text-sm font-semibold">
                             <span class="inline-flex items-center gap-2">
                                 {{ 'artemisApp.hyperion.quizQuestionPool.settings.correctOptions' | artemisTranslate }}
                                 <jhi-help-icon class="shrink-0" text="artemisApp.hyperion.quizQuestionPool.settings.correctOptionsHelp" data-testid="pool-correct-options-info" />
@@ -165,7 +165,7 @@
                     </fieldset>
                 }
                 <fieldset class="m-0 flex flex-col gap-1 border-0 p-0" aria-describedby="pool-difficulty-help" data-testid="pool-difficulty-mix">
-                    <legend class="float-none mb-1 w-auto p-0 text-base font-semibold">
+                    <legend class="float-none mb-1 w-auto p-0 text-sm font-semibold">
                         <span class="inline-flex items-center gap-2">
                             {{ 'artemisApp.hyperion.quizQuestionPool.settings.difficultyMix' | artemisTranslate }}
                             <jhi-help-icon class="shrink-0" text="artemisApp.hyperion.quizQuestionPool.settings.difficultyMixHelp" data-testid="pool-difficulty-info" />

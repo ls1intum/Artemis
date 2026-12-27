@@ -171,13 +171,11 @@
             },
             "createOrEditTutorialGroup": {
                 "title": {
-                    "edit": "Edit Tutorial Group",
-                    "create": "Create Tutorial Group"
+                    "edit": "Edit tutorial group",
+                    "create": "Create tutorial group"
                 },
-                "sectionTitle": {
-                    "generalInformation": "General Information",
-                    "defineSessionPlan": "Define Session Schedule"
-                },
+                "sessionSchedule": "Session schedule",
+                "createSessions": "Create sessions",
                 "inputLabel": {
                     "title": "Title",
                     "tutor": "Tutor",
@@ -186,13 +184,13 @@
                     "mode": "Mode",
                     "campus": "Campus",
                     "capacity": "Capacity",
-                    "additionalInformation": "Additional Information",
-                    "firstSessionStart": "First Session Start",
-                    "firstSessionEnd": "First Session End",
-                    "repetitionFrequency": "Repetition Frequency",
+                    "additionalInformation": "Additional information",
+                    "firstSessionStart": "First session start",
+                    "firstSessionEnd": "First session end",
+                    "repetitionFrequency": "Repeat",
                     "repetitionFrequencyPrefix": "every ",
                     "repetitionFrequencySuffix": " week(s)",
-                    "tutorialPeriodEnd": "Tutorial Period End",
+                    "tutorialPeriodEnd": "End of the tutorial period",
                     "location": "Location"
                 },
                 "placeholder": {
@@ -225,13 +223,12 @@
                     "teachingPeriodNotAfterFirstSessionEnd": "The end of the teaching period must be after the first session's end.",
                     "tutorRequired": "Please choose a tutor.",
                     "locationRequired": "Please choose a location.",
-                    "locationLength": "Location must contain at most 255 characters. The system automatically removes leading/trailing whitespaces.",
-                    "noChanges": "Make a change before saving."
+                    "locationLength": "Location must contain at most 255 characters. The system automatically removes leading/trailing whitespaces."
                 },
                 "networkError": {
                     "updateGroup": "Something went wrong while updating the tutorial group. Please try again.",
                     "createGroup": "Something went wrong while creating the tutorial group. Please try again.",
-                    "fetchSchedule": "Something went wrong while loading the schedule for the tutorial group. Please try again by refreshing the page.",
+                    "fetchSchedule": "The tutorial group schedule could not be loaded.",
                     "fetchLanguages": "Something went wrong while loading the languages that this course already uses. Please refresh the page if you wish to be proposed already used languages while selecting the language for this group."
                 },
                 "confirmSaveDialog": {

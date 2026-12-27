@@ -521,7 +521,7 @@ export class StarRatingComponent implements OnDestroy {
     // =========================================================================
 
     /**
-     * Enables user interaction by setting pointer cursor and attaching event handlers.
+     * Enables user interaction by setting pointer cursor and titles.
      */
     private enableInteraction(): void {
         const container = this.starContainer();
@@ -558,27 +558,23 @@ export class StarRatingComponent implements OnDestroy {
 
     /**
      * Attaches mouse event handlers for rating interaction.
-     * Only attaches if not in read-only mode.
+     * Also attaches them in read-only mode, where they do nothing, so that the stars react once it ends.
      * Uses stored bound handler references to enable proper removal later.
      */
     private attachEventHandlers(): void {
         const container = this.starContainer();
-        if (!container || this.isReadOnly) {
+        if (!container) {
             return;
         }
 
         container.nativeElement.addEventListener('mouseleave', this.boundHandleMouseLeave);
-        container.nativeElement.style.cursor = 'pointer';
-        container.nativeElement.title = this.currentRating;
-
         this.starElements.forEach((star) => {
             star.addEventListener('click', this.boundHandleStarClick);
             star.addEventListener('mouseenter', this.boundHandleStarHover);
-            star.style.cursor = 'pointer';
-            if (star.dataset.index) {
-                star.title = star.dataset.index;
-            }
         });
+        if (!this.isReadOnly) {
+            this.enableInteraction();
+        }
     }
 
     /**

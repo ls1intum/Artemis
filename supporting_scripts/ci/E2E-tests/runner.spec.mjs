@@ -249,9 +249,9 @@ test('completion reporter counts final outcomes once across retries and records 
 
 test('optional reporter errors are advisory without altering test outcomes', () => {
     const root = sandbox();
-    const source = join(repository, 'src/test/playwright/optional-reporter.cjs');
+    const source = join(repository, 'src/test/playwright/optional-monocart-reporter.cjs');
     assert.equal(existsSync(source), true, 'optional reporting must explicitly isolate its own failures');
-    cpSync(source, join(root, 'optional-reporter.cjs'));
+    cpSync(source, join(root, 'optional-monocart-reporter.cjs'));
     mkdirSync(join(root, 'node_modules/monocart-reporter'), { recursive: true });
     writeFileSync(
         join(root, 'node_modules/monocart-reporter/index.js'),
@@ -266,7 +266,7 @@ test('optional reporter errors are advisory without altering test outcomes', () 
         [
             '-e',
             `
-        const Reporter = require('./optional-reporter.cjs');
+        const Reporter = require('./optional-monocart-reporter.cjs');
         const reporter = new Reporter({});
         reporter.onBegin({}, {});
         reporter.onEnd({status: 'passed'}).then(result => { if (result !== undefined) process.exit(2); });
@@ -288,7 +288,7 @@ function realPlaywright(spec, { setup = '', list = false, optional = false } = {
     if (setup) writeFileSync(join(root, 'setup.cjs'), `module.exports = async () => { ${setup} };`);
     if (optional) {
         // Exercise Playwright's real reporter dispatch with only the external coverage implementation replaced.
-        cpSync(join(repository, 'src/test/playwright/optional-reporter.cjs'), join(root, 'optional-reporter.cjs'));
+        cpSync(join(repository, 'src/test/playwright/optional-monocart-reporter.cjs'), join(root, 'optional-monocart-reporter.cjs'));
         mkdirSync(join(root, 'node_modules/monocart-reporter'), { recursive: true });
         writeFileSync(join(root, 'node_modules/monocart-reporter/index.js'), `module.exports = class { async onEnd() { throw new Error('coverage export failed'); } };`);
     }
@@ -296,7 +296,7 @@ function realPlaywright(spec, { setup = '', list = false, optional = false } = {
         join(root, 'playwright.config.cjs'),
         `module.exports = {
         testDir: ${JSON.stringify(root)}, testMatch: '**/*.spec.cjs', workers: 1, retries: 1,
-        reporter: [[${JSON.stringify(reporter)}]${optional ? ", ['./optional-reporter.cjs']" : ''}],
+        reporter: [[${JSON.stringify(reporter)}]${optional ? ", ['./optional-monocart-reporter.cjs', { outputFile: './test-reports/monocart-report-parallel' }]" : ''}],
         ${setup ? "globalSetup: './setup.cjs'," : ''}
     };`,
     );
@@ -344,7 +344,14 @@ test('real Playwright completed assertion failures remain distinct from infrastr
 });
 
 test('real Playwright optional reporter rejection leaves a complete passing execution advisory', () => {
-    const result = realPlaywright("test('passes', () => {});", { optional: true });
+    const result = realPlaywright(
+        `test('the coverage helper can locate the configured report directory', () => {
+            // Monocart finds the options for addCoverageReport by matching the reporter module name.
+            const reporter = test.info().config.reporter.find(([name]) => name.includes('monocart-reporter'));
+            expect(reporter?.[1]?.outputFile).toBe('./test-reports/monocart-report-parallel');
+        });`,
+        { optional: true },
+    );
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.deepEqual(result.record, { selected: 1, completed: 1, status: 'passed', errors: 0, unexpected: 0 });
     assert.equal(result.marker, true);

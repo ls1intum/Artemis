@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.assessment.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.List;
 import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
@@ -16,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
-import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -61,49 +59,6 @@ public interface ComplaintResponseRepository extends ArtemisJpaRepository<Compla
                 AND cr.submittedTime IS NOT NULL
             """)
     long countComplaintResponseByExerciseIdAndComplaintTypeAndSubmittedTimeIsNotNull(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
-
-    /**
-     * This method counts the number of complaints by complaint type associated to an exercise id
-     *
-     * @param exerciseIds   - the id of the course we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return List of exercise ids with their number of complaints
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO(
-                cr.complaint.exerciseId,
-                COUNT(DISTINCT cr)
-            )
-            FROM ComplaintResponse cr
-            WHERE cr.complaint.exerciseId IN :exerciseIds
-                AND cr.submittedTime IS NOT NULL
-                AND cr.complaint.complaintType = :complaintType
-                AND cr.complaint.result.submission.participation.testRun = FALSE
-            GROUP BY cr.complaint.exerciseId
-            """)
-    List<ExerciseMapEntryDTO> countComplaintsByExerciseIdsAndComplaintComplaintTypeIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds,
-            @Param("complaintType") ComplaintType complaintType);
-
-    /**
-     * This method counts the number of complaints by complaint type associated to an exercise id
-     *
-     * @param exerciseIds   - the id of the course we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return list of exercise ids with their number of complaints based on the complaint type
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO(
-                cr.complaint.exerciseId,
-                COUNT(DISTINCT cr)
-            )
-            FROM ComplaintResponse cr
-            WHERE cr.complaint.exerciseId IN :exerciseIds
-                AND cr.submittedTime IS NOT NULL
-                AND cr.complaint.complaintType = :complaintType
-            GROUP BY cr.complaint.exerciseId
-            """)
-    List<ExerciseMapEntryDTO> countComplaintsByExerciseIdsAndComplaintComplaintType(@Param("exerciseIds") Set<Long> exerciseIds,
-            @Param("complaintType") ComplaintType complaintType);
 
     /**
      * Delete all complaint responses that belong to the given result.

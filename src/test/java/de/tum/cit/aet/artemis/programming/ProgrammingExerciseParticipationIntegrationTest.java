@@ -206,13 +206,14 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         return Stream.of(
                 // No assessmentType and no completionDate -> notFound
                 Arguments.of(null, null, null, null, null, false),
-                // Automatic result is always returned
-                Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, null, null, true),
+                // Completed automatic result is always returned
                 Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, someDate, null, true),
                 Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, someDate, futureDate, true),
                 Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, someDate, pastDate, true),
-                Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, null, futureDate, true),
-                Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, null, pastDate, true),
+                // Automatic result without completion date is a multi-container build whose last container is still running -> not returned
+                Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, null, null, false),
+                Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, null, futureDate, false),
+                Arguments.of(startDate, releaseDate, AssessmentType.AUTOMATIC, null, pastDate, false),
                 // Manual result without completion date (assessment was only saved but no submitted) is not returned
                 Arguments.of(startDate, releaseDate, AssessmentType.SEMI_AUTOMATIC, null, null, false),
                 Arguments.of(startDate, releaseDate, AssessmentType.SEMI_AUTOMATIC, null, futureDate, false),
@@ -236,11 +237,15 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
                 ProgrammingExerciseStudentParticipation.class);
+        Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
         if (expectLastCreatedResult) {
-            Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
-            assertThat(results).hasSize(1);
-            var requestedResult = results.iterator().next();
-            assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
+            assertThat(results).singleElement().satisfies(requestedResult -> {
+                assertThat(requestedResult.getId()).isEqualTo(result.getId());
+                assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
+            });
+        }
+        else {
+            assertThat(results).isEmpty();
         }
     }
 
@@ -250,7 +255,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
         programmingExercise.setGradingInstructions("Rubric for assessors");
         programmingExerciseRepository.save(programmingExercise);
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         long participationId = result.getSubmission().getParticipation().getId();
         List<String> paths = List.of("/student-participation-with-latest-result-and-feedbacks", "/student-participation-with-all-results",
                 "/latest-result-with-feedbacks?withSubmission=true");
@@ -275,11 +280,14 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var buildConfig = programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(programmingExercise.getId()).orElseThrow();
         buildConfig.setBuildTimeWindow(window);
         programmingExerciseBuildConfigRepository.save(buildConfig);
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
 
-        String body = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK, String.class);
+        String body = assertThatDb(
+                () -> request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK, String.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains(".id=?")).hasSize(1);
         var exerciseBuildConfig = JsonMapper.builder().build().readTree(body).get("exercise").get("buildConfig");
         assertThat(exerciseBuildConfig).isNotNull();
         assertThat(ZonedDateTime.parse(exerciseBuildConfig.get("advancedSettings").get("buildTimeWindow").get("start").asString()).toInstant())
@@ -295,7 +303,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExercise.setStartDate(startDate);
         programmingExercise.setReleaseDate(releaseDate);
         // Add an automatic result first
-        var firstResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var firstResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         programmingExercise.setAssessmentDueDate(assessmentDueDate);
         programmingExerciseRepository.save(programmingExercise);
         // Add a parameterized second result
@@ -480,11 +488,11 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExercise.setStartDate(startDate);
         programmingExercise.setReleaseDate(releaseDate);
         // Add an automatic result first
-        var firstResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var firstResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         programmingExercise.setAssessmentDueDate(assessmentDueDate);
         programmingExerciseRepository.save(programmingExercise);
         // Add another automatic result
-        var secondResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var secondResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         programmingExercise.setAssessmentDueDate(assessmentDueDate);
         programmingExerciseRepository.save(programmingExercise);
         // Add a parameterized third result
@@ -530,7 +538,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @WithMockUser(username = TEST_PREFIX + "student4", roles = "USER")
     void testGetParticipationWithAllResults_cannotAccessParticipation1() throws Exception {
         // student4 should have no connection to student1's participation and should thus receive a Forbidden HTTP status.
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.FORBIDDEN, ProgrammingExerciseStudentParticipation.class);
     }
@@ -548,7 +556,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetAllResultsAsTutor() throws Exception {
         // tutor should have access
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results", HttpStatus.OK, Result.class);
     }
@@ -626,10 +634,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetLatestResultWithFeedbacksAsStudent() throws Exception {
         // An automatic result is always visible to the student; the endpoint only filters the invisible feedback.
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
 
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("template_participation_id"));
         assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
     }
 
@@ -638,7 +648,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetLatestResultWithFeedbacksAsStudent_showsResultDuringExam() throws Exception {
         var result = setupExamExerciseWithParticipationAndResult(1, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
-        var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
+        var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
 
         assertThat(requestedResult).isNotNull();
     }
@@ -675,7 +686,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         participation2.setIndividualDueDate(ZonedDateTime.now().plusDays(1));
         participationRepository.save(participation2);
 
-        addStudentParticipationWithResult(assessmentType, null);
+        // a finished build always has a completion date; a non-automatic result without one has not been submitted yet
+        addStudentParticipationWithResult(assessmentType, AssessmentType.AUTOMATIC == assessmentType ? ZonedDateTime.now() : null);
         StudentParticipation participation = studentParticipationRepository
                 .findByExerciseIdAndStudentId(programmingExercise.getId(), userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId()).getFirst();
 
@@ -713,7 +725,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             assertThat(requestedResult.getId()).isEqualTo(result.getId());
         }
         else {
-            assertThat(requestedResult).as("The score of a not-yet-released manual result must not leak via latest-result-with-feedbacks").isNull();
+            assertThat(requestedResult).as("The score of a not-yet-released or unfinished result must not leak via latest-result-with-feedbacks").isNull();
         }
     }
 
@@ -886,7 +898,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetLatestResultWithSubmission(boolean withSubmission) throws Exception {
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        // the database keeps milliseconds, and the completion date is compared below
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now().truncatedTo(ChronoUnit.MILLIS));
         result.setSuccessful(true);
         result = participationUtilService.addFeedbackToResults(result);
         var submission = programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(result,
@@ -902,7 +915,10 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         assertThat(resultResponse.getFeedbacks()).noneMatch(Feedback::isAfterDueDate);
         assertThat(resultResponse.getFeedbacks()).containsExactlyInAnyOrderElementsOf(result.getFeedbacks());
 
-        assertThat(result).usingRecursiveComparison().ignoringFields("submission", "feedbacks", "participation", "lastModifiedDate", "exerciseId").isEqualTo(resultResponse);
+        assertThat(result).usingRecursiveComparison().ignoringFields("submission", "feedbacks", "participation", "lastModifiedDate", "exerciseId", "completionDate")
+                .isEqualTo(resultResponse);
+        // the time zone of the date read back can be noted differently, so only the instant is compared
+        assertThat(resultResponse.getCompletionDate().toInstant()).isEqualTo(result.getCompletionDate().toInstant());
         if (withSubmission) {
             assertThat(submission).isEqualTo(resultResponse.getSubmission());
         }
@@ -1125,7 +1141,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetParticipationWithLatestResult_wireShape() throws Exception {
         startExercise();
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
 
         JsonNode body = getJson(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks");
@@ -1167,7 +1183,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetParticipationWithAllResults_wireShape() throws Exception {
         startExercise();
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         Feedback visibleFeedback = new Feedback();
         visibleFeedback.setType(FeedbackType.AUTOMATIC);
         visibleFeedback.setDetailText("Visible feedback");
@@ -1214,7 +1230,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
     /**
      * This route is annotated {@code @AllowedTools(ToolTokenType.SCORPIO)} and read by the out-of-repo IntelliJ
-     * plugin, so its payload must stay a superset of the entity payload it replaced. Both variants of
+     * plugin, so it must preserve the student-visible fields of the entity payload it replaced. Both variants of
      * {@code withSubmission} are asserted against the raw JSON, because deserializing into the entity would hide a
      * dropped key, and the fixture populates every nested node so that no key can be absent by {@code NON_EMPTY}
      * instead of by being dropped.
@@ -1260,8 +1276,9 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         assertThat(manualFeedback.get("hasLongFeedbackText")).isEqualTo(false);
 
         Map<String, Object> gradingInstruction = mapOf(manualFeedback, "gradingInstruction");
-        assertThat(gradingInstruction).containsOnlyKeys("id", "credits", "gradingScale", "instructionDescription", "feedback", "usageCount");
-        assertThat(gradingInstruction.get("gradingScale")).isEqualTo("good test");
+        // The student sees the proposed feedback and scoring data. The grading scale and instructions are for tutors.
+        assertThat(gradingInstruction).containsOnlyKeys("id", "credits", "feedback", "usageCount");
+        assertThat(gradingInstruction.get("credits")).isEqualTo(1.0);
         assertThat(gradingInstruction.get("feedback")).isEqualTo("test feedback");
         assertThat(gradingInstruction.get("usageCount")).isEqualTo(0);
 
@@ -1594,7 +1611,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testMigratedParticipationRoutes_stayWithinTheirQueryBudget() throws Exception {
         startExercise();
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
 
         assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK, String.class))
@@ -2741,7 +2758,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExerciseParticipation = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise)
                 .getTemplateParticipation();
         Result result = programmingExerciseUtilService.addTemplateSubmissionWithResult(programmingExercise);
-        result.successful(true).rated(true).score(100D).assessmentType(AssessmentType.AUTOMATIC).completionDate(null);
+        result.successful(true).rated(true).score(100D).assessmentType(AssessmentType.AUTOMATIC).completionDate(ZonedDateTime.now());
 
         participationUtilService.addVariousVisibilityFeedbackToResult(result);
         return (TemplateProgrammingExerciseParticipation) programmingExerciseParticipation;
@@ -2751,7 +2768,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExerciseParticipation = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise)
                 .getSolutionParticipation();
         Result result = this.programmingExerciseUtilService.addSolutionSubmissionWithResult(programmingExercise);
-        result.successful(true).rated(true).score(100D).assessmentType(AssessmentType.AUTOMATIC).completionDate(null);
+        result.successful(true).rated(true).score(100D).assessmentType(AssessmentType.AUTOMATIC).completionDate(ZonedDateTime.now());
 
         participationUtilService.addVariousVisibilityFeedbackToResult(result);
         return (SolutionProgrammingExerciseParticipation) programmingExerciseParticipation;

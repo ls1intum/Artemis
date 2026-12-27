@@ -1,5 +1,6 @@
 .opt-badge {
-    background-color: var(--exercise-group-header-badge-color);
+    background-color: var(--warning);
+    color: var(--navbar-bg);
 }
 
 .group-move:disabled {

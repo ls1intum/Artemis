@@ -16,7 +16,8 @@ import de.tum.cit.aet.artemis.core.config.Constants;
 public record TeamSearchUserDTO(Long id, @NotBlank @Pattern(regexp = Constants.LOGIN_REGEX) @Size(min = 1, max = 50) String login, @Size(max = 50) String name,
         @Size(max = 50) String firstName, @Size(max = 50) String lastName, @Size(max = 100) String email, Long assignedTeamId) {
 
-    public static TeamSearchUserDTO of(User user, Long assignedTeamId) {
-        return new TeamSearchUserDTO(user.getId(), user.getLogin(), user.getName(), user.getFirstName(), user.getLastName(), user.getEmail(), assignedTeamId);
+    /** Builds a search result with the student's team in the requested exercise, if assigned. */
+    public TeamSearchUserDTO(Long id, String login, String firstName, String lastName, String email, Long assignedTeamId) {
+        this(id, login, User.displayName(firstName, lastName, login), firstName, lastName, email, assignedTeamId);
     }
 }
