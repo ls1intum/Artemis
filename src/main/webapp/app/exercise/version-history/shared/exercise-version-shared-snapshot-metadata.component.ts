@@ -6,6 +6,7 @@ import { ExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exerc
 import { ProgrammingExercisePlantUmlExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-plant-uml.extension';
 import { ProgrammingExerciseTaskExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-task.extension';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
@@ -41,7 +42,7 @@ interface MetadataDateField {
     selector: 'jhi-exercise-version-shared-snapshot-metadata',
     templateUrl: './exercise-version-shared-snapshot-metadata.component.html',
     styleUrls: ['./exercise-version-shared-snapshot-metadata.component.css'],
-    imports: [ExerciseStatementStylesDirective, TumAetUiPanelComponent, TumAetUiTagComponent, TranslateDirective, ArtemisDatePipe],
+    imports: [ExerciseStatementStylesDirective, ProblemStatementDirective, TumAetUiPanelComponent, TumAetUiTagComponent, TranslateDirective, ArtemisDatePipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy {
@@ -57,8 +58,6 @@ export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy
     /** The full exercise snapshot to render. Triggers markdown re-rendering on change. */
     readonly snapshot = input.required<ExerciseSnapshotDTO>();
 
-    /** Rendered problem statement HTML (sanitized via DOMPurify). */
-    readonly problemStatement = signal<SafeHtml | undefined>(undefined);
     /** Rendered grading instructions HTML (sanitized via DOMPurify). */
     readonly gradingInstructions = signal<SafeHtml | undefined>(undefined);
 
@@ -128,7 +127,7 @@ export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy
     }
 
     /**
-     * Converts the problem statement and grading instructions to sanitized HTML.
+     * Converts the grading instructions to sanitized HTML. The problem statement has its own directive.
      *
      * Callbacks are cleared and exerciseId is reset before each render to
      * prevent cross-contamination between snapshots. PlantUML injectable
@@ -143,7 +142,6 @@ export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy
         // The wrapper is a singleton: clear the instance scope that a programming exercise instructions component may have left behind
         this.plantUmlWrapper.setInstanceId(undefined);
 
-        this.problemStatement.set(this.renderMarkdown(snapshot.problemStatement));
         this.gradingInstructions.set(this.renderMarkdown(snapshot.gradingInstructions));
 
         this.plantUmlTimeoutId = setTimeout(() => {

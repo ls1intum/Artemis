@@ -42,7 +42,7 @@ public class BlobCacheConfiguration {
     /**
      * Cache names served by this per-node cache manager instead of the distributed one.
      */
-    public static final Set<String> BLOB_CACHE_NAMES = Set.of("files", "plantUmlPng", "plantUmlSvg");
+    public static final Set<String> BLOB_CACHE_NAMES = Set.of("files", "mathFormulas", "plantUmlPng", "plantUmlSvg");
 
     /**
      * Nominal weight for value shapes the blob caches are not expected to hold. They only ever hold {@code byte[]} and {@link String}.

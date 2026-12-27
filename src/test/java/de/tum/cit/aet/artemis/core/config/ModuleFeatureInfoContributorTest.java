@@ -44,8 +44,6 @@ class ModuleFeatureInfoContributorTest {
         Constants.ATHENA_ENABLED_PROPERTY_NAME,
         Constants.APOLLON_ENABLED_PROPERTY_NAME,
         Constants.HTML_MATH_PROPERTY_NAME,
-        Constants.SERVER_STATEMENTS_PROPERTY_NAME,
-        Constants.SERVER_EXAM_STATEMENTS_PROPERTY_NAME,
         Constants.EXAM_PDF_ENABLED_PROPERTY_NAME,
         Constants.LDAP_ENABLED_PROPERTY_NAME,
         Constants.SAML2_ENABLED_PROPERTY_NAME,
@@ -79,7 +77,6 @@ class ModuleFeatureInfoContributorTest {
         Constants.MODULE_FEATURE_ATHENA,
         Constants.MODULE_FEATURE_APOLLON,
         Constants.MODULE_FEATURE_SERVER_STATEMENTS,
-        Constants.MODULE_FEATURE_SERVER_EXAM_STATEMENTS,
         Constants.MODULE_FEATURE_EXAM_PDF,
         Constants.MODULE_FEATURE_LDAP,
         Constants.MODULE_FEATURE_SAML2,
@@ -123,22 +120,6 @@ class ModuleFeatureInfoContributorTest {
         var expectedFeatures = new java.util.ArrayList<>(moduleFeatures);
         expectedFeatures.add(Constants.FEATURE_PASSKEY_REQUIRE_ADMIN);
         assertThat(actualAsStrings).containsExactlyInAnyOrderElementsOf(expectedFeatures);
-    }
-
-    @Test
-    void existingHtmlMathConfigurationDoesNotOptInWebReaders() {
-        for (String key : modulePropertyNames) {
-            mockProperty(key, false);
-        }
-        mockProperty(Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, false);
-        mockProperty(Constants.HTML_MATH_PROPERTY_NAME, true);
-        mockProperty(Constants.SERVER_EXAM_STATEMENTS_PROPERTY_NAME, true);
-
-        Info.Builder builder = new Info.Builder();
-        new ModuleFeatureInfoContributor(mockEnv).contribute(builder);
-
-        assertThat(((List<?>) builder.build().get(ACTIVE_MODULE_FEATURES)).stream().map(Object::toString)).doesNotContain(Constants.MODULE_FEATURE_SERVER_STATEMENTS,
-                Constants.MODULE_FEATURE_SERVER_EXAM_STATEMENTS);
     }
 
     @Test

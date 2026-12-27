@@ -33,6 +33,13 @@ describe('ExerciseVersionSharedSnapshotMetadataComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('formats the problem statement of the version', async () => {
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.markdown-block--problem strong')?.textContent).toBe('world');
+        });
+    });
+
     it('should render shared snapshot values', () => {
         const text = fixture.nativeElement.textContent;
         expect(text).toContain('Version title');

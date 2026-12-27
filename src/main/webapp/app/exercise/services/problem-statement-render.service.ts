@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injector, Service, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { MODULE_FEATURE_SERVER_EXAM_STATEMENTS, MODULE_FEATURE_SERVER_STATEMENTS } from 'app/app.constants';
+import { MODULE_FEATURE_SERVER_STATEMENTS } from 'app/app.constants';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
@@ -11,7 +11,7 @@ import { isImageSourceAllowed } from 'app/foundation/util/image-host-policy.util
 import type { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import DOMPurify from 'dompurify';
-import { Observable, Subscription, catchError, concatMap, filter, finalize, from, map, of, shareReplay, timeout, timer } from 'rxjs';
+import { Observable, Subscription, catchError, concatMap, filter, finalize, from, map, of, shareReplay, switchMap, timeout, timer } from 'rxjs';
 
 export type StatementSource = { kind: 'saved'; exerciseId: number; participationId?: number } | { kind: 'preview' | 'exam'; exerciseId: number };
 
@@ -53,6 +53,20 @@ function statementBody(html: string): string | undefined {
             'em',
             'del',
             's',
+            'strike',
+            'u',
+            'ins',
+            'mark',
+            'kbd',
+            'small',
+            'cite',
+            'q',
+            'center',
+            'font',
+            'details',
+            'summary',
+            'video',
+            'source',
             'b',
             'i',
             'sub',
@@ -61,6 +75,9 @@ function statementBody(html: string): string | undefined {
             'ul',
             'ol',
             'li',
+            'dl',
+            'dt',
+            'dd',
             'h1',
             'h2',
             'h3',
@@ -69,6 +86,8 @@ function statementBody(html: string): string | undefined {
             'h6',
             'table',
             'caption',
+            'colgroup',
+            'col',
             'thead',
             'tbody',
             'tfoot',
@@ -77,7 +96,28 @@ function statementBody(html: string): string | undefined {
             'td',
         ],
         // Both diagrams and formulas arrive as images. Keep SVG elements outside the application DOM.
-        ALLOWED_ATTR: ['class', 'style', 'title', 'alt', 'href', 'src', 'width', 'height', 'colspan', 'rowspan', 'scope', 'start', 'reversed', 'type', 'dir', 'lang'],
+        ALLOWED_ATTR: [
+            'class',
+            'style',
+            'title',
+            'alt',
+            'href',
+            'src',
+            'width',
+            'height',
+            'align',
+            'color',
+            'colspan',
+            'rowspan',
+            'scope',
+            'start',
+            'reversed',
+            'type',
+            'dir',
+            'lang',
+            'open',
+            'controls',
+        ],
     });
     const body = fragment?.querySelector<HTMLElement>('.artemis-problem-statement');
     if (!body) {
@@ -99,6 +139,9 @@ function statementBody(html: string): string | undefined {
         }
         if (element.tagName !== 'A') {
             element.removeAttribute('href');
+        }
+        if (element.tagName === 'TABLE') {
+            element.classList.add('table');
         }
         if (element.tagName === 'IMG') {
             element.setAttribute('referrerpolicy', 'no-referrer');
@@ -218,14 +261,25 @@ export class ProblemStatementRenderService {
         if (liveExam && this.session) {
             return this.session.enabled;
         }
-        const features = this.injector.get(ProfileService).getProfileInfo()?.activeModuleFeatures;
-        return !!features?.includes(MODULE_FEATURE_SERVER_STATEMENTS) && (!liveExam || features.includes(MODULE_FEATURE_SERVER_EXAM_STATEMENTS));
+        return !!this.injector.get(ProfileService).getProfileInfo()?.activeModuleFeatures?.includes(MODULE_FEATURE_SERVER_STATEMENTS);
+    }
+
+    /** Without the highlighter, for example after a connection loss, the statement stays complete and only its colors are missing. */
+    private addFormatting(html: string | undefined): Observable<string | undefined> {
+        if (!html || !/<pre|markdown-alert/.test(html)) {
+            return of(html);
+        }
+        return from(import('app/exercise/util/server-statement-format.util')).pipe(
+            map(({ formatServerStatement }) => formatServerStatement(html)),
+            catchError(() => of(html)),
+        );
     }
 
     /** Returns undefined when this installation cannot serve the statement. The issued Markdown remains available offline. */
     render(markdown: string, result?: Result, source?: StatementSource): Observable<string | undefined> {
         const liveId = source?.kind === 'exam' ? source.exerciseId : undefined;
-        if (!this.enabled(liveId !== undefined) || markdown.length > 100_000 || !markdown.trim()) {
+        // The server returns drawings only as images, so a statement with its own SVG elements would lose them.
+        if (!this.enabled(liveId !== undefined) || markdown.length > 100_000 || !markdown.trim() || /<svg[\s>]/i.test(markdown)) {
             return of(undefined);
         }
         // Saved statements derive feedback from the authorized participation on the server.
@@ -268,7 +322,7 @@ export class ProblemStatementRenderService {
         }
         const cached = liveId && !tests.size && session?.entries[liveId];
         if (cached && cached.revision === key && typeof cached.html === 'string') {
-            return of(statementBody('<div class="artemis-problem-statement">' + cached.html + '</div>'));
+            return this.addFormatting(statementBody('<div class="artemis-problem-statement">' + cached.html + '</div>'));
         }
         const requests = session ? this.examRequests : this.requests;
         const pending = requests.get(key);
@@ -317,6 +371,7 @@ export class ProblemStatementRenderService {
                 }
                 return html;
             }),
+            switchMap((html) => this.addFormatting(html)),
             catchError(() => of(undefined)),
             finalize(() => requests.delete(key)),
             shareReplay({ bufferSize: 1, refCount: true }),

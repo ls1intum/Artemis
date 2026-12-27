@@ -58,7 +58,6 @@ export class ModelingExerciseDetailComponent implements OnInit, OnDestroy {
     readonly course = signal<Course | undefined>(undefined);
     private subscription!: Subscription; // set in ngOnInit() from route params subscription
     private eventSubscriber!: Subscription; // set in ngOnInit() via registerChangeInModelingExercises()
-    problemStatement!: SafeHtml; // set in load() before it is read
     gradingInstructions!: SafeHtml; // set in load() before it is read
     exampleSolution!: SafeHtml; // set in load() before it is read
     exampleSolutionUML?: UMLModel;
@@ -82,7 +81,6 @@ export class ModelingExerciseDetailComponent implements OnInit, OnDestroy {
             this.modelingExercise.set(modelingExerciseResponse.body!);
             this.isExamExercise.set(this.modelingExercise().exerciseGroup !== undefined);
             this.course.set(this.isExamExercise() ? this.modelingExercise().exerciseGroup?.exam?.course : this.modelingExercise().course);
-            this.problemStatement = this.artemisMarkdown.safeHtmlForMarkdown(this.modelingExercise().problemStatement);
             this.gradingInstructions = this.artemisMarkdown.safeHtmlForMarkdown(this.modelingExercise().gradingInstructions);
             this.exampleSolution = this.artemisMarkdown.safeHtmlForMarkdown(this.modelingExercise().exampleSolutionExplanation);
             if (this.modelingExercise().exampleSolutionModel && this.modelingExercise().exampleSolutionModel !== '') {
@@ -99,7 +97,7 @@ export class ModelingExerciseDetailComponent implements OnInit, OnDestroy {
         const exercise = this.modelingExercise();
         const generalSection = getExerciseGeneralDetailsSection(exercise);
         const modeSection = getExerciseModeDetailSection(exercise);
-        const problemSection = getExerciseProblemDetailSection(this.problemStatement, this.modelingExercise());
+        const problemSection = getExerciseProblemDetailSection(exercise);
         const defaultGradingDetails = getExerciseGradingDefaultDetails(exercise);
         const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise, this.gradingInstructions);
         return [

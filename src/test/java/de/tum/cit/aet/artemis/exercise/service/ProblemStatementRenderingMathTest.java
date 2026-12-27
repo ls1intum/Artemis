@@ -41,6 +41,43 @@ class ProblemStatementRenderingMathTest {
     }
 
     @Test
+    void render_keepsTheFormattingOfTheMarkdownEditor() {
+        String source = """
+                ~~old~~ <ins>new</ins> <u>line</u> <font color="red">red</font> see https://example.org/a_b_c
+
+                ---
+
+                > [!WARNING] Read this
+                > Body
+
+                <img src="/api/core/files/markdown/a.png" width="300" onerror="bad()">
+
+                <details><summary>Hint</summary>
+
+                **Text**
+
+                </details>
+
+                <video controls src="https://example.org/v.mp4" onplay="bad()"></video>
+                """;
+
+        var body = Jsoup.parse(service.render(source, null, null, Locale.ENGLISH, false, false, false, false, MathMode.SERVER_SVG).html());
+
+        assertThat(body.select("del").text()).isEqualTo("old");
+        assertThat(body.select("ins").text()).isEqualTo("new");
+        assertThat(body.select("u").text()).isEqualTo("line");
+        assertThat(body.select("font[color=red]").text()).isEqualTo("red");
+        assertThat(body.select("a").attr("href")).isEqualTo("https://example.org/a_b_c");
+        assertThat(body.select("hr")).hasSize(1);
+        assertThat(body.select(".markdown-alert-warning > .markdown-alert-title").text()).isEqualTo("Read this");
+        assertThat(body.select("img[width=300]").attr("src")).isEqualTo("https://artemis.example.org/api/core/files/markdown/a.png");
+        assertThat(body.select("details > summary").text()).isEqualTo("Hint");
+        assertThat(body.select("details strong").text()).isEqualTo("Text");
+        assertThat(body.select("video[controls]").attr("src")).isEqualTo("https://example.org/v.mp4");
+        assertThat(body.html()).doesNotContain("bad()");
+    }
+
+    @Test
     void render_preservesCodeAndNamedTestReferences() {
         messages.addMessage("exercise.problemStatement.noResult", Locale.ENGLISH, "No result");
         String source = "~~~java\n$x$\n~~~\n\n    $indented$\n\n``a ` $inline$``\n\n[task][A](<testid>1</testid>,fails)\n\n````\n```\n$unclosed$";

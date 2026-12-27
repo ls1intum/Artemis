@@ -26,6 +26,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.commonmark.ext.autolink.AutolinkExtension;
+import org.commonmark.ext.gfm.alerts.AlertsExtension;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.parser.Parser;
@@ -87,7 +89,7 @@ public class ProblemStatementRenderingService {
     /** The fixed pixel size PlantUML writes into a rendered diagram, which is dropped so the diagram scales. */
     private static final Pattern FIXED_SVG_SIZE = Pattern.compile("style=\"width:\\d+px;height:\\d+px;");
 
-    private static final String RENDERER_VERSION = "1.0.0";
+    private static final String RENDERER_VERSION = "1.1.0";
 
     /**
      * KaTeX is served from the client's own copy, the one declared in {@code package.json} and copied out of
@@ -130,7 +132,8 @@ public class ProblemStatementRenderingService {
 
     private static final Safelist HTML_SAFELIST = buildSafelist();
 
-    private static final List<org.commonmark.Extension> COMMONMARK_EXTENSIONS = List.of(TablesExtension.create(), StrikethroughExtension.create());
+    private static final List<org.commonmark.Extension> COMMONMARK_EXTENSIONS = List.of(TablesExtension.create(), StrikethroughExtension.create(),
+            AutolinkExtension.create(), AlertsExtension.builder().allowCustomTitles(true).build());
 
     private static final Parser COMMONMARK_PARSER = Parser.builder().extensions(COMMONMARK_EXTENSIONS).build();
 
@@ -205,7 +208,7 @@ public class ProblemStatementRenderingService {
             boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages, @Nullable MathMode requestedMode, UnaryOperator<String> resolveReferences) {
         boolean serverMath = serverMathEnabled && requestedMode == MathMode.SERVER_SVG;
         MathMode mode = serverMath ? MathMode.SERVER_SVG : MathMode.LEGACY;
-        String version = serverMath ? "2.0.0+" + MathRenderingService.VERSION : RENDERER_VERSION;
+        String version = serverMath ? "2.1.0+" + MathRenderingService.VERSION : RENDERER_VERSION;
         var diagnostics = new ArrayList<MathDiagnosticDTO>();
 
         if (markdown == null || markdown.isBlank()) {
@@ -507,7 +510,7 @@ public class ProblemStatementRenderingService {
 
     private String renderWithCommonMark(String markdown) {
         String html = commonMarkRenderer.render(COMMONMARK_PARSER.parse(markdown));
-        String cleanedHtml = Jsoup.clean(html, HTML_SAFELIST);
+        String cleanedHtml = Jsoup.clean(html, serverUrl, HTML_SAFELIST);
         ImageHostPolicy imageHostPolicy = ImageHostPolicy.of(allowedImageHosts, serverUrl);
         if (imageHostPolicy.isOpen()) {
             return cleanedHtml;
@@ -693,6 +696,13 @@ public class ProblemStatementRenderingService {
         safelist.addAttributes("pre", "class");
         safelist.addAttributes("p", "class");
         safelist.addAttributes("i", "class");
+        // The formatting that the Markdown editor offers and that the web app has always shown.
+        safelist.addTags("del", "s", "ins", "mark", "kbd", "center", "font", "hr", "details", "summary", "video", "source");
+        safelist.addAttributes("font", "color");
+        safelist.addAttributes("div", "align").addAttributes("p", "align");
+        safelist.addAttributes("details", "open");
+        safelist.addAttributes("video", "src", "controls", "width", "height").addProtocols("video", "src", "http", "https");
+        safelist.addAttributes("source", "src", "type").addProtocols("source", "src", "http", "https");
         return safelist;
     }
 

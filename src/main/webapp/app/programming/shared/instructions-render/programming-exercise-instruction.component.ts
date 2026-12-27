@@ -40,7 +40,7 @@ import { findLatestResult } from 'app/foundation/util/utils';
 import { faFileAlt } from '@fortawesome/free-solid-svg-icons/faFileAlt';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { ExamExerciseUpdateHighlighterComponent } from 'app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
-import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
+import { htmlForMarkdown, restrictRenderedAttributes } from 'app/foundation/util/markdown.conversion.util';
 import diff from 'html-diff-ts';
 import { ProgrammingExerciseInstructionService } from 'app/programming/shared/instructions-render/services/programming-exercise-instruction.service';
 import { escapeStringForUseInRegex } from 'app/foundation/util/string-pure.utils';
@@ -423,7 +423,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
      */
     loadLatestResult(): Observable<Result | undefined> {
         return this.programmingExerciseParticipationService.getLatestResultWithFeedback(this.participation()!.id!).pipe(
-            catchError(() => of(undefined)),
+            // A failed request says nothing about the result, so a result that already arrived over the websocket stays.
+            catchError(() => of(this.latestResult)),
             mergeMap((latestResult: Result | undefined) => (latestResult && !latestResult.feedbacks ? this.loadAndAttachResultDetails(latestResult) : of(latestResult))),
         );
     }
@@ -596,7 +597,11 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
         const tasks: TaskArray = [];
         for (const marker of doc.querySelectorAll<HTMLElement>('.artemis-task[data-task-name][data-test-ids]')) {
             const id = tasks.length;
-            const taskName = marker.dataset.taskName ?? '';
+            // The name may contain HTML, which has to follow the same rules as the rest of the statement, for example for the hosts of images.
+            const name = doc.createElement('span');
+            name.innerHTML = marker.dataset.taskName ?? '';
+            name.querySelectorAll('*').forEach((element) => restrictRenderedAttributes(element));
+            const taskName = name.innerHTML;
             const testIds = marker.dataset.testRefs
                 ? this.programmingExerciseInstructionService.convertTestListToIds(marker.dataset.testRefs, this.testCases)
                 : (marker.dataset.testIds ?? '')

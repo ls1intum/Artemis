@@ -69,10 +69,6 @@
                     "name": "Server-rendered problem statements",
                     "description": "Renders exercise statements, formulas and diagrams on the server."
                 },
-                "serverExamStatements": {
-                    "name": "Server-rendered exam statements",
-                    "description": "Uses server rendering for newly started exams when server-rendered problem statements are enabled."
-                },
                 "exam": {
                     "name": "Exam Mode",
                     "description": "Enables exam mode for conducting secure online assessments with proctoring features."

@@ -15,6 +15,7 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { parseJson } from 'app/foundation/util/json.util';
@@ -29,6 +30,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     styleUrl: './assessment-instructions.component.css',
     imports: [
         ExerciseStatementStylesDirective,
+        ProblemStatementDirective,
         ExpandableSectionComponent,
         StructuredGradingInstructionsAssessmentLayoutComponent,
         ProgrammingExerciseInstructionComponent,
@@ -58,8 +60,6 @@ export class AssessmentInstructionsComponent {
     readonly gradingCriteria = model<GradingCriterion[]>();
 
     readonly ExerciseType = ExerciseType;
-
-    readonly problemStatement = computed(() => this.markdownService.safeHtmlForMarkdown(this.exercise().problemStatement));
 
     // Instructions can only be ticked off while an editable feedback list is mounted to receive them.
     readonly selectable = computed(() => !this.readOnly() && this.selectionService.isSelectable());

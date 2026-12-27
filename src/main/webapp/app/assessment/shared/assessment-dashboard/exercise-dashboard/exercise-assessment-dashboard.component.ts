@@ -11,6 +11,7 @@ import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { User } from 'app/account/user/user.model';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -105,6 +106,7 @@ const tutorParticipationStatusByApiStatus: Record<TutorParticipationStatusEnum, 
     providers: [CourseManagementService],
     imports: [
         ExerciseStatementStylesDirective,
+        ProblemStatementDirective,
         AssessmentProgressComponent,
         HeaderExercisePageWithDetailsComponent,
         SecondCorrectionEnableButtonComponent,
@@ -207,7 +209,6 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     readonly numberOfCorrectionRoundsEnabled = computed(() => (this.secondCorrectionEnabled() ? 2 : 1));
 
     readonly formattedGradingInstructions = signal<SafeHtml | undefined>(undefined);
-    readonly formattedProblemStatement = signal<SafeHtml | undefined>(undefined);
     readonly formattedSampleSolution = signal<SafeHtml | undefined>(undefined);
 
     // helper variables to display information message about why no new assessments are possible anymore.
@@ -449,7 +450,6 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                 this.exercise.set(exercise);
                 this.secondCorrectionEnabled.set(exercise.secondCorrectionEnabled);
                 this.formattedGradingInstructions.set(this.artemisMarkdown.safeHtmlForMarkdown(exercise.gradingInstructions));
-                this.formattedProblemStatement.set(this.artemisMarkdown.safeHtmlForMarkdown(exercise.problemStatement));
 
                 switch (exercise.type) {
                     case ExerciseType.TEXT:

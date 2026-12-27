@@ -67,14 +67,14 @@ export function getExerciseModeDetailSection(exercise: Exercise): DetailOverview
     };
 }
 
-export function getExerciseProblemDetailSection(formattedProblemStatement: SafeHtml | null, exercise: Exercise): DetailOverviewSection {
+export function getExerciseProblemDetailSection(exercise: Exercise): DetailOverviewSection {
     const competencies = getExerciseCompetencies(exercise);
     const hasCompetencies = competencies.length > 0;
     const details: Detail[] = [
         {
             title: hasCompetencies ? 'artemisApp.exercise.problemStatement' : undefined,
             type: DetailType.Markdown,
-            data: { innerHtml: formattedProblemStatement, isExerciseStatement: true },
+            data: { problemStatement: exercise.problemStatement },
         },
     ];
 

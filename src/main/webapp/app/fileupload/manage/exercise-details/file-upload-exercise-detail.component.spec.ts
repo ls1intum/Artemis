@@ -322,8 +322,6 @@ describe('FileUploadExerciseDetailComponent', () => {
             component = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
-
-            expect(component.formattedProblemStatement()).toBeDefined();
         });
 
         it('should format example solution as safe HTML', async () => {

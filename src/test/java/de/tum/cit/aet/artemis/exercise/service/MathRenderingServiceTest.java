@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.exercise.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServiceUnavailable;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -32,7 +34,7 @@ class MathRenderingServiceTest {
     void setUp() {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        service = new MathRenderingService(builder.build(), JsonObjectMapper.get(), "http://math:8080");
+        service = new MathRenderingService(builder.build(), JsonObjectMapper.get(), "http://math:8080", new ConcurrentMapCacheManager("mathFormulas"));
     }
 
     @Test
@@ -54,6 +56,23 @@ class MathRenderingServiceTest {
         assertThat(results.getFirst().svg()).contains("<path");
         assertThat(results.get(1).error()).isEqualTo("UNSUPPORTED_COMMAND");
         assertThat(results.getLast()).isEqualTo(results.getFirst());
+        server.verify();
+    }
+
+    @Test
+    void render_reusesTheImagesPerThemeAndRetriesAfterAFailure() {
+        String success = """
+                {"rendererVersion":"ratex-0.1.16+fonts.1+svg.1","items":[{"id":0,"svg":"<svg xmlns='http://www.w3.org/2000/svg'><path d='M1 0L2 3'/></svg>","widthEm":1,"heightEm":1,"depthEm":0.2}]}
+                """;
+        server.expect(requestTo("http://math:8080/v1/render")).andRespond(withServiceUnavailable());
+        server.expect(requestTo("http://math:8080/v1/render")).andRespond(withSuccess(success, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://math:8080/v1/render")).andRespond(withSuccess(success, MediaType.APPLICATION_JSON));
+
+        assertThat(service.render(List.of(X), false).getFirst().error()).isEqualTo("UNAVAILABLE");
+        var light = service.render(List.of(X), false);
+        assertThat(light.getFirst().svg()).contains("<path");
+        assertThat(service.render(List.of(X), false)).isEqualTo(light);
+        assertThat(service.render(List.of(X), true).getFirst().svg()).contains("<path");
         server.verify();
     }
 

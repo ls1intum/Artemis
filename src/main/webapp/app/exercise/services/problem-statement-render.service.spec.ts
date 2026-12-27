@@ -9,6 +9,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { Theme, ThemeService } from 'app/core/theme/shared/theme.service';
+import { firstValueFrom } from 'rxjs';
 import { ProblemStatementRenderService } from './problem-statement-render.service';
 
 describe('ProblemStatementRenderService', () => {
@@ -25,7 +26,7 @@ describe('ProblemStatementRenderService', () => {
             providers: [
                 provideHttpClient(),
                 provideHttpClientTesting(),
-                { provide: ProfileService, useValue: { getProfileInfo: () => ({ activeModuleFeatures: ['serverProblemStatements', 'serverExamStatements'] }) } },
+                { provide: ProfileService, useValue: { getProfileInfo: () => ({ activeModuleFeatures: ['serverProblemStatements'] }) } },
                 { provide: AccountService, useValue: { userIdentity: user } },
                 { provide: ThemeService, useValue: { currentTheme: signal(Theme.DARK) } },
                 { provide: TranslateService, useValue: { getCurrentLang: () => 'en' } },
@@ -134,6 +135,24 @@ describe('ProblemStatementRenderService', () => {
         service.render('two').subscribe(callback);
         http.expectOne(endpoint).flush('', { status: 429, statusText: 'Too many requests' });
         expect(callback).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('keeps the formatting of the editor and adds the colors of code blocks', async () => {
+        const html = firstValueFrom(service.render('formatted'));
+        http.expectOne(endpoint).flush({
+            mathMode: 'SERVER_SVG',
+            html: '<div class="artemis-problem-statement"><del>a</del><u>b</u><ins>c</ins><details open><summary>d</summary></details><table><tbody><tr><td>e</td></tr></tbody></table><pre><code class="language-java">public</code></pre></div>',
+        });
+        const result = await html;
+        expect(result).toContain('<del>a</del><u>b</u><ins>c</ins><details open=""><summary>d</summary></details><table class="table">');
+        expect(result).toContain('<span class="hljs-keyword">public</span>');
+    });
+
+    it('renders a statement with its own SVG elements locally', () => {
+        const callback = vi.fn();
+        service.render('Look: <svg viewBox="0 0 1 1"></svg>').subscribe(callback);
+        http.expectNone(endpoint);
+        expect(callback).toHaveBeenCalledExactlyOnceWith(undefined);
     });
 
     it('does not send over-limit Markdown', () => {

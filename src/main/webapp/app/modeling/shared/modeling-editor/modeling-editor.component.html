@@ -87,8 +87,8 @@
                 [hidden]="!fullscreenActive() || !problemStatement()?.trim()"
                 (resized)="scheduleChromePlacement()"
             >
-                @if (problemStatement(); as statement) {
-                    <div jhiExerciseStatement class="markdown-preview" [jhiMarkdown]="statement"></div>
+                @if (fullscreenActive() && problemStatement(); as statement) {
+                    <div jhiExerciseStatement class="markdown-preview" [jhiProblemStatement]="statement"></div>
                 }
             </jhi-apollon-rail-disclosure>
 

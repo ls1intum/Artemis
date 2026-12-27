@@ -67,7 +67,6 @@ export class FileUploadExerciseDetailComponent {
         return this.isExamExercise() ? exercise.exerciseGroup?.exam?.course : exercise.course;
     });
 
-    formattedProblemStatement = computed(() => this.artemisMarkdown.safeHtmlForMarkdown(this.fileUploadExercise()?.problemStatement));
     formattedExampleSolution = computed(() => this.artemisMarkdown.safeHtmlForMarkdown(this.fileUploadExercise()?.exampleSolution));
     formattedGradingInstructions = computed(() => this.artemisMarkdown.safeHtmlForMarkdown(this.fileUploadExercise()?.gradingInstructions));
 
@@ -77,7 +76,7 @@ export class FileUploadExerciseDetailComponent {
 
         const generalSection = getExerciseGeneralDetailsSection(exercise);
         const modeSection = getExerciseModeDetailSection(exercise);
-        const problemSection = getExerciseProblemDetailSection(this.formattedProblemStatement(), exercise);
+        const problemSection = getExerciseProblemDetailSection(exercise);
         const solutionSection = getExerciseMarkdownSolution(exercise, this.formattedExampleSolution());
         const defaultGradingDetails = getExerciseGradingDefaultDetails(exercise);
         const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise, this.formattedGradingInstructions());

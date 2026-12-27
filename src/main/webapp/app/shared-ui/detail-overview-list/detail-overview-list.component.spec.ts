@@ -87,17 +87,19 @@ describe('DetailOverviewList', () => {
         expect(DetailOverviewListComponent).not.toBeNull();
     });
 
-    it('scopes the exercise stylesheet to the problem statement when the overview also shows an example solution', () => {
+    it('scopes the exercise stylesheet to the problem statement when the overview also shows an example solution', async () => {
         const exercise = new TextExercise(undefined, undefined);
-        fixture.componentRef.setInput('sections', [
-            getExerciseProblemDetailSection('<p>Discuss the rule.</p>', exercise),
-            getExerciseMarkdownSolution(exercise, '<p>Apply the rule.</p>'),
-        ]);
+        exercise.problemStatement = 'Discuss the **rule**.';
+        fixture.componentRef.setInput('sections', [getExerciseProblemDetailSection(exercise), getExerciseMarkdownSolution(exercise, '<p>Apply the rule.</p>')]);
         fixture.detectChanges();
 
         const overview: HTMLElement = fixture.nativeElement;
         const styled = overview.querySelectorAll('[artemis-exercise-statement]');
         expect(styled).toHaveLength(1);
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(styled[0].querySelector('strong')?.textContent).toBe('rule');
+        });
         expect(styled[0].textContent).toBe('Discuss the rule.');
         expect(overview.textContent).toContain('Apply the rule.');
     });

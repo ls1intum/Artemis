@@ -457,6 +457,10 @@ server:
             cookie:
                 http-only: true
     shutdown: graceful
+    tomcat:
+        # Connections that wait until Tomcat accepts them. The default of 100 overflows when a whole exam starts at the same second: the
+        # operating system then resets connections and the proxy answers with 503. Linux caps the value at net.core.somaxconn (4096).
+        accept-count: 4096
     request:
         header:
             forwarded:

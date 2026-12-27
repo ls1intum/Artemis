@@ -57,7 +57,6 @@ export class TextExerciseDetailComponent implements OnInit, OnDestroy {
     readonly textExercise = signal<TextExercise>(undefined!);
     readonly course = signal<Course | undefined>(undefined);
     readonly isExamExercise = signal<boolean>(false);
-    formattedProblemStatement: SafeHtml | null = null;
     formattedExampleSolution: SafeHtml | null = null;
     formattedGradingInstructions: SafeHtml | null = null;
 
@@ -89,7 +88,6 @@ export class TextExerciseDetailComponent implements OnInit, OnDestroy {
                 this.course.set(this.isExamExercise() ? this.textExercise().exerciseGroup?.exam?.course : this.textExercise().course);
 
                 this.formattedGradingInstructions = this.artemisMarkdownService.safeHtmlForMarkdown(this.textExercise().gradingInstructions);
-                this.formattedProblemStatement = this.artemisMarkdownService.safeHtmlForMarkdown(this.textExercise().problemStatement);
                 this.formattedExampleSolution = this.artemisMarkdownService.safeHtmlForMarkdown(this.textExercise().exampleSolution);
                 this.detailOverviewSections.set(this.getExerciseDetailSections());
             },
@@ -103,7 +101,7 @@ export class TextExerciseDetailComponent implements OnInit, OnDestroy {
         const exercise = this.textExercise();
         const generalSection = getExerciseGeneralDetailsSection(exercise);
         const modeSection = getExerciseModeDetailSection(exercise);
-        const problemSection = getExerciseProblemDetailSection(this.formattedProblemStatement, this.textExercise());
+        const problemSection = getExerciseProblemDetailSection(exercise);
         const solutionSection = getExerciseMarkdownSolution(exercise, this.formattedExampleSolution);
         const defaultGradingDetails = getExerciseGradingDefaultDetails(exercise);
         const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise, this.formattedGradingInstructions);
