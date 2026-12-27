@@ -177,9 +177,24 @@
                         [allowEmpty]="false"
                     />
                     @if (viewMode() === GradingViewMode.INTERVAL) {
-                        <jhi-mode-picker [options]="intervalModePickerOptions" [(value)]="gradeEditMode" />
+                        @if (maxPointsValid()) {
+                            <tumaet-ui-select-button
+                                data-testid="grading-edit-mode"
+                                [options]="[
+                                    { value: GradeEditMode.PERCENTAGE, label: ('artemisApp.gradingSystem.intervalTab.percentageMode' | artemisTranslate) },
+                                    { value: GradeEditMode.POINTS, label: ('artemisApp.gradingSystem.intervalTab.pointsMode' | artemisTranslate) },
+                                ]"
+                                optionLabel="label"
+                                optionValue="value"
+                                [(ngModel)]="gradeEditMode"
+                                [allowEmpty]="false"
+                            />
+                        }
                     }
                 </div>
+                @if (!maxPointsValid()) {
+                    <p class="mb-4 text-sm text-muted-color" data-testid="grading-points-hint" jhiTranslate="artemisApp.gradingSystem.pointsHint"></p>
+                }
                 @if (viewMode() === GradingViewMode.INTERVAL) {
                     <div class="overflow-x-auto">
                         <table class="w-full text-left align-middle" tumAetUiTable [striped]="true">
@@ -194,12 +209,14 @@
                                             - {{ 'artemisApp.gradingSystem.max' | artemisTranslate }}
                                         </span>
                                     </th>
-                                    <th>
-                                        <span>
-                                            {{ 'artemisApp.gradingSystem.minPoints' | artemisTranslate }}
-                                            - {{ 'artemisApp.gradingSystem.maxPoints' | artemisTranslate }}
-                                        </span>
-                                    </th>
+                                    @if (maxPointsValid()) {
+                                        <th>
+                                            <span>
+                                                {{ 'artemisApp.gradingSystem.minPoints' | artemisTranslate }}
+                                                - {{ 'artemisApp.gradingSystem.maxPoints' | artemisTranslate }}
+                                            </span>
+                                        </th>
+                                    }
                                     <th [colSpan]="2">
                                         <span
                                             [jhiTranslate]="
@@ -218,7 +235,21 @@
                                                 <jhi-help-icon text="artemisApp.gradingSystem.stickyGradeStep" />
                                             </td>
                                         } @else {
-                                            @if (gradeEditMode === GradeEditMode.PERCENTAGE) {
+                                            @if (maxPointsValid() && gradeEditMode === GradeEditMode.POINTS) {
+                                                <td>
+                                                    <jhi-points-input
+                                                        fluid
+                                                        #pointsInput="ngModel"
+                                                        [ariaLabel]="'accessibility.pointsInterval' | artemisTranslate"
+                                                        [ngModel]="getPointsInterval(gradeStep)"
+                                                        [step]="0.5"
+                                                        [min]="0.5"
+                                                        (focusout)="onPointsIntervalInput(i, pointsInput.value)"
+                                                        (keydown.enter)="onPointsIntervalInput(i, pointsInput.value)"
+                                                        required
+                                                    />
+                                                </td>
+                                            } @else {
                                                 <td>
                                                     <input
                                                         [attr.aria-label]="'accessibility.percentageInterval' | artemisTranslate"
@@ -232,29 +263,15 @@
                                                     />
                                                 </td>
                                             }
-                                            @if (gradeEditMode === GradeEditMode.POINTS) {
-                                                <td>
-                                                    <jhi-points-input
-                                                        fluid
-                                                        #pointsInput="ngModel"
-                                                        [ariaLabel]="'accessibility.pointsInterval' | artemisTranslate"
-                                                        [ngModel]="getPointsInterval(gradeStep)"
-                                                        [step]="0.5"
-                                                        [min]="0.5"
-                                                        (focusout)="onPointsIntervalInput(i, pointsInput.value)"
-                                                        (keydown.enter)="onPointsIntervalInput(i, pointsInput.value)"
-                                                        [required]="maxPoints() !== undefined && maxPoints()! > 0"
-                                                        [disabled]="maxPoints() === undefined || maxPoints()! <= 0"
-                                                    />
-                                                </td>
-                                            }
                                         }
                                         <td>
                                             <span [innerHTML]="gradeStep | gradeStepBounds: GradeEditMode.PERCENTAGE : last | safeHtml"></span>
                                         </td>
-                                        <td>
-                                            <span [innerHTML]="gradeStep | gradeStepBounds: GradeEditMode.POINTS : last | safeHtml"></span>
-                                        </td>
+                                        @if (maxPointsValid()) {
+                                            <td>
+                                                <span [innerHTML]="gradeStep | gradeStepBounds: GradeEditMode.POINTS : last | safeHtml"></span>
+                                            </td>
+                                        }
                                         <ng-container [ngTemplateOutlet]="gradeNameAndDeleteCells" [ngTemplateOutletContext]="{ $implicit: i }" />
                                     </tr>
                                 }
@@ -271,15 +288,19 @@
                                     <th>
                                         <span jhiTranslate="artemisApp.gradingSystem.min"></span>
                                     </th>
-                                    <th>
-                                        <span jhiTranslate="artemisApp.gradingSystem.minPoints"></span>
-                                    </th>
+                                    @if (maxPointsValid()) {
+                                        <th>
+                                            <span jhiTranslate="artemisApp.gradingSystem.minPoints"></span>
+                                        </th>
+                                    }
                                     <th>
                                         <span jhiTranslate="artemisApp.gradingSystem.max"></span>
                                     </th>
-                                    <th>
-                                        <span jhiTranslate="artemisApp.gradingSystem.maxPoints"></span>
-                                    </th>
+                                    @if (maxPointsValid()) {
+                                        <th>
+                                            <span jhiTranslate="artemisApp.gradingSystem.maxPoints"></span>
+                                        </th>
+                                    }
                                     <th [colSpan]="2">
                                         <span
                                             [jhiTranslate]="
@@ -303,20 +324,21 @@
                                                 tumAetUiInput
                                             />
                                         </td>
-                                        <td>
-                                            <jhi-points-input
-                                                fluid
-                                                #lowerPointsInput="ngModel"
-                                                [ariaLabel]="'artemisApp.gradingSystem.minPoints' | artemisTranslate"
-                                                [ngModel]="gradeStep.lowerBoundPoints"
-                                                [step]="0.5"
-                                                [min]="0"
-                                                [required]="maxPoints() !== undefined && maxPoints()! > 0"
-                                                [disabled]="!maxPointsValid()"
-                                                (focusout)="onDetailedPointsInput(i, true, lowerPointsInput.value)"
-                                                (keydown.enter)="onDetailedPointsInput(i, true, lowerPointsInput.value)"
-                                            />
-                                        </td>
+                                        @if (maxPointsValid()) {
+                                            <td>
+                                                <jhi-points-input
+                                                    fluid
+                                                    #lowerPointsInput="ngModel"
+                                                    [ariaLabel]="'artemisApp.gradingSystem.minPoints' | artemisTranslate"
+                                                    [ngModel]="gradeStep.lowerBoundPoints"
+                                                    [step]="0.5"
+                                                    [min]="0"
+                                                    required
+                                                    (focusout)="onDetailedPointsInput(i, true, lowerPointsInput.value)"
+                                                    (keydown.enter)="onDetailedPointsInput(i, true, lowerPointsInput.value)"
+                                                />
+                                            </td>
+                                        }
                                         <td>
                                             <input
                                                 [attr.aria-label]="'artemisApp.gradingSystem.max' | artemisTranslate"
@@ -327,20 +349,21 @@
                                                 tumAetUiInput
                                             />
                                         </td>
-                                        <td>
-                                            <jhi-points-input
-                                                fluid
-                                                #upperPointsInput="ngModel"
-                                                [ariaLabel]="'artemisApp.gradingSystem.maxPoints' | artemisTranslate"
-                                                [ngModel]="gradeStep.upperBoundPoints"
-                                                [step]="0.5"
-                                                [min]="0"
-                                                [required]="maxPoints() !== undefined && maxPoints()! > 0"
-                                                [disabled]="!maxPointsValid()"
-                                                (focusout)="onDetailedPointsInput(i, false, upperPointsInput.value)"
-                                                (keydown.enter)="onDetailedPointsInput(i, false, upperPointsInput.value)"
-                                            />
-                                        </td>
+                                        @if (maxPointsValid()) {
+                                            <td>
+                                                <jhi-points-input
+                                                    fluid
+                                                    #upperPointsInput="ngModel"
+                                                    [ariaLabel]="'artemisApp.gradingSystem.maxPoints' | artemisTranslate"
+                                                    [ngModel]="gradeStep.upperBoundPoints"
+                                                    [step]="0.5"
+                                                    [min]="0"
+                                                    required
+                                                    (focusout)="onDetailedPointsInput(i, false, upperPointsInput.value)"
+                                                    (keydown.enter)="onDetailedPointsInput(i, false, upperPointsInput.value)"
+                                                />
+                                            </td>
+                                        }
                                         <ng-container [ngTemplateOutlet]="gradeNameAndDeleteCells" [ngTemplateOutletContext]="{ $implicit: i }" />
                                     </tr>
                                 }
@@ -413,9 +436,11 @@
         </td>
         <!-- &mdash; is used to indicate that this special grade does not correspond to a numeric interval. -->
         <td>&mdash;</td>
-        <td>&mdash;</td>
-        @if (viewMode() === GradingViewMode.DETAILED) {
+        @if (maxPointsValid()) {
             <td>&mdash;</td>
+            @if (viewMode() === GradingViewMode.DETAILED) {
+                <td>&mdash;</td>
+            }
         }
         <td>
             <input
@@ -435,9 +460,11 @@
         </td>
         <!-- &mdash; is used to indicate that this special grade does not correspond to a numeric interval. -->
         <td>&mdash;</td>
-        <td>&mdash;</td>
-        @if (viewMode() === GradingViewMode.DETAILED) {
+        @if (maxPointsValid()) {
             <td>&mdash;</td>
+            @if (viewMode() === GradingViewMode.DETAILED) {
+                <td>&mdash;</td>
+            }
         }
         <td>
             <input

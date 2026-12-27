@@ -32,7 +32,6 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { ModePickerComponent, ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
 import { parse } from 'papaparse';
 import { SafeHtmlPipe } from 'app/foundation/pipes/safe-html.pipe';
 import { GradeStepBoundsPipe } from 'app/foundation/pipes/grade-step-bounds.pipe';
@@ -125,7 +124,6 @@ type GradingScaleMeta = Pick<GradingScale, 'id' | 'bonusStrategy' | 'GradeStep' 
         ArtemisTranslatePipe,
         HelpIconComponent,
         DocumentationButtonComponent,
-        ModePickerComponent,
         SafeHtmlPipe,
         GradeStepBoundsPipe,
         DeleteButtonDirective,
@@ -341,20 +339,6 @@ export class GradingComponent implements OnInit {
      * Edit mode for interval view (percentage or points).
      */
     gradeEditMode = GradeEditMode.PERCENTAGE;
-
-    /**
-     * Mode picker options for switching between percentage and points in the interval view.
-     */
-    readonly intervalModePickerOptions: ModePickerOption<GradeEditMode>[] = [
-        {
-            value: GradeEditMode.PERCENTAGE,
-            labelKey: 'artemisApp.gradingSystem.intervalTab.percentageMode',
-        },
-        {
-            value: GradeEditMode.POINTS,
-            labelKey: 'artemisApp.gradingSystem.intervalTab.pointsMode',
-        },
-    ];
 
     /**
      * Configuration for presentation settings in the grading system.

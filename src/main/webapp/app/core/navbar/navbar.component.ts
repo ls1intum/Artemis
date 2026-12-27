@@ -605,13 +605,18 @@ export class NavbarComponent implements OnInit, OnDestroy {
             case 'exercise-units':
             case 'attachment-video-units':
             case 'video-units':
-            case 'grading':
             case 'mc-question-statistic':
             case 'dnd-question-statistic':
             case 'sa-question-statistic':
             case 'practice-exam':
             case 'participate':
             case 'overview':
+                break;
+            case 'grading':
+                // The grading key of a course or an exam is a page of its own; the grading of a programming exercise is named by its tab.
+                if (['course-management', 'exams'].includes(this.lastRouteUrlSegment ?? '')) {
+                    this.addTranslationAsCrumb(currentPath, 'grading_key');
+                }
                 break;
             case 'example-submissions':
                 // Hide example submission dashboard for non editor users

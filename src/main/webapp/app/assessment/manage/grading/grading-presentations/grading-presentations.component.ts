@@ -1,6 +1,7 @@
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { Component, DestroyRef, effect, inject, input, output, untracked } from '@angular/core';
-import { ModePickerComponent, ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 
@@ -59,7 +60,7 @@ export interface PresentationsConfig {
 @Component({
     selector: 'jhi-grading-presentations',
     templateUrl: './grading-presentations.component.html',
-    imports: [TranslateDirective, FormsModule, ModePickerComponent, HelpIconComponent, TumAetUiInputDirective],
+    imports: [TranslateDirective, FormsModule, TumAetUiSelectButtonComponent, ArtemisTranslatePipe, HelpIconComponent, TumAetUiInputDirective],
 })
 export class GradingPresentationsComponent {
     // =========================================================================
@@ -84,25 +85,6 @@ export class GradingPresentationsComponent {
     // =========================================================================
     // Mode Picker Configuration
     // =========================================================================
-
-    /**
-     * Options for the presentation type mode picker.
-     * Defines the available choices and their display properties.
-     */
-    readonly modePickerOptions: ModePickerOption<PresentationType>[] = [
-        {
-            value: PresentationType.NONE,
-            labelKey: 'artemisApp.gradingSystem.presentationType.none',
-        },
-        {
-            value: PresentationType.BASIC,
-            labelKey: 'artemisApp.gradingSystem.presentationType.basic',
-        },
-        {
-            value: PresentationType.GRADED,
-            labelKey: 'artemisApp.gradingSystem.presentationType.graded',
-        },
-    ];
 
     // =========================================================================
     // Signal Inputs

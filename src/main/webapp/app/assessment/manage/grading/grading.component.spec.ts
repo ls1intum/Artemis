@@ -14,7 +14,6 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { GradingPresentationsComponent, PresentationType } from 'app/assessment/manage/grading/grading-presentations/grading-presentations.component';
-import { ModePickerComponent } from 'app/exercise/mode-picker/mode-picker.component';
 import { GradeStepBoundsPipe } from 'app/foundation/pipes/grade-step-bounds.pipe';
 import { SafeHtmlPipe } from 'app/foundation/pipes/safe-html.pipe';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
@@ -199,7 +198,6 @@ describe('GradingComponent', () => {
                             ArtemisTranslatePipe,
                             HelpIconComponent,
                             GradingPresentationsComponent,
-                            ModePickerComponent,
                             GradeStepBoundsPipe,
                             SafeHtmlPipe,
                             DeleteButtonDirective,
@@ -214,7 +212,6 @@ describe('GradingComponent', () => {
                             MockPipe(ArtemisTranslatePipe, (key: string) => key),
                             MockComponent(HelpIconComponent),
                             MockComponent(GradingPresentationsComponent),
-                            MockComponent(ModePickerComponent),
                             MockPipe(GradeStepBoundsPipe),
                             MockPipe(SafeHtmlPipe),
                             MockDirective(DeleteButtonDirective),
@@ -258,8 +255,8 @@ describe('GradingComponent', () => {
         });
 
         it.each([
-            [GradingViewMode.INTERVAL, 5],
-            [GradingViewMode.DETAILED, 6],
+            [GradingViewMode.INTERVAL, 4],
+            [GradingViewMode.DETAILED, 4],
         ] as const)('preserves special grades and the add action in the %s view', async (mode, cells) => {
             fixture.detectChanges();
             comp.gradeStepsModel.update((model) => ({ ...model, plagiarismGrade: 'P', noParticipationGrade: 'N' }));
@@ -375,18 +372,26 @@ describe('GradingComponent', () => {
                 expect(comp.gradeStepsModel().gradeSteps[1].lowerBoundPoints).toBeUndefined();
             });
 
-            it('disables the points bounds while no max points are set', async () => {
-                fixture.detectChanges();
-                comp.gradeStepsModel.update((model) => ({ ...model, gradeSteps: deepClone(gradeSteps) }));
-                comp.setViewMode(GradingViewMode.DETAILED);
+            it.each([
+                [GradingViewMode.INTERVAL, 5, 2],
+                [GradingViewMode.DETAILED, 6, 6],
+            ])('shows points in the %s view only while max points are set', async (mode, cells, inputs) => {
+                const cellCounts = () => (Array.from(fixture.nativeElement.querySelectorAll('tbody tr')) as HTMLTableRowElement[]).map((row) => row.cells.length);
+                const pointsHint = () => fixture.nativeElement.querySelector('[data-testid="grading-points-hint"]');
+                await renderWithMaxPoints(mode, GradeEditMode.POINTS);
+
+                expect(cellCounts()).toEqual(Array(5).fill(cells));
+                expect(stepRowPointsInputs().flat()).toHaveLength(inputs);
+                expect(pointsHint()).toBeNull();
+
+                comp.maxPoints.set(undefined);
+                comp.onChangeMaxPoints(undefined);
                 await settle();
 
-                expect(stepRowPointsInputs().flat().length).toBe(6);
-                expect(
-                    stepRowPointsInputs()
-                        .flat()
-                        .every((input) => input.disabled),
-                ).toBe(true);
+                expect(cellCounts()).toEqual(Array(5).fill(4));
+                expect(stepRowPointsInputs().flat()).toHaveLength(0);
+                expect(pointsHint()).not.toBeNull();
+                expect(fixture.nativeElement.querySelector('[data-testid="grading-edit-mode"]')).toBeNull();
             });
 
             it('takes a typed points interval and moves the upper bound', async () => {
@@ -443,12 +448,6 @@ describe('GradingComponent', () => {
             comp.setViewMode(GradingViewMode.INTERVAL);
             expect(comp.viewMode()).toBe(GradingViewMode.INTERVAL);
         });
-
-        it('should have interval mode picker options', () => {
-            expect(comp.intervalModePickerOptions).toHaveLength(2);
-            expect(comp.intervalModePickerOptions[0].value).toBe(GradeEditMode.PERCENTAGE);
-            expect(comp.intervalModePickerOptions[1].value).toBe(GradeEditMode.POINTS);
-        });
     });
 
     describe('with exam context', () => {
@@ -493,7 +492,6 @@ describe('GradingComponent', () => {
                             ArtemisTranslatePipe,
                             HelpIconComponent,
                             GradingPresentationsComponent,
-                            ModePickerComponent,
                             GradeStepBoundsPipe,
                             SafeHtmlPipe,
                             DeleteButtonDirective,
@@ -508,7 +506,6 @@ describe('GradingComponent', () => {
                             MockPipe(ArtemisTranslatePipe, (key: string) => key),
                             MockComponent(HelpIconComponent),
                             MockComponent(GradingPresentationsComponent),
-                            MockComponent(ModePickerComponent),
                             MockPipe(GradeStepBoundsPipe),
                             MockPipe(SafeHtmlPipe),
                             MockDirective(DeleteButtonDirective),

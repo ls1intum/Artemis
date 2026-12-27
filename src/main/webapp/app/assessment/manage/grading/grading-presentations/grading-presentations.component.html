@@ -4,7 +4,18 @@
             <span jhiTranslate="artemisApp.gradingSystem.presentationType.title"></span>
             <jhi-help-icon text="artemisApp.gradingSystem.presentationType.description" />
         </div>
-        <jhi-mode-picker [options]="modePickerOptions" [value]="presentationsConfig().presentationType" (valueChange)="onPresentationTypeChange($event!)" />
+        <tumaet-ui-select-button
+            [options]="[
+                { value: NONE, label: ('artemisApp.gradingSystem.presentationType.none' | artemisTranslate) },
+                { value: BASIC, label: ('artemisApp.gradingSystem.presentationType.basic' | artemisTranslate) },
+                { value: GRADED, label: ('artemisApp.gradingSystem.presentationType.graded' | artemisTranslate) },
+            ]"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="presentationsConfig().presentationType"
+            (ngModelChange)="onPresentationTypeChange($event)"
+            [allowEmpty]="false"
+        />
     </div>
     @if (presentationsConfig().presentationType === BASIC) {
         <div class="form-fields mt-4">
