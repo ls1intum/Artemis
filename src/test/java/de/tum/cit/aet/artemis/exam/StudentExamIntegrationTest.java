@@ -853,7 +853,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var studentExamWithParticipations = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
         assertThat(studentExamWithParticipations.getStudentParticipations()).hasSize(practiceExamWithSupervisedSession.getExerciseGroups().size());
 
-        Long participationId = studentExamWithParticipations.getStudentParticipations().get(0).getId();
+        Long participationId = studentExamWithParticipations.getStudentParticipations().iterator().next().getId();
         Optional<Boolean> submitted = studentExamRepository.isSubmitted(participationId);
         assertThat(submitted).isPresent();
 
@@ -4994,14 +4994,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         first.setExercises(List.of(text));
         studentExamRepository.save(first);
         studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(first);
-        var originalId = first.getStudentParticipations().getFirst().getId();
+        var originalId = first.getStudentParticipations().iterator().next().getId();
 
         // Simulate a later setup failure. Another attempt starts before the first one retries.
         var second = examUtilService.addStudentExamForPracticeExam(practice, student1);
         second.setExercises(List.of(text));
         studentExamRepository.save(second);
         studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(second);
-        var otherId = second.getStudentParticipations().getFirst().getId();
+        var otherId = second.getStudentParticipations().iterator().next().getId();
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
         var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practice.getId() + "/student-exams/" + first.getId() + "/conduction", HttpStatus.OK,

@@ -267,6 +267,10 @@ Release 10.10 cannot read Iris chats without `iris_message_order`. To return to 
 
 In every case, also replace the JWT signing key before you start the older release. It does not know the sessions that 10.11 stores, so it would accept the tokens of people who have signed out. See [Session Recovery](/admin/production-setup/security#session-recovery).
 
+### 10.11: Rows That Belong to Nothing Are Deleted
+
+The migration requires a parent for more tables and deletes the rows that have none, for example the build statistics of an exercise that no longer exists. Nobody can open such rows in Artemis. To see how many rows your database loses, run the queries in [Rows a migration removes](/developer/guidelines/entity-ownership#rows-a-migration-removes) before the upgrade.
+
 ### 10.10: Check for Duplicate Student Exams Before Upgrading
 
 Artemis now allows only one regular attempt per student in a real exam. Practice exams, including those with a supervised session, and instructor test runs still allow multiple attempts.

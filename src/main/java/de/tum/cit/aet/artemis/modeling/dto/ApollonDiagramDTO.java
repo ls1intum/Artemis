@@ -29,6 +29,6 @@ public record ApollonDiagramDTO(@Schema(requiredMode = Schema.RequiredMode.REQUI
         if (diagram == null) {
             return null;
         }
-        return new ApollonDiagramDTO(diagram.getId(), diagram.getTitle(), diagram.getJsonRepresentation(), diagram.getDiagramType(), diagram.getCourseId());
+        return new ApollonDiagramDTO(diagram.getId(), diagram.getTitle(), diagram.getJsonRepresentation(), diagram.getDiagramType(), diagram.getCourse().getId());
     }
 }
