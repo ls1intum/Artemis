@@ -13,8 +13,8 @@ describe('ArtemisTimeAgoPipe', () => {
     let translateService: TranslateService;
     const cdRef = { markForCheck: vi.fn() } as any as ChangeDetectorRef;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [ArtemisTimeAgoPipe, { provide: ChangeDetectorRef, useValue: cdRef }, { provide: TranslateService, useClass: MockTranslateService }, provideHttpClient()],
         }).compileComponents();
         translateService = TestBed.inject(TranslateService);

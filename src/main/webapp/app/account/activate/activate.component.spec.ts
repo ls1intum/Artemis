@@ -21,8 +21,8 @@ describe('ActivateComponent', () => {
     let activateService: ActivateService;
     let profileService: ProfileService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ActivateComponent],
             providers: [
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute({ key: 'ABC123' }) },

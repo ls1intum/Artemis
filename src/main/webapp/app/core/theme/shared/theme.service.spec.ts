@@ -226,7 +226,7 @@ describe('ThemeService', () => {
         const returnedElement = { style: { display: initialDisplayClass } };
         const docSpy = vi.spyOn(document, 'getElementById').mockReturnValue(returnedElement as unknown as HTMLElement);
 
-        service.print();
+        const printed = service.print();
 
         expect(document.documentElement.getAttribute('data-theme')).toBe('light');
         await vi.advanceTimersByTimeAsync(250);
@@ -235,6 +235,7 @@ describe('ThemeService', () => {
         expect(winSpy).toHaveBeenCalledOnce();
         expect(themeWhilePrinting).toBe('light');
         await vi.advanceTimersByTimeAsync(250);
+        await printed;
         expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
         expect(returnedElement.style.display).toBe(initialDisplayClass);
         vi.useRealTimers();

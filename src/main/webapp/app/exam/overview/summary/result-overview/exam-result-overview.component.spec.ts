@@ -33,6 +33,12 @@ import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockDirective } from 'ng-mocks';
+import { captureException } from 'app/core/error-reporting/capture-exception';
+
+vi.mock('app/core/error-reporting/capture-exception', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('app/core/error-reporting/capture-exception')>()),
+    captureException: vi.fn(),
+}));
 
 let fixture: ComponentFixture<ExamResultOverviewComponent>;
 let component: ExamResultOverviewComponent;
@@ -477,6 +483,10 @@ describe('ExamResultOverviewComponent', () => {
     });
 
     describe('scrollToExercise', () => {
+        beforeEach(() => {
+            vi.mocked(captureException).mockClear();
+        });
+
         it('should scroll to the target exercise dom element', () => {
             const mockElement = document.createElement('div');
             mockElement.id = 'exercise-1';
@@ -495,10 +505,20 @@ describe('ExamResultOverviewComponent', () => {
         it('should log an error when the target exercise dom element does not exist', () => {
             const INVALID_EXERCISE_ID = 999;
             component.scrollToExercise(INVALID_EXERCISE_ID);
+
+            expect(captureException).toHaveBeenCalledExactlyOnceWith(
+                new Error('Cannot scroll to exercise, could not find exercise with corresponding id'),
+                expect.objectContaining({ extra: expect.objectContaining({ exerciseId: INVALID_EXERCISE_ID }) }),
+            );
         });
 
         it('should return immediately when exerciseId is undefined', () => {
+            const getElementSpy = vi.spyOn(document, 'getElementById');
+
             component.scrollToExercise(undefined);
+
+            expect(getElementSpy).not.toHaveBeenCalled();
+            expect(captureException).not.toHaveBeenCalled();
         });
     });
 

@@ -574,27 +574,15 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetFilesWithInfoAboutChange_withNewFile() throws Exception {
-        var newSubmission = new FileSubmission();
         String newFileName = "newFile";
-        newSubmission.setFileName(newFileName);
-        newSubmission.setFileContent(currentLocalFileContent + "test1");
+        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add("file", newFileName);
         userUtilService.changeUser(TEST_PREFIX + "student1");
-        request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=false", List.of(newSubmission), HttpStatus.OK);
+        request.postWithoutResponseBody(participationsBaseUrl + participation.getId() + "/repository/file", HttpStatus.OK, params);
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
 
         var files = request.getMap(participationsBaseUrl + participation.getId() + "/repository/files-change", HttpStatus.OK, String.class, Boolean.class);
-        assertThat(files).isNotEmpty();
-
-        synchronizeWithRemote(studentRepository);
-
-        // Check if all files exist
-        for (String key : files.keySet()) {
-            assertThat(Path.of(studentRepository.workingCopyPath().toFile() + "/" + key)).exists();
-            if (newFileName.equals(key)) {
-                assertThat(files.get(key)).isTrue();
-            }
-
-        }
+        assertThat(files).hasSizeGreaterThan(1).containsEntry(newFileName, true).containsEntry(currentLocalFileName, false);
     }
 
     /**

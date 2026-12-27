@@ -1373,10 +1373,6 @@ describe('QuizParticipationComponent - solution mode', () => {
         expect(exerciseService.find).not.toHaveBeenCalled();
     });
 
-    it('should initialize', () => {
-        fixture.detectChanges();
-    });
-
     it('should initialize and show solution', () => {
         fixture.detectChanges();
 

@@ -8,8 +8,8 @@ import { DiffInformation, FileStatus } from 'app/programming/shared/utils/diff.u
 describe('GitDiffFilePanelTitleComponent', () => {
     let fixture: ComponentFixture<GitDiffFilePanelTitleComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
         fixture = TestBed.createComponent(GitDiffFilePanelTitleComponent);
