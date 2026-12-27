@@ -6,6 +6,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 const root = new URL('../../../src/test/playwright/', import.meta.url);
 
+// The helpers poll and retry with pauses and deadlines. The tests do not wait for them: a pause only moves the clock that the helpers read.
+let now = 0;
+class HelperDate extends Date {
+    static now() {
+        return now;
+    }
+}
+
 function loadTypeScript(path, imports = {}) {
     const file = new URL(path, root);
     const require = createRequire(file);
@@ -19,8 +27,11 @@ function loadTypeScript(path, imports = {}) {
         AggregateError,
         console,
         process: { env: {} },
-        // The helpers poll and retry with pauses, which the tests do not have to wait for.
-        setTimeout: (callback) => setImmediate(callback),
+        Date: HelperDate,
+        setTimeout: (callback, pause = 0) => {
+            now += pause;
+            return setImmediate(callback);
+        },
         require: (name) => {
             if (Object.hasOwn(imports, name)) return imports[name];
             if (name.endsWith('.json') || name === 'dayjs') return require(name);
@@ -212,5 +223,14 @@ describe('background cleanup', () => {
         const error = await cleanup.finish().catch((reason) => reason);
         expect(error.message).toContain('Failed to delete exercise 17: repository is locked');
         expect(error.message).toContain('Failed to delete course 5: repository is locked');
+    });
+
+    it('repeats the deletion of a course that collides with what the server still stores for the last test', async () => {
+        const { cleanup, attempted, request } = createCleanup();
+        const results = ['FAILED', 'COMPLETED'];
+        request.get = async () => answer(200, { operationType: 'DELETE', status: results.shift() });
+        cleanup.deleteCourse({ id: 5 });
+        await expect(cleanup.finish()).resolves.toBeUndefined();
+        expect(attempted).toEqual(['api/admin/courses/5', 'api/admin/courses/5']);
     });
 });
