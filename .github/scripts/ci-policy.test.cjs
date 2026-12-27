@@ -389,7 +389,9 @@ test('every repository check runs even if another one failed, and the last step 
     const steps = checks
         .slice(checks.indexOf('    steps:\n'))
         .split(/\n      - (?=name: )/)
-        .slice(3);
+        .slice(1)
+        // Checkout, Python and Node
+        .filter((step) => !step.includes('\n        uses: '));
     const [first, ...others] = steps.slice(0, -1);
     assert.match(first, /^name: Dead code of the server\n        id: server-dead-code\n        run:/);
     for (const step of others) {
