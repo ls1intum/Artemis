@@ -589,7 +589,7 @@
                 "workingTimeTooltip": "The working time allowed to the students per run"
             },
             "import": {
-                "search": "Search for exam",
+                "search": "Search by title or course",
                 "progress": {
                     "title": "Importing exam",
                     "preparing": "Preparing the import…",

@@ -1174,7 +1174,7 @@ describe('ExamParticipationComponent', () => {
             participation.submissions = [submission, syncedSubmission];
             textExercise.studentParticipations = [participation];
             comp.studentExam().exercises = [textExercise];
-            textSubmissionUpdateSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+            textSubmissionUpdateSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(submission));
             comp.triggerSave(false);
             expect(textSubmissionUpdateSpy).toHaveBeenCalledWith(submission, 5);
             expect(textSubmissionUpdateSpy).not.toHaveBeenCalledWith(syncedSubmission, 5);
@@ -1182,7 +1182,7 @@ describe('ExamParticipationComponent', () => {
         });
 
         describe('text saves of one submission', () => {
-            const pendingSaves: Subject<HttpResponse<TextSubmission>>[] = [];
+            const pendingSaves: Subject<TextSubmission>[] = [];
             let sentTexts: (string | undefined)[];
             let inFlight: number;
             let maxInFlight: number;
@@ -1207,7 +1207,7 @@ describe('ExamParticipationComponent', () => {
                     sentTexts.push(answer.text);
                     inFlight++;
                     maxInFlight = Math.max(maxInFlight, inFlight);
-                    const save = new Subject<HttpResponse<TextSubmission>>();
+                    const save = new Subject<TextSubmission>();
                     pendingSaves.push(save);
                     return save.pipe(
                         tap({
@@ -1219,7 +1219,7 @@ describe('ExamParticipationComponent', () => {
             });
 
             function respond(index: number) {
-                pendingSaves[index].next(new HttpResponse({ body: new TextSubmission() }));
+                pendingSaves[index].next(new TextSubmission());
                 pendingSaves[index].complete();
             }
 
@@ -1313,7 +1313,7 @@ describe('ExamParticipationComponent', () => {
             participation.submissions = [submission, syncedSubmission];
             modelingExercise.studentParticipations = [participation];
             comp.studentExam().exercises = [modelingExercise];
-            modelingSubmissionUpdateSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+            modelingSubmissionUpdateSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(submission));
             comp.triggerSave(false);
             expect(modelingSubmissionUpdateSpy).toHaveBeenCalledWith(submission, 5);
             expect(modelingSubmissionUpdateSpy).not.toHaveBeenCalledWith(syncedSubmission, 5);
@@ -1384,8 +1384,8 @@ describe('ExamParticipationComponent', () => {
             comp.connected.set(true);
             // The mocked submission services return synchronous observables, so the re-send happens synchronously.
             const quizSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
 
             comp.examStarted(studentExam, true);
 
@@ -1404,8 +1404,8 @@ describe('ExamParticipationComponent', () => {
             // cycle, the answer-loss window this recovery path exists to close (regression: ExamSubmissionRecovery E2E).
             comp.connected.set(false);
             const quizSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
 
             comp.examStarted(studentExam, true);
 
@@ -1438,8 +1438,8 @@ describe('ExamParticipationComponent', () => {
             const { studentExam, quizSubmission, textSubmission, modelingSubmission } = buildResumeStudentExam();
             comp.exam.set(studentExam.exam!);
             const quizSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
 
             comp.examStarted(studentExam); // fresh start: resumedFromFailedSave defaults to false
 
@@ -1478,7 +1478,7 @@ describe('ExamParticipationComponent', () => {
             comp.connected.set(true);
             // the text re-send fails (still-flaky connection on resume), while quiz and modeling succeed
             vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
             const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
             const setLastSaveFailedSpy = vi.spyOn(examParticipationService, 'setLastSaveFailed');
 
@@ -1502,8 +1502,8 @@ describe('ExamParticipationComponent', () => {
             comp.exam.set(studentExam.exam!);
             comp.connected.set(true);
             vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
             const setLastSaveFailedSpy = vi.spyOn(examParticipationService, 'setLastSaveFailed');
 
             comp.examStarted(studentExam, true);
@@ -1522,8 +1522,8 @@ describe('ExamParticipationComponent', () => {
             comp.exam.set(studentExam.exam!);
             comp.connected.set(true);
             const quizSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
 
             comp.examStarted(studentExam, true);
 

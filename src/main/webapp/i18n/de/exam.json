@@ -589,7 +589,7 @@
                 "workingTimeTooltip": "Die erlaubte Bearbeitungszeit je Durchlauf"
             },
             "import": {
-                "search": "Suche nach einer Klausur",
+                "search": "Nach Titel oder Kurs suchen",
                 "progress": {
                     "title": "Klausur wird importiert",
                     "preparing": "Import wird vorbereitet…",

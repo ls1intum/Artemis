@@ -62,7 +62,7 @@ test.describe('Test exam AI feedback requests', { tag: '@slow' }, () => {
 
         // Handed in, the request is still refused, because the environment has no Athena to generate the feedback, and it does not use up a request.
         await examParticipation.handInEarly();
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary(true);
         const refused = await requestFeedback();
         expect(refused.status).toBe(400);
         expect(['athenaNotAvailable', 'noCourseLevelAthenaFormativeEnabled']).toContain(refused.errorKey);

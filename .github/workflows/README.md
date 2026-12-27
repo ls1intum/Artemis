@@ -224,7 +224,7 @@ Area filtering can skip the Test stage for documentation-only changes. Enable **
 detection and run every job** to request complete validation regardless of the diff.
 
 For ready PRs, the server suite is by far the largest consumer of the self-hosted `aet-large-ubuntu` runners
-(seven shards per run), and E2E is the slowest stage, so a **pull request** skips what it cannot
+(four shards per run), and E2E is the slowest stage, so a **pull request** skips what it cannot
 affect. `detect-changes` emits `run_server_tests` and `run_client_tests`, which `ci.yml` passes to
 `ci-test.yml`, and `run_e2e`, which gates the `e2e` job. The skipped jobs report `skipped`; the `test` call as a whole still reports `success` when the other
 suite passes, which is all the gate sees. A skipped or affected suite produces no full-coverage
@@ -280,8 +280,11 @@ relative to the merge base with the actual PR target; missing history falls back
   individual classes. Mandatory architecture and source-scanning guards remain included and count
   toward the breadth limit. The plan's exact classes reach Gradle through `artemis.test.classes`;
   execution jobs need only a shallow checkout. Shared contracts, core/configuration, ambiguous wiring,
-  unknown inputs and broad selections retain the seven-shard suite. `get_changed_modules.sh` retains
+  unknown inputs and broad selections retain the four-shard suite. `get_changed_modules.sh` retains
   its conservative CSV interface for other callers.
+  The full suite leaves out the tests tagged `ArchitectureTest` when `quality` runs, because its
+  **Server Code Style** job runs the same tests for the same commit. A change that starts the Test stage but
+  not `quality` keeps them.
 - **Client:** `pnpm run test:ci:affected --base-ref <fetched-pr-target-ref>` expands changed Angular templates
   and styles to their TypeScript owners, including stylesheet imports, then uses Vitest's transitive dependency
   graph for both ordinary and Monaco specs. Specs importing Node's filesystem APIs always run because
@@ -479,7 +482,8 @@ All nodes in the multi-node stack use the same verified image.
 Nginx waits for healthy application services. Before authenticating users or warming caches,
 Playwright global setup polls `/management/health/readiness` on the configured base URL and
 every direct core-node URL in `MULTI_NODE_URLS`. Each must report HTTP 200 and status `UP`
-within a shared two-minute readiness budget; failure lists each unavailable URL and its last
+within a shared readiness budget of ten minutes in CI, because the test container installs its
+dependencies while the server still starts; failure lists each unavailable URL and its last
 probe result. This uses the readiness group so an unrelated external connector does not block
 startup. JUnit reporting jobs receive `checks: write` from the umbrella and narrow that
 permission to the jobs that create report check runs.
@@ -499,7 +503,7 @@ image comes through it:
   its original name, so compose files and the Artemis build agent find it under the name they ask for. Images of other
   registries (`ghcr.io`, `quay.io`, ...) are pulled directly. The E2E jobs use it for the exercise images and for all
   images of the compose stack (with `--refresh`, in place of `docker compose pull`); the Android job uses it for the
-  MySQL image.
+  MySQL image. It pulls all images it is given at the same time.
 - `.github/actions/testcontainers-registry-proxy` pulls the Ryuk image and sets `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX`
   for the server test jobs, so Testcontainers sends all its Docker Hub pulls to the cache. It also provisions the two
   exercise images that `LocalCIDockerImageIntegrationTest` preloads, under their original names: with the prefix set,
@@ -673,7 +677,9 @@ than 3,000 changed files when GitHub confirms that the complete diff is outside 
 roots. The comparison must still match after the final Sonar request. Missing or invalid response
 bodies, partial metrics, unavailable APIs, changed analyses, and source or target mismatches fail
 verification. Sonar tracks the existing default-branch duplication while the PR guard checks
-additions within the configured analysis scope.
+additions within the configured analysis scope. The generated OpenAPI client
+(`src/main/webapp/app/openapi/`) is excluded from duplication detection through
+`sonar.cpd.exclusions` in `gradle/sonar.gradle`; all other rules still apply to it.
 
 ### Scope, coverage and runner cost
 

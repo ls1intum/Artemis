@@ -50,27 +50,25 @@
             },
             "import": {
                 "title": "Kompetenzen importieren",
-                "searchTableHeader": "Nach Kompetenzen suchen",
                 "searchTableEmpty": "Keine Kompetenzen gefunden, die deiner Suche entsprechen",
-                "selectedTableHeader": "Ausgewählte Kompetenzen",
                 "selectedTableEmpty": "Keine Kompetenzen zum Import ausgewählt",
-                "importRelations": "Relationen importieren?",
+                "importRelations": "Beziehungen zwischen ihnen importieren",
+                "importRelationsShort": "Beziehungen",
                 "search": {
-                    "title": "Kompetenzen durchsuchen",
-                    "labelCompetencyTitle": "Kompetenztitel",
                     "labelCompetencyDescription": "Kompetenzbeschreibung",
                     "labelCourseTitle": "Kurstitel",
                     "labelCourseSemester": "Semester",
-                    "showAdvancedSearch": "Erweiterte Suche anzeigen",
-                    "hideAdvancedSearch": "Erweiterte Suche ausblenden"
+                    "filter": "Filter"
                 },
                 "table": {
                     "TITLE": "Titel",
                     "DESCRIPTION": "Beschreibung",
-                    "COURSE_TITLE": "Kurstitel",
+                    "COURSE_TITLE": "Kurs",
                     "SEMESTER": "Semester"
                 },
-                "success": "{{ numCompetencies }} Kompetenzen importiert."
+                "success": "{{ numCompetencies }} Kompetenzen importiert.",
+                "all": "Alle",
+                "selected": "Ausgewählt ({{ count }})"
             },
             "generate": {
                 "title": "Kompetenzvorschläge generieren",
@@ -97,12 +95,10 @@
             },
             "importAll": {
                 "title": "Alle Kompetenzen eines Kurses importieren",
-                "search": "Nach einem Kurs suchen",
                 "table": {
                     "TITLE": "Titel",
                     "SEMESTER": "Semester",
-                    "SHORT_NAME": "Kurzname",
-                    "doImport": "Auswählen"
+                    "SHORT_NAME": "Kurzname"
                 },
                 "success": "{{ noOfCompetencies }} Kompetezen aus dem Kurs \"{{ courseTitle }}\" importiert.",
                 "warning": "Es wurden keine Kompetenzen für den Kurs \"{{ courseTitle }}\" gefunden."
@@ -213,7 +209,6 @@
                 "success": "{{ noOfCompetencies }} Kompetenzen aus dem Kurs \"{{ courseTitle }}\" importiert.",
                 "warning": "Es wurden keine Kompetenzen für den Kurs \"{{ courseTitle }}\" gefunden.",
                 "table": {
-                    "title": "Kurse",
                     "columns": {
                         "TITLE": "Titel",
                         "SHORT_NAME": "Kurzname",
@@ -343,7 +338,6 @@
             "import": {
                 "title": "Voraussetzungen importieren",
                 "success": "{{ numPrerequisites }} Voraussetzungen importiert.",
-                "selectedTableHeader": "Ausgewählte Kompetenzen",
                 "selectedTableEmpty": "Keine Kompetenzen zum Import als Voraussetzungen ausgewählt"
             },
             "create": {

@@ -2,7 +2,7 @@ import { UserCredentials } from './users';
 import { Locator, Page, errors, expect } from '@playwright/test';
 import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
 import { ExerciseAPIRequests } from './requests/ExerciseAPIRequests';
-import { BUILD_FINISH_TIMEOUT, POLLING_INTERVAL } from './timeouts';
+import { API_POLLING_INTERVAL, BUILD_FINISH_TIMEOUT } from './timeouts';
 
 /**
  * A class that encapsulates static helper command methods.
@@ -463,15 +463,10 @@ export class Commands {
         );
     };
 
-    /**
-     * Waits for the build of an exercise to finish.
-     * Throws an error if the build does not finish within the timeout.
-     * @param page - Playwright page object.
-     * @param exerciseAPIRequests - ExerciseAPIRequests object.
-     * @param exerciseId - ID of the exercise to wait for.
-     * @param interval - Interval in milliseconds between checks for the build to finish.
-     * @param timeout - Timeout in milliseconds to wait for the build to finish.
-     */
+    /** The number of build results of all submissions of a participation. */
+    static countBuildResults = (participation: StudentParticipationDTO): number =>
+        (participation.submissions ?? []).reduce((sum, submission) => sum + (submission.results?.length ?? 0), 0);
+
     /**
      * Waits until an exercise's participation stops gaining build results.
      *
@@ -488,13 +483,10 @@ export class Commands {
         exerciseAPIRequests: ExerciseAPIRequests,
         exerciseId: number,
         quietMs: number = 8000,
-        interval: number = POLLING_INTERVAL,
+        interval: number = API_POLLING_INTERVAL,
         timeout: number = BUILD_FINISH_TIMEOUT,
         kind: 'course' | 'exam' = 'course',
     ) => {
-        const countResults = (participation: StudentParticipationDTO | undefined): number =>
-            participation?.submissions ? participation.submissions.reduce((sum, submission) => sum + (submission.results?.length ?? 0), 0) : 0;
-
         const startTime = Date.now();
         let lastCount: number | undefined;
         let lastChange = Date.now();
@@ -502,7 +494,7 @@ export class Commands {
         while (Date.now() - startTime < timeout) {
             let count: number | undefined;
             try {
-                count = countResults(await exerciseAPIRequests.getProgrammingExerciseParticipation(exerciseId, kind));
+                count = Commands.countBuildResults(await exerciseAPIRequests.getProgrammingExerciseParticipation(exerciseId, kind));
             } catch {
                 // A read that failed says nothing about whether results are still arriving, so it must not count
                 // towards the quiet window. Restart the window instead: only an unchanged count that was actually
@@ -522,11 +514,20 @@ export class Commands {
         throw new Error(`Exercise ${exerciseId} kept producing build results for ${timeout}ms and never settled (last count: ${lastCount ?? 'never read'})`);
     };
 
+    /**
+     * Waits for the build of an exercise to finish.
+     * Throws an error if the build does not finish within the timeout.
+     * @param page - Playwright page object.
+     * @param exerciseAPIRequests - ExerciseAPIRequests object.
+     * @param exerciseId - ID of the exercise to wait for.
+     * @param interval - Interval in milliseconds between checks for the build to finish.
+     * @param timeout - Timeout in milliseconds to wait for the build to finish.
+     */
     static waitForExerciseBuildToFinish = async (
         page: Page,
         exerciseAPIRequests: ExerciseAPIRequests,
         exerciseId: number,
-        interval: number = POLLING_INTERVAL,
+        interval: number = API_POLLING_INTERVAL,
         timeout: number = BUILD_FINISH_TIMEOUT,
         minResults?: number,
         kind: 'course' | 'exam' = 'course',
@@ -551,11 +552,7 @@ export class Commands {
             throw new Error(`Timed out waiting for participation for exercise ${exerciseId}`);
         }
 
-        const countResults = (participation: StudentParticipationDTO | undefined): number => {
-            return participation?.submissions ? participation.submissions.reduce((sum, submission) => sum + (submission.results?.length ?? 0), 0) : 0;
-        };
-
-        const numberOfBuildResults = countResults(exerciseParticipation);
+        const numberOfBuildResults = Commands.countBuildResults(exerciseParticipation);
         // If minResults is specified, wait until total results reach that count.
         // Otherwise, wait for the result count to increase by at least 1.
         const targetCount = minResults ?? numberOfBuildResults + 1;
@@ -564,7 +561,7 @@ export class Commands {
         while (Date.now() - startTime < timeout) {
             try {
                 exerciseParticipation = await exerciseAPIRequests.getParticipationWithLatestResult(participationId);
-                if (countResults(exerciseParticipation) >= targetCount) {
+                if (Commands.countBuildResults(exerciseParticipation) >= targetCount) {
                     return exerciseParticipation;
                 }
             } catch {
@@ -591,7 +588,7 @@ export class Commands {
     static waitForParticipationBuildToFinish = async (
         exerciseAPIRequests: ExerciseAPIRequests,
         participationId: number,
-        interval: number = POLLING_INTERVAL,
+        interval: number = API_POLLING_INTERVAL,
         timeout: number = BUILD_FINISH_TIMEOUT,
         initialResultId?: number | null,
     ) => {
