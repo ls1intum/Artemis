@@ -185,17 +185,18 @@ jobs:
           echo 'Server tests: full suite, four shards with combined coverage.' >> "$GITHUB_STEP_SUMMARY"
           printf '\nReason: %s\n' "$PLAN_REASON" >> "$GITHUB_STEP_SUMMARY"
           # Each bucket owns one Spring context and holds an exclusive @ResourceLock, so its classes run one at a time
-          # and keep only one to two of the six cores of a runner busy. Every shard therefore runs a long and a
-          # shorter bucket side by side: that repeats the checkout and the compilation less often than a runner per
-          # bucket, and starts the same number of contexts. The last shard also takes everything that belongs to no
-          # bucket (plain unit and architecture tests). Compare the "Test Bucket Timing Summary" and the "Test CPU
-          # Usage Summary" at the end of each shard's log before you move a bucket.
+          # and keep only one to two of the six cores of a runner busy. Every shard therefore runs two or three buckets
+          # side by side: that repeats the checkout and the compilation less often than a runner per bucket, and starts
+          # the same number of contexts. The last shard also takes everything that belongs to no bucket (plain unit and
+          # architecture tests). A bucket needs about 1.5 times as long while these tests run in the same JVM, so they
+          # share a shard with a short bucket. Compare the "Test Bucket Timing Summary" and the "Test CPU Usage
+          # Summary" at the end of each shard's log before you move a bucket.
           cat > shards.json <<'JSON'
           [
-            {"name": "LocalCILocalVC, JenkinsLocalVC",    "bucket": "BucketLocalCILocalVC | BucketJenkinsLocalVC"},
+            {"name": "LocalCILocalVC, IndependentBatch",  "bucket": "BucketLocalCILocalVC | BucketIndependentBatch"},
             {"name": "LocalCILocalVCBatch, JenkinsBatch", "bucket": "BucketLocalCILocalVCBatch | BucketJenkinsLocalVCBatch | BucketJenkinsLocalVCTemplate"},
             {"name": "Independent, Small",                "bucket": "BucketIndependent | BucketSmall"},
-            {"name": "IndependentBatch, Remaining",       "bucket": "!(BucketIndependent | BucketSmall | BucketJenkinsLocalVC | BucketJenkinsLocalVCBatch | BucketJenkinsLocalVCTemplate | BucketLocalCILocalVC | BucketLocalCILocalVCBatch)"}
+            {"name": "JenkinsLocalVC, Remaining",         "bucket": "!(BucketIndependent | BucketIndependentBatch | BucketSmall | BucketJenkinsLocalVCBatch | BucketJenkinsLocalVCTemplate | BucketLocalCILocalVC | BucketLocalCILocalVCBatch)"}
           ]
           JSON
           if [ "$RUN_ARCHITECTURE_TESTS" = "false" ]; then
