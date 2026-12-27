@@ -187,9 +187,9 @@ const toExercise = (dto?: ExerciseForCompetency, course?: Course): Exercise | un
             return [];
         }
     });
-    exercise.teamMode = dto.teamMode ?? exercise.mode === ExerciseMode.TEAM;
+    exercise.teamMode = dto.teamMode;
     exercise.studentAssignedTeamId = dto.studentAssignedTeamId;
-    exercise.studentAssignedTeamIdComputed = dto.studentAssignedTeamIdComputed ?? false;
+    exercise.studentAssignedTeamIdComputed = dto.studentAssignedTeamIdComputed;
 
     if (exercise instanceof ProgrammingExercise) {
         exercise.allowOnlineEditor = dto.allowOnlineEditor;

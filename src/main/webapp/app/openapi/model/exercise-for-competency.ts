@@ -30,9 +30,9 @@ export interface ExerciseForCompetency {
     includedInOverallScore?: IncludedInOverallScore;
     mode?: ExerciseMode;
     categories?: Array<string>;
-    teamMode?: boolean;
+    teamMode: boolean;
     studentAssignedTeamId?: number;
-    studentAssignedTeamIdComputed?: boolean;
+    studentAssignedTeamIdComputed: boolean;
     allowOnlineEditor?: boolean;
     allowOfflineIde?: boolean;
     quizStarted?: boolean;

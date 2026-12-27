@@ -18,7 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param description                    the optional description
  * @param taxonomy                       the optional taxonomy level
  * @param softDueDate                    the optional target date for reaching mastery
- * @param masteryThreshold               the percentage of progress required for mastery, when set
+ * @param masteryThreshold               the minimum mastery percentage required to master the competency, when set
  * @param optional                       whether the imported course competency is optional
  * @param generatedByAi                  whether it was created from an AI recommendation
  * @param courseId                       the id of the course, when available

@@ -19,7 +19,7 @@ export interface CourseCompetencyRequest {
     description?: string;
     /** A soft due date for reaching the competency. Optional. */
     softDueDate?: string;
-    /** The progress, from 1 to 100 percent, at which the competency counts as mastered. */
+    /** The minimum mastery percentage required to master the competency. */
     masteryThreshold: number;
     /** The taxonomy level of the competency. Optional. */
     taxonomy?: CompetencyTaxonomy;

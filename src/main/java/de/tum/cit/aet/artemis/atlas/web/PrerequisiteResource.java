@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
@@ -205,6 +206,9 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites/import")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import one prerequisite", description = """
+            Copies a prerequisite from another course into this one. competencyIds must hold exactly one id. The caller must be \
+            at least an editor in the course it comes from. sourceCourseId is not used.""")
     @ApiResponse(responseCode = "201", description = "The prerequisite was imported.")
     public ResponseEntity<CourseCompetencyResponseDTO> importPrerequisite(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
@@ -240,6 +244,9 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites/import/bulk")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import several prerequisites", description = """
+            Copies the given prerequisites from other courses into this one. competencyIds must hold at least one id. The \
+            caller must be at least an editor in every course they come from. sourceCourseId is not used.""")
     @ApiResponse(responseCode = "201", description = "The prerequisites were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importPrerequisites(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
@@ -279,6 +286,9 @@ public class PrerequisiteResource {
      */
     @PostMapping("courses/{courseId}/prerequisites/import-all")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import all prerequisites of a course", description = """
+            Copies all prerequisites of another course into this one. sourceCourseId is required and must not be this course. \
+            The caller must be at least an editor in the source course. competencyIds is not used.""")
     @ApiResponse(responseCode = "201", description = "The prerequisites were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importAllPrerequisitesFromCourse(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {

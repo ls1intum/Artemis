@@ -79,7 +79,7 @@ describe('CompetencyService', () => {
         const returnedFromService: CourseCompetencyResponse = {
             ...defaultCompetencyDtos[0],
             id: 12,
-            exerciseLinks: [{ weight: 0.5, generatedByAi: true, exercise: { id: 21, type: 'programming' } }],
+            exerciseLinks: [{ weight: 0.5, generatedByAi: true, exercise: { id: 21, type: 'programming', teamMode: false, studentAssignedTeamIdComputed: false } }],
             lectureUnitLinks: [{ weight: 1, generatedByAi: false, lectureUnit: { id: 31, type: 'text', content: 'Read this' } }],
         };
         competencyService.findById(12, 1).subscribe((response) => (expectedResultCompetency = response));
