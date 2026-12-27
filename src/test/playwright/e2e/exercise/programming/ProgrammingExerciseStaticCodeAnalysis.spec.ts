@@ -1,5 +1,5 @@
 import cScaSubmission from '../../../fixtures/exercise/programming/c/static_code_analysis/submission.json';
-import { ProgrammingLanguage } from '../../../support/constants';
+import { ExerciseType, ProgrammingLanguage } from '../../../support/constants';
 import { admin, studentOne } from '../../../support/users';
 import { test } from '../../../support/fixtures';
 import { SEED_COURSES } from '../../../support/seedData';
@@ -7,7 +7,7 @@ import { Commands } from '../../../support/commands';
 import { BUILD_RESULT_TIMEOUT } from 'src/test/playwright/support/timeouts';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 test.describe('Static code analysis tests', { tag: '@slow' }, () => {
     let exercise: ProgrammingExercise;
@@ -24,8 +24,7 @@ test.describe('Static code analysis tests', { tag: '@slow' }, () => {
         await exerciseAPIRequests.deactivateTestCases(exercise.id!, ['TestOutputLSan']);
         // Start student participation and submit code with SCA issues.
         await login(studentOne);
-        const response = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-        const participation = await response.json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
         // Create sca_issues.c first — it doesn't exist in the template repo,
         // and the PUT /files endpoint can only update existing files.
         await exerciseAPIRequests.createProgrammingExerciseFile(participation.id!, 'sca_issues.c');
@@ -34,17 +33,14 @@ test.describe('Static code analysis tests', { tag: '@slow' }, () => {
         await waitForParticipationBuildToFinish(participation.id!);
     });
 
-    test.afterEach('Delete exercise to prevent DB accumulation', async ({ login, exerciseAPIRequests }) => {
-        await login(admin);
-        await exerciseAPIRequests.deleteProgrammingExercise(exercise.id!);
-    });
+    test.afterEach('Delete exercise to prevent DB accumulation', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id));
 
     test('Verifies SCA feedback is displayed correctly after submission', async ({ login, page, programmingExerciseScaFeedback }) => {
         // The beforeEach creates a C exercise, waits for solution build, submits, and waits for
         // the student build — all of which can take several minutes under CI load.
         test.setTimeout(300000);
         await login(studentOne, `/courses/${course.id}/exercises/${exercise.id}`);
-        const resultScore = page.locator('[data-testid="exercise-status"]').locator('#result-score');
+        const resultScore = page.getByTestId('exercise-status').locator('#result-score');
         const expectedScore = resultScore.getByText(cScaSubmission.expectedResult);
         // Build is already confirmed complete via API. Use reloadUntilFound as a fallback
         // in case the page needs a moment to render the result.

@@ -2,15 +2,18 @@ package de.tum.cit.aet.artemis.communication;
 
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topic;
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topicMatching;
+import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.Mockito.after;
+import static org.mockito.AdditionalMatchers.not;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.argThat;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.time.Duration;
@@ -33,8 +36,6 @@ import jakarta.mail.internet.MimeMessage;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -66,6 +67,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.ConversationReadDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
@@ -94,7 +96,6 @@ import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTes
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
-@Execution(ExecutionMode.SAME_THREAD)
 class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final String TEST_PREFIX = "messageintegration";
@@ -236,9 +237,65 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         // conversation participants should be notified via a single course-wide broadcast, not per user
         verify(websocketMessagingService, never()).sendMessageToUser(anyString(), any(WebsocketUserDestination.class), any(PostBroadcastDTO.class));
         verify(websocketMessagingService, timeout(2000).times(1)).sendMessage(topic("/topic/communication/courses/" + courseId), any(PostBroadcastDTO.class));
-        // One broadcast in total over the whole window: a restored legacy mirror topic would make it two.
-        // after(...) rather than timeout(...), which would return at the first send and miss a later mirrored one.
-        verify(websocketMessagingService, after(2000).times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
+        // One broadcast in total: a restored legacy mirror topic would make it two. Checked only once nothing is running any more, so a later mirrored one is not missed.
+        awaitAsyncWork();
+        verify(websocketMessagingService, times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testCreateConversationPost_sendsTheReadConversationOnlyToTheAuthor() throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(course, "read-sync");
+        ConversationParticipant author = conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student2");
+        Post postToSave = new Post();
+        postToSave.setAuthor(author.getUser());
+        postToSave.setConversation(channel);
+        postToSave.setContent("message");
+
+        createPostAndAwaitAsyncCode(postToSave);
+
+        verifyReadConversationSentOnlyTo(author.getUser(), channel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetMessagesOfOneConversation_sendsTheReadConversationOnlyToTheRequestingUser() throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(course, "read-sync");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student2");
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("conversationIds", channel.getId().toString());
+
+        request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+
+        verifyReadConversationSentOnlyTo(userTestRepository.getUser(), channel.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "search", "multipleConversations" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetMessagesThatDoNotReadAConversation_sendNoReadConversation(String kind) throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(course, "read-sync");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("conversationIds", channel.getId().toString());
+        if ("search".equals(kind)) {
+            params.add("searchText", "Content");
+        }
+        else {
+            params.add("conversationIds", existingCourseWideChannelIds.getFirst().toString());
+        }
+
+        request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+
+        verify(websocketMessagingService, never()).sendMessageToUser(anyString(), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
+    }
+
+    private void verifyReadConversationSentOnlyTo(User user, long conversationId) {
+        verify(websocketMessagingService).sendMessageToUser(eq(user.getLogin()),
+                userTopic("/topic/communication/courses/" + courseId + "/conversations/user/" + user.getId() + "/read"), eq(new ConversationReadDTO(List.of(conversationId))));
+        verify(websocketMessagingService, never()).sendMessageToUser(not(eq(user.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
     }
 
     @Test
@@ -261,7 +318,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         // Other tests of this class send to the same topics in parallel, so only posts of this channel count.
         long channelId = exerciseChannel.getId();
         verify(websocketMessagingService, timeout(2000)).sendMessage(topic("/topic/user/" + tutor.getId() + "/notifications/conversations"), postInChannel(channelId));
-        verify(websocketMessagingService, after(1000).never()).sendMessage(topic("/topic/communication/courses/" + courseId), postInChannel(channelId));
+        awaitAsyncWork();
+        verify(websocketMessagingService, never()).sendMessage(topic("/topic/communication/courses/" + courseId), postInChannel(channelId));
         verify(websocketMessagingService, never()).sendMessage(topic("/topic/user/" + student.getId() + "/notifications/conversations"), postInChannel(channelId));
     }
 
@@ -347,9 +405,9 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         // conversation participants should be notified via a single course-wide broadcast, not per user
         verify(websocketMessagingService, never()).sendMessageToUser(anyString(), any(WebsocketUserDestination.class), any(PostBroadcastDTO.class));
         verify(websocketMessagingService, timeout(2000).times(1)).sendMessage(topic("/topic/communication/courses/" + courseId), any(PostBroadcastDTO.class));
-        // One broadcast in total over the whole window: a restored legacy mirror topic would make it two.
-        // after(...) rather than timeout(...), which would return at the first send and miss a later mirrored one.
-        verify(websocketMessagingService, after(2000).times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
+        // One broadcast in total: a restored legacy mirror topic would make it two. Checked only once nothing is running any more, so a later mirrored one is not missed.
+        awaitAsyncWork();
+        verify(websocketMessagingService, times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
     }
 
     @ParameterizedTest
@@ -1556,7 +1614,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
         // the member gets the regular notification, the token stays plain text
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(notificationRecipientIds(1, "postId", createdPost.id())).containsExactly(member.getId()));
-        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(notificationRecipientIds(3, "postId", createdPost.id())).isEmpty());
+        awaitAsyncWork();
+        assertThat(notificationRecipientIds(3, "postId", createdPost.id())).isEmpty();
     }
 
     @Test
@@ -1591,7 +1650,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
         // the member gets the regular notification, the quoted token does not ping the group again
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(notificationRecipientIds(1, "postId", createdPost.id())).containsExactly(member.getId()));
-        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(notificationRecipientIds(3, "postId", createdPost.id())).isEmpty());
+        awaitAsyncWork();
+        assertThat(notificationRecipientIds(3, "postId", createdPost.id())).isEmpty();
     }
 
     @ParameterizedTest
@@ -1627,7 +1687,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
         // the edit is applied, but unlike the creation of a message it notifies nobody
         assertThat(updatedPost.content()).isEqualTo("@all Hello everybody");
-        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(notificationRecipientIds(3, "postId", createdPost.id())).isEmpty());
+        awaitAsyncWork();
+        assertThat(notificationRecipientIds(3, "postId", createdPost.id())).isEmpty();
     }
 
     @Test
@@ -1711,8 +1772,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         await().atMost(Duration.ofSeconds(5)).until(() -> !notificationIds(3, "postId", postWithoutRecipients.id()).isEmpty());
         assertThat(notificationRecipientIds(1, "postId", postWithoutRecipients.id())).isEmpty();
         // Only the recipients of the mention notification are still written by the task, right after it created the notification.
-        await().during(Duration.ofMillis(200)).atMost(Duration.ofSeconds(5))
-                .untilAsserted(() -> assertThat(notificationRecipientIds(3, "postId", postWithoutRecipients.id())).isEmpty());
+        awaitAsyncWork();
+        assertThat(notificationRecipientIds(3, "postId", postWithoutRecipients.id())).isEmpty();
     }
 
     private Conversation nameGroupChat(Conversation groupChat, String name) {
@@ -1814,7 +1875,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
             // The regular member is the control: the announcement e-mail is sent, so the absence of the other one means something.
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(recipientsOfSentMails()).contains(regularMember.getEmail()));
-            await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(recipientsOfSentMails()).doesNotContain(testUserMember.getEmail()));
+            awaitAsyncWork();
+            assertThat(recipientsOfSentMails()).doesNotContain(testUserMember.getEmail());
         }
         finally {
             testUserMember.setTestUser(false);

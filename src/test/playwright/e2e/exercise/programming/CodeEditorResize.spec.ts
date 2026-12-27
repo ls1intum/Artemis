@@ -1,9 +1,10 @@
 import { Page, expect } from '@playwright/test';
+import { ExerciseType } from '../../../support/constants';
 import { admin, studentOne } from '../../../support/users';
 import { test } from '../../../support/fixtures';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.exerciseParticipation.id } as any;
+const course = SEED_COURSES.exerciseParticipation;
 
 /**
  * End-to-end coverage for the interact.js -> jhiResizable migration in the code editor grid.
@@ -18,12 +19,14 @@ test.describe('Resizable code editor sidebar', { tag: '@fast' }, () => {
         programmingExercise = await exerciseAPIRequests.createProgrammingExercise({ course });
     });
 
+    test.afterEach('Delete programming exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.PROGRAMMING, programmingExercise?.id));
+
     test('resizes the file-browser sidebar by dragging its handle', async ({ login, page, courseOverview }) => {
         await login(studentOne, `/courses/${course.id}/exercises/${programmingExercise.id}`);
         await courseOverview.startExercise(programmingExercise.id!);
 
         const sidebar = page.locator('.editor-sidebar-left').first();
-        const handle = page.locator('[data-testid="draggableIconForFileBrowser"]');
+        const handle = page.getByTestId('draggableIconForFileBrowser');
 
         // The editor (and its file-browser handle) appear once the participation + repository are ready.
         await expect(handle).toBeVisible({ timeout: 120_000 });

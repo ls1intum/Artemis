@@ -35,6 +35,15 @@
     flex: initial;
 }
 
+.task__row__cell--name {
+    flex-grow: 1.5;
+}
+
+/* Wide enough for the longest option, which would be cut otherwise. */
+.task__row__cell--visibility {
+    flex: 0 0 14rem;
+}
+
 .task__collapse {
     color: inherit;
     background: none;

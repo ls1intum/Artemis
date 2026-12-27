@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
@@ -179,7 +178,8 @@ class ParticipationTeamWebsocketServiceTest extends AbstractSpringIntegrationInd
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testTriggerSendOnlineTeamMembersIgnoresNonMembers() {
         participationTeamWebsocketService.triggerSendOnlineTeamStudents(teamTextParticipation.getId(), getPrincipalMock("student2"));
-        verify(websocketMessagingService, after(1000).never()).sendMessage(topic(websocketTopic(teamTextParticipation)), any(Object.class));
+        awaitAsyncWork();
+        verify(websocketMessagingService, never()).sendMessage(topic(websocketTopic(teamTextParticipation)), any(Object.class));
     }
 
     @Test
@@ -213,7 +213,8 @@ class ParticipationTeamWebsocketServiceTest extends AbstractSpringIntegrationInd
         // when we submit a patch, but with the wrong user ...
         participationTeamWebsocketService.patchModelingSubmission(participation.getId(), patch, getPrincipalMock("student2"));
         // the patch should not be broadcast.
-        verify(websocketMessagingService, after(1000).never()).sendMessage(topic(websocketTopic(participation)), eq(List.of()));
+        awaitAsyncWork();
+        verify(websocketMessagingService, never()).sendMessage(topic(websocketTopic(participation)), eq(List.of()));
     }
 
     @Test
@@ -226,7 +227,8 @@ class ParticipationTeamWebsocketServiceTest extends AbstractSpringIntegrationInd
         // the submission should be handled by the service (i.e. saved), ...
         verify(modelingSubmissionService, timeout(2000).times(1)).handleModelingSubmission(any(), any(), any(), argThat(target -> isTargetOf(target, teamModelingParticipation)));
         // but it should NOT be broadcast (sync is handled with patches only).
-        verify(websocketMessagingService, after(1000).never()).sendMessage(topic(websocketTopic(teamModelingParticipation)), eq(List.of()));
+        awaitAsyncWork();
+        verify(websocketMessagingService, never()).sendMessage(topic(websocketTopic(teamModelingParticipation)), eq(List.of()));
     }
 
     @Test
@@ -237,9 +239,10 @@ class ParticipationTeamWebsocketServiceTest extends AbstractSpringIntegrationInd
         // when we submit a new modeling submission with the wrong user ...
         participationTeamWebsocketService.updateModelingSubmission(teamModelingParticipation.getId(), submission, getPrincipalMock("student2"));
         // the submission is NOT saved ...
-        verify(modelingSubmissionService, after(1000).never()).handleModelingSubmission(any(), any(), any(), any());
+        awaitAsyncWork();
+        verify(modelingSubmissionService, never()).handleModelingSubmission(any(), any(), any(), any());
         // it is also not broadcast.
-        verify(websocketMessagingService, after(1000).never()).sendMessage(topic(websocketTopic(teamModelingParticipation)), eq(List.of()));
+        verify(websocketMessagingService, never()).sendMessage(topic(websocketTopic(teamModelingParticipation)), eq(List.of()));
     }
 
     @Test
@@ -407,7 +410,8 @@ class ParticipationTeamWebsocketServiceTest extends AbstractSpringIntegrationInd
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testStartTypingIgnoresNonMembers() {
         participationTeamWebsocketService.startTyping(teamTextParticipation.getId(), getPrincipalMock("student2"));
-        verify(websocketMessagingService, after(1000).never()).sendMessage(topic(websocketTopic(teamTextParticipation)), any(Object.class));
+        awaitAsyncWork();
+        verify(websocketMessagingService, never()).sendMessage(topic(websocketTopic(teamTextParticipation)), any(Object.class));
     }
 
     private Principal getPrincipalMock(String username) {

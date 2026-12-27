@@ -8,7 +8,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { expectStoredAnswers } from '../../../support/examAnswerAssertions';
 import { asAdmin } from '../../../support/utils';
 
-const course = { id: SEED_COURSES.practiceExam.id } as any;
+const course = SEED_COURSES.practiceExam;
 
 /**
  * A test exam can be taken as often as a student wants while it is open: every attempt is a student exam of its own, a student registers
@@ -17,10 +17,7 @@ const course = { id: SEED_COURSES.practiceExam.id } as any;
 test.describe('Test exam attempts', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('A student can take several attempts, each with an answer of its own', async ({
         page,
@@ -51,7 +48,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
             await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
             await examParticipation.makeTextExerciseSubmission(exercise.id!, textFixture);
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary(true);
             await examParticipation.verifyTextExerciseOnFinalPage(exercise.id!, textFixture);
 
             const attempts = await examAPIRequests.getOwnPracticeExamAttempts(exam);

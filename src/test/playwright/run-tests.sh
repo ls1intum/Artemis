@@ -160,7 +160,7 @@ done
 } > ./test-reports/e2e-counts.env
 echo "E2E counts: ${E2E_PASSED} passed, ${E2E_FLAKY} flaky, ${E2E_FAILED} failed, ${E2E_SKIPPED} skipped"
 
-# Remove any stale results.xml (e.g. from playwright:setup init test) before
+# Remove any stale results.xml (e.g. from an earlier run in the same directory) before
 # moving the real report into place, so CI never consumes an outdated report.
 echo "--- Finalizing test reports ---"
 rm -f ./test-reports/results.xml
@@ -180,7 +180,9 @@ elif [ -f ./test-reports/results-parallel.xml ]; then
 elif [ -f ./test-reports/results-multinode.xml ]; then
     mv ./test-reports/results-multinode.xml ./test-reports/results.xml
 fi
-pnpm run merge-coverage-reports || true
+if [ "${PLAYWRIGHT_COVERAGE:-off}" = "on" ]; then
+    pnpm run merge-coverage-reports || true
+fi
 
 # Upload reports to E2E Reports Dashboard
 if [ -n "$PLAYWRIGHT_REPORT_SERVER_URL" ] && [ -n "$PLAYWRIGHT_REPORT_TOKEN" ]; then

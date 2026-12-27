@@ -1,7 +1,7 @@
 package de.tum.cit.aet.artemis.buildagent.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -427,7 +427,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         ReflectionTestUtils.invokeMethod(buildJobContainerService, "copyToContainer", repository, DUMMY_CONTAINER_ID, "build-job-1");
 
         assertThat(uploadedStream.get()).isNotInstanceOf(ByteArrayInputStream.class);
-        assertThat(uploadedEntries.contains(repository.getFileName() + "/file.txt")).as("the archive holds the file of the repository").isTrue();
+        assertThat(uploadedEntries).as("the archive holds the file of the repository").contains(repository.getFileName() + "/file.txt");
     }
 
     @Test

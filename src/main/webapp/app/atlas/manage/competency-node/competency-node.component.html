@@ -3,7 +3,7 @@
         <small
             ><strong>
                 @if (valueType() === CompetencyGraphNodeValueType.MASTERY_PROGRESS || valueType() === CompetencyGraphNodeValueType.AVERAGE_MASTERY_PROGRESS) {
-                    {{ value() }} %
+                    {{ percentage() }} %
                 } @else {
                     {{ value() }}
                 }

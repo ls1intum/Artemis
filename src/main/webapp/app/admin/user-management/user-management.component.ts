@@ -514,17 +514,21 @@ export class UserManagementComponent implements OnInit, OnDestroy {
         });
     }
 
+    protected areAllUsersSelected(): boolean {
+        const users = this.usersWithoutCurrentUser;
+        return users.length > 0 && users.every((user) => this.selectedUsers().includes(user));
+    }
+
     /**
      * Selects/Unselects all (filtered) users.
      */
     toggleAllUserSelection() {
-        const usersWithoutCurrentUser = this.usersWithoutCurrentUser;
-        if (this.selectedUsers().length === usersWithoutCurrentUser.length) {
+        if (this.areAllUsersSelected()) {
             // Clear all users
             this.selectedUsers.set([]);
         } else {
             // Add all users
-            this.selectedUsers.set([...usersWithoutCurrentUser]);
+            this.selectedUsers.set([...this.usersWithoutCurrentUser]);
         }
     }
 
@@ -784,6 +788,8 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     private onSuccess(users: User[], headers: HttpHeaders): void {
         this.totalItems.set(Number(headers.get('X-Total-Count')));
         this.users.set(users);
+        // The table shows new objects after each load, so the selection has to point to them.
+        this.selectedUsers.update((selected) => selected.map((user) => users.find((loaded) => loaded.id === user.id) ?? user));
     }
 
     get searchControl() {

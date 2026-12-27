@@ -139,8 +139,13 @@
                 "button": "Import from Course",
                 "selectCourse": "Select Source Course",
                 "selectOptions": "Select Import Options",
-                "searchPlaceholder": "Search for a course...",
                 "noCourses": "No courses found",
+                "relation": {
+                    "PREVIOUS_INSTANCE": "Previous instance",
+                    "SAME_SERIES": "Same course, other semester",
+                    "TEST_COURSE": "Test course",
+                    "MAIN_COURSE": "Main course"
+                },
                 "selectedCourse": "Importing from: ",
                 "selectOptionsHint": "Select what you want to import from the source course. Options with no content are disabled.",
                 "exercises": "Exercises",
@@ -167,7 +172,6 @@
             "totalScore": "Total Score:",
             "title": "Title",
             "color": "Color",
-            "courseIcon": "Course Icon",
             "shortName": "Short Name",
             "maxComplaints": {
                 "title": "Max. Number of Complaints per Student",
@@ -221,6 +225,17 @@
             },
             "defaultProgrammingLanguage": "Default Programming Language",
             "gradingSystem": "Grading Key",
+            "links": {
+                "title": "Linked courses",
+                "mainCourse": "This is the test course of",
+                "noMainCourse": "This test course is not linked to a course.",
+                "previousCourse": "Previous instance of this course",
+                "previousCourseHint": "The earlier instance of this course, for example last year. Artemis offers its material first when you import, and keeps the instances together. You need instructor access to both courses to link them.",
+                "removeFromSeries": "Remove from series",
+                "inSeriesAsTestCourse": "This course is in a series, and a test course cannot be. Remove it from the series before you save.",
+                "notDirectPrevious": "These courses are in the same series. The previous instance is derived from the start dates, so the course shown is the previous one.",
+                "saved": "The linked courses were saved."
+            },
             "testCourse": {
                 "title": "Test Course",
                 "description": "Activate this checkbox for courses used for testing.",
@@ -235,14 +250,6 @@
                 "description": "Activate this while an objection or legal proceeding concerning this course is pending. A pending proceeding legally extends the retention period, so a course on hold is never warned about, nor included in, the automatic deletion of old student data. Deactivate it once the proceeding is resolved."
             },
             "accessGroups": "Access Groups",
-            "learningPaths": {
-                "label": "Learning Paths Enabled",
-                "tooltip": "Enables generation of individualized learning paths for students consisting of competencies and their linked learning materials."
-            },
-            "presentationAssessments": {
-                "label": "Presentations Enabled",
-                "tooltip": "Shows the Presentations entry in the course sidebar and allows instructors to manage course presentations."
-            },
             "athenaConfig": {
                 "title": "Athena AI Feedback",
                 "enabledLabel": "Enable Athena",
@@ -250,16 +257,12 @@
                 "learnMore": "Learn more",
                 "loadFailed": "The Athena configuration of this course could not be loaded. Please reload the page to try again.",
                 "formativeFeedbackEnabled": {
-                    "label": "Formative feedback requests",
-                    "enabledLabel": "Formative feedback requests are enabled",
-                    "disabledLabel": "Formative feedback requests are disabled",
+                    "label": "Preliminary feedback requests",
                     "enabledHint": "Students can request preliminary AI feedback on their submissions before the due date.",
                     "disabledHint": "Students cannot request preliminary AI feedback in this course. Once enabled, you can optionally set a feedback style for text exercises."
                 },
                 "gradingFeedbackEnabled": {
                     "label": "Grading feedback suggestions",
-                    "enabledLabel": "Grading feedback suggestions are enabled",
-                    "disabledLabel": "Grading feedback suggestions are disabled",
                     "enabledHint": "Tutors see Athena feedback suggestions while assessing text, programming, and modeling submissions.",
                     "disabledHint": "Tutors assess submissions in this course without Athena feedback suggestions."
                 },
@@ -267,7 +270,7 @@
                     "title": "Preliminary Feedback Style for Text Exercises",
                     "hint": "Applies to students' preliminary feedback requests on text exercises if they have not set their own feedback preference. Grading suggestions for tutors are not affected."
                 },
-                "exampleFeedbackLabel": "Example Feedback",
+                "exampleFeedbackLabel": "Example feedback on a partly correct answer",
                 "defaultFeedbackDetail": {
                     "label": "Feedback Detail",
                     "tooltip": "Choose whether your students get brief and straight to the point feedback or detailed feedback with explanations and examples.",
@@ -284,6 +287,8 @@
                 },
                 "settingsPage": {
                     "title": "Athena Settings",
+                    "general": "General",
+                    "savedAtOnce": "Changes are saved immediately.",
                     "sidebarTitle": "Athena"
                 },
                 "aboutAthenaModal": {
@@ -294,30 +299,29 @@
                     "whatAthenaCanDo": "What Athena can do",
                     "gradingFeedbackTitle": "Grading feedback suggestions",
                     "gradingFeedbackDesc": "Athena drafts feedback suggestions while tutors assess text, programming, and modeling submissions.",
-                    "formativeFeedbackTitle": "Formative feedback requests",
+                    "formativeFeedbackTitle": "Preliminary feedback requests",
                     "formativeFeedbackDesc": "Students can request preliminary AI feedback on their own submission before the due date.",
                     "exerciseTypesTitle": "Works across exercise types",
-                    "exerciseTypesDesc": "Grading suggestions cover text, programming, and modeling exercises. Formative feedback requests do too, but a programming exercise must be assessed semi-automatically.",
+                    "exerciseTypesDesc": "Grading suggestions cover text, programming, and modeling exercises. Preliminary feedback requests do too, but a programming exercise must be assessed semi-automatically.",
                     "whatToExpect": "What to expect",
                     "suggestionsNotGradesTitle": "Suggestions, not final grades",
-                    "suggestionsNotGradesDesc": "Tutors accept, edit, or discard every grading suggestion before they submit an assessment. Formative feedback comes with a provisional score that never counts toward the student's grade.",
+                    "suggestionsNotGradesDesc": "Tutors accept, edit, or discard every grading suggestion before they submit an assessment. Preliminary feedback comes with a provisional score that never counts toward the student's grade.",
                     "requestLimitTitle": "A limited number of requests",
                     "requestLimitDesc": "Students receive only a limited number of AI feedback results per exercise participation; failed requests do not count.",
                     "configurablePerFeatureTitle": "Configurable per feature",
-                    "configurablePerFeatureDesc": "Grading and formative feedback can be switched independently from the settings page."
+                    "configurablePerFeatureDesc": "Grading suggestions and preliminary feedback can be switched independently from the settings page."
                 }
             },
             "autoOrchestration": {
-                "label": "Atlas Auto-Orchestration Enabled",
                 "tooltip": "Lets Atlas update this course's competencies and their links to exercises and lecture units without asking for approval, whenever exercises or lecture units are created or their content changes. Only changes made after you turn it on are considered. Disabled by default; turn it on only for courses where you want the AI to maintain competency links on its own.",
                 "overridePlaceholder": "Use default",
                 "overridePlaceholderWithValue": "Use default ({{ value }})",
                 "debounceWindowSecondsOverride": {
-                    "label": "Debounce Window Override (seconds)",
+                    "label": "Debounce window override (seconds)",
                     "hint": "How long to wait after the last content change before running. Leave empty to use the global default."
                 },
                 "maxDailyOrchestrationOverride": {
-                    "label": "Daily Run Limit Override",
+                    "label": "Daily run limit override",
                     "hint": "Maximum number of automatic runs per day for this course. Leave empty to use the global default."
                 }
             },
@@ -396,24 +400,22 @@
             "instructor": "Instructor",
             "form": {
                 "sections": {
-                    "general": "General Information",
-                    "exercises": "Exercises & Grading",
-                    "additionalFeatures": {
-                        "title": "Additional Course Features",
-                        "info": "Learn more about the additional course features with the info buttons next to each feature."
-                    },
-                    "enrollment": "Student Course Enrollment"
+                    "general": "General",
+                    "schedule": "Schedule",
+                    "exercises": "Exercises",
+                    "features": "Features",
+                    "enrollment": "Enrollment"
                 },
                 "shortname": {
-                    "minlength": "Short Name must contain at least 3 characters.",
-                    "maxlength": "Short Name must not exceed 24 characters.",
-                    "forbidden": "Short Name must start with a letter and cannot contain special characters.",
+                    "minlength": "The short name must contain at least 3 characters.",
+                    "maxlength": "The short name must not exceed 24 characters.",
+                    "forbidden": "The short name must start with a letter and cannot contain special characters.",
                     "required": "Enter a short name.",
                     "hint": "Between 3 and 24 letters or digits, starting with a letter. It appears in URLs and group names and cannot be changed later.",
                     "hintReadOnly": "The short name cannot be changed after the course has been created."
                 },
                 "codeOfConduct": {
-                    "maxlength": "Code of Conduct must not exceed {{max}} characters."
+                    "maxlength": "The code of conduct must not exceed {{max}} characters."
                 },
                 "description": {
                     "maxlength": "Description must not exceed 2000 characters."
@@ -428,7 +430,7 @@
                 },
                 "semester": {
                     "required": "Select a semester.",
-                    "hint": "Selecting a semester fills in its start and end date, unless you have set them yourself.",
+                    "hint": "Fills in the start and the end.",
                     "placeholder": "Select a semester"
                 },
                 "enrollmentStartDate": {
@@ -450,18 +452,75 @@
                 "noDefaultProgrammingLanguage": "No default",
                 "changeIcon": "Change Icon",
                 "organizations": {
-                    "toggle": "Assign the course to organizations",
                     "description": "Only members of the selected organizations can enroll themselves in this course. Without organizations, every user can enroll.",
-                    "empty": "No organization selected yet. As long as none is selected, every user can enroll.",
                     "add": "Add organization"
                 },
-                "issues": {
-                    "one": "1 field needs your attention:",
-                    "other": "{{ count }} fields need your attention:"
-                },
-                "requiredLegend": "Fields marked with * are required.",
                 "timeZone": {
                     "required": "A course keeps its time zone once one is set. Select a time zone."
+                },
+                "fields": {
+                    "maxPoints": "Maximum points",
+                    "accuracyOfScores": "Decimal places of scores",
+                    "maxComplaints": "Complaints per student",
+                    "maxTeamComplaints": "Complaints per team",
+                    "maxComplaintTimeDays": "Days to complain",
+                    "maxComplaintTextLimit": "Characters per complaint",
+                    "maxComplaintResponseTextLimit": "Characters per response",
+                    "maxRequestMoreFeedbackTimeDays": "Days to request feedback",
+                    "enrollmentConfirmationMessage": "Confirmation message",
+                    "courseIcon": "Course icon",
+                    "shortName": "Short name",
+                    "description": "Course description",
+                    "testCourse": "Test course",
+                    "timeZone": "Tutorial group time zone",
+                    "defaultProgrammingLanguage": "Default programming language",
+                    "enrollmentStartDate": "Enrollment start",
+                    "enrollmentEndDate": "Enrollment end",
+                    "unenrollmentEndDate": "Latest date to unenroll",
+                    "organizations": "Course organizations",
+                    "codeOfConduct": "Code of conduct"
+                },
+                "toggles": {
+                    "complaints": {
+                        "title": "Complaints",
+                        "description": "Students can complain about assessments."
+                    },
+                    "moreFeedback": {
+                        "title": "More feedback requests",
+                        "description": "Students can ask for more feedback without using up a complaint."
+                    },
+                    "learningPaths": {
+                        "title": "Learning paths",
+                        "description": "Students get individual paths through competencies and their learning material."
+                    },
+                    "autoOrchestration": {
+                        "title": "Automatic competency updates",
+                        "description": "Atlas updates competencies and their links on its own when content changes. Only visible to administrators."
+                    },
+                    "presentations": {
+                        "title": "Presentations",
+                        "description": "Shows presentations in the sidebar and lets instructors manage them."
+                    },
+                    "communication": {
+                        "title": "Communication",
+                        "description": "Students and staff talk in channels."
+                    },
+                    "messaging": {
+                        "title": "Direct messages",
+                        "description": "Everybody in the course can start direct messages and group chats."
+                    },
+                    "onlineCourse": {
+                        "title": "Online course (LTI)",
+                        "description": "Students come from Moodle or edX. Enrollment in Artemis is then switched off."
+                    },
+                    "enrollment": {
+                        "title": "Enrollment",
+                        "description": "Students can enroll themselves in the course."
+                    },
+                    "unenrollment": {
+                        "title": "Unenrollment",
+                        "description": "Students can leave the course themselves."
+                    }
                 }
             },
             "courseDashboard": "Course Dashboard",
@@ -681,9 +740,10 @@
                 }
             },
             "studentWelcomeContext": {
-                "label": "Student Home: learning approach",
-                "hint": "Optional guidance on how to learn in this course (up to 2,000 characters). Shown on the first Home visit and used for optional AI welcomes.",
-                "tooLong": "Use at most 2,000 characters."
+                "label": "Learning approach",
+                "hint": "Students see it on their first visit.",
+                "tooLong": "Use at most 2,000 characters.",
+                "help": "Guidance on how to learn in this course. Students see it on their first visit of the home page of the course, and it is used for optional AI welcomes."
             }
         },
         "courseStatistics": {

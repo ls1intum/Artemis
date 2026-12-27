@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
 import { provideHttpClient } from '@angular/common/http';
@@ -94,18 +95,17 @@ describe('AuthServerProvider', () => {
     });
 
     describe('test login with OIDC', () => {
-        beforeEach(() => {
-            vi.stubGlobal('location', new URL('http://localhost:9000/'));
-        });
-
         afterEach(() => {
-            vi.unstubAllGlobals();
+            window.location.hash = '';
         });
 
         it('should redirect browser to OIDC authorization endpoint', async () => {
+            // jsdom cannot open another page, but it follows a link within the page
+            vi.spyOn(TestBed.inject(Location), 'prepareExternalUrl').mockImplementation((url) => `/#${url}`);
+
             const loginPromise = firstValueFrom(service.loginOIDC(true));
 
-            expect(window.location.href).toBe('http://localhost:9000/oauth2/authorization/oidc?rememberMe=true');
+            expect(window.location.href).toBe(`${window.location.origin}/#/oauth2/authorization/oidc?rememberMe=true`);
 
             const resp = await loginPromise;
             expect(resp).toEqual({});

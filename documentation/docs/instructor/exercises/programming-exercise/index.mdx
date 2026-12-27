@@ -10,10 +10,15 @@ import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../../../src/components/Image/Image";
 
 import exerciseWorkflow from '../assets/programming/ExerciseWorkflow.png';
+import trailerInstructor from '../assets/programming/trailer-instructor.mp4';
 
 Start with [Your First Programming Exercise](/instructor/exercises/programming-exercise/first-programming-exercise) for a Java example
 or [reuse a previous exercise](/instructor/exercises/programming-exercise/reuse-an-exercise). Students work in their own copies of the
 template. Artemis runs the tests according to your build settings and returns scores and feedback.
+
+This one-minute trailer gives an overview of the workflow, from creating an exercise to grading and assessing submissions:
+
+<video controls preload="metadata" src={trailerInstructor} title="Programming exercises for instructors" style={{width: '100%', borderRadius: '8px'}} />
 
 Artemis supports a wide range of programming languages. It hosts the repositories and, with Local CI, runs the builds itself ([Integrated Code Lifecycle](/instructor/integrations/integrated-code-lifecycle), Local Version Control and Local CI). Instances that have not migrated yet still run the builds in Jenkins. Jenkins is deprecated and Artemis 11 (planned for March 2027) removes it, so the **Jenkins** columns below only matter for instances that have not yet [migrated to Local CI](/admin/jenkins-to-localci-migration).
 

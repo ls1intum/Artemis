@@ -4,9 +4,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { Component, HostListener, inject, input, model, output } from '@angular/core';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
-import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { TranslateService } from '@ngx-translate/core';
@@ -40,8 +38,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     ],
 })
 export class AssessmentHeaderComponent {
-    textAssessmentAnalytics = inject(TextAssessmentAnalytics);
-    protected route = inject(ActivatedRoute);
     private translateService = inject(TranslateService);
 
     readonly isLoading = input.required<boolean>();
@@ -84,10 +80,6 @@ export class AssessmentHeaderComponent {
     faSpinner = faSpinner;
     faSave = faSave;
     faSquareCaretRight = faSquareCaretRight;
-
-    constructor() {
-        this.textAssessmentAnalytics.setComponentRoute(this.route);
-    }
 
     get overrideVisible() {
         return this.result()?.completionDate && this.canOverride();
@@ -169,7 +161,6 @@ export class AssessmentHeaderComponent {
         } else if (!this.submitDisabled) {
             this.commitFocusedInput();
             this.onSubmit.emit();
-            this.sendSubmitAssessmentEventToAnalytics();
         }
     }
 
@@ -178,7 +169,6 @@ export class AssessmentHeaderComponent {
         event.preventDefault();
         if (!this.assessNextDisabled) {
             this.nextSubmission.emit();
-            this.sendAssessNextEventToAnalytics();
         }
     }
 
@@ -188,24 +178,6 @@ export class AssessmentHeaderComponent {
      */
     public toggleHighlightDifferences() {
         this.highlightDifferences.update((value) => !value);
-    }
-
-    /**
-     * Sends and assessment event for the submit button using the analytics service in case the exercise type is TEXT
-     */
-    sendSubmitAssessmentEventToAnalytics() {
-        if (this.exercise()?.type === ExerciseType.TEXT) {
-            this.textAssessmentAnalytics.sendAssessmentEvent(TextAssessmentEventType.SUBMIT_ASSESSMENT);
-        }
-    }
-
-    /**
-     * Sends and assessment event for the assess next button using the analytics service in case the exercise type is TEXT
-     */
-    sendAssessNextEventToAnalytics() {
-        if (this.exercise()?.type === ExerciseType.TEXT) {
-            this.textAssessmentAnalytics.sendAssessmentEvent(TextAssessmentEventType.ASSESS_NEXT_SUBMISSION);
-        }
     }
 
     /**

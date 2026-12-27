@@ -9,6 +9,9 @@ import { Page, expect } from '@playwright/test';
 const USER_REGISTRY_BROADCAST_INTERVAL_MS = 10_000;
 const USER_REGISTRY_MARGIN_MS = 1_000;
 
+/** The runners of a setup with several nodes set this variable, see `run-tests.sh`; a single node knows every session itself. */
+const HAS_SEVERAL_NODES = Number(process.env.EXPECTED_CLUSTER_NODE_COUNT ?? 1) > 1;
+
 /**
  * Records the STOMP destinations a page subscribes to, so a test can wait until the page listens before it triggers a live update.
  *
@@ -46,12 +49,17 @@ export function trackWebsocketSubscriptions(page: Page) {
         },
         /**
          * Resolves once every node knows the page's websocket session, so that a message addressed to the user reaches it whichever node sends it.
-         * Waits only for the part of the registry interval that has not passed since the page connected.
+         * Waits only for the part of the registry interval that has not passed since the page connected, and not at all on a single node.
          */
         async waitUntilKnownToAllNodes() {
             await expect.poll(() => connectedAt, { message: 'websocket connection of the page' }).toBeDefined();
+            if (!HAS_SEVERAL_NODES) {
+                return;
+            }
             const remaining = connectedAt! + USER_REGISTRY_BROADCAST_INTERVAL_MS + USER_REGISTRY_MARGIN_MS - Date.now();
             if (remaining > 0) {
+                // The nodes exchange their sessions at a fixed interval, and nothing tells when they did.
+                // eslint-disable-next-line no-restricted-syntax
                 await page.waitForTimeout(remaining);
             }
         },

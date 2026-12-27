@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceConsentUpdateDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentDTO;
+import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentSettingsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceEventDTO;
 import de.tum.cit.aet.artemis.atlas.service.ScienceCourseService;
 import de.tum.cit.aet.artemis.atlas.service.ScienceEventService;
@@ -72,12 +73,13 @@ public class ScienceResource {
      *
      * @param courseId      the id of the course
      * @param consentUpdate the updated consent state
-     * @return the ResponseEntity with status 200 (OK) and the stored consent state
+     * @return the ResponseEntity with status 204 (No Content)
      */
     @PutMapping("science/courses/{courseId}/consent")
     @EnforceAtLeastStudent
-    public ResponseEntity<ScienceCourseConsentDTO> saveConsentForCurrentUser(@PathVariable long courseId, @RequestBody @Valid ScienceConsentUpdateDTO consentUpdate) {
-        return ResponseEntity.ok(scienceCourseService.saveConsentForCurrentUser(courseId, consentUpdate.active()));
+    public ResponseEntity<Void> saveConsentForCurrentUser(@PathVariable long courseId, @RequestBody @Valid ScienceConsentUpdateDTO consentUpdate) {
+        scienceCourseService.saveConsentForCurrentUser(courseId, consentUpdate.active());
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -87,7 +89,7 @@ public class ScienceResource {
      */
     @GetMapping("science/consents")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<ScienceCourseConsentDTO>> getConsentsForCurrentUser() {
+    public ResponseEntity<List<ScienceCourseConsentSettingsDTO>> getConsentsForCurrentUser() {
         return ResponseEntity.ok(scienceCourseService.getConsentsForCurrentUser());
     }
 

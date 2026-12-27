@@ -59,8 +59,8 @@ test.describe('Code of Conduct layout', { tag: '@fast' }, () => {
         await writeLongCodeOfConduct(page, course.id!);
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test.afterEach(({ cleanup }) => {
+        cleanup.deleteCourse(course);
         course = undefined;
     });
 

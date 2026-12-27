@@ -97,6 +97,7 @@ class BuildJobExecutionServiceTest {
         entries.put("README.md", "ignored");
         entries.put("results/blank.xml", " \n\t ");
         entries.put("results/broken.xml", "not XML");
+        entries.put("results/unknown.xml", "<unknownsuite><unknowncase name=\"unknown\"><failure message=\"wrong\"/></unknowncase></unknownsuite>");
         entries.put("TEST-result.xml",
                 "<testsuite name=\"suite\"><testcase name=\"pass\" classname=\"Example\"/><testcase name=\"fail\" classname=\"Example\"><failure message=\"wrong\">details</failure></testcase></testsuite>");
         entries.put("results/feedback.json", "{\"name\":\"custom\",\"successful\":false,\"message\":\"custom failure\"}");

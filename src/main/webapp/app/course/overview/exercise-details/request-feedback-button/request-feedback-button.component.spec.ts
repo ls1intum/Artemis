@@ -252,7 +252,7 @@ describe('RequestFeedbackButtonComponent', () => {
             vi.spyOn(component, 'hasAthenaResultForLatestSubmission').mockReturnValue(true);
             vi.spyOn(alertService, 'warning');
 
-            component.requestAIFeedback();
+            await component.requestAIFeedback();
             await vi.advanceTimersByTimeAsync(0);
 
             expect(alertService.warning).toHaveBeenCalled();
@@ -323,7 +323,7 @@ describe('RequestFeedbackButtonComponent', () => {
             const modalSpy = vi.spyOn(llmModalService, 'open');
             const processFeedbackSpy = vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
-            component.requestAIFeedback();
+            await component.requestAIFeedback();
             await vi.advanceTimersByTimeAsync(0);
 
             expect(modalSpy).not.toHaveBeenCalled();
@@ -502,7 +502,7 @@ describe('RequestFeedbackButtonComponent', () => {
 
         await initAndTick();
 
-        component.requestAIFeedback();
+        await component.requestAIFeedback();
         await vi.advanceTimersByTimeAsync(0);
 
         expect(modalSpy).toHaveBeenCalled();
@@ -684,7 +684,7 @@ describe('RequestFeedbackButtonComponent', () => {
         vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of(participation));
 
         await initAndTick();
-        component.requestAIFeedback();
+        await component.requestAIFeedback();
         await vi.advanceTimersByTimeAsync(0);
 
         const pendingAthenaResult = {
@@ -847,7 +847,7 @@ describe('RequestFeedbackButtonComponent', () => {
         expect(component.participation).toBe(gradedParticipation);
         expect(participationWebsocketService.subscribeForLatestResultOfParticipation).toHaveBeenCalledWith(gradedParticipation.id, true);
 
-        component.requestAIFeedback();
+        await component.requestAIFeedback();
         await vi.advanceTimersByTimeAsync(0);
 
         expect(requestFeedbackSpy).toHaveBeenCalledWith(exercise.id, gradedParticipation.id);
@@ -1296,7 +1296,7 @@ describe('RequestFeedbackButtonComponent', () => {
         const button = debugElement.query(By.css('button'));
         expect(button.nativeElement.disabled).toBe(false);
 
-        component.requestAIFeedback();
+        await component.requestAIFeedback();
         await vi.advanceTimersByTimeAsync(0);
         fixture.detectChanges();
 

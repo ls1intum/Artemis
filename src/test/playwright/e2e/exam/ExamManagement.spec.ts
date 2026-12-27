@@ -9,7 +9,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam management', { tag: '@fast' }, () => {
     test.describe('Exercise group', () => {
@@ -113,10 +113,6 @@ test.describe('Exam management', { tag: '@fast' }, () => {
                     'the server no longer has the group',
                 ).not.toContain(group.id);
             });
-
-            test.afterEach(async ({ examAPIRequests }) => {
-                await examAPIRequests.deleteExerciseGroupForExam(exam, exerciseGroup);
-            });
         });
 
         test('Create exercise group', async ({ examAPIRequests, page, examExerciseGroups, examExerciseGroupCreation }) => {
@@ -125,7 +121,7 @@ test.describe('Exam management', { tag: '@fast' }, () => {
             await examExerciseGroups.clickAddExerciseGroup();
             const groupName = 'Group 1';
             await examExerciseGroupCreation.typeTitle(groupName);
-            await examExerciseGroupCreation.isMandatoryBoxShouldBeChecked();
+            await examExerciseGroupCreation.shouldBeMandatory();
             const group = await examExerciseGroupCreation.clickSave();
             await examExerciseGroups.shouldHaveTitle(group.id!, groupName);
             const storedNewGroup = (await examAPIRequests.getExerciseGroups(exam)).find((candidate) => candidate.id === group.id)!;
@@ -135,9 +131,7 @@ test.describe('Exam management', { tag: '@fast' }, () => {
             await examExerciseGroups.shouldShowNumberOfExerciseGroups(1);
         });
 
-        test.afterEach('Delete exam', async ({ examAPIRequests }) => {
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test.describe('Manage Students', () => {
@@ -152,10 +146,7 @@ test.describe('Exam management', { tag: '@fast' }, () => {
             await login(instructor);
         });
 
-        test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-            await login(admin);
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
         test('Registers the course students for the exam', async ({ page, studentExamManagement }) => {
             await page.goto(`/course-management/${course.id}/exams/${exam.id!}/students`);
@@ -191,7 +182,6 @@ test.describe('Exam management', { tag: '@fast' }, () => {
             }
 
             // Nothing is missing any more, so the menu no longer offers to generate the missing ones.
-            await page.waitForLoadState('domcontentloaded');
             await studentExamManagement.openManageStudentExamsMenu();
             await expect(studentExamManagement.getGenerateMissingStudentExamsButton()).toBeDisabled();
         });

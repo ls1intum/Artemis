@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -20,6 +20,11 @@ describe('IdeSettingsComponent', () => {
     };
 
     beforeEach(async () => {
+        mockIdeSettingsService.loadPredefinedIdes.mockReset().mockReturnValue(of([{ name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' }]));
+        mockIdeSettingsService.loadIdePreferences.mockReset().mockResolvedValue(new Map());
+        mockIdeSettingsService.saveIdePreference.mockReset();
+        mockIdeSettingsService.deleteIdePreference.mockReset();
+
         await TestBed.configureTestingModule({
             providers: [
                 { provide: IdeSettingsService, useValue: mockIdeSettingsService },
@@ -66,18 +71,100 @@ describe('IdeSettingsComponent', () => {
         expect(component.isLoading()).toBe(false);
     });
 
-    it('should add a programming language and update the lists', () => {
+    it('should save a new language preference and update the lists', () => {
         const programmingLanguage = ProgrammingLanguage.JAVA;
         const ide = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
-
+        component.PREDEFINED_IDE.set([ide]);
         mockIdeSettingsService.saveIdePreference.mockReturnValue(of(ide));
-
-        component.addProgrammingLanguage(programmingLanguage);
+        component.startCreating();
+        component.draftLanguage.set(programmingLanguage);
+        component.draftIdeDeepLink.set(ide.deepLink);
+        component.saveDraft();
 
         expect(mockIdeSettingsService.saveIdePreference).toHaveBeenCalledExactlyOnceWith(programmingLanguage, ide);
         expect(component.programmingLanguageToIde().get(programmingLanguage)).toEqual(ide);
         expect(component.assignedProgrammingLanguages()).toContain(programmingLanguage);
         expect(component.remainingProgrammingLanguages()).not.toContain(programmingLanguage);
+    });
+
+    it('locks the draft controls and prevents duplicate saves until the request succeeds', () => {
+        const ide = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
+        const pendingSave = new Subject<typeof ide>();
+        component.PREDEFINED_IDE.set([ide]);
+        component.isLoading.set(false);
+        mockIdeSettingsService.saveIdePreference.mockReturnValue(pendingSave);
+        component.startCreating();
+        component.draftLanguage.set(ProgrammingLanguage.PYTHON);
+        component.draftIdeDeepLink.set(ide.deepLink);
+        fixture.detectChanges();
+
+        const saveButton = fixture.nativeElement.querySelector('[data-testid="save-language-preference-button"]') as HTMLButtonElement;
+        const cancelButton = fixture.nativeElement.querySelector('[data-testid="cancel-language-preference-button"]') as HTMLButtonElement;
+        saveButton.click();
+        fixture.detectChanges();
+
+        expect(saveButton.disabled).toBe(true);
+        expect(cancelButton.disabled).toBe(true);
+        const selects = fixture.nativeElement.querySelectorAll('tumaet-ui-select button[role="combobox"]') as NodeListOf<HTMLButtonElement>;
+        expect(selects).toHaveLength(2);
+        expect(Array.from(selects).every((select) => select.disabled)).toBe(true);
+        cancelButton.click();
+        component.saveDraft();
+        expect(component.isCreating()).toBe(true);
+        expect(mockIdeSettingsService.saveIdePreference).toHaveBeenCalledExactlyOnceWith(ProgrammingLanguage.PYTHON, ide);
+
+        pendingSave.next(ide);
+        pendingSave.complete();
+        expect(component.draftSavePending()).toBe(false);
+        expect(component.assignedProgrammingLanguages()).toContain(ProgrammingLanguage.PYTHON);
+        expect(component.isCreating()).toBe(false);
+    });
+
+    it('unlocks the draft controls for a retry when saving fails', () => {
+        const ide = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
+        const pendingSave = new Subject<typeof ide>();
+        component.PREDEFINED_IDE.set([ide]);
+        component.isLoading.set(false);
+        mockIdeSettingsService.saveIdePreference.mockReturnValue(pendingSave);
+        component.startCreating();
+        component.draftLanguage.set(ProgrammingLanguage.PYTHON);
+        component.draftIdeDeepLink.set(ide.deepLink);
+        fixture.detectChanges();
+
+        (fixture.nativeElement.querySelector('[data-testid="save-language-preference-button"]') as HTMLButtonElement).click();
+        pendingSave.error(new Error('save failed'));
+        fixture.detectChanges();
+
+        expect(component.draftSavePending()).toBe(false);
+        expect(component.isCreating()).toBe(true);
+        expect((fixture.nativeElement.querySelector('[data-testid="save-language-preference-button"]') as HTMLButtonElement).disabled).toBe(false);
+        expect((fixture.nativeElement.querySelector('[data-testid="cancel-language-preference-button"]') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('does not allow starting creation and editing at the same time', () => {
+        const savedIde = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
+        component.programmingLanguageToIde.set(new Map([[ProgrammingLanguage.JAVA, savedIde]]));
+        component.assignedProgrammingLanguages.set([ProgrammingLanguage.JAVA]);
+        component.remainingProgrammingLanguages.set([ProgrammingLanguage.PYTHON]);
+        component.isLoading.set(false);
+        fixture.detectChanges();
+
+        const addButton = () => fixture.nativeElement.querySelector('[data-testid="add-language-preference-button"]') as HTMLButtonElement;
+        const editButton = () => fixture.nativeElement.querySelector('[data-testid="edit-language-preference-button"]') as HTMLButtonElement;
+
+        editButton().click();
+        fixture.detectChanges();
+        expect(addButton().disabled).toBe(true);
+        addButton().click();
+        expect(component.isCreating()).toBe(false);
+
+        component.cancelEditing();
+        fixture.detectChanges();
+        addButton().click();
+        fixture.detectChanges();
+        expect(editButton().disabled).toBe(true);
+        editButton().click();
+        expect(component.editingLanguage()).toBeUndefined();
     });
 
     it('should change the IDE for a programming language', () => {
@@ -114,39 +201,31 @@ describe('IdeSettingsComponent', () => {
         expect(component.remainingProgrammingLanguages()).toContain(programmingLanguage);
     });
 
-    it('should resolve a selection made by deep link, because option objects are separate instances', () => {
-        const programmingLanguage = ProgrammingLanguage.JAVA;
-        const saved = { name: 'IntelliJ', deepLink: 'jetbrains://idea/checkout/git?checkout.repo={cloneUrl}' };
-        component.PREDEFINED_IDE.set([{ name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' }, saved]);
-        mockIdeSettingsService.saveIdePreference.mockClear();
-        mockIdeSettingsService.saveIdePreference.mockReturnValue(of(saved));
+    it('shows JetBrains guidance for a saved or draft JetBrains IDE', () => {
+        const jetBrainsIde = { name: 'IntelliJ', deepLink: 'jetbrains://idea/checkout/git?checkout.repo={cloneUrl}' };
+        const vsCode = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
+        component.programmingLanguageToIde.set(new Map([[ProgrammingLanguage.EMPTY, vsCode]]));
+        expect(component.showJetBrainsHelp()).toBe(false);
 
-        component.changeIdeByDeepLink(programmingLanguage, saved.deepLink);
+        component.startCreating();
+        component.draftIdeDeepLink.set(jetBrainsIde.deepLink);
+        expect(component.showJetBrainsHelp()).toBe(true);
 
-        expect(mockIdeSettingsService.saveIdePreference).toHaveBeenCalledExactlyOnceWith(programmingLanguage, saved);
-        expect(component.programmingLanguageToIde().get(programmingLanguage)).toBe(saved);
+        component.cancelEditing();
+        expect(component.showJetBrainsHelp()).toBe(false);
+        component.programmingLanguageToIde.set(new Map([[ProgrammingLanguage.JAVA, jetBrainsIde]]));
+        expect(component.showJetBrainsHelp()).toBe(true);
     });
 
-    it('should ignore a deep link that matches no known IDE', () => {
-        mockIdeSettingsService.saveIdePreference.mockClear();
-
-        component.changeIdeByDeepLink(ProgrammingLanguage.JAVA, 'unknown://nothing');
-
-        expect(mockIdeSettingsService.saveIdePreference).not.toHaveBeenCalled();
-    });
-
-    it('should restore the saved selection when the save fails', () => {
+    it('should keep the saved selection when the save fails', () => {
         const programmingLanguage = ProgrammingLanguage.JAVA;
         const saved = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
         component.programmingLanguageToIde.set(new Map([[programmingLanguage, saved]]));
-        const before = component.programmingLanguageToIde();
         mockIdeSettingsService.saveIdePreference.mockClear();
         mockIdeSettingsService.saveIdePreference.mockReturnValue(throwError(() => new Error('save failed')));
 
         component.changeIde(programmingLanguage, { name: 'CLion', deepLink: 'jetbrains://clion/checkout/git?checkout.repo={cloneUrl}' });
 
-        // The control is fed a one-way value, so the map must change for the selection to snap back.
-        expect(component.programmingLanguageToIde()).not.toBe(before);
         expect(component.programmingLanguageToIde().get(programmingLanguage)).toBe(saved);
     });
 });

@@ -546,15 +546,16 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     long countNumberOfAssessedProgrammingParticipationsForExerciseIdsIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * Use this method only for exams!
-     * Given an exerciseId and the tutorId, return the number of locked assessments that have been finished, for that exerciseId and each correctionRound
+     * Count the assessments that other tutors have started but not finished, separately for both correction rounds of an exam exercise.
      *
      * @param exerciseId id of the exam exercise
-     * @param tutorId    id of the tutor
-     * @return a list that contains the count of locked assessments for each studentParticipation of the exercise
+     * @param tutorId    id of the tutor whose own assessments are left out
+     * @return the counts, empty if no other tutor assesses a submission of the exercise at the moment
      */
     @Query("""
-            SELECT COUNT(r.id)
+            SELECT p.exercise.id,
+                COUNT(DISTINCT CASE WHEN r.correctionRound = 0 THEN p.id END),
+                COUNT(DISTINCT CASE WHEN r.correctionRound = 1 THEN p.id END)
             FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
@@ -563,9 +564,9 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 AND s.submitted = TRUE
                 AND r.completionDate IS NULL
                 AND r.assessor.id <> :tutorId
-            GROUP BY p.id
+            GROUP BY p.exercise.id
             """)
-    List<Long> countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRoundsIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("tutorId") long tutorId);
+    Optional<CorrectionRoundCountDTO> countLockedAssessmentsByOtherTutorsIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("tutorId") long tutorId);
 
     /**
      * Count each participation once per completed round, even when its results span submissions.
@@ -637,6 +638,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return true if a result exists for the given submission ID, false otherwise.
      */
     boolean existsBySubmissionId(long submissionId);
+
+    /**
+     * Checks whether a result was replaced by the answer to a complaint about it: the complaint is answered and its submission has a newer, completed manual or
+     * semi-automatic result. Answering a complaint with an assessment update creates such a copy, which holds the outcome of the complaint, so the old one must not be
+     * assessed again. Both types count because saving the copy can change one into the other. Build and Athena results, and unfinished copies, do not count.
+     *
+     * @param resultId the id of the result to check
+     * @return true if the complaint about the result is answered and a newer, completed manual or semi-automatic result of the same submission exists
+     */
+    @Query("""
+            SELECT COUNT(newerResult) > 0
+            FROM Complaint complaint, Result newerResult
+            WHERE complaint.result.id = :resultId
+                AND complaint.accepted IS NOT NULL
+                AND newerResult.submission.id = complaint.result.submission.id
+                AND newerResult.id > :resultId
+                AND newerResult.assessmentType IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.MANUAL, de.tum.cit.aet.artemis.assessment.domain.AssessmentType.SEMI_AUTOMATIC)
+                AND newerResult.completionDate IS NOT NULL
+            """)
+    boolean isReplacedAfterAnsweredComplaint(@Param("resultId") long resultId);
 
     /**
      * Checks if the given submission has a manual result (manual or semi-automatic) for the given correction round.
@@ -728,26 +749,22 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     /**
      * Use this method only for exams!
-     * Given an exerciseId and the number of correctionRounds, return the number of assessments that have been finished, for that exerciseId and each correctionRound
+     * Count the assessments that other tutors have locked in each correction round, i.e. started but not finished.
      *
-     * @param exercise                 - the exercise we are interested in
-     * @param numberOfCorrectionRounds - the correction round we want finished assessments for
-     * @param tutor                    tutor for which we want to count the number of locked assessments
-     * @return an array of the number of assessments for the exercise for a given correction round
+     * @param exercise                 the exercise we are interested in
+     * @param numberOfCorrectionRounds the number of correction rounds of the exam
+     * @param tutor                    the tutor whose own locks are left out
+     * @return the number of locked assessments for each correction round, or null for a course exercise
      */
     default DueDateStat[] countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(Exercise exercise, int numberOfCorrectionRounds, User tutor) {
         if (!exercise.isExamExercise()) {
             return null;
         }
-        DueDateStat[] correctionRoundsDataStats = new DueDateStat[numberOfCorrectionRounds];
-
-        boolean practiceExamNumberOfCorrectionRounds = numberOfCorrectionRounds == 0;
-        if (practiceExamNumberOfCorrectionRounds) {
-            return correctionRoundsDataStats;
+        if (numberOfCorrectionRounds == 0) {
+            return new DueDateStat[0];
         }
-
-        List<Long> resultsCountLockedByOtherTutors = countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRoundsIgnoreTestRuns(exercise.getId(), tutor.getId());
-        return convertDatabaseResponseToDueDateStats(resultsCountLockedByOtherTutors, numberOfCorrectionRounds);
+        var locks = countLockedAssessmentsByOtherTutorsIgnoreTestRuns(exercise.getId(), tutor.getId()).orElseGet(() -> new CorrectionRoundCountDTO(exercise.getId(), 0, 0));
+        return CorrectionRoundCountDTO.forRounds(numberOfCorrectionRounds, locks.firstRound(), locks.secondRound());
     }
 
     /**
@@ -767,31 +784,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         long first = counts.stream().mapToLong(CorrectionRoundCountDTO::firstRound).sum();
         long second = counts.stream().mapToLong(CorrectionRoundCountDTO::secondRound).sum();
         return CorrectionRoundCountDTO.forRounds(numberOfCorrectionRounds, first, second);
-    }
-
-    /**
-     * Takes the Long List database response and converts it to the according DueDateStats
-     *
-     * @param countList                - the lists returned from the database
-     * @param numberOfCorrectionRounds - number of the correction rounds which is set for the given exam
-     * @return an array of DueDateStats which contains a DueDateStat with the number of assessments for each correction round.
-     */
-    default DueDateStat[] convertDatabaseResponseToDueDateStats(List<Long> countList, int numberOfCorrectionRounds) {
-        DueDateStat[] correctionRoundsDataStats = new DueDateStat[numberOfCorrectionRounds];
-
-        // numberOfCorrectionRounds can be 0 for practice exams
-        if (numberOfCorrectionRounds == 0) {
-            return correctionRoundsDataStats;
-        }
-
-        // depending on the number of correctionRounds we create 1 or 2 DueDateStats that contain the sum of all participations:
-        // with either 1 or more manual results, OR 2 or more manual results
-        correctionRoundsDataStats[0] = new DueDateStat(countList.stream().filter(x -> x >= 1L).count(), 0L);
-        if (numberOfCorrectionRounds == 2) {
-            correctionRoundsDataStats[1] = new DueDateStat(countList.stream().filter(x -> x >= 2L).count(), 0L);
-        }
-        // so far the number of correctionRounds is limited to 2
-        return correctionRoundsDataStats;
     }
 
     /**

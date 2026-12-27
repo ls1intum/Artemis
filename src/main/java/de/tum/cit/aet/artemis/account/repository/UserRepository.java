@@ -362,9 +362,9 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
 
     @Query(COURSE_NOTIFICATION_RECIPIENTS + """
                 AND user.id IN :userIds
+                AND (user.id = :postAuthorId OR cp.user.id IS NOT NULL)
             """)
-    Set<ConversationNotificationRecipientSummary> findThreadNotificationRecipients(@Param("conversationId") long conversationId, @Param("courseId") long courseId,
-            @Param("userIds") Set<Long> userIds);
+    Set<ConversationNotificationRecipientSummary> findThreadNotificationRecipients(long conversationId, long courseId, Set<Long> userIds, long postAuthorId);
 
     /**
      * Like {@link #findAllNotificationRecipientsInCourseForConversation} but restricted to course staff
