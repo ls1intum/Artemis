@@ -39,7 +39,7 @@ import de.tum.cit.aet.artemis.course.service.CourseDemoService;
 import de.tum.cit.aet.artemis.demo.service.DemoCourseContentSeedingService;
 import de.tum.cit.aet.artemis.demo.service.DemoDataSeedingService;
 import de.tum.cit.aet.artemis.demo.service.DemoExerciseSeedingService;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
@@ -57,7 +57,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupsConfigurati
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-class DemoTutorialGroupSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoTutorialGroupSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The titles and the reason identify the demo tutorial groups and the free period on every startup, so they are spelled out here.
     private static final String MONDAY_GROUP = "Monday Tutorial";

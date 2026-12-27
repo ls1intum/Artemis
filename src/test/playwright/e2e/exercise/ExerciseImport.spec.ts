@@ -15,11 +15,11 @@ import { Fixtures } from '../../fixtures/fixtures';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { QuizSubmission } from 'app/quiz/shared/entities/quiz-submission.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
-import { ProgrammingLanguage, QuizMode } from '../../support/constants';
+import { QuizMode } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
-const secondCourse = { id: SEED_COURSES.import.id } as any;
+const course = SEED_COURSES.exerciseManagement;
+const secondCourse = SEED_COURSES.import;
 
 test.describe('Import exercises', () => {
     test.describe('Imports non-programming exercises', () => {
@@ -240,7 +240,7 @@ test.describe('Import exercises', () => {
 
         test.beforeEach('Setup programming exercise', async ({ login, exerciseAPIRequests }) => {
             await login(admin);
-            programmingExercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
+            programmingExercise = await exerciseAPIRequests.createProgrammingExercise({ course });
         });
 
         test('Imports programming exercise', { tag: '@slow' }, async ({ login, page, courseManagementExercises, programmingExerciseCreation }) => {

@@ -566,7 +566,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         params.add("resultId", String.valueOf(storedResult.getId()));
         TextParticipationDTO participation = request.get("/api/text/text-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class, params);
 
-        assertThat(participation.submissions().stream().findFirst().isPresent()).isTrue();
+        assertThat(participation.submissions().stream().findFirst()).isPresent();
         assertThat(participation.submissions().getFirst().results()).isNotNull().extracting(ResultDTO::id).contains(storedResult.getId());
     }
 

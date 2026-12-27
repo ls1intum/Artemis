@@ -2,10 +2,12 @@ import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import multipleChoiceTemplate from '../../fixtures/exercise/quiz/multiple_choice/template.json';
 import { admin } from '../../support/users';
 import { generateUUID } from '../../support/utils';
+import { probeActiveModuleFeatures } from '../../support/moduleFeatures';
 import { test } from '../../support/fixtures';
 import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../support/seedData';
 import { ExerciseVariantAiWizard } from '../../support/pageobjects/exercises/ExerciseVariantAiWizard';
+import { ExerciseType } from '../../support/constants';
 
 /**
  * E2E tests for AI exercise-variant generation.
@@ -27,7 +29,7 @@ import { ExerciseVariantAiWizard } from '../../support/pageobjects/exercises/Exe
  *     RUN_HYPERION=true ./supporting_scripts/e2e/run-e2e-tests-local-multinode-fast.sh --filter "Variant"
  */
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 // Must equal MOCK_LLM_VARIANT_TITLE in src/test/playwright/support/hyperion-mock-llm/mock_llm.py.
 const MOCK_VARIANT_TITLE = 'AI Variant - Cargo Bay Inventory';
 // Marker that makes the mock delay PLANNING (MOCK_LLM_SLOW_MARKER) so the job stays visibly running.
@@ -44,11 +46,7 @@ interface VariantJobEntry {
 test.describe('Exercise variant generation with AI', { tag: '@fast' }, () => {
     test.beforeAll(async ({ browser }) => {
         // Probe the server's module features; skip the whole suite if Hyperion is not active.
-        const probeContext = await browser.newContext();
-        const info = await probeContext.request.get('management/info');
-        const features: string[] = info.ok() ? ((await info.json())?.activeModuleFeatures ?? []) : [];
-        await probeContext.close();
-        test.skip(!features.includes('hyperion'), 'Hyperion module feature is not active on the server (run with RUN_HYPERION=true)');
+        test.skip(!(await probeActiveModuleFeatures(browser)).includes('hyperion'), 'Hyperion module feature is not active on the server (run with RUN_HYPERION=true)');
     });
 
     let sourceQuiz: QuizExercise;
@@ -67,11 +65,9 @@ test.describe('Exercise variant generation with AI', { tag: '@fast' }, () => {
         createdExerciseIds.push(sourceQuiz.id!);
     });
 
-    test.afterEach(async ({ login, exerciseAPIRequests }) => {
-        await login(admin);
+    test.afterEach(({ cleanup }) => {
         for (const id of createdExerciseIds.splice(0)) {
-            // The generated variant may already be gone on failure paths; ignore best-effort deletions.
-            await exerciseAPIRequests.deleteQuizExercise(id).catch(() => undefined);
+            cleanup.deleteExercise(ExerciseType.QUIZ, id);
         }
     });
 
@@ -102,7 +98,6 @@ test.describe('Exercise variant generation with AI', { tag: '@fast' }, () => {
 
     test('generates a standalone quiz variant end to end and lists it in the course', async ({ page, courseManagementExercises }) => {
         await page.goto(`/course-management/${course.id}/exercises`);
-        await page.waitForLoadState('domcontentloaded');
         await courseManagementExercises.openCreateVariantWithAi(sourceQuiz.id!);
 
         const wizard = new ExerciseVariantAiWizard(page);
@@ -122,7 +117,6 @@ test.describe('Exercise variant generation with AI', { tag: '@fast' }, () => {
 
         await wizard.close();
         await page.reload();
-        await page.waitForLoadState('domcontentloaded');
         const variantCard = courseManagementExercises.getExercise(job.variantExerciseId!);
         await variantCard.scrollIntoViewIfNeeded();
         await expect(variantCard).toBeVisible();
@@ -131,7 +125,6 @@ test.describe('Exercise variant generation with AI', { tag: '@fast' }, () => {
 
     test('keeps the job running after the wizard is closed and tracks it in the navbar tray', async ({ page, courseManagementExercises }) => {
         await page.goto(`/course-management/${course.id}/exercises`);
-        await page.waitForLoadState('domcontentloaded');
         await courseManagementExercises.openCreateVariantWithAi(sourceQuiz.id!);
 
         const wizard = new ExerciseVariantAiWizard(page);
@@ -153,7 +146,6 @@ test.describe('Exercise variant generation with AI', { tag: '@fast' }, () => {
         createdExerciseIds.push(job.variantExerciseId!);
 
         await page.reload();
-        await page.waitForLoadState('domcontentloaded');
         const variantCard = courseManagementExercises.getExercise(job.variantExerciseId!);
         await variantCard.scrollIntoViewIfNeeded();
         await expect(variantCard).toBeVisible();

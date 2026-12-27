@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.core.service.erroranalysis;
+package de.tum.cit.aet.artemis.core.util;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -7,18 +7,22 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 /**
- * A clock that only moves when the test says so.
+ * A clock in UTC that only moves when the test says so.
  */
-final class MutableClock extends Clock {
+public final class MutableClock extends Clock {
 
     private Instant now;
 
-    MutableClock(Instant now) {
+    public MutableClock(Instant now) {
         this.now = now;
     }
 
-    void advance(Duration duration) {
+    public void advance(Duration duration) {
         now = now.plus(duration);
+    }
+
+    public void advanceSeconds(long seconds) {
+        advance(Duration.ofSeconds(seconds));
     }
 
     @Override

@@ -55,6 +55,8 @@ The [default configuration](https://github.com/ls1intum/Artemis/blob/develop/vit
 code and the code editor integration specs. It substitutes a mock for Monaco.
 The [Monaco configuration](https://github.com/ls1intum/Artemis/blob/develop/config/testing/vitest.monaco.config.ts)
 runs `src/test/javascript/spec/integration/monaco-editor/` against the real editor engine.
+Both take their common settings from [vitest.shared.ts](https://github.com/ls1intum/Artemis/blob/develop/config/testing/vitest.shared.ts):
+every spec file runs in its own context with new modules, globals and DOM, inside a worker process that several files share.
 
 ## Choose what to isolate {/* #test-isolation */}
 
@@ -77,6 +79,29 @@ For a control bound with `model()`, check that the parent receives the updated v
 If the DOM stays stale after an asynchronous update, check whether the template reads a signal and whether the test
 waited for the operation to finish. Use `await fixture.whenStable()` for Angular work. For a deferred render,
 use `await vi.waitFor(...)` around the expected outcome. Keep clicks and other side effects outside the retry.
+
+### Control the time
+
+Use fake timers for debounces, delays and polling. A test that waits with `setTimeout` takes that time in every CI run,
+and it can fail on a slow runner. Call `vi.useFakeTimers()` before the code under test starts its timer,
+advance by the delay and restore the real timers in `afterEach`:
+
+```ts
+afterEach(() => vi.useRealTimers());
+
+it('requests the title when no page has provided it for 3 seconds', () => {
+    vi.useFakeTimers();
+    service.getTitle(EntityType.COURSE, [1]).subscribe();
+
+    vi.advanceTimersByTime(2999);
+    expect(httpSpy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(httpSpy).toHaveBeenCalledOnce();
+});
+```
+
+Use `await vi.advanceTimersByTimeAsync(...)` when promises have to settle in between.
+`vi.waitFor` still polls in real time while the timers are fake, so advance the time instead of waiting for it.
 
 ## Testing directives
 
@@ -137,6 +162,9 @@ it('renders bold text and reports completion once', async () => {
 
 Stub a service that only supplies data for a component. If the component reads a signal on the service, provide the signal explicitly.
 A generated mock can leave that field undefined.
+
+`vi.stubGlobal` replaces browser features such as `matchMedia`. It cannot replace `window.location` and `document`, because
+a spec file runs in the real window of jsdom, which protects them as a browser does.
 
 ### Services
 

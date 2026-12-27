@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.dto.UserSummaryDTO;
-import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
@@ -40,9 +40,8 @@ import de.tum.cit.aet.artemis.communication.test_repository.ConversationTestRepo
 import de.tum.cit.aet.artemis.communication.test_repository.OneToOneChatTestRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.ReactionTestRepository;
-import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
-import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -71,13 +70,7 @@ public class ConversationUtilService {
     private static final ZonedDateTime FUTURE_FUTURE_TIMESTAMP = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private CourseTestRepository courseRepo;
-
-    @Autowired
-    private UserTestRepository userRepo;
-
-    @Autowired
-    private UserCourseRoleTestRepository userCourseRoleTestRepository;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private ExerciseTestRepository exerciseRepo;
@@ -133,7 +126,7 @@ public class ConversationUtilService {
     public Course createCourseWithPostsDisabled(String userPrefix) {
         Course course = CourseFactory.generateCourse(null, PAST_TIMESTAMP, FUTURE_TIMESTAMP, new HashSet<>());
         course.setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.DISABLED);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
         return course;
     }
@@ -148,7 +141,10 @@ public class ConversationUtilService {
      * @return A List of the created Posts
      */
     public List<Post> createPostsWithinCourse(Course course, String userPrefix) {
+        return testEntityStore.inOneTransaction(() -> storePostsWithinCourse(course, userPrefix));
+    }
 
+    private List<Post> storePostsWithinCourse(Course course, String userPrefix) {
         List<Channel> testExerciseChannels = new ArrayList<>();
         List<Channel> testLectureChannels = new ArrayList<>();
 
@@ -166,7 +162,7 @@ public class ConversationUtilService {
             testLectureChannels.add(lectureChannel);
         }
 
-        courseRepo.saveWithDefaultConfigurations(course);
+        testEntityStore.store(course);
 
         PlagiarismCase plagiarismCase = new PlagiarismCase();
         plagiarismCase.setExercise(testExerciseChannels.getFirst().getExercise());
@@ -262,7 +258,11 @@ public class ConversationUtilService {
      * @return A List of the created Posts
      */
     public List<Post> createPostsWithAnswerPostsWithinCourse(Course course, String userPrefix) {
-        List<Post> posts = createPostsWithinCourse(course, userPrefix);
+        return testEntityStore.inOneTransaction(() -> storePostsWithAnswerPostsWithinCourse(course, userPrefix));
+    }
+
+    private List<Post> storePostsWithAnswerPostsWithinCourse(Course course, String userPrefix) {
+        List<Post> posts = storePostsWithinCourse(course, userPrefix);
 
         // add answer for one post in each context (lecture, exercise, course-wide, conversation)
         Post lecturePost = posts.stream().filter(coursePost -> coursePost.getConversation() instanceof Channel channel && channel.getLecture() != null).findFirst().orElseThrow();
@@ -285,11 +285,6 @@ public class ConversationUtilService {
         conversationPost.setAnswers(createBasicAnswers(conversationPost, userPrefix));
         postRepository.save(conversationPost);
 
-        Post studentConversationPost = posts.stream().filter(coursePost -> coursePost.getConversation() != null && coursePost.getAuthor().getLogin().contains("student"))
-                .findFirst().orElseThrow();
-        studentConversationPost.setAnswers(createBasicAnswers(studentConversationPost, userPrefix));
-        postRepository.save(studentConversationPost);
-
         Post plagiarismPost = posts.stream().filter(coursePost -> coursePost.getPlagiarismCase() != null).findFirst().orElseThrow();
         plagiarismPost.setAnswers(createBasicAnswers(plagiarismPost, userPrefix));
         plagiarismPost.getAnswers().addAll(createBasicAnswers(plagiarismPost, userPrefix));
@@ -306,10 +301,11 @@ public class ConversationUtilService {
      * @return A List of the created Posts
      */
     private List<Post> createBasicPosts(Channel[] channelContexts, String userPrefix) {
+        List<User> authors = IntStream.rangeClosed(1, 4).mapToObj(number -> userUtilService.getUserByLoginWithoutAuthorities(userPrefix + "student" + number)).toList();
         List<Post> posts = new ArrayList<>();
         for (Channel channelContext : channelContexts) {
-            for (int i = 0; i < 4; i++) {
-                Post postToAdd = ConversationFactory.createBasicPost(i, userUtilService.getUserByLoginWithoutAuthorities("%s%s".formatted(userPrefix + "student", (i + 1))));
+            for (int i = 0; i < authors.size(); i++) {
+                Post postToAdd = ConversationFactory.createBasicPost(i, authors.get(i));
                 postToAdd.setConversation(channelContext);
                 postRepository.save(postToAdd);
                 posts.add(postToAdd);

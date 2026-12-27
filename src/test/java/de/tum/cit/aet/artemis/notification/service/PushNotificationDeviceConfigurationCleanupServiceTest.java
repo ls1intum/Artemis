@@ -18,9 +18,9 @@ import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotifica
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceConfiguration;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceType;
 import de.tum.cit.aet.artemis.notification.repository.PushNotificationDeviceConfigurationRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
-class PushNotificationDeviceConfigurationCleanupServiceTest extends AbstractSpringIntegrationIndependentTest {
+class PushNotificationDeviceConfigurationCleanupServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     @Autowired
     private PushNotificationDeviceConfigurationRepository deviceConfigurationRepository;

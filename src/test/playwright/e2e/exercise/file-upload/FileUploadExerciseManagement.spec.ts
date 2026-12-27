@@ -9,21 +9,11 @@ import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
 import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 test.describe('File upload exercise management', { tag: '@fast' }, () => {
-    test('Creates a file upload exercise in the UI', async ({
-        login,
-        page,
-        navigationBar,
-        courseManagement,
-        courseManagementExercises,
-        exerciseForm,
-        fileUploadExerciseCreation,
-    }) => {
-        await login(admin, '/');
-        await navigationBar.openCourseManagement();
-        await courseManagement.openExercisesOfCourse(course.id!);
+    test('Creates a file upload exercise in the UI', async ({ login, page, courseManagementExercises, exerciseForm, fileUploadExerciseCreation }) => {
+        await login(admin, `/course-management/${course.id}/exercises`);
         await courseManagementExercises.createFileUploadExercise();
         await exerciseForm.switchMode('Advanced');
 
@@ -81,14 +71,12 @@ test.describe('File upload exercise management', { tag: '@fast' }, () => {
         let exercise: FileUploadExercise;
 
         test.beforeEach('Create exercise', async ({ login, exerciseAPIRequests }) => {
-            await login(admin, '/');
+            await login(admin);
             exercise = await exerciseAPIRequests.createFileUploadExercise({ course });
         });
 
-        test('Deletes an existing file upload exercise', async ({ login, navigationBar, courseManagement, courseManagementExercises }) => {
-            await login(admin, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+        test('Deletes an existing file upload exercise', async ({ login, courseManagementExercises }) => {
+            await login(admin, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.deleteFileUploadExercise(exercise);
             await expect(courseManagementExercises.getExercise(exercise.id!)).not.toBeAttached();
         });
