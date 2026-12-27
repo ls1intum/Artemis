@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendat
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRepositoryService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
+import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -61,7 +62,6 @@ import de.tum.cit.aet.artemis.course.service.CourseService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
-import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -76,22 +76,11 @@ public class LearningPathResource {
 
     private static final Logger log = LoggerFactory.getLogger(LearningPathResource.class);
 
-    // The access rules below are enforced by the annotations and checks of each handler. They are repeated in the specification so that the
-    // generated client documents them; the generated client itself enforces nothing.
-    private static final String GATE = " Requires the Atlas module and the LearningPaths feature toggle.";
-
-    private static final String INSTRUCTOR = "Requires at least the instructor role in the course." + GATE;
-
-    private static final String COURSE_STUDENT = "Requires at least the student role in the course and learning paths enabled in the course. Applies to the current user only."
-            + GATE;
-
-    private static final String OWNER = "Only the student who owns the learning path may call this operation." + GATE;
-
-    private static final String OWNER_OR_INSTRUCTOR = "The student who owns the learning path or an instructor of its course may call this operation." + GATE;
-
     private static final String FORBIDDEN = "The caller lacks the required role or access to the learning path, or the LearningPaths feature toggle is disabled.";
 
     private static final String NOT_ENABLED = "Learning paths are not enabled for the course.";
+
+    private static final String NOT_FOUND = "The learning path does not exist.";
 
     private final CourseService courseService;
 
@@ -134,7 +123,7 @@ public class LearningPathResource {
     @FeatureUsage(UserFeature.LEARNING_PATH_MANAGEMENT)
     @PutMapping("courses/{courseId}/learning-paths/enable")
     @EnforceAtLeastInstructorInCourse
-    @Operation(summary = "Enable learning paths for a course", description = "Enables learning paths and generates one for every student of the course. " + INSTRUCTOR)
+    @Operation(summary = "Enable learning paths for a course", description = "Enables learning paths and generates one for every student of the course.")
     @ApiResponse(responseCode = "200", description = "Learning paths were enabled. The response has no body.", content = @Content)
     @ApiResponse(responseCode = "400", description = "Learning paths are already enabled for the course.", content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
@@ -159,7 +148,7 @@ public class LearningPathResource {
     @FeatureUsage(UserFeature.LEARNING_PATH_MANAGEMENT)
     @PutMapping("courses/{courseId}/learning-paths/generate-missing")
     @EnforceAtLeastInstructorInCourse
-    @Operation(summary = "Generate missing learning paths", description = "Generates a learning path for every student of the course who has none yet. " + INSTRUCTOR)
+    @Operation(summary = "Generate missing learning paths", description = "Generates a learning path for every student of the course who has none yet.")
     @ApiResponse(responseCode = "200", description = "The missing learning paths were generated. The response has no body.", content = @Content)
     @ApiResponse(responseCode = "400", description = NOT_ENABLED, content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
@@ -181,17 +170,15 @@ public class LearningPathResource {
     @FeatureUsage(UserFeature.LEARNING_PATH_MANAGEMENT)
     @GetMapping("courses/{courseId}/learning-paths")
     @EnforceAtLeastInstructorInCourse
-    @Operation(summary = "Search the learning paths of a course", description = "Returns one page of the learning paths of the course whose student login or name matches the search term. "
-            + INSTRUCTOR)
-    // The search is bound from five flat query parameters, described explicitly because the inherited generic sortedColumn cannot be introspected.
-    @Parameter(name = "page", in = ParameterIn.QUERY, required = true, description = "The one-based page number", schema = @Schema(type = "integer", format = "int32"))
-    @Parameter(name = "pageSize", in = ParameterIn.QUERY, required = true, description = "The positive number of learning paths per page", schema = @Schema(type = "integer", format = "int32"))
-    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, description = "The column to sort by: ID, USER_LOGIN, USER_NAME or PROGRESS", schema = @Schema(type = "string"))
-    @Parameter(name = "sortingOrder", in = ParameterIn.QUERY, description = "The sort direction. Any value other than ASCENDING, including none, sorts descending", schema = @Schema(type = "string", allowableValues = {
-            "ASCENDING", "DESCENDING" }))
-    @Parameter(name = "searchTerm", in = ParameterIn.QUERY, description = "The login or name fragment to match. Empty or absent matches every learning path", schema = @Schema(type = "string", defaultValue = ""))
+    @Operation(summary = "Search the learning paths of a course", description = "Returns one page of the learning paths of the course whose student login or name matches the search term.")
+    // Spring still binds the search object, but springdoc would leave out its generic sort column. The parameters are declared as PageUtil checks them instead.
+    @Parameter(name = "page", in = ParameterIn.QUERY, required = true, description = "The page number, starting at 1", schema = @Schema(type = "integer", format = "int32", minimum = "1"))
+    @Parameter(name = "pageSize", in = ParameterIn.QUERY, required = true, description = "The number of learning paths per page", schema = @Schema(type = "integer", format = "int32", minimum = "1"))
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, description = "ID, USER_LOGIN, USER_NAME or PROGRESS", schema = @Schema(type = "string"))
+    @Parameter(name = "sortingOrder", in = ParameterIn.QUERY, description = "Sorts descending if missing", schema = @Schema(implementation = SortingOrder.class))
+    @Parameter(name = "searchTerm", in = ParameterIn.QUERY, description = "Part of the login or name. Matches every learning path if missing", schema = @Schema(type = "string"))
     @ApiResponse(responseCode = "200", description = "The requested page. resultsOnPage is omitted when the page is empty.")
-    @ApiResponse(responseCode = "400", description = NOT_ENABLED, content = @Content)
+    @ApiResponse(responseCode = "400", description = "Learning paths are not enabled for the course, or the page, the page size or the sorted column is invalid.", content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<SearchResultPageDTO<LearningPathInformationDTO>> getLearningPathsOnPage(@PathVariable long courseId,
             @Parameter(hidden = true) SearchTermPageableSearchDTO<String> search) {
@@ -209,7 +196,7 @@ public class LearningPathResource {
     @FeatureUsage(UserFeature.LEARNING_PATH_MANAGEMENT)
     @GetMapping("courses/{courseId}/learning-path/average-progress")
     @EnforceAtLeastInstructorInCourse
-    @Operation(summary = "Get the average learning path progress of a course", description = INSTRUCTOR)
+    @Operation(summary = "Get the average learning path progress of a course")
     @ApiResponse(responseCode = "200", description = "The average progress of the students of the course")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<LearningPathAverageProgressDTO> getAverageProgressForCourse(@PathVariable long courseId) {
@@ -228,7 +215,7 @@ public class LearningPathResource {
     @FeatureUsage(UserFeature.LEARNING_PATH_MANAGEMENT)
     @GetMapping("courses/{courseId}/learning-path-health")
     @EnforceAtLeastInstructorInCourse
-    @Operation(summary = "Get the health of the learning paths of a course", description = INSTRUCTOR)
+    @Operation(summary = "Get the health of the learning paths of a course")
     @ApiResponse(responseCode = "200", description = "The health status. A healthy course has an empty status, which is omitted from the response.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<LearningPathHealthDTO> getHealthStatusForCourse(@PathVariable long courseId) {
@@ -245,10 +232,10 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get a learning path", description = OWNER)
+    @Operation(summary = "Get a learning path")
     @ApiResponse(responseCode = "200", description = "The learning path")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
-    @ApiResponse(responseCode = "404", description = "The learning path does not exist.", content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathInformationDTO> getLearningPath(@PathVariable long learningPathId) {
         log.debug("REST request to get learning path with id: {}", learningPathId);
         final var learningPath = learningPathRepository.findWithEagerUserByIdElseThrow(learningPathId);
@@ -267,10 +254,10 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}/competency-graph")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the competency graph of a learning path", description = "Node values are the mastery progress of the owner (MASTERY_PROGRESS). "
-            + OWNER_OR_INSTRUCTOR)
+    @Operation(summary = "Get the competency graph of a learning path", description = "Each node carries the mastery progress of the owner as a percentage.")
     @ApiResponse(responseCode = "200", description = "The competency graph. Empty node or edge lists are omitted.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathCompetencyGraphDTO> getLearningPathCompetencyGraph(@PathVariable long learningPathId) {
         log.debug("REST request to get competency graph for learning path with id: {}", learningPathId);
         LearningPath learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
@@ -291,8 +278,7 @@ public class LearningPathResource {
     @GetMapping("courses/{courseId}/learning-path/competency-instructor-graph")
     @FeatureToggle(Feature.LearningPaths)
     @EnforceAtLeastInstructorInCourse
-    @Operation(summary = "Get the competency graph of a course", description = "Node values are the average mastery progress of the students (AVERAGE_MASTERY_PROGRESS). "
-            + INSTRUCTOR)
+    @Operation(summary = "Get the competency graph of a course", description = "Each node carries the average mastery progress of the students, from 0 to 1.")
     @ApiResponse(responseCode = "200", description = "The competency graph. Empty node or edge lists are omitted.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<LearningPathCompetencyGraphDTO> getLearningPathCompetencyInstructorGraph(@PathVariable long courseId) {
@@ -313,9 +299,10 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}/relative-navigation")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the navigation of a learning path relative to a learning object", description = OWNER)
+    @Operation(summary = "Get the navigation of a learning path relative to a learning object")
     @ApiResponse(responseCode = "200", description = "The navigation. A missing predecessor, current or successor learning object is omitted.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathNavigationDTO> getRelativeLearningPathNavigation(@PathVariable @Valid long learningPathId, @RequestParam long learningObjectId,
             @RequestParam LearningObjectType learningObjectType, @RequestParam long competencyId, @RequestParam(defaultValue = "false") boolean repeatedTest) {
         log.debug("REST request to get navigation for learning path with id: {} relative to learning object with id: {} and type: {} in competency with id: {}", learningPathId,
@@ -336,10 +323,10 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}/navigation")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the navigation of a learning path", description = "The current learning object is the next uncompleted one, or the last completed one if all are completed. "
-            + OWNER)
+    @Operation(summary = "Get the navigation of a learning path", description = "The current learning object is the next uncompleted one, or the last completed one if all are completed.")
     @ApiResponse(responseCode = "200", description = "The navigation. A missing predecessor, current or successor learning object is omitted.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathNavigationDTO> getLearningPathNavigation(@PathVariable long learningPathId) {
         log.debug("REST request to get navigation for learning path with id: {}", learningPathId);
         var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
@@ -355,9 +342,10 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}/navigation-overview")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the navigation overview of a learning path", description = OWNER)
+    @Operation(summary = "Get the navigation overview of a learning path")
     @ApiResponse(responseCode = "200", description = "The learning objects in recommended order. An empty list is omitted.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathNavigationOverviewDTO> getLearningPathNavigationOverview(@PathVariable @Valid long learningPathId) {
         log.debug("REST request to get navigation overview for learning path with id: {}", learningPathId);
         return ResponseEntity.ok(learningPathService.getLearningPathNavigationOverview(learningPathId));
@@ -371,7 +359,7 @@ public class LearningPathResource {
      */
     @GetMapping("courses/{courseId}/learning-path/me")
     @EnforceAtLeastStudentInCourse
-    @Operation(summary = "Get your learning path in a course", description = COURSE_STUDENT)
+    @Operation(summary = "Get your learning path in a course")
     @ApiResponse(responseCode = "200", description = "The learning path of the current user")
     @ApiResponse(responseCode = "400", description = NOT_ENABLED, content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
@@ -390,9 +378,10 @@ public class LearningPathResource {
      */
     @PatchMapping("learning-paths/{learningPathId}/start")
     @EnforceAtLeastStudent
-    @Operation(summary = "Start your learning path", description = OWNER)
+    @Operation(summary = "Start your learning path")
     @ApiResponse(responseCode = "204", description = "The learning path was started. The response has no body.", content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     @ApiResponse(responseCode = "409", description = "The learning path was already started.", content = @Content)
     public ResponseEntity<Void> startLearningPathForCurrentUser(@PathVariable long learningPathId) {
         log.debug("REST request to start learning path with id: {}", learningPathId);
@@ -409,8 +398,8 @@ public class LearningPathResource {
      */
     @PostMapping("courses/{courseId}/learning-path")
     @EnforceAtLeastStudentInCourse
-    @Operation(summary = "Generate your learning path in a course", description = COURSE_STUDENT)
-    @ApiResponse(responseCode = "201", description = "The learning path was generated.", headers = @Header(name = "Location", description = "The path of the new learning path, /api/atlas/learning-paths/{learningPathId}", schema = @Schema(type = "string")))
+    @Operation(summary = "Generate your learning path in a course")
+    @ApiResponse(responseCode = "201", description = "The learning path was generated.")
     @ApiResponse(responseCode = "400", description = NOT_ENABLED, content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @ApiResponse(responseCode = "409", description = "The current user already has a learning path in the course.", content = @Content)
@@ -429,10 +418,10 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}/competency-progress")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the competency progress of a learning path", description = "Recomputes and stores the progress of the owner in every competency of the learning path. "
-            + OWNER_OR_INSTRUCTOR)
+    @Operation(summary = "Get the competency progress of a learning path", description = "Returns the stored progress of the owner in every competency of the learning path.")
     @ApiResponse(responseCode = "200", description = "The progress in each competency, in no particular order")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<Set<CompetencyProgressForLearningPathDTO>> getCompetencyProgressForLearningPath(@PathVariable long learningPathId) {
         log.debug("REST request to get competency progress for learning path: {}", learningPathId);
         var learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
@@ -448,9 +437,10 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}/competencies")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the competencies of a learning path in recommended order", description = OWNER_OR_INSTRUCTOR)
+    @Operation(summary = "Get the competencies of a learning path in recommended order")
     @ApiResponse(responseCode = "200", description = "The competencies in recommended order")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<List<CompetencyNameDTO>> getCompetencyOrderForLearningPath(@PathVariable long learningPathId) {
         log.debug("REST request to get competency order for learning path: {}", learningPathId);
         final var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
@@ -473,10 +463,11 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}/competencies/{competencyId}/learning-objects")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the learning objects of a competency in recommended order", description = "Completed learning objects come first, followed by the pending ones needed to master the competency. "
-            + OWNER_OR_INSTRUCTOR)
+    @Operation(summary = "Get the learning objects of a competency in recommended order", description = "Completed learning objects come first, followed by the pending ones needed to master the competency.")
     @ApiResponse(responseCode = "200", description = "The learning objects in recommended order")
+    @ApiResponse(responseCode = "400", description = "The competency is not part of the learning path.", content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<List<LearningPathNavigationObjectDTO>> getLearningObjectsForCompetency(@PathVariable long learningPathId, @PathVariable long competencyId) {
         log.debug("REST request to get learning objects for competency: {} in learning path: {}", competencyId, learningPathId);
         final var learningPath = learningPathRepositoryService.findWithEagerUserAndCourseAndCompetenciesByIdElseThrow(learningPathId);
