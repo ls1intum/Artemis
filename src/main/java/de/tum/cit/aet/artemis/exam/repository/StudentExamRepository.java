@@ -91,7 +91,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Optional<StudentExam> findWithStudentParticipationsById(long studentExamId);
 
     /**
-     * Link the already persisted participations to the attempt in exercise order. Managing the owning collection is enough to
+     * Link the already persisted participations to the attempt. Managing the owning collection is enough to
      * write the join rows without merging the detached exam, exercises and participations.
      *
      * @param studentExamId the practice exam attempt
@@ -99,7 +99,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
      * @return the links to use for conduction, including work another preparation already linked
      */
     @Transactional // ok because the association must be updated on the managed student exam
-    default List<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+    default Set<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
         var studentExam = getValueElseThrow(findWithStudentParticipationsById(studentExamId), studentExamId);
         var linked = studentExam.getStudentParticipations();
         // Keep a link that is at least as new, because autosave targets the newest participation. Replace older and incomplete links
@@ -118,7 +118,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
             linked.addAll(additions);
         }
-        return new ArrayList<>(linked);
+        return new HashSet<>(linked);
     }
 
     @Query("""

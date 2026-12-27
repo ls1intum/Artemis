@@ -630,9 +630,9 @@ public class StudentExamService {
         studentExam.setStudentParticipations(linked);
     }
 
-    private List<StudentParticipation> preparePracticeParticipations(long studentExamId, User student, List<Exercise> exercises, Set<Long> alreadyStarted,
+    private Set<StudentParticipation> preparePracticeParticipations(long studentExamId, User student, List<Exercise> exercises, Set<Long> alreadyStarted,
             List<StudentParticipation> generated) {
-        List<StudentParticipation> linked = List.of();
+        Set<StudentParticipation> linked = Set.of();
         try {
             setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, false, alreadyStarted, generated, true);
         }
@@ -645,12 +645,12 @@ public class StudentExamService {
         return linked;
     }
 
-    private List<StudentParticipation> linkPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+    private Set<StudentParticipation> linkPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
         try {
             return studentExamRepository.appendPracticeParticipations(studentExamId, generated);
         }
         catch (DataIntegrityViolationException conflict) {
-            // Concurrent writers can race for the same order position.
+            // Concurrent writers can link the same participation.
             var current = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId).getStudentParticipations();
             if (!current.containsAll(generated)) {
                 throw conflict;
