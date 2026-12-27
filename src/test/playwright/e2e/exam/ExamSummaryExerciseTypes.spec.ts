@@ -53,7 +53,7 @@ test.describe('Exam summary of file upload and programming exercises', { tag: '@
             await examParticipation.makeSubmission(exercise.id!, exercise.type!, exercise.additionalData);
         }
         await examParticipation.handInEarly();
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary();
 
         const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
         expect(summary.submitted).toBe(true);

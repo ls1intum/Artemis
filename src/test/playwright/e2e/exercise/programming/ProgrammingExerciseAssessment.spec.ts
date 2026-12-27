@@ -20,33 +20,32 @@ const complaint = "That feedback wasn't very useful!";
 test.describe('Programming exercise assessment', { tag: '@slow' }, () => {
     let course: Course;
     let exercise: ProgrammingExercise;
-    let dueDate: dayjs.Dayjs;
-    let assessmentDueDate: dayjs.Dayjs;
 
-    test.beforeEach('Creates a programming exercise and makes a student submission', async ({ login, page, courseManagementAPIRequests, exerciseAPIRequests }) => {
-        await login(admin);
-        course = await courseManagementAPIRequests.createCourse();
-        await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
-        await courseManagementAPIRequests.addTutorToCourse(course, tutor);
-        await courseManagementAPIRequests.addInstructorToCourse(course, instructor);
-        dueDate = dayjs().add(20, 'seconds');
-        assessmentDueDate = dueDate.add(25, 'seconds');
-        exercise = await exerciseAPIRequests.createProgrammingExercise({
-            course,
-            releaseDate: dayjs(),
-            dueDate: dueDate,
-            assessmentDate: assessmentDueDate,
-            assessmentType: ProgrammingExerciseAssessmentType.SEMI_AUTOMATIC,
-        });
-        await login(studentOne);
-        const response = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-        const participation: Participation = await response.json();
-        await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id!, javaPartiallySuccessfulSubmission);
-        const now = dayjs();
-        if (now.isBefore(dueDate)) {
-            await page.waitForTimeout(dueDate.diff(now, 'ms') + 2000);
-        }
-    });
+    test.beforeEach(
+        'Creates a programming exercise and makes a student submission',
+        async ({ login, courseManagementAPIRequests, exerciseAPIRequests, waitForParticipationBuildToFinish }) => {
+            await login(admin);
+            course = await courseManagementAPIRequests.createCourse();
+            await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
+            await courseManagementAPIRequests.addTutorToCourse(course, tutor);
+            await courseManagementAPIRequests.addInstructorToCourse(course, instructor);
+            exercise = await exerciseAPIRequests.createProgrammingExercise({
+                course,
+                releaseDate: dayjs(),
+                dueDate: dayjs().add(1, 'day'),
+                assessmentDate: dayjs().add(2, 'days'),
+                assessmentType: ProgrammingExerciseAssessmentType.SEMI_AUTOMATIC,
+            });
+            await login(studentOne);
+            const response = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
+            const participation: Participation = await response.json();
+            await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id!, javaPartiallySuccessfulSubmission);
+            // A tutor can only assess a submission that has an automatic result.
+            await waitForParticipationBuildToFinish(participation.id!, undefined, undefined, null);
+            await login(admin);
+            exercise = await exerciseAPIRequests.updateProgrammingExerciseDates(exercise, { dueDate: dayjs() });
+        },
+    );
 
     test('Assesses the programming exercise submission and verifies it', async ({
         login,
@@ -58,6 +57,7 @@ test.describe('Programming exercise assessment', { tag: '@slow' }, () => {
         programmingExerciseAssessment,
         programmingExerciseFeedback,
         exerciseResult,
+        exerciseAPIRequests,
     }) => {
         // Asses submission
         await login(tutor, '/courses');
@@ -70,11 +70,9 @@ test.describe('Programming exercise assessment', { tag: '@slow' }, () => {
         await programmingExerciseAssessment.addNewFeedback(tutorFeedbackPoints, tutorFeedback);
         const assessmentResponse = await programmingExerciseAssessment.submit();
         expect(assessmentResponse.status()).toBe(200);
-        // Wait until the assessment due date is over
-        const now = dayjs();
-        if (now.isBefore(assessmentDueDate)) {
-            await page.waitForTimeout(assessmentDueDate.diff(now, 'ms') + 2000);
-        }
+        // The student sees the assessment once the assessment due date is over
+        await login(admin);
+        await exerciseAPIRequests.updateProgrammingExerciseDates(exercise, { assessmentDueDate: dayjs() });
 
         // Verify assessment as student
         await login(studentOne, `/courses/${course.id!}/exercises/${exercise.id!}`);

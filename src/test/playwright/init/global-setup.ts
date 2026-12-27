@@ -28,7 +28,10 @@ async function globalSetup(config: FullConfig) {
 
     const readinessContext = await request.newContext({ ignoreHTTPSErrors: true });
     try {
-        await waitForServerReadiness(readinessContext, config.projects[0].use.baseURL ?? 'http://localhost:9000', process.env.MULTI_NODE_URLS);
+        // In the test container of the compose stacks this starts while the server is still booting, so it gets the time the health check of the server allows.
+        await waitForServerReadiness(readinessContext, config.projects[0].use.baseURL ?? 'http://localhost:9000', process.env.MULTI_NODE_URLS, {
+            timeoutMs: process.env.CI ? 600_000 : 120_000,
+        });
     } finally {
         await readinessContext.dispose();
     }
@@ -81,49 +84,19 @@ async function preAuthenticateUsers(): Promise<string | undefined> {
 
     console.log(`Pre-authenticating ${allUsers.length} users against ${baseURL}...`);
 
-    for (const user of allUsers) {
-        // Use a fresh context per user to avoid cookie contamination
-        const context = await request.newContext({ baseURL, ignoreHTTPSErrors: true });
-        try {
-            const response = await context.post('api/core/public/authenticate', {
-                data: { username: user.username, password: user.password, rememberMe: true },
-            });
-
-            if (response.ok()) {
-                // Extract JWT cookie from the response
-                const setCookieHeaders = response.headers()['set-cookie'];
-                if (setCookieHeaders) {
-                    const jwtMatch = setCookieHeaders.match(/jwt=([^;]+)/);
-                    if (jwtMatch) {
-                        tokens[user.username] = {
-                            value: jwtMatch[1],
-                            expires: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days
-                        };
-                        console.log(`  Authenticated: ${user.username}`);
-                        continue;
-                    }
-                }
-
-                // Fallback: try to get cookies from the context
-                const cookies = await context.storageState();
-                const jwtCookie = cookies.cookies.find((c) => c.name === 'jwt');
-                if (jwtCookie) {
-                    tokens[user.username] = {
-                        value: jwtCookie.value,
-                        expires: jwtCookie.expires * 1000,
-                    };
-                    console.log(`  Authenticated: ${user.username} (via cookie store)`);
-                } else {
-                    console.warn(`  Warning: No JWT cookie found for ${user.username}`);
-                }
-            } else {
-                console.warn(`  Warning: Auth failed for ${user.username}: ${response.status()}`);
-            }
-        } catch (error) {
-            console.warn(`  Warning: Could not authenticate ${user.username}: ${error}`);
-        } finally {
-            await context.dispose();
+    const results = await Promise.allSettled(allUsers.map((user) => authenticate(baseURL, user)));
+    const failures: string[] = [];
+    results.forEach((result, index) => {
+        const username = allUsers[index].username;
+        if (result.status === 'fulfilled') {
+            tokens[username] = result.value;
+        } else {
+            failures.push(`${username}: ${result.reason instanceof Error ? result.reason.message : 'request failed'}`);
         }
+    });
+    if (failures.length) {
+        // Every test needs these accounts, so stop here with the reason instead of failing in the first tests.
+        throw new Error(`Could not authenticate all test users against ${baseURL}:\n${failures.join('\n')}`);
     }
 
     // Save tokens to disk
@@ -132,6 +105,26 @@ async function preAuthenticateUsers(): Promise<string | undefined> {
     console.log(`Saved ${Object.keys(tokens).length} JWT tokens to ${JWT_TOKENS_PATH}`);
 
     return tokens[admin.username]?.value;
+}
+
+/** Logs a user in with a request context of its own, so that the cookies of two users never mix. */
+async function authenticate(baseURL: string, user: UserCredentials): Promise<{ value: string; expires: number }> {
+    const context = await request.newContext({ baseURL, ignoreHTTPSErrors: true });
+    try {
+        const response = await context.post('api/core/public/authenticate', {
+            data: { username: user.username, password: user.password, rememberMe: true },
+        });
+        if (!response.ok()) {
+            throw new Error(`HTTP ${response.status()}`);
+        }
+        const jwtCookie = (await context.storageState()).cookies.find((cookie) => cookie.name === 'jwt');
+        if (!jwtCookie) {
+            throw new Error('no JWT cookie in the response');
+        }
+        return { value: jwtCookie.value, expires: jwtCookie.expires * 1000 };
+    } finally {
+        await context.dispose();
+    }
 }
 
 /**

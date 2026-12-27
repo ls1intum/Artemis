@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 157 features, 1255 REST endpoints in 32 modules, and 84 interaction overrides.
+Currently 20 product areas, 156 features, 1250 REST endpoints in 32 modules, and 83 interaction overrides.
 
 ## Courses
 
@@ -446,7 +446,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| modeling | `ApollonDiagramResource` | 3 | 2 | 1 | 0 |
+| modeling | `ApollonDiagramResource` | 3 | 2 | 0 | 0 |
 | quiz | `QuizExerciseCreationUpdateResource` | 3 | 0 | 0 | 0 |
 | quiz | `QuizExerciseDeletionResource` | 1 | 0 | 0 | 0 |
 | quiz | `QuizExerciseResource` | 0 | 1 | 0 | 0 |
@@ -587,16 +587,6 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | exercise | `SubmissionResource` | 0 | 1 | 0 | 0 |
 | modeling | `ModelingAssessmentResource` | 1 | 1 | 0 | 0 |
 | text | `TextAssessmentResource` | 2 | 1 | 0 | 0 |
-
-### Tutor effort
-
-`TUTOR_EFFORT`: Statistics on the time tutors spend assessing.
-
-| Module | Resource | Actions | Views | Automatic | System |
-|--------|----------|--------:|------:|----------:|-------:|
-| assessment | `TutorEffortResource` | 0 | 1 | 0 | 0 |
-| text | `AdminTextAssessmentEventResource` | 0 | 1 | 0 | 0 |
-| text | `TextAssessmentEventResource` | 1 | 1 | 0 | 0 |
 
 ### Grading keys
 
@@ -1606,7 +1596,6 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/metis/exercises/{exerciseId}/config` (`METIS_CHECK_MANAGEMENT`)
 * `GET api/metis/exercises/{exerciseId}/group-windows` (`METIS_CHECK_MANAGEMENT`)
 * `GET api/metis/exercises/{exerciseId}/status` (`METIS_COMPREHENSION_CHECK`)
-* `GET api/modeling/apollon-diagrams/{diagramId}/title` (`QUIZ_AUTHORING`)
 * `GET api/notification/courses/info` (`COURSE_NOTIFICATIONS`)
 * `GET api/notification/public/system-notifications/active` (`SYSTEM_NOTIFICATIONS`)
 * `GET api/programming/plantuml/png` (`EXERCISE_DETAILS`)

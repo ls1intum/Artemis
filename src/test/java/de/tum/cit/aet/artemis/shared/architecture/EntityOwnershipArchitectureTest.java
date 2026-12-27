@@ -65,11 +65,8 @@ class EntityOwnershipArchitectureTest extends AbstractArchitectureTest {
      * that violate it cannot be repaired from what they carry, or the application detaches them on purpose.
      */
     private static final Set<String> PARENTS_THAT_ARE_STILL_NULLABLE = Set.of(
-            // a self-referencing tree, where a null parent is a legitimate root node
-            "de.tum.cit.aet.artemis.atlas.domain.competency.KnowledgeArea.parent",
             // rows exist today that carry no evidence of which parent they belonged to
-            "de.tum.cit.aet.artemis.exercise.domain.Submission.participation", "de.tum.cit.aet.artemis.exercise.domain.participation.Participation.exercise",
-            "de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement.plagiarismSubmission");
+            "de.tum.cit.aet.artemis.exercise.domain.Submission.participation", "de.tum.cit.aet.artemis.exercise.domain.participation.Participation.exercise");
 
     @Test
     void everyEntityIsARootOrDeclaresItsParent() {
@@ -108,7 +105,7 @@ class EntityOwnershipArchitectureTest extends AbstractArchitectureTest {
         // The two lists are the backlog this test exists to shrink. Pinning their size makes an addition a deliberate
         // edit with a reviewer attached, rather than the path of least resistance when a new entity does not fit.
         assertThat(ENTITIES_WITHOUT_A_DECLARED_PARENT).as("entities that cannot name a parent: move the foreign key onto the entity instead of adding to this list").hasSize(4);
-        assertThat(PARENTS_THAT_ARE_STILL_NULLABLE).as("parents the database still lets be null: require them instead of adding to this list").hasSize(4);
+        assertThat(PARENTS_THAT_ARE_STILL_NULLABLE).as("parents the database still lets be null: require them instead of adding to this list").hasSize(2);
     }
 
     private static Stream<JavaClass> entities() {

@@ -32,7 +32,8 @@ async function verifyFork({ pull, fetchImpl = fetch }) {
     if (
         matches.length !== 1 ||
         entry.commit?.sha !== pull.head.sha ||
-        entry.branch !== pull.head.ref ||
+        // Sonar names the branch of a fork with its owner, like the label of the pull request.
+        ![pull.head.ref, pull.head.label].includes(entry.branch) ||
         entry.target !== pull.base.ref ||
         typeof entry.analysisDate !== 'string' ||
         !/^\d{4}-\d{2}-\d{2}T/.test(entry.analysisDate) ||
@@ -111,6 +112,8 @@ async function findPrCoverage({ github, context, sha, base }) {
     }
     throw new Error('No successful exact-source test run with coverage artifacts and verified current target exists for this promoted PR');
 }
+// The full server suite has four shards. A promoted commit can have an older run, whose full suite had seven.
+const FULL_SUITE_SHARD_COUNTS = [4, 7];
 function coverageArtifacts(jobs, artifacts) {
     const tests = jobs.filter((job) => job.name.startsWith('Test / '));
     if (!tests.length || !tests.every((job) => ['success', 'skipped'].includes(job.conclusion))) return new Set();
@@ -121,7 +124,8 @@ function coverageArtifacts(jobs, artifacts) {
     for (const artifact of artifacts.filter((item) => !item.expired)) {
         if (['Vitest Coverage Report', 'Sonar Client Coverage'].includes(artifact.name) && succeeded('Test / Client Tests')) eligible.add(artifact.name);
         if (artifact.name === 'Sonar Server Coverage' && serverExecuted) eligible.add(artifact.name);
-        if (artifact.name === 'Server JaCoCo XML' && serverExecuted && shards.length === 7 && succeeded('Test / Server Tests Report')) eligible.add(artifact.name);
+        if (artifact.name === 'Server JaCoCo XML' && serverExecuted && FULL_SUITE_SHARD_COUNTS.includes(shards.length) && succeeded('Test / Server Tests Report'))
+            eligible.add(artifact.name);
     }
     if (serverExecuted && !eligible.has('Sonar Server Coverage') && !eligible.has('Server JaCoCo XML')) return new Set();
     return eligible;

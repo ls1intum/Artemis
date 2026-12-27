@@ -91,10 +91,13 @@ public class StudentExam extends AbstractAuditingEntity {
     @JsonIgnoreProperties("studentExam")
     private Set<ExamSession> examSessions = new HashSet<>();
 
-    @ManyToMany
-    @JoinTable(name = "student_exam_participation", joinColumns = @JoinColumn(name = "student_exam_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "participation_id", referencedColumnName = "id"))
-    @OrderColumn(name = "participation_order")
-    private List<StudentParticipation> studentParticipations = new ArrayList<>();
+    /**
+     * The participations of a practice attempt. Each attempt has its own, so a participation belongs to at most one student exam. The link is in its own table, because
+     * participations of courses have no student exam. Only practice attempts use it.
+     */
+    @OneToMany
+    @JoinTable(name = "student_exam_participation", joinColumns = @JoinColumn(name = "student_exam_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "participation_id", referencedColumnName = "id", unique = true))
+    private Set<StudentParticipation> studentParticipations = new HashSet<>();
 
     public Boolean isSubmitted() {
         return submitted;
@@ -203,11 +206,11 @@ public class StudentExam extends AbstractAuditingEntity {
         this.examSessions = examSessions;
     }
 
-    public List<StudentParticipation> getStudentParticipations() {
+    public Set<StudentParticipation> getStudentParticipations() {
         return studentParticipations;
     }
 
-    public void setStudentParticipations(List<StudentParticipation> studentParticipations) {
+    public void setStudentParticipations(Set<StudentParticipation> studentParticipations) {
         this.studentParticipations = studentParticipations;
     }
 

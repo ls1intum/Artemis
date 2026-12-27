@@ -13,14 +13,14 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { FileUploadResult } from '../model/file-upload-result';
 import { FileUploadAssessmentInput } from '../model/file-upload-assessment-input';
 import { FileUploadAssessmentUpdate } from '../model/file-upload-assessment-update';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class FileUploadAssessmentApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -36,7 +36,8 @@ export class FileUploadAssessmentApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/file-upload-submissions/${submissionId}/cancel-assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/file-upload-submissions/${submissionId}/cancel-assessment${query}`;
         return this.http.put<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -87,7 +88,8 @@ export class FileUploadAssessmentApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submit', submit);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/fileupload/file-upload-submissions/${submissionId}/feedback${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/file-upload-submissions/${submissionId}/feedback${query}`;
         return this.http.put<FileUploadResult>(url, fileUploadAssessmentInput, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -53,7 +53,7 @@ test.describe('Exam import', { tag: '@slow' }, () => {
         await login(instructor, `/course-management/${targetCourse.id}/exams`);
         await page.getByTestId('import-exam-button').click();
         const dialog = page.getByRole('dialog');
-        await dialog.locator('input[name="searchExcercise"]').fill(sourceExam.title!);
+        await dialog.getByRole('searchbox').fill(sourceExam.title!);
         const row = dialog.locator('tbody tr', { hasText: sourceExam.title! });
         await expect(row).toHaveCount(1);
         await expect(row).toContainText(SEED_COURSES.exerciseManagement.title ?? '');

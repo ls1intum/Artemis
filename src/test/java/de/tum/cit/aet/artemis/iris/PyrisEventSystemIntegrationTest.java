@@ -5,7 +5,6 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -396,7 +395,8 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(new NewResultEvent(result)).join();
 
         verify(irisChatSessionService, times(2)).handleNewResultEvent(any(NewResultEvent.class));
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
     }
 
     @Test
@@ -410,7 +410,8 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(new NewResultEvent(result)).join();
 
         verify(irisChatSessionService, times(1)).handleNewResultEvent(any(NewResultEvent.class));
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
     }
 
     @Test
@@ -426,7 +427,8 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(event).join();
 
         verify(irisChatSessionService, times(1)).handleNewResultEvent(event);
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
     }
 
     @Test
@@ -441,7 +443,8 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(event).join();
 
         verify(irisChatSessionService, times(1)).handleNewResultEvent(event);
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
     }
 
     @Test
@@ -455,8 +458,11 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         Result result = createSubmissionWithScore(teamParticipation, 40);
         var event = new NewResultEvent(result);
 
-        verify(irisChatSessionService, after(2000).never()).handleNewResultEvent(event);
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
+        pyrisEventService.trigger(event).join();
+
+        verify(irisChatSessionService, times(1)).handleNewResultEvent(event);
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), isNull(), any());
     }
 
     @Test
