@@ -91,6 +91,15 @@ test('accepts empty Sonar measures when only specs changed below the source root
     assert.deepEqual(await f.run(), { duplicatedLines: 0, duplicatedBlocks: 0, newLines: 0 });
 });
 
+for (const root of ['src/main/java', 'src/main/resources', 'src/core', 'src/buildagent', 'src/aiworker', 'src/worker']) {
+    test(`rejects empty Sonar measures when a file in ${root} changed`, async () => {
+        const f = fixture();
+        f.state.measures = [];
+        f.state.files[0].filename = `${root}/Example.java`;
+        await assert.rejects(f.run(), /unavailable Sonar metric/);
+    });
+}
+
 test('rejects empty Sonar measures when a source file became a spec', async () => {
     const f = fixture();
     f.state.measures = [];
