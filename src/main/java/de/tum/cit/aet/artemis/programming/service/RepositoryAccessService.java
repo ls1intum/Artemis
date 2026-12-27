@@ -344,20 +344,26 @@ public class RepositoryAccessService {
      * Finds the commit that the plagiarism check stored for the participation.
      *
      * @param programmingParticipation the participation whose compared commit is requested
+     * @param studentLogin             the login of the student who asks for the compared state, only the comparisons of their plagiarism case are considered
+     * @param plagiarismSubmissionId   the id of the compared submission the student looks at, null considers all comparisons of the case
      * @return the hash of the compared commit, empty if none was stored (e.g. results created before hashes were stored)
      */
-    public Optional<String> findStoredComparedCommitHash(ProgrammingExerciseParticipation programmingParticipation) {
-        return plagiarismAccessApi.flatMap(api -> api.findComparedCommitHash(programmingParticipation.getProgrammingExercise().getId(), programmingParticipation.getId()));
+    public Optional<String> findStoredComparedCommitHash(ProgrammingExerciseParticipation programmingParticipation, String studentLogin, @Nullable Long plagiarismSubmissionId) {
+        return plagiarismAccessApi.flatMap(api -> api.findComparedCommitHash(programmingParticipation.getProgrammingExercise().getId(), programmingParticipation.getId(),
+                studentLogin, plagiarismSubmissionId));
     }
 
     /**
      * Finds when the most recent plagiarism check that compared the participation was created.
      *
      * @param programmingParticipation the participation that was compared
+     * @param studentLogin             the login of the student who asks for the compared state, only the comparisons of their plagiarism case are considered
+     * @param plagiarismSubmissionId   the id of the compared submission the student looks at, null considers all comparisons of the case
      * @return the creation date of the most recent result, empty if the participation was not compared
      */
-    public Optional<Instant> findComparisonCreatedDate(ProgrammingExerciseParticipation programmingParticipation) {
-        return plagiarismAccessApi.flatMap(api -> api.findComparisonCreatedDate(programmingParticipation.getProgrammingExercise().getId(), programmingParticipation.getId()));
+    public Optional<Instant> findComparisonCreatedDate(ProgrammingExerciseParticipation programmingParticipation, String studentLogin, @Nullable Long plagiarismSubmissionId) {
+        return plagiarismAccessApi.flatMap(api -> api.findComparisonCreatedDate(programmingParticipation.getProgrammingExercise().getId(), programmingParticipation.getId(),
+                studentLogin, plagiarismSubmissionId));
     }
 
     public void checkHasAccessToOfflineIDEElseThrow(ProgrammingExercise exercise, User user) throws AccessForbiddenException {

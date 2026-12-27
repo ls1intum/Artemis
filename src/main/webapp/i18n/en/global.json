@@ -2,6 +2,10 @@
     "global": {
         "title": "Artemis",
         "browsehappy": "You are using an <strong>outdated</strong> browser. Please <a href=\"https://browsehappy.com/?locale=en\">update your browser</a> to improve your experience.",
+        "inputNumber": {
+            "increment": "Increase value",
+            "decrement": "Decrease value"
+        },
         "generic": {
             "yes": "Yes",
             "no": "No",
@@ -46,7 +50,11 @@
             "sundayShort": "Sun"
         },
         "importTable": {
-            "searchPlaceholder": "Search"
+            "searchPlaceholder": "Search by title",
+            "selectPage": "Select all on this page",
+            "selected": "{{ count }} selected",
+            "clearSelection": "Clear selection",
+            "importSelected": "Import ({{ count }})"
         },
         "search": {
             "title": "Search",
@@ -250,13 +258,6 @@
                 "shortAnswerMapping": "Short Answer Mapping",
                 "programmingExerciseTestCase": "Programming Exercise Test Case",
                 "exerciseHint": "Exercise Hint",
-                "exerciseTypes": {
-                    "programming": "Programming",
-                    "modeling": "Modeling",
-                    "text": "Text",
-                    "fileUpload": "File Upload",
-                    "quiz": "Quiz"
-                },
                 "messages": {
                     "post": "Post",
                     "answerPost": "Reply",
@@ -319,6 +320,7 @@
                     "buildQueue": "Build Overview",
                     "cleanup": "Cleanup",
                     "features": "Features",
+                    "exerciseStyles": "Exercise styles",
                     "imprint": "Imprint",
                     "privacy": "Privacy",
                     "notifications": "Notifications",
@@ -331,7 +333,6 @@
                 "collapseMenu": "Collapse Menu (Ctrl + M)",
                 "expandMenu": "Expand Menu (Ctrl + M)",
                 "upcomingExamsAndExercises": "Upcoming exams & exercises",
-                "userManagement": "User management",
                 "organizationManagement": "Organization management",
                 "systemNotifications": "System notifications",
                 "courseRequests": "Course requests",
@@ -558,11 +559,7 @@
             "addTutorial": "Add tutorial",
             "addExam": "Add exam",
             "addCompetency": "Add competency",
-            "addFaq": "Add FAQ",
-            "addStudent": "Add student",
-            "addTutor": "Add tutor",
-            "addEditor": "Add editor",
-            "addInstructor": "Add instructor"
+            "addFaq": "Add FAQ"
         },
         "detail": {
             "field": "Field",

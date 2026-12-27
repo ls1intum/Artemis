@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.text.domain.TextAssessmentEvent;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.dto.TextAssessmentEventInputDTO;
 import de.tum.cit.aet.artemis.text.repository.TextSubmissionRepository;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing TextAssessmentEventResource.
@@ -88,6 +89,7 @@ public class TextAssessmentEventResource {
     @PostMapping("event-insights/text-assessment/events")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "201", description = "The assessment event was stored.")
     public ResponseEntity<Void> addAssessmentEvent(@RequestBody TextAssessmentEventInputDTO dto) throws URISyntaxException {
         log.debug("REST request to save assessmentEvent : {}", dto);
 

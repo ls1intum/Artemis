@@ -1,30 +1,32 @@
 import { TranslateService } from '@ngx-translate/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { forkJoin, of } from 'rxjs';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { EMPTY, finalize, forkJoin, switchMap, tap } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { SortService } from 'app/foundation/service/sort.service';
+import { ScoreTable } from 'app/assessment/manage/score-table/score-table';
+import { ScoreTableFiltersComponent } from 'app/assessment/manage/score-table/score-table-filters.component';
+import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { downloadCsv } from 'app/foundation/util/csv-download.util';
 import {
     AggregatedExamResult,
     AggregatedExerciseGroupResult,
     AggregatedExerciseResult,
-    ExamScoreDTO,
+    ExamScoreBucket,
+    ExamScoreSummary,
     ExerciseGroup,
     StudentResult,
     TableState,
 } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
-import { ParticipantScoreApi } from 'app/openapi/api/participant-score-api';
-import { Score } from 'app/openapi/model/score';
-import { captureException } from 'app/core/error-reporting/capture-exception';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
+import { GradingScaleApi } from 'app/openapi/api/grading-scale-api';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { declareExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { mean, median, standardDeviation } from 'app/foundation/util/statistics.util';
@@ -38,7 +40,7 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { CsvExportRowBuilder } from 'app/shared-ui/export/row-builder/csv-export-row-builder';
 import { ExcelExportRowBuilder } from 'app/shared-ui/export/row-builder/excel-export-row-builder';
 import { CsvExportOptions } from 'app/shared-ui/export/modal/export-modal.component';
-import { ExportRow, ExportRowBuilder } from 'app/shared-ui/export/row-builder/export-row-builder';
+import { ExportRow } from 'app/shared-ui/export/row-builder/export-row-builder';
 import * as XLSX from '@e965/xlsx';
 import { VERSION } from 'app/app.constants';
 import {
@@ -72,15 +74,20 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
-import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTableDirective, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { CommonModule } from '@angular/common';
-import { GradingScaleDTO, toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
+import { gradeTypeByResponse, toGradingScale } from 'app/assessment/shared/util/grading-scale-response.util';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+
+type ExamExportColumns = Pick<ExamScoreSummary, 'exerciseGroups' | 'perAttemptMaxima' | 'bonusStrategy' | 'presentationScoreThreshold' | 'plagiarism' | 'bonusPlagiarism'> & {
+    gradeType?: GradeType;
+    accuracyOfScores?: number;
+};
 
 export enum MedianType {
     PASSED,
@@ -111,22 +118,26 @@ export enum MedianType {
         CourseTitleBarTitleDirective,
         CourseTitleBarActionsDirective,
         TumAetUiTableLayoutComponent,
+        ScoreTableFiltersComponent,
+        TumAetUiPaginatorComponent,
+        TumAetUiTooltipDirective,
     ],
 })
 export class ExamScoresComponent implements OnInit {
     private route = inject(ActivatedRoute);
     private examService = inject(ExamManagementService);
-    private sortService = inject(SortService);
+    private readonly destroyRef = inject(DestroyRef);
     private alertService = inject(AlertService);
     private localeConversionService = inject(LocaleConversionService);
-    private participantScoreApi = inject(ParticipantScoreApi);
     private gradingService = inject(GradingService);
+    private gradingScaleApi = inject(GradingScaleApi);
     private courseManagementService = inject(CourseManagementService);
     private readonly translateService = inject(TranslateService);
 
-    readonly examScoreDTO = signal<ExamScoreDTO>(undefined!);
+    readonly examScoreDTO = signal<ExamScoreSummary>(undefined!);
     readonly exerciseGroups = signal<ExerciseGroup[]>(undefined!);
-    readonly studentResults = signal<StudentResult[]>(undefined!);
+    protected readonly isFinite = Number.isFinite;
+    readonly studentResults = signal<StudentResult[]>([]);
 
     // Data structures for calculated statistics
     // TODO: Cache already calculated filter dependent statistics
@@ -153,16 +164,17 @@ export class ExamScoresComponent implements OnInit {
     readonly ButtonSize = ButtonSize;
     readonly BonusStrategy = BonusStrategy;
 
-    // exam score dtos
-    studentIdToExamScoreDTOs: Map<number, Score> = new Map<number, Score>();
-
-    readonly predicate = signal('id');
-    readonly ascending = signal(false);
+    private readonly scoreRows = viewChild<ElementRef<HTMLTableElement>>('scoreRows');
+    readonly table = new ScoreTable(this.scoreRows);
+    readonly exporting = signal(false);
+    private courseId!: number;
+    readonly buckets = computed(() => this.examScoreDTO()?.buckets ?? []);
+    readonly studentCount = computed(() => this.buckets().reduce((sum, bucket) => sum + bucket.count, 0));
     readonly isLoading = signal(true);
     readonly filterForSubmittedExams = signal(false);
     readonly filterForNonEmptySubmissions = signal(false);
 
-    readonly hasPerAttemptMaxima = computed(() => this.studentResults()?.some((result) => result.maxPoints !== undefined) ?? false);
+    readonly hasPerAttemptMaxima = computed(() => this.examScoreDTO()?.perAttemptMaxima ?? false);
 
     readonly gradingScaleExists = signal(false);
     readonly gradingScale = signal<GradingScale | undefined>(undefined);
@@ -184,112 +196,78 @@ export class ExamScoresComponent implements OnInit {
     faExclamationTriangle = faExclamationTriangle;
 
     ngOnInit() {
-        this.route.params.subscribe((params) => {
-            const getExamScoresObservable = this.examService.getExamScores(params['courseId'], params['examId']);
-            // alternative exam scores calculation using participant scores table
-            const findExamScoresObservable = this.participantScoreApi.getScoresOfExam(params['examId']).pipe(catchError(() => of(undefined)));
-
-            // find grading scale if one exists and handle case when it doesn't
-            const gradingScaleObservable = this.gradingService
-                .findGradingScaleForExam(params['courseId'], params['examId'])
-                .pipe(catchError(() => of(new HttpResponse<GradingScaleDTO>())));
-
-            this.courseManagementService.findForInstructor(params['courseId']).subscribe((courseResponse) => {
-                this.course.set(courseResponse.body!);
+        this.route.params
+            .pipe(
+                switchMap(({ courseId, examId }) => {
+                    this.courseId = courseId;
+                    this.isLoading.set(true);
+                    this.studentResults.set([]);
+                    this.examScoreDTO.set(undefined!);
+                    return this.table.pages(
+                        'name',
+                        (query) => this.examService.getExamScorePage(courseId, examId, query),
+                        () => this.refreshScoreSettings(courseId, examId),
+                    );
+                }),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe((page) => {
+                this.isLoading.set(false);
+                this.studentResults.set(page?.rows ?? []);
+                if (!page?.summary) {
+                    return;
+                }
+                const summary = page.summary;
+                this.examScoreDTO.set(summary);
+                this.hasSecondCorrectionAndStarted.set(summary.hasSecondCorrectionAndStarted);
+                this.exerciseGroups.set(this.uniqueGroupTitles(summary.exerciseGroups ?? []));
+                this.hasBonus.set(this.gradingScaleExists() ? summary.bonusStrategy : undefined);
+                this.hasPlagiarismVerdicts.set(summary.plagiarism);
+                this.hasPlagiarismVerdictsInBonusSource.set(summary.bonusPlagiarism);
+                this.presentationScoreThreshold.set(summary.presentationScoreThreshold);
+                if (this.studentCount() && this.exerciseGroups().length) {
+                    this.calculateExamStatistics();
+                    this.updateSubmissionStatistics();
+                }
             });
+    }
 
-            forkJoin([getExamScoresObservable, findExamScoresObservable, gradingScaleObservable]).subscribe({
-                next: ([getExamScoresResponse, findExamScoresResponse, gradingScaleResponse]) => {
-                    this.examScoreDTO.set(getExamScoresResponse.body!);
-                    if (this.examScoreDTO()) {
-                        this.hasSecondCorrectionAndStarted.set(this.examScoreDTO().hasSecondCorrectionAndStarted);
-                        this.studentResults.set(this.examScoreDTO().studentResults);
-                        this.exerciseGroups.set(this.examScoreDTO().exerciseGroups);
+    private loadScoreSettings(courseId: number, examId: number) {
+        return forkJoin([this.gradingScaleApi.getGradingScaleForExam(courseId, examId), this.courseManagementService.findForInstructor(courseId)]);
+    }
 
-                        const titleMap = new Map<string, number>();
-                        if (this.exerciseGroups()) {
-                            for (const exerciseGroup of this.exerciseGroups()) {
-                                if (titleMap.has(exerciseGroup.title)) {
-                                    const currentValue = titleMap.get(exerciseGroup.title);
-                                    titleMap.set(exerciseGroup.title, currentValue! + 1);
-                                } else {
-                                    titleMap.set(exerciseGroup.title, 1);
-                                }
-                            }
-
-                            // this workaround is necessary if the exam has exercise groups with the same title (we add the id to make it unique)
-                            for (const exerciseGroup of this.exerciseGroups()) {
-                                if (titleMap.has(exerciseGroup.title) && titleMap.get(exerciseGroup.title)! > 1) {
-                                    exerciseGroup.title = `${exerciseGroup.title} (id=${exerciseGroup.id})`;
-                                }
-                            }
-                        }
-                    }
-                    // set the grading scale if it exists for the exam
-                    if (gradingScaleResponse.body) {
-                        this.gradingScaleExists.set(true);
-                        this.gradingScale.set(toEntity(gradingScaleResponse.body, this.course()));
-                        this.isBonus.set(this.gradingScale()!.gradeType === GradeType.BONUS);
-                        this.hasBonus.set(this.studentResults()?.find((studentResult) => studentResult?.gradeWithBonus)?.gradeWithBonus?.bonusStrategy);
-                        this.gradingScale()!.gradeSteps = this.gradingService.sortGradeSteps(this.gradingScale()!.gradeSteps);
-                        this.hasNumericGrades.set(!this.gradingScale()!.gradeSteps.some((step) => isNaN(Number(step.gradeName))));
-                    }
-                    // Only try to calculate statistics if the exam has exercise groups and student results
-                    if (this.studentResults() && this.exerciseGroups()) {
-                        this.hasPlagiarismVerdicts.set(this.studentResults().some((studentResult) => studentResult.mostSeverePlagiarismVerdict));
-                        this.hasPlagiarismVerdictsInBonusSource.set(
-                            this.hasBonus() && this.studentResults().some((studentResult) => studentResult.gradeWithBonus?.mostSeverePlagiarismVerdict),
-                        );
-
-                        if (this.hasBonus()) {
-                            const firstStudentResultWithPresentationScore = this.studentResults().find((studentResult) => studentResult.gradeWithBonus?.presentationScoreThreshold);
-                            this.presentationScoreThreshold.set(firstStudentResultWithPresentationScore?.gradeWithBonus!.presentationScoreThreshold);
-                        }
-
-                        // Exam statistics must only be calculated once as they are not filter dependent
-                        this.calculateExamStatistics();
-                        this.calculateFilterDependentStatistics();
-                        const medianType = this.gradingScaleExists() && !this.isBonus() ? MedianType.PASSED : MedianType.OVERALL;
-                        // if a grading scale exists and the scoring type is not bonus, per default the median of all passed exams is shown.
-                        // We need to set the value for the overall median in order to show it next to the checkbox
-                        if (medianType === MedianType.PASSED) {
-                            // We pass MedianType.OVERALL since we want the median of all exams to be shown, not only of the submitted exams
-                            this.setOverallChartMedianDependingOfExamsIncluded(MedianType.OVERALL);
-                            this.showOverallMedian.set(false);
-                        }
-                        this.determineAndHighlightChartMedian(medianType);
-                    }
-                    this.isLoading.set(false);
-                    this.compareNewExamScoresCalculationWithOldCalculation(findExamScoresResponse);
-                },
-                error: (res: HttpErrorResponse) => {
-                    onError(this.alertService, res);
-                    this.isLoading.set(false);
-                },
-            });
-        });
+    private refreshScoreSettings(courseId: number, examId: number) {
+        return this.loadScoreSettings(courseId, examId).pipe(
+            tap(([grading, course]) => {
+                const scale = grading ? toGradingScale(grading, course.body!) : undefined;
+                if (scale) {
+                    scale.gradeSteps = this.gradingService.sortGradeSteps(scale.gradeSteps);
+                }
+                this.course.set(course.body!);
+                this.gradingScaleExists.set(!!scale);
+                this.gradingScale.set(scale);
+                this.isBonus.set(scale?.gradeType === GradeType.BONUS);
+                this.hasNumericGrades.set(!!scale && scale.gradeSteps.every((step) => !isNaN(Number(step.gradeName))));
+            }),
+        );
     }
 
     toggleFilterForSubmittedExam() {
         this.filterForSubmittedExams.set(!this.filterForSubmittedExams());
+        this.updateSubmissionStatistics();
+        this.updateValuesAccordingToFilter();
+    }
+
+    private updateSubmissionStatistics() {
         this.calculateFilterDependentStatistics();
         const overallMedianType = this.filterForSubmittedExams() ? MedianType.SUBMITTED : MedianType.OVERALL;
-        /*
-        if a grading scale exists that is not configured as bonus, we have to update the
-        overall median value as we only encounter submitted exams now.
-        For the median of all passed exams this is not necessary, as an exam can only pass
-        if it is submitted.
-         */
-        if (this.gradingScaleExists() && !this.isBonus()) {
+        const showPassed = this.gradingScaleExists() && !this.isBonus();
+        if (showPassed) {
             this.setOverallChartMedianDependingOfExamsIncluded(overallMedianType);
-            this.showOverallMedian.set(false);
-            this.showPassedMedian.set(true);
-            this.determineAndHighlightChartMedian(MedianType.PASSED);
-        } else {
-            this.showOverallMedian.set(true);
-            this.determineAndHighlightChartMedian(overallMedianType);
         }
-        this.updateValuesAccordingToFilter();
+        this.showOverallMedian.set(!showPassed);
+        this.showPassedMedian.set(showPassed);
+        this.determineAndHighlightChartMedian(showPassed ? MedianType.PASSED : overallMedianType);
     }
 
     toggleFilterForNonEmptySubmission() {
@@ -330,186 +308,72 @@ export class ExamScoresComponent implements OnInit {
      * 2. Distribution of scores
      */
     private calculateFilterDependentStatistics() {
-        this.noOfExamsFiltered = 0;
-        const scoresToVisualize: number[] = [];
-        const gradesWithBonusToVisualize: string[] = [];
+        const buckets = this.buckets().filter((bucket) => !this.filterForSubmittedExams() || bucket.submitted);
+        this.scores.set(buckets.flatMap((bucket) => bucket.scores ?? []));
+        this.gradesWithBonus.set(buckets.flatMap((bucket) => bucket.finalGrades ?? []));
+        this.noOfExamsFiltered = this.scores().length;
 
-        // Create data structures holding the statistics for all exercise groups and exercises
-        const groupIdToGroupResults = new Map<number, AggregatedExerciseGroupResult>();
-        for (const exerciseGroup of this.exerciseGroups()) {
-            // Practice metadata includes pending/manual assignments; the server's legacy counts only include scored entries.
-            const assignments = this.hasPerAttemptMaxima()
-                ? this.studentResults().flatMap((result) => {
-                      const assignment = result.exerciseGroupIdToExerciseResult?.[exerciseGroup.id];
-                      return assignment ? [assignment] : [];
-                  })
-                : undefined;
-            const groupResult = new AggregatedExerciseGroupResult(
-                exerciseGroup.id,
-                exerciseGroup.title,
-                exerciseGroup.maxPoints,
-                assignments?.length ?? exerciseGroup.numberOfParticipants,
-            );
-            // We initialize the data structure for exercises here as it can happen that no student was assigned to an exercise
-            exerciseGroup.containedExercises.forEach((exerciseInfo) => {
-                const type = declareExerciseType(exerciseInfo);
-                const participants = assignments?.filter((assignment) => assignment.exerciseId === exerciseInfo.exerciseId).length ?? exerciseInfo.numberOfParticipants;
-                const exerciseResult = new AggregatedExerciseResult(exerciseInfo.exerciseId, exerciseInfo.title, exerciseInfo.maxPoints, participants, type!);
-                groupResult.exerciseResults.push(exerciseResult);
-            });
-            groupIdToGroupResults.set(exerciseGroup.id, groupResult);
-        }
-
-        // Calculate the total points and number of participants when filters apply for each exercise group and exercise
-        for (const studentResult of this.studentResults()) {
-            // Do not take un-submitted exams into account for the exercise statistics if the option was set
-            if (!studentResult.submitted && this.filterForSubmittedExams()) {
-                continue;
-            }
-            if (!this.isUnscoredTestAttempt(studentResult)) {
-                scoresToVisualize.push(studentResult.overallScoreAchieved ?? 0);
-                if (this.hasBonus()) {
-                    gradesWithBonusToVisualize.push(studentResult.gradeWithBonus?.finalGrade?.toString() ?? '');
-                }
-                this.noOfExamsFiltered++;
-            }
-            if (!studentResult.exerciseGroupIdToExerciseResult) {
-                continue;
-            }
-            const entries = Object.entries(studentResult.exerciseGroupIdToExerciseResult);
-
-            for (const [exGroupId, studentExerciseResult] of entries) {
-                // Ignore exercise results with only empty submission if the option was set
-                if (!studentExerciseResult.hasNonEmptySubmission && this.filterForNonEmptySubmissions()) {
-                    continue;
-                }
-                // Update the exerciseGroup statistic
-                const exGroupResult = groupIdToGroupResults.get(Number(exGroupId));
-                if (!exGroupResult) {
-                    // This should never be thrown. Indicates that the information in the ExamScoresDTO is inconsistent
-                    throw new Error(`ExerciseGroup with id ${exGroupId} does not exist in this exam!`);
-                }
-                exGroupResult.noOfParticipantsWithFilter++;
-
-                // Update the specific exercise statistic
-                const exerciseResult = exGroupResult.exerciseResults.find((exResult) => exResult.exerciseId === studentExerciseResult.exerciseId);
-                if (!exerciseResult) {
-                    // This should never be thrown. Indicates that the information in the ExamScoresDTO is inconsistent
-                    throw new Error(`Exercise with id ${studentExerciseResult.exerciseId} does not exist in this exam!`);
-                }
-                exerciseResult.noOfParticipantsWithFilter++;
-                // Assignment/submission metadata remains meaningful before an exercise has a score.
-                const points = studentExerciseResult.achievedPoints;
-                if (points == null || !Number.isFinite(points) || !Number.isFinite(studentExerciseResult.achievedScore)) {
-                    continue;
-                }
-                exGroupResult.noOfScoredParticipantsWithFilter++;
-                exGroupResult.totalPoints += points;
-                exerciseResult.noOfScoredParticipantsWithFilter++;
-                exerciseResult.totalPoints += points;
+        const groups = new Map<number, AggregatedExerciseGroupResult>();
+        const exercises = new Map<number, AggregatedExerciseResult>();
+        for (const group of this.exerciseGroups()) {
+            const result = new AggregatedExerciseGroupResult(group.id, group.title, group.maxPoints, this.hasPerAttemptMaxima() ? 0 : group.numberOfParticipants);
+            groups.set(group.id, result);
+            for (const info of group.containedExercises ?? []) {
+                const exercise = new AggregatedExerciseResult(
+                    info.exerciseId,
+                    info.title,
+                    info.maxPoints,
+                    this.hasPerAttemptMaxima() ? 0 : info.numberOfParticipants,
+                    declareExerciseType(info)!,
+                );
+                result.exerciseResults.push(exercise);
+                exercises.set(info.exerciseId, exercise);
             }
         }
-        // Calculate exercise group and exercise statistics
-        const exerciseGroupResults = Array.from(groupIdToGroupResults.values());
-        this.calculateExerciseGroupStatistics(exerciseGroupResults);
-        this.scores.set([...scoresToVisualize]);
-        this.gradesWithBonus.set(gradesWithBonusToVisualize);
+        for (const totals of this.examScoreDTO().exerciseTotals ?? []) {
+            const group = groups.get(totals.groupId)!;
+            const exercise = exercises.get(totals.exerciseId)!;
+            for (const target of [group, exercise]) {
+                if (this.hasPerAttemptMaxima()) {
+                    target.totalParticipants += totals.count;
+                }
+                if ((this.filterForSubmittedExams() && !totals.submitted) || (this.filterForNonEmptySubmissions() && !totals.nonEmpty)) {
+                    continue;
+                }
+                target.noOfParticipantsWithFilter += totals.count;
+                target.noOfScoredParticipantsWithFilter += totals.scored;
+                target.totalPoints += totals.points;
+            }
+        }
+        this.calculateExerciseGroupStatistics([...groups.values()]);
     }
 
     /**
      * Calculates statistics on exam granularity for passed exams, submitted exams, and for all exams.
      */
     private calculateExamStatistics() {
-        let numberNonEmptySubmissions = 0;
-        let numberNonEmptySubmittedSubmissions = 0;
-        let numberSubmitted = 0;
-
-        const studentPointsPassed: number[] = [];
-        const studentPointsSubmitted: number[] = [];
-        const studentPointsTotal: number[] = [];
-
-        const studentPointsPassedInFirstCorrectionRound: number[] = [];
-        const studentPointsSubmittedInFirstCorrectionRound: number[] = [];
-        const studentPointsTotalInFirstCorrectionRound: number[] = [];
-
-        const studentGradesPassed: number[] = [];
-        const studentGradesSubmitted: number[] = [];
-        const studentGradesTotal: number[] = [];
-
-        const studentGradesPassedInFirstCorrectionRound: number[] = [];
-        const studentGradesSubmittedInFirstCorrectionRound: number[] = [];
-        const studentGradesTotalInFirstCorrectionRound: number[] = [];
-
-        // Collect student points independent of the filter settings
-        for (const studentResult of this.studentResults()) {
-            if (studentResult.submitted) {
-                numberSubmitted++;
-            }
-            if (Object.values(studentResult.exerciseGroupIdToExerciseResult ?? {}).some((result) => result.hasNonEmptySubmission)) {
-                numberNonEmptySubmissions++;
-                if (studentResult.submitted) {
-                    numberNonEmptySubmittedSubmissions++;
-                }
-            }
-            if (this.isUnscoredTestAttempt(studentResult)) {
-                continue;
-            }
-            studentPointsTotal.push(studentResult.overallPointsAchieved!);
-            studentPointsTotalInFirstCorrectionRound.push(studentResult.overallPointsAchievedInFirstCorrection!);
-            if (studentResult.submitted) {
-                studentPointsSubmitted.push(studentResult.overallPointsAchieved!);
-                studentPointsSubmittedInFirstCorrectionRound.push(studentResult.overallPointsAchievedInFirstCorrection!);
-                if (studentResult.hasPassed) {
-                    studentPointsPassed.push(studentResult.overallPointsAchieved!);
-                    studentPointsPassedInFirstCorrectionRound.push(studentResult.overallPointsAchievedInFirstCorrection!);
-                }
-            }
-            if (this.gradingScaleExists() && this.hasNumericGrades()) {
-                const grade = Number(studentResult.overallGrade);
-                const gradeInFirstCorrection = Number(studentResult.overallGradeInFirstCorrection);
-                studentGradesTotal.push(grade);
-                studentGradesTotalInFirstCorrectionRound.push(gradeInFirstCorrection);
-                if (studentResult.submitted) {
-                    studentGradesSubmitted.push(grade);
-                    studentGradesSubmittedInFirstCorrectionRound.push(gradeInFirstCorrection);
-                    if (studentResult.hasPassed) {
-                        studentGradesPassed.push(grade);
-                        studentGradesPassedInFirstCorrectionRound.push(gradeInFirstCorrection);
-                    }
-                }
-            }
-        }
-        // Calculate statistics for passed exams
-        let examStatistics = this.calculatePassedExamStatistics(
-            new AggregatedExamResult(),
-            studentPointsPassed,
-            studentPointsPassedInFirstCorrectionRound,
-            studentGradesPassed,
-            studentGradesPassedInFirstCorrectionRound,
-        );
-        // Calculate statistics for submitted exams
-        examStatistics = this.calculateSubmittedExamStatistics(
-            examStatistics,
-            studentPointsSubmitted,
-            studentPointsSubmittedInFirstCorrectionRound,
-            studentGradesSubmitted,
-            studentGradesSubmittedInFirstCorrectionRound,
-        );
-        // Calculate total statistics
-        this.aggregatedExamResults.set(
-            this.calculateTotalExamStatistics(
-                examStatistics,
-                studentPointsTotal,
-                studentPointsTotalInFirstCorrectionRound,
-                studentGradesTotal,
-                studentGradesTotalInFirstCorrectionRound,
-            ),
-        );
-        this.aggregatedExamResults().noOfExamsNonEmpty = numberNonEmptySubmissions;
-        this.aggregatedExamResults().noOfExamsSubmittedAndNotEmpty = numberNonEmptySubmittedSubmissions;
-        this.aggregatedExamResults().noOfRegisteredUsers = this.studentResults().length;
-        this.aggregatedExamResults().noOfExamsSubmitted = numberSubmitted;
+        const all = this.buckets();
+        const submitted = all.filter((bucket) => bucket.submitted);
+        const passed = submitted.filter((bucket) => bucket.passed);
+        const result = new AggregatedExamResult();
+        this.calculatePassedExamStatistics(result, ...this.distributions(passed));
+        this.calculateSubmittedExamStatistics(result, ...this.distributions(submitted));
+        this.calculateTotalExamStatistics(result, ...this.distributions(all));
+        result.noOfRegisteredUsers = this.studentCount();
+        result.noOfExamsSubmitted = submitted.reduce((sum, bucket) => sum + bucket.count, 0);
+        result.noOfExamsNonEmpty = all.filter((bucket) => bucket.nonEmpty).reduce((sum, bucket) => sum + bucket.count, 0);
+        result.noOfExamsSubmittedAndNotEmpty = submitted.filter((bucket) => bucket.nonEmpty).reduce((sum, bucket) => sum + bucket.count, 0);
+        this.aggregatedExamResults.set(result);
         this.updateValuesAccordingToFilter();
+    }
+
+    private distributions(buckets: ExamScoreBucket[]): [number[], number[], number[], number[]] {
+        return [
+            buckets.flatMap((bucket) => bucket.points ?? []),
+            buckets.flatMap((bucket) => bucket.firstPoints ?? []),
+            buckets.flatMap((bucket) => bucket.grades ?? []).map(Number),
+            buckets.flatMap((bucket) => bucket.firstGrades ?? []).map(Number),
+        ];
     }
 
     private isUnscoredTestAttempt(result: StudentResult): boolean {
@@ -528,21 +392,16 @@ export class ExamScoresComponent implements OnInit {
         if (!this.hasPerAttemptMaxima()) {
             return legacyValue;
         }
-        const scores = this.studentResults()
-            .filter((result) => {
-                if (this.isUnscoredTestAttempt(result)) {
-                    return false;
-                }
-                const nonEmpty = Object.values(result.exerciseGroupIdToExerciseResult ?? {}).some((exercise) => exercise.hasNonEmptySubmission);
-                return (
+        const scores = this.buckets()
+            .filter(
+                (bucket) =>
                     subset === 'all' ||
-                    (subset === 'submitted' && result.submitted) ||
-                    (subset === 'passed' && result.submitted && result.hasPassed) ||
-                    (subset === 'nonEmpty' && nonEmpty) ||
-                    (subset === 'submittedNonEmpty' && result.submitted && nonEmpty)
-                );
-            })
-            .map((result) => result.overallScoreAchieved ?? 0);
+                    (subset === 'submitted' && bucket.submitted) ||
+                    (subset === 'passed' && bucket.submitted && bucket.passed) ||
+                    (subset === 'nonEmpty' && bucket.nonEmpty) ||
+                    (subset === 'submittedNonEmpty' && bucket.submitted && bucket.nonEmpty),
+            )
+            .flatMap((bucket) => bucket.scores ?? []);
         return scores.length > 0 ? statistic(scores) : 0;
     }
 
@@ -566,10 +425,10 @@ export class ExamScoresComponent implements OnInit {
                 examStatistics.medianRelativePassed = this.calculateScoreStatistic(median, 'passed', (examStatistics.medianPassed / this.examScoreDTO().maxPoints) * 100);
                 examStatistics.meanGradePassed = this.gradingService.findMatchingGradeStep(this.gradingScale()!.gradeSteps, examStatistics.meanPointsRelativePassed)!.gradeName;
                 examStatistics.medianGradePassed = this.gradingService.findMatchingGradeStep(this.gradingScale()!.gradeSteps, examStatistics.medianRelativePassed)!.gradeName;
-                examStatistics.standardGradeDeviationPassed = this.hasNumericGrades() ? standardDeviation(studentGradesPassed) : undefined;
+                examStatistics.standardGradeDeviationPassed = this.hasNumericGrades() && studentGradesPassed.length > 0 ? standardDeviation(studentGradesPassed) : undefined;
             }
             // Calculate statistics for the first assessments of passed exams if second correction exists
-            if (this.hasSecondCorrectionAndStarted()) {
+            if (this.hasSecondCorrectionAndStarted() && studentPointsPassedInFirstCorrectionRound.length > 0) {
                 examStatistics.meanPointsPassedInFirstCorrection = mean(studentPointsPassedInFirstCorrectionRound);
                 examStatistics.medianPassedInFirstCorrection = median(studentPointsPassedInFirstCorrectionRound);
                 examStatistics.standardDeviationPassedInFirstCorrection = standardDeviation(studentPointsPassedInFirstCorrectionRound);
@@ -584,9 +443,8 @@ export class ExamScoresComponent implements OnInit {
                         this.gradingScale()!.gradeSteps,
                         examStatistics.medianRelativePassedInFirstCorrection,
                     )!.gradeName;
-                    examStatistics.standardGradeDeviationPassedInFirstCorrection = this.hasNumericGrades()
-                        ? standardDeviation(studentGradesPassedInFirstCorrectionRound)
-                        : undefined;
+                    examStatistics.standardGradeDeviationPassedInFirstCorrection =
+                        this.hasNumericGrades() && studentGradesPassedInFirstCorrectionRound.length > 0 ? standardDeviation(studentGradesPassedInFirstCorrectionRound) : undefined;
                 }
             }
         }
@@ -623,11 +481,12 @@ export class ExamScoresComponent implements OnInit {
                         this.gradingScale()!.gradeSteps,
                         examStatistics.medianRelativeSubmitted,
                     )!.gradeName;
-                    examStatistics.standardGradeDeviationSubmitted = this.hasNumericGrades() ? standardDeviation(studentGradesSubmitted) : undefined;
+                    examStatistics.standardGradeDeviationSubmitted =
+                        this.hasNumericGrades() && studentGradesSubmitted.length > 0 ? standardDeviation(studentGradesSubmitted) : undefined;
                 }
             }
             // Calculate statistics for the first assessments of submitted exams if second correction exists
-            if (this.hasSecondCorrectionAndStarted()) {
+            if (this.hasSecondCorrectionAndStarted() && studentPointsSubmittedInFirstCorrectionRound.length > 0) {
                 examStatistics.meanPointsInFirstCorrection = mean(studentPointsSubmittedInFirstCorrectionRound);
                 examStatistics.medianInFirstCorrection = median(studentPointsSubmittedInFirstCorrectionRound);
                 examStatistics.standardDeviationInFirstCorrection = standardDeviation(studentPointsSubmittedInFirstCorrectionRound);
@@ -643,9 +502,10 @@ export class ExamScoresComponent implements OnInit {
                             this.gradingScale()!.gradeSteps,
                             examStatistics.medianRelativeInFirstCorrection,
                         )!.gradeName;
-                        examStatistics.standardGradeDeviationInFirstCorrection = this.hasNumericGrades()
-                            ? standardDeviation(studentGradesSubmittedInFirstCorrectionRound)
-                            : undefined;
+                        examStatistics.standardGradeDeviationInFirstCorrection =
+                            this.hasNumericGrades() && studentGradesSubmittedInFirstCorrectionRound.length > 0
+                                ? standardDeviation(studentGradesSubmittedInFirstCorrectionRound)
+                                : undefined;
                     }
                 }
             }
@@ -673,11 +533,11 @@ export class ExamScoresComponent implements OnInit {
                 if (this.gradingScaleExists()) {
                     examStatistics.meanGradeTotal = this.gradingService.findMatchingGradeStep(this.gradingScale()!.gradeSteps, examStatistics.meanPointsRelativeTotal)!.gradeName;
                     examStatistics.medianGradeTotal = this.gradingService.findMatchingGradeStep(this.gradingScale()!.gradeSteps, examStatistics.medianRelativeTotal)!.gradeName;
-                    examStatistics.standardGradeDeviationTotal = this.hasNumericGrades() ? standardDeviation(studentGradesTotal) : undefined;
+                    examStatistics.standardGradeDeviationTotal = this.hasNumericGrades() && studentGradesTotal.length > 0 ? standardDeviation(studentGradesTotal) : undefined;
                 }
             }
             // Calculate total statistics if second correction exists
-            if (this.hasSecondCorrectionAndStarted()) {
+            if (this.hasSecondCorrectionAndStarted() && studentPointsTotalInFirstCorrectionRound.length > 0) {
                 examStatistics.meanPointsTotalInFirstCorrection = mean(studentPointsTotalInFirstCorrectionRound);
                 examStatistics.medianTotalInFirstCorrection = median(studentPointsTotalInFirstCorrectionRound);
                 examStatistics.standardDeviationTotalInFirstCorrection = standardDeviation(studentPointsTotalInFirstCorrectionRound);
@@ -693,9 +553,10 @@ export class ExamScoresComponent implements OnInit {
                             this.gradingScale()!.gradeSteps,
                             examStatistics.medianRelativeTotalInFirstCorrection,
                         )!.gradeName;
-                        examStatistics.standardGradeDeviationTotalInFirstCorrection = this.hasNumericGrades()
-                            ? standardDeviation(studentGradesTotalInFirstCorrectionRound)
-                            : undefined;
+                        examStatistics.standardGradeDeviationTotalInFirstCorrection =
+                            this.hasNumericGrades() && studentGradesTotalInFirstCorrectionRound.length > 0
+                                ? standardDeviation(studentGradesTotalInFirstCorrectionRound)
+                                : undefined;
                     }
                 }
             }
@@ -703,33 +564,61 @@ export class ExamScoresComponent implements OnInit {
         return examStatistics;
     }
 
-    onSortChange(event: TumAetUiTableSortEvent) {
-        this.predicate.set(event.field);
-        this.ascending.set(event.order > 0);
-        this.sortRows();
-    }
-
-    sortRows() {
-        this.sortService.sortByProperty(this.examScoreDTO().studentResults, this.predicate(), this.ascending());
-        this.studentResults.set([...this.examScoreDTO().studentResults]);
-    }
-
-    /**
-     * Method for exporting exam results
-     * @param customCsvOptions If present, a CSV file is exported, otherwise an Excel file.
-     */
-    exportExamResults(customCsvOptions?: CsvExportOptions) {
-        const headers = this.generateExportColumnNames();
-
-        const rows = this.studentResults().map((studentResult) => {
-            return this.convertToExportRow(studentResult, customCsvOptions);
-        });
-
-        if (customCsvOptions) {
-            this.exportAsCsv(headers, rows, customCsvOptions);
-        } else {
-            this.exportAsExcel(headers, rows);
+    /** Group titles are the column keys in both the table and the exported file. */
+    private uniqueGroupTitles(groups: ExerciseGroup[]) {
+        const counts = new Map<string, number>();
+        for (const group of groups) {
+            counts.set(group.title, (counts.get(group.title) ?? 0) + 1);
         }
+        for (const group of groups) {
+            if (counts.get(group.title)! > 1) {
+                group.title = `${group.title} (id=${group.id})`;
+            }
+        }
+        return groups;
+    }
+
+    /** Fetch all attempts for export, independent of the current search, filters and page. */
+    exportExamResults(customCsvOptions?: CsvExportOptions) {
+        const exam = this.examScoreDTO();
+        if (!exam || this.exporting()) {
+            return;
+        }
+        this.exporting.set(true);
+        const courseId = this.courseId;
+        forkJoin([this.examService.getExamScores(courseId, exam.examId), this.loadScoreSettings(courseId, exam.examId)])
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                catchError((error: HttpErrorResponse) => {
+                    onError(this.alertService, error);
+                    return EMPTY;
+                }),
+                finalize(() => this.exporting.set(false)),
+            )
+            .subscribe(([scores, [scale, course]]) => {
+                if (this.courseId !== courseId || this.examScoreDTO()?.examId !== exam.examId) {
+                    return;
+                }
+                const students = scores.studentResults ?? [];
+                // An assessment or a verdict may have changed since the table was opened.
+                const columns: ExamExportColumns = {
+                    exerciseGroups: this.uniqueGroupTitles(scores.exerciseGroups ?? []),
+                    gradeType: scale?.gradeSteps.gradeType && gradeTypeByResponse[scale.gradeSteps.gradeType],
+                    accuracyOfScores: course.body?.accuracyOfScores,
+                    perAttemptMaxima: students.some((row) => row.maxPoints != null),
+                    bonusStrategy: students.find((row) => row.gradeWithBonus?.bonusStrategy)?.gradeWithBonus?.bonusStrategy,
+                    presentationScoreThreshold: students.find((row) => row.gradeWithBonus?.presentationScoreThreshold != null)?.gradeWithBonus?.presentationScoreThreshold,
+                    plagiarism: students.some((row) => !!row.mostSeverePlagiarismVerdict),
+                    bonusPlagiarism: students.some((row) => !!row.gradeWithBonus?.mostSeverePlagiarismVerdict),
+                };
+                const headers = this.generateExportColumnNames(columns);
+                const rows = students.map((student) => this.convertToExportRow(student, columns, customCsvOptions));
+                if (customCsvOptions) {
+                    this.exportAsCsv(headers, rows, customCsvOptions);
+                } else {
+                    this.exportAsExcel(headers, rows);
+                }
+            });
     }
 
     /**
@@ -780,28 +669,28 @@ export class ExamScoresComponent implements OnInit {
     /**
      * Generates the list of columns that should be part of the exported file.
      */
-    private generateExportColumnNames(): Array<string> {
+    private generateExportColumnNames(columns: ExamExportColumns): Array<string> {
         const headers = [NAME_KEY, USERNAME_KEY, EMAIL_KEY, REGISTRATION_NUMBER_KEY];
-        this.exerciseGroups().forEach((exerciseGroup) => {
+        columns.exerciseGroups.forEach((exerciseGroup) => {
             headers.push(`${exerciseGroup.title} ${EXAM_ASSIGNED_EXERCISE}`, `${exerciseGroup.title} ${EXAM_ACHIEVED_POINTS}`, `${exerciseGroup.title} ${EXAM_ACHIEVED_SCORE}`);
         });
-        if (this.hasPerAttemptMaxima()) {
+        if (columns.perAttemptMaxima) {
             headers.push(EXAM_MAX_POINTS_KEY);
         }
         headers.push(EXAM_OVERALL_POINTS_KEY, EXAM_OVERALL_SCORE_KEY);
-        if (this.gradingScaleExists()) {
-            headers.push(this.isBonus() ? BONUS_KEY : GRADE_KEY, ...this.bonusExportColumnNames());
+        if (columns.gradeType) {
+            headers.push(columns.gradeType === GradeType.BONUS ? BONUS_KEY : GRADE_KEY, ...this.bonusExportColumnNames(columns));
         }
         headers.push(EXAM_SUBMITTED);
-        if (this.gradingScaleExists() && !this.isBonus()) {
+        if (columns.gradeType === GradeType.GRADE) {
             headers.push(EXAM_PASSED);
         }
 
-        if (this.hasPlagiarismVerdicts()) {
+        if (columns.plagiarism) {
             headers.push(PLAGIARISM_VERDICT_KEY);
         }
 
-        if (this.hasPlagiarismVerdictsInBonusSource()) {
+        if (columns.bonusPlagiarism) {
             headers.push(PLAGIARISM_VERDICT_IN_BONUS_SOURCE_KEY);
         }
 
@@ -809,41 +698,32 @@ export class ExamScoresComponent implements OnInit {
     }
 
     /** Additional export columns for the configured bonus source. */
-    private bonusExportColumnNames(): string[] {
-        if (!this.hasBonus()) {
+    private bonusExportColumnNames(columns: ExamExportColumns): string[] {
+        if (!columns.bonusStrategy) {
             return [];
         }
         const headers = [];
-        if (this.presentationScoreThreshold() != undefined) {
-            headers.push(`${PRESENTATION_SCORE_IN_BONUS_SOURCE_KEY} ${this.presentationScoreThreshold()}`);
+        if (columns.presentationScoreThreshold != undefined) {
+            headers.push(`${PRESENTATION_SCORE_IN_BONUS_SOURCE_KEY} ${columns.presentationScoreThreshold}`);
         }
-        headers.push(this.hasBonus() === BonusStrategy.POINTS ? BONUS_POINTS_KEY : BONUS_GRADE_KEY, FINAL_GRADE_KEY);
+        headers.push(columns.bonusStrategy === BonusStrategy.POINTS ? BONUS_POINTS_KEY : BONUS_GRADE_KEY, FINAL_GRADE_KEY);
         return headers;
     }
 
     /**
-     * Constructs a new export row builder for an export row.
-     * @param csvExportOptions If present, constructs a CSV row builder with these options, otherwise an Excel row builder is returned.
-     */
-    private newRowBuilder(csvExportOptions?: CsvExportOptions): ExportRowBuilder {
-        if (csvExportOptions) {
-            return new CsvExportRowBuilder(csvExportOptions.decimalSeparator, this.course()?.accuracyOfScores);
-        } else {
-            return new ExcelExportRowBuilder(this.course()?.accuracyOfScores);
-        }
-    }
-
-    /**
      * Generates the export rows from a student's result
-     * @param studentResult
+     * @param studentResult the result of one attempt
+     * @param columns columns selected for the complete export
      * @param csvExportOptions If present, this method generates a CSV row with these options, otherwise an Excel row is returned.
      */
-    private convertToExportRow(studentResult: StudentResult, csvExportOptions?: CsvExportOptions): ExportRow {
-        const rowData = this.newRowBuilder(csvExportOptions);
+    private convertToExportRow(studentResult: StudentResult, columns: ExamExportColumns, csvExportOptions?: CsvExportOptions): ExportRow {
+        const rowData = csvExportOptions
+            ? new CsvExportRowBuilder(csvExportOptions.decimalSeparator, columns.accuracyOfScores)
+            : new ExcelExportRowBuilder(columns.accuracyOfScores);
 
         rowData.setUserInformation(studentResult.name, studentResult.login, studentResult.email, studentResult.registrationNumber);
 
-        this.exerciseGroups().forEach((exerciseGroup) => {
+        columns.exerciseGroups.forEach((exerciseGroup) => {
             const exerciseResult = studentResult.exerciseGroupIdToExerciseResult?.[exerciseGroup.id];
             if (exerciseResult) {
                 rowData.set(`${exerciseGroup.title} ${EXAM_ASSIGNED_EXERCISE}`, exerciseResult.title);
@@ -861,27 +741,27 @@ export class ExamScoresComponent implements OnInit {
         }
         rowData.setPoints(EXAM_OVERALL_POINTS_KEY, studentResult.overallPointsAchieved);
         rowData.setScore(EXAM_OVERALL_SCORE_KEY, studentResult.overallScoreAchieved);
-        if (this.gradingScaleExists()) {
-            rowData.set(this.isBonus() ? BONUS_KEY : GRADE_KEY, studentResult.overallGrade);
-            if (this.hasBonus()) {
-                if (this.presentationScoreThreshold() != undefined) {
-                    rowData.set(`${PRESENTATION_SCORE_IN_BONUS_SOURCE_KEY} ${this.presentationScoreThreshold()}`, studentResult.gradeWithBonus?.achievedPresentationScore);
+        if (columns.gradeType) {
+            rowData.set(columns.gradeType === GradeType.BONUS ? BONUS_KEY : GRADE_KEY, studentResult.overallGrade);
+            if (columns.bonusStrategy) {
+                if (columns.presentationScoreThreshold != undefined) {
+                    rowData.set(`${PRESENTATION_SCORE_IN_BONUS_SOURCE_KEY} ${columns.presentationScoreThreshold}`, studentResult.gradeWithBonus?.achievedPresentationScore);
                 }
-                rowData.set(this.hasBonus() === BonusStrategy.POINTS ? BONUS_POINTS_KEY : BONUS_GRADE_KEY, studentResult.gradeWithBonus?.bonusGrade);
+                rowData.set(columns.bonusStrategy === BonusStrategy.POINTS ? BONUS_POINTS_KEY : BONUS_GRADE_KEY, studentResult.gradeWithBonus?.bonusGrade);
                 rowData.set(FINAL_GRADE_KEY, studentResult.gradeWithBonus?.pending ? '' : (studentResult.gradeWithBonus?.finalGrade ?? studentResult.overallGrade));
             }
         }
         rowData.set(EXAM_SUBMITTED, studentResult.submitted ? 'yes' : 'no');
-        if (this.gradingScaleExists() && !this.isBonus()) {
+        if (columns.gradeType === GradeType.GRADE) {
             const passed = studentResult.hasPassed ? 'yes' : 'no';
             rowData.set(EXAM_PASSED, this.isUnscoredTestAttempt(studentResult) ? '' : passed);
         }
 
-        if (this.hasPlagiarismVerdicts()) {
+        if (columns.plagiarism) {
             rowData.set(PLAGIARISM_VERDICT_KEY, studentResult.mostSeverePlagiarismVerdict);
         }
 
-        if (this.hasPlagiarismVerdictsInBonusSource()) {
+        if (columns.bonusPlagiarism) {
             rowData.set(PLAGIARISM_VERDICT_IN_BONUS_SOURCE_KEY, studentResult.gradeWithBonus?.mostSeverePlagiarismVerdict);
         }
 
@@ -895,54 +775,6 @@ export class ExamScoresComponent implements OnInit {
      */
     roundAndPerformLocalConversion(points: number | undefined): string {
         return points == null || !Number.isFinite(points) ? '-' : this.localize(roundValueSpecifiedByCourseSettings(points, this.course()));
-    }
-
-    /**
-     * This method compares the exam scores computed via the two approaches on the server (one using
-     * participation -> submission -> result and the other one using the participationScores table)
-     * In the future we might switch to the server side method, so we use this method to detect discrepancies.
-     * @param examScoreDTOs the exam scores sent from the server (new calculation method)
-     */
-    private compareNewExamScoresCalculationWithOldCalculation(examScoreDTOs: Score[] | undefined) {
-        if (!this.studentResults() || !examScoreDTOs) {
-            return;
-        }
-        for (const examScoreDTO of examScoreDTOs) {
-            this.studentIdToExamScoreDTOs.set(examScoreDTO.studentId!, examScoreDTO);
-        }
-        for (const studentResult of this.studentResults()) {
-            if (this.isUnscoredTestAttempt(studentResult)) {
-                continue;
-            }
-            const overAllPoints = roundValueSpecifiedByCourseSettings(studentResult.overallPointsAchieved, this.course());
-            const overallScore = roundValueSpecifiedByCourseSettings(studentResult.overallScoreAchieved, this.course());
-
-            const regularCalculation = {
-                scoreAchieved: overallScore,
-                pointsAchieved: overAllPoints,
-            };
-            // checking if the same as in the exam scores map
-            const examScoreDTO = this.studentIdToExamScoreDTOs.get(studentResult.userId);
-            if (!examScoreDTO) {
-                // Only the id of the student locates the discrepancy. The report must not contain the login or the scores of a student,
-                // as it is written to the console of whoever has this page open.
-                this.reportScoreCalculationError(`Exam scores of the student with the ID ${studentResult.userId} are not included in the new calculation`);
-            } else {
-                examScoreDTO.scoreAchieved = roundValueSpecifiedByCourseSettings(examScoreDTO.scoreAchieved, this.course());
-                examScoreDTO.pointsAchieved = roundValueSpecifiedByCourseSettings(examScoreDTO.pointsAchieved, this.course());
-
-                if (Math.abs(examScoreDTO.pointsAchieved - regularCalculation.pointsAchieved) > 0.1) {
-                    this.reportScoreCalculationError(`Different exam points of the student with the ID ${studentResult.userId} in the new calculation`);
-                }
-                if (Math.abs(examScoreDTO.scoreAchieved - regularCalculation.scoreAchieved) > 0.1) {
-                    this.reportScoreCalculationError(`Different exam score of the student with the ID ${studentResult.userId} in the new calculation`);
-                }
-            }
-        }
-    }
-
-    reportScoreCalculationError(errorMessage: string) {
-        captureException(new Error(errorMessage));
     }
 
     /**
@@ -1069,26 +901,8 @@ export class ExamScoresComponent implements OnInit {
         if (this.aggregatedExamResults().meanPointsSubmittedAndNonEmpty) {
             return;
         }
-        const overallPointsSubmittedAndNonEmpty: number[] = [];
-        const pointsSubmittedAndNonEmptyInFirstCorrection: number[] = [];
-        let submittedAndNonEmptyGrades: number[] = [];
-        let submittedAndNonEmptyGradesInFirstCorrection: number[] = [];
-        this.studentResults().forEach((result) => {
-            if (this.isUnscoredTestAttempt(result)) {
-                return;
-            }
-            if (result.exerciseGroupIdToExerciseResult) {
-                const hasAtLeastOneSubmission = Object.entries(result.exerciseGroupIdToExerciseResult).some(([, exerciseResult]) => exerciseResult.hasNonEmptySubmission);
-                if (result.submitted && hasAtLeastOneSubmission) {
-                    overallPointsSubmittedAndNonEmpty.push(result.overallPointsAchieved ?? 0);
-                    submittedAndNonEmptyGrades = this.collectOverallGrades(submittedAndNonEmptyGrades, result);
-                    if (this.hasSecondCorrectionAndStarted()) {
-                        pointsSubmittedAndNonEmptyInFirstCorrection.push(result.overallPointsAchievedInFirstCorrection ?? 0);
-                        submittedAndNonEmptyGradesInFirstCorrection = this.collectOverallGradesInFirstCorrection(submittedAndNonEmptyGradesInFirstCorrection, result);
-                    }
-                }
-            }
-        });
+        const [overallPointsSubmittedAndNonEmpty, pointsSubmittedAndNonEmptyInFirstCorrection, submittedAndNonEmptyGrades, submittedAndNonEmptyGradesInFirstCorrection] =
+            this.distributions(this.buckets().filter((bucket) => bucket.submitted && bucket.nonEmpty));
         this.determineMeanMedianAndStandardDeviationSubmittedAndNonEmpty(overallPointsSubmittedAndNonEmpty);
         this.determineMeanMedianAndStandardDeviationSubmittedAndNonEmptyInFirstCorrection(pointsSubmittedAndNonEmptyInFirstCorrection);
         if (this.gradingScaleExists() && !this.isBonus()) {
@@ -1186,26 +1000,9 @@ export class ExamScoresComponent implements OnInit {
         if (this.aggregatedExamResults().meanPointsNonEmpty) {
             return;
         }
-        const overallPointsNonEmpty: number[] = [];
-        const pointsNonEmptyInFirstCorrection: number[] = [];
-        let nonEmptyGrades: number[] = [];
-        let nonEmptyGradesInFirstCorrection: number[] = [];
-        this.studentResults().forEach((result) => {
-            if (this.isUnscoredTestAttempt(result)) {
-                return;
-            }
-            if (result.exerciseGroupIdToExerciseResult) {
-                const hasAtLeastOneSubmission = Object.entries(result.exerciseGroupIdToExerciseResult).some(([, exerciseResult]) => exerciseResult.hasNonEmptySubmission);
-                if (hasAtLeastOneSubmission) {
-                    overallPointsNonEmpty.push(result.overallPointsAchieved ?? 0);
-                    nonEmptyGrades = this.collectOverallGrades(nonEmptyGrades, result);
-                    if (this.hasSecondCorrectionAndStarted()) {
-                        pointsNonEmptyInFirstCorrection.push(result.overallPointsAchievedInFirstCorrection ?? 0);
-                        nonEmptyGradesInFirstCorrection = this.collectOverallGradesInFirstCorrection(nonEmptyGradesInFirstCorrection, result);
-                    }
-                }
-            }
-        });
+        const [overallPointsNonEmpty, pointsNonEmptyInFirstCorrection, nonEmptyGrades, nonEmptyGradesInFirstCorrection] = this.distributions(
+            this.buckets().filter((bucket) => bucket.nonEmpty),
+        );
         this.determineMeanMedianAndStandardDeviationNonEmpty(overallPointsNonEmpty);
         this.determineMeanMedianAndStandardDeviationNonEmptyInFirstCorrection(pointsNonEmptyInFirstCorrection);
         if (this.gradingScale() && !this.isBonus()) {
@@ -1293,32 +1090,6 @@ export class ExamScoresComponent implements OnInit {
                 )!.gradeName;
             }
         }
-    }
-
-    /**
-     * Auxiliary method in order to collect all numeric overall grades for the exam
-     * @param grades the currently collected overall grades
-     * @param result the result containing a numeric or not numeric overall grade
-     * @returns updated array of collected grades
-     */
-    private collectOverallGrades(grades: number[], result: StudentResult): number[] {
-        if (this.gradingScaleExists() && this.hasNumericGrades()) {
-            grades.push(Number(result.overallGrade));
-        }
-        return grades;
-    }
-
-    /**
-     * Auxiliary method in order to collect all numeric grades after first correction round for the exam
-     * @param grades the currently collected grades after first correction round
-     * @param result the result containing a numeric or not numeric grade after first correction round
-     * @returns updated array of collected grades
-     */
-    private collectOverallGradesInFirstCorrection(grades: number[], result: StudentResult): number[] {
-        if (this.gradingScaleExists() && this.hasNumericGrades()) {
-            grades.push(Number(result.overallGradeInFirstCorrection));
-        }
-        return grades;
     }
 
     /**

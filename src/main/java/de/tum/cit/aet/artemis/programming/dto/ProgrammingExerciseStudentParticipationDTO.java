@@ -115,6 +115,16 @@ public record ProgrammingExerciseStudentParticipationDTO(Long id, String type, I
                 null, submissionCount, exercise, submissions);
     }
 
+    /**
+     * The participation for a user who does not teach the course, see {@link ProgrammingExerciseResponseDTO#withoutStaffContent()}.
+     *
+     * @return a copy whose exercise has no content that is meant for the teaching staff
+     */
+    public ProgrammingExerciseStudentParticipationDTO withoutStaffContentOfExercise() {
+        return new ProgrammingExerciseStudentParticipationDTO(id, type, initializationState, initializationDate, individualDueDate, testRun, repositoryUri, branch, buildPlanId,
+                participantName, participantIdentifier, student, team, submissionCount, exercise == null ? null : exercise.withoutStaffContent(), submissions);
+    }
+
     private static List<ProgrammingSubmissionWithResultsDTO> mapSubmissions(ProgrammingExerciseStudentParticipation participation) {
         if (participation.getSubmissions() == null || !Hibernate.isInitialized(participation.getSubmissions())) {
             return null;

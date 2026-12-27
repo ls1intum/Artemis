@@ -10,7 +10,7 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Feedback, FeedbackCorrectionError, FeedbackCorrectionErrorType, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
-import { UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel } from '@tumaet/apollon/model';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ExampleModelingSubmissionComponent } from 'app/modeling/manage/example-modeling/example-modeling-submission.component';
@@ -920,6 +920,20 @@ describe('Example Modeling Submission Component', () => {
         expect(assessmentSpy).toHaveBeenCalledOnce();
         expect(comp.assessmentMode()).toBe(true);
         expect(result.feedbacks).toEqual(comp.assessments());
+    });
+
+    it('reopens an example that has no assessment yet', () => {
+        vi.spyOn(service, 'getExampleSubmission').mockReturnValue(of(detailOf(exampleSubmission)));
+        const httpMock = TestBed.inject(HttpTestingController);
+
+        comp.ngOnInit();
+        httpMock.expectOne((request) => request.url.startsWith('api/exercise/exercises/')).flush(exercise);
+        // The server answers an empty body until the instructor saves the first assessment of the example.
+        httpMock.expectOne(`/api/modeling/exercises/${EXERCISE_ID}/modeling-submissions/${submission.id}/example-assessment`).flush(null);
+
+        expect(comp.result()).toBeUndefined();
+        expect(comp.referencedFeedback()).toEqual([]);
+        httpMock.verify();
     });
 
     it('should call get exampleAssessment in toComplete mode', () => {

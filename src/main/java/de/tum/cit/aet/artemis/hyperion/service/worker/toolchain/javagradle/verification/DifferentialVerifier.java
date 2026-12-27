@@ -73,6 +73,8 @@ public class DifferentialVerifier {
 
     private final BooleanSupplier stopVerification;
 
+    private final Predicate<String> validDiagram;
+
     private final StudentTestAssessmentHistory studentTestAssessmentHistory = new StudentTestAssessmentHistory();
 
     /**
@@ -86,14 +88,19 @@ public class DifferentialVerifier {
         approvedSpecs.rememberBaselineStudentTests(sessionId, AresSecurityPolicy.trustedStudentTests(tests, solution));
     }
 
-    public DifferentialVerifier(SandboxBuildCommands sandboxBuildCommandService, ApprovedSpecRegistry approvedSpecs, BooleanSupplier stopVerification) {
-        this.sandboxBuildCommandService = sandboxBuildCommandService;
+    public DifferentialVerifier(SandboxBuildCommands commands, ApprovedSpecRegistry approvedSpecs, BooleanSupplier stopVerification, Predicate<String> validDiagram) {
+        this.sandboxBuildCommandService = commands;
         this.approvedSpecs = approvedSpecs;
         this.stopVerification = stopVerification;
+        this.validDiagram = validDiagram;
     }
 
-    DifferentialVerifier(SandboxBuildCommands sandboxBuildCommandService) {
-        this(sandboxBuildCommandService, new ApprovedSpecRegistry(), () -> false);
+    DifferentialVerifier(SandboxBuildCommands sandboxBuildCommandService, Predicate<String> validDiagram) {
+        this(sandboxBuildCommandService, new ApprovedSpecRegistry(), () -> false, validDiagram);
+    }
+
+    boolean hasInvalidDiagramSyntax(String statement) {
+        return ProblemStatementBindingChecker.hasInvalidDiagramSyntax(statement, validDiagram);
     }
 
     private String readProblemStatement(InteractiveSandbox sandbox, String sessionId) {
@@ -303,7 +310,8 @@ public class DifferentialVerifier {
         Map<String, String> testsRepositoryFiles = sourceSnapshot.testsFiles();
         Map<String, String> templateFiles = sourceSnapshot.templateFiles();
         Map<String, String> solutionFiles = sourceSnapshot.solutionFiles();
-        String problemStatement = readProblemStatement(sandbox, sessionId);
+        // A tests-stage workspace can still contain the original diagram. Checking test artifacts must not depend on the renderer.
+        String problemStatement = includeStatementChecks ? readProblemStatement(sandbox, sessionId) : "";
         String testPlanJson = readWorkspaceRootFile(sandbox, sessionId, "test-plan.json");
         DifferentialAnalysis analysis = runDifferential(sandbox, sessionId, exercise, seededStructuralTests, problemStatement, testPlanJson, baselineHiddenTestNames,
                 () -> sourceSnapshot.restore(sandbox, sessionId));
@@ -574,7 +582,7 @@ public class DifferentialVerifier {
             statementReasons.add("These diagram testsColor(...) names match no actual test: " + deadDiagramLinks
                     + ". Use exact behavioural or seeded structural check names, or remove the link.");
         }
-        boolean diagramSyntaxValid = !ProblemStatementBindingChecker.hasInvalidDiagramSyntax(problemStatement);
+        boolean diagramSyntaxValid = !hasInvalidDiagramSyntax(problemStatement);
         if (!diagramSyntaxValid) {
             statementReasons.add("The PlantUML diagram has invalid syntax. Quote styled class/enum labels and give them plain aliases for relationships.");
         }
@@ -631,13 +639,9 @@ public class DifferentialVerifier {
      */
     private BuildSummary runPristineBuild(InteractiveSandbox sandbox, String sessionId, String buildCommand, String assignmentName) {
         if (stopVerification.getAsBoolean()) {
-            return stoppedBuild();
+            return BuildSummary.STOPPED;
         }
         return runPristineBuildWithExecution(sandbox, sessionId, buildCommand, assignmentName).summary();
-    }
-
-    private static BuildSummary stoppedBuild() {
-        return new BuildSummary(0, 0, -1, false, List.of(), List.of(), List.of(), "The job stopped before this verification build ran.");
     }
 
     private PristineBuildExecution runPristineBuildWithExecution(InteractiveSandbox sandbox, String sessionId, String buildCommand, String assignmentName) {
@@ -916,7 +920,7 @@ public class DifferentialVerifier {
     private BuildSummary runSemanticMutantProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seededStructuralTests,
             @Nullable SemanticMutant mutant, @Nullable Map<String, String> counterexampleProbe, Runnable restoreCandidate) {
         if (stopVerification.getAsBoolean()) {
-            return stoppedBuild();
+            return BuildSummary.STOPPED;
         }
         return SemanticMutantWorkspaceProbe.run(sandbox, sessionId, mutant, counterexampleProbe, restoreCandidate,
                 () -> seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests),

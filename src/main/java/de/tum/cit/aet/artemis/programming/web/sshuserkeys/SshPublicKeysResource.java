@@ -4,6 +4,8 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 
 import java.util.List;
 
+import jakarta.validation.Valid;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -25,7 +27,8 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyService;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.dto.UserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.CreateUserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO;
 
 @Profile(PROFILE_LOCALVC)
 @Lazy
@@ -55,9 +58,9 @@ public class SshPublicKeysResource {
      */
     @GetMapping("public-keys")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<UserSshPublicKeyDTO>> getSshPublicKeys() {
+    public ResponseEntity<List<GetUserSshPublicKeyDTO>> getSshPublicKeys() {
         // The service only reads the id off the user, so the id-only lookup is enough.
-        List<UserSshPublicKeyDTO> keys = userSshPublicKeyService.getAllSshKeysForUser(userRepository.getUserIdElseThrow());
+        List<GetUserSshPublicKeyDTO> keys = userSshPublicKeyService.getAllSshKeysForUser(userRepository.getUserIdElseThrow());
         return ResponseEntity.ok(keys);
     }
 
@@ -71,10 +74,10 @@ public class SshPublicKeysResource {
      */
     @GetMapping("public-keys/{keyId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<UserSshPublicKeyDTO> getSshPublicKey(@PathVariable Long keyId) {
+    public ResponseEntity<GetUserSshPublicKeyDTO> getSshPublicKey(@PathVariable Long keyId) {
         User user = userRepository.getUser();
         UserSshPublicKey key = userSshPublicKeyService.getSshKeyForUser(user, keyId);
-        return ResponseEntity.ok(UserSshPublicKeyDTO.of(key));
+        return ResponseEntity.ok(GetUserSshPublicKeyDTO.of(key));
     }
 
     /**
@@ -88,7 +91,7 @@ public class SshPublicKeysResource {
      */
     @PostMapping({ "public-keys", "public-key" })
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> addSshPublicKey(@RequestBody UserSshPublicKeyDTO sshPublicKey) {
+    public ResponseEntity<Void> addSshPublicKey(@Valid @RequestBody CreateUserSshPublicKeyDTO sshPublicKey) {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
         log.debug("REST request to add SSH key to user {}", user.getLogin());

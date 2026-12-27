@@ -23,4 +23,14 @@ public final class DragAndDropSubmittedAnswerSelection implements SubmittedAnswe
     public void setMappings(List<DragAndDropMappingSelection> mappings) {
         this.mappings = mappings != null ? mappings : new ArrayList<>();
     }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof DragAndDropSubmittedAnswerSelection that && mappings.equals(that.mappings);
+    }
+
+    @Override
+    public int hashCode() {
+        return mappings.hashCode();
+    }
 }

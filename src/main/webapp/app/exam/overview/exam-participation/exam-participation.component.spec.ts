@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -26,7 +26,7 @@ import { Submission } from 'app/exercise/shared/entities/submission/submission.m
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { ExamExerciseUpdateService } from 'app/exam/manage/services/exam-exercise-update.service';
-import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
+import { ExamUserApi } from 'app/openapi/api/exam-user-api';
 import { TestRunRibbonComponent } from 'app/exam/manage/test-runs/test-run-ribbon.component';
 import { ExamBarComponent } from 'app/exam/overview/exam-bar/exam-bar.component';
 import { ExamParticipationCoverComponent } from 'app/exam/overview/exam-cover/exam-participation-cover.component';
@@ -89,7 +89,7 @@ describe('ExamParticipationComponent', () => {
     let translateService: TranslateService;
     let courseService: CourseManagementService;
     let courseStorageService: CourseStorageService;
-    let examManagementService: ExamManagementService;
+    let examUserApi: ExamUserApi;
     let courseOverviewTabDataService: CourseOverviewTabDataService;
 
     function setupActivatedRouteMock() {
@@ -104,16 +104,19 @@ describe('ExamParticipationComponent', () => {
                 params: of({}),
             },
             params: of({ examId: '2', testRunId: '3' }),
+            snapshot: { firstChild: undefined },
         };
     }
 
     /**
-     * Points the route at a test exam by giving it the child route that carries the `studentExamId`, or clears it again
+     * Points the route at a test exam by giving its snapshot the child that carries the `studentExamId`, or clears it again
      * to model a regular exam. The component reads this child snapshot directly, so tests that navigate between the two
-     * kinds of exam have to switch it explicitly.
+     * kinds of exam have to switch it explicitly. Like the router while it activates a reused parent, the child route
+     * itself has no snapshot yet.
      */
     function setRouteStudentExamId(activatedRoute: ActivatedRoute, studentExamId: string | undefined): void {
-        (activatedRoute as any).firstChild = studentExamId ? { snapshot: { params: { studentExamId } } } : undefined;
+        (activatedRoute as any).snapshot = { firstChild: studentExamId ? { params: { studentExamId } } : undefined };
+        (activatedRoute as any).firstChild = studentExamId ? { snapshot: undefined } : undefined;
     }
 
     beforeEach(async () => {
@@ -172,7 +175,7 @@ describe('ExamParticipationComponent', () => {
                 MockProvider(AlertService),
                 MockProvider(CourseExerciseService),
                 MockProvider(ArtemisDatePipe),
-                MockProvider(ExamManagementService),
+                MockProvider(ExamUserApi),
                 MockProvider(CourseOverviewTabDataService),
                 { provide: ProfileService, useClass: MockProfileService },
             ],
@@ -198,7 +201,7 @@ describe('ExamParticipationComponent', () => {
         translateService = TestBed.inject(TranslateService);
         courseService = TestBed.inject(CourseManagementService);
         courseStorageService = TestBed.inject(CourseStorageService);
-        examManagementService = TestBed.inject(ExamManagementService);
+        examUserApi = TestBed.inject(ExamUserApi);
         courseOverviewTabDataService = TestBed.inject(CourseOverviewTabDataService);
         vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValue(of([]));
         // Ensure the mocked service has the currentlyLoadedStudentExam Subject in place; otherwise pipelines triggered
@@ -556,11 +559,7 @@ describe('ExamParticipationComponent', () => {
         studentExamWithExercises.id = 3;
         studentExamWithExercises.exam = exam;
         const activatedRoute = TestBed.inject(ActivatedRoute);
-        (activatedRoute as any).firstChild = {
-            snapshot: {
-                params: { studentExamId: '3' },
-            },
-        };
+        setRouteStudentExamId(activatedRoute, '3');
         activatedRoute.params = of({ courseId: '1', examId: '2' });
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ id: 1 } as Course);
         vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValue(of([exam as any]));
@@ -937,7 +936,7 @@ describe('ExamParticipationComponent', () => {
             delayedStart.complete();
             fixture.detectChanges();
 
-            expect(pending.mock.calls.filter((call) => call[4] === true)).toEqual([[321, 42, true, false, true]]);
+            expect(pending.mock.calls.filter((call) => call[4] === true)).toEqual([[321, expect.objectContaining({ id: 42 }), true, false, true]]);
             expect(participation.submissions).toHaveLength(1);
             expect(participation.submissions![0]).toMatchObject({ isSynced: true, submitted: false });
             expect(comp.pageComponentVisited()).toEqual([true]);
@@ -1175,7 +1174,7 @@ describe('ExamParticipationComponent', () => {
             participation.submissions = [submission, syncedSubmission];
             textExercise.studentParticipations = [participation];
             comp.studentExam().exercises = [textExercise];
-            textSubmissionUpdateSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+            textSubmissionUpdateSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(submission));
             comp.triggerSave(false);
             expect(textSubmissionUpdateSpy).toHaveBeenCalledWith(submission, 5);
             expect(textSubmissionUpdateSpy).not.toHaveBeenCalledWith(syncedSubmission, 5);
@@ -1183,7 +1182,7 @@ describe('ExamParticipationComponent', () => {
         });
 
         describe('text saves of one submission', () => {
-            const pendingSaves: Subject<HttpResponse<TextSubmission>>[] = [];
+            const pendingSaves: Subject<TextSubmission>[] = [];
             let sentTexts: (string | undefined)[];
             let inFlight: number;
             let maxInFlight: number;
@@ -1208,7 +1207,7 @@ describe('ExamParticipationComponent', () => {
                     sentTexts.push(answer.text);
                     inFlight++;
                     maxInFlight = Math.max(maxInFlight, inFlight);
-                    const save = new Subject<HttpResponse<TextSubmission>>();
+                    const save = new Subject<TextSubmission>();
                     pendingSaves.push(save);
                     return save.pipe(
                         tap({
@@ -1220,7 +1219,7 @@ describe('ExamParticipationComponent', () => {
             });
 
             function respond(index: number) {
-                pendingSaves[index].next(new HttpResponse({ body: new TextSubmission() }));
+                pendingSaves[index].next(new TextSubmission());
                 pendingSaves[index].complete();
             }
 
@@ -1314,7 +1313,7 @@ describe('ExamParticipationComponent', () => {
             participation.submissions = [submission, syncedSubmission];
             modelingExercise.studentParticipations = [participation];
             comp.studentExam().exercises = [modelingExercise];
-            modelingSubmissionUpdateSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+            modelingSubmissionUpdateSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(submission));
             comp.triggerSave(false);
             expect(modelingSubmissionUpdateSpy).toHaveBeenCalledWith(submission, 5);
             expect(modelingSubmissionUpdateSpy).not.toHaveBeenCalledWith(syncedSubmission, 5);
@@ -1385,8 +1384,8 @@ describe('ExamParticipationComponent', () => {
             comp.connected.set(true);
             // The mocked submission services return synchronous observables, so the re-send happens synchronously.
             const quizSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
 
             comp.examStarted(studentExam, true);
 
@@ -1405,8 +1404,8 @@ describe('ExamParticipationComponent', () => {
             // cycle, the answer-loss window this recovery path exists to close (regression: ExamSubmissionRecovery E2E).
             comp.connected.set(false);
             const quizSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
 
             comp.examStarted(studentExam, true);
 
@@ -1439,8 +1438,8 @@ describe('ExamParticipationComponent', () => {
             const { studentExam, quizSubmission, textSubmission, modelingSubmission } = buildResumeStudentExam();
             comp.exam.set(studentExam.exam!);
             const quizSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
 
             comp.examStarted(studentExam); // fresh start: resumedFromFailedSave defaults to false
 
@@ -1479,7 +1478,7 @@ describe('ExamParticipationComponent', () => {
             comp.connected.set(true);
             // the text re-send fails (still-flaky connection on resume), while quiz and modeling succeed
             vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
             const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
             const setLastSaveFailedSpy = vi.spyOn(examParticipationService, 'setLastSaveFailed');
 
@@ -1503,8 +1502,8 @@ describe('ExamParticipationComponent', () => {
             comp.exam.set(studentExam.exam!);
             comp.connected.set(true);
             vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
             const setLastSaveFailedSpy = vi.spyOn(examParticipationService, 'setLastSaveFailed');
 
             comp.examStarted(studentExam, true);
@@ -1523,8 +1522,8 @@ describe('ExamParticipationComponent', () => {
             comp.exam.set(studentExam.exam!);
             comp.connected.set(true);
             const quizSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
-            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: textSubmission })));
-            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(new HttpResponse({ body: modelingSubmission })));
+            const textSpy = vi.spyOn(textSubmissionService, 'update').mockReturnValue(of(textSubmission));
+            const modelingSpy = vi.spyOn(modelingSubmissionService, 'update').mockReturnValue(of(modelingSubmission));
 
             comp.examStarted(studentExam, true);
 
@@ -2050,7 +2049,7 @@ describe('ExamParticipationComponent', () => {
             comp.exam().examMode = ExamMode.PRACTICE;
 
             // Spy on the method isAttendanceChecked
-            const attendanceCheckSpy = vi.spyOn<any, any>(examManagementService, 'isAttendanceChecked');
+            const attendanceCheckSpy = vi.spyOn<any, any>(examUserApi, 'isAttendanceChecked');
 
             // Call toggleHandInEarly to change the handInEarly state
             comp.toggleHandInEarly();
@@ -2064,7 +2063,7 @@ describe('ExamParticipationComponent', () => {
             comp.exam().examWithAttendanceCheck = false;
 
             // Spy on the method isAttendanceChecked
-            const attendanceCheckSpy = vi.spyOn<any, any>(examManagementService, 'isAttendanceChecked');
+            const attendanceCheckSpy = vi.spyOn<any, any>(examUserApi, 'isAttendanceChecked');
 
             // Call toggleHandInEarly to change the handInEarly state
             comp.toggleHandInEarly();
@@ -2077,7 +2076,7 @@ describe('ExamParticipationComponent', () => {
             comp.handInEarly.set(true);
 
             // Spy on the method isAttendanceChecked
-            const attendanceCheckSpy = vi.spyOn<any, any>(examManagementService, 'isAttendanceChecked');
+            const attendanceCheckSpy = vi.spyOn<any, any>(examUserApi, 'isAttendanceChecked');
 
             // Call toggleHandInEarly to change the handInEarly state
             comp.toggleHandInEarly();
@@ -2091,7 +2090,7 @@ describe('ExamParticipationComponent', () => {
             comp.exam().examWithAttendanceCheck = true;
 
             // Spy on the method isAttendanceChecked
-            const attendanceCheckSpy = vi.spyOn<any, any>(examManagementService, 'isAttendanceChecked').mockReturnValue(of(new HttpResponse({ body: true })));
+            const attendanceCheckSpy = vi.spyOn<any, any>(examUserApi, 'isAttendanceChecked').mockReturnValue(of(true));
 
             // Call toggleHandInEarly to change the handInEarly state
             comp.toggleHandInEarly();
@@ -2834,7 +2833,7 @@ describe('ExamParticipationComponent', () => {
             expect(wrapper().classList).toContain('exam-background-wrapper--test-run');
         });
 
-        it('gives the hint a section-sized heading and a small summary button', () => {
+        it('gives the hint a section-sized heading and a summary button', () => {
             showSubmissionHint();
 
             const heading: HTMLElement = hint().querySelector('h2')!;
@@ -2842,10 +2841,7 @@ describe('ExamParticipationComponent', () => {
             expect(heading.classList).toContain('font-semibold');
 
             const button: HTMLElement = hint().querySelector('#showExamSummaryButton')!;
-            expect(button).not.toBeNull();
-            // the small size is 34px, below the 40px a page-level button may have
-            expect(button.classList).toContain('tumaet:text-sm');
-            expect(button.classList).not.toContain('tumaet:text-base');
+            expect(button.classList).toContain('tumaet-ui-btn');
         });
 
         it('lets the summary of a real exam scroll in a container as tall as its card, without the viewport-based legacy class', () => {

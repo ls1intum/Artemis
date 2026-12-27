@@ -71,7 +71,7 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -131,7 +131,7 @@ public class ParticipationUtilService {
     private StudentParticipationTestRepository studentParticipationRepo;
 
     @Autowired
-    private ParticipationVcsAccessTokenService participationVCSAccessTokenService;
+    private StudentGitTokenService studentGitTokenService;
 
     @Autowired
     private LocalVCRepositoryTestService localVCRepositoryTestService;
@@ -401,7 +401,7 @@ public class ParticipationUtilService {
         var localVcRepoUri = new LocalVCRepositoryUri(localVCBaseUri, exercise.getProjectKey(), repoName);
         participation.setRepositoryUri(localVcRepoUri.toString());
         participation = programmingExerciseStudentParticipationRepo.save(participation);
-        participationVCSAccessTokenService.createParticipationVCSAccessToken(userUtilService.getUserByLogin(login), participation);
+        studentGitTokenService.createStudentGitToken(userUtilService.getUserByLogin(login), participation);
         ensureLocalVcRepositoryExists(localVcRepoUri);
         return (ProgrammingExerciseStudentParticipation) studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(participation.getId()).orElseThrow();
     }
@@ -917,6 +917,26 @@ public class ParticipationUtilService {
         }
         exampleSubmission.setSubmission(submission);
         return exampleSubmissionRepo.save(exampleSubmission);
+    }
+
+    /**
+     * Persists an example with a manual assessment and a single feedback item.
+     *
+     * @param exercise the source text or modeling exercise
+     * @param content  the example text or model
+     * @param credits  the points awarded by the feedback
+     * @return the example submission with its result
+     */
+    public ExampleSubmission addAssessedExampleSubmission(Exercise exercise, String content, double credits) {
+        var example = addExampleSubmission(generateExampleSubmission(content, exercise, true));
+        addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, exercise.getId());
+        var submission = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(example.getSubmission().getId()).orElseThrow();
+        var result = submission.getLatestResult();
+        result.setExampleResult(true);
+        result.setScore(credits, exercise.getMaxPoints(), exercise.getCourseViaExerciseGroupOrCourseMember());
+        addFeedbackToResult(new Feedback().credits(credits), result);
+        example.setSubmission(submission);
+        return example;
     }
 
     /**

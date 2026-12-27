@@ -37,6 +37,8 @@ final class LlmHttpClient {
     // Legacy resource endpoints require an API version even if the operator did not configure one.
     private static final String LEGACY_FOUNDRY_RESPONSES_VERSION = "2025-04-01-preview";
 
+    static final ScopedValue<Runnable> RETRY_GUARD = ScopedValue.newInstance();
+
     private static final long MAX_BACKOFF_MILLIS = 8000;
 
     private final Endpoint endpoint;
@@ -95,6 +97,9 @@ final class LlmHttpClient {
                 delay = retryDelay(attempt, null);
             }
             sleepBeforeRetry(delay);
+            if (RETRY_GUARD.isBound()) {
+                RETRY_GUARD.get().run();
+            }
         }
     }
 

@@ -6,7 +6,6 @@ import { fillDateTimePicker } from '../../../utils';
 export class TextExerciseCreationPage extends AbstractExerciseCreationPage {
     private readonly PROBLEM_STATEMENT_SELECTOR = '#problemStatement';
     private readonly EXAMPLE_SOLUTION_SELECTOR = '#exampleSolution';
-    private readonly ASSESSMENT_INSTRUCTIONS_SELECTOR = '#gradingInstructions';
     private readonly TIMELINE_SELECTOR = 'jhi-exercise-timeline';
 
     async typeMaxPoints(maxPoints: number) {
@@ -50,16 +49,6 @@ export class TextExerciseCreationPage extends AbstractExerciseCreationPage {
 
     async clearExampleSolution() {
         const textEditor = this.getTextEditorLocator(this.EXAMPLE_SOLUTION_SELECTOR);
-        await this.clearText(textEditor);
-    }
-
-    async typeAssessmentInstructions(statement: string) {
-        const textEditor = this.getTextEditorLocator(this.ASSESSMENT_INSTRUCTIONS_SELECTOR);
-        await this.typeTextInMonaco(textEditor, statement);
-    }
-
-    async clearAssessmentInstructions() {
-        const textEditor = this.getTextEditorLocator(this.ASSESSMENT_INSTRUCTIONS_SELECTOR);
         await this.clearText(textEditor);
     }
 

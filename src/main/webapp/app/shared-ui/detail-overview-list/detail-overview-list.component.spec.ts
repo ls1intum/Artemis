@@ -1,13 +1,16 @@
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DetailOverviewListComponent, DetailOverviewSection, DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ApollonConversionApi } from 'app/openapi/api/apollon-conversion-api';
+import * as downloadUtil from 'app/foundation/util/download.util';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { of, throwError } from 'rxjs';
 import { HttpResponse } from '@angular/common/http';
 import { UMLModel } from '@tumaet/apollon/model';
 import { Detail } from 'app/shared-ui/detail-overview-list/detail.model';
+import { getExerciseMarkdownSolution, getExerciseProblemDetailSection } from 'app/exercise/util/utils';
+import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { provideRouter } from '@angular/router';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
@@ -53,7 +56,7 @@ const sections: DetailOverviewSection[] = [
 describe('DetailOverviewList', () => {
     let component: DetailOverviewListComponent;
     let fixture: ComponentFixture<DetailOverviewListComponent>;
-    let modelingService: ModelingExerciseService;
+    let apollonConversionApi: ApollonConversionApi;
     let alertService: AlertService;
 
     beforeEach(() => {
@@ -62,13 +65,13 @@ describe('DetailOverviewList', () => {
                 { provide: AlertService, useClass: MockAlertService },
                 provideRouter([]),
                 { provide: ProfileService, useClass: MockProfileService },
-                { provide: ModelingExerciseService, useValue: { convertToPdf: vi.fn() } },
+                { provide: ApollonConversionApi, useValue: { convertApollonModel: vi.fn() } },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
         })
             .compileComponents()
             .then(() => {
-                modelingService = TestBed.inject(ModelingExerciseService);
+                apollonConversionApi = TestBed.inject(ApollonConversionApi);
                 alertService = TestBed.inject(AlertService);
             });
 
@@ -82,6 +85,21 @@ describe('DetailOverviewList', () => {
         expect(component.headlines()).toStrictEqual([{ id: 'headline-1', translationKey: 'headline.1' }]);
         expect(component.headlinesRecord()).toStrictEqual({ 'headline.1': 'headline-1' });
         expect(DetailOverviewListComponent).not.toBeNull();
+    });
+
+    it('scopes the exercise stylesheet to the problem statement when the overview also shows an example solution', () => {
+        const exercise = new TextExercise(undefined, undefined);
+        fixture.componentRef.setInput('sections', [
+            getExerciseProblemDetailSection('<p>Discuss the rule.</p>', exercise),
+            getExerciseMarkdownSolution(exercise, '<p>Apply the rule.</p>'),
+        ]);
+        fixture.detectChanges();
+
+        const overview: HTMLElement = fixture.nativeElement;
+        const styled = overview.querySelectorAll('[artemis-exercise-statement]');
+        expect(styled).toHaveLength(1);
+        expect(styled[0].textContent).toBe('Discuss the rule.');
+        expect(overview.textContent).toContain('Apply the rule.');
     });
 
     it('places working contextual actions next to their section without hiding its details', () => {
@@ -149,13 +167,16 @@ describe('DetailOverviewList', () => {
     });
 
     it('should download apollon Diagram', () => {
-        const downloadSpy = vi.spyOn(modelingService, 'convertToPdf').mockReturnValue(of(new HttpResponse({ body: new Blob() })));
+        const pdf = new Blob();
+        const convertSpy = vi.spyOn(apollonConversionApi, 'convertApollonModel').mockReturnValue(of(new HttpResponse({ body: pdf })));
+        const downloadSpy = vi.spyOn(downloadUtil, 'downloadStream').mockReturnValue();
         component.downloadApollonDiagramAsPDf({} as UMLModel, 'title');
-        expect(downloadSpy).toHaveBeenCalledOnce();
+        expect(convertSpy).toHaveBeenCalledExactlyOnceWith({ model: '{}' });
+        expect(downloadSpy).toHaveBeenCalledExactlyOnceWith(pdf, 'application/pdf', 'title-example-solution');
     });
 
     it('should error on download apollon Diagram fail', () => {
-        vi.spyOn(modelingService, 'convertToPdf').mockReturnValue(throwError(() => new HttpResponse({ body: new Blob() })));
+        vi.spyOn(apollonConversionApi, 'convertApollonModel').mockReturnValue(throwError(() => new HttpResponse({ body: new Blob() })));
         const errorSpy = vi.spyOn(alertService, 'error');
         component.downloadApollonDiagramAsPDf({} as UMLModel, 'title');
         expect(errorSpy).toHaveBeenCalledOnce();

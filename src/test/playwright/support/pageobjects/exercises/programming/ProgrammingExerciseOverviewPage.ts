@@ -80,7 +80,6 @@ export class ProgrammingExerciseOverviewPage {
 
     async openCloneMenu(cloneMethod: GitCloneMethod, codeButton?: Locator) {
         const authenticationMethodTestId = {
-            [GitCloneMethod.https]: 'authentication-method-password',
             [GitCloneMethod.httpsWithToken]: 'authentication-method-token',
             [GitCloneMethod.ssh]: 'authentication-method-ssh',
         };
@@ -91,12 +90,13 @@ export class ProgrammingExerciseOverviewPage {
         const popover = this.getRepositoryActionsDialog();
         const menuTrigger = popover.getByTestId('authentication-method-menu-trigger');
         const cloneMethodOption = this.page.getByTestId(authenticationMethodTestId[cloneMethod]);
-        const maxAttempts = 5;
+        const maxAttempts = 10;
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
             try {
                 if (!(await popover.isVisible())) {
                     await codeButtonLocator.click();
-                    await popover.waitFor({ state: 'visible', timeout: 15_000 });
+                    // An open popover is there right after the click. A long wait only delays the next attempt after a lost click.
+                    await popover.waitFor({ state: 'visible', timeout: 3_000 });
                 }
                 if (!(await cloneMethodOption.isVisible())) {
                     await menuTrigger.click({ timeout: 10_000 });
@@ -132,16 +132,16 @@ export class ProgrammingExerciseOverviewPage {
      *
      * @param cloneMethod the clone method whose URL is expected to be on screen.
      */
-    async getCloneUrl(cloneMethod: GitCloneMethod = GitCloneMethod.https) {
+    async getCloneUrl(cloneMethod: GitCloneMethod = GitCloneMethod.httpsWithToken) {
         const cloneUrl = this.getRepositoryActionsDialog().getByTestId('clone-url');
         await expect.poll(async () => this.cloneUrlBelongsTo(cloneMethod, (await cloneUrl.innerText()).trim()), { timeout: 15000 }).toBeTruthy();
         return (await cloneUrl.innerText()).trim();
     }
 
     /**
-     * Whether the displayed clone URL is the one of the given method. The two HTTPS variants share a scheme and differ
-     * only in their credentials, so the token has to be part of the check: waiting for the scheme alone accepts the
-     * tokenized URL left over from a previous selection and clones with the wrong credential mode.
+     * Whether the displayed clone URL is the one of the given method. The token URL carries the login and the token in its
+     * credentials, so the check waits for them: the popover keeps showing the URL left over from a previous selection until
+     * the switch has propagated.
      */
     private cloneUrlBelongsTo(cloneMethod: GitCloneMethod, url: string): boolean {
         if (cloneMethod === GitCloneMethod.ssh) {
@@ -150,12 +150,11 @@ export class ProgrammingExerciseOverviewPage {
         if (!url.startsWith('http')) {
             return false;
         }
-        // `//login:token@host` - the plain HTTPS URL carries at most the login, never a password.
-        const carriesToken = /\/\/[^/@]+:[^/@]+@/.test(url);
-        return cloneMethod === GitCloneMethod.httpsWithToken ? carriesToken : !carriesToken;
+        // `//login:token@host`
+        return /\/\/[^/@]+:[^/@]+@/.test(url);
     }
 
-    async copyCloneUrl(cloneMethod: GitCloneMethod = GitCloneMethod.https, codeButton?: Locator) {
+    async copyCloneUrl(cloneMethod: GitCloneMethod = GitCloneMethod.httpsWithToken, codeButton?: Locator) {
         if (cloneMethod !== GitCloneMethod.httpsWithToken) {
             return await this.getCloneUrl(cloneMethod);
         }
@@ -229,7 +228,6 @@ export class ProgrammingExerciseOverviewPage {
 }
 
 export enum GitCloneMethod {
-    https = 'https',
     httpsWithToken = 'https with token',
     ssh = 'ssh',
 }

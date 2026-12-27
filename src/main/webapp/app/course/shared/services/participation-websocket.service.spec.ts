@@ -15,6 +15,7 @@ import { Submission } from 'app/exercise/shared/entities/submission/submission.m
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import dayjs from 'dayjs/esm';
 
 describe('ParticipationWebsocketService', () => {
     let websocketService: WebsocketService;
@@ -102,8 +103,10 @@ describe('ParticipationWebsocketService', () => {
 
     it('should keep the shared personal connection for the other participations when one participation is evicted', () => {
         participationWebsocketService.addParticipation(participation);
-        const first = participationWebsocketService.subscribeForLatestResultOfParticipation(participation.id!, true);
-        const second = participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, true);
+        let firstResult: Result | undefined;
+        let secondResult: Result | undefined;
+        participationWebsocketService.subscribeForLatestResultOfParticipation(participation.id!, true).subscribe((result) => (firstResult = result));
+        participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, true).subscribe((result) => (secondResult = result));
         // both participations are registered, although only the first one opened the connection
         expect(participationWebsocketService.participationSubscriptionTypes.get(participation.id!)).toBe(true);
         expect(participationWebsocketService.participationSubscriptionTypes.get(participation2.id!)).toBe(true);
@@ -114,8 +117,8 @@ describe('ParticipationWebsocketService', () => {
         expect(participationWebsocketService.openPersonalWebsocketSubscription?.closed).toBe(false);
         const newResult: Result = { id: 14, rated: true, submission: { id: 2, participation: participation2 } };
         receiveResultForParticipationSubject.next(newResult);
-        expect(second.value?.id).toBe(newResult.id);
-        expect(first.value).toBeUndefined();
+        expect(secondResult?.id).toBe(newResult.id);
+        expect(firstResult).toBeUndefined();
 
         // the connection closes with the last registered participation
         participationWebsocketService.removeCachedParticipations([participation2.id!]);
@@ -124,18 +127,106 @@ describe('ParticipationWebsocketService', () => {
 
     it('should not open the topic of an exercise without an exercise id', () => {
         // Without the exercise there is no topic to subscribe to, `/topic/exercise/undefined/newResults` is rejected by the server for every user.
-        const resultObservable = participationWebsocketService.subscribeForLatestResultOfParticipation(participation.id!, false, undefined);
+        let latestResult: Result | undefined = { id: 1 };
+        participationWebsocketService.subscribeForLatestResultOfParticipation(participation.id!, false, undefined).subscribe((result) => (latestResult = result));
 
         expect(subscribeSpy).not.toHaveBeenCalled();
         expect(participationWebsocketService.openResultWebsocketSubscriptions.size).toBe(0);
         expect(participationWebsocketService.subscribedExercises.size).toBe(0);
         expect(participationWebsocketService.participationSubscriptionTypes.size).toBe(0);
         // the caller still gets its observable, which delivers as soon as a subscription for the participation exists
-        expect(resultObservable.value).toBeUndefined();
+        expect(latestResult).toBeUndefined();
+    });
+
+    it('should not open the topic of an exercise whose results the server would not send to the user', () => {
+        const accountService = TestBed.inject(AccountService);
+        const accessSpy = vi.spyOn(accountService, 'mayReceiveAllResultsOfExercise').mockReturnValue(false);
+
+        participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, exercise2);
+
+        expect(accessSpy).toHaveBeenCalledWith(exercise2);
+        expect(subscribeSpy).not.toHaveBeenCalled();
+        expect(participationWebsocketService.openResultWebsocketSubscriptions.size).toBe(0);
+        expect(participationWebsocketService.participationSubscriptionTypes.size).toBe(0);
+    });
+
+    it('should close the topic of an exercise when the last observer of its participations leaves, also before the due date', () => {
+        const activeExercise = new ProgrammingExercise(undefined, undefined);
+        activeExercise.id = exercise2.id;
+        activeExercise.dueDate = dayjs().add(1, 'day');
+        const first = participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise).subscribe();
+        const second = participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise).subscribe();
+        const websocketSubscription = participationWebsocketService.openResultWebsocketSubscriptions.get(exercise2.id!)!;
+
+        first.unsubscribe();
+        participationWebsocketService.unsubscribeForLatestResultOfParticipation(participation2.id!, activeExercise);
+
+        // the other observer still needs the topic
+        expect(websocketSubscription.closed).toBe(false);
+
+        second.unsubscribe();
+
+        expect(websocketSubscription.closed).toBe(true);
+        expect(participationWebsocketService.openResultWebsocketSubscriptions.size).toBe(0);
+        expect(participationWebsocketService.subscribedExercises.size).toBe(0);
+        expect(participationWebsocketService.participationSubscriptionTypes.size).toBe(0);
+    });
+
+    it('should not replay a result cached before the topic of an exercise was closed', () => {
+        const activeExercise = new ProgrammingExercise(undefined, undefined);
+        activeExercise.id = exercise2.id;
+        activeExercise.dueDate = dayjs().add(1, 'day');
+        const first = participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise).subscribe();
+        participationWebsocketService.resultObservables.get(participation2.id!)!.next(newRatedResult);
+        first.unsubscribe();
+
+        // results that arrive while the topic is closed are missed, so the cached one is outdated when the page is opened again
+        const received: (Result | undefined)[] = [];
+        const second = participationWebsocketService
+            .subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise)
+            .subscribe((result) => received.push(result));
+
+        expect(received).toEqual([undefined]);
+        second.unsubscribe();
+    });
+
+    it('should not replay a result that the topic of an exercise delivered for an untracked participation after the topic was closed', () => {
+        const activeExercise = new ProgrammingExercise(undefined, undefined);
+        activeExercise.id = exercise2.id;
+        activeExercise.dueDate = dayjs().add(1, 'day');
+        const untrackedParticipationId = 99;
+        // participation 2 keeps the topic of the exercise open, which also delivers the results of other participations of the exercise
+        const tracked = participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise).subscribe();
+        receiveResultForParticipation2Subject.next({ id: 21, submission: { id: 3, participation: { id: untrackedParticipationId, exercise: exercise2 } } });
+        expect(participationWebsocketService.resultObservables.get(untrackedParticipationId)?.value?.id).toBe(21);
+
+        tracked.unsubscribe();
+
+        // later results of that participation are missed while the topic is closed, so its cached result is outdated
+        expect(participationWebsocketService.resultObservables.has(untrackedParticipationId)).toBe(false);
+        const received: (Result | undefined)[] = [];
+        participationWebsocketService
+            .subscribeForLatestResultOfParticipation(untrackedParticipationId, false, activeExercise)
+            .subscribe((result) => received.push(result))
+            .unsubscribe();
+        expect(received).toEqual([undefined]);
+    });
+
+    it('should close the topic of an exercise on unsubscribe before the due date when nobody observes its participation', () => {
+        const activeExercise = new ProgrammingExercise(undefined, undefined);
+        activeExercise.id = exercise2.id;
+        activeExercise.dueDate = dayjs().add(1, 'day');
+        participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise);
+        const websocketSubscription = participationWebsocketService.openResultWebsocketSubscriptions.get(exercise2.id!)!;
+
+        participationWebsocketService.unsubscribeForLatestResultOfParticipation(participation2.id!, activeExercise);
+
+        expect(websocketSubscription.closed).toBe(true);
+        expect(participationWebsocketService.openResultWebsocketSubscriptions.size).toBe(0);
     });
 
     it('should setup a result subscriptions with the websocket service on subscribeForLatestResult for instructors', () => {
-        participationWebsocketService.subscribeForLatestResultOfParticipation(participation.id!, false, exercise2.id);
+        participationWebsocketService.subscribeForLatestResultOfParticipation(participation.id!, false, exercise2);
         expect(subscribeSpy).toHaveBeenCalledOnce();
         expect(subscribeSpy).toHaveBeenCalledWith(participationInstructorResultTopic);
 
@@ -386,7 +477,7 @@ describe('ParticipationWebsocketService', () => {
 
     it('should reset the local cache', () => {
         participationWebsocketService.subscribeForLatestResultOfParticipation(participation.id!, true);
-        participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, participation2.exercise!.id);
+        participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, participation2.exercise!);
         participationWebsocketService.addParticipation(participation);
         participationWebsocketService.addParticipation(participation2);
 
@@ -433,7 +524,7 @@ describe('ParticipationWebsocketService', () => {
             scoped.addParticipation(participation2);
             const personalSub = scoped.subscribeForLatestResultOfParticipation(participation.id!, true);
             // Also exercise the non-personal subscription path so both websocket maps are populated.
-            scoped.subscribeForLatestResultOfParticipation(participation2.id!, false, participation2.exercise!.id!);
+            scoped.subscribeForLatestResultOfParticipation(participation2.id!, false, participation2.exercise!);
             let resultCompleted = false;
             personalSub.subscribe({ complete: () => (resultCompleted = true) });
             const participationStream = scoped.subscribeForParticipationChanges();

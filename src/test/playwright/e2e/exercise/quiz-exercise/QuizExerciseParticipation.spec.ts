@@ -11,6 +11,7 @@ import dayjs from 'dayjs';
 import { QuizMode } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
 import { generateUUID, readResponseJson } from '../../../support/utils';
+import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 
 const course = { id: SEED_COURSES.quizParticipation.id } as any;
 const dragAndDropBackground = fs.readFileSync(path.resolve(__dirname, '../../../fixtures/exercise/quiz/drag_and_drop/background.jpg'));
@@ -247,20 +248,15 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
     });
 
     test.describe('Quiz exercise scheduled participation', () => {
-        let quizExercise: QuizExercise;
-        // 15s was too tight: beforeEach API call + login + navigation can consume 10–15s,
-        // leaving zero margin before startOfWorkingTime arrives and the overlay disappears.
-        // 45s gives ~30s of headroom for the "cannot participate" assertion.
-        const timeUntilQuizStartInSeconds = 45;
-
-        test.beforeEach('Create quiz exercise', async ({ login, exerciseAPIRequests }) => {
-            await login(admin);
+        async function createScheduledQuiz(exerciseAPIRequests: ExerciseAPIRequests, secondsUntilStart: number): Promise<QuizExercise> {
             const releaseDate = dayjs();
-            const startOfWorkingTime = releaseDate.add(timeUntilQuizStartInSeconds, 'seconds');
-            quizExercise = await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceQuizTemplate], releaseDate, startOfWorkingTime });
-        });
+            const startOfWorkingTime = releaseDate.add(secondsUntilStart, 'seconds');
+            return exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceQuizTemplate], releaseDate, startOfWorkingTime });
+        }
 
-        test('Student cannot participate in scheduled quiz before start of working time', async ({ page, login, courseOverview, quizExerciseParticipation }) => {
+        test('Student cannot participate in scheduled quiz before start of working time', async ({ page, login, exerciseAPIRequests, quizExerciseParticipation }) => {
+            await login(admin);
+            const quizExercise = await createScheduledQuiz(exerciseAPIRequests, 10 * 60);
             // The overlay is gated on the quiz load: initLiveMode POSTs start-participation on page load regardless of
             // whether the quiz has started, and the batch it returns is what flips waitingForQuizStart. Wait for that
             // response before looking for the overlay, because under multi-node CI load the default 10s expect timeout
@@ -276,16 +272,16 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
             await expect(quizExerciseParticipation.getWaitingForStartAlert()).toBeVisible();
         });
 
-        test('Student can participate in scheduled quiz when working time arrives', async ({ page, login, courseOverview, quizExerciseParticipation }) => {
-            // timeUntilQuizStartInSeconds is 45s — lift the per-test budget so the fixed
-            // wait below doesn't hit the 60s @fast default.
-            test.slow();
+        test('Student can participate in scheduled quiz when working time arrives', async ({ login, exerciseAPIRequests, quizExerciseParticipation }) => {
+            // Enough time to create the quiz and to open it before it starts, also on a busy runner.
+            const secondsUntilStart = 30;
+            await login(admin);
+            const quizExercise = await createScheduledQuiz(exerciseAPIRequests, secondsUntilStart);
             await login(studentOne, `/courses/${course.id}/exercises/${quizExercise.id}`);
-            // The quiz page does not push a live update when startOfWorkingTime arrives;
-            // wait for the time to pass, then assert the overlay is gone and the question shows.
-            await page.waitForTimeout(timeUntilQuizStartInSeconds * 1000 + 3000);
-            await expect(quizExerciseParticipation.getWaitingForStartAlert()).not.toBeVisible({ timeout: 10000 });
-            await expect(quizExerciseParticipation.getQuizQuestion(0)).toBeVisible({ timeout: 10000 });
+            await expect(quizExerciseParticipation.getWaitingForStartAlert()).toBeVisible({ timeout: secondsUntilStart * 1000 });
+            // The page starts the quiz by itself when the working time arrives; nothing is reloaded here.
+            await expect(quizExerciseParticipation.getQuizQuestion(0)).toBeVisible({ timeout: (secondsUntilStart + 10) * 1000 });
+            await expect(quizExerciseParticipation.getWaitingForStartAlert()).not.toBeVisible();
         });
     });
 
@@ -488,16 +484,10 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
         test.beforeEach('Create DND quiz', async ({ login, courseManagementExercises, exerciseAPIRequests, quizExerciseCreation }) => {
             await login(admin, '/course-management/' + course.id + '/exercises');
             await courseManagementExercises.createQuizExercise();
-            // Unique per test: three tests in this block each create a quiz and nothing deletes them, so a
-            // fixed title would make the by-title recovery lookup below ambiguous.
-            const quizTitle = 'Cypress Quiz ' + generateUUID();
-            await quizExerciseCreation.setTitle(quizTitle);
+            await quizExerciseCreation.setTitle('Cypress Quiz ' + generateUUID());
             await quizExerciseCreation.addDragAndDropQuestion('DnD Quiz');
             const response = await quizExerciseCreation.saveQuiz();
-            // The drag-and-drop background image is a disk-backed file, so this create response cannot be held
-            // in Node and Chrome discards it when the editor navigates away on save. Fall back to an idempotent
-            // lookup instead of failing the whole describe block on a body that no longer exists.
-            quizExercise = await readResponseJson<QuizExercise>(response, () => exerciseAPIRequests.getQuizExerciseByTitle(course.id!, quizTitle));
+            quizExercise = await readResponseJson<QuizExercise>(response);
             await exerciseAPIRequests.setQuizVisible(quizExercise.id!);
             await exerciseAPIRequests.startQuizNow(quizExercise.id!);
         });
@@ -621,7 +611,8 @@ test.describe('Quiz Exercise Participation', { tag: '@fast' }, () => {
     });
 
     test.describe('DnD Quiz with several drag items', () => {
-        const dragItemTexts = ['+ attribute: Type', '+ method()', 'Case 1', 'Case 2', 'Case 3', 'Enumeration', 'Class', 'Interface'];
+        // Enough items for several rows, so that the view can scroll while the pointer stays over the list.
+        const dragItemTexts = Array.from({ length: 12 }, (_, index) => `Element ${index + 1} of the diagram`);
         let quizExercise: QuizExercise;
 
         test.beforeEach('Create DnD quiz', async ({ login, exerciseAPIRequests }) => {

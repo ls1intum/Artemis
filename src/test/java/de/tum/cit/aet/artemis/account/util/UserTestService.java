@@ -66,7 +66,7 @@ import de.tum.cit.aet.artemis.lti.domain.UserLti;
 import de.tum.cit.aet.artemis.lti.repository.UserLtiRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 
 /**
@@ -122,7 +122,7 @@ public class UserTestService {
     private MockMvc mockMvc;
 
     @Autowired
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Autowired
     private ParticipationTestRepository participationRepository;
@@ -207,8 +207,7 @@ public class UserTestService {
 
         // check only if owner of event is asserted
         if (originalUser.getLogin().equals(scienceEvent.getIdentity())) {
-            final var deletedEvent = scienceEventRepository.findById(scienceEvent.getId()).orElseThrow();
-            assertThat(deletedEvent.getIdentity()).isEqualTo(deletedUser.getLogin());
+            assertThat(scienceEventRepository.findById(scienceEvent.getId())).isEmpty();
         }
     }
 
@@ -239,6 +238,7 @@ public class UserTestService {
 
         // Permanent rather than soft deletion: the row itself is gone, so there is nothing left to anonymize.
         assertThat(userTestRepository.findById(student.getId())).isEmpty();
+        assertThat(scienceEventRepository.findById(scienceEvent.getId())).isEmpty();
     }
 
     /**
@@ -820,11 +820,11 @@ public class UserTestService {
     }
 
     // Test
-    public void getAndCreateParticipationVcsAccessToken() throws Exception {
+    public void getAndCreateStudentGitToken() throws Exception {
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
         // Normal participation IDs can already exist in the shared test database.
-        request.get("/api/account/participation-vcs-access-token?participationId=" + Long.MAX_VALUE, HttpStatus.NOT_FOUND, String.class);
+        request.get("/api/account/student-git-token?participationId=" + Long.MAX_VALUE, HttpStatus.NOT_FOUND, String.class);
 
         var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
@@ -833,32 +833,31 @@ public class UserTestService {
         var submission = (ProgrammingSubmission) new ProgrammingSubmission().commitHash("abc").type(SubmissionType.MANUAL).submitted(true);
         submission = programmingExerciseUtilService.addProgrammingSubmission(exercise, submission, user.getLogin());
         // request existing token
-        var token = request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
+        var token = request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
         assertThat(token).isNotNull();
 
         // delete all tokens
-        participationVCSAccessTokenRepository.deleteAll();
+        studentGitTokenRepository.deleteAll();
 
         // check that token was deleted
-        request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
-        var newToken = request.putWithResponseBody("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), null, String.class,
-                HttpStatus.OK);
+        request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
+        var newToken = request.putWithResponseBody("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), null, String.class, HttpStatus.OK);
         assertThat(newToken).isNotEqualTo(token);
 
         // creating a second token for the same participation is rejected with a conflict, not an internal server error
-        request.put("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), null, HttpStatus.CONFLICT);
+        request.put("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), null, HttpStatus.CONFLICT);
 
         // the rejected request left the existing token untouched
-        var tokenAfterConflict = request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
+        var tokenAfterConflict = request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
         assertThat(tokenAfterConflict).isEqualTo(newToken);
 
         submissionRepository.delete(submission);
-        participationVCSAccessTokenRepository.deleteAll();
+        studentGitTokenRepository.deleteAll();
         participationRepository.deleteById(submission.getParticipation().getId());
     }
 
     // Test
-    public void getAndCreateParticipationVcsAccessTokenForTeamExercise() throws Exception {
+    public void getAndCreateStudentGitTokenForTeamExercise() throws Exception {
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
@@ -872,17 +871,16 @@ public class UserTestService {
         submission = programmingExerciseUtilService.addProgrammingSubmissionToTeamExercise(exercise, submission, team);
 
         // request existing token
-        request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
+        request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
 
-        var token = request.putWithResponseBody("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), null, String.class,
-                HttpStatus.OK);
+        var token = request.putWithResponseBody("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), null, String.class, HttpStatus.OK);
         assertThat(token).isNotNull();
 
-        var token2 = request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
+        var token2 = request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
         assertThat(token2).isEqualTo(token);
 
         submissionRepository.delete(submission);
-        participationVCSAccessTokenRepository.deleteAll();
+        studentGitTokenRepository.deleteAll();
         participationRepository.deleteById(submission.getParticipation().getId());
         teamUtilService.deleteTeam(team);
     }

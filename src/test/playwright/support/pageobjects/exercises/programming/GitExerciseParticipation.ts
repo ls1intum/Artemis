@@ -1,4 +1,4 @@
-import { BrowserContext } from '@playwright/test';
+import { BrowserContext, Locator } from '@playwright/test';
 import { GitCloneMethod, ProgrammingExerciseOverviewPage } from './ProgrammingExerciseOverviewPage';
 import { UserCredentials } from '../../../users';
 import { gitClient, SSH_KEY_NAMES, SSH_KEYS_PATH, SshEncryptionAlgorithm } from './GitClient';
@@ -16,25 +16,19 @@ export class GitExerciseParticipation {
         student: UserCredentials,
         submission: any,
         commitMessage: string,
-        cloneMethod: GitCloneMethod = GitCloneMethod.https,
-        sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ecdsa,
+        {
+            cloneMethod = GitCloneMethod.httpsWithToken,
+            codeButton,
+        }: {
+            cloneMethod?: GitCloneMethod;
+            /** The button to use on a page that shows the repositories of several participations. */
+            codeButton?: Locator;
+        } = {},
     ) {
-        await programmingExerciseOverview.openCloneMenu(cloneMethod);
-        let repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod);
+        await programmingExerciseOverview.openCloneMenu(cloneMethod, codeButton);
+        const repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod, codeButton);
         await programmingExerciseOverview.closeCloneMenu();
 
-        if (cloneMethod === GitCloneMethod.https) {
-            // Force username + password into the URL userinfo deterministically. The scraped clone URL may
-            // already carry a VCS-access-token userinfo: the code button embeds `login:token@` whenever the
-            // "with token" toggle is (or was) active, and under the popover's async re-render the plain-HTTPS
-            // URL is occasionally read mid-toggle. A naive `replace(username, username:password)` would then
-            // mangle the credential into `login:password:token@`, so the password clone sends a token, which
-            // LocalVC rejects as "Invalid password". Overwriting the whole userinfo guarantees password auth.
-            const parsedUrl = new URL(repoUrl);
-            parsedUrl.username = student.username!;
-            parsedUrl.password = student.password!;
-            repoUrl = parsedUrl.toString();
-        }
         // Mask the embedded credentials when logging the clone URL.
         console.log(`Cloning repository from ${repoUrl.replace(/\/\/[^@/]*@/, '//<credentials>@')}`);
         const urlParts = repoUrl.split('/');
@@ -42,7 +36,7 @@ export class GitExerciseParticipation {
         let exerciseRepo;
         try {
             if (cloneMethod == GitCloneMethod.ssh) {
-                exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName, SSH_KEY_NAMES[sshAlgorithm]);
+                exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName, SSH_KEY_NAMES[SshEncryptionAlgorithm.ecdsa]);
             } else {
                 exerciseRepo = await gitClient.cloneRepo(repoUrl, repoName);
             }

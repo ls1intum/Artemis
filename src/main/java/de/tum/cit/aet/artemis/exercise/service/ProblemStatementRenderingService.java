@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -18,6 +19,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -41,11 +45,14 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.ImageHostPolicy;
+import de.tum.cit.aet.artemis.exercise.domain.MathMode;
 import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO;
+import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO.MathDiagnosticDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ResultSummaryInputDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
 import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownRelativeToAbsolutePathAttributeProvider;
@@ -115,33 +122,7 @@ public class ProblemStatementRenderingService {
 
     private static final String CODE_BLOCK_PLACEHOLDER_SUFFIX = "\u0000";
 
-    /** Fenced code blocks ({@code ```...```}) and inline code ({@code `...`}). */
-    private static final Pattern CODE_BLOCK_PATTERN = Pattern.compile("```[\\s\\S]*?```|`[^`\n]+`");
-
     private static final Pattern PLANTUML_PATTERN = Pattern.compile("@startuml([\\s\\S]*?)@enduml");
-
-    /**
-     * Matches the task syntax: {@code [task][Task Name](testId1,testId2,...)}.
-     * <p>
-     * The test list is written as an unrolled loop - a run of non-parenthesis characters, then any number of parenthesised
-     * groups each followed by another such run. The earlier shape repeated a group once per comma
-     * ({@code (?:,[^(),]+...)*}), and Java's matcher recurses per repetition, so an unclosed task with twenty thousand
-     * commas raised a {@link StackOverflowError}. Commas are now absorbed by the character class, which does not recurse,
-     * and the parenthesised groups that remain are bounded to a hundred, because Java recurses per repetition however the
-     * loop is written: twenty thousand {@code ()} pairs overflowed the stack even in the unrolled form. A task list with
-     * more than a hundred parenthesised entries is not real content, and beyond the bound the task simply does not match
-     * and is rendered as written.
-     * <p>
-     * It accepts a slightly wider list than before, for instance one with empty entries; the caller already discards
-     * entries that are not test identifiers. Original note: test identifiers
-     * are typically {@code <testid>123</testid>} values. Each identifier may carry one level of
-     * parenthesized suffix (e.g. {@code testClass(Vehicle)}).
-     * <p>
-     * Named groups: {@code name} (task display name), {@code tests} (comma-separated test identifiers).
-     */
-    private static final Pattern TASK_PATTERN = Pattern.compile("\\[task]\\[(?<name>[^\\[\\]]+)]\\((?<tests>[^()]*(?:\\([^()]*\\)[^()]*){0,100})\\)");
-
-    private static final Pattern TESTID_PATTERN = Pattern.compile("<testid>(\\d+)</testid>");
 
     private static final String SVG_PLACEHOLDER_PREFIX = "<span class=\"artemis-svg-placeholder\" data-svg-index=\"";
 
@@ -167,8 +148,15 @@ public class ProblemStatementRenderingService {
 
     private final HtmlRenderer commonMarkRenderer;
 
+    private final MathRenderingService mathRenderingService;
+
+    private final boolean serverMathEnabled;
+
     public ProblemStatementRenderingService(PlantUmlService plantUmlService, JsonMapper objectMapper, MessageSource messageSource, FileService fileService,
-            @Value("${server.url}") String serverUrl, @Value("${info.allowedImageHosts:}") String allowedImageHosts) {
+            @Value("${server.url}") String serverUrl, @Value("${info.allowedImageHosts:}") String allowedImageHosts, MathRenderingService mathRenderingService,
+            @Value("${artemis.math-renderer.html-enabled:false}") boolean serverMathEnabled) {
+        this.mathRenderingService = mathRenderingService;
+        this.serverMathEnabled = serverMathEnabled;
         this.plantUmlService = plantUmlService;
         this.objectMapper = objectMapper;
         this.messageSource = messageSource;
@@ -190,22 +178,49 @@ public class ProblemStatementRenderingService {
      * @param includeJs     if {@code true}, the interactive feedback modal JS is included
      * @param includeCss    if {@code true}, embedded CSS and KaTeX CSS are included
      * @param inlineImages  if {@code true}, images are embedded as Base64 data URIs; otherwise they stay as absolute URLs
+     * @param requestedMode only an explicit server request opts into SVGs
      * @return the rendered problem statement DTO
      */
     public RenderedProblemStatementDTO render(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, @Nullable ResultSummaryInputDTO resultSummary, Locale locale,
-            boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages) {
+            boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages, @Nullable MathMode requestedMode) {
+        return render(markdown, testResults, resultSummary, locale, darkMode, includeJs, includeCss, inlineImages, requestedMode, UnaryOperator.identity());
+    }
+
+    /**
+     * Renders a draft, resolving references outside code spans and fenced blocks.
+     *
+     * @param markdown          the raw problem statement markdown
+     * @param testResults       client-provided test results keyed by test id, or {@code null}
+     * @param resultSummary     client-provided submission summary, or {@code null}
+     * @param locale            the locale for user-visible text (task stats, modal labels)
+     * @param darkMode          if {@code true}, PlantUML renders in dark theme and the container carries a dark marker class
+     * @param includeJs         if {@code true}, the interactive feedback modal JS is included
+     * @param includeCss        if {@code true}, embedded CSS and KaTeX CSS are included
+     * @param inlineImages      if {@code true}, images are embedded as Base64 data URIs; otherwise they stay as absolute URLs
+     * @param requestedMode     only an explicit server request opts into SVGs
+     * @param resolveReferences resolves authorized task and diagram references in the draft
+     * @return the rendered problem statement DTO
+     */
+    public RenderedProblemStatementDTO render(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, @Nullable ResultSummaryInputDTO resultSummary, Locale locale,
+            boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages, @Nullable MathMode requestedMode, UnaryOperator<String> resolveReferences) {
+        boolean serverMath = serverMathEnabled && requestedMode == MathMode.SERVER_SVG;
+        MathMode mode = serverMath ? MathMode.SERVER_SVG : MathMode.LEGACY;
+        String version = serverMath ? "2.0.0+" + MathRenderingService.VERSION : RENDERER_VERSION;
+        var diagnostics = new ArrayList<MathDiagnosticDTO>();
 
         if (markdown == null || markdown.isBlank()) {
-            return new RenderedProblemStatementDTO("", computeHash(""), RENDERER_VERSION, null);
+            return new RenderedProblemStatementDTO("", computeHash(serverMath ? version : ""), version, null, mode, diagnostics);
         }
 
         // 1. Mask code blocks so downstream passes skip over them.
         List<String> codeBlocks = new ArrayList<>();
-        String processed = maskCodeBlocks(markdown, codeBlocks);
+        String processed = MarkdownCodeMask.mask(markdown, codeBlocks, index -> CODE_BLOCK_PLACEHOLDER_PREFIX + index + CODE_BLOCK_PLACEHOLDER_SUFFIX);
+
+        processed = resolveReferences.apply(processed);
 
         // 2. Extract PlantUML diagrams. The sanitized SVG is held out and re-injected after CommonMark.
         List<String> inlineSvgs = new ArrayList<>();
-        processed = extractPlantUmlDiagrams(processed, inlineSvgs, testResults, darkMode);
+        processed = extractPlantUmlDiagrams(processed, inlineSvgs, testResults, darkMode, serverMath);
 
         // 3. Normalize math notation, then extract formulas (still while code blocks are masked).
         processed = MathFormulaExtractor.applyCompatibility(processed);
@@ -217,11 +232,21 @@ public class ProblemStatementRenderingService {
 
         // 5. Strip leftover <testid>N</testid> wrappers in prose/PlantUML placeholders. Code blocks are
         // still masked, so their contents stay untouched and display as written.
-        processed = TESTID_PATTERN.matcher(processed).replaceAll("$1");
+        processed = ProblemStatementTask.TESTID_PATTERN.matcher(processed).replaceAll("$1");
 
         // 6. Restore masked content.
         processed = restoreCodeBlocks(processed, codeBlocks);
-        processed = MathFormulaExtractor.restore(processed, mathFormulas);
+        mathFormulas.replaceAll(formula -> new MathFormulaExtractor.Formula(restoreCodeBlocks(formula.latex(), codeBlocks), formula.displayMode()));
+        // A nonce prevents authored spans (including ones encoded as HTML entities) from requesting trusted images.
+        String marker = "<span data-formula=\"" + UUID.randomUUID() + "-";
+        String suffix = "\"></span>";
+        if (serverMath) {
+            processed = IndexedPlaceholders.replaceAll(processed, MathFormulaExtractor.PLACEHOLDER_PREFIX, MathFormulaExtractor.PLACEHOLDER_SUFFIX, mathFormulas.size(),
+                    index -> marker + index + suffix);
+        }
+        else {
+            processed = MathFormulaExtractor.restore(processed, mathFormulas);
+        }
 
         // 7. CommonMark → sanitized HTML.
         String html = renderWithCommonMark(processed);
@@ -230,13 +255,19 @@ public class ProblemStatementRenderingService {
         // here rather than in restore(): inside the markdown the source would be parsed as markdown and mangled.
         // Only without JavaScript: where KaTeX runs it overwrites the element anyway, and the source would be visible for
         // as long as the script takes to get there.
-        if (!includeJs && !mathFormulas.isEmpty()) {
+        if (!serverMath && !includeJs && !mathFormulas.isEmpty()) {
             html = MathFormulaExtractor.fillFormulaSourceAsFallback(html);
         }
 
         // 7b. Process images based on requested mode.
         if (inlineImages) {
             html = inlineMarkdownImages(html);
+        }
+
+        if (serverMath && !mathFormulas.isEmpty()) {
+            var images = mathRenderingService.render(mathFormulas, darkMode);
+            var output = new FormulaOutput(locale, diagnostics);
+            html = IndexedPlaceholders.replaceAll(html, marker, suffix, mathFormulas.size(), index -> output.image(mathFormulas.get(index), images.get(index)));
         }
 
         // 8. Inject the earlier PlantUML SVGs (jsoup's HTML safelist would strip them, so we inject afterwards).
@@ -248,7 +279,7 @@ public class ProblemStatementRenderingService {
 
         if (includeCss) {
             StringBuilder css = new StringBuilder();
-            if (!mathFormulas.isEmpty()) {
+            if (!serverMath && !mathFormulas.isEmpty()) {
                 css.append("<link rel=\"stylesheet\" href=\"").append(HtmlEscaper.escapeAttribute(serverUrl)).append(KATEX_BASE_PATH).append("/katex.min.css\">");
             }
             if (EMBEDDED_CSS != null) {
@@ -260,10 +291,8 @@ public class ProblemStatementRenderingService {
             html = css + html;
         }
 
-        // Gated by includeJs like every other script: KaTeX is JavaScript, so a caller asking for a document without
-        // JavaScript has to get one. Without these scripts the formulas stay as their source text, which the placeholder
-        // now carries, rather than rendering as nothing.
-        if (includeJs && !mathFormulas.isEmpty()) {
+        // Only legacy clients need KaTeX. Task interactions are independent of math.
+        if (!serverMath && includeJs && !mathFormulas.isEmpty()) {
             html += "<script src=\"" + HtmlEscaper.escapeAttribute(serverUrl) + KATEX_BASE_PATH + "/katex.min.js\"></script>";
             if (KATEX_AUTO_RENDER_JS != null) {
                 html += "<script>" + KATEX_AUTO_RENDER_JS + "</script>";
@@ -271,17 +300,54 @@ public class ProblemStatementRenderingService {
         }
 
         String interactiveScript = includeJs ? buildLocalizedScript(locale) : null;
-        String contentHash = computeContentHash(html, interactiveScript, inlineImages);
+        String contentHash = computeContentHash(serverMath ? version + html : html, interactiveScript, inlineImages);
 
         String bodyClass = " class=\"artemis-ssr-body" + (darkMode ? " artemis-ssr-body--dark" : "") + "\"";
         String document = "<!DOCTYPE html><html lang=\"" + HtmlEscaper.escapeAttribute(locale.toLanguageTag()) + "\"><head><meta charset=\"UTF-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head><body" + bodyClass + ">" + html
                 + (interactiveScript != null ? "<script>" + interactiveScript + "</script>" : "") + "</body></html>";
 
-        return new RenderedProblemStatementDTO(document, contentHash, RENDERER_VERSION, interactiveScript);
+        return new RenderedProblemStatementDTO(document, contentHash, version, interactiveScript, mode, diagnostics);
     }
 
-    private String extractPlantUmlDiagrams(String markdown, List<String> inlineSvgs, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode) {
+    /** Bound repeated images as well as distinct formulas. Build markup only after author HTML and ordinary image URLs have been sanitized. */
+    private final class FormulaOutput {
+
+        private final Locale locale;
+
+        private final List<MathDiagnosticDTO> diagnostics;
+
+        private int remainingBytes = 12 * 1024 * 1024;
+
+        private int occurrence;
+
+        private FormulaOutput(Locale locale, List<MathDiagnosticDTO> diagnostics) {
+            this.locale = locale;
+            this.diagnostics = diagnostics;
+        }
+
+        private String image(MathFormulaExtractor.Formula formula, MathRenderingService.Outcome outcome) {
+            int index = occurrence++;
+            String delimiter = formula.displayMode() ? "$$" : "$";
+            String source = delimiter + formula.latex() + delimiter;
+            if (outcome.svg() == null || 4 * ((outcome.svg().length() + 2) / 3) > remainingBytes) {
+                String code = outcome.error() == null ? "LIMIT" : outcome.error();
+                diagnostics.add(new MathDiagnosticDTO(index, code));
+                String reason = messageSource.getMessage("exercise.problemStatement.math." + code, null, code, locale);
+                return "<span class=\"artemis-math-error\" title=\"" + HtmlEscaper.escapeAttribute(reason) + "\" data-math-error=\"" + code + "\">" + HtmlEscaper.escapeText(source)
+                        + "</span>";
+            }
+            String encoded = Base64.getEncoder().encodeToString(outcome.svg().getBytes(StandardCharsets.US_ASCII));
+            remainingBytes -= encoded.length();
+            String style = "width:" + outcome.widthEm() + "em;height:auto;max-width:none;vertical-align:bottom";
+            String wrapper = formula.displayMode() ? "display:block;text-align:center;overflow-x:auto"
+                    : "display:inline-block;max-width:100%;overflow-x:auto;line-height:0;vertical-align:" + (-outcome.depthEm()) + "em";
+            return "<span class=\"artemis-math\" style=\"" + wrapper + "\"><img alt=\"" + HtmlEscaper.escapeAttribute(formula.latex()) + "\" title=\""
+                    + HtmlEscaper.escapeAttribute(source) + "\" style=\"" + style + "\" src=\"data:image/svg+xml;base64," + encoded + "\"></span>";
+        }
+    }
+
+    private String extractPlantUmlDiagrams(String markdown, List<String> inlineSvgs, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode, boolean asImages) {
         Matcher matcher = PLANTUML_PATTERN.matcher(markdown);
         StringBuilder sb = new StringBuilder();
         int diagramIndex = 0;
@@ -294,24 +360,19 @@ public class ProblemStatementRenderingService {
 
             String fullMatch = matcher.group(0);
             String diagramId = "uml-" + diagramIndex;
-            String resolvedSource = PlantUmlTaskColorResolver.resolve(fullMatch, testResults);
-            // Strip <testid> wrappers inside PlantUML — the layout engine does not understand them.
-            resolvedSource = PlantUmlTaskColorResolver.stripTestIdWrappers(resolvedSource);
-
-            String inlineSvg;
-            try {
-                String rawSvg = plantUmlService.generateSvg(resolvedSource, darkMode);
-                rawSvg = rawSvg.replace("preserveAspectRatio=\"none\"", "preserveAspectRatio=\"xMidYMid meet\"");
-                rawSvg = FIXED_SVG_SIZE.matcher(rawSvg).replaceFirst("style=\"");
-                rawSvg = rawSvg.replace("background:#FFFFFF;", "");
-                String sanitized = SvgSanitizer.sanitize(rawSvg);
-                inlineSvg = sanitized != null ? sanitized : "<div class=\"alert alert-danger\">Failed to render diagram</div>";
+            String svg = renderPlantUml(fullMatch, testResults, darkMode);
+            if (svg == null) {
+                inlineSvgs.add("<div class=\"alert alert-danger\">Failed to render diagram</div>");
             }
-            catch (Exception e) {
-                log.error("Failed to generate inline SVG for diagram {} in stateless render", diagramId, e);
-                inlineSvg = "<div class=\"alert alert-danger\">Failed to render diagram</div>";
+            else if (asImages) {
+                // Script-free readers can allow ordinary images without adding SVG elements to the host document.
+                String labels = Jsoup.parseBodyFragment(svg).select("text").text();
+                String encoded = Base64.getEncoder().encodeToString(svg.getBytes(StandardCharsets.UTF_8));
+                inlineSvgs.add("<img alt=\"" + HtmlEscaper.escapeAttribute(labels) + "\" src=\"data:image/svg+xml;base64," + encoded + "\">");
             }
-            inlineSvgs.add(inlineSvg);
+            else {
+                inlineSvgs.add(svg);
+            }
 
             String replacement = "<div class=\"artemis-diagram\" data-diagram-id=\"" + diagramId + "\">" + SVG_PLACEHOLDER_PREFIX + diagramIndex + SVG_PLACEHOLDER_SUFFIX
                     + "</div>";
@@ -323,52 +384,59 @@ public class ProblemStatementRenderingService {
         return sb.toString();
     }
 
+    /**
+     * Draws a PlantUML diagram of a problem statement.
+     *
+     * @param source      the PlantUML source including {@code @startuml} and {@code @enduml}
+     * @param testResults the test results by test id that color the diagram, null if there is no result
+     * @param darkMode    whether the diagram is drawn in the dark theme
+     * @return the sanitized SVG, null if the diagram cannot be drawn
+     */
+    public @Nullable String renderPlantUml(String source, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode) {
+        String resolvedSource = PlantUmlTaskColorResolver.resolve(source, testResults);
+        // Strip <testid> wrappers inside PlantUML — the layout engine does not understand them.
+        resolvedSource = PlantUmlTaskColorResolver.stripTestIdWrappers(resolvedSource);
+        try {
+            String rawSvg = plantUmlService.generateSvg(resolvedSource, darkMode);
+            rawSvg = rawSvg.replace("preserveAspectRatio=\"none\"", "preserveAspectRatio=\"xMidYMid meet\"");
+            rawSvg = FIXED_SVG_SIZE.matcher(rawSvg).replaceFirst("style=\"");
+            rawSvg = rawSvg.replace("background:#FFFFFF;", "");
+            return SvgSanitizer.sanitize(rawSvg);
+        }
+        catch (BadRequestAlertException e) {
+            // The diagram itself is not supported (e.g. it uses a directive other than !theme or !pragma): nothing on the server failed
+            log.warn("A diagram of a problem statement was not rendered: {}", e.getMessage());
+            return null;
+        }
+        catch (Exception e) {
+            log.error("Failed to generate the SVG of a diagram of a problem statement", e);
+            return null;
+        }
+    }
+
     private String extractTasks(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, Locale locale) {
-        Matcher matcher = TASK_PATTERN.matcher(markdown);
+        Matcher matcher = ProblemStatementTask.PATTERN.matcher(markdown);
         StringBuilder sb = new StringBuilder();
 
         while (matcher.find()) {
-            String taskName = matcher.group("name");
-            String testsStr = matcher.group("tests");
-
-            // Separators alone are not a reference: "[task][Name](,)" names no test. Without stripping them the task
-            // would count as referencing tests, and with test results present computeTaskTestStatus would find nothing
-            // failed and nothing unexecuted among its (empty) ids and report success for a task that tests nothing.
-            boolean hasTestRefs = testsStr != null && !testsStr.replace(",", "").isBlank();
-
-            List<Long> testIds = new ArrayList<>();
-            if (testsStr != null && !testsStr.isEmpty()) {
-                Matcher testIdMatcher = TESTID_PATTERN.matcher(testsStr);
-                while (testIdMatcher.find()) {
-                    testIds.add(Long.parseLong(testIdMatcher.group(1)));
-                }
-            }
-
-            // A task may reference tests by name (e.g. on an unbuilt exercise) instead of by <testid>, possibly
-            // mixed with ids. Name refs cannot be mapped to feedback here; detect whether any unresolved ref remains
-            // by stripping the <testid> wrappers and the separators and checking for leftover content.
-            boolean hasUnresolvedRefs = hasTestRefs && !TESTID_PATTERN.matcher(testsStr).replaceAll("").replace(",", "").isBlank();
-
-            String testStatus = computeTaskTestStatus(testIds, hasTestRefs, hasUnresolvedRefs, testResults);
-            int successCount = countPassedTests(testIds, testResults);
-            int total = testIds.size();
-
-            boolean hasFeedback = testResults != null && !testIds.isEmpty();
-            String taskHtml = buildTaskHtml(taskName, testIds, testStatus, successCount, total, hasFeedback ? testResults : null, locale);
-
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(taskHtml));
+            ProblemStatementTask task = ProblemStatementTask.of(matcher, testResults);
+            boolean hasFeedback = testResults != null && !task.testIds().isEmpty();
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(buildTaskHtml(task, matcher.group("tests"), hasFeedback ? testResults : null, locale)));
         }
         matcher.appendTail(sb);
         return sb.toString();
     }
 
-    private String buildTaskHtml(String taskName, List<Long> testIds, String testStatus, int successCount, int total, @Nullable Map<Long, TestFeedbackInputDTO> testResults,
-            Locale locale) {
+    private String buildTaskHtml(ProblemStatementTask task, String references, @Nullable Map<Long, TestFeedbackInputDTO> testResults, Locale locale) {
+        String taskName = task.name();
+        List<Long> testIds = task.testIds();
+        String testStatus = task.status().name().toLowerCase(Locale.ROOT).replace('_', '-');
         String testIdsStr = testIds.stream().map(String::valueOf).collect(Collectors.joining(","));
 
         StringBuilder html = new StringBuilder();
         html.append("<span class=\"artemis-task artemis-task-").append(testStatus).append("\" data-task-name=\"").append(HtmlEscaper.escapeAttribute(taskName))
-                .append("\" data-test-ids=\"").append(testIdsStr).append("\" data-test-status=\"").append(testStatus).append("\"");
+                .append("\" data-test-ids=\"").append(testIdsStr).append("\" data-test-refs=\"").append(HtmlEscaper.escapeAttribute(references)).append("\" data-test-status=\"")
+                .append(testStatus).append("\"");
 
         if (testResults != null) {
             html.append(" data-feedback=\"").append(buildFeedbackJson(testIds, testResults)).append("\"");
@@ -383,7 +451,7 @@ public class ProblemStatementRenderingService {
         html.append("<i class=\"fa ").append(iconClass).append("\"></i> ");
         html.append(HtmlEscaper.escapeText(taskName));
         if (testResults != null && !testIds.isEmpty()) {
-            String statsText = messageSource.getMessage("exercise.problemStatement.taskStats", new Object[] { successCount, total }, locale);
+            String statsText = messageSource.getMessage("exercise.problemStatement.taskStats", new Object[] { task.passedTests(), testIds.size() }, locale);
             html.append(" <span class=\"artemis-task-stats\">").append(HtmlEscaper.escapeText(statsText)).append("</span>");
         }
         else if ("no-result".equals(testStatus)) {
@@ -437,48 +505,6 @@ public class ProblemStatementRenderingService {
         }
     }
 
-    private static String computeTaskTestStatus(List<Long> testIds, boolean hasTestRefs, boolean hasUnresolvedRefs, @Nullable Map<Long, TestFeedbackInputDTO> testResults) {
-        if (!hasTestRefs) {
-            return "no-tests";
-        }
-        if (testResults == null) {
-            return "no-result";
-        }
-        boolean anyFailed = false;
-        // Unresolved (name-only) refs cannot be matched to feedback, so they count as not executed.
-        boolean anyNotExecuted = hasUnresolvedRefs;
-        for (Long testId : testIds) {
-            TestFeedbackInputDTO detail = testResults.get(testId);
-            if (detail == null) {
-                anyNotExecuted = true;
-            }
-            else if (!detail.passed()) {
-                anyFailed = true;
-            }
-        }
-        if (anyFailed) {
-            return "fail";
-        }
-        if (anyNotExecuted) {
-            return "not-executed";
-        }
-        return "success";
-    }
-
-    private static int countPassedTests(List<Long> testIds, @Nullable Map<Long, TestFeedbackInputDTO> testResults) {
-        if (testResults == null) {
-            return 0;
-        }
-        int success = 0;
-        for (Long testId : testIds) {
-            TestFeedbackInputDTO detail = testResults.get(testId);
-            if (detail != null && detail.passed()) {
-                success++;
-            }
-        }
-        return success;
-    }
-
     private String renderWithCommonMark(String markdown) {
         String html = commonMarkRenderer.render(COMMONMARK_PARSER.parse(markdown));
         String cleanedHtml = Jsoup.clean(html, HTML_SAFELIST);
@@ -493,6 +519,53 @@ public class ProblemStatementRenderingService {
     }
 
     private record ResolvedMarkdownImage(String filename, String mime, Path realPath) {
+    }
+
+    /**
+     * An image that was uploaded to a markdown text.
+     *
+     * @param mime    the media type, one of PNG, JPEG, GIF and WebP
+     * @param content the bytes of the file
+     */
+    public record MarkdownImage(String mime, byte[] content) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof MarkdownImage that && Objects.equals(mime, that.mime) && Arrays.equals(content, that.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hashCode(mime) + Arrays.hashCode(content);
+        }
+
+        @Override
+        public String toString() {
+            return "MarkdownImage[mime=" + mime + ", content=" + content.length + " bytes]";
+        }
+    }
+
+    /**
+     * Reads an image of a markdown text from the files of this server. An address of another server or of any other file is not read.
+     *
+     * @param src      the address of the image as written in the markdown text
+     * @param maxBytes the largest file to read
+     * @return the image, null if the address is not an uploaded image of this server, the file is missing or it is too large
+     */
+    public @Nullable MarkdownImage readMarkdownImage(String src, long maxBytes) {
+        Path basePath = FilePathConverter.getMarkdownFilePath();
+        try {
+            ResolvedMarkdownImage resolved = resolveMarkdownImageSrc(src, serverUrl + MARKDOWN_FILE_API_PATH, basePath, basePath.toRealPath());
+            if (resolved == null || Files.size(resolved.realPath()) > Math.min(maxBytes, MAX_INLINE_FILE_SIZE)) {
+                return null;
+            }
+            byte[] content = fileService.getFileForPath(resolved.realPath());
+            return content == null ? null : new MarkdownImage(resolved.mime(), content);
+        }
+        catch (IOException e) {
+            log.warn("Could not read an image of a markdown text: {}", e.getMessage());
+            return null;
+        }
     }
 
     private @Nullable ResolvedMarkdownImage resolveMarkdownImageSrc(String src, String absolutePrefix, Path basePath, Path baseReal) {
@@ -607,22 +680,6 @@ public class ProblemStatementRenderingService {
         return doc.body().html();
     }
 
-    /**
-     * Replaces fenced code blocks and inline code with opaque placeholders so downstream passes
-     * (PlantUML, math, tasks, testid stripping) skip their contents.
-     */
-    private static String maskCodeBlocks(String markdown, List<String> codeBlocks) {
-        Matcher matcher = CODE_BLOCK_PATTERN.matcher(markdown);
-        StringBuilder sb = new StringBuilder();
-        while (matcher.find()) {
-            int index = codeBlocks.size();
-            codeBlocks.add(matcher.group());
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(CODE_BLOCK_PLACEHOLDER_PREFIX + index + CODE_BLOCK_PLACEHOLDER_SUFFIX));
-        }
-        matcher.appendTail(sb);
-        return sb.toString();
-    }
-
     private static String restoreCodeBlocks(String markdown, List<String> codeBlocks) {
         return IndexedPlaceholders.replaceAll(markdown, CODE_BLOCK_PLACEHOLDER_PREFIX, CODE_BLOCK_PLACEHOLDER_SUFFIX, codeBlocks.size(), codeBlocks::get);
     }
@@ -630,7 +687,8 @@ public class ProblemStatementRenderingService {
     private static Safelist buildSafelist() {
         Safelist safelist = Safelist.relaxed();
         safelist.addAttributes("div", "class", "data-diagram-id", "data-result");
-        safelist.addAttributes("span", "class", "data-task-name", "data-test-ids", "data-test-status", "data-feedback", "data-svg-index", "data-formula", "data-display-mode");
+        safelist.addAttributes("span", "class", "data-task-name", "data-test-ids", "data-test-refs", "data-test-status", "data-feedback", "data-svg-index", "data-formula",
+                "data-display-mode");
         safelist.addAttributes("code", "class");
         safelist.addAttributes("pre", "class");
         safelist.addAttributes("p", "class");

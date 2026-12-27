@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
@@ -21,9 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.dto.SearchableEntityCandidateDTO;
+import de.tum.cit.aet.artemis.globalsearch.repository.SearchMetadataRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityAccessFilterService;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityPrefetchService;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
@@ -34,7 +36,7 @@ class SearchableEntityPrefetchServiceTest {
 
     private SearchableEntityWeaviateService weaviateService;
 
-    private CourseRepository courseRepository;
+    private SearchMetadataRepository metadataRepository;
 
     private SearchableEntityPrefetchService prefetchService;
 
@@ -42,8 +44,8 @@ class SearchableEntityPrefetchServiceTest {
     void setUp() {
         accessFilterService = mock(SearchableEntityAccessFilterService.class);
         weaviateService = mock(SearchableEntityWeaviateService.class);
-        courseRepository = mock(CourseRepository.class);
-        prefetchService = new SearchableEntityPrefetchService(accessFilterService, weaviateService, courseRepository);
+        metadataRepository = mock(SearchMetadataRepository.class);
+        prefetchService = new SearchableEntityPrefetchService(accessFilterService, weaviateService, metadataRepository);
     }
 
     private void givenAccessibleRows(List<Map<String, Object>> rows) {
@@ -118,11 +120,14 @@ class SearchableEntityPrefetchServiceTest {
         Map<String, Object> channel = new HashMap<>(
                 Map.of(SearchableEntitySchema.Properties.TYPE, "channel", SearchableEntitySchema.Properties.ENTITY_ID, 61L, SearchableEntitySchema.Properties.COURSE_ID, 9L));
         Map<String, Object> course = new HashMap<>(Map.of(SearchableEntitySchema.Properties.TYPE, "course", SearchableEntitySchema.Properties.ENTITY_ID, 9L));
-        givenAccessibleRows(List.of(unit, channel, course));
+        Map<String, Object> faq = new HashMap<>(
+                Map.of(SearchableEntitySchema.Properties.TYPE, "faq", SearchableEntitySchema.Properties.ENTITY_ID, 71L, SearchableEntitySchema.Properties.COURSE_ID, 9L));
+        givenAccessibleRows(List.of(unit, channel, course, faq));
 
         List<SearchableEntityCandidateDTO> candidates = prefetchService.prefetchCandidates(new User(), "q", 10, null, List.of());
 
-        assertThat(candidates).extracting(SearchableEntityCandidateDTO::link).containsExactly("/courses/9/lectures/44", "/courses/9/communication?conversationId=61", "/courses/9");
+        assertThat(candidates).extracting(SearchableEntityCandidateDTO::link).containsExactly("/courses/9/lectures/44", "/courses/9/communication?conversationId=61", "/courses/9",
+                "/courses/9/faq");
     }
 
     @Test
@@ -199,6 +204,16 @@ class SearchableEntityPrefetchServiceTest {
     }
 
     @Test
+    void skipsCourseLookupForAdminSearchWithoutHits() {
+        when(accessFilterService.buildSearchableItemFilter(any(), any(), any(), anySet()))
+                .thenReturn(new SearchableEntityAccessFilterService.FilterBuildResult(null, true, null, null, null));
+        when(weaviateService.searchEntityCandidatesForAnswer(any(), any(), anyInt())).thenReturn(List.of());
+
+        assertThat(prefetchService.prefetchCandidates(new User(), "q", 10, null, List.of())).isEmpty();
+        verifyNoInteractions(metadataRepository);
+    }
+
+    @Test
     void adminCandidatesResolveOnlyExistingHitCourseTitlesByCourseId() {
         // Administrators have no preloaded accessible-course map. Resolve titles only for the returned
         // hit IDs, keep each title associated with its own candidate, and tolerate a course deleted
@@ -213,20 +228,11 @@ class SearchableEntityPrefetchServiceTest {
                 .thenReturn(new SearchableEntityAccessFilterService.FilterBuildResult(null, true, null, null, null));
         when(weaviateService.searchEntityCandidatesForAnswer(any(), any(), anyInt())).thenReturn(withoutPassages(List.of(secondCourse, firstCourse, deletedCourse)));
 
-        var first = new de.tum.cit.aet.artemis.course.domain.Course();
-        first.setId(9L);
-        first.setTitle("Algorithms");
-        var second = new de.tum.cit.aet.artemis.course.domain.Course();
-        second.setId(10L);
-        second.setTitle("Distributed Systems");
-        when(courseRepository.findAllById(any())).thenReturn(List.of(first, second));
+        when(metadataRepository.findCourseTitles(any())).thenReturn(List.of(new ContentTitleDTO(9L, "Algorithms"), new ContentTitleDTO(10L, "Distributed Systems")));
 
         List<SearchableEntityCandidateDTO> candidates = prefetchService.prefetchCandidates(new User(), "q", 10, null, List.of());
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Iterable<Long>> hitCourseIds = ArgumentCaptor.forClass(Iterable.class);
-        verify(courseRepository).findAllById(hitCourseIds.capture());
-        assertThat(hitCourseIds.getValue()).containsExactlyInAnyOrder(9L, 10L, 99L);
+        verify(metadataRepository).findCourseTitles(Set.of(9L, 10L, 99L));
         assertThat(candidates).extracting(SearchableEntityCandidateDTO::courseId, SearchableEntityCandidateDTO::courseName).containsExactly(tuple(10L, "Distributed Systems"),
                 tuple(9L, "Algorithms"), tuple(99L, null));
     }

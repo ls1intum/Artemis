@@ -1,20 +1,19 @@
 import { Component, EventEmitter, input, output } from '@angular/core';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, RouterModule } from '@angular/router';
-import { UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel } from '@tumaet/apollon/model';
 import { TranslateService } from '@ngx-translate/core';
-import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
-import { AdditionalFeedbackComponent } from 'app/exercise/additional-feedback/additional-feedback.component';
+import { GeneralFeedbackComponent } from 'app/exercise/general-feedback/general-feedback.component';
 import { RatingComponent } from 'app/exercise/rating/rating.component';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
@@ -153,9 +152,8 @@ describe('ModelingSubmissionComponent', () => {
                 MockComponent(ResizeableContainerComponent),
                 MockComponent(TeamSubmissionSyncComponent),
                 MockComponent(ModelingAssessmentComponent),
-                MockComponent(AdditionalFeedbackComponent),
+                MockComponent(GeneralFeedbackComponent),
                 MockComponent(RatingComponent),
-                MockComponent(ComplaintsStudentViewComponent),
             ],
             providers: [
                 MockProvider(ChangeDetectorRef),
@@ -281,7 +279,7 @@ describe('ModelingSubmissionComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.saveDiagram();
         expect(updateStub).toHaveBeenCalledOnce();
         expect(comp.submission()).toEqual(submission);
@@ -292,7 +290,7 @@ describe('ModelingSubmissionComponent', () => {
 
         fixture.detectChanges();
 
-        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         comp.saveDiagram();
@@ -306,7 +304,7 @@ describe('ModelingSubmissionComponent', () => {
         fixture.detectChanges();
 
         comp.submission.set(<ModelingSubmission>(<unknown>{ model: validMockModel, submitted: true, participation }));
-        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         comp.submitExercise();
@@ -368,7 +366,7 @@ describe('ModelingSubmissionComponent', () => {
             submitted: true,
             participation,
         }));
-        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         fixture.changeDetectorRef.detectChanges();
@@ -499,7 +497,7 @@ describe('ModelingSubmissionComponent', () => {
             participation,
         }));
         comp.isChanged.set(true);
-        vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         fixture.changeDetectorRef.detectChanges();
@@ -539,8 +537,9 @@ describe('ModelingSubmissionComponent', () => {
             } as Feedback,
         ];
 
-        const unreferencedFeedback = comp.unreferencedFeedback;
-        const referencedFeedback = comp.referencedFeedback;
+        comp['prepareAssessmentData']();
+        const unreferencedFeedback = comp.unreferencedFeedback();
+        const referencedFeedback = comp.referencedFeedback();
 
         expect(unreferencedFeedback).toBeDefined();
         expect(unreferencedFeedback).toHaveLength(1);

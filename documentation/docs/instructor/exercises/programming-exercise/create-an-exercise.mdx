@@ -2,7 +2,7 @@
 id: create-an-exercise
 title: Create a Programming Exercise
 sidebar_label: Create a Programming Exercise
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -20,12 +20,10 @@ import createFormGrading from '../assets/programming/create-form-grading.png';
 import createFormPointsPrecision from '../assets/programming/create-form-points-precision.png';
 import exerciseInList from '../assets/programming/course-dashboard-exercise-programming.png';
 import exerciseDetailsProgramming from '../assets/general/exercise-details-programming.png';
-import importModal from '../assets/programming/import-programming-exercise-modal.png';
-import importOptions from '../assets/programming/programming-import-options.png';
 
-This page walks through the creation form section by section, in the order the sections appear on screen. Most settings can be changed later; the few that cannot are marked, because they determine how the repositories and build plans are set up.
-
-If you already have a suitable exercise in another course, [importing it](#import-an-existing-exercise) is usually faster than starting from scratch.
+Use this reference while filling in the form. For a complete Java example, follow
+[Your First Programming Exercise](/instructor/exercises/programming-exercise/first-programming-exercise). To start with existing
+repositories and tests, [import an exercise](/instructor/exercises/programming-exercise/reuse-an-exercise).
 
 ## Open the Create Dialog
 
@@ -35,113 +33,179 @@ card — the card itself is the button — opens the creation form.
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-The same dialog also has **Import** and **Export** tabs, which is where [importing an exercise](#import-an-existing-exercise) starts.
+The same dialog also has **Import** and **Export** tabs, which is where [importing an exercise](/instructor/exercises/programming-exercise/reuse-an-exercise#import-an-existing-exercise) starts.
 
 ## Simple and Advanced Mode
 
-The creation form opens in **simple mode**, which shows only the settings a basic exercise needs. Everything else is hidden until you switch modes. This is the most common reason a setting described below cannot be found on screen.
+The form is one page without tabs; [The Exercise Form](/instructor/exercises/intro#the-exercise-form) describes
+the list of sections, the footer and the folds. It opens in **simple mode**, which shows only the settings a basic
+exercise needs. This is the most common reason a setting described below cannot be found on screen.
 
-The **Switch to advanced mode** button sits in the footer at the bottom of the form, on the left, with the **Generate** button at the opposite end. Your choice is remembered in the browser, so the form opens in whichever mode you used last, and values you set in advanced mode are kept when you switch back.
+The **Simple** and **Advanced** switch is in the title bar. Your choice is remembered in the browser, so the form
+opens in whichever mode you used last, and values you set in advanced mode are kept when you switch back. The
+simple mode does not list advanced settings that are in use. A hidden setting that blocks saving is shown until you
+correct it. While an auxiliary repository is invalid, the switch is disabled.
 
 <Callout variant={CalloutVariant.info}>
 
-  Importing a programming exercise opens the full form so you can review its settings. The next exercise you create opens in your saved mode.
+  Importing a programming exercise shows the full form, without the switch, so you can review its settings. The next
+  exercise you create opens in your saved mode.
 
 </Callout>
 
-The table below lists which settings each mode shows.
+The table below lists which settings each mode shows. A section without a setting to show is left out, which is why
+the simple mode usually has no **Build** and no **Participation** section.
 
-| Form section | Simple mode | Advanced mode adds |
+| Section | Simple mode | Advanced mode adds |
 |---|---|---|
-| General | Title, Categories, Difficulty | Short Name, Channel Name, Auxiliary Repositories, Checkout Paths |
-| Mode | — | Participation Mode, Team Size, Allow Offline IDE, Allow Online Editor, Allow Online IDE |
-| Language | Programming Language, Package Name | Project Type, Exemplary Dependency, Online IDE Configuration and Experience Level, Static Code Analysis, Sequential Test Runs, Build Plan |
-| Version Control | — | Allow Custom Branches, Branch Name Pattern |
-| Build Time Window | — | Build window start, Build window end |
-| Problem | Problem Statement | Linked Competencies |
-| Grading | Score inclusion, Points, Bonus Points, Release Date, Due Date, Assessment Due Date, Grading Instructions | Submission Policy, Start Date, Run Tests after Due Date, Example Solution Publication Date, Complaints on Automatic Assessment, Show Test Names, Include Tests in Example Solution, Presentation Score, Plagiarism Control |
+| General | Title, Categories, Difficulty, Short Name if the title does not yield one | Short Name, Channel Name |
+| Problem statement | Problem statement editor, drafting and refining with AI, Instructor Checklist | Competencies |
+| Language | Programming language, Package Name or App Name, setup instructions for **Other** | Project type, example dependency |
+| Build | Check out repository of sample solution (Haskell, OCaml), Recreate Build Plans (import) | Static code analysis, structural tests before behavior tests, Repositories, Build Time Window, Security |
+| Participation | Not shown | Work mode, Team Size, where students work, Online IDE image and experience level, student branches |
+| Schedule | Release Date, Due Date, manual assessment, Assessment Due Date | Start Date, rerun of tests after the due date, Example Solution Publication Date, tests in the example solution |
+| Grading | Score inclusion, Points, Bonus Points, Assessment Instructions | Max Static Code Analysis Penalty, Complaints on automatic assessments, Show Test Names, Submission Policy, Plagiarism control, Presentation |
 
-**Difficulty** is the one setting that moves rather than appears: simple mode shows it in **General**, because **Mode**
-is hidden there, and advanced mode shows it in **Mode**.
+Exam exercises have no **Schedule** section: manual assessment and the tests of the example solution are part of
+**Grading**.
 
 ## General
 
 <Image src={createFormGeneral} alt="General section of the programming exercise form" size={ImageSize.large} caption="General" />
 
-### Naming
-
 - **Title**: The title of the exercise, shown to students. Can be changed after creation.
-- **Short Name**: Combined with the course short name, this identifies the exercise across Artemis, including its repository and build plan names. **Cannot be changed after creation.**
-- **Channel Name**: The communication channel created for this exercise, if the course has messaging enabled.
-- **Preview**: Shows the names of the repositories that will be created. With Integrated Code Lifecycle it also shows the directories each repository is checked out into during a build; with Jenkins it shows the build plan names instead.
+- **Short Name**: Combined with the course short name, this identifies the exercise across Artemis, including its repository and build plan names. **Cannot be changed after creation.** Advanced mode, except as described below.
+- **Channel Name**: The communication channel created for this exercise, if the course has communication enabled. Advanced mode only, not for exam exercises.
+- **Categories**: Define up to three categories per exercise. Categories are visible to students, so use them consistently to group related exercises. Not for exam exercises.
+- **Difficulty**: Indicates to students how hard the exercise is.
 
 <Callout variant={CalloutVariant.info}>
 
-  In simple mode the short name is not shown, because Artemis derives it from the title: special characters are removed, the result is truncated to 36 characters, and a counter is appended if another exercise in the course already uses that short name. Switch to advanced mode to choose it yourself. Artemis only derives a short name while creating an exercise, never while editing one.
+  In simple mode Artemis derives the short name from the title and hides the field: special characters are removed, the result is truncated to 36 characters, and a counter is appended if another exercise in the course already uses that short name. If the title does not yield a valid short name, the field appears so that you can enter one. Switch to advanced mode to choose it yourself in any case. Artemis only derives a short name while creating an exercise, never while editing one.
 
 </Callout>
 
-### Categories
+While you edit an exercise and AI support is enabled, **Create variant with AI** sits in the title bar. Save your
+changes before you use it.
 
-Define up to three categories per exercise. Categories are visible to students, so use them consistently to group related exercises.
+## Problem Statement
 
-### Auxiliary Repositories
+<Image src={createFormProblem} alt="Problem statement section of the programming exercise form" size={ImageSize.large} caption="Problem statement" />
 
-Auxiliary repositories are additional repositories beyond the template, solution and test repositories. Each one has a name, a checkout directory and a description. You can add, edit and remove them after the exercise exists as well — Artemis creates or deletes the corresponding Git repository when you save.
+The problem statement is the exercise description students read. It is written in Markdown and supports interactive tasks that report which tests currently pass. See [a worked example with a formula and a diagram](/instructor/exercises/programming-exercise/problem-statements).
 
-When importing from a file or from Sharing, Artemis uses the repository names in the archive. You can edit their checkout directories and descriptions.
+You do not have to finish it now. The problem statement can be edited at any time, including in the online code editor next to the code. In this form it is saved together with the other settings.
 
-If a checkout directory is set, the repository is checked out there during every build, which is how you provide extra resources to the tests or overwrite parts of the template.
+With AI support enabled, **Draft with AI**, or **Refine with AI** once you have written your own statement, opens a
+panel above the editor. While the panel is open, you can also rewrite the statement and refine a selection. The
+**Instructor Checklist** fold below the editor analyzes the statement for quality, learning goals and difficulty.
+See [AI-Assisted Exercise Authoring](/instructor/exercises/programming-exercise/ai-assisted-authoring). Importing an
+existing exercise shows a read-only preview of the statement, without these functions.
 
-## Mode
-
-Shown in advanced mode only; in simple mode **Difficulty** sits in **General** instead and the rest takes its
-defaults.
-
-<Image src={createFormMode} alt="Mode section of the programming exercise form" size={ImageSize.large} caption="Mode" />
-
-- **Difficulty**: Indicates to students how hard the exercise is.
-- **Participation Mode**: Whether students work individually or in teams. **Cannot be changed after creation.** See [team exercises](/instructor/exercises/team-exercise).
-- **Team Size**: For team mode, the recommended team size. Instructors and tutors define the actual teams after the exercise exists.
-
-Three settings control how students can work on the exercise:
-
-- **Allow Offline IDE**: Students download the exercise via Git and work locally in their preferred IDE.
-- **Allow Online Editor**: The Artemis online code editor, with a file explorer, editor and syntax highlighting, but no ability to compile or run code.
-- **Allow Online IDE**: An online coding environment based on Visual Studio Code, pre-configured for the exercise's language, which *can* compile and run code.
-
-<Callout variant={CalloutVariant.warning}>
-
-  Select at least one editor students can use. For exams, choose **Allow Offline IDE**, **Allow Online Editor**, or both. Course exercises can also offer **Allow Online IDE** when your Artemis instance supports it.
-
-</Callout>
+In advanced mode this section also offers the **Competencies** fold, which connects the exercise to the course's
+competencies for [adaptive learning](/instructor/analytics/adaptive-learning). Not for exam exercises.
 
 ## Language
 
 <Image src={createFormLanguage} alt="Language section of the programming exercise form" size={ImageSize.large} caption="Language" />
 
-- **Programming Language**: Determines which template Artemis uses. See [supported languages](/instructor/exercises/programming-exercise#supported-programming-languages).
-- **Project Type**: The project structure of the template, for example Gradle or Maven for Java. Not available for every language.
-- **With exemplary dependency**: Java only. Adds an external Apache Commons Lang dependency as an example of using a third-party library.
-- **Package Name**: The package structure students must use. Not available for every language.
-- **Configuration for Online IDE**: The Online IDE image students work in. Shown only when **Allow Online IDE** is selected.
-- **Starting experience level in the Online IDE**: Beginner, Advanced or Expert, which decides how much of the Online IDE students see when they first
-  open the exercise there. Shown only when **Allow Online IDE** is selected. Artemis writes the level into `.vscode/eduide.json` of every student
-  repository it creates from the template, replacing a file of the template at that path. Students can still switch to another level, and once they
-  have, the file no longer applies to them. Changing the setting affects only repositories created afterwards. If you leave it unset, Artemis adds
-  no file: students start at the level in the template's own `.vscode/eduide.json` if it has one, otherwise at the Online IDE's default level.
-- **Enable Static Code Analysis**: Adds automated code quality checks to the build. **Cannot be changed after creation.** See [Configure Static Code Analysis](/instructor/exercises/programming-exercise/configure-the-build#configure-static-code-analysis).
-- **Sequential Test Runs**: Runs structural tests before behavioral ones. Not compatible with static code analysis. **Cannot be changed after creation.**
-- **Build plan**: Artemis creates a default build plan for the exercise. You adapt it after creation on the dedicated build plan editor page, see [Adapt Build Phases](/instructor/exercises/programming-exercise/configure-the-build#adapt-build-phases-optional). Only available with [Integrated Code Lifecycle](/instructor/integrations/integrated-code-lifecycle); Jenkins exercises use their own build plan configuration.
+The language, package name and project type cannot be changed after creation or import.
 
-## Version Control
+- **Programming language**: Determines which template Artemis uses. See [supported languages](/instructor/exercises/programming-exercise#supported-programming-languages).
+- **Package Name**: The package structure students must use, for Java, Kotlin, Go, Dart and Swift. For a Swift project built with Xcode, the field is **App Name**.
+- **Project type**: The project structure of the template, for example Gradle or Maven for Java. Advanced mode only, for the languages that offer a choice, such as Java, C and Swift.
+- **Include an example dependency**: Java only, except the DejaGnu project type. Adds an external Apache Commons Lang dependency as an example of using a third-party library. Advanced mode only, while creating.
 
-Shown in advanced mode only.
+With the language **Other**, this section explains how to set up the repositories and the build yourself.
 
-<Image src={createFormVersionControl} alt="Version Control section of the programming exercise form" size={ImageSize.large} caption="Version Control" />
+## Build
 
-- **Allow Custom Branches**: Lets students push to branches other than the default one.
-- **Regular Expression for branch name**: Custom branch names are matched against this regular expression, and a push is only allowed if the whole name matches. The expression is limited to a supported syntax, see [Supported syntax of the branch name expression](#supported-syntax-of-the-branch-name-expression).
+<Image src={createFormVersionControl} alt="Build section of the programming exercise form" size={ImageSize.large} caption="Build" />
+
+Artemis creates a default build plan for the exercise. You adapt it after creation on the dedicated build plan editor page, see [Adapt Build Phases](/instructor/exercises/programming-exercise/configure-the-build#adapt-build-phases-optional). This is only available with [Integrated Code Lifecycle](/instructor/integrations/integrated-code-lifecycle); Jenkins exercises use their own build plan configuration.
+
+- **Enable Static Code Analysis**: Adds automated code quality checks to the build. **Cannot be changed after creation.** Not compatible with sequential test runs. Advanced mode only. See [Configure Static Code Analysis](/instructor/exercises/programming-exercise/configure-the-build#configure-static-code-analysis).
+- **Run structural tests before behavior tests**: [Sequential test runs](/instructor/exercises/programming-exercise#run-structural-tests-before-behavior-tests), for the languages that support them. **Cannot be changed after creation.** Advanced mode only.
+- **Check out repository of sample solution**: Haskell and OCaml only, while creating. Shown in both modes.
+- **Recreate Build Plans**: Only while [importing an existing exercise](/instructor/exercises/programming-exercise/reuse-an-exercise#import-an-existing-exercise).
+- **Security**: A Java exercise starts with the Ares 2 sandbox of its template. While you edit an exercise, the **Security** card in advanced mode switches the sandbox on or off, see [Security Framework](/instructor/exercises/programming-exercise/security-framework).
+
+### Repositories
+
+The **Repositories** fold, in advanced mode, holds the repository **Preview** and the auxiliary repositories. The
+preview appears once the short name is valid and shows the names of the repositories that will be created. With
+Integrated Code Lifecycle it also shows the directories each repository is checked out into during a build, and
+while creating you can change them with **Edit repositories checkout path**, see
+[Edit Repositories Checkout Paths](/instructor/exercises/programming-exercise/configure-the-build#edit-repositories-checkout-paths-optional).
+With Jenkins it shows the build plan names instead.
+
+### Auxiliary Repositories
+
+Auxiliary repositories are additional repositories beyond the template, solution and test repositories. Each one has a name, a checkout directory and a description. You can add, edit and remove them after the exercise exists as well. Artemis creates or deletes the corresponding Git repository when you save. You cannot add them while importing an existing exercise.
+
+When importing from a file or from Sharing, Artemis uses the repository names in the archive. You can edit their checkout directories and descriptions.
+
+If a checkout directory is set, the repository is checked out there during every build, which is how you provide extra resources to the tests or overwrite parts of the template.
+
+### Build Time Window
+
+The **Build Time Window** fold is closed until you open it. Click **Set build time window** to show the fields, and **Remove build time window** to build every push again. The summary of the fold shows the window that is set. The simple mode does not show the fold, except when a date change invalidates an existing window, so that you can correct it before saving. It is not available for exam exercises.
+
+By default every push of a student is built. With a build time window you restrict the period in which pushes are built. This is useful if students should work with the repository first and only get test feedback later, for example from a start date a week after the release.
+
+To allow repository work before feedback begins, set the exercise's **Start Date** to the time repository access should begin, or omit it to use the **Release Date**. Set **Build window start** to the later feedback date. The exercise's ordinary repository-access rules still apply.
+
+<Image src={createFormBuildTimeWindow} alt="Build Time Window fold of the programming exercise form with a start and an end date" size={ImageSize.large} caption="Build Time Window: pushes are built from 22 November 10:00 until 29 November 10:00" />
+
+- **Build window start**: The first moment at which pushes are built.
+- **Build window end**: The last moment at which pushes are built.
+
+Both fields are optional and both bounds are inclusive. With only a start, builds begin at that time and continue as long as students can push. With only an end, builds stop after that time. If both are empty, every push is built as usual.
+
+A push outside the window is accepted into the student's repository and appears in the commit history, but Artemis neither builds it nor creates a submission for it. It therefore does not count towards a [submission policy](/instructor/exercises/programming-exercise/grade-and-verify#submission-policy-configuration) with a limit. The student sees a message in the output of `git push`, and Artemis shows a notice about the window on the exercise page and in the online editor. The online editor and the **Trigger build** button follow the same rule, so students cannot get around the window.
+
+The window must start and end between the **Start Date** (or, without one, the **Release Date**) and the **Due Date** of the exercise. Artemis rejects a window that ends before it starts or lies outside these dates. Changing the start, release or due date also prevents saving if the existing window falls outside the new dates; adjust or remove the window before saving.
+
+The end of the window moves with an individual due date extension. If the due date of a student is extended by two days, builds for this student stop two days later than the end of the window. The start does not move.
+
+<Callout variant={CalloutVariant.info}>
+
+  The window does not change who may push or when. Repository access works exactly as before. The window also does not affect pushes of editors and instructors, the practice mode, the template, solution and test repositories, or builds that instructors start themselves, such as **Trigger all** and the rebuild after the due date.
+
+</Callout>
+
+## Participation
+
+<Image src={createFormMode} alt="Participation section of the programming exercise form" size={ImageSize.large} caption="Participation" />
+
+Shown in advanced mode.
+
+- **Work mode**: Whether students work individually or in teams. **Cannot be changed after creation.** Not for exam exercises. See [team exercises](/instructor/exercises/team-exercise).
+- **Team Size**: For team mode, the recommended team size. Instructors and tutors define the actual teams after the exercise exists.
+
+**Where students work** lists the editors students can use:
+
+- **Local IDE**: Students download the exercise via Git and work locally in their preferred IDE. Without it, students cannot use Git with their repository, neither over HTTPS nor over SSH.
+- **Online code editor**: The Artemis online code editor, with a file explorer, editor and syntax highlighting, but no ability to compile or run code. Not available for Xcode projects.
+- **Online IDE (Theia)**: An online coding environment based on Visual Studio Code, pre-configured for the exercise's language, which *can* compile and run code. Shown if your instance offers it, not for exam exercises.
+
+<Callout variant={CalloutVariant.warning}>
+
+  Select at least one option students can use. For exams, choose **Local IDE**, **Online code editor**, or both.
+
+</Callout>
+
+With **Online IDE (Theia)** selected, two more fields appear: the image students work in, and the
+**Starting experience level in the Online IDE**. The level is Beginner, Advanced or Expert, and decides how much of
+the Online IDE students see when they first open the exercise there. Artemis writes it into `.vscode/eduide.json`
+of every student repository it creates from the template, replacing a file of the template at that path. Students
+can still switch to another level, and once they have, the file no longer applies to them. Changing the setting
+affects only repositories created afterwards. If you leave it unset, Artemis adds no file: students start at the
+level in the template's own `.vscode/eduide.json` if it has one, otherwise at the Online IDE's default level.
+
+**Students can create their own branches** lets students push to branches other than the default one. With it,
+**Regular Expression for the branch name** restricts the names: a push is only allowed if the whole branch name
+matches. The expression is limited to a supported syntax.
 
 #### Supported syntax of the branch name expression
 
@@ -167,58 +231,29 @@ If an exercise was saved with an expression that is not supported, no custom bra
 
 </Callout>
 
-## Build Time Window
+## Schedule
 
-Configure the window in advanced mode, below **Version Control**. The section is collapsed by default, because most exercises build every push: click **Set build time window** to show the fields, and **Remove build time window** to build every push again. An exercise that already has a window shows the fields right away. The simple mode does not show the section, except when a date change invalidates an existing window, so that you can correct it before saving. It is not available for exam exercises.
+<Image src={createFormGrading} alt="Schedule and Grading sections of the programming exercise form" size={ImageSize.large} caption="Schedule and Grading" />
 
-By default every push of a student is built. With a build time window you restrict the period in which pushes are built. This is useful if students should work with the repository first and only get test feedback later, for example from a start date a week after the release.
+- **Release Date**: When the exercise becomes visible to students.
+- **Start Date**: When students can begin participating. If unset, they can start as soon as the exercise is released. Advanced mode only.
+- **Due Date**: The submission deadline. Commits after it are not graded.
+- **Tutors assess submissions manually after the due date**: Off by default, so the exercise is graded automatically from the test results. Check it to have tutors review submissions afterward. It needs a due date.
+- **Assessment Due Date**: The deadline for manual reviews. All assessments are released to students at once on this date.
+- **Rerun tests after due date**: With Jenkins, rebuilds each student's last in-time submission at a date you choose, which is how hidden tests are executed. Must be after the due date. With Integrated Code Lifecycle, Artemis calculates the **Date for running tests after due date** when the build has a phase that runs after the due date. Advanced mode only.
+- **Example Solution Publication Date**: When the solution repository becomes available to students. Blank means never. Advanced mode only, not while importing.
+- **Publish the tests with the example solution**: Ships the test cases with the example solution so students can run them locally. Needs a publication date. Advanced mode only.
 
-To allow repository work before feedback begins, set the exercise's **Start Date** to the time repository access should begin, or omit it to use the **Release Date**. Set **Build window start** to the later feedback date. The exercise's ordinary repository-access rules still apply.
-
-<Image src={createFormBuildTimeWindow} alt="Build Time Window section of the programming exercise form with a start and an end date" size={ImageSize.large} caption="Build Time Window: pushes are built from 22 November 8:00 until 29 November 10:00" />
-
-- **Build window start**: The first moment at which pushes are built.
-- **Build window end**: The last moment at which pushes are built.
-
-Both fields are optional and both bounds are inclusive. With only a start, builds begin at that time and continue as long as students can push. With only an end, builds stop after that time. If both are empty, every push is built as usual.
-
-A push outside the window is accepted into the student's repository and appears in the commit history, but Artemis neither builds it nor creates a submission for it. It therefore does not count towards a [submission policy](/instructor/exercises/programming-exercise/grade-and-verify#submission-policy-configuration) with a limit. The student sees a message in the output of `git push`, and Artemis shows a notice about the window on the exercise page and in the online editor. The online editor and the **Trigger build** button follow the same rule, so students cannot get around the window.
-
-The window must start and end between the **Start Date** (or, without one, the **Release Date**) and the **Due Date** of the exercise. Artemis rejects a window that ends before it starts or lies outside these dates. Changing the start, release or due date also prevents saving if the existing window falls outside the new dates; adjust or remove the window before saving.
-
-The end of the window moves with an individual due date extension. If the due date of a student is extended by two days, builds for this student stop two days later than the end of the window. The start does not move.
-
-<Callout variant={CalloutVariant.info}>
-
-  The window does not change who may push or when. Repository access works exactly as before. The window also does not affect pushes of editors and instructors, the practice mode, the template, solution and test repositories, or builds that instructors start themselves, such as **Trigger all** and the rebuild at **Run Tests after Due Date**.
-
-</Callout>
-
-## Problem
-
-<Image src={createFormProblem} alt="Problem section of the programming exercise form" size={ImageSize.large} caption="Problem" />
-
-The problem statement is the exercise description students read. It is written in Markdown and supports interactive tasks that report which tests currently pass. Writing it is covered in [Write the Interactive Problem Statement](/instructor/exercises/programming-exercise/write-code-and-tests#write-the-interactive-problem-statement).
-
-You do not have to finish it now — the problem statement can be edited at any time, including in the online code editor next to the code.
-
-In advanced mode this section also offers **Linked Competencies**, which connect the exercise to the course's competencies for [adaptive learning](/instructor/analytics/adaptive-learning).
-
-<Callout variant={CalloutVariant.info}>
-
-  Artemis can draft and refine the problem statement for you, and analyze it for clarity, difficulty and learning goals. See [AI-Assisted Exercise Authoring](/instructor/exercises/programming-exercise/ai-assisted-authoring).
-
-</Callout>
+Exam exercises have no **Schedule** section, because the exam sets the dates. The options for manual assessment
+(**Tutors assess submissions manually after the exam**) and for the tests are in **Grading**.
 
 ## Grading
 
-<Image src={createFormGrading} alt="Grading section of the programming exercise form" size={ImageSize.large} caption="Grading" />
+**Counts toward the course score**, or **exam score**, takes one of these options:
 
-**Should this exercise be included in the course or exam score calculation?**
-
-- **Yes**: The exercise counts toward the score. Define **Points** and optionally **Bonus points**.
+- **Included**: The exercise counts toward the score. Define **Points** and optionally **Bonus points**.
 - **Bonus**: The achieved points count as bonus only.
-- **No**: The achieved points do not count toward the score.
+- **Optional**: The achieved points do not count toward the score. Not for exam exercises.
 
 Every exercise needs **Points** of at least 1, also if it is not included in the score. The score of a student is the share of these points that was awarded, by the tests or by the assessment of a tutor.
 
@@ -226,11 +261,20 @@ The course's **Decimal places for score calculations** setting applies to both *
 
 <Image src={createFormPointsPrecision} alt="Points and bonus points fields with validation messages for a course allowing one decimal place" size={ImageSize.large} />
 
-**Max Static Code Analysis Penalty** appears when static code analysis is enabled. It caps how much of the exercise's points can be lost to code quality issues, as a percentage. With 10 points and a maximum penalty of 20%, at most 2 points can be deducted. Empty means 100%.
+**Max Static Code Analysis Penalty** appears in advanced mode when static code analysis is enabled. The simple mode shows it only while its value is invalid. It caps how much of the exercise's points can be lost to code quality issues, as a percentage. With 10 points and a maximum penalty of 20%, at most 2 points can be deducted. Empty means 100%.
+
+The other options of this section are shown in advanced mode:
+
+- **Students can complain about automatic assessments**: Lets students complain about an automatic assessment after the due date. Requires complaints to be enabled for the course, or an exam exercise, and automatic assessment.
+- **Show Test Names to Students**: Shows the names of automated test cases. With this off, students cannot tell automatic feedback from manual feedback.
+- **Set test case visibility to After Release Date of Results**: Only while importing into an exam. During the exam, students see only whether their code compiles.
+
+The rarely used groups are folds. **Assessment Instructions** is also shown in simple mode, once manual assessment
+is on.
 
 ### Submission Policy
 
-Shown in advanced mode only. A submission policy limits or penalizes repeated submissions:
+A submission policy limits or penalizes repeated submissions:
 
 - **None**: Unlimited submissions.
 - **Lock Repository**: After a fixed number of submissions, the repository is locked.
@@ -238,25 +282,13 @@ Shown in advanced mode only. A submission policy limits or penalizes repeated su
 
 The policy chosen here is the initial one. Changing it later happens on the grading page — see [Submission Policy Configuration](/instructor/exercises/programming-exercise/grade-and-verify#submission-policy-configuration).
 
-### Timeline
+### Assessment Instructions
 
-- **Release Date**: When the exercise becomes visible to students.
-- **Start Date**: When students can begin participating. If unset, they can start as soon as the exercise is released. Advanced mode only.
-- **Due Date**: The submission deadline. Commits after it are not graded.
-- **Run Tests after Due Date**: Rebuilds each student's last in-time submission at this date, which is how hidden tests are executed. Must be after the due date. Advanced mode only.
-- **Enable manual assessment**: Off by default, so the exercise is graded automatically from the test results. Switch it on to have tutors review submissions afterward. It can only be set once the exercise has a due date.
-- **Assessment Due Date**: The deadline for manual reviews. All assessments are released to students at once on this date.
-- **Example Solution Publication Date**: When the solution repository becomes available to students. Blank means never. Advanced mode only.
+Structured criteria that tutors apply while assessing, and that can be dragged onto feedback in the online editor. Available with manual assessment.
 
-### Assessment Options
+### Plagiarism Control and Presentation
 
-Shown in advanced mode only.
-
-- **Complaint on Automatic Assessment**: Lets students complain about an automatic assessment after the due date. Requires complaints to be enabled for the course, or an exam exercise.
-- **Show Test Names to Students**: Shows the names of automated test cases. With this off, students cannot tell automatic feedback from manual feedback.
-- **Include tests into example solution**: Ships the test cases with the example solution so students can run them locally.
-- **Presentation Score**: Counts the exercise toward the course's presentation score, if the course uses one.
-- **Plagiarism Control**: Configures the [plagiarism check](/instructor/assessment-grading/plagiarism-check) for this exercise. Not available for exam exercises.
+**Plagiarism control** configures the [plagiarism check](/instructor/assessment-grading/plagiarism-check) for this exercise; it is not available for exam exercises. **Presentation** counts the exercise toward the course's presentation score, if the course uses one.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -268,14 +300,10 @@ Shown in advanced mode only.
 
 </Callout>
 
-### Grading Instructions
+## Create the Exercise
 
-Available with **Manual Assessment**. Structured criteria that tutors apply while assessing, and that can be dragged onto feedback in the online editor.
-
-## Generate the Exercise
-
-**Generate**, in the form's footer, creates the exercise. If anything is still missing the button is disabled and
-the footer lists what needs fixing.
+**Create exercise**, in the form's footer, creates the exercise. If anything is still missing, the button is
+disabled, and the footer names the first field to correct.
 
 The exercise then appears on the course's exercise list.
 
@@ -296,7 +324,7 @@ Exercise reset and deletion are in **Exercise administration** at the bottom of 
 Artemis creates three repositories:
 
 - **Template**: The code every student starts from. May be empty.
-- **Test**: The test cases and, if enabled, the static code analysis configuration. Never visible to students.
+- **Test**: The test cases and, if enabled, the static code analysis configuration. Check whether you plan to publish tests with the example solution.
 - **Solution**: A working solution, hidden from students unless you publish it.
 
 Artemis also builds the template and the solution against the tests straight away. The solution build is what registers the test cases and proves the exercise is solvable; the template build should score zero.
@@ -313,35 +341,11 @@ The next step is [writing the exercise code and tests](/instructor/exercises/pro
 
 ## Import an Existing Exercise
 
-Importing copies the repositories, build plans, problem statement and grading configuration from an existing exercise, so you only adjust what differs.
-
-1. Open **Exercises** in your course.
-
-2. **Import**, in the page header, opens the **Manage Exercises** dialog on its **Import** tab; the **Programming**
-   card leads to the list of exercises you can copy.
-
-   <Image src={importModal} alt="Dialog listing the programming exercises available to import" size={ImageSize.medium} caption="Choosing an exercise to import" />
-
-   <Callout variant={CalloutVariant.info}>
-
-     You can import from any course in which you are an instructor or an editor.
-
-   </Callout>
-
-3. Adjust the settings. All of them are shown, regardless of the mode you last used.
-
-   <Image src={importOptions} alt="Import options with the settings the copy can change" size={ImageSize.large} caption="Import options" />
-
-   **Recreate Build Plans** creates fresh build plans instead of copying the originals. Artemis sets it automatically when the static code analysis setting differs from the imported exercise, because that option can only change when the build plans are rebuilt. The plugins, dependencies and tool configurations are then added, removed or copied to match.
-
-4. **Import**, at the end of the form, finishes the copy.
-
-   <Callout variant={CalloutVariant.info}>
-
-     The problem statement can still be edited after the import. A few options, such as <strong>Sequential Test Runs</strong>, cannot be changed while importing.
-
-   </Callout>
+[Copy an existing exercise](/instructor/exercises/programming-exercise/reuse-an-exercise#import-an-existing-exercise) and check the imported build configuration.
 
 ## Edit Several Exercises at Once
 
-On the **Exercises** page, select the exercises you want to change and click **Edit selected**. This is the quickest way to shift dates for a whole set of exercises, for example when a course is repeated in a later semester.
+[Apply one schedule to several exercises](/instructor/exercises/programming-exercise/reuse-an-exercise#edit-several-exercises-at-once).
+A blank release, start or due date clears that date on every selected exercise.
+With Integrated Code Lifecycle, Artemis [calculates the final test date separately](/instructor/exercises/programming-exercise/reuse-an-exercise#check-the-final-test-date)
+for each exercise.

@@ -7,10 +7,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
@@ -23,6 +22,7 @@ import java.util.Set;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
@@ -41,10 +41,10 @@ import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
-import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.core.util.TestConstants;
+import de.tum.cit.aet.artemis.core.util.junit_extensions.AsyncWorkDrainExtension;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
@@ -61,10 +61,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.dto.BuildResultNotification;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
 import de.tum.cit.aet.artemis.programming.service.StaticCodeAnalysisService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
@@ -83,6 +83,9 @@ public class ProgrammingExerciseResultTestService {
 
     @Value("${artemis.continuous-integration.artemis-authentication-token-value}")
     private String ARTEMIS_AUTHENTICATION_TOKEN_VALUE;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @Autowired
     private ProgrammingExerciseTestRepository programmingExerciseRepository;
@@ -136,7 +139,7 @@ public class ProgrammingExerciseResultTestService {
     private ParticipationUtilService participationUtilService;
 
     @Autowired
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Value("${artemis.temp-path}")
     private Path tempPath;
@@ -192,7 +195,7 @@ public class ProgrammingExerciseResultTestService {
         // Make sure we only have one participation
         var participations = participationRepository.findByExerciseId(programmingExercise.getId());
         for (ProgrammingExerciseStudentParticipation participation : participations) {
-            participationVCSAccessTokenRepository.deleteByParticipationId(participation.getId());
+            studentGitTokenRepository.deleteByParticipationId(participation.getId());
         }
         participationRepository.deleteAll(participations);
         programmingExerciseStudentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, loginName);
@@ -444,7 +447,7 @@ public class ProgrammingExerciseResultTestService {
 
         // ensure that hidden feedback got filtered out (test2 is not active, test3 is hidden -> only 1 feedback visible)
         verify(websocketMessagingService, timeout(2000)).sendMessageToUser(eq(userPrefix + "student1"), userTopic("/topic/newResults"), argThat(arg -> {
-            if (!(arg instanceof ResultDTO resultDTO)) {
+            if (!(arg instanceof ResultResponseDTO resultDTO)) {
                 return false;
             }
             if (resultDTO.feedbacks().size() != 1) {
@@ -467,8 +470,9 @@ public class ProgrammingExerciseResultTestService {
 
         postResult(resultNotification);
 
-        // Verify that the websocket service does not send a message to the user within 2 seconds
-        verify(websocketMessagingService, after(2000).never()).sendMessageToUser(eq(userPrefix + "student1"), any(), any());
+        // The result is processed asynchronously
+        AsyncWorkDrainExtension.awaitAsyncWork(applicationContext);
+        verify(websocketMessagingService, never()).sendMessageToUser(eq(userPrefix + "student1"), any(), any());
     }
 
     // Test
@@ -484,17 +488,7 @@ public class ProgrammingExerciseResultTestService {
 
         // ensure that the test case is set but the name does not get send to the student
         verify(websocketMessagingService, timeout(2000)).sendMessageToUser(eq(userPrefix + "student1"), userTopic("/topic/newResults"),
-                argThat(arg -> arg instanceof ResultDTO resultDTO && resultDTO.feedbacks().size() == 1 && resultDTO.feedbacks().getFirst().testCase().testName() == null));
-    }
-
-    // Test
-    public void shouldUpdateParticipantScoresOnlyOnce(BuildResultNotification resultNotification, InstanceMessageSendService instanceMessageSendService) {
-        final var resultRequestBody = convertBuildResultToJsonObject(resultNotification);
-        gradingService.processNewProgrammingExerciseResult(programmingExerciseStudentParticipation, resultRequestBody);
-
-        // check that exactly one update is scheduled
-        verify(instanceMessageSendService, times(1)).sendParticipantScoreSchedule(programmingExercise.getId(), programmingExerciseStudentParticipation.getParticipant().getId(),
-                null);
+                argThat(arg -> arg instanceof ResultResponseDTO resultDTO && resultDTO.feedbacks().size() == 1 && resultDTO.feedbacks().getFirst().testCase().testName() == null));
     }
 
     public ProgrammingExercise getProgrammingExercise() {

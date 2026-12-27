@@ -8,13 +8,13 @@ const appRoot = 'src/main/webapp/app/';
 const integrationSpec = /^src\/test\/javascript\/spec\/integration\/(?:code-editor|monaco-editor)\/.*\.spec\.ts$/;
 const resourceExtension = /\.(?:html|css)$/;
 const infrastructure =
-    /^(?:package\.json$|pnpm-(?:lock|workspace)\.yaml$|\.npmrc$|angular\.json$|tsconfig[^/]*\.json$|vite(?:st)?[^/]*\.[cm]?[jt]s$|config\/|packages\/|supporting_scripts\/|\.github\/)/;
+    /^(?:package\.json$|pnpm-(?:lock|workspace)\.yaml$|\.npmrc$|angular\.json$|tsconfig[^/]*\.json$|vite(?:st)?[^/]*\.[cm]?[jt]s$|config\/|supporting_scripts\/|\.github\/)/;
 // Shared components, services and utilities have the same import edges as feature code. Keep
 // generated clients, bootstrap and runtime configuration global; do not use module names as
 // a substitute for the dependency graph.
 const globalSource = /^(?:openapi\/|core\/(?:config|environments|util|global)\/|[^/]+$)/;
 // Match ci.yml's client_tests exclusions. Every other path is relevant by default: prebuild and
-// custom rule tests also consume global inputs such as .nvmrc, build.gradle and gradle/.
+// custom rule tests also consume global inputs such as .nvmrc and build.gradle.
 const nonClientPrefixes = ['documentation/', 'src/main/java/', 'src/test/java/', 'src/main/resources/', 'src/test/resources/'];
 const configs = ['vitest.config.ts', 'config/testing/vitest.monaco.config.ts'];
 const sonarCoverageRoot = 'build/test-results/vitest/sonar-coverage';

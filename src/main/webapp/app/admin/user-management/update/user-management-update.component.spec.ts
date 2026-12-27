@@ -355,7 +355,7 @@ describe('UserManagementUpdateComponent', () => {
 
             await component.save();
 
-            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: true, vcsAccessTokens: true });
+            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: true, gitTokens: true });
             expect(updateSpy).not.toHaveBeenCalled();
             // The spinner must not be left running by an aborted save.
             expect(component.isSaving()).toBe(false);
@@ -377,7 +377,7 @@ describe('UserManagementUpdateComponent', () => {
 
             await component.save();
 
-            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: true, vcsAccessTokens: true });
+            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: true, gitTokens: true });
             expect(updateSpy).not.toHaveBeenCalled();
             expect(component.isSaving()).toBe(false);
         });

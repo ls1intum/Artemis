@@ -12,32 +12,29 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { Params, Router } from '@angular/router';
-import { ActivatedRoute } from '@angular/router';
-import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
+import { AccountService } from 'app/core/auth/account.service';
+import { ActivatedRoute, Router } from '@angular/router';
+import { TextAssessmentEventApi } from 'app/openapi/api/text-assessment-event-api';
 import { throwError } from 'rxjs';
 import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 
 /**
  * Test suite for TextAssessmentAnalytics Service.
- * Tests analytics event tracking, route parameter handling,
+ * Tests analytics event tracking, resolved assessment data,
  * example submission filtering, and error handling.
  */
 describe('TextAssessmentAnalytics Service', () => {
+    const EVENTS_URL = '/api/text/event-insights/text-assessment/events';
     let service: TextAssessmentAnalytics;
     let location: Location;
     let httpMock: HttpTestingController;
 
-    const route = (): ActivatedRoute =>
-        ({
-            params: {
-                subscribe: (fn: (value: Params) => void) =>
-                    fn({
-                        courseId: 1,
-                    }),
-            },
-        }) as any as ActivatedRoute;
+    const snapshot = (id: number) => ({
+        params: { courseId: '1', exerciseId: '2' },
+        data: { textAssessmentData: { participation: { id, submissions: [{ id: id + 10 }] } } },
+    });
+    let route: { snapshot: ReturnType<typeof snapshot> };
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -57,10 +54,12 @@ describe('TextAssessmentAnalytics Service', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 LocalStorageService,
                 { provide: ProfileService, useClass: MockProfileService },
-                { provide: ActivatedRoute, useValue: route() },
+                { provide: AccountService, useValue: { userIdentity: () => ({ id: 5 }) } },
             ],
         });
         service = TestBed.inject(TextAssessmentAnalytics);
+        route = { snapshot: snapshot(3) };
+        service.setComponentRoute(route as unknown as ActivatedRoute);
         httpMock = TestBed.inject(HttpTestingController);
     });
 
@@ -69,16 +68,28 @@ describe('TextAssessmentAnalytics Service', () => {
         httpMock.verify();
     });
 
+    // All five ids are numbers, so a swap compiles.
     it('should send assessment event if artemis analytics is enabled', () => {
         service.analyticsEnabled = true;
-        service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC);
-        httpMock.expectOne({ url: `api/text/event-insights/text-assessment/events`, method: 'POST' });
+        service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.MANUAL);
+        const request = httpMock.expectOne({ url: EVENTS_URL, method: 'POST' });
+        expect(request.request.body).toEqual({
+            userId: 5,
+            courseId: 1,
+            textExerciseId: 2,
+            participationId: 3,
+            submissionId: 13,
+            eventType: 'EDIT_AUTOMATIC_FEEDBACK',
+            feedbackType: 'AUTOMATIC',
+            segmentType: 'MANUAL',
+        });
+        request.flush(null);
     });
 
-    it('should not send assessment event if artemis analytics is enabled', () => {
+    it('should not send assessment event if artemis analytics is disabled', () => {
         service.analyticsEnabled = false;
         service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC);
-        httpMock.expectNone({ url: 'api/text/event-insights/text-assessment/events', method: 'POST' });
+        httpMock.expectNone({ url: EVENTS_URL, method: 'POST' });
     });
 
     it('should not send assessment event if on example submission path', () => {
@@ -86,34 +97,30 @@ describe('TextAssessmentAnalytics Service', () => {
         location = TestBed.inject(Location);
         const pathSpy = vi.spyOn(location, 'path').mockReturnValue('/course/1/exercise/1/participation/1/example-submissions/1');
         service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC);
-        httpMock.expectNone({ url: 'api/text/event-insights/text-assessment/events', method: 'POST' });
+        httpMock.expectNone({ url: EVENTS_URL, method: 'POST' });
         expect(pathSpy).toHaveBeenCalledOnce();
     });
 
-    it('should subscribe to route parameters if artemis analytics is enabled', () => {
-        const subscribeToRouteParameters = vi.spyOn<any, any>(service, 'subscribeToRouteParameters');
+    it('uses the latest resolved participation and submission when the new assessment route is reused', () => {
         service.analyticsEnabled = true;
-        service.setComponentRoute(route());
-        expect(subscribeToRouteParameters).toHaveBeenCalledOnce();
-        expect(service['courseId']).toBe(1);
+        for (const id of [3, 4]) {
+            route.snapshot = snapshot(id);
+            service.sendAssessmentEvent(TextAssessmentEventType.SUBMIT_ASSESSMENT);
+            const request = httpMock.expectOne(EVENTS_URL);
+            expect(request.request.body).toMatchObject({ userId: 5, courseId: 1, textExerciseId: 2, participationId: id, submissionId: id + 10 });
+            request.flush(null);
+        }
     });
 
     it('should display error when submitting event to the server', () => {
         const error = new Error();
         error.message = 'error occurred';
         service.analyticsEnabled = true;
-        const textAssessmentService = TestBed.inject(TextAssessmentService);
-        const errorStub = vi.spyOn(textAssessmentService, 'addTextAssessmentEvent').mockReturnValue(throwError(() => error));
+        const textAssessmentEventApi = TestBed.inject(TextAssessmentEventApi);
+        const errorStub = vi.spyOn(textAssessmentEventApi, 'addAssessmentEvent').mockReturnValue(throwError(() => error));
 
         service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC);
 
         expect(errorStub).toHaveBeenCalledOnce();
-    });
-
-    it('should not subscribe to route parameters if artemis analytics is disabled', () => {
-        const subscribeToRouteParameters = vi.spyOn<any, any>(service, 'subscribeToRouteParameters');
-        service.analyticsEnabled = false;
-        service.setComponentRoute(new ActivatedRoute());
-        expect(subscribeToRouteParameters).not.toHaveBeenCalled();
     });
 });

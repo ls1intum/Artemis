@@ -1,4 +1,5 @@
-import { Component, input } from '@angular/core';
+import { Component, input, output } from '@angular/core';
+import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
@@ -11,4 +12,6 @@ import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/diffic
 })
 export class ProgrammingExerciseDifficultyComponent {
     programmingExercise = input.required<ProgrammingExercise>();
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
+    readonly difficulty = input.required<DifficultyLevel | undefined>();
 }

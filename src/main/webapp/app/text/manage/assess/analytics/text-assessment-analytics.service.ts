@@ -1,7 +1,8 @@
 import { Service, inject } from '@angular/core';
+import type { TextAssessmentRouteData } from 'app/text/manage/assess/service/text-submission-assessment-resolve.service';
 import { ActivatedRoute } from '@angular/router';
-import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
-import { TextAssessmentEvent, TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
+import { TextAssessmentEventApi } from 'app/openapi/api/text-assessment-event-api';
+import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { TextBlockType } from 'app/text/shared/entities/text-block.model';
@@ -10,23 +11,16 @@ import { Location } from '@angular/common';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 
 /**
- * A service used to manage sending TextAssessmentEvent's to the server
+ * A service used to manage sending text assessment events to the server
  */
 @Service()
 export class TextAssessmentAnalytics {
-    private assessmentsService = inject(TextAssessmentService);
+    private textAssessmentEventApi = inject(TextAssessmentEventApi);
     private accountService = inject(AccountService);
     private location = inject(Location);
     private profileService = inject(ProfileService);
 
-    private userId = 0;
-    private courseId = 0;
-    private textExerciseId = 0;
-    private participationId = 0;
-    private submissionId = 0;
-    private eventToSend: TextAssessmentEvent = new TextAssessmentEvent();
-    private INVALID_VALUE = -1;
-    private route!: ActivatedRoute; // set in setComponentRoute() before subscribeToRouteParameters() reads it
+    private route?: ActivatedRoute;
     public analyticsEnabled = false;
 
     constructor() {
@@ -35,50 +29,42 @@ export class TextAssessmentAnalytics {
         this.analyticsEnabled = profileInfo.textAssessmentAnalyticsEnabled || false;
     }
 
-    /**
-     * Angular services cannot inject route listeners automatically. The route needs to be injected manually, and then
-     * it can be listened upon.
-     * @param route the route instance of the component using the service
-     */
+    /** The assessment router resolves the participation again when the same editor opens another submission. */
     setComponentRoute(route: ActivatedRoute) {
-        if (this.analyticsEnabled) {
-            this.route = route;
-            this.subscribeToRouteParameters();
-        }
+        this.route = route;
     }
 
     /**
-     * Checks if artemis analytics is enabled, and then submits the prepared event to the server through the TextAssessmentService.
+     * Checks if artemis analytics is enabled, and then submits the prepared event to the server.
      * @param eventType type of the event to be sent
      * @param feedbackType type of the feedback to be sent. It is undefined by default to support simple events too.
      * @param textBlockType type of the text block to be sent. It is undefined by default to support simple events too.
      */
     sendAssessmentEvent(eventType: TextAssessmentEventType, feedbackType: FeedbackType | undefined = undefined, textBlockType: TextBlockType | undefined = undefined) {
-        if (this.analyticsEnabled && !this.isExampleSubmissionRoute()) {
-            this.eventToSend.setEventType(eventType);
-            this.eventToSend.setFeedbackType(feedbackType);
-            this.eventToSend.setSegmentType(textBlockType);
-            this.assessmentsService.addTextAssessmentEvent(this.eventToSend).subscribe({
+        if (!this.analyticsEnabled || !this.route || this.location.path().includes('example-submission')) {
+            return;
+        }
+        const { data, params } = this.route.snapshot;
+        const { participation } = (data['textAssessmentData'] as TextAssessmentRouteData | undefined) ?? {};
+        // The /new route has neither id. Use the same submission as the editor.
+        const submissionId = participation?.submissions?.last()?.id;
+        const userId = this.accountService.userIdentity()?.id;
+        if (!participation?.id || !submissionId || !userId) {
+            return;
+        }
+        this.textAssessmentEventApi
+            .addAssessmentEvent({
+                userId,
+                courseId: Number(params['courseId']),
+                textExerciseId: Number(params['exerciseId']),
+                participationId: participation.id,
+                submissionId,
+                eventType,
+                feedbackType,
+                segmentType: textBlockType,
+            })
+            .subscribe({
                 error: (e) => captureException('Error sending statistics: ' + e.message),
             });
-        }
-    }
-
-    private isExampleSubmissionRoute() {
-        return !!this.location?.path().includes('example-submission');
-    }
-    /**
-     * Subscribes to the route parameters and updates the respective id's accordingly.
-     * Avoids having to set the id on the component's side.
-     */
-    private subscribeToRouteParameters() {
-        this.route.params.subscribe((params) => {
-            this.userId = this.accountService.userIdentity() ? Number(this.accountService.userIdentity()?.id) : this.INVALID_VALUE;
-            this.courseId = Number(params['courseId']);
-            this.textExerciseId = Number(params['exerciseId']);
-            this.participationId = Number(params['participationId']);
-            this.submissionId = Number(params['submissionId']);
-            this.eventToSend = new TextAssessmentEvent(this.userId, this.courseId, this.textExerciseId, this.participationId, this.submissionId);
-        });
     }
 }

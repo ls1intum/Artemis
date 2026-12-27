@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,20 +19,20 @@ class ExamModeWireNamesTest {
     }
 
     @Test
-    void readsTheNewNames() {
+    void readsTheNames() {
         assertThat(readExamMode("REAL")).isEqualTo(ExamMode.REAL);
         assertThat(readExamMode("PRACTICE")).isEqualTo(ExamMode.PRACTICE);
         assertThat(readExamMode("PRACTICE_WITH_SUPERVISED_SESSION")).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
     }
 
     @Test
-    void stillReadsTheDeprecatedNames() {
-        assertThat(readExamMode("TEST")).isEqualTo(ExamMode.PRACTICE);
-        assertThat(readExamMode("TEST_WITH_SUPERVISED_SESSION")).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+    void rejectsTheFormerNames() {
+        assertThatThrownBy(() -> readExamMode("TEST")).hasMessageContaining("TEST");
+        assertThatThrownBy(() -> readExamMode("TEST_WITH_SUPERVISED_SESSION")).hasMessageContaining("TEST_WITH_SUPERVISED_SESSION");
     }
 
     @Test
-    void onlyWritesTheNewNames() {
+    void writesTheNames() {
         var mapper = JsonObjectMapper.get();
         assertThat(mapper.writeValueAsString(ExamMode.PRACTICE)).isEqualTo("\"PRACTICE\"");
         assertThat(mapper.writeValueAsString(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION)).isEqualTo("\"PRACTICE_WITH_SUPERVISED_SESSION\"");

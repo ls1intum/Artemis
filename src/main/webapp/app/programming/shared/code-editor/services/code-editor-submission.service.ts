@@ -19,7 +19,6 @@ export class CodeEditorSubmissionService extends DomainDependentService implemen
     private accountService = inject(AccountService);
 
     private participationId?: number;
-    private exerciseId?: number;
     private isBuildingSubject = new Subject<boolean>();
     private submissionSubscription?: Subscription;
 
@@ -59,13 +58,11 @@ export class CodeEditorSubmissionService extends DomainDependentService implemen
             this.participationId = domainValue.id;
             // There is no differentiation between the participation types atm.
             // This could be implemented in the domain service, but this would make the implementation more complicated, too.
-            this.exerciseId = (domainValue as StudentParticipation).exercise
-                ? (domainValue as StudentParticipation).exercise?.id
-                : (domainValue as SolutionProgrammingExerciseParticipation).programmingExercise?.id;
+            const exercise = (domainValue as StudentParticipation).exercise ?? (domainValue as SolutionProgrammingExerciseParticipation).programmingExercise;
             const personalParticipation = !!(domainValue as StudentParticipation).exercise && this.isOwnParticipation(domainValue);
-            if (this.participationId && this.exerciseId) {
+            if (this.participationId && exercise?.id) {
                 this.submissionSubscription = this.submissionService
-                    .getLatestPendingSubmissionByParticipationId(this.participationId, this.exerciseId, personalParticipation)
+                    .getLatestPendingSubmissionByParticipationId(this.participationId, exercise, personalParticipation)
                     .pipe(
                         tap(({ submissionState }) => submissionState === ProgrammingSubmissionState.HAS_FAILED_SUBMISSION && this.onError()),
                         map(({ submission }) => !!submission),

@@ -157,12 +157,13 @@ test('the queued E2E workflow reads the develop tip before requesting a self-hos
     assert.equal(gateName()(context('push', false), n), 'Superseded develop E2E (tests skipped)');
 });
 
-test('drafts keep test TypeScript compilation on the public quality runner', () => {
+test('drafts keep the client type check on the public quality runner', () => {
     const quality = fs.readFileSync(path.join(__dirname, '../workflows/ci-quality.yml'), 'utf8');
     assert.match(job('quality'), /check_test_types: \$\{\{ github.event_name == 'pull_request' && github.event.pull_request.draft == true \}\}/);
-    const step = quality.match(/name: Compile TypeScript Test Files With Typechecking\n([\s\S]*?)(?=\n      -|$)/)[1];
+    const step = quality.match(/name: Type Check Client and Angular Signal Rules\n([\s\S]*?)(?=\n      -|$)/)?.[1];
+    assert.ok(step, 'Expected the client type check step in ci-quality.yml');
     assert.match(step, /if: inputs.check_test_types/);
-    assert.match(step, /run: pnpm exec tsc --project config\/client\/tsconfig.spec.json/);
+    assert.match(step, /run: pnpm run type-check:client/);
 });
 function matchesPathFilter(name, files) {
     const block = job('detect-changes').match(new RegExp(`^            ${name}:\\n((?:              - '[^']+'\\n)+)`, 'm'));
@@ -369,7 +370,7 @@ test('client execution reuses the assets prepared by strict test compilation on 
     for (const call of calls) assert.match(call, /--prebuilt\b/);
 });
 
-function serverPlan(plan, { full = false, exitCode = 0 } = {}) {
+function serverPlan(plan, { full = false, exitCode = 0, architectureTests = true } = {}) {
     const tests = fs.readFileSync(path.join(__dirname, '../workflows/ci-test.yml'), 'utf8');
     const script = job('server-test-shards', tests)
         .match(/        run: \|\n((?:          [^\n]*\n|\n)+)/)[1]
@@ -387,6 +388,7 @@ function serverPlan(plan, { full = false, exitCode = 0 } = {}) {
                 ...process.env,
                 PATH: `${directory}${path.delimiter}${process.env.PATH}`,
                 RUN_ALL_TESTS: String(full),
+                RUN_ARCHITECTURE_TESTS: String(architectureTests),
                 DEFAULT_BRANCH: 'develop',
                 SERVER_PLAN: typeof plan === 'string' ? plan : JSON.stringify(plan),
                 SERVER_PLAN_EXIT: String(exitCode),
@@ -428,14 +430,37 @@ for (const [name, plan, options] of [
     ['an unsafe class filter', { mode: 'selected', modules: ['quiz'], tests: ['*'] }, {}],
     ['an output-injection class name', { mode: 'selected', modules: ['quiz'], tests: ['de.tum.cit.aet.artemis.quiz.QuizTest\nfull_suite=true'] }, {}],
 ]) {
-    test(`${name} retains all seven server shards`, () => {
+    test(`${name} retains all four server shards`, () => {
         const result = serverPlan(plan, options);
         assert.equal(result.status, 0, result.stderr);
         assert.equal(result.outputs.full_suite, 'true');
-        assert.equal(JSON.parse(result.outputs.shards).length, 7);
+        assert.equal(JSON.parse(result.outputs.shards).length, 4);
         assert.ok(!result.outputs.tests);
     });
 }
+
+test('the shards of a full server suite cover every bucket exactly once', () => {
+    const base = path.join(__dirname, '../../src/test/java/de/tum/cit/aet/artemis/shared/base');
+    const tags = new Set(fs.readdirSync(base).flatMap((file) => [...fs.readFileSync(path.join(base, file), 'utf8').matchAll(/^@Tag\("(Bucket\w+)"\)/gm)].map((match) => match[1])));
+    const shards = JSON.parse(serverPlan('', { full: true }).outputs.shards).map((shard) => shard.bucket);
+    const rest = shards.pop();
+    const assigned = shards.flatMap((bucket) => bucket.split(' | '));
+    assert.equal(new Set(assigned).size, assigned.length, 'No bucket runs in two shards');
+    for (const bucket of assigned) assert.ok(tags.has(bucket), `${bucket} is the tag of a base class`);
+    // The last shard runs what the others do not, so that a new bucket and tests without a bucket are never left out.
+    assert.deepEqual(
+        rest
+            .match(/^!\((.*)\)$/)[1]
+            .split(' | ')
+            .sort(),
+        assigned.sort(),
+    );
+});
+test('the full server suite leaves out the architecture tests only if another job runs them', () => {
+    const buckets = (architectureTests) => JSON.parse(serverPlan('', { full: true, architectureTests }).outputs.shards).map((shard) => shard.bucket);
+    assert.ok(buckets(true).every((bucket) => !bucket.includes('ArchitectureTest')));
+    assert.deepEqual(buckets(false), [...buckets(true).slice(0, -1), `${buckets(true).at(-1)} & !ArchitectureTest`]);
+});
 
 function runGate(results, deferred) {
     const script = job('all-required-ci-passed')

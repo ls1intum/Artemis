@@ -3,14 +3,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PlagiarismCasesInstructorViewComponent } from 'app/plagiarism/manage/instructor-view/plagiarism-cases-instructor-view.component';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { ActivatedRoute, ActivatedRouteSnapshot, RouterModule, convertToParamMap } from '@angular/router';
-import { Observable, of } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { NEVER, of } from 'rxjs';
+import { provideHttpClient } from '@angular/common/http';
 import { PlagiarismCase } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { TranslateService } from '@ngx-translate/core';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import * as DownloadUtil from 'app/foundation/util/download.util';
-import dayjs from 'dayjs/esm';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { MockComponent } from 'ng-mocks';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -22,6 +21,7 @@ import { Component, ElementRef, signal } from '@angular/core';
 import { Location } from '@angular/common';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { AlertService } from 'app/foundation/service/alert.service';
 
 @Component({ template: '' })
 class DummyComponent {}
@@ -37,7 +37,8 @@ describe('Plagiarism Cases Instructor View Component', () => {
 
     let route: ActivatedRoute;
 
-    const date = dayjs();
+    // The server sends ISO 8601 strings; the CSV export writes them as they are.
+    const date = '2026-11-03T10:00:00.000Z';
 
     const exercise1 = {
         id: 1,
@@ -121,9 +122,7 @@ describe('Plagiarism Cases Instructor View Component', () => {
         fixture = TestBed.createComponent(PlagiarismCasesInstructorViewComponent);
         component = fixture.componentInstance;
         plagiarismCasesService = TestBed.inject(PlagiarismCasesService);
-        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForInstructor').mockReturnValue(
-            of({ body: [plagiarismCase1, plagiarismCase2, plagiarismCase3, plagiarismCase4] }) as Observable<HttpResponse<PlagiarismCase[]>>,
-        );
+        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForInstructor').mockReturnValue(of([plagiarismCase1, plagiarismCase2, plagiarismCase3, plagiarismCase4]));
     });
 
     afterEach(() => {
@@ -280,5 +279,103 @@ describe('Plagiarism Cases Instructor View Component', () => {
             inline: 'nearest',
         });
         expect(nativeElement2.scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    describe('CSV export, grouping and scrolling', () => {
+        const exportedCsv = async () => {
+            const [blob, fileName] = vi.mocked(DownloadUtil.downloadFile).mock.calls[0];
+            expect(fileName).toBe('plagiarism-cases.csv');
+            expect((blob as Blob).type).toBe('text/csv');
+            return (blob as Blob).text();
+        };
+
+        beforeEach(() => {
+            vi.mocked(DownloadUtil.downloadFile).mockReset();
+        });
+
+        it('should export one row per case with the verdict details or placeholders', async () => {
+            component.plagiarismCases.set([
+                { ...plagiarismCase1, student: { id: 1, login: 'Student 1', visibleRegistrationNumber: '0815' } } as PlagiarismCase,
+                plagiarismCase4,
+                { id: 6, verdict: PlagiarismVerdict.WARNING } as PlagiarismCase,
+            ]);
+
+            component.exportPlagiarismCases();
+
+            expect(await exportedCsv()).toBe(
+                'Student Login;Matr. Nr.;Exercise;Verdict;Verdict Date;Verdict By\n' +
+                    `Student 1;0815;Test Exercise 1;PLAGIARISM;${String(date)};Test Instructor 1\n` +
+                    'Student 2;-;Test Exercise 2;No verdict yet;-;-\n' +
+                    '-;-;-;WARNING;-;-\n',
+            );
+        });
+
+        it('should export only the header before any case is loaded', async () => {
+            component.exportPlagiarismCases();
+
+            expect(await exportedCsv()).toBe('Student Login;Matr. Nr.;Exercise;Verdict;Verdict Date;Verdict By\n');
+        });
+
+        it('should show an error when the export fails', () => {
+            const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+            vi.mocked(DownloadUtil.downloadFile).mockImplementationOnce(() => {
+                throw new Error('download failed');
+            });
+
+            component.exportPlagiarismCases();
+
+            expect(errorSpy).toHaveBeenCalledWith('artemisApp.plagiarism.plagiarismCases.export.error');
+        });
+
+        it('should skip cases without an exercise when grouping', () => {
+            const caseWithoutExercise = { id: 8, student: { id: 8 } } as PlagiarismCase;
+            vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForInstructor').mockReturnValue(of([caseWithoutExercise, plagiarismCase3]));
+
+            component.ngOnInit();
+
+            expect(component.plagiarismCases()).toEqual([caseWithoutExercise, plagiarismCase3]);
+            expect(component.exercisesWithPlagiarismCases()).toEqual([exercise2]);
+            expect(component.groupedPlagiarismCases()).toEqual({ 2: [plagiarismCase3] });
+        });
+
+        it('should load the exam cases of the exam in the route', () => {
+            route.snapshot = { paramMap: convertToParamMap({ courseId: 3, examId: 4 }) } as ActivatedRouteSnapshot;
+            const examSpy = vi.spyOn(plagiarismCasesService, 'getExamPlagiarismCasesForInstructor').mockReturnValue(NEVER);
+
+            component.ngOnInit();
+
+            expect(examSpy).toHaveBeenCalledWith(3, 4);
+        });
+
+        it('should load the course cases of the course in the route', () => {
+            component.ngOnInit();
+
+            expect(plagiarismCasesService.getCoursePlagiarismCasesForInstructor).toHaveBeenCalledWith(1);
+        });
+
+        it('should not scroll when no rendered exercise matches', () => {
+            const nativeElement = { id: 'exercise-with-plagiarism-case-1', scrollIntoView: vi.fn() };
+            component.exerciseWithPlagCasesElements = signal([new ElementRef(nativeElement)]);
+
+            component.scrollToExerciseAfterViewInit(3);
+
+            expect(nativeElement.scrollIntoView).not.toHaveBeenCalled();
+        });
+
+        it('should scroll to the exercise named in the query parameters once it is rendered', () => {
+            route.snapshot = { paramMap: convertToParamMap({ courseId: 1 }), queryParamMap: convertToParamMap({ exerciseId: '2' }) } as ActivatedRouteSnapshot;
+            const scrollSpy = vi.fn();
+            const originalScrollIntoView = Element.prototype.scrollIntoView;
+            Element.prototype.scrollIntoView = scrollSpy;
+
+            try {
+                fixture.detectChanges();
+            } finally {
+                Element.prototype.scrollIntoView = originalScrollIntoView;
+            }
+
+            expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start', inline: 'nearest' });
+            expect(scrollSpy.mock.contexts[0]).toBe(fixture.nativeElement.querySelector('#exercise-with-plagiarism-case-2'));
+        });
     });
 });

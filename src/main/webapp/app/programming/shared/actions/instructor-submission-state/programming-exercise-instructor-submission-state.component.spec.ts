@@ -203,7 +203,7 @@ describe('ProgrammingExerciseInstructorSubmissionStateComponent', () => {
         fixture.detectChanges();
 
         expect(getExerciseSubmissionStateStub).toHaveBeenCalledOnce();
-        expect(getExerciseSubmissionStateStub).toHaveBeenCalledWith(exercise.id);
+        expect(getExerciseSubmissionStateStub).toHaveBeenCalledWith(exercise);
 
         expect(comp.hasFailedSubmissions()).toBe(false);
         expect(comp.isBuildingFailedSubmissions()).toBe(false);
@@ -279,7 +279,7 @@ describe('ProgrammingExerciseInstructorSubmissionStateComponent', () => {
 
         fixture.detectChanges();
 
-        expect(getExerciseSubmissionStateStub).toHaveBeenCalledWith(exercise.id);
+        expect(getExerciseSubmissionStateStub).toHaveBeenCalledWith(exercise);
 
         expect(comp.hasFailedSubmissions()).toBe(true);
         expect(comp.isBuildingFailedSubmissions()).toBe(false);

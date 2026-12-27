@@ -51,7 +51,10 @@ If the embedding API cannot be reached within 3 seconds or does not answer withi
 
 ## Provision Weaviate
 
-Use **Weaviate 1.37 or newer** (tested with 1.37.2 and 1.40.5). Artemis connects over REST and gRPC.
+Use a Weaviate version that Weaviate still maintains: the latest three minor versions, currently 1.39 to 1.41
+([support policy](https://docs.weaviate.io/weaviate/roadmap)). Artemis is tested with 1.39.18, 1.40.12 and 1.41.3 and
+connects over REST and gRPC. When you upgrade, go one minor version at a time, each to its latest patch release, as
+the [upgrade guide](https://docs.weaviate.io/deploy/migration) recommends.
 
 ### Docker Compose
 
@@ -61,7 +64,7 @@ The repository ships `deployment/docker/weaviate.yml`. It works for both modes. 
 docker compose --env-file .env -f deployment/docker/weaviate.yml up -d
 ```
 
-The image is pinned to **Weaviate 1.40.5**. REST is on port **8001**, gRPC on port **50051**. Data is stored in the
+The image is pinned to **Weaviate 1.41.3**. REST is on port **8001**, gRPC on port **50051**. Data is stored in the
 Docker volume `artemis-weaviate`.
 
 #### Production: disable anonymous access
@@ -107,7 +110,7 @@ Skip this section for keyword search.
 
 ### Requirements for the embedding API
 
-The model comes from an LLM preset with `api: embeddings` (see [LLM configuration](./llm-configuration)). Artemis calls
+The model comes from an LLM preset with `api: embeddings` (see [LLM configuration](/admin/llm-configuration)). Artemis calls
 `POST {base-url}/embeddings` of the preset's endpoint in the OpenAI format, with the endpoint's key as bearer token when
 it has one. The endpoint's `base-url` therefore ends with `/v1`. Every server that offers this endpoint works, for example vLLM, Ollama, Logos or the OpenAI API. The model must:
 
@@ -319,9 +322,9 @@ The rebuild is finished when the missing pass no longer queues anything.
 
 ## Run Weaviate alongside Pyris
 
-One Weaviate instance can serve Artemis and Pyris (EduTelligence) at the same time. They use separate collections
+One Weaviate instance can serve Artemis and Pyris at the same time. They use separate collections
 and separate embedding settings. For the Pyris side, see the
-[Iris / EduTelligence admin documentation](https://ls1intum.github.io/edutelligence/iris/).
+[Pyris deployment guide](https://ls1intum.github.io/Pyris/docs/admin/deployment).
 
 ### Namespace isolation
 
@@ -397,7 +400,7 @@ upgrade, check the health indicator. A Weaviate upgrade does not trigger a rebui
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Startup fails with `Missing preset assignments … artemis.weaviate.embedding-llm-preset` | Hybrid mode without an embeddings preset | Set `embedding-llm-preset`, see [LLM configuration](./llm-configuration) |
+| Startup fails with `Missing preset assignments … artemis.weaviate.embedding-llm-preset` | Hybrid mode without an embeddings preset | Set `embedding-llm-preset`, see [LLM configuration](/admin/llm-configuration) |
 | Startup fails with `artemis.weaviate.vectorizer-module ('text2vec-transformers' is no longer supported …)` | The removed local sidecar mode is still configured | Use `text2vec-openai` with a [local server](#local-cpu-embeddings) |
 | Startup fails with `… needs a preset with api embeddings` | The assigned preset is a chat preset | Assign a preset with `api: embeddings` |
 | Log: `Global search uses keyword search because the query could not be embedded` | The embedding API is down, slow, or rejects the request | Check the API with the `curl` command above; raise `embedding.query-timeout` only if the server is healthy but slow |

@@ -15,8 +15,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -30,7 +28,6 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
@@ -39,7 +36,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
-import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.LearningPathTestRepository;
 import de.tum.cit.aet.artemis.communication.api.CommunicationDemoApi;
 import de.tum.cit.aet.artemis.course.api.CourseApi;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -75,7 +72,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final String JAVA = "Program in Java";
@@ -131,7 +127,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
     private CompetencyProgressRepository competencyProgressRepository;
 
     @Autowired
-    private LearningPathRepository learningPathRepository;
+    private LearningPathTestRepository learningPathRepository;
 
     @Autowired
     private LectureRepository lectureRepository;
@@ -151,7 +147,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
         seed();
         Course course = demoCourse();
 
-        CourseAvailableTabsDTO tabs = courseAvailableTabsService.getAvailableTabs(course, demoStudent());
+        CourseAvailableTabsDTO tabs = courseAvailableTabsService.getAvailableTabs(course.getId(), demoStudent().getLogin());
         assertThat(tabs.competencies()).as("the course shows its competencies").isTrue();
         assertThat(tabs.learningPaths()).as("the course shows the learning path of the student").isTrue();
 
@@ -405,8 +401,8 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
                 .collect(Collectors.toMap(CourseCompetency::getTitle, CourseCompetency::getId));
         return new AtlasSnapshot(competencyIds,
                 competencyRelationRepository.findAllWithHeadAndTailByCourseId(courseId).stream().map(CompetencyRelation::getId).collect(Collectors.toSet()),
-                competencyIds.keySet().stream().collect(Collectors.toMap(Function.identity(), this::links)),
-                learningPathRepository.findAllByCourseIdForEnrolledStudents(courseId).stream().map(LearningPath::getId).collect(Collectors.toSet()), completionsOfDemoStudent());
+                competencyIds.keySet().stream().collect(Collectors.toMap(Function.identity(), this::links)), learningPathRepository.findIdsForEnrolledStudents(courseId),
+                completionsOfDemoStudent());
     }
 
     private record Links(Map<Long, Double> exercises, Map<Long, Double> lectureUnits) {

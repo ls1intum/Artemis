@@ -13,7 +13,11 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
+import de.tum.cit.aet.artemis.core.dto.health.HealthMetricDTO;
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -162,7 +166,8 @@ public class LocalCIService implements ContinuousIntegrationService {
     public ConnectorHealth health() {
         // Return a simplified view of build agents for health check
         // This excludes sensitive/large data like build scripts, repository URIs, SSH keys
-        var buildAgentsSummary = distributedDataAccessService.getBuildAgentInformation().stream().map(agent -> {
+        var agents = distributedDataAccessService.getBuildAgentInformation();
+        var buildAgentsSummary = agents.stream().map(agent -> {
             var buildAgent = agent.buildAgent();
             var name = buildAgent.name() != null ? buildAgent.name() : "Unknown";
             var displayName = buildAgent.displayName() != null ? buildAgent.displayName() : name;
@@ -172,7 +177,14 @@ public class LocalCIService implements ContinuousIntegrationService {
             return Map.of("name", name, "displayName", displayName, "memberAddress", memberAddress, "status", status, "maxJobs", agent.maxNumberOfConcurrentBuildJobs(),
                     "currentJobs", agent.numberOfCurrentBuildJobs(), "runningJobs", runningJobs);
         }).toList();
-        return new ConnectorHealth(true, Map.of("buildAgents", buildAgentsSummary));
+        // Only agents that take new jobs are available. A paused agent is connected, but it does not help the queue. It still finishes the jobs that it has started, so these
+        // count as running, while only the available agents add to the capacity.
+        var availableAgents = agents.stream().filter(agent -> agent.status() == BuildAgentStatus.ACTIVE || agent.status() == BuildAgentStatus.IDLE).toList();
+        int runningJobs = agents.stream().mapToInt(BuildAgentInformation::numberOfCurrentBuildJobs).sum();
+        int jobCapacity = availableAgents.stream().mapToInt(BuildAgentInformation::maxNumberOfConcurrentBuildJobs).sum();
+        var metrics = List.of(HealthMetricDTO.count("buildAgents", availableAgents.size(), buildAgentsSummary.size()), HealthMetricDTO.count("buildJobs", runningJobs, jobCapacity),
+                HealthMetricDTO.count("queuedJobs", distributedDataAccessService.getQueuedJobsSize()));
+        return new ConnectorHealth(true, Map.of("buildAgents", buildAgentsSummary, HealthDetails.PRODUCT, "Artemis Local CI", HealthDetails.METRICS, metrics));
     }
 
     @Override

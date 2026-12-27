@@ -2,7 +2,7 @@ import { Page, expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin } from '../../support/users';
 import { Commands } from '../../support/commands';
-import { dismissPasskeyReminderIfPresent } from '../../support/dismissPasskeyReminder';
+import { newBrowserPage } from '../../support/utils';
 
 /**
  * End-to-end coverage of the built-in feature usage analysis.
@@ -29,13 +29,9 @@ test.describe('Feature usage analysis', { tag: '@fast' }, () => {
     let page: Page;
 
     test.beforeAll('Login as admin', async ({ browser }) => {
-        page = await browser.newPage();
+        page = await newBrowserPage(browser);
         await Commands.login(page, admin, '/admin/feature-usage');
         await page.waitForLoadState('domcontentloaded');
-        // The passkey setup reminder is a CDK overlay with a backdrop that swallows every click on the page behind it.
-        // Its absence locally and presence on the E2E stack, where passkeys are enabled, is what made this look like
-        // flakiness: the elements resolve and report visible and enabled, and only the click is intercepted.
-        await dismissPasskeyReminderIfPresent(page);
     });
 
     /**
@@ -75,16 +71,19 @@ test.describe('Feature usage analysis', { tag: '@fast' }, () => {
         expect(report.endpoints.find((endpoint: any) => endpoint.identifier === OWN_ENDPOINT)?.interaction).toBe('VIEW');
     });
 
-    test('Lists the features that need attention and counts them like the headline', async () => {
-        await expect(page.locator('[data-testid="kpi-unused-features"]')).toBeVisible();
+    test('Lists the features nobody used and counts them like the headline', async () => {
+        await expect(page.locator('[data-testid="kpi-not-used"]')).toBeVisible();
+        const notUsed = await headlineNumberOf('kpi-not-used');
 
-        await page.locator('[data-testid="tab-attention"]').click();
-        await expect(page.locator('[data-testid="attention-unused"]')).toBeVisible();
+        // The headline is the way to the list behind it, and the two have to agree: they used to count different things,
+        // so the page read "895 unused" above a list of 131 rows.
+        await page.locator('[data-testid="show-not-used"]').click();
+        await expect(page.locator('[data-testid="feature-table"]')).toBeVisible();
+        await expect(page.locator('[data-testid^="feature-row-"]')).toHaveCount(notUsed);
+        await expect(page.locator('[data-testid="status-filter-NOT_USED"]')).toContainText(`(${notUsed})`);
 
-        // The headline and the list have to agree: they used to count different things, so the page read
-        // "895 unused" above a list of 131 rows.
-        expect(await countOf('attention-unused')).toBe(await headlineNumberOf('kpi-unused-features'));
-        expect(await countOf('attention-onlyAutomatic')).toBe(await headlineNumberOf('kpi-only-automatic'));
+        // and the overview is where the page opens, so leave it as found
+        await reloadPage();
     });
 
     /**
@@ -103,6 +102,8 @@ test.describe('Feature usage analysis', { tag: '@fast' }, () => {
 
         // The caller's role bucket is the only thing recorded about who called, so it has to be resolved and stored.
         await reloadPage();
+        // The split by role is behind the "How to read this page" button
+        await page.locator('[data-testid="how-to-read-button"]').click();
         await expect(page.locator('[data-testid="role-distribution"]')).toContainText('ADMIN');
     });
 
@@ -122,18 +123,16 @@ test.describe('Feature usage analysis', { tag: '@fast' }, () => {
         await page.locator('[data-testid="tab-features"]').click();
         await page.locator('[data-testid="search-input"]').fill(OWN_ENDPOINT.slice(OWN_ENDPOINT.indexOf(' ') + 1));
 
-        await page.locator('[data-testid="toggle-ADMINISTRATION"]').click();
-        const ownFeature = page.locator('[data-testid="tree-row-ADMINISTRATION/FEATURE_USAGE"]');
+        const ownFeature = page.locator('[data-testid="feature-row-FEATURE_USAGE"]');
         await expect(ownFeature).toHaveAttribute('data-status', 'USED');
 
-        await page.locator('[data-testid="toggle-ADMINISTRATION/FEATURE_USAGE"]').click();
-        await expect(page.locator('[data-kind="resource"]', { hasText: 'AdminFeatureUsageResource' })).toBeVisible();
+        await page.locator('[data-testid="toggle-feature-FEATURE_USAGE"]').click();
+        await expect(page.locator('[data-testid="feature-detail-endpoints"] [data-testid="endpoint-resource"]', { hasText: 'AdminFeatureUsageResource' }).first()).toBeVisible();
     });
 
     async function reloadPage(): Promise<void> {
         await page.reload();
         await page.waitForLoadState('domcontentloaded');
-        await dismissPasskeyReminderIfPresent(page);
     }
 
     async function callsOfEndpoint(identifier: string): Promise<number> {
@@ -152,10 +151,6 @@ test.describe('Feature usage analysis', { tag: '@fast' }, () => {
 
     async function detailNumberOf(testId: string): Promise<number> {
         return Number((await page.locator(`[data-testid="${testId}"] [data-testid="kpi-detail"]`).innerText()).replace(/[^0-9]/g, ''));
-    }
-
-    async function countOf(sectionTestId: string): Promise<number> {
-        return Number((await page.locator(`[data-testid="${sectionTestId}"] [data-testid="attention-count"]`).innerText()).replace(/[^0-9]/g, ''));
     }
 
     async function overviewFromApi(): Promise<any> {

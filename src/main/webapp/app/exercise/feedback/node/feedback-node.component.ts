@@ -2,38 +2,37 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
-import { Component, OnInit, input, signal } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { Course } from 'app/course/shared/entities/course.model';
 import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
 import { faAngleUp } from '@fortawesome/free-solid-svg-icons/faAngleUp';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { FeedbackGroup, isFeedbackGroup } from 'app/exercise/feedback/group/feedback-group';
-import { FeedbackItem } from 'app/exercise/feedback/item/feedback-item';
+import { FeedbackItem, FeedbackItemCodeReference, FeedbackItemCodeReferenceLine } from 'app/exercise/feedback/item/feedback-item';
 import { FeedbackNode } from 'app/exercise/feedback/node/feedback-node';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 
 import { FeedbackCollapseComponent } from '../collapse/feedback-collapse.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import hljs from 'app/foundation/util/highlight-languages.util';
 
 @Component({
     selector: 'jhi-feedback-node',
     templateUrl: './feedback-node.component.html',
     styleUrls: ['./feedback-node.css'],
-    imports: [TumAetUiTooltipDirective, TumAetUiMessageComponent, FaIconComponent, FeedbackCollapseComponent, TranslateDirective, ArtemisTranslatePipe],
+    imports: [TumAetUiTagComponent, TumAetUiTooltipDirective, TumAetUiMessageComponent, FaIconComponent, FeedbackCollapseComponent, TranslateDirective, ArtemisTranslatePipe],
 })
-export class FeedbackNodeComponent implements OnInit {
+export class FeedbackNodeComponent {
     readonly roundValueSpecifiedByCourseSettings = roundValueSpecifiedByCourseSettings;
 
     readonly feedbackItemNode = input<FeedbackNode>(undefined!);
+    readonly snippetLines = input<ReadonlyMap<FeedbackItemCodeReference, FeedbackItemCodeReferenceLine[]>>();
     readonly course = input<Course>();
-    /** While the exam summary is being printed, every group renders expanded regardless of its `open` flag. */
-    readonly isPrinting = input(false);
 
-    // This is a workaround for type safety in the template
-    readonly feedbackItem = signal<FeedbackItem>(undefined!);
-    readonly feedbackItemGroup = signal<FeedbackGroup>(undefined!);
+    readonly feedbackItem = computed(() => (isFeedbackGroup(this.feedbackItemNode()) ? undefined : (this.feedbackItemNode() as FeedbackItem)));
+    readonly feedbackItemGroup = computed(() => (isFeedbackGroup(this.feedbackItemNode()) ? (this.feedbackItemNode() as FeedbackGroup) : undefined));
     private readonly highlightedCodeCache = new Map<string, string>();
 
     // Icons
@@ -41,24 +40,13 @@ export class FeedbackNodeComponent implements OnInit {
     faAngleUp = faAngleUp;
     faAngleDown = faAngleDown;
 
-    ngOnInit(): void {
-        const feedbackItemNode = this.feedbackItemNode();
-        if (isFeedbackGroup(feedbackItemNode)) {
-            this.feedbackItemGroup.set(feedbackItemNode);
-        } else {
-            this.feedbackItem.set(feedbackItemNode as FeedbackItem);
-        }
-    }
-
     /**
-     * Whether the group's members should be shown. A group is expanded while printing (so the exam summary PDF
-     * shows everything) or when the user opened it. Replaces the former parent-side mutate-then-restore of `open`.
+     * Whether the group's members should be shown, which is when the user opened it.
      * Implemented as a method (not a computed) because `group.open` is a plain mutable property toggled on click;
-     * the method re-evaluates each change-detection pass, so it tracks both the `isPrinting()` signal and the
-     * synchronous click mutation — exactly like the previous direct `feedbackItemGroup().open` template read.
+     * the method re-evaluates each change-detection pass and so sees the synchronous click mutation.
      */
     isGroupExpanded(): boolean {
-        return this.isPrinting() || !!this.feedbackItemGroup()?.open;
+        return !!this.feedbackItemGroup()?.open;
     }
 
     /**
@@ -85,7 +73,7 @@ export class FeedbackNodeComponent implements OnInit {
      * handler runs synchronously, so change detection picks up the new open state.
      */
     toggleFeedbackItemGroupOpen(): void {
-        const group = this.feedbackItemGroup();
+        const group = this.feedbackItemGroup()!;
         group.open = !group.open;
     }
 

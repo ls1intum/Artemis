@@ -164,7 +164,7 @@ class PasskeyTokenRenewalServiceTest {
 
     /**
      * A caller that has the account decides from it and does not look it up by login. The account is read on every load of the app, so the lookup would be paid there
-     * by everyone who has a personal access token.
+     * by everyone who has an agent token.
      */
     @Test
     void anAccountThatIsAlreadyLoadedIsNotLookedUpByLogin() {

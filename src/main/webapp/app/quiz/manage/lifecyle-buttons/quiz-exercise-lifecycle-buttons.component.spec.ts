@@ -375,7 +375,7 @@ describe('Quiz lifecycle rendered controls', () => {
         expect(popover?.textContent).toContain('artemisApp.exerciseManagement.batch.done');
         expect(popover?.querySelector('#instructor-quiz-start-456-2')).toBeNull();
         expect(popover?.querySelector('#instructor-quiz-start-456-3')).toBeNull();
-        (popover?.querySelector('#instructor-quiz-start-456-1') as HTMLButtonElement).click();
+        (popover!.querySelector('#instructor-quiz-start-456-1') as HTMLButtonElement).click();
         expect(startBatch).toHaveBeenCalledWith(1);
     });
 });

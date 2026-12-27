@@ -266,7 +266,7 @@ public class TextAssessmentResource extends AssessmentResource {
         final var latestResult = submission.getLatestResult();
         if (latestResult != null) {
             latestResult.getFeedbacks().clear();
-            resultService.deleteResult(latestResult, true);
+            resultService.deleteResult(latestResult);
             submission.setResults(Set.of());
             submissionRepository.save(submission);
         }
@@ -368,7 +368,7 @@ public class TextAssessmentResource extends AssessmentResource {
     @PostMapping("participations/{participationId}/submissions/{submissionId}/cancel-assessment")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<Void> cancelAssessment(@PathVariable Long participationId, @PathVariable Long submissionId,
+    public ResponseEntity<Void> cancelTextAssessment(@PathVariable Long participationId, @PathVariable Long submissionId,
             @RequestParam(value = "resultId", required = false) Long resultId) {
         Submission submission = submissionRepository.findByIdWithResultsElseThrow(submissionId);
         if (submission.getParticipation() == null) {
@@ -390,11 +390,10 @@ public class TextAssessmentResource extends AssessmentResource {
      * @param resultId        - the id of the result which should get deleted
      * @return 200 Ok response if canceling was successful, 403 Forbidden if current user is not an instructor of the course or an admin
      */
-    @Override
     @DeleteMapping("participations/{participationId}/text-submissions/{submissionId}/results/{resultId}")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<Void> deleteAssessment(@PathVariable Long participationId, @PathVariable Long submissionId, @PathVariable Long resultId) {
+    public ResponseEntity<Void> deleteTextAssessment(@PathVariable Long participationId, @PathVariable Long submissionId, @PathVariable Long resultId) {
         return super.deleteAssessment(participationId, submissionId, resultId);
     }
 
@@ -402,7 +401,7 @@ public class TextAssessmentResource extends AssessmentResource {
      * GET text-submissions/:submissionId/for-assessment
      * Given a submissionId, the method retrieves from the database all the data needed by the tutor to assess the submission. If the tutor has already started
      * assessing the submission, then we also return all the results the tutor has already inserted. If another tutor has already started working on this submission, the system
-     * returns an error
+     * returns that draft with its assessor without claiming it, so that it can only be read, like for the other exercise types
      * In case an instructors calls, the resultId is used first. In case the resultId is not set, the correctionRound is used.
      * In case neither resultId nor correctionRound are set, the first correctionRound is used.
      *
@@ -444,18 +443,14 @@ public class TextAssessmentResource extends AssessmentResource {
             // in case no resultId is set we get result by correctionRound
             result = textSubmission.getResultForCorrectionRound(correctionRound);
 
-            if (result != null && !isAtLeastInstructorForExercise && result.getAssessor() != null && !result.getAssessor().getLogin().equals(user.getLogin())
-                    && result.getCompletionDate() == null) {
-                // If we already have a result, we need to check if it is locked.
-                return ResponseEntity.status(HttpStatus.LOCKED)
-                        .headers(HeaderUtil.createFailureAlert(applicationName, true, ENTITY_NAME, "alreadyAssessed", "This submission is being assessed by another tutor"))
-                        .build();
+            // A draft of another tutor is not rejected here: like for the other exercise types, the lock keeps its assessor, the editor opens read-only
+            // and saving is rejected by AssessmentService.isAllowedToCreateOrOverrideResult.
+            if (result == null && exercise.isTeamMode()) {
+                // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
+                textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
             }
-
-            textSubmission = textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission.getId(), correctionRound);
-            // reconnect with participation
-            textSubmission.setParticipation(participation);
-            // set it since it has changed
+            // A claim or creation that races with this snapshot is checked under the submission lock.
+            textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
             result = textSubmission.getResultForCorrectionRound(correctionRound);
         }
 
@@ -555,7 +550,8 @@ public class TextAssessmentResource extends AssessmentResource {
             // (non-general, referenced) feedbacks are exposed; the submission text/blocks are still included so the tutor can assess.
             final List<FeedbackDTO> maskedFeedbacks = result.getFeedbacks().stream()
                     .filter(feedback -> !FeedbackType.MANUAL_UNREFERENCED.equals(feedback.getType()) && StringUtils.hasText(feedback.getReference()))
-                    .map(feedback -> new FeedbackDTO(feedback.getId(), null, null, false, feedback.getReference(), null, null, feedback.getType(), null, null, null)).toList();
+                    .map(feedback -> new FeedbackDTO(feedback.getId(), null, null, false, feedback.getReference(), null, null, feedback.getType(), null, null, null, null))
+                    .toList();
             return ResponseEntity.ok().body(new TextExampleResultDTO(null, maskedFeedbacks, submissionDTO));
         }
 

@@ -29,8 +29,8 @@
                                     [exerciseId]="exerciseId()"
                                     [repositoryUri]="item.repositoryURI"
                                     [repositoryViewLink]="['/courses', courseId(), 'exercises', exerciseId(), 'repository', item.participationId]"
-                                    [vcsAccessTokenSourceInfo]="{
-                                        returnedTokenType: 'repository-token',
+                                    [gitTokenSourceInfo]="{
+                                        tokenType: 'staff',
                                         repositoryType: RepositoryType.USER,
                                         participationId: item.participationId,
                                     }"

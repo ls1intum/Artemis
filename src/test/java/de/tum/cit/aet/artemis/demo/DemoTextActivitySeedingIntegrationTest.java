@@ -3,9 +3,7 @@ package de.tum.cit.aet.artemis.demo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
-import static org.awaitility.Awaitility.await;
 
-import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -17,8 +15,6 @@ import java.util.stream.Stream;
 
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
@@ -32,12 +28,11 @@ import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
-import de.tum.cit.aet.artemis.assessment.domain.ParticipantScore;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
 import de.tum.cit.aet.artemis.communication.api.CommunicationDemoApi;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -67,9 +62,8 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
  * Tests the text exercises the {@code demo} profile seeds, what the demo users did in them, and the grading scale of the demo course.
  * <p>
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds first and stays correct regardless of what ran before it, because seeding is idempotent and the demo course
- * persists in the shared test database. The methods must not run in parallel, hence {@link ExecutionMode#SAME_THREAD}.
+ * persists in the shared test database. The methods must not run in parallel, which the resource lock of the base class prevents.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class DemoTextActivitySeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final String ONGOING_ESSAY_TITLE = "Essay: Monolith or Microservices?";
@@ -125,7 +119,7 @@ class DemoTextActivitySeedingIntegrationTest extends AbstractSpringIntegrationIn
     private ComplaintRepository complaintRepository;
 
     @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
+    private ResultRepository resultRepository;
 
     @Autowired
     private GradingScaleRepository gradingScaleRepository;
@@ -229,9 +223,6 @@ class DemoTextActivitySeedingIntegrationTest extends AbstractSpringIntegrationIn
     void recreatesTheDeletedFinishedEssayWithItsActivity() throws Exception {
         seed();
         List<TextExercise> essays = demoEssays();
-        // Lets the pending participant score updates finish, then stops the updates, which is their state at startup until the service activates itself.
-        await().atMost(Duration.ofSeconds(30)).until(participantScoreScheduleService::isIdle);
-        participantScoreScheduleService.shutdown();
         userUtilService.changeUser(UserDemoService.DEMO_INSTRUCTOR_LOGIN);
         request.delete("/api/text/text-exercises/" + essays.getLast().getId(), HttpStatus.ACCEPTED);
         asyncDeletionTestUtilService.awaitExerciseDeletion(essays.getLast().getId());
@@ -258,10 +249,8 @@ class DemoTextActivitySeedingIntegrationTest extends AbstractSpringIntegrationIn
 
         List<Tuple> expectedScores = participations.stream().map(participation -> tuple(participation.getStudent().orElseThrow().getId(), latestResult(participation).getScore()))
                 .toList();
-        await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(participantScoreRepository.findAllByExercise(recreatedEssay))
-                        .as("the results count towards the scores of the students, although the participant score updates had not activated themselves yet")
-                        .extracting(score -> score.getParticipant().getId(), ParticipantScore::getLastRatedScore).containsExactlyInAnyOrderElementsOf(expectedScores));
+        assertThat(resultRepository.findEarnedScores(java.util.Set.of(recreatedEssay.getId()))).extracting(score -> score.userId(), score -> score.score())
+                .containsExactlyInAnyOrderElementsOf(expectedScores);
     }
 
     @Test

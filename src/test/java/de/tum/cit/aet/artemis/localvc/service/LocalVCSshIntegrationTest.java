@@ -48,6 +48,8 @@ import org.eclipse.jgit.transport.sshd.ServerKeyDatabase;
 import org.eclipse.jgit.transport.sshd.SshdSessionFactory;
 import org.eclipse.jgit.transport.sshd.SshdSessionFactoryBuilder;
 import org.jspecify.annotations.NonNull;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.Logger;
@@ -62,13 +64,16 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.HashUtils;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshGitCommand;
+import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
+import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
+import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
-class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
+class LocalVCSshIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 
     private static final Logger log = LoggerFactory.getLogger(LocalVCSshIntegrationTest.class);
 
@@ -87,6 +92,20 @@ class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
 
     @Autowired
     private FeatureToggleService featureToggleService;
+
+    private LocalVCTestRepository assignmentRepository;
+
+    @BeforeEach
+    void initRepositories() throws Exception {
+        assignmentRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, assignmentRepositorySlug);
+        RepositoryExportTestUtil.createAndWireBaseRepositoriesWithHandles(localVCLocalCITestService, programmingExercise);
+    }
+
+    @AfterEach
+    void removeRepositories() throws IOException {
+        assignmentRepository.deleteWorkingCopy();
+        RepositoryExportTestUtil.cleanupTrackedRepositories();
+    }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
@@ -135,8 +154,9 @@ class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
 
             assertThat(session.getNegotiatedKexParameter(KexProposalOption.ALGORITHMS)).isIn("mlkem768x25519-sha256", "sntrup761x25519-sha512",
                     "sntrup761x25519-sha512@openssh.com", "mlkem1024nistp384-sha384", "mlkem768nistp256-sha256");
-            assertThat(offered).contains("ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group16-sha512").doesNotContain("curve25519-sha256",
-                    "curve25519-sha256@libssh.org", "curve448-sha512", "ecdh-sha2-nistp256", "diffie-hellman-group14-sha256", "diffie-hellman-group-exchange-sha256");
+            assertThat(offered).contains("ecdh-sha2-nistp384", "ecdh-sha2-nistp521")
+                    .doesNotContain("curve25519-sha256", "curve25519-sha256@libssh.org", "curve448-sha512", "ecdh-sha2-nistp256")
+                    .noneMatch(name -> name.startsWith("diffie-hellman-"));
         }
     }
 

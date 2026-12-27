@@ -8,5 +8,5 @@ dt {
 }
 
 dd {
-    font-size: larger;
+    font-size: var(--text-lg);
 }

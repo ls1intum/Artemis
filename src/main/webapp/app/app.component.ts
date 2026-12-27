@@ -1,8 +1,8 @@
 import { Component, OnDestroy, OnInit, Renderer2, effect, inject, signal } from '@angular/core';
-import { ActivatedRouteSnapshot, NavigationEnd, NavigationError, NavigationStart, Router, RouterOutlet } from '@angular/router';
+import { ActivatedRouteSnapshot, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
-import { DOCUMENT, NgClass } from '@angular/common';
+import { DOCUMENT, Location, NgClass } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { LtiService } from 'app/foundation/service/lti.service';
@@ -21,7 +21,7 @@ import { LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelect
 import { LLMSelectionModalService } from 'app/logos/llm-selection-popup.service';
 import { LLMSelectionLoadErrorComponent } from 'app/logos/llm-selection-load-error.component';
 import { GlobalSearchModalComponent } from 'app/core/navbar/global-search/components/modal/global-search-modal.component';
-import { SetupPasskeyModalComponent } from 'app/course/overview/setup-passkey-modal/setup-passkey-modal.component';
+import { UserNudgeHostComponent } from 'app/core/user-nudges/user-nudge-host.component';
 import { EmbedPdfPreloadService } from 'app/core/pdf/embed-pdf-preload.service';
 import { observeShellMetrics, reattachShellMetricsObserver } from 'app/foundation/util/navbar.util';
 import { LazyRouteRecoveryService } from 'app/core/navigation/lazy-route-recovery.service';
@@ -41,12 +41,13 @@ import { LazyRouteRecoveryService } from 'app/core/navigation/lazy-route-recover
         LLMSelectionModalComponent,
         LLMSelectionLoadErrorComponent,
         GlobalSearchModalComponent,
-        SetupPasskeyModalComponent,
+        UserNudgeHostComponent,
     ],
 })
 export class AppComponent implements OnInit, OnDestroy {
     private jhiLanguageHelper = inject(JhiLanguageHelper);
     private router = inject(Router);
+    private location = inject(Location);
     private profileService = inject(ProfileService);
     private examParticipationService = inject(ExamParticipationService);
     private themeService = inject(ThemeService);
@@ -123,13 +124,15 @@ export class AppComponent implements OnInit, OnDestroy {
     }
 
     ngOnInit() {
+        // Until the first navigation has ended, the URL decides, so that a page without the navbar and footer does not show the footer for a moment.
+        this.setShowSkeleton(this.shouldShowSkeleton(this.location.path()));
         this.showPageRibbon.set(!this.getDeepestHidePageRibbon(this.router.routerState.snapshot.root));
 
         // Warm the PDFium engine in the background once the browser is idle, so the first lecture-PDF open is instant.
         this.embedPdfPreloadService.schedulePreload();
 
         this.router.events.subscribe((event) => {
-            if (event instanceof NavigationStart) {
+            if (event instanceof NavigationEnd) {
                 /*
                 In the case where we do not want to show the skeleton, we also want to set the background to transparent
                 such that the mobile native applications can display their background in the web view.
@@ -138,19 +141,11 @@ export class AppComponent implements OnInit, OnDestroy {
                 We set the background ourselves by adding the transparent-background CSS class on the body element, thus
                 overwriting the default background. We cannot do this in any other way, as Angular cannot modify the body
                 itself.
+
+                This happens only once the navigation has ended: at its start, a guard of the page may still cancel it, e.g. because of unsaved changes,
+                and the page would then stay without the navbar and footer.
                  */
-                const shouldShowSkeletonNow = this.shouldShowSkeleton(event.url);
-                if (!shouldShowSkeletonNow && this.showSkeleton()) {
-                    // If we already show the skeleton but do not want to show the skeleton anymore, we need to remove the background
-                    this.renderer.addClass(this.document.body, 'transparent-background');
-                } else if (shouldShowSkeletonNow && !this.showSkeleton()) {
-                    // If we want to show the skeleton but weren't showing it previously, we need to remove the class to show the skeleton again
-                    this.renderer.removeClass(this.document.body, 'transparent-background');
-                }
-                // Do now show skeleton when the url links to a problem statement which is displayed on the native clients
-                this.showSkeleton.set(shouldShowSkeletonNow);
-            }
-            if (event instanceof NavigationEnd) {
+                this.setShowSkeleton(this.shouldShowSkeleton(event.urlAfterRedirects));
                 // The navbar and footer are re-created with the skeleton, and their heights change with the
                 // breadcrumbs; the shells size their content region from both, so re-target the observer.
                 reattachShellMetricsObserver();
@@ -159,13 +154,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 this.showPageRibbon.set(!this.getDeepestHidePageRibbon(this.router.routerState.snapshot.root));
                 const showSkeletonFromRoute = this.getDeepestShowSkeleton(this.router.routerState.snapshot.root);
                 if (showSkeletonFromRoute !== undefined) {
-                    if (!showSkeletonFromRoute && this.showSkeleton()) {
-                        this.showSkeleton.set(false);
-                        this.renderer.addClass(this.document.body, 'transparent-background');
-                    } else if (showSkeletonFromRoute && !this.showSkeleton()) {
-                        this.showSkeleton.set(true);
-                        this.renderer.removeClass(this.document.body, 'transparent-background');
-                    }
+                    this.setShowSkeleton(showSkeletonFromRoute);
                 }
             }
             if (event instanceof NavigationError) {
@@ -201,6 +190,19 @@ export class AppComponent implements OnInit, OnDestroy {
         });
         this.themeService.initialize();
         this.stopObservingShellMetrics = observeShellMetrics();
+    }
+
+    /** Shows or hides the navbar and footer, and makes the background transparent without them. */
+    private setShowSkeleton(showSkeleton: boolean): void {
+        if (showSkeleton === this.showSkeleton()) {
+            return;
+        }
+        if (showSkeleton) {
+            this.renderer.removeClass(this.document.body, 'transparent-background');
+        } else {
+            this.renderer.addClass(this.document.body, 'transparent-background');
+        }
+        this.showSkeleton.set(showSkeleton);
     }
 
     /**

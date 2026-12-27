@@ -5,9 +5,9 @@ import static de.tum.cit.aet.artemis.iris.service.AutonomousTutorService.AUTO_VE
 import static de.tum.cit.aet.artemis.iris.service.AutonomousTutorService.REVIEW_MIN_CONFIDENCE_THRESHOLD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.ConversationParticipantTestRepository;
+import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -48,6 +49,9 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
     @Autowired
     private AnswerPostRepository answerPostRepository;
+
+    @Autowired
+    private PostTestRepository postRepository;
 
     @Autowired
     private ConversationParticipantTestRepository conversationParticipantRepository;
@@ -79,7 +83,7 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
     @AfterEach
     void cleanUp() throws Exception {
-        answerPostRepository.deleteAll(answerPostRepository.findAnswerPostsByAuthorId(botUser.getId()));
+        answerPostRepository.deleteAll(postRepository.findRepliesByAuthorId(botUser.getId()));
         featureToggleService.disableFeature(Feature.AutonomousTutor);
     }
 
@@ -101,7 +105,7 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
         autonomousTutorService.handleStatusUpdate(job, statusUpdate);
 
-        var botAnswers = answerPostRepository.findAnswerPostsByAuthorId(botUser.getId()).stream().filter(a -> a.getPost().getId().equals(post.getId())).toList();
+        var botAnswers = postRepository.findRepliesByAuthorId(botUser.getId()).stream().filter(a -> a.getPost().getId().equals(post.getId())).toList();
         assertThat(botAnswers).hasSize(1);
         var answer = botAnswers.getFirst();
         assertThat(answer.getContent()).isEqualTo("Recursion is a technique where a function calls itself.");
@@ -133,15 +137,15 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
         // The broadcast is now wrapped in PostBroadcastDTO (cycle-free wire payload)
         verify(websocketMessagingService, timeout(2000)).sendMessage(topic("/topic/communication/courses/" + course.getId()), any(PostBroadcastDTO.class));
-        // One broadcast in total over the whole window: a restored legacy mirror topic would make it two.
-        // after(...) rather than timeout(...), which would return at the first send and miss a later mirrored one.
-        verify(websocketMessagingService, after(2000).times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
+        // One broadcast in total: a restored legacy mirror topic would make it two. Checked only once nothing is running any more, so a later mirrored one is not missed.
+        awaitAsyncWork();
+        verify(websocketMessagingService, times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
     }
 
     @Test
     void handleStatusUpdate_skipsWhenFeatureDisabled() {
         featureToggleService.disableFeature(Feature.AutonomousTutor);
-        int initialCount = answerPostRepository.findAnswerPostsByAuthorId(botUser.getId()).size();
+        int initialCount = postRepository.findRepliesByAuthorId(botUser.getId()).size();
 
         Post post = createPostInChannel(student, "What is encapsulation?");
         var job = new AutonomousTutorJob("job4", post.getId(), course.getId());
@@ -150,13 +154,13 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
         autonomousTutorService.handleStatusUpdate(job, statusUpdate);
 
-        assertThat(answerPostRepository.findAnswerPostsByAuthorId(botUser.getId())).hasSize(initialCount);
+        assertThat(postRepository.findRepliesByAuthorId(botUser.getId())).hasSize(initialCount);
         verify(websocketMessagingService, never()).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
     }
 
     @Test
     void handleStatusUpdate_skipsWhenResultNull() {
-        int initialCount = answerPostRepository.findAnswerPostsByAuthorId(botUser.getId()).size();
+        int initialCount = postRepository.findRepliesByAuthorId(botUser.getId()).size();
 
         Post post = createPostInChannel(student, "What is abstraction?");
         var job = new AutonomousTutorJob("job5", post.getId(), course.getId());
@@ -164,12 +168,12 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
         autonomousTutorService.handleStatusUpdate(job, statusUpdate);
 
-        assertThat(answerPostRepository.findAnswerPostsByAuthorId(botUser.getId())).hasSize(initialCount);
+        assertThat(postRepository.findRepliesByAuthorId(botUser.getId())).hasSize(initialCount);
     }
 
     @Test
     void handleStatusUpdate_skipsWhenConfidenceBelowReviewThreshold() {
-        int initialCount = answerPostRepository.findAnswerPostsByAuthorId(botUser.getId()).size();
+        int initialCount = postRepository.findRepliesByAuthorId(botUser.getId()).size();
 
         Post post = createPostInChannel(student, "What are design patterns?");
         var job = new AutonomousTutorJob("job6", post.getId(), course.getId());
@@ -178,12 +182,12 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
         autonomousTutorService.handleStatusUpdate(job, statusUpdate);
 
-        assertThat(answerPostRepository.findAnswerPostsByAuthorId(botUser.getId())).hasSize(initialCount);
+        assertThat(postRepository.findRepliesByAuthorId(botUser.getId())).hasSize(initialCount);
     }
 
     @Test
     void handleStatusUpdate_skipsWhenConfidenceMissing() {
-        int initialCount = answerPostRepository.findAnswerPostsByAuthorId(botUser.getId()).size();
+        int initialCount = postRepository.findRepliesByAuthorId(botUser.getId()).size();
 
         Post post = createPostInChannel(student, "What is SOLID?");
         var job = new AutonomousTutorJob("job7", post.getId(), course.getId());
@@ -191,6 +195,6 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
 
         autonomousTutorService.handleStatusUpdate(job, statusUpdate);
 
-        assertThat(answerPostRepository.findAnswerPostsByAuthorId(botUser.getId())).hasSize(initialCount);
+        assertThat(postRepository.findRepliesByAuthorId(botUser.getId())).hasSize(initialCount);
     }
 }

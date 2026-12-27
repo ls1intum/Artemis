@@ -51,7 +51,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
             await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
             await examParticipation.makeTextExerciseSubmission(exercise.id!, textFixture);
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary(true);
             await examParticipation.verifyTextExerciseOnFinalPage(exercise.id!, textFixture);
 
             const attempts = await examAPIRequests.getOwnPracticeExamAttempts(exam);

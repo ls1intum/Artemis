@@ -524,7 +524,7 @@ for (const artifactName of ['Server JaCoCo XML', 'Vitest Coverage Report']) {
         f.state.jobs = [
             { name: 'Test / Client Tests', conclusion: 'success' },
             { name: 'Test / Server Tests Report', conclusion: 'success' },
-            ...['LocalCILocalVC', 'LocalCILocalVCBatch', 'JenkinsBatch', 'JenkinsLocalVC', 'Independent', 'IndependentBatch', 'Remaining'].map((name) => ({
+            ...['LocalCILocalVC, IndependentBatch', 'LocalCILocalVCBatch, JenkinsBatch', 'Independent, Small', 'JenkinsLocalVC, Remaining'].map((name) => ({
                 name: `Test / Server Tests (${name})`,
                 conclusion: 'success',
             })),
@@ -539,6 +539,23 @@ for (const artifactName of ['Server JaCoCo XML', 'Vitest Coverage Report']) {
             ];
         }
         assert.equal(await f.find(), '52');
+    });
+}
+
+for (const [shardCount, accepted] of [
+    [7, true],
+    [6, false],
+    [3, false],
+]) {
+    test(`Sonar coverage: a server report of ${shardCount} shards is ${accepted ? 'accepted, because a promoted commit can predate the four shards' : 'incomplete'}`, async () => {
+        const f = coverageFixture();
+        f.state.jobs = [
+            { name: 'Test / Server Tests Report', conclusion: 'success' },
+            ...Array.from({ length: shardCount }, (_, index) => ({ name: `Test / Server Tests (${index})`, conclusion: 'success' })),
+        ];
+        f.state.artifacts[0].name = 'Server JaCoCo XML';
+        if (accepted) assert.equal(await f.find(), '52');
+        else await assert.rejects(f.find(), /exact-source/);
     });
 }
 
@@ -710,6 +727,7 @@ test('scanner waits for the PR gate and preserves PR identity without branch-ana
         'compileJava',
         'sonar',
         '-Dsonar.qualitygate.wait=true',
+        '-Dsonar.ws.timeout=300',
         '-Dsonar.scm.revision=' + 'a'.repeat(40),
         '-Dsonar.pullrequest.key=12',
         '-Dsonar.pullrequest.branch=feature/space safe',

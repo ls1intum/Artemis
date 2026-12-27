@@ -23,7 +23,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTableSortEvent } from '@tumaet/ui-angular/table-directive';
-import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -42,6 +42,7 @@ import {
 import { PresentationAssessmentService } from 'app/presentation/manage/presentation-assessment.service';
 import { Course } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
+import { AccountService } from 'app/core/auth/account.service';
 import { PresentationAssessmentFormDialogComponent, PresentationAssessmentFormDialogResult } from 'app/presentation/manage/presentation-assessment-form-dialog.component';
 import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -90,7 +91,12 @@ function hasResult(instance: PresentationAssessmentInstance): boolean {
     return isSet(instance.resultPoints) || isSet(instance.passed) || isSet(instance.rubricScore);
 }
 
-function decorateStudentRow(row: PresentationStudentRow): PresentationStudentTableRow {
+/** Mirrors the server: instructors edit every row, tutors and editors only rows they assess or that nobody assessed yet. */
+function canEditStudentRow(row: PresentationStudentRow, isAtLeastInstructor: boolean, currentUserLogin: string | undefined): boolean {
+    return isAtLeastInstructor || !row.instance.assessor || row.instance.assessor.login === currentUserLogin;
+}
+
+function decorateStudentRow(row: PresentationStudentRow, isAtLeastInstructor: boolean, currentUserLogin: string | undefined): PresentationStudentTableRow {
     return {
         studentLogin: row.studentLogin,
         student: row.student,
@@ -99,6 +105,7 @@ function decorateStudentRow(row: PresentationStudentRow): PresentationStudentTab
         rowKey: studentRowKey(row),
         displayName: studentDisplayName(row),
         assessed: hasResult(row.instance),
+        editable: canEditStudentRow(row, isAtLeastInstructor, currentUserLogin),
     };
 }
 
@@ -131,6 +138,7 @@ function positiveRouteId(value: string | null): number | undefined {
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
         TumAetUiPaginatorComponent,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TumAetUiSelectComponent,
         TumAetUiTagComponent,
@@ -145,6 +153,7 @@ export class PresentationAssessmentManagementComponent implements OnInit {
     private readonly exerciseService = inject(ExerciseService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly accountService = inject(AccountService);
     private readonly translationChanges = toSignal(merge(this.translateService.onLangChange, this.translateService.onTranslationChange));
     private readonly routeSelection = toSignal(
         this.route.paramMap.pipe(
@@ -175,7 +184,7 @@ export class PresentationAssessmentManagementComponent implements OnInit {
     /** Only instructors delete presentations. */
     readonly isAtLeastInstructor = computed(() => this.course()?.isAtLeastInstructor ?? false);
     readonly presentationAssessments = signal<PresentationAssessment[]>([]);
-    private readonly presentationAssessmentsLoaded = signal(false);
+    protected readonly presentationAssessmentsLoaded = signal(false);
     readonly presentationLoadFailed = signal(false);
     readonly isSaving = signal(false);
     readonly exercises = signal<ExerciseTitle[]>([]);
@@ -283,7 +292,11 @@ export class PresentationAssessmentManagementComponent implements OnInit {
             ];
         }),
     );
-    readonly studentRows = computed(() => this.currentPageStudentRows().map(decorateStudentRow));
+    readonly studentRows = computed(() => {
+        const isAtLeastInstructor = this.isAtLeastInstructor();
+        const currentUserLogin = this.accountService.userIdentity()?.login;
+        return this.currentPageStudentRows().map((row) => decorateStudentRow(row, isAtLeastInstructor, currentUserLogin));
+    });
     readonly assessedStudentCount = computed(() => this.statistics()?.assessedCount);
     readonly pendingStudentCount = computed(() => {
         const statistics = this.statistics();
@@ -630,6 +643,7 @@ export class PresentationAssessmentManagementComponent implements OnInit {
     handlePresentationDialogSave(result: PresentationAssessmentFormDialogResult): void {
         const courseId = this.courseId();
         const generation = this.courseContextGeneration;
+        const routeSelection = this.routeSelection();
 
         this.isSaving.set(true);
         const presentationAssessment = result.presentationAssessment;
@@ -640,6 +654,8 @@ export class PresentationAssessmentManagementComponent implements OnInit {
 
         request
             .pipe(
+                // A response that arrives after the user left the page must not navigate them back.
+                takeUntilDestroyed(this.destroyRef),
                 finalize(() => {
                     if (generation === this.courseContextGeneration) {
                         this.isSaving.set(false);
@@ -658,6 +674,10 @@ export class PresentationAssessmentManagementComponent implements OnInit {
                         this.presentationAssessments.update((assessments) => [...assessments.filter((assessment) => assessment.id !== savedAssessment.id), savedAssessment]);
                         if (this.selectedPresentationId() === undefined) {
                             this.selectedPresentationId.set(savedAssessment.id);
+                        }
+                        // The component is reused when another presentation is selected, so a late response must not leave that selection.
+                        if (!isUpdate && routeSelection === this.routeSelection() && !this.router.currentNavigation()) {
+                            this.navigateToPresentation(savedAssessment);
                         }
                     } else {
                         // Saving succeeded, but the response body is missing. Reload the list to recover the saved state.

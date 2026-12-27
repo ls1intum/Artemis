@@ -202,23 +202,23 @@ describe('ProgrammingExamSummaryComponent', () => {
         expect(codeButtonComponent).toBeTruthy();
     });
 
-    it("should request a participation token for the current user's participation", () => {
+    it("should request a student git token for the current user's participation", () => {
         programmingParticipation.student!.login = 'student1';
         accountService.userIdentity.set({ login: 'student1' } as User);
         fixture.detectChanges();
 
         const codeButton = fixture.debugElement.query(By.directive(CodeButtonComponent)).componentInstance as CodeButtonComponent;
-        expect(codeButton.vcsAccessTokenSourceInfo()).toEqual({ returnedTokenType: 'participation-token', participationId: programmingParticipation.id });
+        expect(codeButton.gitTokenSourceInfo()).toEqual({ tokenType: 'student', participationId: programmingParticipation.id });
     });
 
-    it("should request a repository token when inspecting another user's participation", () => {
+    it("should request a staff git token when inspecting another user's participation", () => {
         programmingParticipation.student!.login = 'student1';
         accountService.userIdentity.set({ login: 'instructor1' } as User);
         fixture.detectChanges();
 
         const codeButton = fixture.debugElement.query(By.directive(CodeButtonComponent)).componentInstance as CodeButtonComponent;
-        expect(codeButton.vcsAccessTokenSourceInfo()).toEqual({
-            returnedTokenType: 'repository-token',
+        expect(codeButton.gitTokenSourceInfo()).toEqual({
+            tokenType: 'staff',
             repositoryType: RepositoryType.USER,
             participationId: programmingParticipation.id,
         });
@@ -247,7 +247,7 @@ describe('ProgrammingExamSummaryComponent', () => {
             expect(problemStatementColumn.classList).toContain('@4xl:col-span-2');
         });
 
-        it('should render the section headings with the 16px semibold heading style', () => {
+        it('should render the section headings with the semibold heading style', () => {
             fixture.componentRef.setInput('isAfterResultsArePublished', true);
             fixture.detectChanges();
 
@@ -255,7 +255,7 @@ describe('ProgrammingExamSummaryComponent', () => {
             // 'Your Submission', 'Assessment' and 'Problem Statement'
             expect(headings).toHaveLength(3);
             headings.forEach((heading) => {
-                expect(heading.classList).toContain('text-base');
+                expect(heading.classList).toContain('text-sm');
                 expect(heading.classList).toContain('font-semibold');
             });
             // the first heading sits in a flex column that already provides the gap to the code button

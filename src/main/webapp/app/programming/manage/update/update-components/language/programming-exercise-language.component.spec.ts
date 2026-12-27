@@ -1,49 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
-import { NgModel } from '@angular/forms';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/update/update-components/language/programming-exercise-language.component';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { provideHttpClient } from '@angular/common/http';
-import { TheiaService } from 'app/programming/shared/services/theia.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MAX_PACKAGE_NAME_LENGTH } from 'app/foundation/constants/input.constants';
-
-/**
- * Typed view onto the `packageNameField` viewChild signal so the spec can stub it directly
- * instead of depending on real NgModel validity timing in the zoneless test environment.
- */
-type LanguageInternals = ProgrammingExerciseLanguageComponent & {
-    packageNameField: Signal<NgModel | undefined>;
-};
-const internals = (c: ProgrammingExerciseLanguageComponent): LanguageInternals => c as LanguageInternals;
 
 describe('ProgrammingExerciseLanguageComponent', () => {
     let fixture: ComponentFixture<ProgrammingExerciseLanguageComponent>;
     let comp: ProgrammingExerciseLanguageComponent;
 
-    let theiaServiceMock!: { getTheiaImages: ReturnType<typeof vi.fn> };
-
     beforeEach(() => {
-        theiaServiceMock = {
-            getTheiaImages: vi.fn(),
-        };
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
                 {
                     provide: ActivatedRoute,
                     useValue: { queryParams: of({}) },
-                },
-                {
-                    provide: TheiaService,
-                    useValue: theiaServiceMock,
                 },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
@@ -57,8 +38,6 @@ describe('ProgrammingExerciseLanguageComponent', () => {
             projectType: true,
             withExemplaryDependency: true,
             packageName: true,
-            enableStaticCodeAnalysis: true,
-            sequentialTestRuns: true,
         });
     });
 
@@ -69,32 +48,6 @@ describe('ProgrammingExerciseLanguageComponent', () => {
     it('should initialize', () => {
         fixture.detectChanges();
         expect(comp).not.toBeNull();
-    });
-
-    it('should not load TheiaComponent when online IDE is not allowed', () => {
-        fixture.componentRef.setInput('allowOnlineIde', false);
-        fixture.detectChanges();
-        expect(comp.programmingExerciseTheiaComponent()).toBeUndefined();
-    });
-
-    it('should load TheiaComponent when online IDE is allowed', () => {
-        theiaServiceMock.getTheiaImages.mockReturnValue(of({}));
-        fixture.componentRef.setInput('allowOnlineIde', true);
-        fixture.detectChanges();
-        expect(comp.programmingExerciseTheiaComponent()).toBeDefined();
-    });
-
-    it('should show the online IDE settings as soon as the online IDE is allowed', () => {
-        theiaServiceMock.getTheiaImages.mockReturnValue(of({}));
-        fixture.componentRef.setInput('allowOnlineIde', false);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('#field_onlineIdeExperienceLevel')).toBeNull();
-
-        // The checkbox in the mode section only changes the exercise in place; the parent passes the new value on.
-        comp.programmingExercise().allowOnlineIde = true;
-        fixture.componentRef.setInput('allowOnlineIde', true);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('#field_onlineIdeExperienceLevel')).not.toBeNull();
     });
 
     it.each([
@@ -117,63 +70,65 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         expect(input.disabled).toBe(true);
     });
 
-    it('should mark package name as invalid when it exceeds the maximum length', () => {
+    it.each([
+        ['a'.repeat(MAX_PACKAGE_NAME_LENGTH + 1), true],
+        ['validpackage', false],
+    ])('marks the package name %s as invalid: %s', async (packageName, invalid) => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-        exercise.packageName = 'a'.repeat(MAX_PACKAGE_NAME_LENGTH + 1);
+        exercise.packageName = packageName;
         fixture.componentRef.setInput('programmingExercise', exercise);
         fixture.componentRef.setInput('programmingExerciseCreationConfig', Object.assign({}, programmingExerciseCreationConfigMock, { packageNameRequired: true }));
-        fixture.detectChanges();
+        await fixture.whenStable();
         const packageNameInput: HTMLInputElement = fixture.nativeElement.querySelector('#field_packageName');
         expect(packageNameInput.maxLength).toBe(MAX_PACKAGE_NAME_LENGTH);
-        vi.spyOn(internals(comp), 'packageNameField').mockReturnValue({ valid: false } as NgModel);
-        expect(comp.isPackageNameValid()).toBe(false);
+        packageNameInput.dispatchEvent(new Event('blur'));
+        await fixture.whenStable();
+        expect(packageNameInput.getAttribute('aria-invalid') === 'true').toBe(invalid);
+        expect(!!fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.exercise.form.packageName.maxlength"]')).toBe(invalid);
     });
 
-    it('should mark package name as valid when it is within the maximum length', () => {
-        const exercise = new ProgrammingExercise(undefined, undefined);
-        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-        exercise.packageName = 'validpackage';
-        fixture.componentRef.setInput('programmingExercise', exercise);
-        fixture.componentRef.setInput('programmingExerciseCreationConfig', Object.assign({}, programmingExerciseCreationConfigMock, { packageNameRequired: true }));
-        fixture.detectChanges();
-        const packageNameInput: HTMLInputElement = fixture.nativeElement.querySelector('#field_packageName');
-        expect(packageNameInput.maxLength).toBe(MAX_PACKAGE_NAME_LENGTH);
-        vi.spyOn(internals(comp), 'packageNameField').mockReturnValue({ valid: true } as NgModel);
-        expect(comp.isPackageNameValid()).toBe(true);
-    });
-
-    describe('sequential test runs checkbox', () => {
-        const getSequentialTestRunsCheckbox = (): HTMLInputElement => fixture.nativeElement.querySelector('#field_sequentialTestRuns');
-
-        const setUp = async (configOverrides: Partial<ProgrammingExerciseCreationConfig>) => {
+    describe('package name', () => {
+        const show = async (language: ProgrammingLanguage, projectType: ProjectType | undefined, packageName: string) => {
             const exercise = new ProgrammingExercise(undefined, undefined);
-            exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-            exercise.buildConfig = new ProgrammingExerciseBuildConfig();
-            exercise.buildConfig.sequentialTestRuns = true;
+            exercise.programmingLanguage = language;
+            exercise.projectType = projectType;
+            exercise.packageName = packageName;
             fixture.componentRef.setInput('programmingExercise', exercise);
-            fixture.componentRef.setInput(
-                'programmingExerciseCreationConfig',
-                Object.assign({}, programmingExerciseCreationConfigMock, { sequentialTestRunsAllowed: true }, configOverrides),
-            );
-            fixture.detectChanges();
-            // NgModel applies the disabled state in a microtask
+            const config = Object.assign({}, programmingExerciseCreationConfigMock, {
+                packageNameRequired: true,
+                packageNamePattern: '^[a-z]+$',
+                projectTypes: [ProjectType.PLAIN_MAVEN],
+                modePickerOptions: [{ value: ProjectType.PLAIN_MAVEN, label: 'Maven' }],
+            });
+            fixture.componentRef.setInput('programmingExerciseCreationConfig', config);
             await fixture.whenStable();
         };
 
-        it('should be enabled when a new exercise is created', async () => {
-            await setUp({});
-            expect(getSequentialTestRunsCheckbox().disabled).toBe(false);
+        it('follows the programming language and is in front of the project type', async () => {
+            await show(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, 'example');
+            const fields = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[id^="field_"]')).map((field) => field.id);
+            expect(fields).toEqual(['field_programmingLanguage', 'field_packageName', 'field_projectType', 'field_with_dependencies']);
         });
 
-        it('should be disabled when importing from a file', async () => {
-            await setUp({ isImportFromFile: true });
-            expect(getSequentialTestRunsCheckbox().disabled).toBe(true);
-        });
+        it.each([
+            [ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, 'field_packageName', 'JAVA'],
+            [ProgrammingLanguage.JAVA, ProjectType.MAVEN_BLACKBOX, 'field_packageName', 'JAVA_BLACKBOX'],
+            [ProgrammingLanguage.SWIFT, ProjectType.XCODE, 'field_appName', 'SWIFT'],
+        ])('has one short line for an invalid name of %s %s and the rules behind the help icon', async (language, projectType, inputId, rules) => {
+            await show(language, projectType, '1 Invalid');
+            const input: HTMLInputElement = fixture.nativeElement.querySelector(`#${inputId}`);
+            expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
 
-        it('should be disabled when using an external import', async () => {
-            await setUp({ isExternalImport: true });
-            expect(getSequentialTestRunsCheckbox().disabled).toBe(true);
+            input.dispatchEvent(new Event('blur'));
+            await fixture.whenStable();
+            const error: HTMLElement = fixture.nativeElement.querySelector('[role="alert"]');
+            expect(error.classList).toContain('text-state-danger');
+            expect(error.querySelector('[jhiTranslate="artemisApp.exercise.form.packageName.invalid"]')).not.toBeNull();
+            expect(input.getAttribute('aria-describedby')).toContain(error.id);
+            expect(fixture.nativeElement.querySelector('tumaet-ui-message')).toBeNull();
+            const help = fixture.debugElement.query(By.css('[role="alert"] jhi-help-icon')).componentInstance as HelpIconComponent;
+            expect(help.text()).toBe(`artemisApp.exercise.form.packageName.pattern.${rules}`);
         });
     });
 
@@ -212,10 +167,23 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         });
     });
 
-    describe('project type picker', () => {
-        const getProjectTypeButtons = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('jhi-mode-picker button'));
+    it.each([
+        ['a new exercise', false, undefined, undefined],
+        ['a saved exercise', false, 42, 'artemisApp.programmingExercise.projectIdentityLocked'],
+        ['an import', true, undefined, 'artemisApp.programmingExercise.projectIdentityImported'],
+    ])('says for %s why the project cannot be changed', (_case, isImport, id, hint) => {
+        const exercise = new ProgrammingExercise(undefined, undefined);
+        exercise.id = id;
+        fixture.componentRef.setInput('programmingExercise', exercise);
+        fixture.componentRef.setInput('isImport', isImport);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="project-identity-hint"]')?.textContent.trim()).toBe(hint);
+    });
 
-        const setUp = (isImport: boolean) => {
+    describe('project type picker', () => {
+        const getProjectTypeButtons = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('#field_projectType button'));
+
+        const setUp = (isImport: boolean, configOverrides: Partial<ProgrammingExerciseCreationConfig> = {}) => {
             const exercise = new ProgrammingExercise(undefined, undefined);
             exercise.programmingLanguage = ProgrammingLanguage.JAVA;
             exercise.buildConfig = new ProgrammingExerciseBuildConfig();
@@ -229,6 +197,8 @@ describe('ProgrammingExerciseLanguageComponent', () => {
                         { value: ProjectType.PLAIN_GRADLE, label: 'Gradle', btnClass: 'btn-primary' },
                         { value: ProjectType.MAVEN_BLACKBOX, label: 'Blackbox', btnClass: 'btn-primary' },
                     ],
+                    selectedProjectType: ProjectType.PLAIN_GRADLE,
+                    ...configOverrides,
                 }),
             );
             fixture.detectChanges();
@@ -244,6 +214,48 @@ describe('ProgrammingExerciseLanguageComponent', () => {
             setUp(true);
             expect(getProjectTypeButtons()).toHaveLength(2);
             expect(getProjectTypeButtons().every((button) => button.disabled)).toBe(true);
+        });
+
+        /** NgModel writes in a microtask after the first render, which the second pass then shows. */
+        const showWrittenValue = async () => {
+            await fixture.whenStable();
+            fixture.detectChanges();
+        };
+        const pressed = () => getProjectTypeButtons().map((button) => button.getAttribute('aria-pressed'));
+
+        it('should report only a project type that the user chooses', async () => {
+            const onProjectTypeChange = vi.fn((projectType: ProjectType) => projectType);
+            setUp(false, { onProjectTypeChange });
+            await showWrittenValue();
+            expect(fixture.nativeElement.querySelector('tumaet-ui-select-button#field_projectType [data-testid="picker-option"]')).not.toBeNull();
+            expect(pressed()).toEqual(['true', 'false']);
+            expect(onProjectTypeChange).not.toHaveBeenCalled();
+
+            getProjectTypeButtons()[1].click();
+
+            expect(onProjectTypeChange).toHaveBeenCalledExactlyOnceWith(ProjectType.MAVEN_BLACKBOX);
+        });
+
+        it('should keep showing the previous project type when the change is refused', async () => {
+            setUp(false, { onProjectTypeChange: () => ProjectType.PLAIN_GRADLE });
+            await showWrittenValue();
+
+            getProjectTypeButtons()[1].click();
+            await fixture.whenStable();
+
+            expect(pressed()).toEqual(['true', 'false']);
+        });
+
+        it('should show the project types of a newly selected language', async () => {
+            setUp(false);
+            await fixture.whenStable();
+            fixture.componentRef.setInput('programmingExerciseCreationConfig', {
+                ...comp.programmingExerciseCreationConfig(),
+                modePickerOptions: [{ value: ProjectType.FACT, label: 'FACT' }],
+            });
+            await fixture.whenStable();
+
+            expect(getProjectTypeButtons().map((button) => button.textContent?.trim())).toEqual(['FACT']);
         });
 
         it('should not offer the with dependencies option when using an external import', () => {

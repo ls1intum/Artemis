@@ -1,0 +1,51 @@
+@if (areComplaintsDisplayed() || isTestCaseVisibilityDisplayed() || areTestNamesDisplayed()) {
+    <div class="mb-4 flex flex-col gap-2">
+        @if (areComplaintsDisplayed()) {
+            <div class="flex items-center gap-2">
+                <tumaet-ui-checkbox
+                    name="allowComplaintsForAutomaticAssessment"
+                    [(ngModel)]="allowComplaintsForAutomaticAssessments"
+                    [disabled]="areComplaintsDisabled()"
+                    inputId="allowComplaintsForAutomaticAssessment"
+                />
+                <label
+                    class="mb-0"
+                    [class.text-muted-color]="areComplaintsDisabled()"
+                    for="allowComplaintsForAutomaticAssessment"
+                    jhiTranslate="artemisApp.programmingExercise.timeline.complaintOnAutomaticAssessment"
+                ></label>
+                @if (!isExamMode()) {
+                    <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.complaintOnAutomaticAssessmentTooltip" />
+                } @else {
+                    <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.complaintOnAutomaticAssessmentExamModeTooltip" />
+                }
+            </div>
+        }
+        @if (isTestCaseVisibilityDisplayed()) {
+            <div class="flex items-center gap-2">
+                <tumaet-ui-checkbox
+                    name="setTestCaseVisibilityToAfterDueDate"
+                    #setTestCaseVisibilityCheckbox
+                    [checked]="setTestCaseVisibilityToAfterDueDate() ?? false"
+                    (changed)="onSetTestCaseVisibilityChange($event, setTestCaseVisibilityCheckbox)"
+                    inputId="setTestCaseVisibilityToAfterDueDate-checkbox"
+                />
+                <label
+                    class="mb-0"
+                    for="setTestCaseVisibilityToAfterDueDate-checkbox"
+                    jhiTranslate="artemisApp.programmingExercise.timeline.setTestCaseVisibilityToAfterReleaseDateOfResults"
+                ></label>
+                <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.setTestCaseVisibilityToAfterReleaseDateOfResultsTooltip" />
+            </div>
+        }
+        @if (areTestNamesDisplayed()) {
+            <div class="flex items-center gap-2">
+                <tumaet-ui-checkbox name="showTestNamesToStudents" inputId="field_showTestNamesToStudents" [(ngModel)]="showTestNamesToStudents" />
+                <label class="mb-0" for="field_showTestNamesToStudents" jhiTranslate="artemisApp.programmingExercise.showTestNamesToStudents"></label>
+                <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.showTestNamesToStudentsTooltip" />
+            </div>
+        }
+    </div>
+}
+<!-- The dialog opens in an overlay. -->
+<tumaet-ui-confirm-dialog class="hidden" />

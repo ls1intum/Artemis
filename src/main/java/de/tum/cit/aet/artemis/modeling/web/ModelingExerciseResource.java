@@ -9,11 +9,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.Resource;
@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
@@ -65,6 +66,7 @@ import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -80,7 +82,6 @@ import de.tum.cit.aet.artemis.exercise.service.SubmissionExportService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.dto.ImportModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
@@ -93,6 +94,9 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfigHelper;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
@@ -216,8 +220,8 @@ public class ModelingExerciseResource {
     @ManualConfig
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Create a modeling exercise", description = """
-            Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with a \
-            personal access token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
+            Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with an \
+            agent token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
             so the instructor must review it before that date and can move the date in the Artemis web interface. \
             title, diagramType, maxPoints, includedInOverallScore and courseId are required, and the \
             diagram type cannot be changed later.""")
@@ -284,10 +288,12 @@ public class ModelingExerciseResource {
      * @param isExamFilter   Whether to search in the groups for exercises
      * @return The desired page, sorted and matching the given query
      */
+    // The generic sort column of the search object is not documented by springdoc on its own.
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "string"))
     @GetMapping("modeling-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<ModelingExerciseListItemDTO>> getAllExercisesOnPage(SearchTermPageableSearchDTO<String> search,
+    public ResponseEntity<SearchResultPageDTO<ModelingExerciseListItemDTO>> getModelingExercisesOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         final var user = userRepository.getUserWithAuthorities();
         final SearchResultPageDTO<ModelingExercise> page = modelingExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);
@@ -309,8 +315,7 @@ public class ModelingExerciseResource {
     @ManualConfig
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Update a modeling exercise", description = """
-            Replaces the editable fields of an existing modeling exercise, so send the whole exercise. A request with a personal access \
-            token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must \
+            Replaces the editable fields of an existing modeling exercise, so send the whole exercise. An agent token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must \
             keep releaseDate in the future. Published exercises can be changed only in the Artemis web interface.""")
     public ResponseEntity<ModelingExerciseResponseDTO> updateModelingExercise(@RequestBody UpdateModelingExerciseDTO updateModelingExerciseDTO,
             @RequestParam(value = "notificationText", required = false) String notificationText) {
@@ -340,7 +345,7 @@ public class ModelingExerciseResource {
             throw new ConflictException("The exercise group cannot be changed here.", ENTITY_NAME, "exerciseGroupCannotChange");
         }
 
-        // A personal access token may only change an exercise that is still a draft, and must not publish it. Checked before
+        // An agent token may only change an exercise that is still a draft, and must not publish it. Checked before
         // update() applies the DTO to the managed entity.
         AgentDraftRules.requireStillDraft(originalExercise.getReleaseDate(), originalExercise.getStartDate(), updateModelingExerciseDTO.releaseDate(),
                 updateModelingExerciseDTO.startDate());
@@ -348,11 +353,9 @@ public class ModelingExerciseResource {
         ZonedDateTime oldDueDate = originalExercise.getDueDate();
         ZonedDateTime oldAssessmentDueDate = originalExercise.getAssessmentDueDate();
         ZonedDateTime oldReleaseDate = originalExercise.getReleaseDate();
-        Double oldMaxPoints = originalExercise.getMaxPoints();
-        Double oldBonusPoints = originalExercise.getBonusPoints();
         String oldProblemStatement = originalExercise.getProblemStatement();
-        // Capture original competency IDs before update() mutates the entity (L1 cache)
-        Set<Long> originalCompetencyIds = originalExercise.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());
+        // Capture mastery inputs before update() mutates the entity (L1 cache)
+        var originalProgress = ExerciseProgressSnapshotDTO.of(originalExercise);
 
         // whether is exam exercise or course exercise are not changeable
         ModelingExercise updatedExercise = update(updateModelingExerciseDTO, originalExercise);
@@ -373,7 +376,6 @@ public class ModelingExerciseResource {
         plagiarismDetectionConfigRepository.applyTo(persistedExercise, updatedExercise.getPlagiarismDetectionConfig());
 
         exerciseService.logUpdate(updatedExercise, updatedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
-        exerciseService.updatePointsInRelatedParticipantScores(oldMaxPoints, oldBonusPoints, persistedExercise);
 
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(persistedExercise, oldDueDate);
         exerciseService.checkExampleSubmissions(persistedExercise);
@@ -381,7 +383,7 @@ public class ModelingExerciseResource {
         exerciseService.notifyAboutExerciseChanges(oldReleaseDate, oldAssessmentDueDate, oldProblemStatement, persistedExercise, notificationText);
         slideApi.ifPresent(api -> api.handleDueDateChange(oldDueDate, persistedExercise));
 
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, persistedExercise));
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, persistedExercise));
 
         exerciseVersionService.createExerciseVersion(persistedExercise);
 
@@ -404,9 +406,8 @@ public class ModelingExerciseResource {
     @Operation(summary = "List the modeling exercises of a course", description = "Returns a summary of every modeling exercise of the course, with its id, title, dates and points. Get one exercise for all its fields.")
     public ResponseEntity<List<ModelingExerciseListItemDTO>> getModelingExercisesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all ModelingExercises for the course with id : {}", courseId);
-        List<ModelingExercise> exercises = modelingExerciseRepository.findByCourseIdWithCategories(courseId);
-        List<ModelingExerciseListItemDTO> result = exercises.stream().map(ModelingExerciseListItemDTO::of).toList();
-        return ResponseEntity.ok().body(result);
+        var rows = modelingExerciseRepository.findCourseListRows(courseId);
+        return ResponseEntity.ok(CourseExerciseListRowDTO.mapWithCategories(rows, ModelingExerciseListItemDTO::forCourse));
     }
 
     /**
@@ -419,7 +420,7 @@ public class ModelingExerciseResource {
     @GetMapping("modeling-exercises/{exerciseId}")
     @EnforceAtLeastTutorInExercise
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
-    @Operation(summary = "Get a modeling exercise", description = "Returns all fields of a modeling exercise. Exercises of exams cannot be read with a personal access token.")
+    @Operation(summary = "Get a modeling exercise", description = "Returns all fields of a modeling exercise. Exercises of exams cannot be read with an agent token.")
     public ResponseEntity<ModelingExerciseResponseDTO> getModelingExercise(@PathVariable Long exerciseId) {
         log.debug("REST request to get ModelingExercise : {}", exerciseId);
         var modelingExercise = modelingExerciseRepository.findWithEagerExampleSubmissionsAndCompetenciesByIdElseThrow(exerciseId);
@@ -458,6 +459,7 @@ public class ModelingExerciseResource {
      */
     @DeleteMapping("modeling-exercises/{exerciseId}")
     @EnforceAtLeastInstructorInExercise
+    @ApiResponse(responseCode = "202", description = "The deletion of the modeling exercise has started.")
     public ResponseEntity<Void> deleteModelingExercise(@PathVariable Long exerciseId) {
         log.info("REST request to delete ModelingExercise : {}", exerciseId);
         var modelingExercise = modelingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -486,7 +488,7 @@ public class ModelingExerciseResource {
      * @param importExerciseDTO The new exercise containing values that should get
      *                              overwritten in the imported exercise, s.a. the title
      *                              or difficulty
-     * @return The imported exercise (200), a not found error (404) if the template
+     * @return The imported exercise (201), a not found error (404) if the template
      *         does not exist, or a forbidden error
      *         (403) if the user is not at least an instructor in the target course.
      * @throws URISyntaxException When the URI of the response entity is invalid
@@ -494,7 +496,8 @@ public class ModelingExerciseResource {
     @PostMapping("modeling-exercises/import")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<ModelingExerciseResponseDTO> importExercise(@RequestParam long sourceExerciseId, @RequestBody ImportModelingExerciseDTO importExerciseDTO)
+    @ApiResponse(responseCode = "201", description = "The modeling exercise was imported.")
+    public ResponseEntity<ModelingExerciseResponseDTO> importExercise(@RequestParam long sourceExerciseId, @RequestBody UpdateModelingExerciseDTO importExerciseDTO)
             throws URISyntaxException {
         // Build a transient entity from the dumb DTO, attaching managed Course/ExerciseGroup loaded by id.
         final ModelingExercise importedExercise = toExercise(importExerciseDTO);
@@ -516,9 +519,6 @@ public class ModelingExerciseResource {
         modelingExerciseRepository.save(newModelingExercise);
         exerciseVersionService.createExerciseVersion(newModelingExercise, user);
 
-        // Guarantee exam.course is initialized before mapping: the import service's second save() (competency links)
-        // merges a detached instance whose exerciseGroup can come back an uninitialized proxy.
-        ensureExamCourseInitialized(newModelingExercise);
         return ResponseEntity.created(new URI("/api/modeling/modeling-exercises/" + newModelingExercise.getId())).body(ModelingExerciseResponseDTO.of(newModelingExercise));
     }
 
@@ -547,7 +547,7 @@ public class ModelingExerciseResource {
     @GetMapping("modeling-exercises/{exerciseId}/export")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
-    public ResponseEntity<Resource> exportExercise(@PathVariable long exerciseId) {
+    public ResponseEntity<Resource> exportModelingExercise(@PathVariable long exerciseId) {
         ModelingExercise modelingExercise = modelingExerciseRepository.findWithCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
             return ResponseUtil.ok(modelingExerciseWithSubmissionsExportService.exportExerciseForDownload(modelingExercise));
@@ -581,15 +581,11 @@ public class ModelingExerciseResource {
         authCheckService.checkGivenExerciseIdSameForExerciseRequestBodyIdElseThrow(exerciseId, updateModelingExerciseDTO.id());
 
         // Capture ALL original values BEFORE update() mutates the entity via L1 cache.
-        final Double originalMaxPoints = existingExercise.getMaxPoints();
-        final Double originalBonusPoints = existingExercise.getBonusPoints();
         final ZonedDateTime originalDueDate = existingExercise.getDueDate();
         final ZonedDateTime originalReleaseDate = existingExercise.getReleaseDate();
         final ZonedDateTime originalAssessmentDueDate = existingExercise.getAssessmentDueDate();
         final String originalProblemStatement = existingExercise.getProblemStatement();
-        final Set<Long> originalCompetencyIds = Hibernate.isInitialized(existingExercise.getCompetencyLinks())
-                ? existingExercise.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet())
-                : Set.of();
+        final var originalProgress = ExerciseProgressSnapshotDTO.of(existingExercise);
 
         var user = userRepository.getUserWithAuthorities();
         // Apply DTO changes BEFORE re-evaluation so that updated grading criteria take effect.
@@ -605,12 +601,11 @@ public class ModelingExerciseResource {
 
         // Apply all post-save side effects once with the captured originals.
         exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
-        exerciseService.updatePointsInRelatedParticipantScores(originalMaxPoints, originalBonusPoints, savedExercise);
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedExercise, originalDueDate);
         exerciseService.checkExampleSubmissions(savedExercise);
         exerciseService.notifyAboutExerciseChanges(originalReleaseDate, originalAssessmentDueDate, originalProblemStatement, savedExercise, null);
         slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, savedExercise));
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
         // Guarantee exam.course is initialized before mapping: save() merges the detached exercise, and merge can
@@ -784,7 +779,7 @@ public class ModelingExerciseResource {
      * @param dto the import payload
      * @return a transient ModelingExercise carrying the values to overwrite in the imported exercise
      */
-    private ModelingExercise toExercise(ImportModelingExerciseDTO dto) {
+    private ModelingExercise toExercise(UpdateModelingExerciseDTO dto) {
         if (dto == null) {
             throw new BadRequestAlertException("No modeling exercise was provided.", ENTITY_NAME, "isNull");
         }

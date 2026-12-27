@@ -38,9 +38,9 @@ import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
-class ReactionIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class ReactionIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "reactionintegration";
 
@@ -202,11 +202,11 @@ class ReactionIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testCreateReactionOnPlagiarismCasePostAsStudentNotAffectedByCase_forbidden() throws Exception {
+    void testCreateReactionOnPlagiarismCasePostAsStudentNotAffectedByCase_notFound() throws Exception {
         Post plagiarismCasePost = existingPostsWithAnswers.stream().filter(post -> post.getPlagiarismCase() != null).findFirst().orElseThrow();
         ReactionDTO reactionToSave = createReactionDTOOnPost(plagiarismCasePost);
 
-        request.postWithResponseBody("/api/communication/courses/" + courseId + "/postings/reactions", reactionToSave, ReactionDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/communication/courses/" + courseId + "/postings/reactions", reactionToSave, ReactionDTO.class, HttpStatus.NOT_FOUND);
         assertThat(reactionRepository.findReactionsByPostId(plagiarismCasePost.getId())).isEmpty();
     }
 

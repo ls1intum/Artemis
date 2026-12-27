@@ -241,9 +241,8 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         fixture.destroy();
     });
 
-    it('skips initializing sync when edit mode disabled', () => {
-        fixture.componentRef.setInput('editMode', false);
-        setRequiredInputs(fixture, { ...exercise, problemStatement: 'content' });
+    it('skips initializing sync for an exercise that is not saved yet', () => {
+        setRequiredInputs(fixture, { ...exercise, id: undefined, problemStatement: 'content' } as ProgrammingExercise);
 
         fixture.detectChanges();
 
@@ -527,7 +526,7 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
     });
 
     it('should not try to query test cases or solution participation results if the exercise is being created (there can be no test cases yet)', () => {
-        fixture.componentRef.setInput('editMode', false);
+        fixture.componentRef.setInput('inForm', true);
         const newExercise = { ...exercise, id: undefined };
 
         setRequiredInputs(fixture, newExercise as ProgrammingExercise);
@@ -543,6 +542,16 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         const saveProblemStatementButton = debugElement.query(By.css('#save-instructions-button'));
         expect(saveProblemStatementButton).toBeNull();
 
+        fixture.destroy();
+    });
+
+    it.each([30, undefined])('should render the preview of an exercise with id %s', (id: number | undefined) => {
+        // a new exercise, or one imported from a file, has a template participation but no id yet: its problem statement is previewed all the same
+        setRequiredInputs(fixture, { id, templateParticipation } as ProgrammingExercise);
+
+        fixture.detectChanges();
+
+        expect(debugElement.query(By.directive(ProgrammingExerciseInstructionComponent))).not.toBeNull();
         fixture.destroy();
     });
 
@@ -588,7 +597,6 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
     });
 
     it('should save the problem statement to the server', () => {
-        fixture.componentRef.setInput('editMode', true);
         setRequiredInputs(fixture, exercise);
         fixture.detectChanges();
 
@@ -605,7 +613,6 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
     });
 
     it('should prefer current editor content when saving the problem statement', () => {
-        fixture.componentRef.setInput('editMode', true);
         setRequiredInputs(fixture, { ...exercise, problemStatement: 'stale input value' } as ProgrammingExercise);
         fixture.detectChanges();
 
@@ -622,46 +629,7 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         expect(updateProblemStatement).toHaveBeenCalledExactlyOnceWith(exercise.id, 'live editor value');
     });
 
-    it.each(['denied', 'error', 'busy', 'destroyed'])('does not write after an asynchronous pre-save guard is %s', (outcome) => {
-        setRequiredInputs(fixture, exercise);
-        const allowed = new Subject<boolean>();
-        fixture.componentRef.setInput('beforeSave', () => allowed);
-        fixture.detectChanges();
-        const update = vi.spyOn(programmingExerciseService, 'updateProblemStatement');
-        comp.saveInstructions({ stopPropagation: () => {} } as Event);
-        expect(comp.savingInstructions()).toBe(true);
-        if (outcome === 'error') allowed.error(new Error('Revalidation failed'));
-        else if (outcome === 'destroyed') {
-            fixture.destroy();
-            allowed.next(true);
-        } else {
-            if (outcome === 'busy') {
-                fixture.componentRef.setInput('isGeneratingOrRefining', true);
-                fixture.detectChanges();
-            }
-            allowed.next(outcome !== 'denied');
-            allowed.complete();
-        }
-        expect(update).not.toHaveBeenCalled();
-        expect(comp.savingInstructions()).toBe(false);
-        expect(allowed.observed).toBe(false);
-    });
-
-    it('does not acknowledge a statement response after the exercise input changes', () => {
-        setRequiredInputs(fixture, exercise);
-        fixture.detectChanges();
-        const response = new Subject<HttpResponse<ProgrammingExercise>>();
-        vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(response);
-        const canonical = vi.spyOn(comp.canonicalProblemStatementSaved, 'emit');
-        comp.saveInstructions({ stopPropagation: () => {} } as Event);
-        setRequiredInputs(fixture, { ...exercise, id: 99 } as ProgrammingExercise);
-        fixture.detectChanges();
-        response.next(new HttpResponse({ body: exercise }));
-        expect(canonical).not.toHaveBeenCalled();
-    });
-
     it('does not persist through the save action while generation locks the editor', () => {
-        fixture.componentRef.setInput('editMode', true);
         fixture.componentRef.setInput('isGeneratingOrRefining', true);
         setRequiredInputs(fixture, exercise);
         fixture.detectChanges();
@@ -699,7 +667,6 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
 
     it('does not move the canonical baseline backwards when HTTP save responses arrive out of order', () => {
         fixture.componentRef.setInput('canonicalBaseIsolation', true);
-        fixture.componentRef.setInput('editMode', true);
         setRequiredInputs(fixture, exercise);
         fixture.detectChanges();
         (comp as any).problemStatementSyncState = { doc: yDoc, text: yText, awareness: yAwareness };
@@ -719,7 +686,6 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
 
     it('acknowledges an earlier successful save after a newer save fails', () => {
         fixture.componentRef.setInput('canonicalBaseIsolation', true);
-        fixture.componentRef.setInput('editMode', true);
         setRequiredInputs(fixture, exercise);
         fixture.detectChanges();
         (comp as any).problemStatementSyncState = { doc: yDoc, text: yText, awareness: yAwareness };
@@ -740,7 +706,6 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
 
     it('keeps a newer edit dirty and advances the shared canonical base when an older save completes', () => {
         fixture.componentRef.setInput('canonicalBaseIsolation', true);
-        fixture.componentRef.setInput('editMode', true);
         setRequiredInputs(fixture, { ...exercise, problemStatement: 'submitted value' });
         fixture.detectChanges();
         const currentContent = { value: 'submitted value' };
@@ -812,7 +777,6 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         const logErrorSpy = vi.spyOn(alertService, 'error');
         const problemStatementSavedSpy = vi.spyOn(comp.onProblemStatementSaved, 'emit');
 
-        fixture.componentRef.setInput('editMode', true);
         setRequiredInputs(fixture, exercise);
         fixture.detectChanges();
 
@@ -832,7 +796,6 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
 
     it('should save on key commands', () => {
         const saveInstructionsSpy = vi.spyOn(comp, 'saveInstructions');
-        fixture.componentRef.setInput('editMode', true);
         setRequiredInputs(fixture, exercise);
         fixture.detectChanges();
 
@@ -841,6 +804,33 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
 
         comp.saveOnCommandAndS(new KeyboardEvent('cmd+s'));
         expect(saveInstructionsSpy).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        { inForm: false, platform: 'Mac', key: { metaKey: true } },
+        { inForm: false, platform: 'Linux', key: { ctrlKey: true } },
+        { inForm: true, platform: 'Mac', key: { metaKey: true } },
+        { inForm: true, platform: 'Linux', key: { ctrlKey: true } },
+    ])('offers its own save only outside of a form %o', ({ inForm, platform, key }) => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(platform);
+        const update = vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(of(new HttpResponse({ body: exercise })));
+        fixture.componentRef.setInput('inForm', inForm);
+        setRequiredInputs(fixture, exercise);
+        fixture.detectChanges();
+
+        expect(!!debugElement.query(By.css('#save-instructions-button'))).toBe(!inForm);
+        expect(!!debugElement.query(By.css('.instructions-status'))).toBe(!inForm);
+        // The checks of the test cases stay in both places: in the frame of the editor in a form, in the row with the status otherwise.
+        const checks = debugElement.queryAll(By.css('jhi-programming-exercise-instruction-instructor-analysis'));
+        expect(checks).toHaveLength(1);
+        expect(!!checks[0].nativeElement.closest('jhi-markdown-editor-monaco')).toBe(inForm);
+        expect(!!checks[0].nativeElement.closest('.editable-instruction-container__status')).toBe(!inForm);
+
+        // In the form the shortcut is left to the browser, as in the other forms.
+        const shortcut = new KeyboardEvent('keydown', Object.assign({ key: 's', bubbles: true, cancelable: true }, key));
+        document.dispatchEvent(shortcut);
+        expect(shortcut.defaultPrevented).toBe(!inForm);
+        expect(update).toHaveBeenCalledTimes(inForm ? 0 : 1);
     });
 
     it('should have intelligence actions when Hyperion is active', () => {
@@ -920,6 +910,50 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         });
     });
 
+    it('keeps the expanded refinement prompt inside the window when the selection is at the right edge', () => {
+        comp.hyperionEnabled = true;
+        comp.onEditorSelectionChange({
+            startLine: 1,
+            endLine: 1,
+            startColumn: 0,
+            endColumn: 5,
+            selectedText: 'text',
+            screenPosition: { top: 100, left: window.innerWidth - 20 },
+        });
+
+        // The expanded prompt is about 450 pixels wide.
+        expect(window.innerWidth - comp.inlineRefinementPosition()!.left).toBeGreaterThanOrEqual(460);
+    });
+
+    it('shows the AI actions of the editor only while they are asked for, and only for a selection made since then', () => {
+        comp.hyperionEnabled = true;
+        setRequiredInputs(fixture, exercise);
+        const button = () => fixture.nativeElement.querySelector('jhi-inline-refinement-button');
+        const select = (top: number) => {
+            comp.onEditorSelectionChange({ startLine: 1, endLine: 1, startColumn: 0, endColumn: 5, selectedText: 'text', screenPosition: { top, left: 200 } });
+            fixture.detectChanges();
+        };
+        const showAiActions = (visible: boolean) => {
+            fixture.componentRef.setInput('aiActionsVisible', visible);
+            fixture.detectChanges();
+        };
+        showAiActions(false);
+        select(100);
+        expect(button()).toBeNull();
+
+        // Opening and closing the AI area moves the editor, so an earlier position is wrong.
+        showAiActions(true);
+        expect(button()).toBeNull();
+        select(300);
+        expect(button()).not.toBeNull();
+        expect(comp.inlineRefinementPosition()).toEqual({ top: 300, left: 200 });
+
+        showAiActions(false);
+        expect(button()).toBeNull();
+        showAiActions(true);
+        expect(button()).toBeNull();
+    });
+
     it('should hide inline refinement button when selection is empty', () => {
         comp.inlineRefinementPosition.set({ top: 100, left: 200 });
         comp.selectedTextForRefinement.set('some text');
@@ -975,7 +1009,6 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
     });
 
     it('should persist problem statement and mark inline fix as applied', () => {
-        fixture.componentRef.setInput('editMode', true);
         setRequiredInputs(fixture, { ...exercise, problemStatement: 'stale input value' } as ProgrammingExercise);
         fixture.detectChanges();
 

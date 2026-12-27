@@ -9,21 +9,48 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import type { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import type { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import type { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
-import type { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
-import { Signal, computed, inject } from '@angular/core';
+import { Signal, computed, inject, signal } from '@angular/core';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { CourseExerciseEditorMode } from './course-exercise-editor-mode';
-import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { ExerciseValidationViewState, getBonusPointsInvalidReasons, getModeSectionInvalidReasons } from 'app/exercise/util/exercise-validation.util';
+import { CheckedGradingInstructions, GradingInstructionsCheck } from './grading-instructions-check';
+import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
+import {
+    ExerciseValidationViewState,
+    getBonusPointsInvalidReasons,
+    getGeneralSectionInvalidReasons,
+    getGradingSectionInvalidReasons,
+    getModeSectionInvalidReasons,
+    getScheduleSectionInvalidReasons,
+} from 'app/exercise/util/exercise-validation.util';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 
 type CourseAssignment = Exercise & { exampleSolution?: string };
+
+/** What only the form of one exercise type knows about its sections. */
+type OwnSectionStatus = {
+    isProblemValid?: boolean;
+    /** Set when the form shows the solution in the simple mode as well. */
+    isSolutionShown?: boolean;
+    isSolutionEmpty?: boolean;
+    isPlagiarismValid?: boolean;
+};
+
+/** The translation key of the text that sums up the assessment instructions while they are folded. It takes the number of criteria as `count`. */
+export function assessmentInstructionsSummary(exercise: Exercise): string {
+    if (exercise.gradingCriteria?.length) {
+        return 'artemisApp.exercise.form.folds.criteria';
+    }
+    return exercise.gradingInstructions ? 'artemisApp.exercise.form.folds.text' : 'artemisApp.exercise.form.folds.none';
+}
 
 /** View state for course assignment editors. The persisted preference contains no exercise data. */
 export class CourseExerciseEditor {
     private readonly mode = new CourseExerciseEditorMode(() => this.exam());
     readonly simple = this.mode.simple;
     readonly advancedOpened = this.mode.advancedOpened;
-    readonly showTeam = showAdvancedField(this.simple, () => getModeSectionInvalidReasons(this.exercise()).length > 0);
+    private readonly showTeam = showAdvancedField(this.simple, () => getModeSectionInvalidReasons(this.exercise()).length > 0);
+    /** Students work alone in exams, so there is nothing to choose. */
+    readonly showParticipation = computed(() => !this.exam() && this.showTeam());
     readonly solutionPublicationDateError = computed(() => {
         const exercise = this.exercise();
         return !this.exam() && exercise.exampleSolutionPublicationDate && !this.hasExampleSolution()
@@ -32,6 +59,12 @@ export class CourseExerciseEditor {
     });
     readonly showSolution = showAdvancedField(this.simple, () => !!this.solutionPublicationDateError());
     readonly showBonus = showAdvancedField(this.simple, () => getBonusPointsInvalidReasons(this.exercise()).length > 0);
+    /** How many competencies the course has; undefined until they are loaded. Until then, only existing links show that there are some. */
+    readonly competencyCount = signal<number | undefined>(undefined);
+    readonly showCompetencies = computed(() => !this.simple() && !!(this.competencyCount() ?? this.exercise().competencyLinks?.length));
+    private readonly gradingInstructionsCheck = new GradingInstructionsCheck(() => this.gradingDetails());
+    /** Set when the assessment instructions prevent saving or leaving the advanced mode, until their text is accepted again. */
+    readonly gradingInstructionsInvalid = this.gradingInstructionsCheck.invalid;
     private readonly titleChannel = computed(() => this.titleField()?.titleChannelNameComponent());
 
     readonly validationViewState = computed<ExerciseValidationViewState>(() => ({
@@ -42,41 +75,42 @@ export class CourseExerciseEditor {
         timelineStatus: this.timeline(),
     }));
 
-    readonly activeSettings = computed(() => {
-        if (!this.simple()) {
-            return [];
-        }
-        const exercise = this.exercise();
-        const settings: [unknown, string][] = [
-            [this.titleChannel()?.hasCustomChannelName(), 'artemisApp.exercise.editor.customChannel'],
-            [exercise.categories?.length, 'artemisApp.exercise.categories'],
-            [exercise.difficulty, 'artemisApp.exercise.difficulty'],
-            [exercise.mode === ExerciseMode.TEAM, 'artemisApp.exercise.modes.team'],
-            [exercise.competencyLinks?.length, 'artemisApp.competency.link.title'],
-            [exercise.exampleSolution, 'artemisApp.exercise.exampleSolution'],
-            [exercise.startDate, 'artemisApp.exercise.startDate'],
-            [exercise.assessmentDueDate, 'artemisApp.exercise.assessmentDueDate'],
-            [exercise.exampleSolutionPublicationDate, 'artemisApp.exercise.exampleSolutionPublicationDate'],
-            [exercise.bonusPoints && exercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY, 'artemisApp.exercise.bonusPoints'],
-            [exercise.gradingInstructions || exercise.gradingCriteria?.length, 'artemisApp.exercise.assessmentInstructions'],
-            [exercise.presentationScoreEnabled, 'artemisApp.exercise.presentationScoreEnabled.title'],
-            [
-                exercise.type === ExerciseType.TEXT && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled,
-                'artemisApp.plagiarism.continuousPlagiarismControlEnabled',
-            ],
-        ];
-        return settings.filter(([active]) => active).map(([, label]) => label);
-    });
-
     constructor(
         private readonly exercise: Signal<CourseAssignment>,
         private readonly exam: Signal<boolean>,
         private readonly titleField: Signal<ExerciseTitleChannelNameComponent | undefined>,
         private readonly timeline: Signal<TimelineStatus>,
         private readonly markdownEditors: Signal<readonly Pick<MarkdownEditorMonacoComponent, 'flushPendingTextChange'>[]>,
-        private readonly gradingDetails: Signal<Pick<GradingInstructionsDetailsComponent, 'prepareForSave'> | undefined>,
+        private readonly gradingDetails: Signal<CheckedGradingInstructions | undefined>,
         private readonly hasExampleSolution: () => boolean = () => !!this.exercise().exampleSolution,
     ) {}
+
+    /** The sections of the form in the order of the page, without the hidden ones. */
+    getFormSections(own: OwnSectionStatus): FormSectionStatus[] {
+        const exercise = this.exercise();
+        if (!exercise) {
+            return [];
+        }
+        const viewState = this.validationViewState();
+        const sections: FormSectionStatus[] = [
+            { title: formSectionKey('general'), valid: !getGeneralSectionInvalidReasons(exercise, viewState).length },
+            { title: formSectionKey('problem'), valid: own.isProblemValid ?? true, empty: !exercise.problemStatement },
+        ];
+        if (this.showParticipation()) {
+            sections.push({ title: formSectionKey('participation'), valid: !getModeSectionInvalidReasons(exercise).length });
+        }
+        if (own.isSolutionShown || this.showSolution()) {
+            sections.push({ title: formSectionKey('solution'), valid: !this.solutionPublicationDateError(), empty: own.isSolutionEmpty ?? !exercise.exampleSolution });
+        }
+        if (!viewState.isExamMode) {
+            sections.push({ title: formSectionKey('schedule'), valid: !getScheduleSectionInvalidReasons(exercise, viewState).length, empty: viewState.timelineStatus.empty });
+        }
+        sections.push({
+            title: formSectionKey('grading'),
+            valid: !getGradingSectionInvalidReasons(exercise).length && !this.gradingInstructionsInvalid() && (viewState.isExamMode || (own.isPlagiarismValid ?? true)),
+        });
+        return sections;
+    }
 
     /** Subscribe once to the target course's category suggestions when its picker is first opened. */
     loadCategoryOptions(): Signal<ExerciseCategory[]> {
@@ -95,12 +129,10 @@ export class CourseExerciseEditor {
         });
     }
 
-    readonly switchEditMode = () => this.select(!this.simple());
-
     /** Validate the live editor contents before saving disables the editors and the timeline receives the new solution. */
     prepareForSave(): boolean {
         this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        if (this.gradingDetails()?.prepareForSave() === false) {
+        if (!this.gradingInstructionsCheck.prepareForSave()) {
             if (this.simple()) {
                 this.select(false);
             }
@@ -112,9 +144,13 @@ export class CourseExerciseEditor {
     /** Flush buffered input before changing which controls are visible. */
     select(simple: boolean) {
         this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        if (simple && this.gradingDetails()?.prepareForSave() === false) {
+        if (simple && !this.gradingInstructionsCheck.prepareForSave()) {
             return;
         }
         this.mode.select(simple);
+    }
+
+    assessmentInstructionsSummary(): string {
+        return assessmentInstructionsSummary(this.exercise());
     }
 }

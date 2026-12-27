@@ -3,8 +3,7 @@ import { Location } from '@angular/common';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import { firstValueFrom } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { UMLDiagramType } from '@tumaet/apollon';
-import { UMLModel, importDiagram } from '@tumaet/apollon/model';
+import { UMLDiagramType, UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -34,7 +33,7 @@ import { AssessmentNotPossibleYetComponent } from 'app/assessment/shared/assessm
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { parseJson } from 'app/foundation/util/json.util';
 import { Course } from 'app/course/shared/entities/course.model';
-import { isAllowedToModifyFeedback } from 'app/assessment/manage/services/assessment.service';
+import { isAllowedToModifyFeedback, isAssessorOfResult } from 'app/assessment/manage/services/assessment.service';
 import { AssessmentAfterComplaint } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
 import { AthenaService } from 'app/assessment/shared/services/athena.service';
 import { AssessmentLayoutComponent } from 'app/assessment/manage/assessment-layout/assessment-layout.component';
@@ -447,11 +446,11 @@ export class ModelingAssessmentEditorComponent implements OnInit {
             return;
         }
         this.complaintService.findBySubmissionIdForAssessment(this.submission()!.id!).subscribe({
-            next: (res) => {
-                if (!res.body) {
+            next: (complaint) => {
+                if (!complaint) {
                     return;
                 }
-                this.complaint.set(this.complaintService.convertComplaintFromServer(res.body, this.result()));
+                this.complaint.set(this.complaintService.convertComplaintFromServer(complaint, this.result()));
             },
             error: () => {
                 this.onError();
@@ -484,7 +483,7 @@ export class ModelingAssessmentEditorComponent implements OnInit {
     }
 
     private checkPermissions(): void {
-        this.isAssessor.set(this.result()?.assessor?.id === this.userId);
+        this.isAssessor.set(isAssessorOfResult(this.result(), this.userId, this.modelingExercise(), this.submission()?.participation));
     }
 
     get canOverride(): boolean {
@@ -510,7 +509,15 @@ export class ModelingAssessmentEditorComponent implements OnInit {
     get readOnly(): boolean {
         return (
             this.lockLost() ||
-            !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.modelingExercise())
+            !isAllowedToModifyFeedback(
+                this.isTestRun(),
+                this.isAssessor(),
+                this.hasAssessmentDueDatePassed(),
+                this.result(),
+                this.complaint(),
+                this.modelingExercise(),
+                this.submission()?.participation,
+            )
         );
     }
 
@@ -648,9 +655,9 @@ export class ModelingAssessmentEditorComponent implements OnInit {
         const complaintResponse = this.complaintService.getComplaintResponseForUpdateAfterComplaint(assessmentAfterComplaint.complaintResponse);
 
         this.modelingAssessmentService.updateAssessmentAfterComplaint(feedbacks, complaintResponse, this.submission()!.id!, this.result()?.assessmentNote?.note).subscribe({
-            next: (response) => {
+            next: (result) => {
                 assessmentAfterComplaint.onSuccess();
-                this.result.set(response.body!);
+                this.result.set(result);
                 this.alertService.closeAll();
                 this.alertService.success('artemisApp.modelingAssessmentEditor.messages.updateAfterComplaintSuccessful');
             },
@@ -707,7 +714,7 @@ export class ModelingAssessmentEditorComponent implements OnInit {
     }
 
     navigateBack() {
-        assessmentNavigateBack(this.location, this.router, this.modelingExercise(), this.submission(), this.isTestRun());
+        assessmentNavigateBack(this.location, this.router, this.modelingExercise(), this.isTestRun());
     }
 
     private highlightElementsWithMissingFeedback() {

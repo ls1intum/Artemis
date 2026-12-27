@@ -157,6 +157,15 @@ const escapeBlockMarker = (text: string) =>
 // Turndown first escapes backslashes and Markdown syntax. Keep those escape pairs intact while
 // adding the HTML, entity, strikethrough, and math escapes that its defaults omit.
 serializer.escape = (text) => escapeBlockMarker(escapeMarkdown(text)).replace(/\\.|[<&~$]/gs, (token) => (token.length === 2 ? token : '\\' + token));
+
+/**
+ * Escapes plain text, such as a name or a title, that is inserted into a message, so that it is shown as typed: without Markdown, HTML or math.
+ * Unlike text typed in the editor, a "#" before a digit is escaped as well, so that the inserted text cannot become a reference to a post.
+ */
+export function escapeMessageText(text: string): string {
+    return escapeBlockMarker(escapeMarkdown(text)).replace(/\\.|[<&~$]|#(?=\d)/gs, (token) => (token.length === 2 ? token : '\\' + token));
+}
+
 serializer.addRule('message-literal-hash', {
     filter: (node) => node.hasAttribute('data-message-literal'),
     // Retain existing escapes when editing grows the literal marker beyond its original single hash.
@@ -346,6 +355,8 @@ export function messageToEditorFragment(source: string): DocumentFragment {
         ALLOW_DATA_ATTR: false,
         RETURN_DOM_FRAGMENT: true,
     });
+    // DOMPurify returns null only for input it cannot parse, which markdown-it output never is.
+    if (!fragment) return document.createDocumentFragment();
     fragment.normalize();
     protectMessagePostReferences(fragment);
     splitProtectedMessageMarks(fragment);

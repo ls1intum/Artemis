@@ -1,9 +1,12 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, TemplateRef, ViewEncapsulation, computed, inject, input } from '@angular/core';
 import { isEmpty } from 'lodash-es';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ApollonConversionApi } from 'app/openapi/api/apollon-conversion-api';
+import { downloadStream } from 'app/foundation/util/download.util';
+import { tap } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Detail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { UMLModel } from '@tumaet/apollon/model';
@@ -15,7 +18,7 @@ import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
 import { StructuredGradingInstructionsAssessmentLayoutComponent } from 'app/assessment/manage/structured-grading-instructions-assessment-layout/structured-grading-instructions-assessment-layout.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
-import { BuildPhasesEditorComponent } from 'app/programming/manage/build-plan-editor/build-phases-editor/build-phases-editor.component';
+import { BuildContainersDetailsComponent } from 'app/programming/manage/build-plan-editor/build-containers-details/build-containers-details.component';
 import { ExerciseDetailDirective } from './exercise-detail.directive';
 import { NoDataComponent } from '../components/no-data/no-data-component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -46,7 +49,7 @@ export enum DetailType {
     ProgrammingDiffReport = 'detail-diff-report',
     ProgrammingProblemStatement = 'detail-problem-statement',
     ProgrammingTimeline = 'detail-timeline',
-    ProgrammingBuildPhases = 'detail-build-phases',
+    ProgrammingBuildContainers = 'detail-build-containers',
     ExerciseCategories = 'detail-exercise-categories',
 }
 
@@ -56,6 +59,7 @@ export enum DetailType {
     styleUrls: ['./detail-overview-list.component.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
+        ExerciseStatementStylesDirective,
         TumAetUiButtonDirective,
         NgOptimizedImage,
         DetailOverviewNavigationBarComponent,
@@ -65,7 +69,7 @@ export enum DetailType {
         StructuredGradingInstructionsAssessmentLayoutComponent,
         TranslateDirective,
         ModelingEditorComponent,
-        BuildPhasesEditorComponent,
+        BuildContainersDetailsComponent,
         ExerciseDetailDirective,
         NoDataComponent,
         ArtemisTranslatePipe,
@@ -73,7 +77,7 @@ export enum DetailType {
     ],
 })
 export class DetailOverviewListComponent {
-    private readonly modelingExerciseService = inject(ModelingExerciseService);
+    private readonly apollonConversionApi = inject(ApollonConversionApi);
     private readonly alertService = inject(AlertService);
 
     protected readonly isEmpty = isEmpty;
@@ -105,11 +109,14 @@ export class DetailOverviewListComponent {
 
     downloadApollonDiagramAsPDf(umlModel?: UMLModel, title?: string) {
         if (umlModel) {
-            this.modelingExerciseService.convertToPdf(JSON.stringify(umlModel), `${title}-example-solution`).subscribe({
-                error: () => {
-                    this.alertService.error('artemisApp.modelingExercise.apollonConversion.error');
-                },
-            });
+            this.apollonConversionApi
+                .convertApollonModel({ model: JSON.stringify(umlModel) })
+                .pipe(tap((response) => downloadStream(response.body, 'application/pdf', `${title}-example-solution`)))
+                .subscribe({
+                    error: () => {
+                        this.alertService.error('artemisApp.modelingExercise.apollonConversion.error');
+                    },
+                });
         }
     }
 

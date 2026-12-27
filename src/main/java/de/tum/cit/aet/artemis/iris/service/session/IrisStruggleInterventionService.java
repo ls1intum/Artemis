@@ -28,8 +28,8 @@ import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.StruggleEpisodeDTO;
 import de.tum.cit.aet.artemis.iris.dto.StruggleInterventionEventDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisEpisodeWentTerminalException;
+import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.struggle.PyrisStruggleInterventionStatusUpdateDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.StruggleInterventionJob;
@@ -59,7 +59,7 @@ public class IrisStruggleInterventionService {
 
     private final IrisChatWebsocketService irisChatWebsocketService;
 
-    private final IrisSessionRepository irisSessionRepository;
+    private final IrisMessageRepository irisMessageRepository;
 
     private final IrisProactiveEpisodeRepository irisProactiveEpisodeRepository;
 
@@ -70,12 +70,12 @@ public class IrisStruggleInterventionService {
     private final IrisProactiveProperties proactiveProperties;
 
     public IrisStruggleInterventionService(UserRepository userRepository, IrisChatSessionService irisChatSessionService, IrisChatWebsocketService irisChatWebsocketService,
-            IrisSessionRepository irisSessionRepository, IrisProactiveEpisodeRepository irisProactiveEpisodeRepository, IrisProactiveEpisodeService irisProactiveEpisodeService,
+            IrisMessageRepository irisMessageRepository, IrisProactiveEpisodeRepository irisProactiveEpisodeRepository, IrisProactiveEpisodeService irisProactiveEpisodeService,
             LLMTokenUsageService llmTokenUsageService, IrisProactiveProperties proactiveProperties) {
         this.userRepository = userRepository;
         this.irisChatSessionService = irisChatSessionService;
         this.irisChatWebsocketService = irisChatWebsocketService;
-        this.irisSessionRepository = irisSessionRepository;
+        this.irisMessageRepository = irisMessageRepository;
         this.irisProactiveEpisodeRepository = irisProactiveEpisodeRepository;
         this.irisProactiveEpisodeService = irisProactiveEpisodeService;
         this.llmTokenUsageService = llmTokenUsageService;
@@ -342,9 +342,7 @@ public class IrisStruggleInterventionService {
         if (episodeId == null || episodeId.isBlank()) {
             throw new BadRequestException("An episode id is required to reveal an ambient hint");
         }
-        // Resolve the session before the transaction, as the callback paths do: inside it, applyContextChange's
-        // CTXSWAP frame would go out before the commit and survive a rollback, and the session lock would be held
-        // while the registry lock is taken.
+        // A context switch sends a websocket frame. Complete it before the reveal transaction can roll back.
         var session = resolveProactiveSession(user, exerciseId);
         if (session == null) {
             throw new ConflictException("Cannot persist reveal: the exercise-chat session could not be resolved", "IrisMessage", "revealSessionConflict");
@@ -369,10 +367,7 @@ public class IrisStruggleInterventionService {
      * @param messageId the id of the message to delete
      */
     public void deleteSupersededProactiveMessage(User user, long messageId) {
-        // The guarded delete cannot stand alone: it does not go through the collection that owns
-        // iris_message_order, so removing anything but the last message leaves a hole the next load materialises as
-        // a null element. Read, delete and compact share one transaction under the session's write lock.
-        irisSessionRepository.deleteSupersededProactiveMessageAndCompact(messageId, user.getId());
+        irisMessageRepository.deleteSupersededProactiveMessage(messageId, user.getId());
     }
 
     // Null when the resolved session is not exercise-bound. Callers decide whether to persist into it.
@@ -417,6 +412,11 @@ public class IrisStruggleInterventionService {
         int maxAttempts = proactiveProperties.getPersistMaxAttempts();
         for (int attempt = 0; attempt < maxAttempts; attempt++) {
             try {
+                // A legacy close may predate registration and have no message row yet. Give competing
+                // callbacks the same episode to coordinate on before either can append a closing message.
+                if (episodeId != null && outcomeOnSuccess != null && irisMessageRepository.findEpisodeRowIdsForUserOrderByIdAsc(episodeId, user.getId(), exerciseId).isEmpty()) {
+                    irisProactiveEpisodeService.registerEpisode(user.getId(), exerciseId, episodeId);
+                }
                 // One repository transaction: registry lock, terminal re-check under it, append, outcome. The
                 // callers' cheap pre-check reads outside any lock, so an outcome can commit between it and this.
                 var appended = irisProactiveEpisodeRepository.appendProactiveMessageWithOutcome(session.getId(), user.getId(), exerciseId, result, episodeId, outcomeOnSuccess);

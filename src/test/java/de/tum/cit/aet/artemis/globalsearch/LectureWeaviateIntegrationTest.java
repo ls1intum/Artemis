@@ -36,8 +36,8 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureSeriesCreateLectureDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.lecture.web.LectureResource;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests verifying that deleting a lecture via the REST API removes
@@ -46,7 +46,7 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
  * Tests are skipped when Docker is not available or the Weaviate container failed to start.
  */
 @EnabledIf("isWeaviateEnabled")
-class LectureWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class LectureWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "lecweaviateint";
 

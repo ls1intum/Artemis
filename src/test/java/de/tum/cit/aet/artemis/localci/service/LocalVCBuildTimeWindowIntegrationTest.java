@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
 import java.io.IOException;
@@ -23,8 +21,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -39,7 +35,6 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
  * Pushes to a student repository outside the optional build time window of the exercise are kept, but neither create a submission nor queue a build.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@Execution(ExecutionMode.SAME_THREAD)
 class LocalVCBuildTimeWindowIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 
     private static final String TEST_PREFIX = "localvcbuildwindow";
@@ -68,7 +63,6 @@ class LocalVCBuildTimeWindowIntegrationTest extends AbstractProgrammingIntegrati
         var fakeUser = new LdapUserDto().login(localVCBaseUsername);
         fakeUser.setUid(new LdapName("cn=" + localVCBaseUsername + ",ou=test,o=lab"));
         doReturn(Optional.of(fakeUser)).when(ldapUserService).findByLogin(localVCBaseUsername);
-        doReturn(true).when(ldapTemplate).compare(anyString(), anyString(), any());
 
         dockerClientTestService.mockInspectImage(dockerClient);
     }

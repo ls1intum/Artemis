@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.communication.service.conversation;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -12,7 +13,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.communication.dto.GroupChatDTO;
@@ -30,17 +30,13 @@ public class GroupChatService {
 
     private static final Pattern GROUP_NAME_PATTERN = Pattern.compile("^[a-z0-9-]{0,20}$");
 
-    private final UserRepository userRepository;
-
     private final ConversationParticipantRepository conversationParticipantRepository;
 
     private final ConversationService conversationService;
 
     private final GroupChatRepository groupChatRepository;
 
-    public GroupChatService(UserRepository userRepository, ConversationParticipantRepository conversationParticipantRepository, ConversationService conversationService,
-            GroupChatRepository groupChatRepository) {
-        this.userRepository = userRepository;
+    public GroupChatService(ConversationParticipantRepository conversationParticipantRepository, ConversationService conversationService, GroupChatRepository groupChatRepository) {
         this.conversationParticipantRepository = conversationParticipantRepository;
         this.conversationService = conversationService;
         this.groupChatRepository = groupChatRepository;
@@ -50,11 +46,11 @@ public class GroupChatService {
      * Creates a new group chat
      *
      * @param course          the course the group chat is created in
+     * @param requestingUser  the authenticated user creating the chat
      * @param startingMembers the users that are initially part of the group chat
      * @return the newly created group chat
      */
-    public GroupChat startGroupChat(Course course, Set<User> startingMembers) {
-        var requestingUser = userRepository.getUserWithAuthorities();
+    public GroupChat startGroupChat(Course course, User requestingUser, Set<User> startingMembers) {
         var participantIds = startingMembers.stream().map(User::getId).toList();
         // Try to find an existing group chat with exactly the same participants (no more, no less)
         var existingChatBetweenUsers = groupChatRepository.findGroupChatWithExactParticipants(course.getId(), participantIds, startingMembers.size());
@@ -75,7 +71,8 @@ public class GroupChatService {
         groupChat.setCreator(requestingUser);
         var savedGroupChat = groupChatRepository.save(groupChat);
         var participantsToCreate = startingMembers.stream().map(user -> ConversationParticipant.createWithDefaultValues(user, groupChat)).toList();
-        conversationParticipantRepository.saveAll(participantsToCreate);
+        // The creation response can use these rows. The caller has loaded each member's roles and authorities.
+        savedGroupChat.setConversationParticipants(new HashSet<>(conversationParticipantRepository.saveAll(participantsToCreate)));
         return savedGroupChat;
     }
 

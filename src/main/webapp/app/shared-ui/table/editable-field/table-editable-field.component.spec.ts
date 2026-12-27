@@ -52,4 +52,12 @@ describe('TableEditableFieldComponent', () => {
         tableInput.nativeElement.dispatchEvent(new Event('blur'));
         expect(fakeUpdateValue).toHaveBeenCalledOnce();
     });
+
+    it('should put the id on the input, so that a label or a link can reach it', async () => {
+        fixture.componentRef.setInput('id', 'repository-name');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(debugElement.query(By.css(tableInputValue)).nativeElement.id).toBe('repository-name');
+    });
 });

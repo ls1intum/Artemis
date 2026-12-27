@@ -33,7 +33,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRequestRepository;
 import de.tum.cit.aet.artemis.course.service.CourseRequestService;
 import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyService;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.dto.UserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.CreateUserSshPublicKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -98,7 +98,7 @@ class UserCreationLimitsTest extends AbstractSpringIntegrationIndependentTest {
 
     private void createCourseRequest(String suffix) {
         var dto = new CourseRequestCreateDTO("Concurrent Request", "LIMIT" + user.getId() + suffix, "WS2026", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Request at the pending limit", false);
+                "Request at the pending limit", false, null);
         SecurityUtils.runAs(user, () -> courseRequestService.createCourseRequest(dto));
     }
 
@@ -124,8 +124,8 @@ class UserCreationLimitsTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(results).containsExactlyInAnyOrder("created", "tooManyKeys");
     }
 
-    private void createSshKey(String publicKey) throws Exception {
-        var dto = new UserSshPublicKeyDTO(null, "Concurrent key", publicKey, null, null, null, null);
+    private void createSshKey(String publicKey) {
+        var dto = new CreateUserSshPublicKeyDTO("Concurrent key", publicKey, null);
         sshKeyService.createSshKeyForUser(user, dto);
     }
 

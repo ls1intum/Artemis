@@ -1916,6 +1916,21 @@ describe('CommunicationService', () => {
             expect(spyNumberOfPostsNext).toHaveBeenCalledWith(0);
         });
 
+        it('should not publish the response of a request that was pending when the cached posts were reset', () => {
+            vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
+            const pendingResponse = new Subject<HttpResponse<Post[]>>();
+            vi.spyOn(postService, 'getPosts').mockReturnValue(pendingResponse);
+            communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [7], page: 0 }, true);
+
+            communicationService.resetCachedPosts();
+            const spyPostsNext = vi.spyOn(communicationService['posts$'], 'next');
+            pendingResponse.next(new HttpResponse({ body: [post], headers: new HttpHeaders({ 'X-Total-Count': '1' }) }));
+
+            expect(spyPostsNext).not.toHaveBeenCalled();
+            expect(communicationService['cachedPosts']).toEqual([]);
+            expect(communicationService['cachedTotalNumberOfPosts']).toBe(0);
+        });
+
         it('should remove pinned post from pinnedPosts$ when WebSocket DELETE action is received', () => {
             const pinnedPost = { id: 123, displayPriority: DisplayPriority.PINNED, conversation: { id: 22 } } as Post;
             const mockDeleteDTO: PostBroadcastDTO = {

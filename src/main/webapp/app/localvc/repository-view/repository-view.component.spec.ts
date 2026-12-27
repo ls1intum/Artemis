@@ -137,19 +137,19 @@ describe('RepositoryViewComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it('should request a participation token for a team repository outside course management', () => {
+    it('should request a student git token for a team repository outside course management', () => {
         component.repositoryType.set(RepositoryType.USER);
         component.participation.set({ id: 1, team: { id: 3 } } as ProgrammingExerciseStudentParticipation);
 
-        expect(component.vcsAccessTokenDataForCodeButton()).toEqual({ returnedTokenType: 'participation-token', participationId: 1 });
+        expect(component.gitTokenDataForCodeButton()).toEqual({ tokenType: 'student', participationId: 1 });
     });
 
-    it('should request a repository token for a user repository in course management', () => {
+    it('should request a staff git token for a user repository in course management', () => {
         component.repositoryType.set(RepositoryType.USER);
         component.participation.set({ id: 1 } as ProgrammingExerciseStudentParticipation);
         (TestBed.inject(Router) as unknown as MockRouter).setUrl('/course-management');
 
-        expect(component.vcsAccessTokenDataForCodeButton()).toEqual({ returnedTokenType: 'repository-token', repositoryType: RepositoryType.USER, participationId: 1 });
+        expect(component.gitTokenDataForCodeButton()).toEqual({ tokenType: 'staff', repositoryType: RepositoryType.USER, participationId: 1 });
     });
 
     it('should load participation for TEMPLATE repository type', () => {

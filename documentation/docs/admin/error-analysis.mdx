@@ -2,14 +2,14 @@
 id: error-analysis
 title: Error Analysis
 sidebar_label: Error Analysis
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-13
 ---
 
 The error analysis shows which errors happen on your Artemis installation, on the server and in the browsers of your users, without a separate monitoring service. Open it under **Administration > Monitoring > Error Analysis**.
 
 ## What the page shows
 
-Errors that are alike are one row. A row has the severity, the location (**Server** or **Client**), the message, how often the error happened, when it happened first, and when it happened last. Numbers, identifiers, UUIDs and email addresses in a message are replaced by placeholders, so `Could not find exercise 17` and `Could not find exercise 42` are one row with the message `Could not find exercise <n>`.
+Errors that are alike are one row. A row has the severity, the location (**Server** or **Client**), the message, how often the error happened, when it happened first, and when it happened last. Numbers, identifiers, UUIDs and email addresses in a message are replaced by placeholders, so `Could not find exercise 17` and `Could not find exercise 42` are one row with the message `Could not find exercise <n>`. A word that names one thing with letters and digits, such as a login, the key of a project, the name of a repository or the hash of a commit, becomes `<id>`, so `User ab12cde was not found` is one row for all users and not one row per user.
 
 The filters above the table select what to look at, the location (all by default) and the least serious errors to show. The severity is a minimum: **Error**, the default, shows errors and critical errors, **Warning** adds warnings, and **Critical** shows only the errors that affect core functionality. What to look at is **Since current release** by default, or the last day, the last week or the last month.
 
@@ -62,28 +62,28 @@ Individual errors are not stored, only counters. There are two distributed maps:
 | `error-analysis-groups` | group of errors | the location, the severity, the release, the message pattern, and when the group was seen first and last |
 | `error-analysis-counts` | group and hour | how many errors of the group happened in that hour |
 
-A group is the errors that are alike: the same location, severity and release, and the same message once the numbers, identifiers, UUIDs and email addresses in it are replaced by placeholders. Ten thousand errors with the message `Could not find exercise 17` and its variants are one group, with one counter for each hour in which it happened. The message is cut after 300 characters. Stack traces, urls, browsers and logins of users are not stored.
+A group is the errors that are alike: the same location, severity and release, and the same message once the numbers, identifiers, UUIDs and email addresses in it are replaced by placeholders. A word counts as an identifier if it mixes letters and digits, has at least two digits and has a letter behind its first digit. A word that ends with its number, such as `exercise17`, only loses the number, and the error codes of Angular and Hibernate, such as `NG0750` and `HHH000247`, stay as they are, because they name the kind of error. Ten thousand errors with the message `Could not find exercise 17` and its variants are one group, with one counter for each hour in which it happened. The message is cut after 300 characters. Stack traces, urls, browsers and logins of users are not stored.
 
-The messages of the clients are cleaned of personal data before they reach the analysis, see [Client Error Reports](/admin/client-error-reports). The messages of the server are the text of the log statement, with numbers and email addresses replaced, and nothing else removed. A log statement that writes a name or a login into its message puts it into the pattern, exactly as it appears in the log. The page is only open to administrators.
+The messages of the clients are cleaned of personal data before they reach the analysis, see [Client Error Reports](/admin/client-error-reports). The messages of the server are the text of the log statement, with numbers, identifiers and email addresses replaced, and nothing else removed. A login that consists of letters and digits is replaced like any other identifier. A log statement that writes a name, or a login without digits, into its message puts it into the pattern, exactly as it appears in the log. The page is only open to administrators.
 
 ### How much space it needs
 
 The size depends on how many different errors you have, not on how many errors happen:
 
-- The cluster keeps at most **1000 groups**.
+- The cluster keeps at most **1000 groups of the server** and **1000 groups of the clients**.
 - Every group has at most one counter for each of the last 30 days times 24 hours, which is 720.
 - A counter, with its key, is in the order of 450 bytes. A group that had errors in every hour of 30 days is therefore about 300 KB. Typical groups happen in few of those hours.
 
-An installation with a few dozen kinds of errors needs well below a megabyte. The upper limit of 1000 groups that each occurred in every hour for 30 days is in the order of 300 MB, and no real installation comes near it. These are estimates from the size of the entries, not measurements.
+An installation with a few dozen kinds of errors needs well below a megabyte. The upper limit of 2000 groups that each occurred in every hour for 30 days is in the order of 600 MB, and no real installation comes near it. These are estimates from the size of the entries, not measurements.
 
 ### How it is cleaned up
 
 Nothing needs to be cleaned up by hand. Two mechanisms remove data:
 
 1. **Expiry.** Every entry expires 31 days after it was last written, and every write starts the 31 days again. A group that still happens stays, and a group that stopped happening disappears on its own. This holds for each counter too: the counter of an hour disappears 31 days after that hour, even while its group goes on, so a group never keeps more than the counters of the last 30 days.
-2. **The limit of groups.** When the cluster already keeps 1000 groups and a new kind of error comes in, the group that was seen the longest time ago is removed to make room. Groups of errors that clients reported are removed first, because a client reports without signing in and must not be able to push the errors of the server out by sending many different errors. A group of a client is not kept if there is no other group of a client to remove.
+2. **The limit of groups.** The errors of the server and the errors that clients reported have 1000 places each. When the cluster already keeps 1000 groups of one of them and a new kind of error of the same location comes in, the group of that location that was seen the longest time ago is removed to make room. A group of the other location is never removed for it. A client reports without signing in, so it cannot push the errors of the server out by sending many different errors, and a server that logs many different warnings cannot push the errors of the clients out.
 
-The counters of a group are removed together with the group, so the stored data follows the number of live groups: at most 1000, each with at most one counter per hour of the last 31 days. The estimate above applies to live groups. The limit is enforced after a group was added, because nodes that add a group at the same time cannot agree on who takes the last place. For a short time the cluster can therefore hold a few groups more than the limit, until the nodes that added them have trimmed it. If a node writes a counter of a group while another node removes the group, that counter stays without a group until it expires after 31 days. It is not shown, and such counters can raise the stored data a little above the estimate during that time. This happens only when two nodes handle the same group in the same moment, so it adds up to very few counters.
+The counters of a group are removed together with the group, so the stored data follows the number of live groups: at most 2000, each with at most one counter per hour of the last 31 days. The estimate above applies to live groups. The limit is enforced after a group was added, because nodes that add a group at the same time cannot agree on who takes the last place. For a short time the cluster can therefore hold a few groups more than the limit, until the nodes that added them have trimmed it. If a node writes a counter of a group while another node removes the group, that counter stays without a group until it expires after 31 days. It is not shown, and such counters can raise the stored data a little above the estimate during that time. This happens only when two nodes handle the same group in the same moment, so it adds up to very few counters.
 
 To start the analysis again from nothing, delete the data. It is only used by this page, so deleting it loses the counts and nothing else.
 

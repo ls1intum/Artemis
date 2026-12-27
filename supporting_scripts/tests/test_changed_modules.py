@@ -640,7 +640,6 @@ class ChangedModulesTest(unittest.TestCase):
     def test_documentation_and_client_changes_do_not_override_service_selection(self):
         self.write("documentation/docs/feature.md", "Documentation")
         self.write("src/main/webapp/app/example.ts", "// client")
-        self.write("packages/tum-aet-ui/src/example.ts", "// client library")
         self.git("add", "--all")
         self.change(f"{MAIN}/delta/service/DeltaService.java")
         self.assertEqual(self.selected(), "delta")

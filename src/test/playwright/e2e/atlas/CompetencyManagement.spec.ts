@@ -59,7 +59,7 @@ test.describe('Competency Management', { tag: '@fast' }, () => {
 
         await selectDateInPicker(page, 'softDueDate', 2, 15);
         await selectTaxonomy(page, competencyData.taxonomy);
-        await page.getByRole('button', { name: 'Submit' }).click();
+        await page.locator('#save-entity').click();
 
         // Verify creation - wait for the page to navigate back and load competency data
         await expect(page.getByRole('link', { name: competencyData.title })).toBeVisible({ timeout: 30000 });
@@ -104,8 +104,8 @@ test.describe('Competency Management', { tag: '@fast' }, () => {
             await selectTaxonomy(page, updatedCompetencyData.taxonomy);
 
             // Wait for the async title uniqueness validator to resolve before submitting
-            await expect(page.getByRole('button', { name: 'Submit' })).toBeEnabled({ timeout: 10000 });
-            await page.getByRole('button', { name: 'Submit' }).click();
+            await expect(page.locator('#save-entity')).toBeEnabled({ timeout: 10000 });
+            await page.locator('#save-entity').click();
 
             // Verify update
             await expect(page.getByRole('link', { name: updatedCompetencyData.title })).toBeVisible();
@@ -162,13 +162,13 @@ test.describe('Prerequisite Management', { tag: '@fast' }, () => {
         // Create prerequisite
         // An empty table shows a second create link next to the one in its title bar.
         await page.locator('a[href*="/prerequisite-management/create"]').first().click();
-        await page.getByRole('textbox', { name: 'Prerequisites', exact: true }).fill(prerequisiteData.title);
+        await page.getByRole('textbox', { name: 'Title' }).fill(prerequisiteData.title);
         await setMarkdownDescription(page, prerequisiteData.description);
 
         await selectDateInPicker(page, 'softDueDate', 1, 15);
         await selectTaxonomy(page, prerequisiteData.taxonomy);
-        await expect(page.getByRole('button', { name: 'Submit' })).toBeEnabled({ timeout: 10000 });
-        await page.getByRole('button', { name: 'Submit' }).click();
+        await expect(page.locator('#save-entity')).toBeEnabled({ timeout: 10000 });
+        await page.locator('#save-entity').click();
 
         // Verify creation - wait for the page to navigate back and load data
         await expect(page.getByRole('link', { name: prerequisiteData.title })).toBeVisible({ timeout: 30000 });
@@ -202,17 +202,17 @@ test.describe('Prerequisite Management', { tag: '@fast' }, () => {
             await row.locator('a[href*="/prerequisite-management/"][href$="/edit"]').click();
 
             // Wait for the edit form to load existing prerequisite data from the server
-            await expect(page.getByRole('textbox', { name: 'Prerequisites', exact: true })).toHaveValue(editPrereqData.title, { timeout: 15000 });
+            await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(editPrereqData.title, { timeout: 15000 });
 
-            await page.getByRole('textbox', { name: 'Prerequisites', exact: true }).fill(updatedPrerequisiteData.title);
+            await page.getByRole('textbox', { name: 'Title' }).fill(updatedPrerequisiteData.title);
             await setMarkdownDescription(page, updatedPrerequisiteData.description);
 
             await selectDateInPicker(page, 'softDueDate', 2, 15);
             await selectTaxonomy(page, updatedPrerequisiteData.taxonomy);
 
             // Wait for the async title uniqueness validator to resolve before submitting
-            await expect(page.getByRole('button', { name: 'Submit' })).toBeEnabled({ timeout: 10000 });
-            await page.getByRole('button', { name: 'Submit' }).click();
+            await expect(page.locator('#save-entity')).toBeEnabled({ timeout: 10000 });
+            await page.locator('#save-entity').click();
 
             // Verify update - wait for navigation back and data load
             await expect(page.getByRole('link', { name: updatedPrerequisiteData.title })).toBeVisible({ timeout: 30000 });

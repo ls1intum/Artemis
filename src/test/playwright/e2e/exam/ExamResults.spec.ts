@@ -102,7 +102,6 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         await expect.poll(() => new ModelingEditor(page).getModelNodeCount(exercises['modeling'].id!)).toBeGreaterThanOrEqual(3);
         await examNavigation.openOrSaveExerciseByTitle(exerciseEntries[0][1].exerciseGroup!.title!);
         await examParticipation.handInEarly();
-        await examStartEnd.pressShowSummary();
         await page.close();
     });
 
@@ -191,8 +190,8 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         await page.waitForLoadState('domcontentloaded');
         await examParticipation.checkResultScore('40%', exercise.id!);
         await examResultsPage.checkAdditionalFeedback(exercise.id!, 5, 'Good');
-        await examResultsPage.checkModellingExerciseAssessment(exercise.id!, 'class TestClass', 'Wrong', -1);
-        await examResultsPage.checkModellingExerciseAssessment(exercise.id!, 'class TestClass', 'Neutral', 0);
+        await examResultsPage.checkModellingExerciseAssessment(exercise.id!, 'TestClass', 'Wrong', -1);
+        await examResultsPage.checkModellingExerciseAssessment(exercise.id!, 'TestClass', 'Neutral', 0);
     });
 
     test('Check exam result overview', async ({ page, login, examAPIRequests, examResultsPage }) => {

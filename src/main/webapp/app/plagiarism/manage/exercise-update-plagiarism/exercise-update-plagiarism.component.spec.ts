@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule } from '@angular/forms';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
@@ -7,7 +7,9 @@ import { TranslateService } from '@ngx-translate/core';
 import { ExerciseUpdatePlagiarismComponent } from './exercise-update-plagiarism.component';
 import { DEFAULT_PLAGIARISM_DETECTION_CONFIG, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { getPlagiarismInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { AbstractControl } from '@angular/forms';
 
 describe('Exercise Update Plagiarism Component', () => {
     let comp: ExerciseUpdatePlagiarismComponent;
@@ -41,16 +43,44 @@ describe('Exercise Update Plagiarism Component', () => {
         expect(comp.exercise()?.plagiarismDetectionConfig).toEqual(cfg);
     });
 
-    it('opens the settings when a course editor needs a correction and keeps them open while editing', () => {
-        fixture.componentRef.setInput('revealInvalidFields', true);
+    it.each([
+        { type: ExerciseType.PROGRAMMING, minimumSizeLabel: 'artemisApp.plagiarism.minimumTokenCount' },
+        { type: ExerciseType.TEXT, minimumSizeLabel: 'artemisApp.plagiarism.minimumSize' },
+    ])('names the label and the input of every invalid setting of a $type exercise', ({ type, minimumSizeLabel }) => {
+        fixture.componentRef.setInput('exercise', { type } as Exercise);
         fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(true);
-        comp.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 110 });
+        comp.form.patchValue({
+            continuousPlagiarismControlEnabled: true,
+            similarityThreshold: 110,
+            minimumScore: 110,
+            minimumSize: -1,
+            continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: 1,
+        });
         fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(false);
-        comp.form.patchValue({ similarityThreshold: 90 });
+
+        const fields = getPlagiarismInvalidReasons(comp).map((reason) => reason.field!);
+
+        expect(fields.map((field) => field.labelKey)).toEqual([
+            'artemisApp.plagiarism.similarityThreshold',
+            'artemisApp.plagiarism.minimumScore',
+            minimumSizeLabel,
+            'artemisApp.plagiarism.plagiarismCaseResponsePeriod',
+        ]);
+        fields.forEach((field) => {
+            expect(fixture.nativeElement.querySelector(`input#${field.elementId}`)).not.toBeNull();
+            expect(fixture.nativeElement.querySelector(`label[for="${field.elementId}"]`).textContent).toBe(field.labelKey);
+        });
+    });
+
+    it('leaves opening and closing to the fold around it', () => {
         fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[aria-expanded], [hidden]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('#continuous_plagiarism_control_enabled')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('jhi-help-icon')).not.toBeNull();
+        // The explanation and the mark for beta belong to the option that turns the control on.
+        const option = fixture.nativeElement.querySelector('label[for="continuous_plagiarism_control_enabled"]').parentElement;
+        expect(option.querySelector('jhi-help-icon')).not.toBeNull();
+        expect(option.querySelector('tumaet-ui-tag')).not.toBeNull();
     });
 
     it('should use default if exercise does not have plagiarism checks config', () => {
@@ -483,6 +513,120 @@ describe('Exercise Update Plagiarism Component', () => {
             fixture.detectChanges();
 
             expect(element.querySelector('small.text-state-danger')?.getAttribute('jhiTranslate')).toBe('artemisApp.plagiarism.validation.mustBeInteger');
+        });
+    });
+
+    describe('initial state, change propagation and clean-up', () => {
+        it('should report the default settings as valid before anything is edited', () => {
+            fixture.detectChanges();
+
+            expect(comp.isFormValid()).toBe(true);
+            expect(comp.invalidControlNames()).toEqual([]);
+        });
+
+        it('should follow a change of which controls are invalid when their number stays the same', () => {
+            comp.ngOnInit();
+            comp.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 101, minimumScore: -1 });
+            expect(comp.invalidControlNames()).toEqual(['similarityThreshold', 'minimumScore']);
+
+            comp.form.patchValue({ minimumScore: 0, minimumSize: -1 });
+
+            expect(comp.invalidControlNames()).toEqual(['similarityThreshold', 'minimumSize']);
+        });
+
+        it('should let the required validator handle an undefined value', () => {
+            expect(ExerciseUpdatePlagiarismComponent.integerValidator({ value: undefined } as AbstractControl)).toBeNull();
+        });
+
+        it('should fill missing settings of a partial config with the defaults', () => {
+            fixture.componentRef.setInput('exercise', { type: ExerciseType.TEXT, plagiarismDetectionConfig: { continuousPlagiarismControlEnabled: true } } as Exercise);
+
+            comp.ngOnInit();
+
+            expect(comp.form.getRawValue()).toEqual({ ...DEFAULT_PLAGIARISM_DETECTION_CONFIG, continuousPlagiarismControlEnabled: true });
+        });
+
+        it('should emit the exercise with the edited settings', () => {
+            const exercise = { type: ExerciseType.TEXT, plagiarismDetectionConfig: { ...DEFAULT_PLAGIARISM_DETECTION_CONFIG } } as Exercise;
+            fixture.componentRef.setInput('exercise', exercise);
+            comp.ngOnInit();
+            const emitted: Exercise[] = [];
+            comp.exerciseChange.subscribe((changed) => emitted.push(changed));
+
+            comp.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 70 });
+
+            expect(emitted.at(-1)).toBe(exercise);
+            expect(emitted.at(-1)!.plagiarismDetectionConfig).toEqual({
+                ...DEFAULT_PLAGIARISM_DETECTION_CONFIG,
+                continuousPlagiarismControlEnabled: true,
+                similarityThreshold: 70,
+            });
+        });
+
+        it('should stop updating the exercise after it has been destroyed', () => {
+            const exercise = { type: ExerciseType.TEXT, plagiarismDetectionConfig: { ...DEFAULT_PLAGIARISM_DETECTION_CONFIG } } as Exercise;
+            fixture.componentRef.setInput('exercise', exercise);
+            comp.ngOnInit();
+            const emitSpy = vi.spyOn(comp.exerciseChange, 'emit');
+
+            comp.ngOnDestroy();
+            comp.form.patchValue({ similarityThreshold: 70 });
+
+            expect(emitSpy).not.toHaveBeenCalled();
+            expect(exercise.plagiarismDetectionConfig!.similarityThreshold).toBe(DEFAULT_PLAGIARISM_DETECTION_CONFIG.similarityThreshold);
+        });
+
+        it('should return no minimum size label or tooltip for other exercise types', () => {
+            fixture.componentRef.setInput('exercise', { type: ExerciseType.MODELING } as Exercise);
+
+            expect(comp.getMinimumSizeLabel()).toBe('');
+            expect(comp.getMinimumSizeTooltip()).toBe('');
+        });
+    });
+
+    describe('team exercise', () => {
+        const enabledConfig = {
+            ...DEFAULT_PLAGIARISM_DETECTION_CONFIG,
+            continuousPlagiarismControlEnabled: true,
+            continuousPlagiarismControlPostDueDateChecksEnabled: true,
+        };
+
+        it('switches continuous plagiarism control off and shows the hint instead of the settings', () => {
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.plagiarismDetectionConfig = { ...enabledConfig };
+            fixture.componentRef.setInput('exercise', exercise);
+            fixture.componentRef.setInput('teamMode', true);
+            let emitted: Exercise | undefined;
+            comp.exerciseChange.subscribe((changed) => (emitted = changed));
+
+            // the first change detection runs ngOnInit and then the effects, as in the application
+            fixture.detectChanges();
+
+            const element = fixture.nativeElement as HTMLElement;
+            expect(comp.form.get('continuousPlagiarismControlEnabled')?.value).toBe(false);
+            expect(comp.form.get('similarityThreshold')?.disabled).toBe(true);
+            expect(comp.isFormValid()).toBe(true);
+            expect(emitted?.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled).toBe(false);
+            expect(element.querySelector('[data-testid="plagiarism-control-team-hint"]')?.getAttribute('jhiTranslate')).toBe(
+                'artemisApp.plagiarism.continuousPlagiarismControlTeamExercise',
+            );
+            expect(element.querySelector('input#continuous_plagiarism_control_enabled')).toBeNull();
+        });
+
+        it('switches continuous plagiarism control off when the exercise becomes a team exercise', () => {
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.plagiarismDetectionConfig = { ...enabledConfig };
+            fixture.componentRef.setInput('exercise', exercise);
+            // the first change detection runs ngOnInit and then the effects, as in the application
+            fixture.detectChanges();
+            expect(comp.form.get('continuousPlagiarismControlEnabled')?.value).toBe(true);
+            expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="plagiarism-control-team-hint"]')).toBeNull();
+
+            fixture.componentRef.setInput('teamMode', true);
+            fixture.detectChanges();
+
+            expect(comp.form.get('continuousPlagiarismControlEnabled')?.value).toBe(false);
+            expect(exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled).toBe(false);
         });
     });
 });

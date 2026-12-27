@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.artemis.account.dto.UserDeletionImpactDTO;
 import de.tum.cit.aet.artemis.account.dto.UserDeletionResultStatus;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
 import de.tum.cit.aet.artemis.core.service.FileService;
 
@@ -43,6 +43,8 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 class PermanentUserDeletionOrderTest {
 
     private static final long USER_ID = 42L;
+
+    private static final String LOGIN = "doomed";
 
     private static final String FINGERPRINT = "fingerprint";
 
@@ -67,10 +69,11 @@ class PermanentUserDeletionOrderTest {
         AccountCredentialRevocationService accountCredentialRevocationService = mock(AccountCredentialRevocationService.class);
         FileService fileService = mock(FileService.class);
         CustomAuditEventRepository auditEventRepository = mock(CustomAuditEventRepository.class);
+        UserSessionService userSessionService = mock(UserSessionService.class);
 
         user = new User();
         user.setId(USER_ID);
-        user.setLogin("doomed");
+        user.setLogin(LOGIN);
         user.setActivated(true);
         user.setAuthorities(Set.of());
 
@@ -81,11 +84,11 @@ class PermanentUserDeletionOrderTest {
         when(userOwnedContentDeletionService.deleteExamAttendance(anyLong())).thenReturn(List.of());
 
         permanentUserDeletionService = new PermanentUserDeletionService(userRepository, userDeletionPlanService, userReferenceCleanupService, userOwnedContentDeletionService,
-                accountCredentialRevocationService, fileService, auditEventRepository, null);
+                accountCredentialRevocationService, fileService, auditEventRepository, userSessionService, null);
     }
 
     private static UserDeletionImpactDTO impact() {
-        return new UserDeletionImpactDTO(USER_ID, "doomed", false, false, true, 0, FINGERPRINT, List.of());
+        return new UserDeletionImpactDTO(USER_ID, LOGIN, false, false, true, 0, FINGERPRINT, List.of());
     }
 
     @Test
@@ -98,6 +101,7 @@ class PermanentUserDeletionOrderTest {
         // Only then does the deletion start removing what the account owns.
         order.verify(userOwnedContentDeletionService).deleteDataExports(USER_ID);
         order.verify(userOwnedContentDeletionService).deleteTeams(USER_ID);
+        order.verify(userOwnedContentDeletionService).deleteScienceData(LOGIN, USER_ID);
         order.verify(userRepository).deleteUserRow(USER_ID);
     }
 
@@ -139,6 +143,6 @@ class PermanentUserDeletionOrderTest {
         for (UserDeletionReferencePolicy policy : UserDeletionReferencePolicy.values()) {
             verify(userReferenceCleanupService, atLeastOnce()).resolve(eq(policy), eq(USER_ID));
         }
-        verify(userOwnedContentDeletionService).anonymiseScienceEvents(anyString(), eq(USER_ID));
+        verify(userOwnedContentDeletionService).deleteScienceData(LOGIN, USER_ID);
     }
 }

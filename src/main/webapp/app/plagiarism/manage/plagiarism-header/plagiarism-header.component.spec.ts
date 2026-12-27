@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { Observable, Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { MockDirective } from 'ng-mocks';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -120,13 +120,22 @@ describe('Plagiarism Header Component', () => {
     });
 
     it('should update the plagiarism status', async () => {
-        const updatePlagiarismComparisonStatusStub = vi.spyOn(plagiarismCasesService, 'updatePlagiarismComparisonStatus').mockReturnValue(of({}) as Observable<HttpResponse<void>>);
+        const updatePlagiarismComparisonStatusStub = vi.spyOn(plagiarismCasesService, 'updatePlagiarismComparisonStatus').mockReturnValue(of(undefined));
         comp.updatePlagiarismStatus(PlagiarismStatus.CONFIRMED);
 
         await Promise.resolve();
 
         expect(updatePlagiarismComparisonStatusStub).toHaveBeenCalledOnce();
         expect(comp.comparison()?.status).toEqual(PlagiarismStatus.CONFIRMED);
+        expect(comp.isLoading()).toBe(false);
+    });
+
+    it('should keep the status and stop loading if the status update fails', () => {
+        const previousStatus = comp.comparison()?.status;
+        vi.spyOn(plagiarismCasesService, 'updatePlagiarismComparisonStatus').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+        comp.updatePlagiarismStatus(PlagiarismStatus.DENIED);
+
+        expect(comp.comparison()?.status).toEqual(previousStatus);
         expect(comp.isLoading()).toBe(false);
     });
 
@@ -208,5 +217,53 @@ describe('Plagiarism Header Component', () => {
         expect(alertSpy).toHaveBeenCalledOnce();
         expect(updateSpy).not.toHaveBeenCalled();
         expect(comp.isLoading()).toBe(false);
+    });
+
+    describe('status requests', () => {
+        it('should offer the verdict buttons while no request is running', () => {
+            fixture.detectChanges();
+
+            const confirmButton = fixture.nativeElement.querySelector("[data-qa='confirm-plagiarism-button']") as HTMLButtonElement;
+            const denyButton = fixture.nativeElement.querySelector("[data-qa='deny-plagiarism-button']") as HTMLButtonElement;
+            expect(confirmButton.disabled).toBe(false);
+            expect(denyButton.disabled).toBe(false);
+        });
+
+        it('should send the new status for the comparison in the course of the exercise', () => {
+            const updateSpy = vi.spyOn(plagiarismCasesService, 'updatePlagiarismComparisonStatus').mockReturnValue(of(undefined));
+
+            comp.updatePlagiarismStatus(PlagiarismStatus.DENIED);
+
+            expect(updateSpy).toHaveBeenCalledExactlyOnceWith(1, 1, PlagiarismStatus.DENIED);
+        });
+
+        it('should not send a status for a comparison without id', () => {
+            const updateSpy = vi.spyOn(plagiarismCasesService, 'updatePlagiarismComparisonStatus');
+            fixture.componentRef.setInput('comparison', { status: PlagiarismStatus.NONE } as PlagiarismComparison);
+
+            comp.updatePlagiarismStatus(PlagiarismStatus.CONFIRMED);
+
+            expect(updateSpy).not.toHaveBeenCalled();
+        });
+
+        it('should deny without asking when no comparison is selected', () => {
+            const confirmSpy = vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm');
+            const updateSpy = vi.spyOn(comp, 'updatePlagiarismStatus');
+            fixture.componentRef.setInput('comparison', undefined);
+
+            comp.denyPlagiarism();
+
+            expect(confirmSpy).not.toHaveBeenCalled();
+            expect(updateSpy).toHaveBeenCalledWith(PlagiarismStatus.DENIED);
+        });
+
+        it('should label the buttons of the deny confirmation', () => {
+            const confirmSpy = vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm');
+            fixture.componentRef.setInput('comparison', { ...comp.comparison(), status: PlagiarismStatus.CONFIRMED });
+
+            comp.denyPlagiarism();
+
+            expect(confirmSpy.mock.calls[0][0]).toMatchObject({ acceptLabel: 'global.form.confirm', rejectLabel: 'global.form.cancel' });
+        });
     });
 });

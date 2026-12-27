@@ -19,7 +19,11 @@ public final class DeimosLimits {
 
     public static final String MAX_PARTICIPATIONS_PER_RUN_PROPERTY = "artemis.deimos.batch.max-participations-per-run";
 
+    public static final String PAGE_SIZE_PROPERTY = "artemis.deimos.batch.page-size";
+
     public static final String MAX_WINDOW_DAYS_PROPERTY = "artemis.deimos.batch.max-window-days";
+
+    public static final String MAX_ANALYSIS_ATTEMPTS_PROPERTY = "artemis.deimos.max-analysis-attempts";
 
     /**
      * Files larger than this are not diffed at all.
@@ -43,7 +47,25 @@ public final class DeimosLimits {
 
     public static final long DEFAULT_MAX_PARTICIPATIONS_PER_RUN = 5000;
 
+    public static final int DEFAULT_PAGE_SIZE = 200;
+
     public static final long DEFAULT_MAX_WINDOW_DAYS = 31;
+
+    /**
+     * How often one participation is sent to the model: the first attempt plus any re-asks of an unparseable response.
+     * The default allows exactly one re-ask.
+     */
+    public static final int DEFAULT_MAX_ANALYSIS_ATTEMPTS = 2;
+
+    /**
+     * Fewest analysis attempts: a single call, which disables the re-ask.
+     */
+    public static final int MIN_ANALYSIS_ATTEMPTS = 1;
+
+    /**
+     * Most analysis attempts: an upper bound so a misconfiguration cannot multiply a large batch without limit.
+     */
+    public static final int MAX_ANALYSIS_ATTEMPTS = 5;
 
     /**
      * Lower bound for every byte limit. The notices appended after the incremental snapshots, the final-state header

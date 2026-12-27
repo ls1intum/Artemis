@@ -13,8 +13,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -27,8 +25,6 @@ import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.util.ArgumentSources;
 
-// Run tests sequentially to avoid interference with shared LocalVC repositories and temp directories
-@Execution(ExecutionMode.SAME_THREAD)
 class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammingIntegrationJenkinsLocalVCBatchTest {
 
     private static final String TEST_PREFIX = "progexjenklocalvc";
@@ -942,6 +938,24 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errorKey").value("programmingLanguageNotSupported"));
         }
         org.assertj.core.api.Assertions.assertThat(resultRepository.count()).isEqualTo(results);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void parametersOutOfRangeAreRejectedByBothPlagiarismActions() throws Exception {
+        var course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
+        var exercise = course.getExercises().iterator().next();
+        var invalidParameters = java.util.List.of(new String[] { "150", "0", "0", "invalidSimilarityThreshold" }, new String[] { "50", "-1", "0", "invalidMinimumScore" },
+                new String[] { "50", "0", "-1", "invalidMinimumSize" });
+        for (String action : java.util.List.of("check-plagiarism", "check-plagiarism-jplag-report")) {
+            for (String[] parameters : invalidParameters) {
+                request.performMvcRequest(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/programming/programming-exercises/{id}/" + action, exercise.getId())
+                                .param("similarityThreshold", parameters[0]).param("minimumScore", parameters[1]).param("minimumSize", parameters[2]))
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errorKey").value(parameters[3]));
+            }
+        }
     }
 
 }

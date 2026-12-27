@@ -2,14 +2,14 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Observable, Subject, Subscription, catchError, forkJoin, map, of } from 'rxjs';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiEmptyStateDocumentationDirective } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -41,9 +41,9 @@ import { PROFILE_LOCALCI } from 'app/app.constants';
 import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseExerciseGroup } from 'app/exercise/shared/entities/exercise/course-exercise-group.model';
 import {
@@ -56,6 +56,7 @@ import {
 import { CourseExerciseCard, ExerciseManagementView, buildCourseExerciseCards } from 'app/course/manage/exercises/course-exercise-cards';
 import { ExerciseGroupSyncService } from 'app/course/manage/exercises/exercise-group-sync.service';
 import { ExerciseTableComponent, TableGroupChange } from 'app/course/manage/exercises/exercise-row/exercise-table.component';
+import { CREATE_EXERCISE_GROUP } from 'app/course/manage/exercises/create-exercise-group';
 import { AddModalMode, ExerciseAddModalComponent } from 'app/course/manage/exercises/create-modal/exercise-add-modal.component';
 import { ExerciseGroupEditModalComponent } from 'app/course/manage/exercises/group-edit-modal/exercise-group-edit-modal.component';
 import { SearchFilterComponent } from 'app/shared-ui/search-filter/search-filter.component';
@@ -93,7 +94,9 @@ const VIEW_STORAGE_KEY = 'artemis.exerciseManagement.view';
         TumAetUiPanelComponent,
         TumAetUiButtonComponent,
         TumAetUiButtonDirective,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
+        TumAetUiEmptyStateDocumentationDirective,
         TumAetUiTooltipDirective,
         FaIconComponent,
         ExerciseTableComponent,
@@ -115,14 +118,15 @@ const VIEW_STORAGE_KEY = 'artemis.exerciseManagement.view';
 })
 export class CourseManagementExercisesComponent implements OnInit {
     private readonly route = inject(ActivatedRoute);
+    private readonly router = inject(Router);
     private readonly courseManagementService = inject(CourseManagementService);
     private readonly courseExerciseService = inject(CourseExerciseService);
     private readonly quizExerciseService = inject(QuizExerciseService);
     private readonly quizExerciseDeletionApi = inject(QuizExerciseDeletionApi);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
-    private readonly textExerciseService = inject(TextExerciseService);
+    private readonly textExerciseApi = inject(TextExerciseApi);
     private readonly fileUploadExerciseService = inject(FileUploadExerciseService);
-    private readonly modelingExerciseService = inject(ModelingExerciseService);
+    private readonly modelingExerciseApi = inject(ModelingExerciseApi);
     private readonly translateService = inject(TranslateService);
     private readonly exerciseVariantGroupService = inject(ExerciseVariantGroupService);
     private readonly groupSync = inject(ExerciseGroupSyncService);
@@ -227,6 +231,8 @@ export class CourseManagementExercisesComponent implements OnInit {
     private courseExercisesSubscription?: Subscription;
     private buildResultsSubscription?: Subscription;
     private courseContextVersion = 0;
+    /** Whether the course overview opened this page to create an exercise group. */
+    private createGroupAfterLoading = this.router.currentNavigation()?.extras.info === CREATE_EXERCISE_GROUP;
     private readonly participationResultSubscriptions = new Map<number, { subscription: Subscription; exercise: Exercise }>();
 
     private readonly groupDeleteError = new Subject<string>();
@@ -302,6 +308,10 @@ export class CourseManagementExercisesComponent implements OnInit {
                     this.loaded.set(true);
                     this.loadQuizBatches(courseId);
                     this.loadProgrammingBuildResults(courseId);
+                    if (this.createGroupAfterLoading) {
+                        this.createGroupAfterLoading = false;
+                        this.onAddModalGroupCreate();
+                    }
                 },
             });
     }
@@ -366,7 +376,7 @@ export class CourseManagementExercisesComponent implements OnInit {
             // Register before subscribing because the shared BehaviorSubject may replay a result immediately.
             this.participationResultSubscriptions.set(id, { subscription, exercise });
             subscription.add(
-                this.participationWebsocketService.subscribeForLatestResultOfParticipation(id, false, exercise.id).subscribe((result) => {
+                this.participationWebsocketService.subscribeForLatestResultOfParticipation(id, false, exercise).subscribe((result) => {
                     const current = this.exercises().find<ProgrammingExercise>((candidate): candidate is ProgrammingExercise => candidate.id === exercise.id);
                     const participation = current?.[field];
                     if (result && current && participation?.id === id) {
@@ -513,11 +523,11 @@ export class CourseManagementExercisesComponent implements OnInit {
             case ExerciseType.QUIZ:
                 return this.quizExerciseDeletionApi.deleteQuizExercise(exercise.id!);
             case ExerciseType.TEXT:
-                return this.textExerciseService.delete(exercise.id!);
+                return this.textExerciseApi.deleteTextExercise(exercise.id!);
             case ExerciseType.FILE_UPLOAD:
                 return this.fileUploadExerciseService.delete(exercise.id!);
             case ExerciseType.MODELING:
-                return this.modelingExerciseService.delete(exercise.id!);
+                return this.modelingExerciseApi.deleteModelingExercise(exercise.id!);
             default:
                 return new Observable<HttpResponse<void>>((subscriber) => subscriber.complete());
         }

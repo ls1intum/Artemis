@@ -31,7 +31,6 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.core.domain.JavaParameter;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -76,6 +75,10 @@ public abstract class AbstractArchitectureTest {
 
     protected static final String ARTEMIS_PACKAGE = "de.tum.cit.aet.artemis";
 
+    /**
+     * The test classes and the production classes are parts of {@link #allClasses}, because reading the class files is by far the slowest step of these tests. A class therefore
+     * knows its users in both parts: a rule about the callers of a production class has to leave out the callers in {@link #testClasses} if it does not mean them.
+     */
     protected static JavaClasses testClasses;
 
     protected static JavaClasses allClasses;
@@ -85,17 +88,22 @@ public abstract class AbstractArchitectureTest {
     @BeforeAll
     static void loadClasses() {
         if (allClasses == null) {
-            testClasses = new ClassFileImporter().withImportOption(new ImportOption.OnlyIncludeTests()).importPackages(ARTEMIS_PACKAGE);
             var artemisLocations = new HashSet<>(Locations.ofPackage(ARTEMIS_PACKAGE));
             String roleClasses = System.getProperty("artemis.architecture.roleClasses");
             if (roleClasses != null) {
                 artemisLocations.add(Location.of(Path.of(roleClasses)));
             }
-            productionClasses = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests()).importLocations(artemisLocations);
             allClasses = new ClassFileImporter().importLocations(artemisLocations);
+            testClasses = allClasses.that(areIncludedBy(new ImportOption.OnlyIncludeTests()));
+            productionClasses = allClasses.that(areIncludedBy(new ImportOption.DoNotIncludeTests()));
         }
         ensureClassSetsNonEmpty();
         ensureAllClassesFound();
+    }
+
+    private static DescribedPredicate<JavaClass> areIncludedBy(ImportOption importOption) {
+        return DescribedPredicate.describe("are included by " + importOption.getClass().getSimpleName(),
+                javaClass -> importOption.includes(Location.of(javaClass.getSource().orElseThrow().getUri())));
     }
 
     private static void ensureClassSetsNonEmpty() {
@@ -168,25 +176,6 @@ public abstract class AbstractArchitectureTest {
 
     protected <T extends HasAnnotations<T>> JavaAnnotation<? extends T> findJavaAnnotation(T item, Class<?> annotationClass) {
         return item.getAnnotations().stream().filter(rawType(annotationClass)).findAny().orElseThrow();
-    }
-
-    protected ArchCondition<JavaMethod> haveAllParametersAnnotatedWithUnless(DescribedPredicate<? super JavaAnnotation<?>> annotationPredicate,
-            DescribedPredicate<JavaClass> exception) {
-        return new ArchCondition<>("have all parameters annotated with " + annotationPredicate.getDescription()) {
-
-            @Override
-            public void check(JavaMethod item, ConditionEvents events) {
-                boolean satisfied = item.getParameters().stream()
-                        // Ignore annotations of the Pageable parameter
-                        .filter(javaParameter -> !exception.test(javaParameter.getRawType())).map(JavaParameter::getAnnotations)
-                        // Else, one of the annotations should match the given predicate
-                        // This allows parameters with multiple annotations (e.g. @NonNull @Param)
-                        .allMatch(annotations -> annotations.stream().anyMatch(annotationPredicate));
-                if (!satisfied) {
-                    events.add(violated(item, "Method %s has parameter violating %s".formatted(item.getFullName(), annotationPredicate.getDescription())));
-                }
-            }
-        };
     }
 
     protected ArchCondition<JavaMethod> notHaveAnyParameterAnnotatedWith(DescribedPredicate<? super JavaAnnotation<?>> annotationPredicate) {

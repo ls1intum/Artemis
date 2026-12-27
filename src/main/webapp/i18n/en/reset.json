@@ -35,7 +35,7 @@
             },
             "revocation": {
                 "title": "Revoke your other credentials",
-                "explanation": "Someone who saw your old password could still use your passkeys, SSH keys and repository access tokens, because each of them works on its own. They are revoked by default. If you only forgot your password and it was not seen by anyone else, you can keep them and avoid setting up your devices and keys again."
+                "explanation": "Someone who saw your old password could still use your passkeys, SSH keys and git tokens, because each of them works on its own. They are revoked by default. If you only forgot your password and it was not seen by anyone else, you can keep them and avoid setting up your devices and keys again."
             }
         }
     }

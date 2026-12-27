@@ -2,7 +2,7 @@
 id: create-an-exam
 title: Create an Exam
 sidebar_label: Create an Exam
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-24
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -65,11 +65,15 @@ right after they submit.
 
 ## Fill In the Creation Form
 
-The form is divided into the sections below, in this order. Only the exam title and the three conduction dates are
-mandatory; leave a date blank and that step of the exam simply does not happen, which the form says above the
-assessment dates.
+The form is one page with the sections below, in this order. The list on the left takes you to a section and shows
+which ones still need your attention. The bar at the bottom names the first field to correct and becomes a **Create
+exam** button you can use once everything is in order. To leave more room, the list of exams is
+closed while the form is open. The button at the left of the title opens it.
 
-### Exam Configuration
+You have to enter the title and the three dates under **Schedule**; the other required fields come with a default. If
+you leave one of the dates under **Results** or **Student review** empty, that step of the exam does not take place.
+
+### General
 
 **Exam Title** names the exam everywhere it appears. **Examiner**, **Module number** and **Course name** are
 printed on the exam and on the score export, so fill them in as your examination office expects them.
@@ -79,12 +83,12 @@ what the [Exam Participation Checker](/instructor/exams/participation-checker) a
 
 <Image
     src={examConfiguration}
-    alt="Exam Configuration fields of the exam creation form: attendance check, examiner, module number and course name"
+    alt="General section of the exam creation form: title, mode, attendance check, examiner, module number and course name"
     size={ImageSize.large}
-    caption="Exam Configuration"
+    caption="General section"
 />
 
-### Exam Conduction
+### Schedule
 
 Three dates define when the exam happens, and all three are required:
 
@@ -103,20 +107,20 @@ When creating or importing an exam, choose an end date on or before the course e
 
 The course end also makes the template, solution, tests and auxiliary repositories read-only. See [Repository Access Configuration](/instructor/exercises/programming-exercise/repository-access#course-end).
 
-<Image src={examConduction} alt="Exam Conduction section with the visible, start and end dates" size={ImageSize.large} caption="Exam Conduction" />
+<Image src={examConduction} alt="Schedule section with the visible, start and end dates" size={ImageSize.large} caption="Schedule section" />
 
-### Exam Exercises
+### Exercises
 
-**Maximum number of points for exam** is the total the exam is worth. **Number of exercises in exam** must equal
-the number of [exercise groups](/instructor/exams/add-exercises#exercise-groups) you intend the exam to have. You
-can leave it empty while building the exam, but it has to be set before Artemis can
-[generate the individual exams](/instructor/exams/prepare-and-test#generate-the-individual-exams).
+**Maximum number of points for exam** sets the total. **Number of exercises in exam**
+sets how many [exercise groups](/instructor/exams/add-exercises#exercise-groups) each student receives.
+It must cover all mandatory groups and cannot exceed the total number of groups.
+Set it before you [generate individual exams](/instructor/exams/prepare-and-test#generate-the-individual-exams).
 
 **Randomize order of exercise groups** gives each student the exercises in a different order.
 
-<Image src={examExercises} alt="Exam Exercises section with points and number of exercises" size={ImageSize.large} caption="Exam Exercises" />
+<Image src={examExercises} alt="Exercises section with points and number of exercises" size={ImageSize.large} caption="Exercises section" />
 
-### Exam Assessment and Student Review
+### Results
 
 **Number of correction rounds in exam** set to two lets a second tutor assess each exam after the first, which is
 described under [second correction](/instructor/exams/assess-an-exam#assessment-with-second-correction-round).
@@ -127,18 +131,24 @@ described under [second correction](/instructor/exams/assess-an-exam#assessment-
 questions, their answers, and the PDF export. Leave it empty and the summary appears immediately after submission.
 Setting it later matters for an exam written in several shifts, so that early submitters cannot pass the content on
 to a later shift. It has to fall after the end of working time and no later than the release date of results.
+Until then, the content is also withheld from a student who did not hand in once their working time and the grace
+period are over.
+
+**Example Solution Publication Date** is when students who participated can see the example solutions of every
+exercise in the exam. Leave it blank to publish no solutions at all. The date cannot lie before the end of any
+student's working time, including individual extensions, and an extension cannot reach past it. Move the date first.
+
+### Student Review
 
 **Begin of Student Review** and **End of Student Review** bound the window in which students may inspect their
 assessed exam and object to it. See [Student Review and Complaints](/instructor/exams/review-and-complaints).
 
-<Image src={examAssessment} alt="Exam Assessment and Student Review section" size={ImageSize.large} caption="Exam Assessment and Student Review" />
+<Image src={examAssessment} alt="Results and Student review sections" size={ImageSize.large} caption="Results and Student review sections" />
 
-### Exam Solutions
+A practice exam is assessed automatically, so it has no student review, and **Results** only offers the date for the
+example solutions.
 
-**Example Solution Publication Date** is when students who participated can see the example solutions of every
-exercise in the exam. Leave it blank to publish no solutions at all.
-
-### Exam Texts
+### Texts
 
 **Exam start text** and **Exam end text** are shown on the start and end pages during
 [conduction](/instructor/exams/conduct-an-exam). Use the start text for the rules of the exam and the end text for
@@ -146,7 +156,7 @@ what happens next.
 
 **Exam start confirmation text** and **Exam end confirmation text** are the declarations a student signs with their
 full name before starting and after finishing. Artemis ships defaults for both, so change them only if your
-institution requires different wording.
+institution requires different wording. All texts except the start text are folded; click a title to edit its text.
 
 ## Import an Existing Exam
 

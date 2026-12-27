@@ -118,6 +118,8 @@ aresJvmArguments.aspectjRuntimeJar.from(configurations.aresAspectjRuntime)
 
 tasks.withType(Test).configureEach {
     jvmArgumentProviders.add(aresJvmArguments)
+    // Ares reads the policy while the tests run, so Gradle must run them again when it changes
+    inputs.files('SecurityPolicy.yaml').withPropertyName('securityPolicy').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 def assignmentSrcDir = "${studentWorkingDirectoryNoSlash}"

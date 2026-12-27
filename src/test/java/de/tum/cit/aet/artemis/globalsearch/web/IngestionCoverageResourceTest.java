@@ -30,6 +30,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateHealthIndicator;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
@@ -68,7 +69,7 @@ class IngestionCoverageResourceTest {
     @Test
     void overviewPreservesCollectionOrderZeroAndUnavailableCounts() {
         var health = mock(WeaviateHealthIndicator.class);
-        when(health.health()).thenReturn(Health.up().withDetail("Address", "http://weaviate:8080").build());
+        when(health.health()).thenReturn(Health.up().withDetail(HealthDetails.URL, "http://weaviate:8080").build());
         var reads = mock(IngestionCoverageWeaviateReadService.class);
         when(reads.countPrefixedCollection(SearchableEntitySchema.COLLECTION_NAME)).thenReturn(OptionalLong.of(0));
         when(reads.countExternalCollection("Lectures")).thenReturn(OptionalLong.of(42));
@@ -92,7 +93,7 @@ class IngestionCoverageResourceTest {
     @Test
     void overviewDistinguishesDisabledIrisFromEnabledButUnreachableIris() {
         var health = mock(WeaviateHealthIndicator.class);
-        when(health.health()).thenReturn(Health.down().withDetail("Address", "http://weaviate:8080").build());
+        when(health.health()).thenReturn(Health.down().withDetail(HealthDetails.URL, "http://weaviate:8080").build());
         var reads = mock(IngestionCoverageWeaviateReadService.class);
         when(reads.countPrefixedCollection(any())).thenReturn(OptionalLong.empty());
         when(reads.countExternalCollection(any())).thenReturn(OptionalLong.empty());
@@ -160,7 +161,7 @@ class IngestionCoverageResourceTest {
     @Test
     void readsTheLiveWeaviateHealthWhenAvailable() {
         var healthIndicator = mock(WeaviateHealthIndicator.class);
-        when(healthIndicator.health()).thenReturn(Health.up().withDetail("Address", "http://weaviate:8080").build());
+        when(healthIndicator.health()).thenReturn(Health.up().withDetail(HealthDetails.URL, "http://weaviate:8080").build());
         new ApplicationContextRunner().withInitializer(context -> context.getEnvironment().setActiveProfiles("core"))
                 .withPropertyValues("artemis.weaviate.enabled=true", "artemis.iris.enabled=false").withBean(WeaviateHealthIndicator.class, () -> healthIndicator)
                 .withBean(IngestionCoverageWeaviateReadService.class, () -> mock(IngestionCoverageWeaviateReadService.class))

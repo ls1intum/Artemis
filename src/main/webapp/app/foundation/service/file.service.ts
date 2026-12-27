@@ -69,9 +69,7 @@ export class FileService {
         const fileName = downloadUrlComponents.pop()!;
         const restOfUrl = downloadUrlComponents.join('/');
         const normalizedDownloadUrl = restOfUrl + '/' + encodeURIComponent(fileName);
-        const newWindow = window.open('about:blank');
-        newWindow!.location.href = normalizedDownloadUrl;
-        return newWindow;
+        return this.openInNewWindow(normalizedDownloadUrl);
     }
 
     /**
@@ -83,8 +81,26 @@ export class FileService {
      */
     downloadFileByAttachmentName(downloadUrl: string, downloadName: string, version?: number) {
         const normalizedDownloadUrl = this.createAttachmentFileUrl(downloadUrl, downloadName, version);
+        return this.openInNewWindow(normalizedDownloadUrl);
+    }
+
+    /**
+     * Opens the url in a new window. A browser that does not open new windows, because of a pop-up blocker or because it is a view embedded in another
+     * application, gives no window: then the file is downloaded through a link in the current page, which stays open.
+     *
+     * @param url the url of the file
+     * @returns the new window, or null if the browser did not open one
+     */
+    private openInNewWindow(url: string): Window | null {
         const newWindow = window.open('about:blank');
-        newWindow!.location.href = normalizedDownloadUrl;
+        if (!newWindow) {
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = '';
+            link.click();
+            return null;
+        }
+        newWindow.location.href = url;
         return newWindow;
     }
 

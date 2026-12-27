@@ -1,8 +1,8 @@
 import { Locator, Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import type { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
-import type { UpdateModelingExerciseDTO } from 'app/modeling/shared/entities/modeling-exercise-update-dto.model';
-import { dismissPasskeyReminderIfPresent } from '../../support/dismissPasskeyReminder';
+import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
+import { DiagramTypeValues } from 'app/openapi/model/diagram-type';
 import { Course } from 'app/course/shared/entities/course.model';
 import { test } from '../../support/fixtures';
 import {
@@ -83,7 +83,6 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             course = await courseManagementAPIRequests.createCourse({ courseName: `Grading layout ${generateUUID()}`, allowCommunication: false, allowMessaging: false });
             await page.addInitScript(() => localStorage.removeItem('artemisapp.theme.preference'));
             await page.goto(`/course-management/${course.id}/grading`);
-            await dismissPasskeyReminderIfPresent(page);
             await page.getByRole('button', { name: 'Graded', exact: true }).click();
             const presentations = page.locator('jhi-grading-presentations');
             const number = presentations.getByLabel('Number', { exact: true });
@@ -268,6 +267,20 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             }
         }
 
+        async function expectExerciseProgressLayout(): Promise<void> {
+            const panel = page.getByTestId('exercise-assessment-progress');
+            await expect(panel).toBeVisible();
+            await expect(panel.getByText('Assessment progress', { exact: true })).toBeVisible();
+            const progress = panel.getByRole('progressbar');
+            await expect(progress).toHaveJSProperty('max', 100);
+            await expect(progress).toHaveJSProperty('value', 0);
+            await expect(panel.getByText('Assessed', { exact: true })).toBeVisible();
+            await expect(panel.getByText('In progress', { exact: true })).toBeVisible();
+            await expect(panel.getByText('Open', { exact: true })).toBeVisible();
+            await expectWithinViewport(panel, ['left', 'right'], { name: 'exercise assessment progress' });
+            await expectNoHorizontalScrollAround(panel, { name: 'exercise assessment progress' });
+        }
+
         /** Runs each layout contract in both themes and attaches representative desktop and phone captures. */
         async function captureLayouts(screen: string, check: (viewport: { width: number; height: number }) => Promise<void>, afterCapture?: () => Promise<void>): Promise<void> {
             for (const theme of ['light', 'dark'] as const) {
@@ -311,7 +324,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             // Submit before closing the period: the real submission remains in time, with no deadline sleeps.
             await login(admin);
             const closedAt = dayjs();
-            const update: UpdateModelingExerciseDTO = {
+            const update: UpdateModelingExercise = {
                 id: exercise.id,
                 courseId: course.id,
                 title: exercise.title,
@@ -321,7 +334,8 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                 maxPoints: exercise.maxPoints,
                 bonusPoints: exercise.bonusPoints,
                 includedInOverallScore: exercise.includedInOverallScore,
-                diagramType: exercise.diagramType,
+                // Apollon knows one diagram type the server does not (ReachabilityGraph); this exercise never uses it.
+                diagramType: DiagramTypeValues.find((type) => type === exercise.diagramType),
                 releaseDate: dayjsToString(closedAt.subtract(2, 'hours')),
                 startDate: dayjsToString(closedAt.subtract(1, 'hour')),
                 dueDate: dayjsToString(closedAt),
@@ -339,9 +353,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
 
             const dashboardRoute = `/course-management/${course.id}/assessment-dashboard/${exercise.id}`;
             await login(tutor, dashboardRoute);
-            await dismissPasskeyReminderIfPresent(page);
-            await expect(page.getByTestId('tutor-progress-branch').first()).toBeVisible();
-            await expectTutorGraphLayout();
+            await expectExerciseProgressLayout();
             await exerciseAssessment.clickHaveReadInstructionsButton();
             const startAssessment = page.getByTestId('start-new-assessment').first();
             await expect(startAssessment).toBeVisible();
@@ -349,35 +361,21 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
 
             await page.goto(`/course-management/${course.id}/assessment-dashboard`);
             await captureLayouts('course-assessment-graph', expectTutorGraphLayout);
-            await page.goto(dashboardRoute);
-
-            await captureLayouts('exercise-assessment-dashboard', async () => {
-                await expectTutorGraphLayout();
-                // The native submission table may scroll inside its explicit wrapper at narrow widths.
-                await expect(page.getByTestId('correction-round-0').getByRole('table')).toBeVisible();
-                await expectNoHorizontalOverflow(page, [], { name: 'exercise assessment dashboard' });
-                await expectNoHorizontalScrollAround(page.getByTestId('correction-round-0'), { name: 'submission panel' });
-                await startAssessment.scrollIntoViewIfNeeded();
-                await expectWithinViewport(startAssessment, ['left', 'right'], { name: 'start assessment action' });
-                await page.evaluate(() => window.scrollTo(0, 0));
-            });
-
-            await test.step('keeps the trailing graph step reachable by user scrolling', async () => {
+            await test.step('keeps the trailing course graph step reachable by scrolling the exercise table', async () => {
                 const viewport = page.viewportSize()!;
                 const graph = page.getByTestId('tutor-participation-graph');
                 try {
                     await page.setViewportSize({ width: 320, height: 800 });
-                    await expect(graph).toHaveCSS('overflow-x', 'auto');
-                    await expect.poll(() => graph.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
-                    await expect
-                        .poll(async () => {
-                            await graph.hover();
-                            await page.mouse.wheel(1000, 0);
-                            return graph.evaluate((element) => element.scrollWidth - element.clientWidth - element.scrollLeft);
-                        })
-                        .toBeLessThanOrEqual(1);
-                    await expect.poll(() => graph.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-                    await expectInside(graph.getByTestId('tutor-progress-track').last(), graph, ['left', 'right'], { name: 'trailing tutor progress track' });
+                    const tableViewport = page.getByTestId('assessment-exercise-table-viewport').getByTestId('table-scroll-body');
+                    const trailingTrack = graph.getByTestId('tutor-progress-track').last();
+                    await expect(tableViewport).toHaveCSS('overflow-x', 'auto');
+                    await expect.poll(() => tableViewport.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+                    await tableViewport.hover();
+                    const viewportBounds = await measure(tableViewport);
+                    const trackBounds = await measure(trailingTrack);
+                    await page.mouse.wheel(trackBounds.left + trackBounds.width / 2 - viewportBounds.left - viewportBounds.width / 2, 0);
+                    await expect.poll(() => tableViewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+                    await expectInside(trailingTrack, tableViewport, ['left', 'right'], { name: 'trailing tutor progress track in course table' });
                     await page.emulateMedia({ reducedMotion: 'reduce' });
                     for (const label of await graph.getByTestId('tutor-progress-filled-label').all()) {
                         await expect(label).toHaveCSS('transition-property', 'none');
@@ -386,6 +384,19 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                     await page.emulateMedia({ reducedMotion: 'no-preference' });
                     await page.setViewportSize(viewport);
                 }
+            });
+
+            await page.goto(dashboardRoute);
+
+            await captureLayouts('exercise-assessment-dashboard', async () => {
+                await expectExerciseProgressLayout();
+                // The native submission table may scroll inside its explicit wrapper at narrow widths.
+                await expect(page.getByTestId('correction-round-0').getByRole('table')).toBeVisible();
+                await expectNoHorizontalOverflow(page, [], { name: 'exercise assessment dashboard' });
+                await expectNoHorizontalScrollAround(page.getByTestId('correction-round-0'), { name: 'submission panel' });
+                await startAssessment.scrollIntoViewIfNeeded();
+                await expectWithinViewport(startAssessment, ['left', 'right'], { name: 'start assessment action' });
+                await page.evaluate(() => window.scrollTo(0, 0));
             });
 
             await exerciseAssessment.clickStartNewAssessment();
@@ -439,7 +450,6 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await expect.poll(async () => Number(await primary.getAttribute('aria-valuenow'))).toBeGreaterThan(previousSize);
 
             await login(admin, `/course-management/${course.id}/grading`);
-            await dismissPasskeyReminderIfPresent(page);
             const help = page.getByRole('button', { name: 'Grading Key Help', exact: true });
             await expect(help).toBeVisible();
             await page.getByRole('button', { name: 'Set Default Grading Key', exact: true }).click();
@@ -475,14 +485,14 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
         }
     });
 
-    test('keeps team mode and team-size controls separate across form widths and themes', async ({ page, login, courseManagementAPIRequests }) => {
+    test('keeps team mode and team-size controls separate across form widths and themes', async ({ page, login, courseManagementAPIRequests, exerciseForm }) => {
         let course: Course | undefined;
         await page.addInitScript(() => localStorage.removeItem('artemisapp.theme.preference'));
         await login(admin);
         try {
             course = await courseManagementAPIRequests.createCourse({ courseName: `TUM UI team configuration ${generateUUID()}`, allowCommunication: false });
             await page.goto(`/course-management/${course.id}/modeling-exercises/new`);
-            await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
+            await exerciseForm.switchMode('Advanced');
             const configuration = page.getByTestId('team-configuration');
             const modes = configuration.getByTestId('team-mode-options');
             const sizes = configuration.getByTestId('team-size-options');

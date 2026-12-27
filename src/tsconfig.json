@@ -1,0 +1,7 @@
+{
+    // The project of the client tests for tools that look for the nearest tsconfig.json, such as the type-aware rules of
+    // Oxlint (tsrs) and editors. The root tsconfig.json excludes the specs, so without this file a spec falls into an inferred
+    // program without the `app/*` and `test/*` paths, and its imports have no types. A production file is not part of this
+    // project, so these tools continue to the root tsconfig.json for it. Builds and tests name their tsconfig explicitly.
+    "extends": "../config/client/tsconfig.spec.json"
+}

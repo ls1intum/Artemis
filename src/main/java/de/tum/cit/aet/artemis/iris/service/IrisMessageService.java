@@ -40,8 +40,7 @@ public class IrisMessageService {
             throw new BadRequestException("Message must have at least one content element");
         }
 
-        // The caller's own session instance is deliberately left alone: adding the message to a list it loaded
-        // earlier would give it a list index the committed rows already use.
-        return irisSessionRepository.appendMessage(session.getId(), message, sender);
+        // Persist the message directly so an older copy of the session cannot overwrite a concurrent append.
+        return irisSessionRepository.appendMessage(session, message, sender);
     }
 }

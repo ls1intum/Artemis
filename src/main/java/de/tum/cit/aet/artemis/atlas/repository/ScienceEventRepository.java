@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEventType;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent_;
+import de.tum.cit.aet.artemis.atlas.dto.export.ScienceEventExportDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -52,7 +53,22 @@ public interface ScienceEventRepository extends ArtemisJpaRepository<ScienceEven
             """)
     void renameIdentity(@Param("oldIdentity") String oldIdentity, @Param("newIdentity") String newIdentity);
 
-    Set<ScienceEvent> findAllByIdentity(String identity);
+    /**
+     * Keep one row per recorded event, including events with identical exported fields.
+     *
+     * @param identity login used to record the events
+     * @return event data for the personal export
+     */
+    List<ScienceEventExportDTO> findAllForExportByIdentity(String identity);
+
+    @Query("""
+            SELECT DISTINCT event.courseId
+            FROM ScienceEvent event
+            WHERE event.identity = :identity
+                AND event.type IN :types
+                AND event.courseId IS NOT NULL
+            """)
+    Set<Long> findDecisionCourseIds(@Param("identity") String identity, @Param("types") Set<ScienceEventType> types);
 
     @Transactional // ok because of modifying query
     @Modifying
@@ -64,6 +80,15 @@ public interface ScienceEventRepository extends ArtemisJpaRepository<ScienceEven
             """)
     int deleteInteractionEventsByIdentityAndCourseId(@Param("identity") String identity, @Param("courseId") long courseId,
             @Param("retainedTypes") Set<ScienceEventType> retainedTypes);
+
+    @Query("""
+            SELECT COUNT(event) > 0
+            FROM ScienceEvent event
+            WHERE event.identity = :identity
+                AND event.courseId = :courseId
+                AND event.type IN :types
+            """)
+    boolean hasDecision(@Param("identity") String identity, @Param("courseId") long courseId, @Param("types") Set<ScienceEventType> types);
 
     /**
      * Deletes a student's interaction events in a course and records the deletion on the science timeline, as one unit:

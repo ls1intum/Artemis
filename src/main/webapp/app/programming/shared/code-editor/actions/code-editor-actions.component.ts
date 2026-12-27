@@ -30,6 +30,10 @@ import { CommitState, EditorState, FileSubmission, FileSubmissionError, GitConfl
 import { CodeEditorConfirmRefreshModalComponent } from 'app/programming/shared/code-editor/actions/refresh-modal/code-editor-confirm-refresh-modal.component';
 import { CodeEditorResolveConflictModalComponent } from 'app/programming/shared/code-editor/actions/conflict-modal/code-editor-resolve-conflict-modal.component';
 
+/**
+ * Whether the server refused a commit because the user committed too often within a short time. The files of such a request are saved nonetheless.
+ */
+const isCommitLimitReached = (error: unknown): boolean => error instanceof HttpErrorResponse && error.status === 429;
 @Component({
     selector: 'jhi-code-editor-actions',
     templateUrl: './code-editor-actions.component.html',
@@ -259,6 +263,18 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
                     }
                 }),
                 catchError((error: Error) => {
+                    if (andCommit && isCommitLimitReached(error)) {
+                        // The server saved the files and only refused the commit, so they are no longer unsaved; the commit reports the refusal
+                        const savedFiles = Object.fromEntries(
+                            Object.keys(unsavedFilesValue)
+                                .filter((fileName) => this.unsavedFiles()[fileName] === unsavedFilesValue[fileName])
+                                .map((fileName) => [fileName, undefined]),
+                        );
+                        if (!_isEmpty(savedFiles)) {
+                            this.onSavedFiles.emit(savedFiles);
+                        }
+                        return throwError(() => error);
+                    }
                     this.editorState.set(EditorState.UNSAVED_CHANGES);
                     if (error.message === ConnectionError.message) {
                         this.onError.emit('saveFailed' + error.message);
@@ -306,6 +322,10 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
             .subscribe({
                 error: (error: HttpErrorResponse) => {
                     this.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+                    if (isCommitLimitReached(error)) {
+                        this.onError.emit('commitLimitReached');
+                        return;
+                    }
                     if (error.message === ConnectionError.message) {
                         this.onError.emit('submitFailed' + error.message);
                     } else {

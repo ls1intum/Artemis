@@ -16,6 +16,7 @@
                 "validation": {
                     "required": "Bitte wähle Start- und Enddatum aus.",
                     "order": "Das Startdatum muss vor oder gleich dem Enddatum liegen.",
+                    "future": "Das Ende des Zeitraums darf nicht in der Zukunft liegen.",
                     "window": "Der ausgewählte Zeitraum überschreitet das erlaubte Fenster von {{ maxWindowDays }} Tagen."
                 }
             },

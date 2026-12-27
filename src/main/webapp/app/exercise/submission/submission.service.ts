@@ -8,7 +8,7 @@ import { filter, map, tap } from 'rxjs/operators';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { Complaint } from 'app/assessment/shared/entities/complaint.model';
-import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
+import type { Complaint as ComplaintDTO } from 'app/openapi/model/complaint';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
@@ -16,7 +16,6 @@ import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 
-export type EntityResponseType = HttpResponse<Submission>;
 export type EntityArrayResponseType = HttpResponse<Submission[]>;
 
 export interface SubmissionWithComplaintDTO {
@@ -183,11 +182,6 @@ export class SubmissionService {
                 observe: 'response',
             })
             .pipe(map((res: HttpResponse<TextSubmission[]>) => this.convertArrayResponse(res)));
-    }
-
-    public convertResponse(res: EntityResponseType): EntityResponseType {
-        const body: Submission = this.convertSubmissionFromServer(res.body!);
-        return res.clone({ body });
     }
 
     public convertArrayResponse<T extends Submission>(res: HttpResponse<T[]>): HttpResponse<T[]> {

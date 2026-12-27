@@ -14,7 +14,8 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
-import { ApollonEditor, ApollonMode, type CollaborationUser, UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { ApollonEditor, ApollonMode, type CollaborationUser, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { faAlignLeft } from '@fortawesome/free-solid-svg-icons/faAlignLeft';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
@@ -24,6 +25,7 @@ import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icon
 import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons/faQuestionCircle';
 import { ModelingComponent } from 'app/modeling/shared/modeling/modeling.component';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ModelingExplanationEditorComponent } from '../modeling-explanation-editor/modeling-explanation-editor.component';
@@ -59,6 +61,7 @@ type ApollonEditorE2eHostElement = HTMLElement & { __apollonEditor?: ApollonEdit
     encapsulation: ViewEncapsulation.None,
     host: { '(document:fullscreenchange)': 'onFullscreenChange()' },
     imports: [
+        ExerciseStatementStylesDirective,
         TranslateDirective,
         ArtemisTranslatePipe,
         FaIconComponent,

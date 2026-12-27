@@ -59,14 +59,13 @@ public class SshConfiguration {
 
     /**
      * The key exchange methods that the server offers. The list is explicit, so that an upgrade of the SSH library cannot add a method. The first five combine ML-KEM or
-     * sntrup761 with an elliptic curve. The others are the fallback for clients without them: elliptic-curve Diffie-Hellman on P-384 and P-521, and finite-field
-     * Diffie-Hellman with at least 3072 bits. Curve25519, Curve448 and P-256 on their own are not offered, and neither are group 14 with its 2048 bits and the group
-     * exchange, in which a client may ask for a group as small as 2048 bits. The order matters little: of the methods that both sides support, the one that the client
-     * lists first is used.
+     * sntrup761 with an elliptic curve. The others are the fallback for clients without them: elliptic-curve Diffie-Hellman on P-384 and P-521. Curve25519, Curve448 and
+     * P-256 on their own are not offered, and neither is finite-field Diffie-Hellman, whatever the size of the group. The order matters little: of the methods that both
+     * sides support, the one that the client lists first is used.
      */
     private static final List<BuiltinDHFactories> KEY_EXCHANGE_METHODS = List.of(BuiltinDHFactories.mlkem768x25519, BuiltinDHFactories.sntrup761x25519,
             BuiltinDHFactories.sntrup761x25519_openssh, BuiltinDHFactories.mlkem1024nistp384, BuiltinDHFactories.mlkem768nistp256, BuiltinDHFactories.ecdhp384,
-            BuiltinDHFactories.ecdhp521, BuiltinDHFactories.dhg15_512, BuiltinDHFactories.dhg16_512, BuiltinDHFactories.dhg17_512, BuiltinDHFactories.dhg18_512);
+            BuiltinDHFactories.ecdhp521);
 
     /** The sessions that one client address keeps open. It is generous because many users of one institution can share an address. */
 

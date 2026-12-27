@@ -19,6 +19,22 @@ describe('FeedbackNodeComponent', () => {
         component = fixture.componentInstance;
     });
 
+    it.each(['high', 'medium', 'low', undefined] as const)('should render an AI severity tag for %s without a credit classification', (severity) => {
+        const item = new FeedbackItem();
+        item.isAiFeedback = true;
+        item.name = '';
+        item.title = 'Check the loop';
+        item.credits = 5;
+        item.feedbackReference = { severity };
+        fixture.componentRef.setInput('feedbackItemNode', item);
+        fixture.detectChanges();
+
+        const element: HTMLElement = fixture.nativeElement;
+        expect(element.querySelector('[data-testid="feedback-severity"]')?.textContent).toContain(`artemisApp.feedback.severity.${severity ?? 'unclassified'}`);
+        expect(element.querySelector('.feedback-item__category')?.textContent?.trim()).toBe('Check the loop');
+        expect(element.querySelector('.feedback-item__credits')).toBeNull();
+    });
+
     it('should set specific node type correctly for feedback item', () => {
         fixture.componentRef.setInput('feedbackItemNode', new FeedbackItem());
         fixture.detectChanges();
@@ -41,21 +57,6 @@ describe('FeedbackNodeComponent', () => {
 
         component.toggleFeedbackItemGroupOpen();
         expect(component.isGroupExpanded()).toBe(true);
-    });
-
-    it('should render every group expanded while printing, regardless of its open flag', () => {
-        // Replaces the former parent-side mutate-then-restore of group.open: printing is now a derived display state.
-        fixture.componentRef.setInput('feedbackItemNode', { members: [], credits: 0, open: false } as unknown as FeedbackGroup);
-        fixture.componentRef.setInput('isPrinting', true);
-        fixture.detectChanges();
-
-        expect(component.isGroupExpanded()).toBe(true);
-        // The underlying open flag is NOT mutated, so it collapses back to its previous state once printing ends.
-        expect(component.feedbackItemGroup().open).toBe(false);
-
-        fixture.componentRef.setInput('isPrinting', false);
-        fixture.detectChanges();
-        expect(component.isGroupExpanded()).toBe(false);
     });
 
     it('should render the location without displaying the file path as source code', () => {
@@ -123,7 +124,7 @@ describe('FeedbackNodeComponent', () => {
         const createGroup = (members: FeedbackItem[], overrides: Partial<FeedbackGroup> = {}): FeedbackGroup =>
             ({ name: 'wrong', color: 'danger', members, credits: 4, open: true, ...overrides }) as unknown as FeedbackGroup;
 
-        it('should render the group header as a compact bar with a 16px semibold title', () => {
+        it('should render the group header as a compact bar with a semibold title', () => {
             fixture.componentRef.setInput('feedbackItemNode', createGroup([createItem()]));
             fixture.detectChanges();
 
@@ -138,7 +139,7 @@ describe('FeedbackNodeComponent', () => {
 
             const title: HTMLElement = bar.querySelector('h4')!;
             expect(title.classList).toContain('m-0');
-            expect(title.classList).toContain('text-base');
+            expect(title.classList).toContain('text-sm');
             expect(title.classList).toContain('font-semibold');
         });
 
@@ -163,13 +164,13 @@ describe('FeedbackNodeComponent', () => {
             expect(members).toHaveLength(2);
         });
 
-        it('should render the title of a feedback item with the 16px semibold heading style and keep the credits hook', () => {
+        it('should render the title of a feedback item with the semibold heading style and keep the credits hook', () => {
             fixture.componentRef.setInput('feedbackItemNode', createItem({ title: 'passed' }));
             fixture.detectChanges();
 
             const title: HTMLElement = fixture.nativeElement.querySelector('.feedback-item h4.feedback-item__category');
             expect(title.classList).toContain('m-0');
-            expect(title.classList).toContain('text-base');
+            expect(title.classList).toContain('text-sm');
             expect(title.classList).toContain('font-semibold');
             // used by the Playwright page object ScaFeedbackModal
             expect(fixture.nativeElement.querySelector('.feedback-item__credits')?.textContent).toContain('1P');

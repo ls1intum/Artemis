@@ -26,6 +26,7 @@ describe('FeatureUsageAdoptionComponent', () => {
         actionDays: 0,
         endpointCount: 1,
         hasActionEndpoints: true,
+        previousUseCount: 0,
     });
 
     const adoption: FeatureAdoption[] = [

@@ -50,27 +50,25 @@
             },
             "import": {
                 "title": "Kompetenzen importieren",
-                "searchTableHeader": "Nach Kompetenzen suchen",
                 "searchTableEmpty": "Keine Kompetenzen gefunden, die deiner Suche entsprechen",
-                "selectedTableHeader": "Ausgewählte Kompetenzen",
                 "selectedTableEmpty": "Keine Kompetenzen zum Import ausgewählt",
-                "importRelations": "Relationen importieren?",
+                "importRelations": "Beziehungen zwischen ihnen importieren",
+                "importRelationsShort": "Beziehungen",
                 "search": {
-                    "title": "Kompetenzen durchsuchen",
-                    "labelCompetencyTitle": "Kompetenztitel",
                     "labelCompetencyDescription": "Kompetenzbeschreibung",
                     "labelCourseTitle": "Kurstitel",
                     "labelCourseSemester": "Semester",
-                    "showAdvancedSearch": "Erweiterte Suche anzeigen",
-                    "hideAdvancedSearch": "Erweiterte Suche ausblenden"
+                    "filter": "Filter"
                 },
                 "table": {
                     "TITLE": "Titel",
                     "DESCRIPTION": "Beschreibung",
-                    "COURSE_TITLE": "Kurstitel",
+                    "COURSE_TITLE": "Kurs",
                     "SEMESTER": "Semester"
                 },
-                "success": "{{ numCompetencies }} Kompetenzen importiert."
+                "success": "{{ numCompetencies }} Kompetenzen importiert.",
+                "all": "Alle",
+                "selected": "Ausgewählt ({{ count }})"
             },
             "generate": {
                 "title": "Kompetenzvorschläge generieren",
@@ -97,28 +95,25 @@
             },
             "importAll": {
                 "title": "Alle Kompetenzen eines Kurses importieren",
-                "search": "Nach einem Kurs suchen",
                 "table": {
                     "TITLE": "Titel",
                     "SEMESTER": "Semester",
-                    "SHORT_NAME": "Kurzname",
-                    "doImport": "Auswählen"
+                    "SHORT_NAME": "Kurzname"
                 },
                 "success": "{{ noOfCompetencies }} Kompetezen aus dem Kurs \"{{ courseTitle }}\" importiert.",
                 "warning": "Es wurden keine Kompetenzen für den Kurs \"{{ courseTitle }}\" gefunden."
             },
             "create": {
-                "title": "Erstelle eine neue Kompetenz",
+                "title": "Kompetenz erstellen",
                 "titlePlaceholder": "Gib der Kompetenz einen Titel",
                 "titleRequiredValidationError": "Eine Kompetenz braucht einen Titel",
                 "titleMaxLengthValidationError": "Der Titel einer Kompetenz ist auf maximal {{max}} Symbole beschränkt",
                 "descriptionMaxLengthValidationError": "Die Beschreibung der Kompetenz ist auf maximal {{max}} Symbole beschränkt",
                 "softDueDate": "Empfohlenes Fertigstellungsdatum",
-                "softDueDateHint": "Empfehle einen Zeitpunkt, zu dem die Studierenden diese Kompetenz gemeistert haben sollten. Dies ist keine harte Frist.",
-                "connectWithLectureUnits": "Verbinde die Kompetenz mit Vorlesungsinhalten"
+                "softDueDateHint": "Empfehle einen Zeitpunkt, zu dem die Studierenden diese Kompetenz gemeistert haben sollten. Dies ist keine harte Frist."
             },
             "edit": {
-                "title": "Bearbeite eine Kompetenz"
+                "title": "Kompetenz bearbeiten"
             },
             "link": {
                 "title": "Verbundene Kompetenzen",
@@ -185,7 +180,7 @@
             "description": "Beschreibung",
             "taxonomy": "Taxonomie",
             "softDueDate": "Empfohlen bis",
-            "masteryThreshold": "Schwellwert zum Erreichen der Kompetenz",
+            "masteryThreshold": "Schwellwert zum Erreichen der Kompetenz (%)",
             "manage": {
                 "importAllButton": "Alles eines Kurses importieren",
                 "editRelationsButton": "Beziehungen bearbeiten",
@@ -214,7 +209,6 @@
                 "success": "{{ noOfCompetencies }} Kompetenzen aus dem Kurs \"{{ courseTitle }}\" importiert.",
                 "warning": "Es wurden keine Kompetenzen für den Kurs \"{{ courseTitle }}\" gefunden.",
                 "table": {
-                    "title": "Kurse",
                     "columns": {
                         "TITLE": "Titel",
                         "SHORT_NAME": "Kurzname",
@@ -241,23 +235,10 @@
             },
             "create": {
                 "titleUniqueValidationError": "Es gibt bereits eine Kompetenz/Voraussetzung mit diesem Titel in dem Kurs",
+                "softDueDateValidationError": "Gib ein gültiges Datum ein.",
+                "masteryThresholdValidationError": "Der Schwellwert muss zwischen {{min}} und {{max}} liegen.",
                 "suggestedTaxonomy": "Vorschlag",
-                "averageMastery": "Durchschnittliche Kompetenzbeherrschung der Studierenden",
-                "averageStudentScore": "Durchschnittliche Bewertung der Studierenden",
-                "selectLecture": "Wähle eine Vorlesung aus",
-                "noLectures": "Dieser Kurs hat keine Vorlesungen",
-                "dropdown": "{{lectureTitle}} ({{ noOfConnectedUnits }} Vorlesungsinhalte verbunden)",
-                "lectureUnitTable": {
-                    "type": "Typ",
-                    "name": "Vorlesungseinheit",
-                    "releaseDate": "Veröffentlichungsdatum",
-                    "lecture": "Vorlesung",
-                    "scoreAchievedByStudent": "Deine Bewertung",
-                    "averageScoreAchievedByStudent": "Durchschnittliche Bewertung für Teilnehmende",
-                    "totalPointsAchievable": "Erreichbare Punkte",
-                    "noOfParticipants": "Anzahl der Teilnehmenden",
-                    "participationRate": "Teilnahmerate"
-                }
+                "averageMastery": "Durchschnittliche Kompetenzbeherrschung der Studierenden"
             },
             "relations": {
                 "modalTitle": "Beziehungen zwischen Kurskompetenzen",
@@ -357,21 +338,19 @@
             "import": {
                 "title": "Voraussetzungen importieren",
                 "success": "{{ numPrerequisites }} Voraussetzungen importiert.",
-                "selectedTableHeader": "Ausgewählte Kompetenzen",
                 "selectedTableEmpty": "Keine Kompetenzen zum Import als Voraussetzungen ausgewählt"
             },
             "create": {
-                "title": "Erstelle eine neue Voraussetzung",
+                "title": "Voraussetzung erstellen",
                 "titlePlaceholder": "Gib der Voraussetzung einen Titel",
                 "titleRequiredValidationError": "Eine Voraussetzung braucht einen Titel",
                 "titleMaxLengthValidationError": "Der Titel einer Voraussetzung ist auf maximal {{max}} Symbole beschränkt",
                 "descriptionMaxLengthValidationError": "Die Beschreibung der Voraussetzung ist auf maximal {{max}} Symbole beschränkt",
                 "softDueDate": "Empfohlenes Fertigstellungsdatum",
-                "softDueDateHint": "Empfehle einen Zeitpunkt, zu dem die Studierenden diese Voraussetzung gemeistert haben sollten. Dies ist keine harte Frist.",
-                "connectWithLectureUnits": "Verbinde die Voraussetzung mit Vorlesungsinhalten"
+                "softDueDateHint": "Empfehle einen Zeitpunkt, zu dem die Studierenden diese Voraussetzung gemeistert haben sollten. Dies ist keine harte Frist."
             },
             "edit": {
-                "title": "Bearbeite eine Voraussetzung"
+                "title": "Voraussetzung bearbeiten"
             },
             "importAll": {
                 "title": "Alle Kompetenzen eines Kurses importieren",

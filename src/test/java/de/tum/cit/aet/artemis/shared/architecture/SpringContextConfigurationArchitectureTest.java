@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -198,6 +199,21 @@ class SpringContextConfigurationArchitectureTest extends AbstractArchitectureTes
     }
 
     /**
+     * Ensures that no test classes outside the allowed base classes use {@code @Execution}.
+     * <p>
+     * The resource lock of a base class already runs all tests of its Spring context one after the other. {@code SAME_THREAD} does not add protection. It moves the whole class
+     * to the main thread of JUnit, where it also waits for the classes of all other contexts and for all unit tests.
+     */
+    @Test
+    void testNoExecutionModeOutsideAllowedClasses() {
+        var integrationTestClasses = testClasses.that(assignableTo(AbstractArtemisIntegrationTest.class).or(assignableTo(AbstractArtemisBuildAgentTest.class)))
+                .that(not(belongToAnyOf(ALLOWED_BASE_CLASSES)));
+
+        noClasses().should().beAnnotatedWith(Execution.class).because("the resource lock of the base test class already runs the tests of a Spring context one after the other. "
+                + "@Execution only makes the class wait for the tests of all other contexts.").check(integrationTestClasses);
+    }
+
+    /**
      * Ensures that no test classes outside the allowed base classes use {@code @ContextConfiguration}.
      * <p>
      * Using {@code @ContextConfiguration} with different configurations causes Spring to create
@@ -272,7 +288,7 @@ class SpringContextConfigurationArchitectureTest extends AbstractArchitectureTes
      * state: whatever one test sets stays set for every test that follows in the same context. Tests that stub the
      * same bean themselves hide this, which is why it surfaces as an order-dependent failure in a class that never
      * touches the bean at all - it inherits a stub from a class that ran earlier. That is what
-     * {@code LocalVCFetchAndPushIntegrationTest} did with {@code ldapTemplate}, leaving LDAP accepting every password
+     * {@code LocalVCFetchAndPushIntegrationTest} did with a stubbed LDAP template, leaving LDAP accepting every password
      * for the rest of the run.
      * <p>
      * A bean counts as reset when the class that declares it reads it in a method annotated with {@code @AfterEach},

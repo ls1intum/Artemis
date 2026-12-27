@@ -17,9 +17,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.test.web.servlet.ResultActions;
 
-import de.tum.cit.aet.artemis.account.repository.PersonalAccessTokenRepository;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil.SavedToken;
+import de.tum.cit.aet.artemis.account.repository.AgentTokenRepository;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil.SavedToken;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnnouncementDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
@@ -29,14 +29,14 @@ import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 
 /**
- * Posting an announcement with a personal access token.
+ * Posting an announcement with an agent token.
  */
 class AgentAccessAnnouncementIntegrationTest extends AbstractConversationTest {
 
     private static final String TEST_PREFIX = "agentann";
 
     @Autowired
-    private PersonalAccessTokenRepository personalAccessTokenRepository;
+    private AgentTokenRepository agentTokenRepository;
 
     @Autowired
     private ConversationUtilService conversationUtilService;
@@ -56,7 +56,7 @@ class AgentAccessAnnouncementIntegrationTest extends AbstractConversationTest {
 
     @AfterEach
     void tearDown() {
-        personalAccessTokenRepository.deleteAll();
+        agentTokenRepository.deleteAll();
     }
 
     @Override
@@ -121,7 +121,7 @@ class AgentAccessAnnouncementIntegrationTest extends AbstractConversationTest {
 
     private SavedToken tokenOf(String loginWithoutPrefix, AgentScope... scopes) {
         long userId = userUtilService.getUserByLogin(TEST_PREFIX + loginWithoutPrefix).getId();
-        return PersonalAccessTokenTestUtil.saveToken(personalAccessTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
+        return AgentTokenTestUtil.saveToken(agentTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
     }
 
     private ResultActions postAnnouncement(CreateAnnouncementDTO announcement, SavedToken token) throws Exception {

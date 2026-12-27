@@ -100,7 +100,7 @@ export class TranslateDirective implements OnInit {
                     // (e.g. <a>, <strong>), but ngx-translate does NOT HTML-escape interpolated `translateValues`,
                     // so a user-controlled value (course/exercise/exam title, user name, ...) could otherwise inject
                     // markup here. DOMPurify keeps the simple inline markup of TRANSLATION_SANITIZE_CONFIG and strips everything else.
-                    this.el.nativeElement.replaceChildren(DOMPurify.sanitize(value, TRANSLATION_SANITIZE_CONFIG));
+                    this.el.nativeElement.replaceChildren(DOMPurify.sanitize(value, TRANSLATION_SANITIZE_CONFIG) ?? '');
                 },
                 // Render the not-found fallback on a genuine stream error (the common missing-key case already
                 // flows through `next` via ngx-translate's MissingTranslationHandler). textContent avoids markup injection.

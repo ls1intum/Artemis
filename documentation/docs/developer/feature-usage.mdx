@@ -2,12 +2,12 @@
 id: feature-usage
 title: Feature Usage Analysis
 sidebar_label: Feature Usage Analysis
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
 How the built-in usage tracking is put together, and why. For what the page shows and how to read it, see
 [Feature Usage](/admin/feature-usage) in the administration guide. For when to add a `@FeatureUsage` label, see
-[Server Guidelines](/developer/guidelines/server-development).
+[Assign an endpoint to a feature](/developer/guidelines/server-development#assigning-endpoints-to-a-feature-for-the-usage-analysis).
 
 ## What problem it solves
 
@@ -55,10 +55,10 @@ The whole page is built around the second question.
 ## The write path
 
 ```
-request ──> FeatureUsageInterceptor        (resolve feature, measure, capture role)
+request ──> FeatureUsageInterceptor        (capture role, status and duration)
                     │
                     v
-            FeatureUsageCollector          (in memory, LongAdder per bucket)
+            FeatureUsageCollector          (queue observation, resolve feature and update counters)
                     │  every 5 min
                     v
             FeatureUsageFlushService       (additive UPDATE, INSERT on first sight)
@@ -123,41 +123,30 @@ measure only that dispatch and read the role from a context it does not necessar
 
 ### Accumulation, `FeatureUsageCollector`
 
-A `ConcurrentHashMap` from `(featureId, usageDay, callerRole)` to `LongAdder` counters. Recording is a map lookup and a
-few increments, well under a microsecond, with no database access, no string building and no annotation reads.
+At the end of a request, the interceptor passes the handler method, role, failure flag and duration to the
+collector. The collector captures the UTC day before queuing the observation. A request that finishes just
+before midnight still counts toward that day, even if the recording thread processes it after midnight.
 
-The day is part of the key, so a flush that straddles midnight still attributes correctly.
+A single recording thread resolves the feature ID and updates the bucket for `(featureId, usageDay, callerRole)`.
+The queue holds up to 20,000 pending observations. When it fills, the collector drops observations so requests
+can continue. Check the flush logs for discarded observations when investigating unexpectedly low counts.
 
-**Counters are cumulative and never reset.** The flush reports the difference against a remembered watermark. Resetting
-would race with concurrent recording and silently drop calls; a monotonic counter with a watermark cannot. The maximum
-duration is reported as a running maximum rather than a delta, because the stored value is updated to the greater of the
-two and that is idempotent.
-
-A drain reports a bucket when **any** of its four counters moved, not only its call count. The counters of one
-observation are updated one after another, so a flush landing between them sees the call but not yet its error, its
-duration or its maximum; gating on calls alone would advance the watermarks past that call and skip the bucket next time,
-losing those for good. The maximum carries a watermark of its own, because it is a running maximum rather than a sum and
-there is no delta to notice it by. It is read before the gate and reported from that snapshot, so what is written is
-exactly what the watermark then claims was written.
-
-Buckets of a day that is over and whose counters have all been reported are dropped, which is what keeps the map bounded
-over a long uptime. Recording never propagates a failure: a usage counter must not be able to break the request it
-measures.
+The collector synchronizes bucket updates, drains and recovery of failed writes. Each bucket tracks calls,
+errors, total duration and maximum duration. On a drain, it compares all four counters with their last reported
+values, called watermarks. It reports the increases in the first three counters and the running maximum for
+the fourth. A bucket from a previous day can be removed once it has no unreported changes.
 
 ### Flush, `FeatureUsageFlushService`
 
-Runs on **every** node, not just the scheduling one, because each node accumulates its own counters and nothing else would
-persist them.
+Every core node flushes its own counters. The default interval is five minutes.
+Each update adds to the stored counts and total duration and keeps the larger maximum. If two nodes try to
+insert the first row for a bucket, the node that loses the race updates the row the other node inserted.
+This works on PostgreSQL and MySQL.
 
-The write is additive (`SET call_count = call_count + :delta`), so two nodes flushing the same bucket cannot overwrite
-each other. The insert is the only step that can conflict, and it happens at most once per bucket, so the loser of that
-race adds to the winner's row instead.
-
-There is deliberately **no** `ON CONFLICT` or `ON DUPLICATE KEY UPDATE`. Artemis runs on PostgreSQL and on MySQL, and one
-portable statement pair is worth more than the round trip an upsert would save on a job that runs every few minutes.
-
-Losing up to one flush interval on `kill -9` is accepted; that is why the interval is minutes. A graceful shutdown
-flushes first via `@PreDestroy`.
+The drain advances the watermarks before writing to the database. If a write fails, `reclaim` makes that
+bucket's changes available for the next flush. A write that committed before reporting an error can therefore
+be counted twice. On graceful shutdown, `flushOnShutdown` attempts to process pending observations before the
+final flush. An abrupt stop can lose observations that the node has yet to persist.
 
 ## Retirement detection
 
@@ -287,25 +276,34 @@ The same test keeps the catalogue honest in both directions:
 * every controller declares a feature;
 * every feature is served by an endpoint or recorded by a call to `FeatureUsageCollector.recordUsage`, so no entry reports
   "unused" forever;
-* every feature and area has an English and a German name, and every area an email message;
+* every feature and area has an English and a German name and a [digest translation](/developer/guidelines/server-development#assigning-endpoints-to-a-feature-for-the-usage-analysis) in each server message bundle;
 * no `@UsageInteraction` repeats what the verb implies, so every override is a decision;
 * handler methods that share a verb and path, and therefore one inventory row, agree on feature and interaction.
 
 ## The weekly digest email
 
 `FeatureUsageDigestService` builds the digest from `FeatureUsageQueryService.getOverview`, the same report the page shows,
-so the mail and the page can never disagree. It rolls the features up per product area, because a per-feature list is
-unreadable in an email, counts actions and views only, and leaves out the areas this deployment does not offer.
+so the mail and the page can never disagree. It tells the story of the page's Overview tab: the uses and the features used
+and not used with their change, the features that grew and declined most, the features that stopped, the features offered
+and not used, and the busiest product areas. It counts actions and views only and leaves out the areas this deployment does
+not offer.
 
-Two decisions are worth keeping:
+Three decisions are worth keeping:
 
-* **The week-over-week comparison** (`findFeatureCallsBetween` over the preceding equally long window, rolled up per area
-  with the same rules as the current one). A recurring email
-  that looks identical every week gets filtered; the direction of travel is what makes it worth opening. `changePercent()`
-  returns a boxed value so "no previous data" stays distinguishable from "no change".
-* **Areas with no use are listed as names, not rows.** What matters about them is only that they are on the list. An area
-  whose features only received automatic or system calls is one of them, and the number of such features is stated separately,
-  because that is what used to make an unused feature look busy.
+* **The comparison with the window before** comes from the overview itself, which loads the daily rows of both windows in
+  one query and rolls both up with the same rules. A recurring email that looks identical every week gets filtered; the
+  direction of travel is what makes it worth opening. `changePercent()` returns a boxed value so "no previous data" stays
+  distinguishable from "no change".
+* **A change is only named when it means something.** A feature needs at least `MIN_USES_FOR_CHANGE` uses in one of the two
+  windows and a change of at least `MIN_CHANGE_PERCENT`, so three uses against one never make the list. Changes are ranked by
+  the absolute difference, not by the percentage. The client applies the same rules in `feature-usage.util.ts`, which is why
+  the Overview and the mail agree.
+* **A feature that dropped to nothing is stopped, not declining.** It is used in the window before and not at all now, and is
+  listed in its own callout. It is left out of the list of never used features and of the declining features, so each feature
+  is named once.
+
+The areas table is cut to `MAX_AREAS` rows. It shows the busiest areas, keeps up to `MAX_IDLE_AREAS` areas that offer
+features and saw no use, because those are the ones worth noticing, and says how many areas it left out.
 
 `FeatureUsageDigestScheduleService` owns the guards, all of which exist to stop mail reaching a human inbox when it
 should not: the scheduling profile (otherwise every node sends its own copy), dev, test servers, the digest switch, the

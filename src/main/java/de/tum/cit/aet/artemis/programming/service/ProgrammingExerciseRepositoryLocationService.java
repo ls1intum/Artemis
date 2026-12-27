@@ -23,7 +23,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseReposito
 
 /**
  * Tells a coding agent where the git repositories of a programming exercise are and whether it may push to them, so that it can clone them with the
- * personal access token that it already holds.
+ * agent token that it already holds.
  */
 @Profile(PROFILE_CORE)
 @Lazy

@@ -53,7 +53,7 @@ test.describe('Exam import', { tag: '@slow' }, () => {
         await login(instructor, `/course-management/${targetCourse.id}/exams`);
         await page.getByTestId('import-exam-button').click();
         const dialog = page.getByRole('dialog');
-        await dialog.locator('input[name="searchExcercise"]').fill(sourceExam.title!);
+        await dialog.getByRole('searchbox').fill(sourceExam.title!);
         const row = dialog.locator('tbody tr', { hasText: sourceExam.title! });
         await expect(row).toHaveCount(1);
         await expect(row).toContainText(SEED_COURSES.exerciseManagement.title ?? '');
@@ -74,9 +74,9 @@ test.describe('Exam import', { tag: '@slow' }, () => {
         await examCreation.setVisibleDate(dayjs());
         await examCreation.setStartDate(dayjs().add(1, 'hour'));
         await examCreation.setEndDate(dayjs().add(2, 'hours'));
-        await expect(page.locator('#save-exam')).toBeEnabled();
+        await expect(page.locator('#save-entity')).toBeEnabled();
         const imported = page.waitForResponse((response) => response.url().includes('/exam-import') && response.request().method() === 'POST', { timeout: 120_000 });
-        await page.locator('#save-exam').click();
+        await page.locator('#save-entity').click();
         expect((await imported).status()).toBe(201);
         await expect(page.getByText(/imported successfully/i)).toBeVisible({ timeout: 60_000 });
         await page.locator('[data-testid="exam-import-progress-dismiss"]').click();

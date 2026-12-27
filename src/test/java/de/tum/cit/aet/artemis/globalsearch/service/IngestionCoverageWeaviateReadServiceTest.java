@@ -4,7 +4,7 @@ import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.dropIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertContent;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertMetadata;
-import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.recreateIrisContentCollections;
+import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.provideEmptyIrisContentCollections;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -14,6 +14,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import io.weaviate.client6.v1.api.WeaviateClient;
 import io.weaviate.client6.v1.api.collections.aggregate.GroupedBy;
 import io.weaviate.client6.v1.api.collections.query.Filter;
@@ -40,7 +41,7 @@ import io.weaviate.client6.v1.api.collections.query.Filter;
  * Weaviate indexing is asynchronous, so reads are wrapped in {@link org.awaitility.Awaitility} polls.
  */
 @EnabledIf("isWeaviateEnabled")
-class IngestionCoverageWeaviateReadServiceTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class IngestionCoverageWeaviateReadServiceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     @Autowired
     private IngestionCoverageWeaviateReadService coverageReadService;
@@ -65,13 +66,19 @@ class IngestionCoverageWeaviateReadServiceTest extends AbstractProgrammingIntegr
     @BeforeEach
     void setUp() throws Exception {
         clearMetadataForTestCourses();
-        recreateIrisContentCollections(weaviateClient);
+        provideEmptyIrisContentCollections(weaviateClient);
     }
 
     @AfterEach
     void tearDown() throws Exception {
         if (weaviateClient != null) {
             clearMetadataForTestCourses();
+        }
+    }
+
+    @AfterAll
+    static void dropCollections(@Autowired(required = false) WeaviateClient weaviateClient) throws Exception {
+        if (weaviateClient != null) {
             dropIrisContentCollections(weaviateClient);
         }
     }

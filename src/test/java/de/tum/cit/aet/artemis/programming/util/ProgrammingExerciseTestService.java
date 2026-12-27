@@ -348,10 +348,27 @@ public class ProgrammingExerciseTestService {
         userUtilService.addUsers(userPrefix, NUMBER_OF_STUDENTS + additionalStudents, additionalTutors + 1, additionalEditors + 1, additionalInstructors + 1);
     }
 
-    public void setup(MockDelegate mockDelegate, VersionControlService versionControlService) throws Exception {
+    /**
+     * Connects this service to the mocks of the calling test without creating anything. This is enough for tests that only call its helpers with exercises of their own.
+     *
+     * @param mockDelegate          the calling test, which mocks the continuous integration system
+     * @param versionControlService the version control service of the calling test
+     */
+    public void connect(MockDelegate mockDelegate, VersionControlService versionControlService) throws Exception {
         mockDelegate.resetMockProvider();
         this.mockDelegate = mockDelegate;
         this.versionControlService = versionControlService;
+    }
+
+    /**
+     * Connects this service to the mocks of the calling test and creates the course, the exam and the repositories that the test methods of this service work on.
+     * It is expensive, so call it only for tests that delegate to those methods.
+     *
+     * @param mockDelegate          the calling test, which mocks the continuous integration system
+     * @param versionControlService the version control service of the calling test
+     */
+    public void setup(MockDelegate mockDelegate, VersionControlService versionControlService) throws Exception {
+        connect(mockDelegate, versionControlService);
 
         course = courseUtilService.addEnrolledEmptyCourse(userPrefix);
         ExerciseGroup exerciseGroup = examUtilService.addEnrolledExerciseGroupWithExamAndCourse(true, userPrefix);
@@ -2831,6 +2848,12 @@ public class ProgrammingExerciseTestService {
     // TEST
     public void exportExamSolutionRepository_shouldReturnFileOrForbidden() throws Exception {
         Exam exam = examExercise.getExerciseGroup().getExam();
+        // the working time of the attempt is over, so that the example solution date alone decides
+        exam.setVisibleDate(ZonedDateTime.now().minusHours(6));
+        exam.setStartDate(ZonedDateTime.now().minusHours(5));
+        exam.setEndDate(ZonedDateTime.now().minusHours(3));
+        exam.setWorkingTime(2 * 60 * 60);
+        exam = examTestRepository.save(exam);
         examUtilService.addStudentExamWithUser(exam, userRepo.getUser());
         exercise = examExercise;
 
