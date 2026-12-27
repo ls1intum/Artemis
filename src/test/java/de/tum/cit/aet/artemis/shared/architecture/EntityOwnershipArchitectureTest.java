@@ -55,10 +55,8 @@ class EntityOwnershipArchitectureTest extends AbstractArchitectureTest {
      * change attached; {@code entity-ownership.mdx} records why each is still here.
      */
     private static final Set<String> ENTITIES_WITHOUT_A_DECLARED_PARENT = Set.of(
-            // one-to-one where the parent holds the pointer, so nothing in the schema ties the child to it
-            "de.tum.cit.aet.artemis.programming.domain.build.BuildPlan", "de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy",
-            "de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy",
-            "de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy");
+            // shared by several programming exercises that point at it, so there is no single parent it could name
+            "de.tum.cit.aet.artemis.programming.domain.build.BuildPlan");
 
     /**
      * Parents the database still lets be null. Each one is a shape that needs a decision before a constraint: the rows
@@ -104,7 +102,7 @@ class EntityOwnershipArchitectureTest extends AbstractArchitectureTest {
     void theRemainingWorkIsNotGrowing() {
         // The two lists are the backlog this test exists to shrink. Pinning their size makes an addition a deliberate
         // edit with a reviewer attached, rather than the path of least resistance when a new entity does not fit.
-        assertThat(ENTITIES_WITHOUT_A_DECLARED_PARENT).as("entities that cannot name a parent: move the foreign key onto the entity instead of adding to this list").hasSize(4);
+        assertThat(ENTITIES_WITHOUT_A_DECLARED_PARENT).as("entities that cannot name a parent: move the foreign key onto the entity instead of adding to this list").hasSize(1);
         assertThat(PARENTS_THAT_ARE_STILL_NULLABLE).as("parents the database still lets be null: require them instead of adding to this list").hasSize(2);
     }
 

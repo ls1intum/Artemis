@@ -335,7 +335,7 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `ProgrammingExerciseTestCase` | ProgrammingExercise `exercise_id` | Required | No |  |
 | `StaffGitToken` | Exercise `exercise_id` and User `user_id` | Required | No |  |
 | `StaticCodeAnalysisCategory` | ProgrammingExercise `exercise_id` | Required | No |  |
-| `SubmissionPolicy` and 2 subclasses | Exercise `exercise.submission_policy_id` | Held by the parent | **Yes** | The exercise points at it; nothing points back. |
+| `SubmissionPolicy` and 2 subclasses | ProgrammingExercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no association to it. |
 | `UserIdeMapping` | Ide `ide_id` and User `user_id` | Required (all) | No |  |
 | `UserSshPublicKey` | User `user_id` | Required | No |  |
 | `UserVCSAccessToken` | User `user_id` | Required | No | Cascades on user deletion. |
@@ -528,9 +528,9 @@ name.
 
 ## Where orphans are still possible
 
-Of the 175 tables behind the 214 entities, 116 have a required parent, 27 are roots by design, 23 are
+Of the 175 tables behind the 214 entities, 117 have a required parent, 27 are roots by design, 23 are
 join entities whose parents are all required and five carry a check constraint over alternative
-parents. That leaves **4 tables where the schema permits an orphan**, in two shapes.
+parents. That leaves **3 tables where the schema permits an orphan**, in two shapes.
 
 ### An owning foreign key that is nullable
 
@@ -550,13 +550,15 @@ reporting an empty category forever. The operation keeps the rows that still fin
 naming neither a student nor a team, and everything hanging off a result that has lost its
 submission or participation, which is a different orphan and still reachable.
 
-### One-to-one where the parent holds the pointer
+### A pointer that only the parent holds
 
-Two tables have no foreign key of their own. Nothing in the schema connects them to anything, and
-the only thing keeping them reachable is a nullable column on the parent: `SubmissionPolicy` and
-`BuildPlan`.
+`BuildPlan` has no foreign key of its own. Nothing in the schema connects it to anything, and the
+only thing keeping it reachable is a nullable column on the programming exercise. It is shared rather
+than owned: several programming exercises point at one build plan, so there is no single parent for it
+to name, and "at least one exercise still points at this row" is not a foreign key. It needs a cleanup
+instead.
 
-Moving the key onto the configuration is the fix, and it costs more than the migration. **The
+In a one-to-one, moving the key onto the child is the fix, and it costs more than the migration. **The
 parent-side association has to go with it**, not merely become `mappedBy`: the non-owning side of a
 `@OneToOne` cannot be lazy, so Hibernate issues a select per configuration to decide between null
 and a proxy. Leaving four such associations on `Course` turns one query for a course into five,
@@ -579,12 +581,10 @@ and a row that a failed creation left out, or that a node still running the prev
 the exercise during a rolling deployment, reads as the defaults in the Metis module, which inserts it before it first
 writes one: saving the Metis settings or a tutorial-group window calls `MetisExerciseConfigRepository.ensureExistsFor`.
 
-Two of them carry a further constraint. `BuildPlan` is shared rather than owned: several
-programming exercises point at one build plan, so there is no single parent for it to name, and "at
-least one exercise still points at this row" is not a foreign key — it needs a cleanup instead.
-`SubmissionPolicy` is written while a programming exercise is being created, before the exercise
-row exists, so moving its key means the exercise has to be saved first, reversing an order the
-creation path relies on in roughly a hundred places.
+`SubmissionPolicy` is the optional case: an exercise has at most one, so no default row exists and an empty slot
+means that the exercise has no policy. The creation and the import store the requested policy with
+`SubmissionPolicyRepository.createFor` once the exercise exists. Changing the type of a policy needs a new row, which
+`replaceFor` puts in the place of the previous one.
 
 `ScienceEvent.resourceId` is an untyped pointer with no foreign key, because the resource it names
 depends on the kind of event. That is why the event is listed as a root above: there is no
