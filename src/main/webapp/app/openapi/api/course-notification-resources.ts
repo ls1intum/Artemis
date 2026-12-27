@@ -57,7 +57,8 @@ export function getCourseNotificationsResource(courseId: Signal<number | undefin
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/notification/courses/${courseIdValue}${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/notification/courses/${courseIdValue}${query}`;
     });
 }

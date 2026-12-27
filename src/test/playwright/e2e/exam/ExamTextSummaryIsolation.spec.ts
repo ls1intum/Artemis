@@ -89,7 +89,7 @@ test.describe('Exam free-text summary isolation', { tag: '@slow' }, () => {
         await textExerciseEditor.typeSubmission(exerciseC.id!, ANSWER_C);
 
         await examParticipation.handInEarly();
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary();
 
         // Each exercise must show its OWN answer in its OWN summary card (scoped via #exercise-{id}).
         // Before the fix, every text editor showed the LAST exercise's answer (ANSWER_C) here.

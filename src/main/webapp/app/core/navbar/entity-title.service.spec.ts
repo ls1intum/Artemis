@@ -52,7 +52,6 @@ describe('EntityTitleService', () => {
     it.each([
         { type: EntityType.EXERCISE, ids: [1], url: 'exercise/exercises/1' },
         { type: EntityType.COURSE, ids: [1], url: 'course/courses/1' },
-        { type: EntityType.DIAGRAM, ids: [1], url: 'modeling/apollon-diagrams/1' },
         { type: EntityType.ORGANIZATION, ids: [1], url: 'core/organizations/1' },
     ])('fires a request to fetch the title after 3 seconds', async ({ type, ids, url }: { type: EntityType; ids: number[]; url: string }) => {
         // Use real timers with actual delay

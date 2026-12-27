@@ -257,10 +257,9 @@ def course_defaults(text: str, client: str, server: str, labels: dict, form: str
     rows = re.findall(r"(?m)^\|[ \t]*\*\*([^*|\n]+)\*\*[ \t]*\|[ \t]*([^|\n]+)\|", text)
     initial = dict(re.findall(r"(?m)^\s*this\.(\w+) = (\d+);", client))
     fields = dict(re.findall(r"(?m)^\s*private (?:static final )?(?:Integer|int) (\w+) = (\w+);", server))
-    titles = {key: value.get("title") for key, value in labels.items() if isinstance(value, dict)}
     problems = []
     for field in COURSE_FIELDS:
-        label = titles.get(field)
+        label = labels.get(field)
         values = [value.strip() for name, value in rows if name == label]
         expected = fields.get(field)
         expected = fields.get(expected, expected)  # Some fields share a named constant.
@@ -271,7 +270,7 @@ def course_defaults(text: str, client: str, server: str, labels: dict, form: str
     control = re.search(r'<input\b[^>]*\bformControlName="accuracyOfScores"[^>]*>', form)
     bounds = dict(re.findall(r'\b(min|max)="(\d+)"', control[0])) if control else {}
     expected_range = (bounds.get("min"), bounds.get("max"))
-    label = titles.get("accuracyOfScores") or ""
+    label = labels.get("accuracyOfScores") or ""
     ranges = re.findall(r"^\|\s*\*\*" + re.escape(label) + r"\*\*[^\n]*?\b(\d+) to (\d+) decimal places\b", text, re.M)
     if ranges != [expected_range]:
         problems.append(f"{rel(COURSE_GUIDE)}: check the score precision range, documented {ranges}, form {expected_range}")
@@ -726,7 +725,7 @@ def check(only: set[str] | None = None) -> list[str]:
             COURSE_GUIDE.read_text(encoding="utf-8"),
             read("src/main/webapp/app/course/shared/entities/course.model.ts"),
             read("src/main/java/de/tum/cit/aet/artemis/course/domain/Course.java"),
-            json.loads(read("src/main/webapp/i18n/en/course.json"))["artemisApp"]["course"],
+            json.loads(read("src/main/webapp/i18n/en/course.json"))["artemisApp"]["course"]["form"]["fields"],
             read("src/main/webapp/app/course/manage/update/course-update.component.html"),
         ))
     for name, function in PAGE_CHECKS.items():
@@ -748,7 +747,7 @@ def self_test() -> None:
     form = '<input min="1" max="9" formControlName="accuracyOfScores" />'
     client = "\n".join(f"this.{key} = 7;" for key in COURSE_FIELDS)
     server = "private static final int LIMIT = 7;\n" + "\n".join(f"private Integer {key} = LIMIT;" for key in COURSE_FIELDS)
-    labels = {key: {"title": key} for key in COURSE_FIELDS}
+    labels = {key: key for key in COURSE_FIELDS}
     assert not course_defaults(rows, client, server, labels, form)
     assert len(course_defaults(rows, client, server, labels, form.replace("9", "8"))) == 1
     assert len(course_defaults(rows, client, server, labels, "")) == 1

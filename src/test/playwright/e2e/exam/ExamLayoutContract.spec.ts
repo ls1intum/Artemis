@@ -239,7 +239,7 @@ test.describe('Exam layout contract', { tag: '@slow' }, () => {
 
         expect((await examStartEnd.finishExam()).status()).toBe(200);
 
-        await examStartEnd.pressShowSummary();
+        await examStartEnd.openSummary();
 
         await test.step('Summary', () => forEachViewport(page, (viewport) => expectExamSummaryLayout(page, viewport)));
     });

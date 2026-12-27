@@ -1,6 +1,6 @@
 import { SearchHighlightComponent } from 'app/admin/shared/search-highlight.component';
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, booleanAttribute, computed, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
@@ -12,21 +12,26 @@ import { QuizExercisePagingService } from 'app/quiz/manage/service/quiz-exercise
 import { PagingService } from 'app/exercise/services/paging.service';
 import { TextExercisePagingService } from 'app/text/manage/text-exercise/service/text-exercise-paging.service';
 import { ImportComponent } from 'app/shared-ui/import/import.component';
+import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
+import { ExerciseImportFromFileComponent } from 'app/exercise/import/from-file/exercise-import-from-file.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTableDirective, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ExerciseCourseTitlePipe } from 'app/foundation/pipes/exercise-course-title.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDurationFromSecondsPipe } from 'app/foundation/pipes/artemis-duration-from-seconds.pipe';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { QuizQuestionPreviewComponent } from 'app/quiz/manage/quiz-question-preview/quiz-question-preview.component';
@@ -37,6 +42,8 @@ export interface ExerciseImportDialogData {
     programmingLanguage?: ProgrammingLanguage;
     /** The course to import into, for the import from a file. */
     courseId?: number;
+    /** Whether an exported file can be imported as well. */
+    fileImport?: boolean;
 }
 
 /** The row the user asked a preview for, together with the complete quiz loaded for it. */
@@ -44,6 +51,8 @@ interface ExerciseImportPreview {
     exercise: Exercise;
     quiz: QuizExercise;
 }
+
+type ExerciseImportSource = 'artemis' | 'file';
 
 const DEFAULT_SORT_COLUMN = 'ID';
 
@@ -57,11 +66,15 @@ const DEFAULT_SORT_COLUMN = 'ID';
         TumAetUiTableSortableColumnComponent,
         FaIconComponent,
         TumAetUiCheckboxComponent,
-        TumAetUiInputDirective,
+        TumAetUiSearchFieldComponent,
+        TumAetUiSelectButtonComponent,
+        TumAetUiTagComponent,
         TumAetUiPaginatorComponent,
         TumAetUiTableDirective,
         ExerciseCourseTitlePipe,
         SearchHighlightComponent,
+        ImportRowDetailsComponent,
+        ExerciseImportFromFileComponent,
         ArtemisTranslatePipe,
         ArtemisDurationFromSecondsPipe,
         TumAetUiButtonComponent,
@@ -91,10 +104,19 @@ export class ExerciseImportComponent extends ImportComponent<Exercise> implement
         () => (this.dialogConfig?.data as ExerciseImportDialogData | undefined)?.programmingLanguage ?? this.programmingLanguage(),
     );
 
+    /** The course to import into, which the import from a file needs; for hosts that embed the component without dialog data. */
+    readonly courseId = input<number | undefined>();
+    /** Lets the user switch to the import of an exported file. */
+    readonly fileImport = input(false, { transform: booleanAttribute });
+    protected readonly isFileImportAvailable = computed(() => (this.dialogConfig?.data as ExerciseImportDialogData | undefined)?.fileImport ?? this.fileImport());
+    protected readonly sources: ExerciseImportSource[] = ['artemis', 'file'];
+    readonly source = signal<ExerciseImportSource>('artemis');
+
     readonly isCourseFilter = signal(true);
     readonly isExamFilter = signal(true);
 
     protected readonly faEye = faEye;
+    protected readonly faGraduationCap = faGraduationCap;
     protected readonly faArrowLeft = faArrowLeft;
     /** A preview shows the questions of a quiz, which the other exercise types do not have. */
     protected readonly isPreviewAvailable = computed(() => this.selectedExerciseType() === ExerciseType.QUIZ);

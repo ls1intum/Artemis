@@ -1,100 +1,77 @@
-@if (gradingScale().course) {
-    <div class="field-group mb-4">
-        <div class="flex flex-wrap gap-y-2">
-            <div class="w-auto">
-                <div>
-                    <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.gradingSystem.presentationType.title"></label>
-                    <jhi-help-icon text="artemisApp.gradingSystem.presentationType.description" />
-                </div>
-                <div>
-                    <jhi-mode-picker [options]="modePickerOptions" [value]="presentationsConfig().presentationType" (valueChange)="onPresentationTypeChange($event!)" />
-                </div>
-            </div>
-            @if (presentationsConfig().presentationType === BASIC && gradingScale().course !== undefined) {
-                <div class="w-auto">
-                    <div>
-                        <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.gradingSystem.basicPresentation.label"></label>
-                    </div>
-                    <div>
-                        <div class="flex items-stretch">
-                            <div class="flex items-center">
-                                <label
-                                    class="flex h-(--control-height) items-center rounded-l-md border border-(--border-color) bg-surface-hover px-4"
-                                    for="field_numberBasicPresentations"
-                                    jhiTranslate="artemisApp.gradingSystem.gradedPresentation.number"
-                                    >Number</label
-                                >
-                            </div>
-                            <input
-                                name="numBasicPresentations"
-                                id="field_numberBasicPresentations"
-                                type="number"
-                                min="1"
-                                step="1"
-                                pattern="\d*"
-                                required
-                                [max]="MAX_PRESENTATION_SCORE"
-                                class="w-full input-number-short"
-                                [ngModel]="gradingScale().course!.presentationScore"
-                                (ngModelChange)="updatePresentationScore($event)"
-                                tumAetUiInput
-                            />
-                        </div>
-                    </div>
-                </div>
-            }
-            @if (presentationsConfig().presentationType === GRADED) {
-                <div class="w-auto">
-                    <div>
-                        <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.gradingSystem.gradedPresentation.label"></label>
-                    </div>
-                    <div>
-                        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-stretch gap-y-2 sm:flex">
-                            <div class="flex items-center">
-                                <label
-                                    class="flex h-(--control-height) items-center rounded-l-md border border-(--border-color) bg-surface-hover px-4"
-                                    for="field_numberPresentations"
-                                    jhiTranslate="artemisApp.gradingSystem.gradedPresentation.number"
-                                ></label>
-                            </div>
-                            <input
-                                name="numPresentations"
-                                id="field_numberPresentations"
-                                type="number"
-                                min="1"
-                                step="1"
-                                pattern="\d*"
-                                required
-                                [max]="MAX_PRESENTATION_COUNT"
-                                class="w-full input-number-short"
-                                [ngModel]="presentationsConfig().presentationsNumber"
-                                (ngModelChange)="updatePresentationsNumber($event)"
-                                tumAetUiInput
-                            />
-                            <div class="flex items-center">
-                                <label
-                                    class="flex h-(--control-height) items-center rounded-l-md border border-(--border-color) bg-surface-hover px-4"
-                                    for="field_weightPresentations"
-                                    jhiTranslate="artemisApp.gradingSystem.gradedPresentation.weight"
-                                    >Combined Weight</label
-                                >
-                            </div>
-                            <input
-                                name="weightPresentations"
-                                id="field_weightPresentations"
-                                type="number"
-                                min="0"
-                                max="99"
-                                required
-                                class="w-full input-number-short"
-                                [ngModel]="presentationsConfig().presentationsWeight"
-                                (ngModelChange)="updatePresentationsWeight($event)"
-                                tumAetUiInput
-                            />
-                        </div>
-                    </div>
-                </div>
-            }
+@if (gradingScale().course; as course) {
+    <div>
+        <div class="form-field-label flex items-center gap-1">
+            <span jhiTranslate="artemisApp.gradingSystem.presentationType.title"></span>
+            <jhi-help-icon text="artemisApp.gradingSystem.presentationType.description" />
         </div>
+        <tumaet-ui-select-button
+            [options]="[
+                { value: NONE, label: ('artemisApp.gradingSystem.presentationType.none' | artemisTranslate) },
+                { value: BASIC, label: ('artemisApp.gradingSystem.presentationType.basic' | artemisTranslate) },
+                { value: GRADED, label: ('artemisApp.gradingSystem.presentationType.graded' | artemisTranslate) },
+            ]"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="presentationsConfig().presentationType"
+            (ngModelChange)="onPresentationTypeChange($event)"
+            [allowEmpty]="false"
+        />
     </div>
+    @if (presentationsConfig().presentationType === BASIC) {
+        <div class="form-fields mt-4">
+            <div>
+                <label class="form-field-label block" for="field_numberBasicPresentations" jhiTranslate="artemisApp.gradingSystem.gradedPresentation.number"></label>
+                <input
+                    name="numBasicPresentations"
+                    id="field_numberBasicPresentations"
+                    type="number"
+                    min="1"
+                    step="1"
+                    pattern="\d*"
+                    [max]="MAX_PRESENTATION_SCORE"
+                    required
+                    class="w-full"
+                    [ngModel]="course.presentationScore"
+                    (ngModelChange)="updatePresentationScore($event)"
+                    tumAetUiInput
+                />
+            </div>
+        </div>
+    }
+    @if (presentationsConfig().presentationType === GRADED) {
+        <div class="form-fields mt-4">
+            <div>
+                <label class="form-field-label block" for="field_numberPresentations" jhiTranslate="artemisApp.gradingSystem.gradedPresentation.number"></label>
+                <input
+                    name="numPresentations"
+                    id="field_numberPresentations"
+                    type="number"
+                    min="1"
+                    step="1"
+                    pattern="\d*"
+                    [max]="MAX_PRESENTATION_COUNT"
+                    required
+                    class="w-full"
+                    [ngModel]="presentationsConfig().presentationsNumber"
+                    (ngModelChange)="updatePresentationsNumber($event)"
+                    tumAetUiInput
+                />
+            </div>
+            <div>
+                <label class="form-field-label block" for="field_weightPresentations" jhiTranslate="artemisApp.gradingSystem.gradedPresentation.weight"></label>
+                <input
+                    name="weightPresentations"
+                    id="field_weightPresentations"
+                    type="number"
+                    min="0"
+                    max="99"
+                    required
+                    class="w-full"
+                    [ngModel]="presentationsConfig().presentationsWeight"
+                    (ngModelChange)="updatePresentationsWeight($event)"
+                    tumAetUiInput
+                />
+            </div>
+        </div>
+    }
 }

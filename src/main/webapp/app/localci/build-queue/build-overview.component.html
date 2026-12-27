@@ -160,9 +160,12 @@
             <tumaet-ui-tag severity="info" class="ms-1" [value]="(finishedBuildJobs()?.length || 0).toString()" />
         </tumaet-ui-button>
     </tumaet-ui-button-group>
-    <span
-        class="text-muted-color text-sm"
-        jhiTranslate="artemisApp.buildQueue.buildCapacityInfo"
-        [translateValues]="{ running: currentBuilds(), capacity: buildCapacity(), agents: onlineAgents() }"
-    ></span>
+    <!-- Only the administration loads the build agents, so a course has no capacity to show. -->
+    @if (isAdministrationView()) {
+        <span
+            class="text-muted-color text-sm"
+            jhiTranslate="artemisApp.buildQueue.buildCapacityInfo"
+            [translateValues]="{ running: currentBuilds(), capacity: buildCapacity(), agents: onlineAgents() }"
+        ></span>
+    }
 </ng-template>

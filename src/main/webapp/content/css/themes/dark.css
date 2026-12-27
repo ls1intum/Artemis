@@ -1,52 +1,54 @@
 /*
  * The dark theme: only the colours whose value differs from the light theme (light.css, which describes each of them).
- * The theme service sets `data-theme='dark'` on the root element.
+ * The theme service sets `data-theme='dark'` on the root element. Paper is white, so printed pages keep the light theme.
  */
 
-:root[data-theme='dark'] {
-    /* Central colors */
-    --body-color: #f8f9fa;
-    --text-body-secondary: #9aa4af;
-    --body-bg: #22272e;
-    --module-bg: #16191d;
-    --raised-bg: #2c323a;
-    --border-color: #434c56;
-    --primary: #3e8acc;
-    --primary-bg: #1d3247;
-    --success: #00bc8c;
-    --success-bg: #06291f;
-    --warning: #f39c12;
-    --warning-bg: #362203;
-    --warning-text: #f7b955;
-    --danger: #f0796c;
-    --danger-bg: #3a100c;
+@media not print {
+    :root[data-theme='dark'] {
+        /* Central colors */
+        --body-color: #f8f9fa;
+        --text-body-secondary: #9aa4af;
+        --body-bg: #22272e;
+        --module-bg: #16191d;
+        --raised-bg: #2c323a;
+        --border-color: #434c56;
+        --primary: #3e8acc;
+        --primary-bg: #1d3247;
+        --success: #00bc8c;
+        --success-bg: #06291f;
+        --warning: #f39c12;
+        --warning-bg: #362203;
+        --warning-text: #f7b955;
+        --danger: #f0796c;
+        --danger-bg: #3a100c;
 
-    /* Category colors: slightly lighter, so that icons can be seen on the dark areas */
-    --category-indigo: #686bf1;
-    --category-green: #0f8d61;
-    --category-amber: #c75c0a;
-    --category-pink: #de3781;
-    --category-teal: #128a81;
-    --category-slate: #6c7d95;
+        /* Category colors: slightly lighter, so that icons can be seen on the dark areas */
+        --category-indigo: #686bf1;
+        --category-green: #0f8d61;
+        --category-amber: #c75c0a;
+        --category-pink: #de3781;
+        --category-teal: #128a81;
+        --category-slate: #6c7d95;
 
-    /* Leagues of the quiz training */
-    --league-badge-diamond-color: hsl(195deg, 60%, 60%);
-    --league-badge-master-color: hsl(270deg, 60%, 60%);
+        /* Leagues of the quiz training */
+        --league-badge-diamond-color: hsl(195deg, 60%, 60%);
+        --league-badge-master-color: hsl(270deg, 60%, 60%);
 
-    /* Metis comprehension rating scale */
-    --rating-scale-lowest: #c0413f;
-    --rating-scale-low: #f2a0a0;
-    --rating-scale-neutral: #454541;
-    --rating-scale-high: #7fb1e8;
-    --rating-scale-highest: #2974d0;
-    --rating-scale-neutral-contrast: #f8f9fa;
-}
+        /* Metis comprehension rating scale */
+        --rating-scale-lowest: #c0413f;
+        --rating-scale-low: #f2a0a0;
+        --rating-scale-neutral: #454541;
+        --rating-scale-high: #7fb1e8;
+        --rating-scale-highest: #2974d0;
+        --rating-scale-neutral-contrast: #f8f9fa;
+    }
 
-/* `html:where(…)` keeps the specificity of an element selector, see the Apollon tokens in light.css. */
-html:where([data-theme='dark']),
-[data-theme='dark'] .artemis-apollon-theme {
-    --apollon-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 55%, transparent);
-    --apollon-swatch-orange: var(--category-amber);
-    --apollon-swatch-green: var(--category-green);
-    --apollon-swatch-teal: var(--category-teal);
+    /* `html:where(…)` keeps the specificity of an element selector, see the Apollon tokens in light.css. */
+    html:where([data-theme='dark']),
+    [data-theme='dark'] .artemis-apollon-theme {
+        --apollon-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 55%, transparent);
+        --apollon-swatch-orange: var(--category-amber);
+        --apollon-swatch-green: var(--category-green);
+        --apollon-swatch-teal: var(--category-teal);
+    }
 }

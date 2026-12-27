@@ -13,13 +13,13 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { MetisExerciseStatus } from '../model/metis-exercise-status';
 import { MetisStudentCheck } from '../model/metis-student-check';
 import { MetisAnswerRequest } from '../model/metis-answer-request';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class MetisStudentCheckApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

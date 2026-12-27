@@ -1,0 +1,196 @@
+name: Repository Checks
+
+# Checks that only read the sources: no Gradle build, no dependencies, no Docker. Each takes a few seconds, so they share
+# one runner and one checkout. Every check is a step of its own and runs even if another one failed; the last step names
+# the failed ones on the page of the run.
+#
+# The documentation, terminology and dead code checks run for every change, because a change in any area can break them:
+# a renamed class makes a page wrong, and removing the last caller of a class leaves the class behind. The other checks run
+# if the `detect-changes` job of ci.yml found a change in what they read. This is not part of ci-quality.yml, which a
+# pull request that changes only Markdown skips.
+#
+# What each script proves is documented in the script. See also documentation/docs/developer/guidelines/documentation.mdx,
+# terminology.mdx and dead-code.mdx. The client half of the dead code check runs in the client job of ci-quality.yml,
+# which has the dependencies installed.
+
+on:
+  workflow_call:
+    inputs:
+      commit_sha:
+        description: 'SHA to check. PR runs use the PR head SHA (matching ci-build.yml).'
+        required: true
+        type: string
+      pull_request_number:
+        description: 'Number of the pull request, for the advice about the pages that the change may have made wrong. Empty outside a pull request.'
+        required: false
+        default: ''
+        type: string
+      base_sha:
+        description: 'Base commit of the pull request, to compare review dates with.'
+        required: false
+        default: ''
+        type: string
+      check_translations:
+        description: 'The translation files or their checker changed.'
+        required: true
+        type: boolean
+      check_versions:
+        description: 'A file that names the Artemis version changed.'
+        required: true
+        type: boolean
+      check_skills:
+        description: 'The agent skills or their checker changed.'
+        required: true
+        type: boolean
+      check_exercise_images:
+        description: 'The exercise templates, their images or the tooling changed.'
+        required: true
+        type: boolean
+      check_changelog_layout:
+        description: 'The Liquibase changelogs or their checks changed.'
+        required: true
+        type: boolean
+
+permissions: {} # default-deny; the job grants only what it needs
+
+jobs:
+  repository-checks:
+    name: Documentation, Terminology, Dead Code and Consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # lists the files of the pull request
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit_sha }}
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # Self-tests come first in each check: the matchers decide what a check sees, so a regression there would pass silently.
+      - name: Dead code of the server
+        id: server-dead-code
+        run: |
+          python supporting_scripts/check_dead_code.py --self-test
+          python supporting_scripts/check_dead_code.py
+
+      # Repo-wide prose check: no "frontend", no "backend" (terminology-check: allow).
+      - name: Terminology
+        id: terminology
+        if: ${{ !cancelled() }}
+        run: |
+          python supporting_scripts/check_terminology.py --self-test
+          python supporting_scripts/check_terminology.py
+
+      - name: 'Documentation: sidebars, paths, class names, configuration and labels'
+        id: documentation-references
+        if: ${{ !cancelled() }}
+        run: |
+          python supporting_scripts/check_docs_references.py --self-test
+          python supporting_scripts/check_docs_references.py
+
+      - name: 'Documentation: versions, defaults, commands, routes, images, examples, removal markers and glossary'
+        id: documentation-consistency
+        if: ${{ !cancelled() }}
+        run: |
+          python supporting_scripts/check_docs_consistency.py --self-test
+          python supporting_scripts/check_docs_consistency.py
+
+      - name: 'Documentation: review dates'
+        id: documentation-review-dates
+        if: ${{ !cancelled() }}
+        run: |
+          node --test supporting_scripts/check-docs-freshness.test.mjs
+          node supporting_scripts/check-docs-freshness.mjs --validate
+
+      - name: 'Documentation: architecture diagrams are generated from their source'
+        id: documentation-diagrams
+        if: ${{ !cancelled() }}
+        run: python supporting_scripts/generate_architecture_diagrams.py --check
+
+      - name: 'Documentation: screenshot manifest'
+        id: documentation-screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          python supporting_scripts/check_docs_screenshots.py --self-test
+          python supporting_scripts/check_docs_screenshots.py
+
+      # Advice, never a failure: which pages mention what this pull request changes, and which edited pages kept an
+      # old review date. The author is the one who can compare the page with the code.
+      - name: 'Documentation: pages that the change may have made wrong'
+        if: ${{ !cancelled() && inputs.pull_request_number != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ inputs.pull_request_number }}
+          BASE_SHA: ${{ inputs.base_sha }}
+        run: |
+          set -Eeuo pipefail
+          gh api "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files" --paginate --jq '.[].filename' > "${RUNNER_TEMP}/changed-files.txt"
+          # The base commit is enough to read the old review dates; no history is needed.
+          fetch_result=0
+          git fetch --no-tags --depth=1 origin "${BASE_SHA}" || fetch_result=$?
+          {
+            echo "### Documentation that this change may have made wrong"
+            echo
+            node supporting_scripts/check-docs-freshness.mjs --impact --files-from "${RUNNER_TEMP}/changed-files.txt"
+            echo
+            if [ "$fetch_result" -eq 0 ]; then
+              node supporting_scripts/check-docs-freshness.mjs --unreviewed --base "${BASE_SHA}" --files-from "${RUNNER_TEMP}/changed-files.txt"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Translation keys
+        id: translation-keys
+        if: ${{ !cancelled() && inputs.check_translations }}
+        run: >-
+          python supporting_scripts/ci/translation-file-checker/translation_file_checker.py
+          --german-files src/main/webapp/i18n/de/
+          --english-files src/main/webapp/i18n/en/
+          --ignore-german-only-prefix modelingEditor.json:.artemisApp.modelingEditor.apollon
+
+      - name: Version in build.gradle, openapi.yaml and README.md
+        id: version
+        if: ${{ !cancelled() && inputs.check_versions }}
+        run: bash supporting_scripts/update_version.sh --check
+
+      - name: Agent skills
+        id: agent-skills
+        if: ${{ !cancelled() && inputs.check_skills }}
+        run: |
+          python supporting_scripts/check_skill_references.py --self-test
+          python supporting_scripts/check_skill_references.py
+
+      # Compares the versions that the templates pin with the template project of the configured image, read from the image
+      # repository at the tag. nightly-exercise-images.yml builds the exercises in the images without network access.
+      - name: Exercise templates match their image
+        id: exercise-images
+        if: ${{ !cancelled() && inputs.check_exercise_images }}
+        run: |
+          python -m unittest discover -s supporting_scripts/tests -p 'test_exercise_images.py'
+          python supporting_scripts/check_exercise_image_sync.py
+
+      # The checks that need a database run in ci-liquibase.yml.
+      - name: Layout of the Liquibase changelogs
+        id: changelog-layout
+        if: ${{ !cancelled() && inputs.check_changelog_layout }}
+        run: |
+          python supporting_scripts/liquibase/verify_schema.py --check layout
+          python supporting_scripts/liquibase/test_unbounded_text_guard.py
+
+      - name: Name the failed checks
+        if: failure()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          set -Eeuo pipefail
+          jq -r 'to_entries[] | select(.value.outcome == "failure") | "::error title=\(.key)::This check failed. Its step in the job log shows what to fix."' <<< "$STEPS"

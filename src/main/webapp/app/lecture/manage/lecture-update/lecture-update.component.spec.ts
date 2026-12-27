@@ -160,6 +160,7 @@ describe('LectureUpdateComponent', () => {
             isSavingContent: state.isSavingContent ?? (() => false),
             flushBufferedEdits: state.flushBufferedEdits ?? vi.fn(),
             recordingWorkActive: () => false,
+            isCreationFormOpen: () => false,
         } as any);
     }
 

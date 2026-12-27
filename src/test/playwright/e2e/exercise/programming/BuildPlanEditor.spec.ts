@@ -1,7 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
-import { dismissPasskeyReminderIfPresent } from '../../../support/dismissPasskeyReminder';
 import { test } from '../../../support/fixtures';
 import { SEED_COURSES } from '../../../support/seedData';
 import { admin, instructor } from '../../../support/users';
@@ -37,7 +36,6 @@ test.describe('Build plan editor', { tag: '@fast' }, () => {
         // saving triggers the template and solution builds of both containers, on top of the setup's builds
         test.setTimeout(600000);
         await login(instructor, `/course-management/${course.id}/programming-exercises/${exercise.id}/edit`);
-        await dismissPasskeyReminderIfPresent(page);
         const warning = page.getByTestId('active-exercise-build-warning');
         await expect(exerciseForm.modeSwitch).toBeVisible();
         await expect(warning).toHaveCount(0);
@@ -46,7 +44,6 @@ test.describe('Build plan editor', { tag: '@fast' }, () => {
         await expect(warning).toHaveCount(0);
 
         await page.goto(`/course-management/${course.id}/programming-exercises/${exercise.id}/edit-build-plan`);
-        await dismissPasskeyReminderIfPresent(page);
 
         await expect(warning).toBeVisible();
         await expect(warning).toContainText('students’ scores');
@@ -101,7 +98,6 @@ test.describe('Build plan editor', { tag: '@fast' }, () => {
     test('Keeps the settings of an only container visible while one of them is set', async ({ login, page }) => {
         test.setTimeout(600000);
         await login(instructor, `/course-management/${course.id}/programming-exercises/${exercise.id}/edit-build-plan`);
-        await dismissPasskeyReminderIfPresent(page);
 
         // a timeout set while there were two containers still takes effect after the second one is gone, so it has to stay in sight
         await page.getByTestId('add-container-button').click();

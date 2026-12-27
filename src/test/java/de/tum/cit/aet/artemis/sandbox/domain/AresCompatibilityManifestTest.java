@@ -27,7 +27,8 @@ class AresCompatibilityManifestTest {
 
     private static final List<Path> TEMPLATE_POLICIES = List.of(
             Path.of("src", "main", "resources", "templates", "java", "test", "gradle", "projectTemplate", "SecurityPolicy.yaml"),
-            Path.of("src", "main", "resources", "templates", "java", "test", "maven", "projectTemplate", "SecurityPolicy.yaml"));
+            Path.of("src", "main", "resources", "templates", "java", "test", "maven", "projectTemplate", "SecurityPolicy.yaml"),
+            Path.of("src", "main", "resources", "templates", "java", "test", "stageSecurityPolicy.yaml"));
 
     /** The start of a manifest with one release, whose fields follow. */
     private static final String RELEASE = "manifestVersion: 1\nreleases:\n  - ";
@@ -88,11 +89,12 @@ class AresCompatibilityManifestTest {
         assertThat(manifest.check(SecurityPolicySchema.VERIFIED_ARES_VERSION, FULL_POLICY)).isEqualTo(CompatibilityCheck.COMPATIBLE);
     }
 
-    @Test
-    void theVerifiedVersionAcceptsThePoliciesOfTheTemplates() throws IOException {
+    @ParameterizedTest
+    @ValueSource(strings = { "2.2.1", "2.2.2" })
+    void theBundledReleasesAcceptThePoliciesOfTheTemplates(String version) throws IOException {
         for (Path templatePolicy : TEMPLATE_POLICIES) {
             String policy = Files.readString(templatePolicy, StandardCharsets.UTF_8);
-            assertThat(manifest.check(SecurityPolicySchema.VERIFIED_ARES_VERSION, policy).verdict()).as(templatePolicy.toString()).isEqualTo(CompatibilityVerdict.COMPATIBLE);
+            assertThat(manifest.check(version, policy).verdict()).as(templatePolicy.toString()).isEqualTo(CompatibilityVerdict.COMPATIBLE);
         }
     }
 
@@ -237,12 +239,13 @@ class AresCompatibilityManifestTest {
     }
 
     @Test
-    void theBundledManifestOnlyNotesWhatChangesWithAres222() {
+    void theBundledManifestChecksAres222AndKeepsItsUpgradeNotes() {
         assertThat(manifest.release("2.2.2")).hasValueSatisfying(release -> {
-            assertThat(release.checkable()).isFalse();
+            assertThat(release.minimumFormatVersion()).isEqualTo(1);
+            assertThat(release.maximumFormatVersion()).isEqualTo(1);
             assertThat(release.upgradeNotes()).singleElement().asString().contains("java.lang", "java.io", "regardingPackageImports");
         });
-        assertThat(manifest.check("2.2.2", FULL_POLICY)).isEqualTo(CompatibilityCheck.UNVERIFIED);
+        assertThat(manifest.check("2.2.2", FULL_POLICY)).isEqualTo(CompatibilityCheck.COMPATIBLE);
         assertThat(manifest.release(SecurityPolicySchema.VERIFIED_ARES_VERSION)).hasValueSatisfying(release -> assertThat(release.upgradeNotes()).isEmpty());
     }
 
@@ -261,6 +264,7 @@ class AresCompatibilityManifestTest {
         assertThat(withNotes.upgradeNotes("2.2.1", "2.10.0")).containsExactly("two", "two again", "three", "ten");
         assertThat(withNotes.upgradeNotes("2.2.2", "2.3.0")).containsExactly("three");
         assertThat(withNotes.upgradeNotes("2.2.1", "2.2.5")).containsExactly("two", "two again");
+        assertThat(withNotes.check("2.2.2", FULL_POLICY)).isEqualTo(CompatibilityCheck.UNVERIFIED);
         assertThat(withNotes.release("2.3.0")).hasValueSatisfying(release -> assertThat(release.checkable()).isTrue());
     }
 
