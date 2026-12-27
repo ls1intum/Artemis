@@ -8,6 +8,7 @@ import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { EditCompetencyComponent } from 'app/atlas/manage/edit/edit-competency.component';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
+import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { Competency, CourseCompetencyProgress } from 'app/atlas/shared/entities/competency.model';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
@@ -28,6 +29,7 @@ describe('EditCompetencyComponent', () => {
             providers: [
                 MockProvider(LectureService),
                 MockProvider(CompetencyService),
+                MockProvider(CourseCompetencyService),
                 MockProvider(AlertService),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: Router, useClass: MockRouter },
@@ -72,24 +74,20 @@ describe('EditCompetencyComponent', () => {
         // mocking competency service
         const competencyService = TestBed.inject(CompetencyService);
 
-        const competencyOfResponse: Competency = {};
+        const competencyOfResponse = new Competency();
         competencyOfResponse.id = 1;
         competencyOfResponse.title = 'test';
         competencyOfResponse.description = 'lorem ipsum';
         competencyOfResponse.optional = true;
 
-        const competencyResponse: HttpResponse<Competency> = new HttpResponse({
-            body: competencyOfResponse,
-            status: 200,
-        });
         const courseProgress: CourseCompetencyProgress = { competencyId: 1, numberOfStudents: 8, numberOfMasteredStudents: 5, averageStudentScore: 90 };
         const competencyCourseProgressResponse: HttpResponse<CourseCompetencyProgress> = new HttpResponse({
             body: courseProgress,
             status: 200,
         });
 
-        const findByIdSpy = vi.spyOn(competencyService, 'findById').mockReturnValue(of(competencyResponse));
-        const getCourseProgressSpy = vi.spyOn(competencyService, 'getCourseProgress').mockReturnValue(of(competencyCourseProgressResponse));
+        const findByIdSpy = vi.spyOn(competencyService, 'findById').mockReturnValue(of(competencyOfResponse));
+        const getCourseProgressSpy = vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(competencyCourseProgressResponse));
 
         editCompetencyComponentFixture.detectChanges();
         const competencyFormComponent = editCompetencyComponentFixture.debugElement.query(By.directive(CompetencyFormComponent)).componentInstance;
@@ -110,18 +108,14 @@ describe('EditCompetencyComponent', () => {
         const router: Router = TestBed.inject(Router);
         const competencyService = TestBed.inject(CompetencyService);
 
-        const competencyDatabase: Competency = {};
+        const competencyDatabase = new Competency();
         competencyDatabase.id = 1;
         competencyDatabase.title = 'test';
         competencyDatabase.description = 'lorem ipsum';
         competencyDatabase.optional = true;
 
-        const findByIdResponse: HttpResponse<Competency> = new HttpResponse({
-            body: competencyDatabase,
-            status: 200,
-        });
-        const findByIdSpy = vi.spyOn(competencyService, 'findById').mockReturnValue(of(findByIdResponse));
-        vi.spyOn(competencyService, 'getCourseProgress').mockReturnValue(
+        const findByIdSpy = vi.spyOn(competencyService, 'findById').mockReturnValue(of(competencyDatabase));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(
             of(
                 new HttpResponse({
                     body: {},
@@ -139,17 +133,14 @@ describe('EditCompetencyComponent', () => {
             optional: false,
         };
 
-        const updateResponse: HttpResponse<Competency> = new HttpResponse({
-            body: changedUnit,
-            status: 200,
-        });
-        const updatedSpy = vi.spyOn(competencyService, 'update').mockReturnValue(of(updateResponse));
+        const updatedSpy = vi.spyOn(competencyService, 'update').mockReturnValue(of(changedUnit));
         const navigateSpy = vi.spyOn(router, 'navigate');
 
         const competencyForm = editCompetencyComponentFixture.debugElement.query(By.directive(CompetencyFormComponent)).componentInstance;
         competencyForm.formSubmitted.emit({
             title: changedUnit.title,
             description: changedUnit.description,
+            masteryThreshold: changedUnit.masteryThreshold,
             optional: changedUnit.optional,
             lectureUnitLinks: changedUnit.lectureUnitLinks,
         });
@@ -161,9 +152,11 @@ describe('EditCompetencyComponent', () => {
     it('should stay on the page and keep the input after a failed update', () => {
         const router = TestBed.inject(Router);
         const competencyService = TestBed.inject(CompetencyService);
-        const stored: Competency = { id: 1, title: 'Stored title' };
-        vi.spyOn(competencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: stored })));
-        vi.spyOn(competencyService, 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
+        const stored = new Competency();
+        stored.id = 1;
+        stored.title = 'Stored title';
+        vi.spyOn(competencyService, 'findById').mockReturnValue(of(stored));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
         vi.spyOn(competencyService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
         const navigateSpy = vi.spyOn(router, 'navigate');
         editCompetencyComponentFixture.detectChanges();

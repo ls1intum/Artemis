@@ -7,6 +7,7 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
+import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { CompetencyLectureUnitLink, CourseCompetencyProgress } from 'app/atlas/shared/entities/competency.model';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
@@ -28,6 +29,7 @@ describe('EditPrerequisiteComponent', () => {
             providers: [
                 MockProvider(LectureService),
                 MockProvider(PrerequisiteService),
+                MockProvider(CourseCompetencyService),
                 MockProvider(AlertService),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: Router, useClass: MockRouter },
@@ -73,24 +75,20 @@ describe('EditPrerequisiteComponent', () => {
         const lectureUnit = new TextUnit();
         lectureUnit.id = 1;
 
-        const competencyOfResponse: Prerequisite = {};
+        const competencyOfResponse = new Prerequisite();
         competencyOfResponse.id = 1;
         competencyOfResponse.title = 'test';
         competencyOfResponse.description = 'lorem ipsum';
         competencyOfResponse.optional = true;
         competencyOfResponse.lectureUnitLinks = [new CompetencyLectureUnitLink(competencyOfResponse, lectureUnit, 1)];
 
-        const competencyResponse: HttpResponse<Prerequisite> = new HttpResponse({
-            body: competencyOfResponse,
-            status: 200,
-        });
         const competencyCourseProgressResponse: HttpResponse<CourseCompetencyProgress> = new HttpResponse({
             body: { competencyId: 1, numberOfStudents: 8, numberOfMasteredStudents: 5, averageStudentScore: 90 } as CourseCompetencyProgress,
             status: 200,
         });
 
-        const findByIdSpy = vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(competencyResponse));
-        const getCourseProgressSpy = vi.spyOn(prerequisiteService, 'getCourseProgress').mockReturnValue(of(competencyCourseProgressResponse));
+        const findByIdSpy = vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(competencyOfResponse));
+        const getCourseProgressSpy = vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(competencyCourseProgressResponse));
 
         editPrerequisiteComponentFixture.detectChanges();
         const competencyFormComponent = editPrerequisiteComponentFixture.debugElement.query(By.directive(PrerequisiteFormComponent)).componentInstance;
@@ -114,19 +112,15 @@ describe('EditPrerequisiteComponent', () => {
         const textUnit = new TextUnit();
         textUnit.id = 1;
 
-        const competencyDatabase: Prerequisite = {};
+        const competencyDatabase = new Prerequisite();
         competencyDatabase.id = 1;
         competencyDatabase.title = 'test';
         competencyDatabase.description = 'lorem ipsum';
         competencyDatabase.optional = true;
         competencyDatabase.lectureUnitLinks = [new CompetencyLectureUnitLink(competencyDatabase, textUnit, 1)];
 
-        const findByIdResponse: HttpResponse<Prerequisite> = new HttpResponse({
-            body: competencyDatabase,
-            status: 200,
-        });
-        const findByIdSpy = vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(findByIdResponse));
-        vi.spyOn(prerequisiteService, 'getCourseProgress').mockReturnValue(
+        const findByIdSpy = vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(competencyDatabase));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(
             of(
                 new HttpResponse({
                     body: {},
@@ -144,17 +138,14 @@ describe('EditPrerequisiteComponent', () => {
             optional: false,
         };
 
-        const updateResponse: HttpResponse<Prerequisite> = new HttpResponse({
-            body: changedUnit,
-            status: 200,
-        });
-        const updatedSpy = vi.spyOn(prerequisiteService, 'update').mockReturnValue(of(updateResponse));
+        const updatedSpy = vi.spyOn(prerequisiteService, 'update').mockReturnValue(of(changedUnit));
         const navigateSpy = vi.spyOn(router, 'navigate');
 
         const competencyForm = editPrerequisiteComponentFixture.debugElement.query(By.directive(PrerequisiteFormComponent)).componentInstance;
         competencyForm.formSubmitted.emit({
             title: changedUnit.title,
             description: changedUnit.description,
+            masteryThreshold: changedUnit.masteryThreshold,
             optional: changedUnit.optional,
             lectureUnitLinks: changedUnit.lectureUnitLinks,
         });
@@ -166,9 +157,11 @@ describe('EditPrerequisiteComponent', () => {
     it('should stay on the page and keep the input after a failed update', () => {
         const router = TestBed.inject(Router);
         const prerequisiteService = TestBed.inject(PrerequisiteService);
-        const stored: Prerequisite = { id: 1, title: 'Stored title' };
-        vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(new HttpResponse({ body: stored })));
-        vi.spyOn(prerequisiteService, 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
+        const stored = new Prerequisite();
+        stored.id = 1;
+        stored.title = 'Stored title';
+        vi.spyOn(prerequisiteService, 'findById').mockReturnValue(of(stored));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
         vi.spyOn(prerequisiteService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
         const navigateSpy = vi.spyOn(router, 'navigate');
         editPrerequisiteComponentFixture.detectChanges();

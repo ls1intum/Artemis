@@ -1,23 +1,24 @@
+import { vi } from 'vitest';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Competency, CompetencyWithTailRelationDTO, CourseCompetency, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyExerciseLink, CourseCompetency, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { MockExerciseService } from 'test/helpers/mocks/service/mock-exercise.service';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { take } from 'rxjs/operators';
 import { CompetencyPageableSearch, SearchResult, SortingOrder } from 'app/foundation/pagination/pageable-table';
-import { CompetencyWithTailRelationResponseDTO, CourseCompetencyResponseDTO, toCompetency, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { toCompetency, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CourseCompetencyResponse } from 'app/openapi/model/course-competency-response';
 
 describe('CourseCompetencyService', () => {
     let courseCompetencyService: CourseCompetencyService;
     let httpTestingController: HttpTestingController;
-    let defaultCompetencies: CourseCompetencyResponseDTO[];
+    let defaultCompetencies: CourseCompetencyResponse[];
     let expectedResultCompetency: any;
-
-    let resultImportAll: HttpResponse<CompetencyWithTailRelationDTO[]>;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -68,25 +69,60 @@ describe('CourseCompetencyService', () => {
         expect(expectedResultCompetency.body).toEqual(expected);
     });
 
-    it('should import all competencies of a course', () => {
-        const returnedFromService: CompetencyWithTailRelationResponseDTO[] = [{ competency: Object.assign({}, defaultCompetencies.first()!, { id: 1 }), tailRelations: [] }];
-        const expected = returnedFromService.map((entry) => {
-            const mapped = new CompetencyWithTailRelationDTO();
-            mapped.competency = entry.competency ? toCompetency(entry.competency) : undefined;
-            mapped.tailRelations = [];
-            return mapped;
-        });
+    it('should get the progress of a student in a competency', () => {
+        const progress = { progress: 20, confidence: 50 };
+        courseCompetencyService.getProgress(2, 1).subscribe((response) => (expectedResultCompetency = response));
 
-        courseCompetencyService
-            .importAll(1, 2, true)
-            .pipe(take(1))
-            .subscribe((resp) => (resultImportAll = resp));
+        httpTestingController.expectOne({ method: 'GET', url: 'api/atlas/courses/1/course-competencies/2/student-progress?refresh=false' }).flush(progress);
 
-        const req = httpTestingController.expectOne({ method: 'POST' });
-        req.flush(returnedFromService);
-
-        expect(resultImportAll.body).toEqual(expected);
+        expect(expectedResultCompetency.body).toEqual(progress);
     });
+
+    it('should get the progress of the course in a competency', () => {
+        const progress = { competencyId: 2, numberOfStudents: 8, numberOfMasteredStudents: 5, averageStudentScore: 90 };
+        courseCompetencyService.getCourseProgress(2, 1).subscribe((response) => (expectedResultCompetency = response));
+
+        httpTestingController.expectOne({ method: 'GET', url: 'api/atlas/courses/1/course-competencies/2/course-progress' }).flush(progress);
+
+        expect(expectedResultCompetency.body).toEqual(progress);
+    });
+
+    it('should request the generation of competencies from a course description', () => {
+        const next = vi.fn();
+        courseCompetencyService.generateCompetenciesFromCourseDescription(1, 'Lorem ipsum', []).subscribe(next);
+
+        const req = httpTestingController.expectOne({ method: 'POST', url: 'api/atlas/courses/1/course-competencies/generate-from-description' });
+        expect(req.request.body).toEqual({ courseDescription: 'Lorem ipsum', currentCompetencies: [] });
+        req.flush(null);
+
+        expect(next).toHaveBeenCalledOnce();
+    });
+
+    it('should get the titles of the other competencies', () => {
+        courseCompetencyService.getCourseCompetencyTitles(1, 2).subscribe((response) => (expectedResultCompetency = response));
+
+        httpTestingController.expectOne({ method: 'GET', url: 'api/atlas/courses/1/course-competencies/titles?excludeId=2' }).flush(['title1', 'title2']);
+
+        expect(expectedResultCompetency.body).toEqual(['title1', 'title2']);
+    });
+
+    it('should set the access rights of the course and the linked exercises', () => {
+        const accountService = TestBed.inject(AccountService);
+        const courseRightsSpy = vi.spyOn(accountService, 'setAccessRightsForCourse');
+        const exerciseRightsSpy = vi.spyOn(accountService, 'setAccessRightsForExercise');
+        const course = { id: 1 };
+        const exercise = new TextExercise(undefined, undefined);
+        const competency = new Competency();
+        competency.course = course;
+        competency.exerciseLinks = [new CompetencyExerciseLink(competency, exercise, 1)];
+
+        courseCompetencyService.postProcessCompetency(competency);
+
+        expect(courseRightsSpy).toHaveBeenCalledExactlyOnceWith(course);
+        expect(exerciseRightsSpy).toHaveBeenCalledExactlyOnceWith(exercise);
+        expect(exercise.course).toBe(course);
+    });
+
     describe('getForImport', () => {
         const search: CompetencyPageableSearch = {
             page: 1,
