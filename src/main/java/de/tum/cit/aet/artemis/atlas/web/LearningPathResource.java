@@ -82,6 +82,8 @@ public class LearningPathResource {
 
     private static final String NOT_FOUND = "The learning path does not exist.";
 
+    private static final String COURSE_NOT_FOUND = "The course does not exist.";
+
     private final CourseService courseService;
 
     private final CourseRepository courseRepository;
@@ -127,6 +129,7 @@ public class LearningPathResource {
     @ApiResponse(responseCode = "200", description = "Learning paths were enabled. The response has no body.", content = @Content)
     @ApiResponse(responseCode = "400", description = "Learning paths are already enabled for the course.", content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
     public ResponseEntity<Void> enableLearningPathsForCourse(@PathVariable long courseId) {
         log.debug("REST request to enable learning paths for course with id: {}", courseId);
         Course course = courseRepository.findWithEagerCompetenciesAndPrerequisitesByIdElseThrow(courseId);
@@ -152,6 +155,7 @@ public class LearningPathResource {
     @ApiResponse(responseCode = "200", description = "The missing learning paths were generated. The response has no body.", content = @Content)
     @ApiResponse(responseCode = "400", description = NOT_ENABLED, content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
     public ResponseEntity<Void> generateMissingLearningPathsForCourse(@PathVariable long courseId) {
         log.debug("REST request to generate missing learning paths for course with id: {}", courseId);
         Course course = courseRepository.findWithEagerCompetenciesAndPrerequisitesByIdElseThrow(courseId);
@@ -218,6 +222,7 @@ public class LearningPathResource {
     @Operation(summary = "Get the health of the learning paths of a course")
     @ApiResponse(responseCode = "200", description = "The health status. A healthy course has an empty status, which is omitted from the response.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathHealthDTO> getHealthStatusForCourse(@PathVariable long courseId) {
         log.debug("REST request to get health status of learning paths in course with id: {}", courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
@@ -278,7 +283,7 @@ public class LearningPathResource {
     @GetMapping("courses/{courseId}/learning-path/competency-instructor-graph")
     @FeatureToggle(Feature.LearningPaths)
     @EnforceAtLeastInstructorInCourse
-    @Operation(summary = "Get the competency graph of a course", description = "Each node carries the average mastery progress of the students, from 0 to 1.")
+    @Operation(summary = "Get the competency graph of a course", description = "Each node carries the average mastery progress, from 0 to 1, of the students whose progress in the competency is above 0.")
     @ApiResponse(responseCode = "200", description = "The competency graph. Empty node or edge lists are omitted.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<LearningPathCompetencyGraphDTO> getLearningPathCompetencyInstructorGraph(@PathVariable long courseId) {
@@ -301,6 +306,7 @@ public class LearningPathResource {
     @EnforceAtLeastStudent
     @Operation(summary = "Get the navigation of a learning path relative to a learning object")
     @ApiResponse(responseCode = "200", description = "The navigation. A missing predecessor, current or successor learning object is omitted.")
+    @ApiResponse(responseCode = "400", description = "A query parameter is missing or invalid.", content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathNavigationDTO> getRelativeLearningPathNavigation(@PathVariable @Valid long learningPathId, @RequestParam long learningObjectId,
@@ -316,14 +322,14 @@ public class LearningPathResource {
 
     /**
      * GET learning-paths/:learningPathId/navigation : Gets the navigation information for the learning path.
-     * The current learning object is the next uncompleted learning object in the learning path or the last completed learning object if all are completed.
+     * The current learning object is the next uncompleted learning object in the learning path. If all are completed, there is none and the last completed one is the predecessor.
      *
      * @param learningPathId the id of the learning path for which the navigation information should be fetched
      * @return the ResponseEntity with status 200 (OK) and with body the navigation information
      */
     @GetMapping("learning-paths/{learningPathId}/navigation")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the navigation of a learning path", description = "The current learning object is the next uncompleted one, or the last completed one if all are completed.")
+    @Operation(summary = "Get the navigation of a learning path", description = "The current learning object is the next uncompleted one. If all are completed, there is none and the last completed one is the predecessor.")
     @ApiResponse(responseCode = "200", description = "The navigation. A missing predecessor, current or successor learning object is omitted.")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
@@ -418,7 +424,7 @@ public class LearningPathResource {
      */
     @GetMapping("learning-paths/{learningPathId}/competency-progress")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get the competency progress of a learning path", description = "Returns the stored progress of the owner in every competency of the learning path.")
+    @Operation(summary = "Get the competency progress of a learning path", description = "Returns the stored progress of the owner in every competency of the course. Without stored progress, a competency has the progress 100 if it has no learning objects, else 0.")
     @ApiResponse(responseCode = "200", description = "The progress in each competency, in no particular order")
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)

@@ -2306,6 +2306,7 @@ paths:
         '400': {description: Learning paths are not enabled for the course.}
         '403': {description: 'The caller lacks the required role or access to the
             learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
   /api/atlas/courses/{courseId}/learning-paths/enable:
     put:
       tags: [learning-path]
@@ -2323,6 +2324,7 @@ paths:
         '400': {description: Learning paths are already enabled for the course.}
         '403': {description: 'The caller lacks the required role or access to the
             learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
   /api/atlas/courses/{courseId}/competencies:
     get:
       tags: [competency]
@@ -10323,6 +10325,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LearningPathNavigation'}
+        '400': {description: A query parameter is missing or invalid.}
         '403': {description: 'The caller lacks the required role or access to the
             learning path, or the LearningPaths feature toggle is disabled.'}
         '404': {description: The learning path does not exist.}
@@ -10330,8 +10333,8 @@ paths:
     get:
       tags: [learning-path]
       summary: Get the navigation of a learning path
-      description: The current learning object is the next uncompleted one, or the
-        last completed one if all are completed.
+      description: The current learning object is the next uncompleted one. If all
+        are completed, there is none and the last completed one is the predecessor.
       operationId: LearningPath_getLearningPathNavigation
       parameters:
       - name: learningPathId
@@ -10373,7 +10376,8 @@ paths:
       tags: [learning-path]
       summary: Get the competency progress of a learning path
       description: Returns the stored progress of the owner in every competency of
-        the learning path.
+        the course. Without stored progress, a competency has the progress 100 if
+        it has no learning objects, else 0.
       operationId: LearningPath_getCompetencyProgressForLearningPath
       parameters:
       - name: learningPathId
@@ -10564,8 +10568,8 @@ paths:
     get:
       tags: [learning-path]
       summary: Get the competency graph of a course
-      description: Each node carries the average mastery progress of the students,
-        from 0 to 1.
+      description: Each node carries the average mastery progress, from 0 to 1, of
+        the students whose progress in the competency is above 0.
       operationId: LearningPath_getLearningPathCompetencyInstructorGraph
       parameters:
       - name: courseId
@@ -10617,6 +10621,7 @@ paths:
               schema: {$ref: '#/components/schemas/LearningPathHealth'}
         '403': {description: 'The caller lacks the required role or access to the
             learning path, or the LearningPaths feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
   /api/atlas/courses/{courseId}/competencies/{competencyId}:
     get:
       tags: [competency]

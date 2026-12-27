@@ -66,7 +66,7 @@ export function getCompetencyOrderForLearningPathResource(learningPathId: Signal
 
 /**
  * Get the competency progress of a learning path
- * Returns the stored progress of the owner in every competency of the learning path.
+ * Returns the stored progress of the owner in every competency of the course. Without stored progress, a competency has the progress 100 if it has no learning objects, else 0.
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param learningPathId
  */
@@ -151,7 +151,7 @@ export function getLearningPathCompetencyGraphResource(learningPathId: Signal<nu
 
 /**
  * Get the competency graph of a course
- * Each node carries the average mastery progress of the students, from 0 to 1.
+ * Each node carries the average mastery progress, from 0 to 1, of the students whose progress in the competency is above 0.
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
  */
@@ -183,7 +183,7 @@ export function getLearningPathForCurrentUserResource(courseId: Signal<number | 
 
 /**
  * Get the navigation of a learning path
- * The current learning object is the next uncompleted one, or the last completed one if all are completed.
+ * The current learning object is the next uncompleted one. If all are completed, there is none and the last completed one is the predecessor.
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param learningPathId
  */

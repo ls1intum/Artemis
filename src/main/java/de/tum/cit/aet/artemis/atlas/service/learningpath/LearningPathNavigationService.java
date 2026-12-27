@@ -44,8 +44,8 @@ public class LearningPathNavigationService {
     }
 
     /**
-     * Get the navigation for the given learning path. The current learning object is the next uncompleted learning object in the learning path or the last completed learning
-     * object if all are completed.
+     * Get the navigation for the given learning path. The current learning object is the next uncompleted learning object in the learning path. If all are completed, there is none
+     * and the last completed one is the predecessor.
      *
      * @param learningPath the learning path
      * @return the navigation
