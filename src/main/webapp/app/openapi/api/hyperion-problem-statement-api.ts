@@ -84,7 +84,8 @@ export class HyperionProblemStatementApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'skipThreadContext', skipThreadContext);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/programming-exercises/${exerciseId}/consistency-check${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/hyperion/programming-exercises/${exerciseId}/consistency-check${query}`;
         return this.http.post<ConsistencyCheckResponse>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

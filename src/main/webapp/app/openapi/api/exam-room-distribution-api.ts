@@ -42,7 +42,8 @@ export class ExamRoomDistributionApi {
         appendQueryParam(queryParams, 'useOnlyDefaultLayouts', useOnlyDefaultLayouts);
         appendQueryParam(queryParams, 'reserveFactor', reserveFactor);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/distribute-registered-students${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/distribute-registered-students${query}`;
         return this.http.post<void>(url, requestBody, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -72,7 +73,8 @@ export class ExamRoomDistributionApi {
         appendQueryParam(queryParams, 'reserveFactor', reserveFactor);
         appendQueryParam(queryParams, 'examRoomIds', examRoomIds);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/rooms/distribution-capacities${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/rooms/distribution-capacities${query}`;
         return this.http.get<ExamDistributionCapacity>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

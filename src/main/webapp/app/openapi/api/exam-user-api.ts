@@ -55,7 +55,8 @@ export class ExamUserApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'includeAll', includeAll);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/verify-exam-users${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/verify-exam-users${query}`;
         return this.http.get<Array<ExamUserAttendanceCheck>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -81,7 +82,8 @@ export class ExamUserApi {
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         appendQueryParam(queryParams, 'filterProp', filterProp);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/exam-students/paged${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/exam-students/paged${query}`;
         return this.http.get<Array<ExamStudent>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
@@ -128,7 +130,8 @@ export class ExamUserApi {
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'size', size);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/students/search${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/students/search${query}`;
         return this.http.get<Array<UserForRegistration>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 

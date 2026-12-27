@@ -56,7 +56,8 @@ export class GlobalSearchApi {
         appendQueryParam(queryParams, 'limit', limit);
         appendQueryParam(queryParams, 'courseId', courseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/search${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/search${query}`;
         return this.http.get<Array<GlobalSearchResult>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

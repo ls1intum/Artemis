@@ -188,7 +188,8 @@ export class ExamApi {
         appendQueryParam(queryParams, 'size', size);
         appendQueryParam(queryParams, 'sort', sort);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/exams/active${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/exams/active${query}`;
         return this.http.get<Array<ActiveExam>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
@@ -212,7 +213,8 @@ export class ExamApi {
         appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
         appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/exams${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/exams${query}`;
         return this.http.get<SearchResultPageDTOExamForImportList>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -250,7 +252,8 @@ export class ExamApi {
         appendQueryParam(queryParams, 'ipOutsideOfRange', ipOutsideOfRange);
         appendQueryParam(queryParams, 'ipSubnet', ipSubnet);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/suspicious-sessions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/suspicious-sessions${query}`;
         return this.http.get<Array<SuspiciousExamSessions>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -290,7 +293,8 @@ export class ExamApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'withExerciseGroups', withExerciseGroups);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}${query}`;
         return this.http.get<ExamGetExam200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -517,7 +521,8 @@ export class ExamApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'importId', importId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exam-import${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exam-import${query}`;
         return this.http.post<ExamImportResult>(url, examImport, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -545,7 +550,8 @@ export class ExamApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'withParticipationsAndSubmission', withParticipationsAndSubmission);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/students${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/students${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -563,7 +569,8 @@ export class ExamApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'withParticipationsAndSubmission', withParticipationsAndSubmission);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/students/${studentLoginPath}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/students/${studentLoginPath}${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

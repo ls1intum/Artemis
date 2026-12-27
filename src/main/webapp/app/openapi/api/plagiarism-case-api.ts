@@ -121,7 +121,8 @@ export class PlagiarismCaseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'exerciseId', exerciseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/plagiarism/courses/${courseId}/plagiarism-cases${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/plagiarism/courses/${courseId}/plagiarism-cases${query}`;
         return this.http.get<{ [key: string]: PlagiarismCaseInfo; }>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

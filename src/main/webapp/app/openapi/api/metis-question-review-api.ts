@@ -68,7 +68,8 @@ export class MetisQuestionReviewApi {
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'size', size);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/metis/exercises/${exerciseId}/review${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/metis/exercises/${exerciseId}/review${query}`;
         return this.http.get<MetisReviewPage>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

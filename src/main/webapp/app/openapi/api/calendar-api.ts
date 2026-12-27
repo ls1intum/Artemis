@@ -40,7 +40,8 @@ export class CalendarApi {
         appendQueryParam(queryParams, 'filterOptions', filterOptions);
         appendQueryParam(queryParams, 'language', language);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/calendar/courses/${courseId}/calendar-events-ics${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/calendar/courses/${courseId}/calendar-events-ics${query}`;
         return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'text' });
     }
 
@@ -69,7 +70,8 @@ export class CalendarApi {
         appendQueryParam(queryParams, 'timeZone', timeZone);
         appendQueryParam(queryParams, 'language', language);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/calendar/courses/${courseId}/calendar-events${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/calendar/courses/${courseId}/calendar-events${query}`;
         return this.http.get<{ [key: string]: Array<CalendarEvent>; }>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

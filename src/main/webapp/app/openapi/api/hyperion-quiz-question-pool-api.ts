@@ -72,7 +72,8 @@ export class HyperionQuizQuestionPoolApi {
         appendQueryParam(queryParams, 'competencyIds', competencyIds);
         appendQueryParam(queryParams, 'lectureUnitIds', lectureUnitIds);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${query}`;
         return this.http.delete<QuizQuestionPoolDeletion>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -126,7 +127,8 @@ export class HyperionQuizQuestionPoolApi {
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'size', size);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${query}`;
         return this.http.get<QuizQuestionPoolPage>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

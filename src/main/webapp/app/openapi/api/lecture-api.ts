@@ -64,7 +64,8 @@ export class LectureApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'deleteTumLiveRecordings', deleteTumLiveRecordings);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -86,7 +87,8 @@ export class LectureApi {
         appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures${query}`;
         return this.http.get<SearchResultPageDTOSimpleLecture>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -190,7 +192,8 @@ export class LectureApi {
         appendQueryParam(queryParams, 'sourceLectureId', sourceLectureId);
         appendQueryParam(queryParams, 'courseId', courseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/import${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/import${query}`;
         return this.http.post<SimpleLecture>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

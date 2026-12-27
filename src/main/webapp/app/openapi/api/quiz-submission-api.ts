@@ -38,7 +38,8 @@ export class QuizSubmissionApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submit', submit);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/quiz/exercises/${exerciseId}/submissions/live${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/quiz/exercises/${exerciseId}/submissions/live${query}`;
         return this.http.post<QuizSubmissionBeforeEvaluation>(url, quizSubmissionFromLiveClient, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

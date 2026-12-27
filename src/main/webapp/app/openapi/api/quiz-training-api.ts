@@ -55,7 +55,8 @@ export class QuizTrainingApi {
         appendQueryParam(queryParams, 'sort', sort);
         appendQueryParam(queryParams, 'isNewSession', isNewSession);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/quiz/courses/${courseId}/training-questions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/quiz/courses/${courseId}/training-questions${query}`;
         return this.http.post<Array<QuizQuestionTraining>>(url, requestBody, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
@@ -95,7 +96,8 @@ export class QuizTrainingApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'isRated', isRated);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/quiz/courses/${courseId}/training-questions/${trainingQuestionId}/submit${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/quiz/courses/${courseId}/training-questions/${trainingQuestionId}/submit${query}`;
         return this.http.post<SubmittedAnswerAfterEvaluation>(url, submittedAnswerFromLiveClient, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
