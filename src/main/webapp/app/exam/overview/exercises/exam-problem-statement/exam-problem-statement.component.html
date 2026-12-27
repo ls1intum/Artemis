@@ -1,7 +1,7 @@
 <jhi-exam-exercise-update-highlighter
     #highlighter
     [exercise]="exercise()"
-    (problemStatementUpdateEvent)="localHtml.set(highlighter.showHighlightedDifferences() || !exercise().id ? $event : undefined)"
+    (problemStatementUpdateEvent)="localHtml.set(highlighter.showHighlightedDifferences() || !usesServer(exercise()) ? $event : undefined)"
 />
 @if (localHtml() || exercise().problemStatement) {
     <p class="markdown-preview mb-4">

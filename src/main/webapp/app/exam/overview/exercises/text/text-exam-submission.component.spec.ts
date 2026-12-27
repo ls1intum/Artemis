@@ -114,6 +114,7 @@ describe('TextExamSubmissionComponent', () => {
         exercise.problemStatement = 'Initial statement';
         fixture.componentRef.setInput('exercise', exercise);
         fixture.componentRef.setInput('studentSubmission', textSubmission);
+        vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'enabled').mockReturnValue(true);
         const render = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'render').mockReturnValue(of('<strong>Exam snapshot</strong>'));
         fixture.detectChanges();
 
@@ -129,6 +130,18 @@ describe('TextExamSubmissionComponent', () => {
         highlighter.toggleHighlightedProblemStatement(new MouseEvent('click'));
         fixture.detectChanges();
         expect(render).toHaveBeenLastCalledWith('Revised statement', undefined, { kind: 'exam', exerciseId: 42 });
+    });
+
+    it('formats the live exam statement at once when server rendering is off', () => {
+        exercise.id = 42;
+        exercise.problemStatement = 'Write a **short** answer';
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('studentSubmission', textSubmission);
+        fixture.detectChanges();
+
+        const statement = fixture.nativeElement.querySelector('[jhiExerciseStatement]');
+        expect(statement.querySelector('strong')?.textContent).toBe('short');
+        expect(statement.textContent).not.toContain('**');
     });
 
     it('keeps exam timeline statements local even when the exercise has an id', () => {

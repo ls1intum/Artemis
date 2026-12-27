@@ -198,6 +198,7 @@ describe('ModelingExamSubmissionComponent', () => {
 
     it('displays the live exam statement for the exercise', () => {
         mockExercise.id = 42;
+        vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'enabled').mockReturnValue(true);
         const render = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'render').mockReturnValue(of('<strong>Exam snapshot</strong>'));
         fixture.detectChanges();
 

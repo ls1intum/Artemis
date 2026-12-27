@@ -22,11 +22,12 @@ export class ProblemStatementDirective {
             const markdown = this.jhiProblemStatement() ?? '';
             const literal = document.createElement('span');
             literal.textContent = markdown;
-            this.content.set(literal.innerHTML);
+            const live = this.liveExamId();
+            // Only the wait for the server is long enough to show the source. The local renderer answers almost at once.
+            this.content.set(this.renderer.enabled(!!live) ? literal.innerHTML : '');
             if (!markdown) {
                 return;
             }
-            const live = this.liveExamId();
             const saved = this.savedExerciseId();
             const render = this.renderer.render(markdown, undefined, live ? { kind: 'exam', exerciseId: live } : saved ? { kind: 'saved', exerciseId: saved } : undefined);
             const subscription = render.pipe(switchMap((html) => (html !== undefined ? of(html) : from(renderMarkdownToHtml(markdown))))).subscribe({
