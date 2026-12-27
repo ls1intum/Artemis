@@ -41,13 +41,18 @@ function recordRequests(page: Page, pattern: RegExp): string[] {
  */
 async function dismissLlmSelectionIfAsked(page: Page, waitFor: number): Promise<void> {
     const cloudOption = page.getByTestId('llm-selection-cloud-option');
-    if (waitFor > 0) {
+    if (waitFor > 0 && (await isIrisEnabled(page))) {
         await cloudOption.waitFor({ state: 'visible', timeout: waitFor }).catch(() => undefined);
     }
     if (await cloudOption.isVisible()) {
         await cloudOption.click();
         await expect(cloudOption).toBeHidden();
     }
+}
+
+async function isIrisEnabled(page: Page): Promise<boolean> {
+    const info = await page.request.get('management/info');
+    return ((await info.json()).activeModuleFeatures ?? []).includes('iris');
 }
 
 /** Opens a course tab directly and gets the student to a page they can interact with. */

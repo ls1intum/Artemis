@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import io.weaviate.client6.v1.api.WeaviateClient;
 import io.weaviate.client6.v1.api.collections.Property;
 import io.weaviate.client6.v1.api.collections.VectorConfig;
+import io.weaviate.client6.v1.api.collections.query.Filter;
 
 /**
  * Seeds the index and the database for the ingestion-coverage tests: {@code SearchableEntities} rows, objects in the four
@@ -63,10 +64,16 @@ public final class IngestionCoverageTestUtil {
         weaviateService.getExternalCollection(collectionName).data.insert(properties);
     }
 
-    /** Drops and recreates the four Iris content collections, empty. */
-    public static void recreateIrisContentCollections(WeaviateClient weaviateClient) throws Exception {
-        dropIrisContentCollections(weaviateClient);
+    /**
+     * Provides the four Iris content collections without any objects. Creating or dropping a collection takes much longer than deleting the few objects of a test, so a
+     * class calls this before each test and {@link #dropIrisContentCollections} only once at the end.
+     */
+    public static void provideEmptyIrisContentCollections(WeaviateClient weaviateClient) throws Exception {
         for (String name : IRIS_CONTENT_COLLECTIONS) {
+            if (weaviateClient.collections.exists(name)) {
+                weaviateClient.collections.use(name).data.deleteMany(Filter.property(CONTENT_COURSE_ID).gte(0));
+                continue;
+            }
             weaviateClient.collections.create(name, collection -> {
                 collection.vectorConfig(VectorConfig.selfProvided());
                 collection.properties(Property.integer(CONTENT_COURSE_ID));

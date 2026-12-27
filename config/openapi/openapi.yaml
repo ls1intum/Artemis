@@ -1934,6 +1934,21 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/videosource/courses/{courseId}/binding/approval:
+    post:
+      tags: [gocast-integration]
+      operationId: GocastIntegration_startApproval
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GocastApprovalStart'}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups:
     get:
       tags: [tutorial-group]
@@ -4488,6 +4503,31 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentExam'}
+  /api/videosource/courses/{courseId}/binding:
+    get:
+      tags: [gocast-integration]
+      operationId: GocastIntegration_getBinding
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GocastBinding'}
+    delete:
+      tags: [gocast-integration]
+      operationId: GocastIntegration_unlink
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: The course was disconnected.}
   /api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title:
     get:
       tags: [tutorial-group]
@@ -9130,6 +9170,37 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/lti/public/lti13/auth-login:
+    post:
+      tags: [lti]
+      summary: Completes an LTI 1.3 launch with the state and id token that the platform
+        sent
+      operationId: Lti_lti13AuthLogin
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                state: {type: string}
+                id_token: {type: string}
+              required: [id_token, state]
+        required: true
+      responses:
+        '200':
+          description: The launch succeeded
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lti13AuthenticationResponse'}
+        '401':
+          description: The user has to sign in before the launch continues
+          headers:
+            ltiSuccessLoginRequired:
+              description: The login to prefill on the sign-in page
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lti13AuthenticationResponse'}
 components:
   schemas:
     CreateOrUpdateTutorialGroupRequest:
@@ -11535,6 +11606,12 @@ components:
           uniqueItems: true
         course: {$ref: '#/components/schemas/CourseForBonus'}
         exam: {$ref: '#/components/schemas/ExamForBonus'}
+    GocastApprovalStart:
+      type: object
+      properties:
+        approvalUrl: {type: string}
+        expiresAt: {type: string, format: date-time}
+      required: [approvalUrl, expiresAt]
     TutorialGroupStudentImportData:
       type: object
       properties:
@@ -13492,6 +13569,21 @@ components:
         responseText: {type: string}
         complaintIsAccepted: {type: boolean}
         action: {$ref: '#/components/schemas/ComplaintAction'}
+    GocastBindingConnectionStatus:
+      type: string
+      enum: [UNLINKED, PENDING, EXPIRED, ACTIVE, REVOKED]
+    GocastBinding:
+      type: object
+      properties:
+        available: {type: boolean}
+        status: {$ref: '#/components/schemas/GocastBindingConnectionStatus'}
+        courseId: {type: integer, format: int64}
+        courseName: {type: string}
+        courseSlug: {type: string}
+        courseVisibility: {type: string}
+        expiresAt: {type: string, format: date-time}
+        upstreamUnavailable: {type: boolean}
+      required: [available, status, upstreamUnavailable]
     Channel:
       type: object
       properties:
@@ -16985,6 +17077,12 @@ components:
       oneOf:
       - {$ref: '#/components/schemas/CourseComplaintsForTutorQuery'}
       - {$ref: '#/components/schemas/ExerciseComplaintsForTutorQuery'}
+    Lti13AuthenticationResponse:
+      type: object
+      properties:
+        targetLinkUri: {type: string}
+        ltiIdToken: {type: string}
+        clientRegistrationId: {type: string}
     ExamExerciseDeletionCounts:
       type: object
       properties:

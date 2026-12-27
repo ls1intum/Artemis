@@ -22,26 +22,21 @@ Administrators can create new courses by clicking **Create new course** at the t
 after signing in.
 
 Administrators can then specify options in the creation form, Instructors can later change these values. Fields
-marked with a red asterisk are required. The bar at the bottom of the page keeps **Cancel** and **Save** in view and
-lists every field that still needs attention. Select a field name to jump to it. Hover over **Save** or focus it
-with the keyboard to see the same list. Press **Save** to highlight the missing or invalid fields.
+marked with a red asterisk are required. The bar at the bottom of the page keeps **Cancel** and
+**Create new course** in view, says how many fields still need attention and names the first one. Select its name to
+jump to it. Hover over **Create new course** or focus it with the keyboard to see all of them, and press it to highlight
+the missing or invalid fields. The list of sections beside the form marks the sections that contain such fields.
 
-<Image src={courseValidationImg} alt="The course form lists four missing fields in its footer and in the tooltip above Save." size={ImageSize.large} />
+<Image src={courseValidationImg} alt="The course form names the first of four missing fields in its footer and lists all of them in the tooltip above the button." size={ImageSize.large} />
 
-**General Information**
+**General**
 
 - **Course Icon** and **Color** – Shown in the course list and the course header
 - **Title** (required) – Name of the course, shown in **Course Overview**
 - **Short Name** (required) – Unique identifier of 3 to 24 letters or digits, starting with a letter. It is part of
   the names of the programming exercise repositories and cannot be changed later.
 - **Course Description** – Shown during enrollment and in the course header
-- **Semester** (required) – Groups courses in the dashboard and in the archive. Selecting a semester fills the start and
-  end dates with that semester's period, as long as you have not set them yourself, so choose it first.
-- **Start/End** (required) – The period the course runs for. The end date drives archival and the automatic data
-  cleanup, so it cannot be left empty.
-- **Tutorial Group Time Zone** – Used to interpret the times of tutorial group sessions. The field suggests every time
-  zone Artemis supports, including names such as `UTC` and `Europe/Kyiv`, and only accepts those. Once a course has a
-  time zone, it can be changed but not removed.
+- **Learning approach** – Optional guidance on how to learn in the course, shown on the home page of the course
 - **Test Course** – Exercises and exams are hidden from regular users. Test courses are never part of the automatic
   deletion of student data, so the two settings below are only shown for other courses.
 - **Grade-relevant course** – Checked by default. Student data of grade-relevant courses is kept for the legally required
@@ -50,26 +45,35 @@ with the keyboard to see the same list. Press **Save** to highlight the missing 
 - **Data-retention hold** – Check it while an objection or legal proceeding concerning the course is pending. A course on
   hold is left out of the automatic deletion of student data until the hold is lifted.
 
-**Exercises & Grading**
+**Schedule**
 
-- **Max. Points for Course** – Used for grading key calculations
-- **Decimal Places for Score Calculations** (required)
+- **Semester** (required) – Groups courses in the dashboard and in the archive. Selecting a semester fills the start and
+  end dates with that semester's period, as long as you have not set them yourself, so choose it first.
+- **Start/End** (required) – The period the course runs for. The end date drives archival and the automatic data
+  cleanup, so it cannot be left empty.
+- **Tutorial Group Time Zone** – Used to interpret the times of tutorial group sessions. The field suggests every time
+  zone Artemis supports, including names such as `UTC` and `Europe/Kyiv`, and only accepts those. Once a course has a
+  time zone, it can be changed but not removed.
+
+**Exercises**
+
+- **Maximum points** – Used for grading key calculations
+- **Decimal places of scores** (required)
 - **Default Programming Language**
-- **Enable Complaints** and **Enable More Feedback Requests**, each with the limits that apply while it is checked
+- **Complaints** and **More feedback requests**, each with the limits that apply while it is enabled
 
-**Additional Course Features**
+**Features**
 
-- **Learning Paths Enabled**
-- **Communication Enabled**, with direct messages and the course's code of conduct
+- **Learning paths** and **Presentations**
+- **Communication**, with direct messages and the course's code of conduct
 
-**Student Course Enrollment**
+**Enrollment**
 
-- **Online Course** – LTI integration, cannot be combined with self-enrollment
-- **Student Course Enrollment Enabled** – Lets students enroll themselves within an enrollment period
-- **Assign the course to organizations** (Admin-only) – Once checked, add organizations to the course. Only members of
-  those organizations can then enroll themselves; without organizations, every user can enroll.
+- **Online course (LTI)** – LTI integration, cannot be combined with self-enrollment
+- **Enrollment** – Lets students enroll themselves within an enrollment period
+- **Course Organizations** (Admin-only) – Add organizations to the course. Only members of those organizations can then enroll themselves; without organizations, every user can enroll.
 
-<Image src={courseSettingsImg} alt="Create new course page with the title, short name, description, semester, dates and time zone of the course filled in" size={ImageSize.large} caption="The General Information section of the course creation page" />
+<Image src={courseSettingsImg} alt="Create new course page with the title, short name, description, semester, dates and time zone of the course filled in" size={ImageSize.large} caption="The course creation page" />
 
 ## Managing courses
 

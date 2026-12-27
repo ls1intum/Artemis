@@ -90,12 +90,13 @@ export class ProgrammingExerciseOverviewPage {
         const popover = this.getRepositoryActionsDialog();
         const menuTrigger = popover.getByTestId('authentication-method-menu-trigger');
         const cloneMethodOption = this.page.getByTestId(authenticationMethodTestId[cloneMethod]);
-        const maxAttempts = 5;
+        const maxAttempts = 10;
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
             try {
                 if (!(await popover.isVisible())) {
                     await codeButtonLocator.click();
-                    await popover.waitFor({ state: 'visible', timeout: 15_000 });
+                    // An open popover is there right after the click. A long wait only delays the next attempt after a lost click.
+                    await popover.waitFor({ state: 'visible', timeout: 3_000 });
                 }
                 if (!(await cloneMethodOption.isVisible())) {
                     await menuTrigger.click({ timeout: 10_000 });

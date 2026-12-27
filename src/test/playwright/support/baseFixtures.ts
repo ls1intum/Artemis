@@ -12,11 +12,8 @@ import { addE2EInitScript, installApiResponseCapture } from './utils';
  * subsequent test navigations don't race a cold chunk build (which under heavy
  * multi-node load occasionally fails and drops the user on `/courses`).
  *
- * Note it does NOT populate a browser cache, despite what this comment used to claim:
- * `installApiResponseCapture` registers request interception on every context, and
- * Playwright disables Chromium's HTTP cache whenever interception is active. Measured over
- * 12 Iris attempts, every navigation re-downloads the `immutable` `vite/deps/*` bundles
- * (24x for 199 unique URLs). Only the dev server's own transform cache is being warmed
+ * It does not fill a browser cache for the tests: every browser context has its own HTTP
+ * cache, which starts empty. Only the dev server's own transform cache is being warmed
  * here (issue #13383).
  *
  * The list deliberately picks ONE representative URL per distinct lazy module: leaf
@@ -56,8 +53,8 @@ function readAdminJwt(): string | undefined {
 
 /**
  * Visit each lazy-loaded route once with an authenticated browser context so the Angular dev
- * server has already built and cached each route's chunks. Subsequent tests in the same worker
- * still refetch them over HTTP (see the note above), but the server answers from its transform
+ * server has already built and cached each route's chunks. The first page load of every test
+ * still fetches them over HTTP (see the note above), but the server answers from its transform
  * cache instead of compiling while a test waits, which is what eliminates the chunk-fetch race
  * under load.
  *
@@ -116,7 +113,7 @@ const test = baseTest.extend<
 >({
     /**
      * Worker-scoped auto fixture: visits the lazy-loaded routes once per Playwright
-     * worker so Chromium caches the JS chunks on disk before any test runs. Workers
+     * worker so the dev server has built the JS chunks before any test runs. Workers
      * run in parallel, so the wall-clock cost equals one worker's run, not the sum.
      */
     chunksWarmed: [
@@ -133,16 +130,15 @@ const test = baseTest.extend<
             await addE2EInitScript(page);
 
             // Node-held capture of non-GET /api response bodies for the whole context (covers popups too).
-            // Works because serviceWorkers: 'block' keeps the Angular SW from handling /api fetches — with
-            // the SW allowed, routing never saw these requests and an earlier page-scoped capture was
-            // silently ineffective. See installApiResponseCapture for scope guards and error semantics.
+            // Works because serviceWorkers: 'block' keeps the Angular SW from handling /api fetches.
+            // See installApiResponseCapture for scope guards and error semantics.
             await installApiResponseCapture(page.context());
 
             // Eagerly read (and thereby memoize) each successful JSON /api response body the moment it
             // arrives, so a test's later deferred `response.json()` reads from Playwright's in-Node cache
             // instead of issuing a second CDP `Network.getResponseBody`. Two layers precede this one:
             // `serviceWorkers: 'block'` removes the SW-served responses whose bodies CDP frequently cannot
-            // return at all, and the capture route above holds every non-GET /api body in Node memory.
+            // return at all, and the capture above holds every non-GET /api body in Node memory.
             // This listener narrows the remaining exposure — genuine buffer eviction of GET bodies under
             // parallel CI load: `waitForResponse()` and this listener receive the SAME Response instance,
             // and `Response.internalBody()` memoizes the buffer on first read, so pulling it here at the
@@ -167,7 +163,7 @@ const test = baseTest.extend<
                 }
             });
 
-            const coverageEnabled = process.env.PLAYWRIGHT_COVERAGE !== 'off';
+            const coverageEnabled = process.env.PLAYWRIGHT_COVERAGE === 'on';
 
             if (coverageEnabled) {
                 await page.coverage.startJSCoverage({

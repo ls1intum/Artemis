@@ -15,8 +15,6 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -42,7 +40,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * Replicates the context setup of {@code CourseNotificationEmailService.sendCourseNotification()}
  * to verify that each template renders correctly with proper i18n resolution and SMTP delivery.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class CourseNotificationEmailIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final int EMAIL_TIMEOUT_MS = 5000;
