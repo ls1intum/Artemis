@@ -357,7 +357,7 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         }
         else {
             // in the other modes the resubmission checks are done at join time and the student-batch association is removed when processing a submission
-            var batch = quizBatchService.getQuizBatchForStudentByLogin(quizExercise, userLogin);
+            var batch = quizBatchService.getQuizBatchTimingForStudent(quizExercise, userLogin);
 
             // there is no way of distinguishing these two error cases without an extra db query
             if (batch.isEmpty()) {

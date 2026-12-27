@@ -317,6 +317,9 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         assertThat(studentResponse.at("/exercise/quizBatches/0/password").asString()).isEqualTo("12345678");
         assertThat(studentResponse.at("/exercise/studentParticipations/0/submissions/0/quizBatch").asLong()).isEqualTo(batch.getId());
 
+        userUtilService.changeUser(TEST_PREFIX + "student2");
+        assertThat(assertDetailsMatchEntityWire(quiz.getId()).at("/exercise/quizBatches").size()).isZero();
+
         userUtilService.changeUser(TUTOR);
         assertDetailsMatchEntityWire(quiz.getId());
     }

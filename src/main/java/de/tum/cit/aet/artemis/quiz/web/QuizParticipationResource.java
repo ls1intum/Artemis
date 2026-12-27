@@ -109,7 +109,7 @@ public class QuizParticipationResource {
 
         User user = userRepository.getUserWithAuthorities();
 
-        var quizBatch = quizBatchService.getQuizBatchForStudentByLogin(exercise, user.getLogin());
+        var quizBatch = quizBatchService.getQuizBatchTimingForStudent(exercise, user.getLogin());
         exercise.setQuizBatches(quizBatch.stream().collect(Collectors.toSet()));
 
         StudentParticipation participation = participationService.startExercise(exercise, user, true);

@@ -215,7 +215,7 @@ public class QuizExerciseRetrievalResource {
         var viewer = authCheckService.getCurrentUserWithCourseAccessElseThrow(quizExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(),
                 quizExercise.isVisibleToStudents() ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT);
         quizExercise.setQuizBatches(null);
-        var batch = quizBatchService.getQuizBatchForStudentByLogin(quizExercise, viewer.login());
+        var batch = quizBatchService.getQuizBatchTimingForStudent(quizExercise, viewer.login());
         quizExercise.setQuizBatches(batch.stream().collect(Collectors.toSet()));
         QuizExerciseForStudentResponseDTO dto = quizExerciseService.createQuizExerciseDTOForStudent(quizExercise, batch);
         return ResponseEntity.ok(dto);

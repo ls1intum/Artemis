@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchAssignmentDTO;
 import de.tum.cit.aet.artemis.quiz.dto.QuizBatchTimingDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 
@@ -97,6 +98,18 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
                 AND participation.student.login = :studentLogin
             """)
     Optional<QuizBatchTimingDTO> findByQuizExerciseAndStudentLogin(@Param("quizExercise") QuizExercise quizExercise, @Param("studentLogin") String studentLogin);
+
+    // Only the exercise details response includes the password for the student's own batch.
+    @Query("""
+            SELECT batch.id, batch.startTime, batch.password
+            FROM QuizBatch batch
+                JOIN QuizSubmission submission ON submission.quizBatch = batch.id
+                JOIN TREAT(submission.participation AS StudentParticipation) participation
+            WHERE batch.quizExercise = :quizExercise
+                AND participation.exercise = :quizExercise
+                AND participation.student.login = :studentLogin
+            """)
+    Optional<QuizBatchAssignmentDTO> findAssignedBatchForDetails(QuizExercise quizExercise, String studentLogin);
 
     /**
      * Checks whether a student joined a quiz batch, i.e. has a quiz submission assigned to it.
