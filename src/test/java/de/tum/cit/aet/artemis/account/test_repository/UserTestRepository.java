@@ -112,20 +112,22 @@ public interface UserTestRepository extends UserRepository {
     }
 
     /**
-     * Batch-loads users with their lazy collections eagerly for the given set of logins.
-     * Used by {@link #saveAllOrUpdate} to warm the persistence context in a single query instead of
-     * issuing one {@code findOneWithAuthoritiesByLogin} query per user.
+     * Loads users with every collection of {@link User} in a single query, for {@link #saveAllOrUpdate}. Without a collection in this list, saving the users again
+     * reads it with one query per user, which nobody notices except in the duration of the tests: almost every integration test resets its users before each test method.
      * <p>
-     * Unlike the production {@code findAllWithAuthoritiesByDeletedIsFalseAndLoginIn}, this
-     * variant does NOT filter by {@code deleted = FALSE} — test users may be soft-deleted but
-     * still need to be reset.
+     * Unlike the production queries, this one also finds soft-deleted users, which tests need to reset as well.
      *
-     * @param logins the set of logins to load
-     * @return users with eagerly initialised {@code authorities} and {@code courseRoles}
+     * @param logins the logins of the users to load
+     * @return the stored users with all collections initialized
      */
-    @EntityGraph(type = LOAD, attributePaths = { "authorities", "courseRoles" })
-    @Query("SELECT u FROM User u WHERE u.login IN :logins")
-    Set<User> findAllWithAuthoritiesAndCourseRolesByLoginIn(@Param("logins") Set<String> logins);
+    @EntityGraph(type = LOAD, attributePaths = { "authorities", "courseRoles", "organizations", "savedPosts", "tutorialGroupRegistrations", "completedLectureUnits",
+            "competencyProgresses", "learningPaths", "examUsers", "pushNotificationDeviceConfigurations" })
+    @Query("""
+            SELECT user
+            FROM User user
+            WHERE user.login IN :logins
+            """)
+    Set<User> findAllWithAllCollectionsByLoginIn(@Param("logins") Set<String> logins);
 
     /**
      * Batch-saves new users and resets existing ones to the state of the passed-in object.
@@ -148,7 +150,7 @@ public interface UserTestRepository extends UserRepository {
     default List<User> saveAllOrUpdate(List<User> users) {
         Set<String> existingLogins = users.stream().filter(user -> user.getId() != null).map(User::getLogin).collect(Collectors.toSet());
         if (!existingLogins.isEmpty()) {
-            findAllWithAuthoritiesAndCourseRolesByLoginIn(existingLogins);
+            findAllWithAllCollectionsByLoginIn(existingLogins);
         }
         return saveAll(users);
     }

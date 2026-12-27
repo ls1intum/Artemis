@@ -19,7 +19,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.dto.UserSummaryDTO;
-import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
@@ -40,9 +39,8 @@ import de.tum.cit.aet.artemis.communication.test_repository.ConversationTestRepo
 import de.tum.cit.aet.artemis.communication.test_repository.OneToOneChatTestRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.ReactionTestRepository;
-import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
-import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -71,13 +69,7 @@ public class ConversationUtilService {
     private static final ZonedDateTime FUTURE_FUTURE_TIMESTAMP = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private CourseTestRepository courseRepo;
-
-    @Autowired
-    private UserTestRepository userRepo;
-
-    @Autowired
-    private UserCourseRoleTestRepository userCourseRoleTestRepository;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private ExerciseTestRepository exerciseRepo;
@@ -133,7 +125,7 @@ public class ConversationUtilService {
     public Course createCourseWithPostsDisabled(String userPrefix) {
         Course course = CourseFactory.generateCourse(null, PAST_TIMESTAMP, FUTURE_TIMESTAMP, new HashSet<>());
         course.setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.DISABLED);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
         return course;
     }
@@ -166,7 +158,7 @@ public class ConversationUtilService {
             testLectureChannels.add(lectureChannel);
         }
 
-        courseRepo.saveWithDefaultConfigurations(course);
+        testEntityStore.store(course);
 
         PlagiarismCase plagiarismCase = new PlagiarismCase();
         plagiarismCase.setExercise(testExerciseChannels.getFirst().getExercise());

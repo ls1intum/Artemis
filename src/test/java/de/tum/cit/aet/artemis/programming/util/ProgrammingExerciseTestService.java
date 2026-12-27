@@ -82,7 +82,6 @@ import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
-import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
@@ -151,10 +150,7 @@ import de.tum.cit.aet.artemis.programming.repository.StaticCodeAnalysisCategoryR
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.AutomaticProgrammingExerciseCleanupService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeature;
-import de.tum.cit.aet.artemis.programming.service.UriService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
-import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTaskTestRepository;
-import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
@@ -188,9 +184,6 @@ public class ProgrammingExerciseTestService {
 
     @Autowired
     private UserTestRepository userRepo;
-
-    @Autowired
-    private UserCourseRoleTestRepository userCourseRoleTestRepository;
 
     @Autowired
     private CourseTestRepository courseRepository;
@@ -227,15 +220,6 @@ public class ProgrammingExerciseTestService {
 
     @Autowired
     private SubmissionPolicyRepository submissionPolicyRepository;
-
-    @Autowired
-    private ProgrammingExerciseTaskTestRepository programmingExerciseTaskRepository;
-
-    @Autowired
-    private ProgrammingExerciseTestCaseTestRepository programmingExerciseTestCaseRepository;
-
-    @Autowired
-    private UriService uriService;
 
     @Autowired
     private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseParticipationTestRepository;
@@ -1383,8 +1367,7 @@ public class ProgrammingExerciseTestService {
         final var course = exercise.getCourseViaExerciseGroupOrCourseMember();
         exercise.setMode(exerciseMode);
         saveWithBuildConfig(exercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         return course;
     }
 
@@ -1967,8 +1950,7 @@ public class ProgrammingExerciseTestService {
         // Use saveAndFlush to ensure data is committed before the HTTP request
         exercise = saveWithBuildConfig(exercise);
         programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-        exercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        exercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        exercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         exercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationById(exercise.getId()).orElseThrow();
 
         // Explicitly set the repository URIs to match where setupRepositories created the bare repos.
@@ -2015,8 +1997,7 @@ public class ProgrammingExerciseTestService {
         if (shouldIncludeBuildPlan) {
             buildPlanRepository.setBuildPlanForExercise("my build plan", exercise);
         }
-        exercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        exercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        exercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         exercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationById(exercise.getId()).orElseThrow();
 
         // Explicitly set the repository URIs to match where setupRepositories created the bare repos.
@@ -2053,8 +2034,7 @@ public class ProgrammingExerciseTestService {
         // Create a programming exercise with solution, template, tests participation and build config
         exercise = saveWithBuildConfig(exercise);
         programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-        exercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        exercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        exercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         exercise.setProblemStatement("Lorem Ipsum");
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(exercise);
 
@@ -2128,8 +2108,7 @@ public class ProgrammingExerciseTestService {
         // Create a programming exercise with solution, template, and tests participations
         exercise = saveWithBuildConfig(exercise);
         programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-        exercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        exercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        exercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(exercise);
 
         // Add student participation
@@ -2480,8 +2459,7 @@ public class ProgrammingExerciseTestService {
     private void setupTeamExercise() {
         exercise.setMode(TEAM);
         exercise = saveWithBuildConfig(exercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
     }
 
     // TEST

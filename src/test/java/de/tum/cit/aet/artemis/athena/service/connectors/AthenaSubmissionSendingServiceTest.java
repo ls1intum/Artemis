@@ -3,12 +3,15 @@ package de.tum.cit.aet.artemis.athena.service.connectors;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.athena.AbstractAthenaTest;
@@ -31,7 +34,8 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
 
     private static final String TEST_PREFIX = "athenasubmissionsendingservice";
 
-    private static final int MAX_NUMBER_OF_TOTAL_PARTICIPATIONS = 190;
+    /** The service sends at most 100 submissions at once. */
+    private static final int NUMBER_OF_SUBMISSIONS_IN_TWO_BATCHES = 110;
 
     private static final Language DEFAULT_SUBMISSION_LANGUAGE = Language.ENGLISH;
 
@@ -60,6 +64,8 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
 
     private AthenaSubmissionSendingService athenaSubmissionSendingService;
 
+    private User student;
+
     private TextExercise textExercise;
 
     private ProgrammingExercise programmingExercise;
@@ -67,8 +73,7 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
     @BeforeEach
     void setUp() {
         athenaRequestMockProvider.enableMockingOfRequests();
-        // we need to have one student per participation, otherwise the database constraints cannot be fulfilled
-        userUtilService.addUsers(TEST_PREFIX, MAX_NUMBER_OF_TOTAL_PARTICIPATIONS, 0, 0, 0);
+        student = userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 0).getFirst();
 
         athenaSubmissionSendingService = new AthenaSubmissionSendingService(athenaRequestMockProvider.getRestClient(), submissionRepository, athenaModuleService,
                 athenaDTOConverterService);
@@ -96,27 +101,25 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
         studentParticipationRepository.deleteAll(studentParticipationRepository.findByExerciseId(programmingExercise.getId()));
     }
 
-    private void createTextSubmissionsForSubmissionSending(int totalSubmissions) {
-        for (long i = 0; i < totalSubmissions; i++) {
-            var studentParticipation = ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise,
-                    userUtilService.getUserByLogin(TEST_PREFIX + "student" + (i + 1)));
-            studentParticipation.setExercise(textExercise);
-            studentParticipationRepository.save(studentParticipation);
+    private void createTextSubmissions(List<User> students) {
+        var participations = students.stream().map(author -> ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise, author)).toList();
+        studentParticipationRepository.saveAll(participations);
+        submissionRepository.saveAll(participations.stream().map(participation -> {
             var submission = new TextSubmission();
             submission.setLanguage(DEFAULT_SUBMISSION_LANGUAGE);
             submission.setText(DEFAULT_SUBMISSION_TEXT);
             submission.setSubmitted(true);
             // Set a submission date so that the submission is found
-            submission.setSubmissionDate(studentParticipation.getInitializationDate());
-            submission.setParticipation(studentParticipation);
-            submissionRepository.save(submission);
-        }
+            submission.setSubmissionDate(participation.getInitializationDate());
+            submission.setParticipation(participation);
+            return submission;
+        }).toList());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSendTextSubmissionsSuccess() {
-        createTextSubmissionsForSubmissionSending(1);
+        createTextSubmissions(List.of(student));
         athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
                 jsonPath("$.exercise.title").value(textExercise.getTitle()), jsonPath("$.exercise.maxPoints").value(textExercise.getMaxPoints()),
                 jsonPath("$.exercise.bonusPoints").value(textExercise.getBonusPoints()), jsonPath("$.exercise.gradingInstructions").value(textExercise.getGradingInstructions()),
@@ -128,14 +131,11 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
     }
 
     private void createProgrammingSubmissionForSubmissionSending() {
-        var studentParticipation = ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, programmingExercise,
-                userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-        studentParticipation.setExercise(programmingExercise);
+        var studentParticipation = ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, programmingExercise, student);
         studentParticipationRepository.save(studentParticipation);
         var submission = ParticipationFactory.generateProgrammingSubmission(true);
         submission.setParticipation(studentParticipation);
         submissionRepository.save(submission);
-        athenaRequestMockProvider.verify();
     }
 
     @Test
@@ -164,7 +164,8 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSendMultipleSubmissionBatches() {
-        createTextSubmissionsForSubmissionSending(MAX_NUMBER_OF_TOTAL_PARTICIPATIONS); // 190 = almost twice the batch size (100)
+        // An exercise can have only one participation per student.
+        createTextSubmissions(userUtilService.addUsers(TEST_PREFIX, NUMBER_OF_SUBMISSIONS_IN_TWO_BATCHES, 0, 0, 0));
         // expect two batches of submissions
         athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
                 // We cannot check IDs or similar here because the submissions are not ordered

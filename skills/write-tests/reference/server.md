@@ -47,6 +47,11 @@ to a `@BeforeEach`, check how many of the test methods need it, and create the r
 
 - Create users with `userUtilService.addUsers` and `addStudents`, and enrol them by login prefix. These work in batches and hash the
   test password once. Calling `PasswordService.hashPassword` per user costs tens of milliseconds each.
+- Set all values of a course or an exercise first, then store it once with `testEntityStore.store(...)`. It creates the configuration rows as
+  well. Several repository calls of a helper can share a transaction with `testEntityStore.inOneTransaction(...)`, but never the operation
+  under test.
+- A new programming exercise with its template and solution participations takes one call of
+  `ProgrammingExerciseParticipationUtilService.storeWithParticipations`.
 - `ProgrammingExerciseTestService.setup` creates a course, an exam and Git repositories. Use `connect` if the test only calls helpers of
   the service with its own exercises.
 - The `@ResourceLock` of the base class already runs its tests one after the other. Do not add `@Execution(SAME_THREAD)`, which queues

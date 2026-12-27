@@ -3,7 +3,7 @@ id: server-tests
 title: Server Tests
 sidebar_label: Server Tests
 description: Choose a JUnit test, prepare Artemis fixtures and diagnose failures in a shared Spring context.
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 ---
 
 ## Choose the test {/* #general-testing-tips */}
@@ -29,6 +29,24 @@ Choose expected values independently of the production method.
 Use a factory to construct objects and a module's utility service to persist them.
 Keep the operation under test visible. If the test checks a request, prepare records directly and make that request once.
 Use the IDs returned by the database. Multiple tests can allocate IDs concurrently.
+
+### Store an object once {/* #store-an-object-once */}
+
+Tests spend more time on the preparation of their records than on the operation under test, because each repository call is a
+transaction of its own. Set all values of an object first, then store it with
+[TestEntityStore](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/core/util/TestEntityStore.java).
+It creates a course or an exercise together with the configuration rows that production code creates as well.
+For a programming exercise with its build configuration, template and solution, use
+`ProgrammingExerciseParticipationUtilService.storeWithParticipations`.
+
+```java
+textExercise.setMaxPoints(20.0);
+textExercise.setDueDate(dueDate);
+textExercise = testEntityStore.store(textExercise);
+```
+
+A helper that needs several repository calls can run them in one transaction with `testEntityStore.inOneTransaction(...)`.
+Do not wrap the operation under test in it: production code would no longer see the transaction boundaries it has in Artemis.
 
 ### Course membership
 
@@ -121,6 +139,7 @@ lists the permitted base classes and narrow exceptions, including `RedissonDistr
 ### Why reuse matters {/* #why-this-matters */}
 
 Each new context starts services, initializes fixtures and consumes memory. CI counts starts across the test run.
+All contexts share [one database server](/developer/local-database-tests#how-the-test-database-is-created), and each has a database of its own.
 A case that passes in isolation can still leave a stub or background task behind for the next class sharing that context.
 
 ## Manage shared mocks {/* #avoid-using-mockitobean */}

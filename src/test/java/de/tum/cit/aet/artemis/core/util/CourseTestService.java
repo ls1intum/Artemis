@@ -164,7 +164,6 @@ import de.tum.cit.aet.artemis.exercise.dto.SubmissionOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
-import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -227,6 +226,9 @@ public class CourseTestService {
     private Path courseArchivesDirPath;
 
     @Autowired
+    private TestEntityStore testEntityStore;
+
+    @Autowired
     private AsyncDeletionTestUtilService asyncDeletionTestUtilService;
 
     @Autowired
@@ -285,9 +287,6 @@ public class CourseTestService {
 
     @Autowired
     private GroupNotificationService groupNotificationService;
-
-    @Autowired
-    private ParticipationService participationService;
 
     @Autowired
     private ComplaintUtilService complaintUtilService;
@@ -634,7 +633,7 @@ public class CourseTestService {
         course.setStartDate(ZonedDateTime.now().minusDays(5));
         course.setEndDate(ZonedDateTime.now().plusDays(5));
         course.setTimeZone("Legacy/Zone");
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         course.setTitle("Renamed with a legacy time zone");
         request.performMvcRequest(buildUpdateCourse(course.getId(), course)).andExpect(status().isOk());
         Course updatedCourse = courseRepo.findByIdElseThrow(course.getId());
@@ -743,8 +742,7 @@ public class CourseTestService {
             for (Exercise exercise : course.getExercises()) {
                 if (exercise instanceof final ProgrammingExercise programmingExercise) {
                     final String projectKey = programmingExercise.getProjectKey();
-                    programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-                    programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+                    programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
                     mockDelegate.mockDeleteBuildPlan(projectKey, programmingExercise.getTemplateBuildPlanId(), false);
                     mockDelegate.mockDeleteBuildPlan(projectKey, programmingExercise.getSolutionBuildPlanId(), false);
                     mockDelegate.mockDeleteBuildPlanProject(projectKey, false);
@@ -988,7 +986,7 @@ public class CourseTestService {
     public void testEditCourseWithPermission() throws Exception {
         // A new course (no preset id): merging a hand-built course onto an existing row would overwrite its configuration links with null
         Course course = CourseFactory.generateCourse(null, null, null, new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
 
         course.setTitle("Test Course");
@@ -1015,12 +1013,12 @@ public class CourseTestService {
         Set<Competency> competencies = new HashSet<>();
         competencies.add(competencyService.createCompetency(course));
         course.setCompetencies(competencies);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
 
         Set<Prerequisite> prerequisites = new HashSet<>();
         prerequisites.add(prerequisiteService.createPrerequisite(course));
         course.setPrerequisites(prerequisites);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
 
         request.performMvcRequest(buildUpdateCourse(course.getId(), course)).andExpect(status().isOk());
 
@@ -1406,7 +1404,7 @@ public class CourseTestService {
         List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLecturesAndLectureUnitsAndCompetencies(userPrefix, true, false, NUMBER_OF_TUTORS);
         Course course = courses.getFirst();
         course.setEnrollmentEnabled(enrollmentEnabled);
-        courseRepo.saveWithDefaultConfigurations(course);
+        testEntityStore.store(course);
         return course;
     }
 
@@ -1507,7 +1505,7 @@ public class CourseTestService {
         User student = userUtilService.getUserByLogin(userPrefix + "student3");
 
         Course course = CourseFactory.generateCourse(null, ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
         ProgrammingExercise programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
         programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(2));
@@ -2288,7 +2286,7 @@ public class CourseTestService {
     // Test
     public void testUpdateCourse_instructorNotInCourse() throws Exception {
         var course = CourseFactory.generateCourse(null, null, null, new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
 
         request.performMvcRequest(buildUpdateCourse(course.getId(), course)).andExpect(status().isForbidden());
     }
@@ -2386,7 +2384,7 @@ public class CourseTestService {
     public void testAddStudentOrTutorOrEditorOrInstructorToCourse() throws Exception {
         Course course = courseUtilService.createEnrolledCourse(userPrefix);
         course.setLearningPathsEnabled(true);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         testAddStudentOrTutorOrEditorOrInstructorToCourse(course, HttpStatus.OK);
         course = courseRepo.findWithEagerLearningPathsByIdElseThrow(course.getId());
         assertThat(course.getLearningPaths()).isNotEmpty();
@@ -2789,7 +2787,7 @@ public class CourseTestService {
 
     private Course createCourseForUserSearchTest() {
         var course = CourseFactory.generateCourse(null, null, null, new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
         return course;
     }
@@ -3006,7 +3004,7 @@ public class CourseTestService {
         // Generate a course that has an archive
         var course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(false, ProgrammingLanguage.JAVA, userPrefix);
         course.setCourseArchivePath("some-archive-path");
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
 
         final ProgrammingExercise courseExercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
 
@@ -3036,7 +3034,7 @@ public class CourseTestService {
     public void testGetCourseIncludesArchivePathWhenCourseIsArchived() throws Exception {
         Course course = courseUtilService.createEnrolledCourse(userPrefix);
         course.setCourseArchivePath("some-archive-path");
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
 
         CourseManagementDTO courseDTO = request.get("/api/course/courses/" + course.getId(), HttpStatus.OK, CourseManagementDTO.class);
         assertThat(courseDTO.courseArchivePath()).isEqualTo(course.getCourseArchivePath());
@@ -3056,7 +3054,7 @@ public class CourseTestService {
     public void testGetCourseTitleAndAllowedComplaintsForUserOutsideTheCourse(String outsiderLogin) throws Exception {
         userUtilService.createAndSaveUser(outsiderLogin);
         Course course = courseUtilService.createCourse();
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
 
         request.get("/api/course/courses/" + course.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
         request.get("/api/course/courses/" + course.getId() + "/allowed-complaints", HttpStatus.FORBIDDEN, Long.class);
@@ -3099,7 +3097,7 @@ public class CourseTestService {
         userUtilService.createAndSaveUser(userPrefix + "user2");
 
         var instructor2 = userUtilService.createAndSaveUser(otherPrefix + "instructor2");
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
         userUtilService.enrollUserInCourse(instructor2, course, CourseRole.INSTRUCTOR);
 
@@ -3368,7 +3366,7 @@ public class CourseTestService {
     public void testOnlineCourseConfigurationIsLazyLoaded() throws Exception {
         Course course = CourseFactory.generateCourse(null, ZonedDateTime.now().minusDays(1), ZonedDateTime.now(), new HashSet<>());
         course.setOnlineCourse(true);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         var courseId = course.getId();
         // the configuration exists, but a course does not carry it, so the list of courses cannot contain it
         saveOnlineConfiguration(course, "prefix");
@@ -3417,7 +3415,7 @@ public class CourseTestService {
     public void testDeleteCourseDeletesOnlineConfiguration() throws Exception {
         Course course = CourseFactory.generateCourse(null, ZonedDateTime.now().minusDays(1), ZonedDateTime.now(), new HashSet<>());
         course.setOnlineCourse(true);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         OnlineCourseConfiguration configuration = saveOnlineConfiguration(course, "prefix");
 
         request.delete("/api/admin/courses/" + course.getId(), HttpStatus.ACCEPTED);
@@ -3447,7 +3445,7 @@ public class CourseTestService {
     public void testUpdateValidOnlineCourseConfigurationAsStudent_forbidden() throws Exception {
         Course course = CourseFactory.generateCourse(null, ZonedDateTime.now().minusDays(1), ZonedDateTime.now(), new HashSet<>());
         course.setOnlineCourse(true);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         OnlineCourseConfiguration configuration = saveOnlineConfiguration(course, "prefix");
 
         String courseId = course.getId().toString();
@@ -3481,7 +3479,7 @@ public class CourseTestService {
     public void testUpdateValidOnlineCourseConfiguration() throws Exception {
         Course course = CourseFactory.generateCourse(null, ZonedDateTime.now().minusDays(1), ZonedDateTime.now(), new HashSet<>());
         course.setOnlineCourse(true);
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         OnlineCourseConfiguration ocConfiguration = saveOnlineConfiguration(course, "prefix");
         ocConfiguration.setUserPrefix("prefix");
 
@@ -3513,7 +3511,7 @@ public class CourseTestService {
         OnlineCourseConfiguration onlineCourseConfiguration = CourseFactory.generateOnlineCourseConfiguration(course, "prefix", "url");
         onlineCourseConfiguration.setLtiPlatformConfiguration(ltiPlatformConfiguration);
 
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
         onlineCourseConfiguration.setId(onlineCourseConfigurationRepository.findStoredByCourseId(course.getId()).orElseThrow().getId());
         OnlineCourseConfiguration ocConfiguration = onlineCourseConfigurationRepository.save(onlineCourseConfiguration);
@@ -3643,7 +3641,7 @@ public class CourseTestService {
     public void testUpdateCourseEnableLearningPaths() throws Exception {
         Course course = CourseFactory.generateCourse(null, ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(1), new HashSet<>());
         course.setLearningPathsEnabled(false);
-        courseRepo.saveWithDefaultConfigurations(course);
+        testEntityStore.store(course);
         User student = userUtilService.getUserByLogin(userPrefix + "student1");
         userUtilService.enrollUserInCourse(student, course, CourseRole.STUDENT);
 

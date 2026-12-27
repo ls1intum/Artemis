@@ -3,17 +3,16 @@ package de.tum.cit.aet.artemis.programming.util;
 import static de.tum.cit.aet.artemis.core.config.ArtemisConstants.SPRING_PROFILE_TEST;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.core.util.TestConstants;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -39,7 +39,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -75,14 +74,8 @@ public class ProgrammingExerciseUtilService {
 
     private static final ZonedDateTime FUTURE_FUTURE_TIMESTAMP = ZonedDateTime.now().plusDays(2);
 
-    @Value("${artemis.version-control.default-branch:main}")
-    protected String defaultBranch;
-
-    @Value("${artemis.version-control.local-vcs-repo-path}")
-    private Path localVCBasePath;
-
     @Autowired
-    private ExerciseConfigurationService exerciseConfigurationService;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private TemplateProgrammingExerciseParticipationTestRepository templateProgrammingExerciseParticipationTestRepo;
@@ -167,9 +160,7 @@ public class ProgrammingExerciseUtilService {
     public ProgrammingExercise createProgrammingExercise(Course course, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
             ZonedDateTime assessmentDueDate) {
         ProgrammingExercise programmingExercise = ProgrammingExerciseFactory.generateProgrammingExercise(releaseDate, startDate, dueDate, assessmentDueDate, course);
-        var savedExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(programmingExercise);
     }
 
     /**
@@ -190,8 +181,7 @@ public class ProgrammingExerciseUtilService {
         programmingExercise.setBonusPoints(0.0);
         programmingExercise.setGradingInstructions("Grading instructions");
         programmingExercise.setProblemStatement("Problem statement");
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
+        programmingExercise = testEntityStore.store(programmingExercise);
         programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
         return programmingExercise;
     }
@@ -240,11 +230,7 @@ public class ProgrammingExerciseUtilService {
         programmingExercise.setExerciseGroup(exerciseGroup);
         ProgrammingExerciseFactory.populateUnreleasedProgrammingExercise(programmingExercise, shortName, title, false);
 
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
-        programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.storeWithParticipations(programmingExercise, ProgrammingExerciseFactory.generateDefaultBuildConfig());
 
         return programmingExercise;
     }
@@ -272,11 +258,7 @@ public class ProgrammingExerciseUtilService {
         programmingExercise.setExerciseGroup(exerciseGroup);
         ProgrammingExerciseFactory.populateUnreleasedProgrammingExercise(programmingExercise, "TESTEXFOREXAM", "Testtitle", false);
 
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
-        programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.storeWithParticipations(programmingExercise, ProgrammingExerciseFactory.generateDefaultBuildConfig());
 
         return programmingExercise;
     }
@@ -295,11 +277,7 @@ public class ProgrammingExerciseUtilService {
         programmingExercise.setExerciseGroup(exerciseGroup);
         ProgrammingExerciseFactory.populateUnreleasedProgrammingExercise(programmingExercise, shortName, title, false);
 
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
-        programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.storeWithParticipations(programmingExercise, ProgrammingExerciseFactory.generateDefaultBuildConfig());
 
         return programmingExercise;
     }
@@ -320,11 +298,7 @@ public class ProgrammingExerciseUtilService {
         programmingExercise.setExerciseGroup(exerciseGroup);
         ProgrammingExerciseFactory.populateUnreleasedProgrammingExercise(programmingExercise, shortName, title, false);
 
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
-        programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.storeWithParticipations(programmingExercise, ProgrammingExerciseFactory.generateDefaultBuildConfig());
 
         return programmingExercise;
     }
@@ -367,11 +341,7 @@ public class ProgrammingExerciseUtilService {
         programmingExercise.setExerciseGroup(exam.getExerciseGroups().get(exerciseGroupNumber));
         ProgrammingExerciseFactory.populateUnreleasedProgrammingExercise(programmingExercise, "TESTEXFOREXAM", "Testtitle", false);
 
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
-        programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.storeWithParticipations(programmingExercise, ProgrammingExerciseFactory.generateDefaultBuildConfig());
 
         exam.getExerciseGroups().get(exerciseGroupNumber).addExercise(programmingExercise);
         examRepository.save(exam);
@@ -448,6 +418,25 @@ public class ProgrammingExerciseUtilService {
      */
     public Course addEnrolledCourseWithOneProgrammingExercise(String userPrefix) {
         var course = addCourseWithOneProgrammingExercise(false);
+        userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
+        return course;
+    }
+
+    /**
+     * Creates and saves a course with an adjusted Java programming exercise and enrolls the users identified by the given prefix. Adjusting the exercise before it is
+     * stored is much faster than storing it a second time, because saving a stored exercise first reads all of its collections.
+     *
+     * @param userPrefix the login prefix used when the test users were created via {@code addUsers(userPrefix, ...)}
+     * @param adjust     changes the new exercise and its build configuration before they are stored
+     * @return The created course with a programming exercise, with prefix users enrolled.
+     */
+    public Course addEnrolledCourseWithOneProgrammingExercise(String userPrefix, BiConsumer<ProgrammingExercise, ProgrammingExerciseBuildConfig> adjust) {
+        var course = testEntityStore.store(CourseFactory.generateCourse(null, PAST_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, new HashSet<>()));
+        var programmingExercise = newProgrammingExercise(course, false, ProgrammingLanguage.JAVA, "Programming", "TSTEXC", null);
+        var buildConfig = ProgrammingExerciseFactory.generateDefaultBuildConfig();
+        adjust.accept(programmingExercise, buildConfig);
+        programmingExerciseParticipationUtilService.storeWithParticipations(programmingExercise, buildConfig);
+        course = courseRepo.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(course.getId());
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
         return course;
     }
@@ -539,7 +528,7 @@ public class ProgrammingExerciseUtilService {
      */
     public Course addCourseWithOneProgrammingExercise(boolean enableStaticCodeAnalysis, ProgrammingLanguage programmingLanguage, String title, String shortName) {
         var course = CourseFactory.generateCourse(null, PAST_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         addProgrammingExerciseToCourse(course, enableStaticCodeAnalysis, programmingLanguage, title, shortName, null);
         course = courseRepo.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(course.getId());
         for (var exercise : course.getExercises()) {
@@ -624,18 +613,19 @@ public class ProgrammingExerciseUtilService {
      */
     public ProgrammingExercise addProgrammingExerciseToCourse(Course course, boolean enableStaticCodeAnalysis, ProgrammingLanguage programmingLanguage, String title,
             String shortName, ZonedDateTime assessmentDueDate) {
+        var programmingExercise = newProgrammingExercise(course, enableStaticCodeAnalysis, programmingLanguage, title, shortName, assessmentDueDate);
+        programmingExerciseParticipationUtilService.storeWithParticipations(programmingExercise, ProgrammingExerciseFactory.generateDefaultBuildConfig());
+        course.addExercises(programmingExercise);
+        return programmingExercise;
+    }
+
+    private static ProgrammingExercise newProgrammingExercise(Course course, boolean enableStaticCodeAnalysis, ProgrammingLanguage programmingLanguage, String title,
+            String shortName, ZonedDateTime assessmentDueDate) {
         var programmingExercise = (ProgrammingExercise) new ProgrammingExercise().course(course);
         ProgrammingExerciseFactory.populateUnreleasedProgrammingExercise(programmingExercise, shortName, title, enableStaticCodeAnalysis, programmingLanguage);
         programmingExercise.setAssessmentDueDate(assessmentDueDate);
         programmingExercise.setPresentationScoreEnabled(course.getPresentationScore() != 0);
-
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
-        programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
-        course.addExercises(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-
-        return programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        return programmingExercise;
     }
 
     /**
@@ -647,18 +637,14 @@ public class ProgrammingExerciseUtilService {
      */
     public Course addCourseWithNamedProgrammingExercise(String programmingExerciseTitle, boolean scaActive) {
         var course = CourseFactory.generateCourse(null, PAST_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
 
         var programmingExercise = (ProgrammingExercise) new ProgrammingExercise().course(course);
         ProgrammingExerciseFactory.populateUnreleasedProgrammingExercise(programmingExercise, "TSTEXC", programmingExerciseTitle, scaActive);
         programmingExercise.setPresentationScoreEnabled(course.getPresentationScore() != 0);
 
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
-        programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.storeWithParticipations(programmingExercise, ProgrammingExerciseFactory.generateDefaultBuildConfig());
         course.addExercises(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
 
         return courseRepo.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(course.getId());
     }
@@ -706,8 +692,7 @@ public class ProgrammingExerciseUtilService {
     public ProgrammingExercise addCourseWithOneProgrammingExerciseAndStaticCodeAnalysisCategories(ProgrammingLanguage programmingLanguage) {
         Course course = addCourseWithOneProgrammingExercise(true, programmingLanguage);
         ProgrammingExercise programmingExercise = ExerciseUtilService.findProgrammingExerciseWithTitle(course.getExercises(), "Programming");
-        programmingExercise = programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
+        programmingExercise = testEntityStore.store(programmingExercise);
         programmingExercise = programmingExerciseRepository.findById(programmingExercise.getId()).orElseThrow();
         addStaticCodeAnalysisCategoriesToProgrammingExercise(programmingExercise);
 
@@ -721,8 +706,7 @@ public class ProgrammingExerciseUtilService {
      */
     public void addStaticCodeAnalysisCategoriesToProgrammingExercise(ProgrammingExercise programmingExercise) {
         programmingExercise.setStaticCodeAnalysisEnabled(true);
-        programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
+        testEntityStore.store(programmingExercise);
         var category1 = ProgrammingExerciseFactory.generateStaticCodeAnalysisCategory(programmingExercise, "Bad Practice", CategoryState.GRADED, 3D, 10D);
         var category2 = ProgrammingExerciseFactory.generateStaticCodeAnalysisCategory(programmingExercise, "Code Style", CategoryState.GRADED, 5D, 10D);
         var category3 = ProgrammingExerciseFactory.generateStaticCodeAnalysisCategory(programmingExercise, "Miscellaneous", CategoryState.INACTIVE, 2D, 10D);
@@ -907,8 +891,7 @@ public class ProgrammingExerciseUtilService {
     public void addSubmissionPolicyToExercise(SubmissionPolicy policy, ProgrammingExercise programmingExercise) {
         policy = submissionPolicyRepository.save(policy);
         programmingExercise.setSubmissionPolicy(policy);
-        programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
+        testEntityStore.store(programmingExercise);
     }
 
     /**
@@ -1093,8 +1076,7 @@ public class ProgrammingExerciseUtilService {
         programmingExercise.setTasks(tasks);
         programmingExercise.setProblemStatement(problemStatement.toString());
         programmingExerciseTaskRepository.saveAll(tasks);
-        programmingExerciseRepository.save(programmingExercise);
-        exerciseConfigurationService.initialize(programmingExercise);
+        testEntityStore.store(programmingExercise);
     }
 
     /**

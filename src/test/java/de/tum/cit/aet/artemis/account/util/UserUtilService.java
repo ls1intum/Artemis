@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
@@ -158,16 +159,7 @@ public class UserUtilService {
      * @return The List of generated Users
      */
     public List<User> generateAndSaveActivatedUsers(String loginPrefix, String commonPasswordHash, Set<Authority> authorities, int amount) {
-        List<User> generatedUsers = new ArrayList<>();
-        for (int i = 1; i <= amount; i++) {
-            var login = loginPrefix + i;
-            // the following line either creates the user or resets and existing user to its original state
-            User user = createOrReuseExistingUser(login, commonPasswordHash);
-            user.setAuthorities(authorities);
-            user = saveWithDefaultAiPreference(user);
-            generatedUsers.add(user);
-        }
-        return generatedUsers;
+        return saveAllWithDefaultAiPreference(generateActivatedUsers(loginPrefix, commonPasswordHash, authorities, amount));
     }
 
     /**
@@ -300,8 +292,12 @@ public class UserUtilService {
         if (users.isEmpty()) {
             return;
         }
-        Map<String, Long> existingIds = userTestRepository.findIdsByLogins(users.stream().map(User::getLogin).collect(Collectors.toSet()));
-        users.forEach(user -> user.setId(existingIds.get(user.getLogin())));
+        Map<String, Long> storedIds = findStoredIds(users);
+        users.forEach(user -> user.setId(storedIds.get(user.getLogin())));
+    }
+
+    private Map<String, Long> findStoredIds(List<User> users) {
+        return userTestRepository.findIdsByLogins(users.stream().map(User::getLogin).collect(Collectors.toSet()));
     }
 
     private String hashOfTestPassword() {
@@ -320,10 +316,7 @@ public class UserUtilService {
      */
     public User createAndSaveUser(String login, String hashedPassword) {
         User user = UserFactory.generateActivatedUser(login, hashedPassword);
-        if (userExistsWithLogin(login)) {
-            // save the user with the newly created values (to override previous changes) with the same ID
-            user.setId(getUserByLogin(login).getId());
-        }
+        reuseIdsOfExistingUsers(List.of(user));
         return saveWithDefaultAiPreference(user);
     }
 
@@ -340,10 +333,7 @@ public class UserUtilService {
     public User createAndSaveUserWithEmail(String login, String email) {
         User user = UserFactory.generateActivatedUser(login);
         user.setEmail(email);
-        if (userExistsWithLogin(login)) {
-            // save the user with the newly created values (to override previous changes) with the same ID
-            user.setId(getUserByLogin(login).getId());
-        }
+        reuseIdsOfExistingUsers(List.of(user));
         return saveWithDefaultAiPreference(user);
     }
 
@@ -354,12 +344,9 @@ public class UserUtilService {
      * @param hashedPassword The password hash of the User
      * @return The created User
      */
-    public User createOrReuseExistingUser(String login, String hashedPassword) {
+    private User createOrReuseExistingUser(String login, String hashedPassword) {
         User user = UserFactory.generateActivatedUser(login, hashedPassword);
-        if (userExistsWithLogin(login)) {
-            // save the user with the newly created values (to override previous changes) with the same ID
-            user.setId(getUserByLogin(login).getId());
-        }
+        reuseIdsOfExistingUsers(List.of(user));
         return user;
     }
 
@@ -371,10 +358,7 @@ public class UserUtilService {
      */
     public User createAndSaveUser(String login) {
         User user = UserFactory.generateActivatedUser(login);
-        if (userExistsWithLogin(login)) {
-            // save the user with the newly created values (to override previous changes) with the same ID
-            user.setId(getUserByLogin(login).getId());
-        }
+        reuseIdsOfExistingUsers(List.of(user));
         return saveWithDefaultAiPreference(user);
     }
 
@@ -425,8 +409,10 @@ public class UserUtilService {
         users.addAll(newActivatedUsers(prefix + "tutor", hashOfTestPassword(), studentAuthorities, 1, numberOfTutors));
         users.addAll(newActivatedUsers(prefix + "editor", hashOfTestPassword(), studentAuthorities, 1, numberOfEditors));
         users.addAll(newActivatedUsers(prefix + "instructor", hashOfTestPassword(), studentAuthorities, 1, numberOfInstructors));
-        reuseIdsOfExistingUsers(users);
-        users.addAll(generateMissingAdminUsers());
+        List<User> admins = newAdminUsers();
+        Map<String, Long> storedIds = findStoredIds(Stream.concat(users.stream(), admins.stream()).toList());
+        users.forEach(user -> user.setId(storedIds.get(user.getLogin())));
+        admins.stream().filter(admin -> !storedIds.containsKey(admin.getLogin())).forEach(users::add);
 
         // Before adding new users, remove all user_course_role entries so AuthorizationCheckService sees no
         // stale roles from a previous test. Courses created afterwards re-populate via
@@ -438,26 +424,13 @@ public class UserUtilService {
         return saveAllWithDefaultAiPreference(users);
     }
 
-    /**
-     * Builds the shared "admin" and "superadmin" accounts, skipping whichever already exists. The users are returned
-     * unsaved so that {@link #addUsers} can persist them in the same batch as the rest of its users.
-     *
-     * @return the admin accounts that are still missing from the database
-     */
-    private List<User> generateMissingAdminUsers() {
-        Set<String> existingLogins = userTestRepository.findIdsByLogins(Set.of("admin", "superadmin")).keySet();
-        List<User> admins = new ArrayList<>();
-        if (!existingLogins.contains("admin")) {
-            User admin = UserFactory.generateActivatedUser("admin", hashOfTestPassword());
-            admin.setAuthorities(adminAuthorities);
-            admins.add(admin);
-        }
-        if (!existingLogins.contains("superadmin")) {
-            User superAdmin = UserFactory.generateActivatedUser("superadmin", hashOfTestPassword());
-            superAdmin.setAuthorities(superAdminAuthorities);
-            admins.add(superAdmin);
-        }
-        return admins;
+    /** Builds the shared "admin" and "superadmin" accounts without looking at the database. */
+    private List<User> newAdminUsers() {
+        User admin = UserFactory.generateActivatedUser("admin", hashOfTestPassword());
+        admin.setAuthorities(adminAuthorities);
+        User superAdmin = UserFactory.generateActivatedUser("superadmin", hashOfTestPassword());
+        superAdmin.setAuthorities(superAdminAuthorities);
+        return List.of(admin, superAdmin);
     }
 
     private void ensureAuthoritiesExist() {
@@ -477,7 +450,9 @@ public class UserUtilService {
      */
     public void ensureAdminUsersExist() {
         ensureAuthoritiesExist();
-        saveAllWithDefaultAiPreference(generateMissingAdminUsers());
+        List<User> admins = newAdminUsers();
+        Map<String, Long> storedIds = findStoredIds(admins);
+        saveAllWithDefaultAiPreference(admins.stream().filter(admin -> !storedIds.containsKey(admin.getLogin())).toList());
     }
 
     /**
@@ -812,24 +787,8 @@ public class UserUtilService {
     }
 
     /**
-     * Records the fixture's default AI decision for a generated account. The preference is a row keyed on the user id, so
-     * it can only be recorded once the account is saved, which is why it is applied here rather than by UserFactory. The
-     * many Iris and Athena tests that rely on the fixture default depend on this.
-     *
-     * @param user a saved account
-     */
-    private void seedDefaultAiPreference(User user) {
-        if (user.getId() == null) {
-            return;
-        }
-        // Only when the account has not decided yet, so a decision a test recorded on purpose is kept.
-        if (userAiPreferenceService.findDecision(user.getId()) == null) {
-            userAiPreferenceService.recordDecision(user.getId(), AiSelectionDecision.CLOUD_AI, ZonedDateTime.now());
-        }
-    }
-
-    /**
-     * Saves generated accounts and records the fixture's default AI decision for those that have not decided yet.
+     * Saves generated accounts and records the fixture's default AI decision for those that have not decided yet, so that a decision that a test recorded on purpose is kept. The
+     * many Iris and Athena tests that rely on the default depend on this. The preference is a row keyed on the user id, which is why it is recorded here and not by UserFactory.
      *
      * @param users the generated accounts
      * @return the saved accounts, in the same order
@@ -855,16 +814,8 @@ public class UserUtilService {
         return preference;
     }
 
-    /**
-     * Saves a generated account and records the fixture's default AI decision for it, which needs the saved account's id.
-     *
-     * @param user the generated account
-     * @return the saved account
-     */
     private User saveWithDefaultAiPreference(User user) {
-        User saved = userTestRepository.save(user);
-        seedDefaultAiPreference(saved);
-        return saved;
+        return saveAllWithDefaultAiPreference(List.of(user)).getFirst();
     }
 
     /**

@@ -301,16 +301,16 @@ class WeaviateTestUtilTest {
     }
 
     @Test
-    void pollIntervalStartsFastDoublesAndIsCapped() {
+    void pollIntervalStartsFastGrowsByHalfAndIsCapped() {
         List<Duration> intervals = new ArrayList<>();
         Duration previous = Duration.ZERO;
-        for (int pollCount = 1; pollCount <= 8; pollCount++) {
+        for (int pollCount = 1; pollCount <= 16; pollCount++) {
             previous = BOUNDED_BACKOFF_POLL_INTERVAL.next(pollCount, previous);
             intervals.add(previous);
         }
 
-        assertThat(intervals).containsExactly(Duration.ofMillis(100), Duration.ofMillis(200), Duration.ofMillis(400), Duration.ofMillis(800), Duration.ofMillis(1600),
-                Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofSeconds(2));
+        assertThat(intervals).startsWith(Duration.ofMillis(20), Duration.ofMillis(30), Duration.ofMillis(45));
+        assertThat(intervals).isSorted().endsWith(MAX_POLL_INTERVAL, MAX_POLL_INTERVAL);
         assertThat(MAX_POLL_INTERVAL).isEqualTo(Duration.ofSeconds(2));
     }
 

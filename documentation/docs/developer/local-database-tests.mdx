@@ -3,7 +3,7 @@ id: local-database-tests
 title: Running Server Tests Locally
 sidebar_label: Local Server Tests
 description: Run a single JUnit class or method, choose the test database and check Gradle's result.
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 ---
 
 Pick the smallest test that exercises the change. A calculation can run as plain JUnit.
@@ -76,10 +76,21 @@ Use `testMysql` when checking compatibility with a MySQL installation. MySQL is 
 
 Remove the filter to run the MySQL suite. The task sets the database type and Hibernate dialect for the test JVM.
 
+## How the test database is created
+
+[TestDatabaseServer](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/shared/TestDatabaseServer.java)
+starts one database container for the test JVM. It keeps its data in memory, and Testcontainers removes it after the run.
+
+On PostgreSQL, Liquibase creates the schema once in a template database. Each Spring context then gets a copy of it, which takes a
+fraction of a second. On MySQL, which has no template databases, Liquibase runs for each context.
+
+The databases start without test records. A dump or CSV files with shared demo data would save little time: every test needs its own users,
+courses and exercises, because the tests of other contexts run at the same time and change their records.
+
 ## Run tests from IntelliJ {/* #executing-tests-from-intellij */}
 
 The repository includes **Artemis Server Tests Postgres** and **Artemis Server Tests MySQL**.
-Both run `:test -x webapp` and set `SPRING_PROFILES_INCLUDE` to `postgres` or `mysql` respectively.
+Both run `:test -x webapp`. The MySQL configuration adds `-Dartemis.test.database.type=MYSQL`.
 Choose the configuration for your target database before running the suite.
 
 ### Debug a single method {/* #creating-a-custom-configuration */}
