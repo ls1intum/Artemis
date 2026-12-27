@@ -2136,12 +2136,14 @@ components:
         weight: {type: number, format: double}
         generatedByAi: {type: boolean}
         exercise: {$ref: '#/components/schemas/ExerciseForCompetencyDTO'}
+      required: [generatedByAi, weight]
     CompetencyLectureUnitLinkResponseDTO:
       type: object
       properties:
         weight: {type: number, format: double}
         generatedByAi: {type: boolean}
         lectureUnit: {$ref: '#/components/schemas/LectureUnitForCompetencyDTO'}
+      required: [generatedByAi, weight]
     CompetencyProgressConfidenceReason:
       type: string
       enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
@@ -2163,7 +2165,9 @@ components:
         masteryThreshold: {type: integer, format: int32}
         optional: {type: boolean}
         generatedByAi: {type: boolean}
-        type: {type: string}
+        type:
+          type: string
+          enum: [competency, prerequisite]
         linkedCourseCompetency: {$ref: '#/components/schemas/LinkedCourseCompetencyDTO'}
         linkedStandardizedCompetencyId: {type: integer, format: int64}
         userProgress:
@@ -2179,6 +2183,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLectureUnitLinkResponseDTO'}
           maxItems: 10000
+      required: [generatedByAi, id, masteryThreshold, optional, type]
     CourseInfoDTO:
       type: object
       properties:
@@ -2512,6 +2517,7 @@ components:
         generatedByAi: {type: boolean}
         courseId: {type: integer, format: int64}
         linkedStandardizedCompetencyId: {type: integer, format: int64}
+      required: [generatedByAi, id, optional]
     ProgrammingExerciseTestCaseDTO:
       type: object
       properties:
