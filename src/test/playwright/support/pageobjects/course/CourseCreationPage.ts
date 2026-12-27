@@ -141,22 +141,6 @@ export class CourseCreationPage {
     }
 
     /**
-     * Sets the maximal complaint text limit
-     * @param maxComplaintTextLimit the maximal complaint text limit
-     */
-    async setMaxComplaintTextLimit(maxComplaintTextLimit: number) {
-        await this.page.locator('#field_maxComplaintTextLimit').fill(maxComplaintTextLimit.toString());
-    }
-
-    /**
-     * Sets the maximal complaint response text limit
-     * @param maxComplaintResponseTextLimit the maximal complaint response text limit
-     */
-    async setMaxComplaintResponseTextLimit(maxComplaintResponseTextLimit: number) {
-        await this.page.locator('#field_maxComplaintResponseTextLimit').fill(maxComplaintResponseTextLimit.toString());
-    }
-
-    /**
      * Sets if more feedback requests are enabled
      * @param moreFeedback if more feedback should be enabled
      */
@@ -170,22 +154,6 @@ export class CourseCreationPage {
      */
     async setMaxRequestMoreFeedbackTimeDays(maxRequestMoreFeedbackTimeDays: number) {
         await this.page.locator('#field_maxRequestMoreFeedbackTimeDays').fill(maxRequestMoreFeedbackTimeDays.toString());
-    }
-
-    /**
-     * Sets if course is an online course
-     * @param onlineCourse if should be online course
-     */
-    async setOnlineCourse(onlineCourse: boolean) {
-        await this.setFeature('field_onlineCourse', onlineCourse);
-    }
-
-    /**
-     * Sets if students can register for this course
-     * @param registration if registration should be possible
-     */
-    async setRegistrationEnabled(registration: boolean) {
-        await this.setFeature('field_enrollmentEnabled', registration);
     }
 
     /**

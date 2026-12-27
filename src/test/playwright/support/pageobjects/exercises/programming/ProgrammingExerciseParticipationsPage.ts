@@ -44,37 +44,12 @@ export class ProgrammingExerciseParticipationsPage {
     }
 
     async openRepositoryOnNewPage(participantName: string): Promise<RepositoryPage> {
-        console.log(`[openRepositoryOnNewPage] Opening repository for participation with participant ${participantName}`);
-        const participation = this.getParticipation(participantName);
-        await participation.getByTestId('code-button').click();
-        console.log('[openRepositoryOnNewPage] Clicked code button, waiting for popover...');
-
-        // Wait for the popover to appear and the button to be visible
-        const openRepoButton = this.page.getByTestId('open-repository-button');
-        await openRepoButton.waitFor({ state: 'visible' });
-        // The href is bound via an Angular routerLink that can resolve a tick AFTER the button becomes visible, so
-        // reading getAttribute('href') immediately occasionally returns null (the rare "Could not find href" flake).
-        // Wait for a non-empty href to be present before reading it.
-        await expect(openRepoButton).toHaveAttribute('href', /.+/, { timeout: 15000 });
-        console.log('[openRepositoryOnNewPage] Popover visible, getting href...');
-
-        // Get the href from the link and open it in a new page directly
-        // This is more reliable than clicking when using Angular's routerLink with target="_blank"
-        const href = await openRepoButton.getAttribute('href');
-        if (!href) {
-            throw new Error('Could not find href on open-repository-button');
-        }
-        console.log(`[openRepositoryOnNewPage] Found href: ${href}`);
-
-        // Construct absolute URL from the relative href using the page's origin
-        const baseUrl = new URL(this.page.url()).origin;
-        const absoluteUrl = new URL(href, baseUrl).toString();
-        console.log(`[openRepositoryOnNewPage] Navigating to: ${absoluteUrl}`);
-
+        await this.getParticipation(participantName).getByTestId('code-button').click();
+        const openRepositoryButton = this.page.getByTestId('open-repository-button');
+        // The router sets the link a moment after the button is visible.
+        await expect(openRepositoryButton).toHaveAttribute('href', /.+/);
         const newPage = await this.page.context().newPage();
-        await newPage.goto(absoluteUrl, { waitUntil: 'domcontentloaded' });
-        console.log(`[openRepositoryOnNewPage] Navigation complete. New page URL: ${newPage.url()}`);
-
+        await newPage.goto((await openRepositoryButton.getAttribute('href'))!);
         return new RepositoryPage(newPage);
     }
 

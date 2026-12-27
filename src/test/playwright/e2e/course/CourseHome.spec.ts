@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
+import { activeModuleFeatures } from '../../support/moduleFeatures';
 import { test } from '../../support/fixtures';
 import { disableIrisForCourse, enableIrisForCourse, loginWithoutIrisTour } from '../../support/irisSetup';
 import { expectHeight } from '../../support/layout';
@@ -17,10 +18,7 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         course = await courseManagementAPIRequests.createCourse({ courseName: 'Software Engineering — Course Home' });
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
     });
-    test.afterEach(async ({ login, courseManagementAPIRequests }) => {
-        await login(admin);
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach(({ cleanup }) => cleanup.deleteCourse(course));
     test('opens Home on first entry, acknowledges the rendered visit and links to existing exercises', async ({ page, login, exerciseAPIRequests }) => {
         const exercise = await exerciseAPIRequests.createTextExercise({ course });
         const management = await page.request.get(`api/course/courses/${course.id}`);
@@ -47,21 +45,18 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         await page.locator('#home-tab').click();
         await expect(page.getByTestId('home-welcome')).toBeVisible();
     });
-    test('opens Home directly after self-enrollment without reloading the account', async ({ page, login, courseManagementAPIRequests, userManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test('opens Home directly after self-enrollment without reloading the account', async ({ cleanup, page, login, courseManagementAPIRequests, userManagementAPIRequests }) => {
+        cleanup.deleteCourse(course);
         course = await courseManagementAPIRequests.createCourse({ courseName: 'Self-enrollment into Course Home' });
         const management = await page.request.get(`api/course/courses/${course.id}`);
         const data = courseUpdateDTOFromManagementDTO((await management.json()) as CourseManagementDTO);
         data.enrollmentEnabled = true;
         data.enrollmentStartDate = new Date(Date.now() - 3600000).toISOString();
         data.enrollmentEndDate = new Date(Date.now() + 3600000).toISOString();
-        expect(
-            (
-                await page.request.put(`api/course/courses/${course.id}`, {
-                    multipart: { course: { name: 'course', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) } },
-                })
-            ).ok(),
-        ).toBeTruthy();
+        await page.request.put(`api/course/courses/${course.id}`, {
+            multipart: { course: { name: 'course', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) } },
+            failOnStatusCode: true,
+        });
         // Use a fresh account matching the installation's TUM enrollment rule, not a pre-enrolled seed login.
         const letters = Array.from({ length: 5 }, () => String.fromCharCode(97 + randomInt(26)));
         const student = { username: `${letters.slice(0, 2).join('')}${randomInt(100).toString().padStart(2, '0')}${letters.slice(2).join('')}`, password: randomUUID() };
@@ -105,15 +100,14 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         await page.locator('#home-tab').click();
         await expect(page.getByTestId('home-questions')).not.toContainText('unread replies');
     });
-    test('keeps a course with communication and Iris disabled usable', async ({ page, login, courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test('keeps a course with communication and Iris disabled usable', async ({ cleanup, page, login, courseManagementAPIRequests }) => {
+        cleanup.deleteCourse(course);
         course = await courseManagementAPIRequests.createCourse({ allowCommunication: false, allowMessaging: false });
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
         // A new course is created with Iris enabled, and on a server with the Iris module (the nightly Iris run) a student who opted into AI, as the Iris
         // specs of this file do for studentOne, then sees the Iris tile. The tile must be absent here, so Iris is switched off for this course explicitly.
-        // The page is signed in as admin at this point, see deleteCourse above.
-        const info = await (await page.request.get('management/info')).json();
-        if (info.activeModuleFeatures?.includes('iris')) {
+        // The page is signed in as admin at this point, see the hook that creates the course.
+        if ((await activeModuleFeatures(page.request)).includes('iris')) {
             await disableIrisForCourse(page.request, course.id!);
         }
         await login(studentOne, `/courses/${course.id}`);
@@ -173,8 +167,7 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         expect(((await (await page.request.get(`api/course/courses/${course.id}/home`)).json()) as CourseHome).welcome.aiEligible).toBe(false);
     });
     test('resumes the selected existing Iris session without creating or sending anything', async ({ page, login }) => {
-        const info = await (await page.request.get('management/info')).json();
-        test.skip(!info.activeModuleFeatures?.includes('iris'), 'Requires the optional Iris module');
+        test.skip(!(await activeModuleFeatures(page.request)).includes('iris'), 'Requires the optional Iris module');
         await enableIrisForCourse(page.request, course.id!);
         await login(studentOne);
         expect((await page.request.put('api/account/users/select-llm-usage', { data: { selection: 'CLOUD_AI' } })).ok()).toBeTruthy();
@@ -183,7 +176,10 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         const session = await created.json();
         const message = 'Help me reason about coupling and cohesion.';
         // Generation may be unavailable; the fixture is verified through the authorized session read.
-        await page.request.post(`api/iris/sessions/${session.id}/messages`, { data: { content: [{ type: 'text', textContent: message }], uncommittedFiles: {} } });
+        await page.request.post(`api/iris/sessions/${session.id}/messages`, {
+            data: { content: [{ type: 'text', textContent: message }], uncommittedFiles: {} },
+            failOnStatusCode: false,
+        });
         const saved = await page.request.get(`api/iris/chat/courses/${course.id}/sessions/${session.id}`);
         expect(saved.ok()).toBeTruthy();
         expect(JSON.stringify(await saved.json())).toContain(message);
@@ -200,7 +196,7 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         expect(mutations).toEqual([]);
     });
 
-    test('renders the approved sixteen-situation visual matrix using the shipped page', async ({ page, login }, testInfo) => {
+    test('fits the content area in each of the sixteen situations', async ({ page, login }) => {
         let snapshot = createCourseHomeFixture('first');
         // These are illustrative UI states; grant consent only in this browser's fixture account.
         await page.route('**/api/core/public/account', async (route) => {
@@ -221,11 +217,10 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
             expect(overflow, `${situation} must fit the content area`).toBe(false);
             expect(await page.locator('#home-updates-heading').evaluate((element) => parseFloat(getComputedStyle(element).fontSize))).toBeLessThanOrEqual(20);
             if (situation === 'iris-follow-up') await expect(page.getByTestId('home-next-step').getByRole('link', { name: 'Continue with Iris', exact: true })).toBeVisible();
-            await page.getByTestId('course-home').screenshot({ path: testInfo.outputPath(`${situation}.png`) });
         }
     });
 
-    test('renders loading, retry and isolated section failures', async ({ page, login }, testInfo) => {
+    test('renders loading, retry and isolated section failures', async ({ page, login }) => {
         const snapshot = createCourseHomeFixture('first');
         snapshot.course.id = course.id!;
         snapshot.welcome.aiEligible = false;
@@ -245,18 +240,15 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         await page.route(`**/api/course/courses/${course.id}/home/visits`, (route) => route.fulfill({ status: 204 }));
         await login(studentOne, `/courses/${course.id}/home`);
         await expect(page.getByTestId('course-home')).toHaveAttribute('aria-busy', 'true');
-        await page.screenshot({ path: testInfo.outputPath('loading.png'), fullPage: true });
         await release!();
         await expect(page.getByTestId('course-home')).toContainText('could not be loaded');
-        await page.screenshot({ path: testInfo.outputPath('retry.png'), fullPage: true });
         failed = false;
         await page.getByRole('button', { name: 'Try again', exact: true }).click();
         await expect(page.getByTestId('home-welcome')).toBeVisible();
         await expect(page.getByTestId('home-questions')).toContainText('temporarily unavailable');
-        await page.screenshot({ path: testInfo.outputPath('section-failure.png'), fullPage: true });
     });
 
-    test('renders long German content on narrow and dark surfaces', async ({ page, login }, testInfo) => {
+    test('renders long German content on narrow and dark surfaces', async ({ page, login }) => {
         let snapshot = createCourseHomeFixture('first');
         await page.route(`**/api/course/courses/${course.id}/home`, (route) => route.fulfill({ json: snapshot }));
         await page.route(`**/api/course/courses/${course.id}/home/visits`, (route) => route.fulfill({ status: 204 }));
@@ -273,7 +265,6 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         await page.goto(`/courses/${course.id}/home`);
         await expect(page.getByTestId('home-welcome')).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Dein Kursteam', exact: true })).toBeVisible();
-        await page.screenshot({ path: testInfo.outputPath('german-desktop.png'), fullPage: true });
         for (const width of [390, 1440]) {
             await page.setViewportSize({ width, height: 1000 });
             for (const theme of ['light', 'dark']) {
@@ -282,10 +273,6 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
                 await expect(page.getByTestId('home-welcome')).toBeVisible();
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
                 await expectHeight(page.getByTestId('home-refresh'), 32, { name: 'refresh button' });
-                await page.getByTestId('home-welcome').scrollIntoViewIfNeeded();
-                await page.screenshot({ path: testInfo.outputPath(`${width}-${theme}-top.png`) });
-                await page.getByTestId('home-team').scrollIntoViewIfNeeded();
-                await page.screenshot({ path: testInfo.outputPath(`${width}-${theme}-team.png`) });
             }
         }
     });

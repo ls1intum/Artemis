@@ -2,7 +2,6 @@ import { test } from '../../support/fixtures';
 import { admin } from '../../support/users';
 import { Course } from 'app/course/shared/entities/course.model';
 import { expect } from '@playwright/test';
-import { Commands } from '../../support/commands';
 
 test.describe('Learning Path Management', { tag: '@fast' }, () => {
     let course: Course;
@@ -12,18 +11,11 @@ test.describe('Learning Path Management', { tag: '@fast' }, () => {
         course = await courseManagementAPIRequests.createCourse();
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach(({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Instructor enables learning paths via activation card', async ({ page }) => {
         // Arrange: course initially without learning paths enabled
-        await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}/learning-path-management`);
-        await page.waitForLoadState('domcontentloaded');
-
-        // Wait for the loading spinner to disappear before checking for the activation card
-        const spinner = page.getByTestId('loading-spinner');
-        await expect(spinner).not.toBeVisible({ timeout: 30000 });
+        await page.goto(`/course-management/${course.id}/learning-path-management`);
 
         // Feature activation card is visible and can be enabled
         const activationCard = page.locator('jhi-feature-activation');
@@ -36,93 +28,47 @@ test.describe('Learning Path Management', { tag: '@fast' }, () => {
 
     test('Instructor enables learning paths via course settings', async ({ page, courseManagement }) => {
         // Arrange: course initially without learning paths enabled
-        await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}`);
+        await page.goto(`/course-management/${course.id}`);
         await courseManagement.openCourseSettings();
 
         await page.getByTestId('field_learningPathsEnabled-enable').click({ timeout: 15000 });
         // Wait for the PUT to complete before navigating — without this the next page
         // load can race the server write and see learningPathsEnabled still false.
-        const saveResponse = page
-            .waitForResponse((resp) => resp.url().includes('/api/course/courses/') && resp.request().method() === 'PUT' && resp.ok(), { timeout: 15000 })
-            .catch(() => undefined);
+        const saveResponse = page.waitForResponse((response) => response.url().includes('/api/course/courses/') && response.request().method() === 'PUT');
         await page.locator('#save-entity').click();
-        await saveResponse;
+        expect((await saveResponse).ok()).toBe(true);
 
-        await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}/learning-path-management`);
-        await page.waitForLoadState('domcontentloaded');
-
-        // Wait for both loading spinners to disappear. The learning-path-management page
-        // renders two independent containers (jhi-learning-paths-state and
-        // jhi-learning-paths-analytics), each with its own loading spinner — under heavy
-        // parallel load they can finish loading at different times, so we wait for both
-        // explicitly instead of asserting on a bare `loading-spinner` test id (which strict-mode
-        // rejects when multiple match).
-        await expect(page.locator('jhi-learning-paths-state').getByTestId('loading-spinner')).not.toBeVisible({ timeout: 30000 });
-        await expect(page.locator('jhi-learning-paths-analytics').getByTestId('loading-spinner')).not.toBeVisible({ timeout: 30000 });
+        await page.goto(`/course-management/${course.id}/learning-path-management`);
 
         // Assert: management UI becomes visible after enabling
         await expect(page.getByTestId('learning-paths-analytics-container')).toBeVisible({ timeout: 30000 });
     });
 
     test('Instructor disables learning paths via course settings', async ({ page, courseManagement }) => {
-        // Two gotoAndEnsureRendered navigations + a settings PUT + waiting on two independent
+        // Two navigations + a settings PUT + waiting on two independent
         // learning-path spinners + a reload-once recovery on the activation card routinely
         // exceeds the 60s @fast budget under multi-node CI load. test.slow() lifts the per-
         // test timeout to 180s which comfortably covers the ~140s worst case observed.
         test.slow();
-        await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}`);
+        await page.goto(`/course-management/${course.id}`);
         await courseManagement.openCourseSettings();
 
         // Switch the feature off and save. A fresh course defaults to LP disabled, so the click
         // is typically a no-op — the save still issues a PUT we wait for so the LP management
         // page below sees the committed state.
         await page.getByTestId('field_learningPathsEnabled-disable').click({ timeout: 15000 });
-        const saveResponse = page
-            .waitForResponse((resp) => resp.url().includes(`/api/course/courses/`) && resp.request().method() === 'PUT' && resp.ok(), { timeout: 15000 })
-            .catch(() => undefined);
+        const saveResponse = page.waitForResponse((response) => response.url().includes('/api/course/courses/') && response.request().method() === 'PUT');
         await page.locator('#save-entity').click();
-        await saveResponse;
+        expect((await saveResponse).ok()).toBe(true);
 
-        await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}/learning-path-management`);
-        await page.waitForLoadState('domcontentloaded');
+        await page.goto(`/course-management/${course.id}/learning-path-management`);
 
-        // Wait for both loading spinners to disappear. The learning-path-management page
-        // renders two independent containers (jhi-learning-paths-state and
-        // jhi-learning-paths-analytics), each with its own loading spinner — under heavy
-        // parallel load they can finish loading at different times, so we wait for both
-        // explicitly instead of asserting on a bare `loading-spinner` test id (which strict-mode
-        // rejects when multiple match).
-        await expect(page.locator('jhi-learning-paths-state').getByTestId('loading-spinner')).not.toBeVisible({ timeout: 30000 });
-        await expect(page.locator('jhi-learning-paths-analytics').getByTestId('loading-spinner')).not.toBeVisible({ timeout: 30000 });
-
-        // Under heavy load the management view briefly renders an empty state before the
-        // disabled-LP flag propagates to the activation card. Re-issue the navigation if the
-        // card hasn't attached within a generous initial wait; one reload reliably recovers.
-        const activationCard = page.locator('jhi-feature-activation');
-        const visibleWithin = async (timeout: number): Promise<boolean> =>
-            activationCard
-                .waitFor({ state: 'visible', timeout })
-                .then(() => true)
-                .catch(() => false);
-        if (!(await visibleWithin(15_000))) {
-            await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}/learning-path-management`);
-            await expect(activationCard).toBeVisible({ timeout: 30_000 });
-        }
+        await expect(page.locator('jhi-feature-activation')).toBeVisible();
     });
 
     test('Create simple learning path', async ({ page, courseManagementAPIRequests }) => {
         // Enable learning paths first
-        await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}/learning-path-management`);
-        await page.waitForLoadState('domcontentloaded');
-
-        // Wait for both loading spinners to disappear. The learning-path-management page
-        // renders two independent containers (jhi-learning-paths-state and
-        // jhi-learning-paths-analytics), each with its own loading spinner — under heavy
-        // parallel load they can finish loading at different times, so we wait for both
-        // explicitly instead of asserting on a bare `loading-spinner` test id (which strict-mode
-        // rejects when multiple match).
-        await expect(page.locator('jhi-learning-paths-state').getByTestId('loading-spinner')).not.toBeVisible({ timeout: 30000 });
-        await expect(page.locator('jhi-learning-paths-analytics').getByTestId('loading-spinner')).not.toBeVisible({ timeout: 30000 });
+        await page.goto(`/course-management/${course.id}/learning-path-management`);
 
         const activationCard = page.locator('jhi-feature-activation');
         await expect(activationCard).toBeVisible({ timeout: 15000 });
@@ -152,9 +98,8 @@ test.describe('Learning Path Management', { tag: '@fast' }, () => {
         await courseManagementAPIRequests.createCompetencyRelation(course, comp5.id, comp6.id, 'ASSUMES');
 
         await page.reload();
-        await page.waitForLoadState('domcontentloaded');
-        await expect(page.locator('jhi-learning-paths-state').getByTestId('loading-spinner')).not.toBeVisible({ timeout: 30000 });
-        await expect(page.locator('jhi-learning-paths-analytics').getByTestId('loading-spinner')).not.toBeVisible({ timeout: 30000 });
         await expect(page.getByTestId('learning-paths-analytics-container')).toBeVisible({ timeout: 30000 });
+        await expect(page.locator('jhi-learning-paths-state').getByTestId('loading-spinner')).toBeHidden({ timeout: 30000 });
+        await expect(page.locator('jhi-learning-paths-analytics').getByTestId('loading-spinner')).toBeHidden({ timeout: 30000 });
     });
 });

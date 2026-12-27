@@ -6,11 +6,10 @@ import { expect } from '@playwright/test';
 
 import { Course } from 'app/course/shared/entities/course.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 
 import { test } from '../../support/fixtures';
 import { UserCredentials, UserRole, admin } from '../../support/users';
-import { ProjectType } from '../../support/constants';
+import { ProgrammingLanguage, ProjectType } from '../../support/constants';
 import { generateUUID } from '../../support/utils';
 import javaPartiallySuccessfulSubmission from '../../fixtures/exercise/programming/java/partially_successful/submission.json';
 import { downloadArchive, expectUsableGitRepository, extractArchive, readArchiveEntries } from '../../support/ArchiveInspector';
@@ -29,7 +28,7 @@ test.describe('Personal data export', { tag: '@slow' }, () => {
     let exercise: ProgrammingExercise;
     let student: UserCredentials;
 
-    test.beforeEach('Creates a programming participation to export', async ({ page, login, courseManagementAPIRequests, exerciseAPIRequests, userManagementAPIRequests }) => {
+    test.beforeEach('Creates a programming participation to export', async ({ login, courseManagementAPIRequests, exerciseAPIRequests, userManagementAPIRequests }) => {
         await login(admin);
 
         // A student of this test's own, rather than one of the shared fixtures. A personal data export covers every
@@ -45,14 +44,14 @@ test.describe('Personal data export', { tag: '@slow' }, () => {
         await courseManagementAPIRequests.addStudentToCourse(course, student);
         exercise = await exerciseAPIRequests.createProgrammingExercise({
             course,
+            programmingLanguage: ProgrammingLanguage.JAVA,
             projectType: ProjectType.GRADLE_GRADLE,
             releaseDate: dayjs().subtract(1, 'hour'),
             dueDate: dayjs().add(1, 'day'),
         });
 
         await login(student);
-        const response = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-        const participation: Participation = await response.json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
         await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id!, javaPartiallySuccessfulSubmission);
 
         await login(admin);

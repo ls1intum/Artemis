@@ -2,6 +2,7 @@ import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { Course } from 'app/course/shared/entities/course.model';
 
 import { expect } from '@playwright/test';
+import { probeActiveModuleFeatures } from '../../support/moduleFeatures';
 import { test } from '../../support/fixtures';
 import { instructor, studentThree, studentTwo } from '../../support/users';
 import { SEED_COURSES } from '../../support/seedData';
@@ -39,11 +40,7 @@ test.describe('Iris activity visibility (real Pyris)', { tag: '@slow' }, () => {
     let lecture: Lecture;
 
     test.beforeAll(async ({ browser }) => {
-        const probeContext = await browser.newContext();
-        const info = await probeContext.request.get('management/info');
-        const features: string[] = info.ok() ? ((await info.json())?.activeModuleFeatures ?? []) : [];
-        await probeContext.close();
-        test.skip(!features.includes('iris'), 'Iris module feature is not active on the server (run with RUN_IRIS=true)');
+        test.skip(!(await probeActiveModuleFeatures(browser)).includes('iris'), 'Iris module feature is not active on the server (run with RUN_IRIS=true)');
     });
 
     test.beforeEach(async ({ courseManagementAPIRequests, page }) => {
@@ -66,7 +63,6 @@ test.describe('Iris activity visibility (real Pyris)', { tag: '@slow' }, () => {
         await page.setViewportSize({ width: 1440, height: 900 });
 
         await login(studentTwo, `/courses/${course.id}/lectures/${lecture.id}`);
-        await Commands.ensureRendered(page);
 
         const chat = new IrisChat(page);
         await chat.openChat();
@@ -118,7 +114,6 @@ test.describe('Iris activity visibility (real Pyris)', { tag: '@slow' }, () => {
         await page.setViewportSize({ width: 1440, height: 900 });
 
         await login(studentThree, `/courses/${course.id}/lectures/${lecture.id}`);
-        await Commands.ensureRendered(page);
 
         const chat = new IrisChat(page);
         await chat.openChat();
@@ -152,7 +147,6 @@ test.describe('Iris activity visibility (real Pyris)', { tag: '@slow' }, () => {
 
         // After a reload the groups stay where they were, because each message stores its own steps.
         await page.reload();
-        await Commands.ensureRendered(page);
         await chat.openChat();
         const reloadedMessages = chat.getLlmMessages();
         await expect(reloadedMessages).toHaveCount(3, { timeout: 30_000 });
