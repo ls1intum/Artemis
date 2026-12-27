@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO representing an {@link ApollonDiagram} on the REST response boundary.
@@ -15,7 +16,8 @@ import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
  * payload is unchanged after the migration.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ApollonDiagramDTO(Long id, String title, String jsonRepresentation, DiagramType diagramType, Long courseId) implements Serializable {
+public record ApollonDiagramDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, String jsonRepresentation, DiagramType diagramType, Long courseId)
+        implements Serializable {
 
     /**
      * Converts an {@link ApollonDiagram} into an {@link ApollonDiagramDTO}.

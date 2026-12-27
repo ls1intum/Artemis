@@ -7,9 +7,13 @@ import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.core.util.MigrationTestDatabases;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -23,12 +27,15 @@ import liquibase.resource.ClassLoaderResourceAccessor;
  * The results are the ones a complaint about an automatic result left behind before the complaint assigned a round itself:
  * the original result turned into a manual one without a round, and, once the complaint was answered, an answer that got
  * round 0 because a result without a round is not counted when the next round is chosen.
+ * <p>
+ * The first migration test waits until both databases have started, so it does not hold up the other unit tests, which run one after the other.
  */
+@Execution(ExecutionMode.CONCURRENT)
+@ResourceLock(MigrationTestDatabases.LOCK)
 class ComplaintCorrectionRoundMigrationTest {
 
-    // MySQL may perform many fsyncs when it first initializes its data directory, which can slow startup on a busy CI runner, so it lives in memory
     @ParameterizedTest
-    @ValueSource(strings = { "jdbc:tc:postgresql:18.4-alpine:///complaint_round_upgrade", "jdbc:tc:mysql:8.4:///complaint_round_upgrade?TC_TMPFS=/var/lib/mysql:rw" })
+    @ValueSource(strings = { MigrationTestDatabases.POSTGRESQL, MigrationTestDatabases.MYSQL })
     void givesResultsWithoutRoundTheirRoundAndKeepsTheOriginalBeforeItsAnswer(String url) throws Exception {
         try (var connection = DriverManager.getConnection(url); var statement = connection.createStatement()) {
             statement.execute("CREATE TABLE result (id BIGINT PRIMARY KEY, submission_id BIGINT, correction_round SMALLINT, assessment_type VARCHAR(25))");

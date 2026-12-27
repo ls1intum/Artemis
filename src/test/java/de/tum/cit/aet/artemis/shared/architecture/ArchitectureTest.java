@@ -116,6 +116,7 @@ import de.tum.cit.aet.artemis.core.config.ConditionalMetricsExclusionConfigurati
 import de.tum.cit.aet.artemis.core.config.JGitConfig;
 import de.tum.cit.aet.artemis.core.config.StaticResourcesConfiguration;
 import de.tum.cit.aet.artemis.core.repository.base.RepositoryImpl;
+import de.tum.cit.aet.artemis.core.util.junit_extensions.AsyncWorkDrainExtension;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -938,7 +939,9 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 "AssessmentUploadConstructorTest", "AuxiliaryRepositoryResourceTest", "BuildJobQueueResourceTest", "CourseArchiveResourceTest",
                 "ProgrammingExerciseParticipationResourceResetTest", "PublicProgrammingExerciseResultResourceTest", "RepositoryProgrammingExerciseParticipationResourceTest",
                 "IrisGlobalSearchResourceTest", "IngestionCoverageResourceTest", "PyrisInternalIngestionWorkerResourceTest", "GlobalSearchResourceCandidateTest",
-                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest" };
+                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest", "AdminSystemNotificationResourceTest",
+                // Compares the OpenAPI description of the complaint list with the parameters of its handlers, and calls none of them.
+                "ComplaintQueryOpenApiCustomizerTest" };
         // Resource unit tests exercise validation and ownership checks directly. Their nested parameterized cases belong to the same test, not production code.
         final var resourceBehaviourTests = new String[] { "ParticipationResourceGenerationGuardTest", "ProgrammingExerciseCreationResourceMutationGuardTest",
                 "ProgrammingExerciseDeletionResourceMutationGuardTest", "ProgrammingExerciseBuildConfigResourceMutationGuardTest", "ProgrammingExercisePartialUpdateResourceTest",
@@ -1232,7 +1235,8 @@ class ArchitectureTest extends AbstractArchitectureTest {
     }
 
     private static ArchCondition<JavaMethod> callAWaitMethod() {
-        var isDirectlyWaiting = callMethod(Mockito.class, "timeout").or(callMethod(Mockito.class, "after")).or(callMethod(Awaitility.class, "await"));
+        var isDirectlyWaiting = callMethod(Mockito.class, "timeout").or(callMethod(Mockito.class, "after")).or(callMethod(Awaitility.class, "await"))
+                .or(callMethod(AsyncWorkDrainExtension.class, "awaitAsyncWork"));
         var isWaiting = new DescribedPredicate<JavaCall<?>>("is waiting") {
 
             @Override

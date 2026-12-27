@@ -14,7 +14,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { AccountService } from 'app/core/auth/account.service';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
+import { TextAssessmentEventApi } from 'app/openapi/api/text-assessment-event-api';
 import { throwError } from 'rxjs';
 import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
@@ -25,6 +25,7 @@ import { provideHttpClient } from '@angular/common/http';
  * example submission filtering, and error handling.
  */
 describe('TextAssessmentAnalytics Service', () => {
+    const EVENTS_URL = '/api/text/event-insights/text-assessment/events';
     let service: TextAssessmentAnalytics;
     let location: Location;
     let httpMock: HttpTestingController;
@@ -67,16 +68,28 @@ describe('TextAssessmentAnalytics Service', () => {
         httpMock.verify();
     });
 
+    // All five ids are numbers, so a swap compiles.
     it('should send assessment event if artemis analytics is enabled', () => {
         service.analyticsEnabled = true;
-        service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC);
-        httpMock.expectOne({ url: `api/text/event-insights/text-assessment/events`, method: 'POST' });
+        service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.MANUAL);
+        const request = httpMock.expectOne({ url: EVENTS_URL, method: 'POST' });
+        expect(request.request.body).toEqual({
+            userId: 5,
+            courseId: 1,
+            textExerciseId: 2,
+            participationId: 3,
+            submissionId: 13,
+            eventType: 'EDIT_AUTOMATIC_FEEDBACK',
+            feedbackType: 'AUTOMATIC',
+            segmentType: 'MANUAL',
+        });
+        request.flush(null);
     });
 
     it('should not send assessment event if artemis analytics is disabled', () => {
         service.analyticsEnabled = false;
         service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC);
-        httpMock.expectNone({ url: 'api/text/event-insights/text-assessment/events', method: 'POST' });
+        httpMock.expectNone({ url: EVENTS_URL, method: 'POST' });
     });
 
     it('should not send assessment event if on example submission path', () => {
@@ -84,7 +97,7 @@ describe('TextAssessmentAnalytics Service', () => {
         location = TestBed.inject(Location);
         const pathSpy = vi.spyOn(location, 'path').mockReturnValue('/course/1/exercise/1/participation/1/example-submissions/1');
         service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC);
-        httpMock.expectNone({ url: 'api/text/event-insights/text-assessment/events', method: 'POST' });
+        httpMock.expectNone({ url: EVENTS_URL, method: 'POST' });
         expect(pathSpy).toHaveBeenCalledOnce();
     });
 
@@ -93,7 +106,7 @@ describe('TextAssessmentAnalytics Service', () => {
         for (const id of [3, 4]) {
             route.snapshot = snapshot(id);
             service.sendAssessmentEvent(TextAssessmentEventType.SUBMIT_ASSESSMENT);
-            const request = httpMock.expectOne('api/text/event-insights/text-assessment/events');
+            const request = httpMock.expectOne(EVENTS_URL);
             expect(request.request.body).toMatchObject({ userId: 5, courseId: 1, textExerciseId: 2, participationId: id, submissionId: id + 10 });
             request.flush(null);
         }
@@ -103,8 +116,8 @@ describe('TextAssessmentAnalytics Service', () => {
         const error = new Error();
         error.message = 'error occurred';
         service.analyticsEnabled = true;
-        const textAssessmentService = TestBed.inject(TextAssessmentService);
-        const errorStub = vi.spyOn(textAssessmentService, 'addTextAssessmentEvent').mockReturnValue(throwError(() => error));
+        const textAssessmentEventApi = TestBed.inject(TextAssessmentEventApi);
+        const errorStub = vi.spyOn(textAssessmentEventApi, 'addAssessmentEvent').mockReturnValue(throwError(() => error));
 
         service.sendAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC);
 

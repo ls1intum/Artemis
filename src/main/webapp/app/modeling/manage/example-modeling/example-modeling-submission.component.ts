@@ -110,7 +110,7 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
     private readonly savedAssessments = signal<Feedback[]>([]);
     readonly feedbackChanged = computed(() => !isEqual(this.assessments(), this.savedAssessments()));
     private readonly saveRequests = new Subject<() => Observable<unknown>>();
-    readonly result = signal<Result>(undefined!);
+    readonly result = signal<Result | undefined>(undefined);
     readonly exercise = signal<ModelingExercise>(undefined!);
     readonly course = signal<Course | undefined>(undefined);
     readonly readOnly = signal<boolean>(undefined!);
@@ -543,13 +543,13 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
         });
     }
 
-    private updateExampleAssessmentSolution(result: Result) {
+    private updateExampleAssessmentSolution(result: Result | undefined) {
         if (result) {
             this.referencedExampleFeedback = result.feedbacks?.filter((feedback) => feedback.type !== FeedbackType.MANUAL_UNREFERENCED) || [];
         }
     }
 
-    private updateAssessment(result: Result) {
+    private updateAssessment(result: Result | undefined) {
         this.result.set(result);
         if (result) {
             this.rememberSavedAssessments(result.feedbacks ?? []);

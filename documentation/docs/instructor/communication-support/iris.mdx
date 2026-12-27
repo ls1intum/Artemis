@@ -31,14 +31,15 @@ You decide per course whether Iris is available at all, how much help it gives, 
 ## Turning Iris On
 
 **Iris** in the course management opens the settings, which are separate from the rest of the
-[course configuration](/instructor/course-management/course-configuration). The switch at the top decides whether
-Iris is available in this course. Each student chooses whether to use it.
+[course configuration](/instructor/course-management/course-configuration). **Iris** in the section **General** decides
+whether Iris is available in this course. Each student chooses whether to use it. The other settings for your course appear
+while Iris is enabled.
 
 <Image src={irisSettings} alt="Iris settings for a course, with the support level, its example conversation, the guidelines field and the proactive help" size={ImageSize.large} caption="The Iris settings of a course" />
 
-**Save Changes** applies what you have set. **Reset to Default** puts the support level back to **Moderate** and
-clears the guidelines, and touches nothing else: whether Iris is enabled, the proactive help and the administrative
-settings are left as they are. It is a way to undo your tuning, not a way to switch Iris off.
+Nothing changes for your students until you select **Save**. This includes switching Iris on or off. **Reset to Default**
+puts the support level back to **Moderate** and clears the guidelines. It leaves all other settings as they are, and it
+also needs **Save**.
 
 ## Level of Instructional Support
 
@@ -84,7 +85,7 @@ Iris stricter than the support level already makes it.
 <Callout variant={CalloutVariant.info}>
 
   Whatever you write here, Artemis is globally restricted from providing complete solutions or full code blocks. The
-  settings page says so above the **Save Changes** button, and that restriction is not yours to relax.
+  settings page says so below the guidelines, and that restriction is not yours to relax.
 
 </Callout>
 
@@ -105,6 +106,6 @@ statement and course materials. See [Iris](/student/learning-content/iris) for t
 
 ## Rate Limits and Variants
 
-Two further settings sit on an **Admin** tab of the same page and are not yours to change: the pipeline **variant**
-Iris runs, and a **rate limit** of so many requests per timeframe. The page shows the effective limit for your course,
-so if students report Iris refusing to answer, that figure is the first thing to check with your administrator.
+The section **Administrator Settings**, which only administrators see, has two further settings: the pipeline **variant**
+Iris runs, and a **rate limit** of so many requests per timeframe. It also shows the effective limit for your course. If
+students report that Iris refuses to answer, ask your administrator to check this limit first.

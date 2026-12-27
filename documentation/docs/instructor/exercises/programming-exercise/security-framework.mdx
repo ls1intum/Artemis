@@ -2,7 +2,7 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-27
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -25,13 +25,21 @@ Two things in the tests repository control the sandbox:
   classes in `theFollowingClassesAreTestClasses` and the resources the student code may use in
   `theFollowingResourceAccessesArePermitted`. The [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference)
   describes every key.
-- **The `@Policy` annotation** on each test class, which names the policy file the class enforces:
-
-  ```java
-  @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
-  ```
-
+- **The `@Policy` annotation** on each test class, which names the policy file the class enforces.
   With `activated = false` as an additional argument, the class runs without the sandbox.
+
+When adding a test class, choose the annotation that matches the layout of the tests repository.
+New sequential Java exercises have a separate policy for each stage.
+
+| Test class | Annotation |
+| --- | --- |
+| Any test in an exercise with a shared root policy | `@de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")` |
+| Structural test with its own stage policy | `@de.tum.cit.ase.ares.api.Policy(value = "structural/SecurityPolicy.yaml")` |
+| Behavior test with its own stage policy | `@de.tum.cit.ase.ares.api.Policy(value = "behavior/SecurityPolicy.yaml")` |
+
+List each test class in the policy for its own stage. Ares 2.2.2 checks that every listed class has been compiled,
+and the behavior tests are still uncompiled when the structural tests run. If the solution needs an additional
+package in both stages, add it to both policies.
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
@@ -188,8 +196,7 @@ After you confirm, Artemis creates one commit in the tests repository that:
 - restores the previous `SecurityPolicy.yaml` from the repository history, or generates one if the history has none.
   Other policy files were not deleted, so the annotations that name them use them again as they are. A
   generated policy lists the test classes of the repository and permits what the Java template permits: one thread
-  of `java.util.concurrent.ThreadLocalRandom`, imports from `org.apache.commons.lang3`, and the classes of `java.util`
-  and `java.text` that the sorting exercise of the template uses.
+  of `java.util.concurrent.ThreadLocalRandom` and imports from `java.text`, `java.util` and `org.apache.commons.lang3`.
 - adds test classes that are missing from the policy's `theFollowingClassesAreTestClasses`. It never removes an
   entry.
 - pins the selected framework version in the build file.
@@ -203,13 +210,14 @@ of a test class in the tests repository first.
 ## Choose the Framework Version
 
 **Framework version** is the Ares version pinned in the build file of the tests repository. Artemis supports Ares
-2.2.1 and later. By default, the version the Java templates use is the only one you can select. Administrators can
+2.2.1 and later. New Java exercises use Ares 2.2.2 by default. Existing exercises keep their pinned version.
+By default, you can select only the version used by the Java templates. Administrators can
 offer further versions with the `artemis.sandbox.supported-versions` setting; it should only
 list published versions, and versions older than 2.2.1 are ignored.
 
 Newer versions support more policy settings and fix sandbox issues, so keep the latest one unless you have a reason
 not to. Choose an older version only if an exercise must keep behaving exactly as it did with it, for example during a
-running course. The selector shows the versions as plain numbers, such as `2.2.1 (latest)`.
+running course. The selector shows the versions as plain numbers, such as `2.2.2 (latest)`.
 
 The version can be changed while the sandbox is **Configured** or **Misconfigured**, and the change is again one
 commit followed by new template and solution builds. While the sandbox is **Inactive**, the selector is locked:
@@ -225,11 +233,10 @@ switch to a supported one while the sandbox is **Configured** or **Misconfigured
 
 A newer version can need changes to the policies. For example, Ares 2.2.2 permits only the packages `java.lang` and
 `java.io` without a permission, so a policy that worked with 2.2.1 has to list every other package the code imports,
-such as `java.util`, under `regardingPackageImports`. The template policies list single classes there. Ares 2.2.2 does
-not refuse such an entry, but it has no effect: list whole packages for 2.2.2, or use a newer release. Before an
-exercise moves to such a version, the card lists what to check and asks you to confirm; **Cancel** keeps the pinned
-version. The activation confirmation lists the same notes for the version it pins. A version that Artemis only knows
-these notes of, but cannot check the policies against, is marked as not verified.
+such as `java.util`, under `regardingPackageImports`. Before an exercise moves to such a version, the card lists what
+to check and asks you to confirm; **Cancel** keeps the pinned version. The activation confirmation lists the same notes
+for the version it pins. A version that Artemis only knows these notes of, but cannot check the policies against,
+is marked as not verified.
 
 Ares fails every test if the policy uses a field that the pinned version does not know. Artemis therefore checks
 each version against the policy files of the exercise, using a compatibility manifest that lists the fields and

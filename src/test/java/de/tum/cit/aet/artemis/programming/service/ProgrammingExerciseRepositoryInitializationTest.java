@@ -40,10 +40,11 @@ class ProgrammingExerciseRepositoryInitializationTest {
     Path tempDir;
 
     @ParameterizedTest
-    @CsvSource({ "PYTHON, false,", "PYTHON, true,", "JAVA, false,", "JAVA, true,", "JAVA, false, GRADLE_GRADLE", "JAVA, true, GRADLE_GRADLE", "JAVA, false, MAVEN_MAVEN",
-            "JAVA, true, MAVEN_MAVEN" })
-    void setupExerciseTemplate_initializesRemoteRepositoriesDespiteStaleWorkingCopies(ProgrammingLanguage language, boolean staleWorkingCopies, ProjectType projectType)
-            throws Exception {
+    @CsvSource({ "PYTHON, false,, false", "PYTHON, true,, false", "JAVA, false,, false", "JAVA, true,, false", "JAVA, false, GRADLE_GRADLE, false",
+            "JAVA, true, GRADLE_GRADLE, false", "JAVA, false, MAVEN_MAVEN, false", "JAVA, true, MAVEN_MAVEN, false", "JAVA, false, GRADLE_GRADLE, true",
+            "JAVA, false, MAVEN_MAVEN, true" })
+    void setupExerciseTemplate_initializesRemoteRepositoriesDespiteStaleWorkingCopies(ProgrammingLanguage language, boolean staleWorkingCopies, ProjectType projectType,
+            boolean sequential) throws Exception {
         Path bareBase = tempDir.resolve("bare");
         Path cloneBase = tempDir.resolve("clones");
         GitService gitService = new GitService();
@@ -86,7 +87,9 @@ class ProgrammingExerciseRepositoryInitializationTest {
         creator.setLastName("Creator");
         creator.setEmail("creator@example.com");
 
-        service.setupExerciseTemplate(exercise, new ProgrammingExerciseBuildConfig(), creator, null, false);
+        ProgrammingExerciseBuildConfig config = new ProgrammingExerciseBuildConfig();
+        config.setSequentialTestRuns(sequential);
+        service.setupExerciseTemplate(exercise, config, creator, null, false);
 
         for (LocalVCRepositoryUri uri : uris) {
             try (Git remote = Git.open(uri.getLocalRepositoryPath(bareBase).toFile())) {
@@ -98,12 +101,27 @@ class ProgrammingExerciseRepositoryInitializationTest {
                 assertThat(checkout.resolve(Constants.HEAD)).isNotNull();
                 assertThat(checkout.getLocalPath().resolve("stale.txt")).doesNotExist();
                 assertThat(gitService.getFiles(checkout)).isNotEmpty();
+                if (sequential && uri.equals(exercise.getVcsTestRepositoryUri())) {
+                    assertStagePolicies(checkout.getLocalPath(), projectType);
+                }
                 if (projectType != null && !uri.equals(exercise.getVcsTestRepositoryUri())) {
                     assertThat(checkout.getLocalPath().resolve(".vscode/launch.json")).content().contains("de.test.Client");
                     assertThat(checkout.getLocalPath().resolve(".vscode/tasks.json")).isRegularFile();
                 }
             }
         }
+    }
+
+    private static void assertStagePolicies(Path tests, ProjectType projectType) {
+        String mode = projectType.isGradle() ? "JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ" : "JAVA_USING_MAVEN_ARCHUNIT_AND_ASPECTJ";
+        assertThat(tests.resolve("SecurityPolicy.yaml")).doesNotExist();
+        assertThat(tests.resolve("structural/SecurityPolicy.yaml")).content()
+                .contains(mode, "de.test.ClassTest", "de.test.AttributeTest", "de.test.MethodTest", "de.test.ConstructorTest", "java.util", "java.text")
+                .doesNotContain("SortingExampleBehaviorTest", "%", "${");
+        assertThat(tests.resolve("behavior/SecurityPolicy.yaml")).content().contains(mode, "de.test.SortingExampleBehaviorTest", "java.util", "java.text")
+                .doesNotContain("de.test.ClassTest", "de.test.AttributeTest", "de.test.MethodTest", "de.test.ConstructorTest", "%", "${");
+        assertThat(tests.resolve("structural/test/de/test/ClassTest.java")).content().contains("\"structural/SecurityPolicy.yaml\"");
+        assertThat(tests.resolve("behavior/test/de/test/SortingExampleBehaviorTest.java")).content().contains("\"behavior/SecurityPolicy.yaml\"");
     }
 
     @ParameterizedTest

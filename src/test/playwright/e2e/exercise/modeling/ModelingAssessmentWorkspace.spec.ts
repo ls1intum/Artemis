@@ -9,7 +9,6 @@ import { Commands } from '../../../support/commands';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 import { newBrowserPage } from '../../../support/utils';
 import { SEED_COURSES } from '../../../support/seedData';
-import { dismissPasskeyReminderIfPresent } from '../../../support/dismissPasskeyReminder';
 
 const course = { id: SEED_COURSES.exerciseAssessment.id } as any;
 
@@ -35,7 +34,6 @@ test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
 
     test('keeps the model, instructions, feedback, and private notes visible without page scrolling', async ({ login, page, exerciseAssessment }) => {
         await login(tutor, `/course-management/${course.id}/assessment-dashboard/${modelingExercise.id!}`);
-        await dismissPasskeyReminderIfPresent(page);
         await exerciseAssessment.clickHaveReadInstructionsButton();
         await exerciseAssessment.clickStartNewAssessment();
 

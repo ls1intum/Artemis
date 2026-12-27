@@ -35,7 +35,7 @@ test.describe('Exam summary PDF', { tag: '@slow' }, () => {
             await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
             await examParticipation.makeSubmission(exercise.id!, exercise.type!, exercise.additionalData);
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
         },
     );
 

@@ -1,40 +1,27 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 
 import { ApollonDiagram } from 'app/modeling/shared/entities/apollon-diagram.model';
-import { UMLDiagramType } from '@tumaet/apollon/model';
-import { createRequestOption } from 'app/foundation/util/request.util';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
-
-export type EntityResponseType = HttpResponse<ApollonDiagram>;
+import { ApollonDiagramApi } from 'app/openapi/api/apollon-diagram-api';
+import { ApollonDiagramUpdate } from 'app/openapi/model/apollon-diagram-update';
 
 /**
- * DTO for creating and updating ApollonDiagrams.
+ * Reads and writes the Apollon diagrams of a course through the generated client. It sends the course with every diagram
+ * it saves and passes the titles of the diagrams it loads to the breadcrumbs.
  */
-export interface ApollonDiagramUpdateDTO {
-    id?: number;
-    title?: string;
-    jsonRepresentation?: string;
-    diagramType?: UMLDiagramType;
-    courseId: number;
-}
-
 @Service()
 export class ApollonDiagramService {
-    private http = inject(HttpClient);
-    private entityTitleService = inject(EntityTitleService);
-
-    private resourceUrl = 'api/modeling';
+    private readonly apollonDiagramApi = inject(ApollonDiagramApi);
+    private readonly entityTitleService = inject(EntityTitleService);
 
     /**
      * Creates diagram.
      * @param apollonDiagram - apollonDiagram to be created.
      * @param courseId - id of the course.
      */
-    create(apollonDiagram: ApollonDiagram, courseId: number): Observable<EntityResponseType> {
-        const dto = this.toDTO(apollonDiagram, courseId);
-        return this.http.post<ApollonDiagram>(`${this.resourceUrl}/courses/${courseId}/apollon-diagrams`, dto, { observe: 'response' });
+    create(apollonDiagram: ApollonDiagram, courseId: number): Observable<ApollonDiagram> {
+        return this.apollonDiagramApi.createApollonDiagram(courseId, this.toUpdate(apollonDiagram, courseId));
     }
 
     /**
@@ -42,9 +29,8 @@ export class ApollonDiagramService {
      * @param apollonDiagram - apollonDiagram to be updated.
      * @param courseId - id of the course.
      */
-    update(apollonDiagram: ApollonDiagram, courseId: number): Observable<EntityResponseType> {
-        const dto = this.toDTO(apollonDiagram, courseId);
-        return this.http.put<ApollonDiagram>(`${this.resourceUrl}/courses/${courseId}/apollon-diagrams`, dto, { observe: 'response' });
+    update(apollonDiagram: ApollonDiagram, courseId: number): Observable<ApollonDiagram> {
+        return this.apollonDiagramApi.updateApollonDiagram(courseId, this.toUpdate(apollonDiagram, courseId));
     }
 
     /**
@@ -52,32 +38,18 @@ export class ApollonDiagramService {
      * @param diagramId - id of diagram to be found.
      * @param courseId - id of the course.
      */
-    find(diagramId: number, courseId: number): Observable<EntityResponseType> {
-        return this.http
-            .get<ApollonDiagram>(`${this.resourceUrl}/courses/${courseId}/apollon-diagrams/${diagramId}`, { observe: 'response' })
-            .pipe(tap((res) => this.sendTitlesToEntityTitleService(res?.body)));
-    }
-
-    /**
-     * Deletes diagram with that id.
-     * @param diagramId - id of diagram to be deleted.
-     * @param courseId - id of the course.
-     */
-    delete(diagramId: number, courseId: number): Observable<HttpResponse<void>> {
-        return this.http.delete<void>(`${this.resourceUrl}/courses/${courseId}/apollon-diagrams/${diagramId}`, { observe: 'response' });
+    find(diagramId: number, courseId: number): Observable<ApollonDiagram> {
+        return this.apollonDiagramApi.getApollonDiagram(diagramId, courseId).pipe(tap((diagram) => this.sendTitlesToEntityTitleService(diagram)));
     }
 
     /**
      * Gets all apollon diagrams that belong to the course with the id courseId.
      */
-    getDiagramsByCourse(courseId: number): Observable<HttpResponse<ApollonDiagram[]>> {
-        const options = createRequestOption(courseId);
-        return this.http
-            .get<ApollonDiagram[]>(`${this.resourceUrl}/courses/${courseId}/apollon-diagrams`, { params: options, observe: 'response' })
-            .pipe(tap((res) => res?.body?.forEach(this.sendTitlesToEntityTitleService.bind(this))));
+    getDiagramsByCourse(courseId: number): Observable<ApollonDiagram[]> {
+        return this.apollonDiagramApi.getDiagramsByCourse(courseId).pipe(tap((diagrams) => diagrams.forEach((diagram) => this.sendTitlesToEntityTitleService(diagram))));
     }
 
-    private toDTO(apollonDiagram: ApollonDiagram, courseId: number): ApollonDiagramUpdateDTO {
+    private toUpdate(apollonDiagram: ApollonDiagram, courseId: number): ApollonDiagramUpdate {
         return {
             id: apollonDiagram.id,
             title: apollonDiagram.title,
@@ -87,7 +59,7 @@ export class ApollonDiagramService {
         };
     }
 
-    private sendTitlesToEntityTitleService(diagram: ApollonDiagram | undefined | null) {
-        this.entityTitleService.setTitle(EntityType.DIAGRAM, [diagram?.id], diagram?.title);
+    private sendTitlesToEntityTitleService(diagram: ApollonDiagram) {
+        this.entityTitleService.setTitle(EntityType.DIAGRAM, [diagram.id], diagram.title);
     }
 }

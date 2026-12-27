@@ -104,7 +104,9 @@ describe('ImportTableComponent', () => {
 
         expect(component.resultsOnPage()).toEqual(objectList);
         expect(tableRows).toHaveLength(objectList.length);
-        expect(tableColumns).toHaveLength(columns.length + 2);
+        expect(tableColumns).toHaveLength(columns.length + 1);
+        // Small screens hide the other columns, so the first one repeats what they hold
+        expect(tableColumns[0].querySelector('jhi-import-row-details').textContent).toContain('O1');
         expect(searchSpy).toHaveBeenCalledExactlyOnceWith({
             page: 1,
             pageSize: 10,
@@ -114,6 +116,14 @@ describe('ImportTableComponent', () => {
         });
     });
 
+    it('should pass the search options to the paging service', async () => {
+        fixture.componentRef.setInput('searchOptions', { courseId: 7 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(searchSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sortedColumn: 'ID' }), { courseId: 7 });
+    });
+
     it('should show the empty state only when there are no results and nothing is loading', async () => {
         fixture.detectChanges();
         await fixture.whenStable();
@@ -121,7 +131,7 @@ describe('ImportTableComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="table-empty"]')).toBeNull();
 
         searchSpy.mockReturnValue(of({ ...searchResult, resultsOnPage: [] }));
-        const searchField = fixture.debugElement.nativeElement.querySelector('#import-objects-search');
+        const searchField = fixture.debugElement.nativeElement.querySelector('[data-testid="import-objects-search"] input');
         searchField.value = 'no such object';
         searchField.dispatchEvent(new Event('input'));
         await new Promise((resolve) => setTimeout(resolve, 350));
@@ -144,7 +154,7 @@ describe('ImportTableComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const searchField = fixture.debugElement.nativeElement.querySelector('#import-objects-search');
+        const searchField = fixture.debugElement.nativeElement.querySelector('[data-testid="import-objects-search"] input');
         searchField.value = 'Object 01';
         searchField.dispatchEvent(new Event('input'));
 
@@ -194,21 +204,14 @@ describe('ImportTableComponent', () => {
     });
 
     it('should sort TITLE column ASCENDING', async () => {
-        await loadDataAndClickColumn(2, 1, 'TITLE', SortingOrder.ASCENDING, 'Object 01');
+        await loadDataAndClickColumn(1, 1, 'TITLE', SortingOrder.ASCENDING, 'Object 01');
     });
 
     it('should sort TITLE column DESCENDING', async () => {
         const invertedObjectList = objectList.reverse();
         searchSpy.mockReturnValueOnce(of({ ...searchResult, resultsOnPage: invertedObjectList }));
 
-        await loadDataAndClickColumn(2, 2, 'TITLE', SortingOrder.DESCENDING, 'Object 10');
-    });
-
-    it('should sort ID column DESCENDING', async () => {
-        const invertedObjectList = objectList.reverse();
-        searchSpy.mockReturnValue(of({ ...searchResult, resultsOnPage: invertedObjectList }));
-
-        await loadDataAndClickColumn(1, 1, 'ID', SortingOrder.DESCENDING, 'Object 10');
+        await loadDataAndClickColumn(1, 2, 'TITLE', SortingOrder.DESCENDING, 'Object 10');
     });
 
     it('should show alert on data load error', async () => {
@@ -275,6 +278,6 @@ describe('ImportTableComponent', () => {
 
         const tableRows = fixture.debugElement.nativeElement.querySelectorAll('tbody tr');
         const tableColumns = tableRows[0].querySelectorAll('td');
-        expect(tableColumns[1].textContent).toBe(compareCellContent);
+        expect(tableColumns[0].querySelector('jhi-search-highlight').textContent.trim()).toBe(compareCellContent);
     }
 });

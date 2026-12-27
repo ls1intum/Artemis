@@ -160,7 +160,7 @@ export class ExamManagementPage {
 
     async typeAnnouncementMessage(message: string) {
         const modalContent = this.page.getByRole('dialog').first();
-        await setMonacoEditorContentByLocator(this.page, modalContent, message);
+        await setMonacoEditorContentByLocator(this.page, modalContent, message, { formMayStillLoad: false });
     }
 
     async verifyAnnouncementContent(announcementTime: Dayjs, message: string, authorUsername: string) {

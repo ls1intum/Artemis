@@ -260,6 +260,7 @@ test.describe('Exam Checklists', async () => {
                 startDate: dayjs(),
                 endDate: dayjs().add(1, 'day'),
                 publishResultsDate: dayjs().add(2, 'day'),
+                gracePeriod: 0,
             };
             const exam = (lastCreatedExam = await createExam(course, page, examConfig));
             for (let i = 0; i < exam.numberOfExercisesInExam!; i++) {
