@@ -62,8 +62,8 @@ describe('CompetencyManagementTableComponent', () => {
     let competencyService: CompetencyService;
     let prerequisiteService: PrerequisiteService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [WrappedComponent],
             providers: [
                 MockProvider(AlertService),
@@ -75,19 +75,17 @@ describe('CompetencyManagementTableComponent', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(WrappedComponent);
-                component = fixture.componentInstance;
-                fixture.detectChanges();
+        }).compileComponents();
 
-                const debugEl = fixture.debugElement.query(By.directive(CompetencyManagementTableComponent));
-                competencyManagementTableComponent = debugEl.componentInstance as CompetencyManagementTableComponent;
+        fixture = TestBed.createComponent(WrappedComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
 
-                competencyService = TestBed.inject(CompetencyService);
-                prerequisiteService = TestBed.inject(PrerequisiteService);
-            });
+        const debugEl = fixture.debugElement.query(By.directive(CompetencyManagementTableComponent));
+        competencyManagementTableComponent = debugEl.componentInstance as CompetencyManagementTableComponent;
+
+        competencyService = TestBed.inject(CompetencyService);
+        prerequisiteService = TestBed.inject(PrerequisiteService);
     });
 
     afterEach(() => {
@@ -125,7 +123,7 @@ describe('CompetencyManagementTableComponent', () => {
             expect.objectContaining({
                 header: 'artemisApp.competency.importAll.title',
                 size: 'large',
-                data: { disabledIds: [1] },
+                data: { disabledIds: [1], courseId: 1 },
             }),
         );
     });

@@ -3,7 +3,7 @@ package de.tum.cit.aet.artemis.iris.struggle;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -19,8 +19,6 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -53,11 +51,10 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
  * runs, but its early return suppresses the legacy chat pipeline so exactly one proactive path exists.
  *
  * <p>
- * SAME_THREAD overrides the inherited CONCURRENT mode, because the flag lives on a singleton this class rewrites and
- * two of its three tests set it back to true for themselves. No {@code @Isolated} is needed: the base class' resource
- * lock already keeps every other class sharing the bean from running alongside, so only these methods were racing.
+ * The flag lives on a singleton that this class rewrites, and two of its three tests set it back to true for themselves.
+ * The resource lock of the base class keeps these tests and every other class that shares the bean from running at the
+ * same time.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class IrisLegacyTriggerFlagTest extends AbstractIrisIntegrationTest {
 
     private Object previousLegacyBuildTriggersEnabled;
@@ -184,8 +181,9 @@ class IrisLegacyTriggerFlagTest extends AbstractIrisIntegrationTest {
         // The @EventListener still fires; the early return lives inside it, so the listener itself is still invoked.
         await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> verify(irisChatSessionService, times(1)).handleNewResultEvent(eq(event)));
 
-        // after(2000) lets the async dispatch settle, so never() does not race ahead of a call still in flight.
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
+        // The dispatch is asynchronous, so never() must not race ahead of a call still in flight.
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
     }
 
     // The per-course half of the switch: the instance-wide flag is a deployment kill switch, this one is what an
@@ -206,7 +204,8 @@ class IrisLegacyTriggerFlagTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(event);
 
         await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> verify(irisChatSessionService, times(1)).handleNewResultEvent(eq(event)));
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
+        awaitAsyncWork();
+        verify(pyrisPipelineService, never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
     }
 
     // The counterpart, so the two tests above cannot pass by the pipeline never firing in this fixture.

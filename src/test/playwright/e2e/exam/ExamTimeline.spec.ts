@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * The exam timeline lets an instructor replay what a student wrote: every save of the student is a version with a timestamp, and moving along the
@@ -15,10 +15,7 @@ const course = { id: SEED_COURSES.examManagement.id } as any;
 test.describe('Exam timeline', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The instructor replays the versions of an answer along the timeline', async ({ browser, page, login, examAPIRequests, exerciseAPIRequests }) => {
         await login(admin);

@@ -274,8 +274,8 @@ export default defineConfig({
             ...productionTypeScript,
             rules: { 'localRules/no-component-ref-set-input': 'error' },
         },
-        // The three text sizes in the `styles` of a component. ESLint checks the templates and stylelint the stylesheets. The landing
-        // page has its own sizes. Rationale: documentation/docs/developer/guidelines/client-theming.mdx ("Text and button sizes").
+        // The three text sizes in TypeScript. ESLint checks the templates and stylelint the stylesheets. The landing page has its own
+        // sizes. Rationale: documentation/docs/developer/guidelines/client-colors-and-sizes.mdx.
         {
             files: ['src/main/webapp/app/**/*.ts'],
             excludeFiles: ['**/*.spec.ts', 'src/main/webapp/app/core/landing/**'],
@@ -337,6 +337,8 @@ export default defineConfig({
             files: ['src/test/javascript/**', 'src/main/webapp/app/**/*.spec.ts'],
             rules: {
                 'localRules/enforce-signal-apis': 'error',
+                // An assertion behind a promise that nobody awaits can fail after its test has passed.
+                'typescript/no-floating-promises': ['error', { ignoreVoid: true }],
                 'typescript/no-deprecated': 'warn',
                 'typescript/ban-ts-comment': 'off',
                 'typescript/no-require-imports': 'off',

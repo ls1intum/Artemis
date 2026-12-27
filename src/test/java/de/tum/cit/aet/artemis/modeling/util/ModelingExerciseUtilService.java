@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -37,14 +38,11 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
-import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.service.ModelingSubmissionService;
-import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingSubmissionTestRepository;
 
 /**
@@ -62,13 +60,10 @@ public class ModelingExerciseUtilService {
     private static final ZonedDateTime futureFutureTimestamp = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private ExerciseConfigurationService exerciseConfigurationService;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private CourseTestRepository courseRepo;
-
-    @Autowired
-    private ModelingExerciseTestRepository modelingExerciseRepository;
 
     @Autowired
     private ResultTestRepository resultRepo;
@@ -91,9 +86,6 @@ public class ModelingExerciseUtilService {
     @Autowired
     private ModelingSubmissionService modelSubmissionService;
 
-    @Autowired
-    private ExerciseTestRepository exerciseRepository;
-
     /**
      * Creates and saves a ModelingExercise.
      *
@@ -109,9 +101,7 @@ public class ModelingExerciseUtilService {
         modelingExercise.setTitle("Modeling Exercise");
         course.addExercises(modelingExercise);
         course.setMaxComplaintTimeDays(14);
-        var savedExercise = exerciseRepository.save(modelingExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(modelingExercise);
     }
 
     /**
@@ -140,9 +130,8 @@ public class ModelingExerciseUtilService {
         modelingExercise.setTitle(title);
         course.addExercises(modelingExercise);
         course.setMaxComplaintTimeDays(14);
-        course = courseRepo.saveWithDefaultConfigurations(course);
-        modelingExercise = exerciseRepository.save(modelingExercise);
-        exerciseConfigurationService.initialize(modelingExercise);
+        course = testEntityStore.store(course);
+        modelingExercise = testEntityStore.store(modelingExercise);
         assertThat(course.getExercises()).as("course contains the exercise").containsExactlyInAnyOrder(modelingExercise);
         assertThat(modelingExercise.getPresentationScoreEnabled()).as("presentation score is enabled").isTrue();
         return course;
@@ -153,10 +142,8 @@ public class ModelingExerciseUtilService {
                 course);
         modelingExercise.setTitle("ClassDiagram");
         course.addExercises(modelingExercise);
-        courseRepo.saveWithDefaultConfigurations(course);
-        modelingExercise = exerciseRepository.save(modelingExercise);
-        exerciseConfigurationService.initialize(modelingExercise);
-        return modelingExercise;
+        testEntityStore.store(course);
+        return testEntityStore.store(modelingExercise);
     }
 
     /**
@@ -166,9 +153,7 @@ public class ModelingExerciseUtilService {
      * @return The updated ModelingExercise
      */
     public ModelingExercise updateExercise(ModelingExercise exercise) {
-        var savedExercise = modelingExerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(exercise);
     }
 
     /**
@@ -238,29 +223,18 @@ public class ModelingExerciseUtilService {
         finishedExercise.setTitle("finished");
         course.addExercises(finishedExercise);
 
-        course = courseRepo.saveWithDefaultConfigurations(course);
-        exerciseRepository.save(classExercise);
-        exerciseConfigurationService.initialize(classExercise);
-        exerciseRepository.save(activityExercise);
-        exerciseConfigurationService.initialize(activityExercise);
-        exerciseRepository.save(objectExercise);
-        exerciseConfigurationService.initialize(objectExercise);
-        exerciseRepository.save(useCaseExercise);
-        exerciseConfigurationService.initialize(useCaseExercise);
-        exerciseRepository.save(communicationExercise);
-        exerciseConfigurationService.initialize(communicationExercise);
-        exerciseRepository.save(componentExercise);
-        exerciseConfigurationService.initialize(componentExercise);
-        exerciseRepository.save(deploymentExercise);
-        exerciseConfigurationService.initialize(deploymentExercise);
-        exerciseRepository.save(petriNetExercise);
-        exerciseConfigurationService.initialize(petriNetExercise);
-        exerciseRepository.save(syntaxTreeExercise);
-        exerciseConfigurationService.initialize(syntaxTreeExercise);
-        exerciseRepository.save(flowchartExercise);
-        exerciseConfigurationService.initialize(flowchartExercise);
-        exerciseRepository.save(finishedExercise);
-        exerciseConfigurationService.initialize(finishedExercise);
+        course = testEntityStore.store(course);
+        testEntityStore.store(classExercise);
+        testEntityStore.store(activityExercise);
+        testEntityStore.store(objectExercise);
+        testEntityStore.store(useCaseExercise);
+        testEntityStore.store(communicationExercise);
+        testEntityStore.store(componentExercise);
+        testEntityStore.store(deploymentExercise);
+        testEntityStore.store(petriNetExercise);
+        testEntityStore.store(syntaxTreeExercise);
+        testEntityStore.store(flowchartExercise);
+        testEntityStore.store(finishedExercise);
         Course storedCourse = courseRepo.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(course.getId());
         Set<Exercise> exercises = storedCourse.getExercises();
         assertThat(exercises).as("eleven exercises got stored").hasSize(11);

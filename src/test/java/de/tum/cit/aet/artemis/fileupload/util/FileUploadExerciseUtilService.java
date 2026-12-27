@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -53,7 +53,7 @@ public class FileUploadExerciseUtilService {
     private static final ZonedDateTime FUTURE_FUTURE_TIMESTAMP = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private ExerciseConfigurationService exerciseConfigurationService;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private CourseTestRepository courseRepo;
@@ -94,9 +94,7 @@ public class FileUploadExerciseUtilService {
      */
     public FileUploadExercise addFileUploadExercise(Course course, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate) {
         FileUploadExercise fileUploadExercise = FileUploadExerciseFactory.generateFileUploadExercise(releaseDate, startDate, dueDate, assessmentDueDate, "pdf", course);
-        var savedExercise = exerciseRepository.save(fileUploadExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(fileUploadExercise);
     }
 
     /**
@@ -110,9 +108,7 @@ public class FileUploadExerciseUtilService {
         // TODO: try to refactor this call to avoid using examUtilService here
         ExerciseGroup exerciseGroup = examUtilService.addExerciseGroupWithExamAndCourse(true, startDateBeforeCurrentTime);
         FileUploadExercise fileUploadExercise = FileUploadExerciseFactory.generateFileUploadExerciseForExam("pdf", exerciseGroup);
-        var savedExercise = exerciseRepository.save(fileUploadExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(fileUploadExercise);
     }
 
     /**
@@ -138,7 +134,7 @@ public class FileUploadExerciseUtilService {
      */
     public List<FileUploadExercise> createEnrolledFileUploadExercisesWithCourse(String userPrefix) {
         Course course = CourseFactory.generateCourse(null, PAST_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
 
         FileUploadExercise releasedFileUploadExercise = FileUploadExerciseFactory.generateFileUploadExercise(PAST_TIMESTAMP, FUTURE_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, "png,pdf",
@@ -166,8 +162,7 @@ public class FileUploadExerciseUtilService {
     public Course addEnrolledCourseWithThreeFileUploadExercise(String userPrefix) {
         var fileUploadExercises = createEnrolledFileUploadExercisesWithCourse(userPrefix);
         assertThat(fileUploadExercises).as("created three exercises").hasSize(3);
-        exerciseRepository.saveAll(fileUploadExercises);
-        fileUploadExercises.forEach(exerciseConfigurationService::initialize);
+        fileUploadExercises.forEach(testEntityStore::store);
         long courseId = fileUploadExercises.getFirst().getCourseViaExerciseGroupOrCourseMember().getId();
         Course course = courseRepo.findByIdWithEagerExercisesElseThrow(courseId);
         List<Exercise> exercises = exerciseRepository.findAllExercisesByCourseId(courseId).stream().toList();
@@ -195,7 +190,7 @@ public class FileUploadExerciseUtilService {
      */
     public Course addCourseWithFourFileUploadExercise() {
         Course course = CourseFactory.generateCourse(null, PAST_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, new HashSet<>());
-        course = courseRepo.saveWithDefaultConfigurations(course);
+        course = testEntityStore.store(course);
 
         FileUploadExercise releasedFileUploadExercise = FileUploadExerciseFactory.generateFileUploadExercise(PAST_TIMESTAMP, FUTURE_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, "png,pdf",
                 course);
@@ -213,8 +208,7 @@ public class FileUploadExerciseUtilService {
         fileUploadExercises.add(finishedFileUploadExercise);
         fileUploadExercises.add(assessedFileUploadExercise);
         fileUploadExercises.add(noDueDateFileUploadExercise);
-        exerciseRepository.saveAll(fileUploadExercises);
-        fileUploadExercises.forEach(exerciseConfigurationService::initialize);
+        fileUploadExercises.forEach(testEntityStore::store);
 
         return courseRepo.findByIdWithEagerExercisesElseThrow(course.getId());
     }
@@ -241,9 +235,8 @@ public class FileUploadExerciseUtilService {
         FileUploadExercise assessedFileUploadExercise = FileUploadExerciseFactory.generateFileUploadExercise(PAST_TIMESTAMP, PAST_TIMESTAMP, PAST_TIMESTAMP, "png,pdf", course);
         assessedFileUploadExercise.setTitle("assessed");
         course.addExercises(assessedFileUploadExercise);
-        courseRepo.saveWithDefaultConfigurations(course);
-        exerciseRepository.save(assessedFileUploadExercise);
-        exerciseConfigurationService.initialize(assessedFileUploadExercise);
+        testEntityStore.store(course);
+        testEntityStore.store(assessedFileUploadExercise);
         return course;
     }
 
@@ -347,8 +340,7 @@ public class FileUploadExerciseUtilService {
         FileUploadExercise exercise = (FileUploadExercise) exerciseRepository.findById(exerciseId)
                 .orElseThrow(() -> new IllegalArgumentException("Exercise with given ID " + exerciseId + " could not be found"));
         exercise.setFilePattern(filePattern);
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
     }
 
     /**

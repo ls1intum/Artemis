@@ -412,7 +412,7 @@ public class SharedQueueProcessingService {
         // Add build agent information to map if not already present
         // Use buildAgentShortName as the key since that's what BuildAgentInformationService uses
         if (!distributedDataAccessService.getBuildAgentInformationMap().containsKey(buildAgentShortName)) {
-            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
         }
     }
 
@@ -506,7 +506,7 @@ public class SharedQueueProcessingService {
 
                         // The completion callback remains responsible for decrementing the local counter.
                         staleJobDetectionCounts.remove(jobId);
-                        buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+                        buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
                     }
                     else {
                         log.warn("Stale build job detected: job {} has no active {} execution (detection count: {}/{})", jobId, buildJobRunner.type().displayName(),
@@ -546,7 +546,7 @@ public class SharedQueueProcessingService {
                 log.warn("Orphaned job in distributed map: job {} is assigned to agent {} but not running locally. Removing from distributed map.", distributedJob.id(),
                         buildAgentShortName);
                 if (distributedDataAccessService.removeProcessingAttempt(distributedJob)) {
-                    buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+                    buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
                 }
             }
         }
@@ -576,7 +576,7 @@ public class SharedQueueProcessingService {
             // Add build agent information to map if not already present
             // Use buildAgentShortName as the key since that's what BuildAgentInformationService uses
             if (!distributedDataAccessService.getBuildAgentInformationMap().containsKey(buildAgentShortName)) {
-                buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+                buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
             }
 
             log.debug("Node has no available threads currently");
@@ -630,7 +630,7 @@ public class SharedQueueProcessingService {
                 localProcessingJobs.decrementAndGet();
             }
 
-            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
         }
         finally {
             availabilityAndDequeueLock.unlock();
@@ -674,7 +674,7 @@ public class SharedQueueProcessingService {
             }
             localProcessingJobs.incrementAndGet();
 
-            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
             return processingJob;
         }
         return null;
@@ -778,7 +778,7 @@ public class SharedQueueProcessingService {
                 // Other code (e.g., stale job cleanup) must NOT decrement the counter directly.
                 removeProcessingJob(buildJob);
 
-                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedJob, isPaused.get(), false, consecutiveBuildJobFailures.get());
+                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedJob, isPaused::get, false, consecutiveBuildJobFailures.get());
 
                 consecutiveBuildJobFailures.set(0);
 
@@ -844,7 +844,7 @@ public class SharedQueueProcessingService {
                 // Other code (e.g., stale job cleanup) must NOT decrement the counter directly.
                 removeProcessingJob(buildJob);
 
-                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedBuildJob, isPaused.get(), false, consecutiveBuildJobFailures.get());
+                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedBuildJob, isPaused::get, false, consecutiveBuildJobFailures.get());
 
                 if (consecutiveBuildJobFailures.get() >= buildAgentConfiguration.getPauseAfterConsecutiveFailedJobs()) {
                     log.error("Build agent has failed to process build jobs {} times in a row. Pausing build agent.", consecutiveBuildJobFailures.get());
@@ -885,7 +885,7 @@ public class SharedQueueProcessingService {
         log.info("Suppressed terminal result for internally requeued build attempt {} retry {}", buildJob.id(), buildJob.retryCount());
         buildLogsMap.removeBuildLogs(buildJob.id());
         distributedDataAccessService.getDistributedBuildJobQueue().add(attemptState.requeuedBuildJob());
-        buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+        buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
         if (!isPaused.get()) {
             checkAvailabilityAndProcessNextBuild();
         }
@@ -1054,7 +1054,7 @@ public class SharedQueueProcessingService {
             removeQueueListenerAndCancelScheduledTask();
 
             // Persist the paused state so other components in the system see the agent as PAUSED.
-            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get(), dueToFailures, consecutiveBuildJobFailures.get());
+            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get, dueToFailures, consecutiveBuildJobFailures.get());
 
             log.info("Gracefully cancelling running build jobs");
             runningBuildJobIds = buildJobManagementService.getRunningBuildJobIds();
@@ -1281,7 +1281,7 @@ public class SharedQueueProcessingService {
             scheduledFuture = taskScheduler.scheduleAtFixedRate(this::checkAvailabilityAndProcessNextBuild, BUILD_CHECK_AVAILABILITY_INTERVAL);
 
             // Persist the resumed state so other components see the agent as available again.
-            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
         }
         finally {
             agentStateTransitionLock.unlock();

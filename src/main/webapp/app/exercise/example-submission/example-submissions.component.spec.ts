@@ -41,7 +41,7 @@ describe('Example Submission Component', () => {
         exampleSubmissions: [{ id: 1 } as ExampleSubmission, { id: 2 } as ExampleSubmission],
     });
 
-    beforeEach(() => {
+    beforeEach(async () => {
         exercise = createExercise();
         const route = { data: of({ exercise }), children: [] } as any as ActivatedRoute;
         dialogCloseSubject = new Subject<Submission | undefined>();
@@ -50,7 +50,7 @@ describe('Example Submission Component', () => {
             onClose: dialogCloseSubject.asObservable(),
         } as unknown as TumAetUiDialogRef;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: route },
                 { provide: TranslateService, useClass: MockTranslateService },

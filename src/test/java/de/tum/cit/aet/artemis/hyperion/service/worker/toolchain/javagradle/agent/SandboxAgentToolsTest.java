@@ -133,7 +133,7 @@ class SandboxAgentToolsTest {
         tools.enterStage(GenerationStage.STATEMENT);
         tools.readFile("reference/style/final-statement.md");
 
-        assertThat(sandbox.copiedPaths().size()).isEqualTo(2);
+        assertThat(sandbox.copiedPaths()).hasSize(2);
     }
 
     @Test
@@ -314,7 +314,7 @@ class SandboxAgentToolsTest {
 
         assertThat(tools.editFile("solution/A.java", "sentinel", "replacement")).startsWith("ERROR:").contains("GITHUB_TOKEN", "solution/A.java").doesNotContain(GITHUB_SENTINEL,
                 "occurs");
-        assertThat(sandbox.copiedPaths().size()).isOne();
+        assertThat(sandbox.copiedPaths()).hasSize(1);
         assertThat(sandbox.lastWrittenBase64()).isNull();
     }
 

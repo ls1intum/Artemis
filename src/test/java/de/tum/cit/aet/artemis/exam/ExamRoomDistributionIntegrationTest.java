@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.byLessThan;
 
 import java.time.temporal.ChronoUnit;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -30,6 +32,7 @@ import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ReseatInformationDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.SeatsOfExamRoomDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamRoomExamAssignmentRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomDistributionService;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomService;
@@ -69,7 +72,10 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     private static final String INSTRUCTOR_LOGIN = TEST_PREFIX + "instructor1";
 
-    private static final int NUMBER_OF_STUDENTS = 200;
+    private static final int NUMBER_OF_STUDENTS = 15;
+
+    /** Enough students to need several rooms or an alternative layout. Only for the tests that are about this, because creating and registering them takes most of their time. */
+    private static final int NUMBER_OF_STUDENTS_FILLING_ROOMS = 200;
 
     private Course course1;
 
@@ -125,7 +131,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     void testDistributeRegisteredStudentsTooFewSeats() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 200);
+        registerStudentsFillingRooms(exam);
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
 
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001"));
@@ -161,10 +167,30 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void failedReplacementKeepsThePreviousRoomsAndSeats(@Autowired ExamRoomExamAssignmentRepository assignments) {
+        examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, 3);
+        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        var roomIds = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001")).stream().toList();
+        examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), roomIds, true, 0.0);
+        var before = examUserRepository.findForAttendanceByExamId(exam1.getId());
+
+        // Simulate a room removed after layout selection. The database must reject its foreign key.
+        var missingRoom = new ExamRoom();
+        missingRoom.setId(Long.MAX_VALUE);
+        assertThatThrownBy(() -> assignments.publishSeatingPlan(exam1, List.of(missingRoom),
+                () -> examUserRepository.findForSeatAssignmentByExamId(exam1.getId()).forEach(user -> user.setPlannedSeat("changed"))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(examRoomRepository.findAllByExamId(exam1.getId())).extracting(ExamRoom::getId).containsExactlyElementsOf(roomIds);
+        assertThat(examUserRepository.findForAttendanceByExamId(exam1.getId())).containsExactlyInAnyOrderElementsOf(before);
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testDistributeRegisteredStudentsEnoughSeats() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 200);
+        registerStudentsFillingRooms(exam);
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
 
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001", "0101.02.179"));
@@ -178,13 +204,15 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     void testDistributeRegisteredStudentsAllowAlternativeLayouts() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 200);
+        registerStudentsFillingRooms(exam);
 
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001"));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/distribute-registered-students?useOnlyDefaultLayouts=false", ids,
                 HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThan(20);
         verifyAllUsersAreDistributedAcrossExactly(exam, "5602.EG.001");
     }
 
@@ -193,7 +221,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     void testDistributeRegisteredStudentsAllowAlternativeLayoutsButStillTooFewSeats() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 200);
+        registerStudentsFillingRooms(exam);
 
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("0101.02.179"));
@@ -269,9 +297,11 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
         List<Long> ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001")).stream().toList();
         examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), ids, true, 0.0);
 
+        queryInterceptor.startQueryCount();
         var attendanceCheckerInformation = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/attendance-checker-information", HttpStatus.OK,
                 AttendanceCheckerAppExamInformationDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThan(14);
         verifyBasicAttendanceCheckerInformation(attendanceCheckerInformation);
         assertThat(attendanceCheckerInformation.examRoomsUsedInExam()).hasSize(1);
         assertThat(attendanceCheckerInformation.examUsersWithExamRoomAndSeat()).hasSize(10);
@@ -397,9 +427,18 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     private void uploadFourRoomsAndDistributeStudentsInExam1(int numberOfStudents) {
         examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, numberOfStudents);
+        uploadFourRoomsAndDistributeRegisteredStudentsInExam1();
+    }
+
+    private void uploadFourRoomsAndDistributeRegisteredStudentsInExam1() {
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
         List<Long> ids = examRoomRepository.findAllNewestExamRoomVersions().stream().map(ExamRoom::getId).toList();
         examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), ids, true, 0.1);
+    }
+
+    private void registerStudentsFillingRooms(Exam exam) {
+        userUtilService.addStudents(TEST_PREFIX, NUMBER_OF_STUDENTS + 1, NUMBER_OF_STUDENTS_FILLING_ROOMS);
+        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, NUMBER_OF_STUDENTS_FILLING_ROOMS);
     }
 
     private void reloadExam1WithExamUsers() {
@@ -409,7 +448,8 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testGetUsedRoomsOfExam() throws Exception {
-        uploadFourRoomsAndDistributeStudentsInExam1(NUMBER_OF_STUDENTS);
+        registerStudentsFillingRooms(exam1);
+        uploadFourRoomsAndDistributeRegisteredStudentsInExam1();
 
         queryInterceptor.startQueryCount();
         Set<ExamRoomForDistributionDTO> usedRooms = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/rooms-used", HttpStatus.OK,
@@ -538,6 +578,20 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void reseatingRejectsARegistrationFromAnotherExam() throws Exception {
+        Exam otherExam = examUtilService.addExam(course1);
+        examUtilService.registerUsersForExamAndSaveExam(otherExam, TEST_PREFIX, 1);
+        var registration = examUserRepository.findAllByExamId(otherExam.getId()).getFirst();
+        var move = new ReseatInformationDTO(registration.getId(), "SOME.ROOM", "SOME.SEAT");
+
+        request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/reseat-student", move, HttpStatus.NOT_FOUND);
+        var unchanged = examUserRepository.findById(registration.getId()).orElseThrow();
+        assertThat(unchanged.getPlannedRoom()).isNull();
+        assertThat(unchanged.getPlannedSeat()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testReseatStudentAsInstructorShouldBeAllowed() throws Exception {
         examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, NUMBER_OF_STUDENTS);
         reloadExam1WithExamUsers();
@@ -566,8 +620,45 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
-    void testReseatStudentAsInstructorDynamicSeat() throws Exception {
+    void reseatingTheLastStudentOfARoomDoesNotMoveThemBack() throws Exception {
+        uploadFourRoomsAndDistributeStudentsInExam1(1);
+        reloadExam1WithExamUsers();
+        ExamUser onlyStudent = exam1.getExamUsers().iterator().next();
+        assertThat(onlyStudent.getPlannedRoom()).isNotBlank();
+
+        ReseatInformationDTO reseatInformation = new ReseatInformationDTO(onlyStudent.getId(), "SOME.ROOM", "SOME.SEAT");
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/reseat-student", reseatInformation, HttpStatus.OK);
+
+        // the gap in the old room is filled with its last student, which must not be the student who just left
+        ExamUser reseatedStudent = examUserRepository.findById(onlyStudent.getId()).orElseThrow();
+        assertThat(reseatedStudent.getPlannedRoom()).isEqualTo("SOME.ROOM");
+        assertThat(reseatedStudent.getPlannedSeat()).isEqualTo("SOME.SEAT");
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void occupiedSeatReportsOnlyTheConflictingLoginAndLeavesBothRegistrationsInPlace() throws Exception {
         uploadFourRoomsAndDistributeStudentsInExam1(NUMBER_OF_STUDENTS);
+        reloadExam1WithExamUsers();
+        var registrations = exam1.getExamUsers().iterator();
+        var target = registrations.next();
+        var occupant = registrations.next();
+        var move = new ReseatInformationDTO(target.getId(), occupant.getPlannedRoom(), occupant.getPlannedSeat());
+
+        var response = request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/reseat-student", move, HttpStatus.BAD_REQUEST, null);
+        assertThat(response.getContentAsString()).contains("room.seatTaken", occupant.getUser().getLogin());
+        for (var registration : List.of(target, occupant)) {
+            var persisted = examUserRepository.findById(registration.getId()).orElseThrow();
+            assertThat(persisted.getPlannedRoom()).isEqualTo(registration.getPlannedRoom());
+            assertThat(persisted.getPlannedSeat()).isEqualTo(registration.getPlannedSeat());
+        }
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void testReseatStudentAsInstructorDynamicSeat() throws Exception {
+        registerStudentsFillingRooms(exam1);
+        uploadFourRoomsAndDistributeRegisteredStudentsInExam1();
         reloadExam1WithExamUsers();
 
         ExamUser anyExamUser = exam1.getExamUsers().stream().findAny().orElseThrow();
@@ -576,8 +667,10 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
                 .orElseThrow();
 
         ReseatInformationDTO reseatInformation = new ReseatInformationDTO(anyExamUser.getId(), roomToDistributeTo.getRoomNumber(), null);
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/reseat-student", reseatInformation, HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThan(25);
         anyExamUser = examUserRepository.findById(anyExamUser.getId()).orElseThrow();  // refresh exam user
 
         assertThat(anyExamUser.getPlannedRoom()).isEqualTo(roomToDistributeTo.getRoomNumber());

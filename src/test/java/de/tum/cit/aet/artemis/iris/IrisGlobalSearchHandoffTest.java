@@ -175,7 +175,7 @@ class IrisGlobalSearchHandoffTest extends AbstractIrisChatSessionTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void handoff_isRejectedForATopicOfAnotherCourse() throws Exception {
-        Course otherCourse = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, 1).getFirst();
+        Course otherCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         activateIrisFor(otherCourse);
         var otherLecture = lectureUtilService.createLecture(otherCourse);
 

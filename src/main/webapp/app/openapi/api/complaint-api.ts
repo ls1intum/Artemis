@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ComplaintRequest } from '../model/complaint-request';
 import { Complaint } from '../model/complaint';
@@ -22,7 +22,7 @@ import { ComplaintGetComplaints200Response } from '../model/complaint-get-compla
 import { ComplaintsForTutorQuery } from '../model/complaints-for-tutor-query';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ComplaintApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -48,7 +48,8 @@ export class ComplaintApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submissionId', submissionId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/complaints/for-assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/complaints/for-assessment${query}`;
         return this.http.get<Complaint>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -62,7 +63,8 @@ export class ComplaintApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'query', queryParam);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/complaints${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/complaints${query}`;
         return this.http.get<ComplaintGetComplaints200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -76,7 +78,8 @@ export class ComplaintApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'query', queryParam);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/complaints/for-tutor${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/complaints/for-tutor${query}`;
         return this.http.get<Array<Complaint>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -15,8 +15,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import de.tum.cit.aet.artemis.account.api.UserApi;
@@ -46,7 +44,7 @@ import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
 import de.tum.cit.aet.artemis.course.service.CourseDemoService;
 import de.tum.cit.aet.artemis.demo.service.DemoDataSeedingService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 /**
  * Tests the course communication and the FAQs that the {@code demo} profile seeds into the demo course.
@@ -54,8 +52,7 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-@Execution(ExecutionMode.SAME_THREAD)
-class DemoCommunicationSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoCommunicationSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The questions identify the demo FAQs on every startup, so they are spelled out here: changing one would create the FAQ a second time on existing demo instances.
     private static final List<String> FAQ_QUESTIONS = List.of("How do I submit a programming exercise?", "When are results published?", "How do complaints work?",
@@ -185,7 +182,7 @@ class DemoCommunicationSeedingIntegrationTest extends AbstractSpringIntegrationI
                     .allMatch(category -> category.matches("\\{\"color\":\"#[0-9a-f]{6}\",\"category\":\"[^\"]+\"}"));
         });
         User demoStudent = userTestRepository.findOneByLogin(DEMO_STUDENT_LOGIN).orElseThrow();
-        assertThat(courseAvailableTabsService.getAvailableTabs(demoCourse(), demoStudent).faq()).as("the FAQs fill the FAQ tab of the course").isTrue();
+        assertThat(courseAvailableTabsService.getAvailableTabs(demoCourse().getId(), demoStudent.getLogin()).faq()).as("the FAQs fill the FAQ tab of the course").isTrue();
     }
 
     @Test

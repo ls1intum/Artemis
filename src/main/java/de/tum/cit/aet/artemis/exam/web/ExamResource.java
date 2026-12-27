@@ -1374,13 +1374,13 @@ public class ExamResource {
         // get all students enrolled in the course
         log.debug("REST request to add all students to exam {} with courseId {}", examId, courseId);
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
+        var exam = examRepository.findByIdElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Registration of course students is only allowed for real exams", ENTITY_NAME, "AddCourseStudentsOnlyForRealExams");
         }
 
-        examRegistrationService.addAllStudentsOfCourseToExam(courseId, exam);
+        examRegistrationService.addAllStudentsOfCourseToExam(exam);
         return ResponseEntity.ok().build();
     }
 
@@ -1410,7 +1410,7 @@ public class ExamResource {
             throw new EntityNotFoundException("User with login " + studentLogin + " does not exist");
         }
 
-        var exam = examRepository.findWithExamUsersById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
+        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Deletion of users is only allowed for real exams", ENTITY_NAME, "unregisterStudentsOnlyForRealExams");
@@ -1440,7 +1440,7 @@ public class ExamResource {
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        var exam = examRepository.findWithExamUsersById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
+        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Deregister students is only allowed for real exams", ENTITY_NAME, "unregisterAllOnlyForRealExams");

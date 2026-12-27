@@ -25,20 +25,6 @@ export class CourseOnboardingPage {
     }
 
     /**
-     * @returns All completed step items.
-     */
-    getCompletedStepItems() {
-        return this.page.locator('[data-testid="onboarding-step"][data-step-state="completed"]');
-    }
-
-    /**
-     * @returns The step indicator container.
-     */
-    getStepIndicator() {
-        return this.page.getByTestId('onboarding-step-indicator');
-    }
-
-    /**
      * Clicks the "Next" button to advance to the next step (saves current step).
      */
     async clickNext() {
@@ -99,12 +85,5 @@ export class CourseOnboardingPage {
      */
     async expectExploreCardsVisible() {
         await expect(this.page.getByTestId('onboarding-explore-card').first()).toBeVisible();
-    }
-
-    /**
-     * Gets the content area of the wizard.
-     */
-    getContent() {
-        return this.page.getByTestId('onboarding-content');
     }
 }

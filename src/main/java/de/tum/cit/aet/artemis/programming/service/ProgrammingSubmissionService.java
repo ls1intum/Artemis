@@ -6,11 +6,9 @@ import static de.tum.cit.aet.artemis.core.config.Constants.SETUP_COMMIT_MESSAGE;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -33,6 +31,7 @@ import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationReposito
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
@@ -273,6 +272,32 @@ public class ProgrammingSubmissionService extends SubmissionService {
     }
 
     /**
+     * Checks ownership or staff access and reads the pending build without materializing the participation graph.
+     *
+     * @param participationId the requested participation
+     * @param graded          restrict the search to graded submissions
+     * @return the latest build if still pending
+     */
+    public Optional<ProgrammingSubmissionRepository.BuildStatus> getPendingBuild(long participationId, boolean graded) {
+        String login = SecurityUtils.getCurrentUserLogin().orElseThrow(AccessForbiddenException::new);
+        var access = programmingExerciseStudentParticipationRepository.findBuildAccess(participationId, login);
+        if (access.isPresent()) {
+            var row = access.get();
+            if (!row.owner() && (row.courseId() == null || !authCheckService.isAtLeastTeachingAssistantInCourse(row.courseId()))) {
+                throw new AccessForbiddenException("participation", participationId);
+            }
+        }
+        else {
+            // Template and solution participations reference their exercise through a different association.
+            if (!(participationRepository.findByIdElseThrow(participationId) instanceof ProgrammingExerciseParticipation participation)) {
+                throw new EntityNotFoundException("participation", participationId);
+            }
+            participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
+        }
+        return programmingSubmissionRepository.findLatestBuildStatus(participationId, graded).filter(ProgrammingSubmissionRepository.BuildStatus::pending);
+    }
+
+    /**
      * For every student participation of a programming exercise, find its latest pending submission (if any).
      *
      * @param programmingExerciseId for which to search pending submissions
@@ -280,25 +305,8 @@ public class ProgrammingSubmissionService extends SubmissionService {
      *         submission is populated if the participation's latest submission is still pending, and {@code null} otherwise.
      */
     public List<PendingProgrammingSubmissionDTO> getLatestPendingSubmissionsForProgrammingExercise(Long programmingExerciseId) {
-        // Only the latest submission per participation is fetched (with its results), instead of the exercise's entire
-        // submission and result history. For large exercises the previous approach transferred tens of thousands of
-        // rows from the database just to inspect one submission per participation.
-        List<Long> participationIds = programmingExerciseStudentParticipationRepository.findStudentParticipationIdsByExerciseId(programmingExerciseId);
-        List<Long> latestSubmissionIds = programmingSubmissionRepository.findLatestSubmissionIdsByExerciseId(programmingExerciseId);
-        // findLatestSubmissionIdsByExerciseId returns exactly one (latest) submission per participation.
-        Map<Long, ProgrammingSubmission> latestSubmissionByParticipationId = programmingSubmissionRepository.findSubmissionsWithResultsByIdIn(latestSubmissionIds).stream()
-                .collect(Collectors.toMap(submission -> submission.getParticipation().getId(), Function.identity()));
-
-        List<PendingProgrammingSubmissionDTO> pendingSubmissions = new ArrayList<>();
-        for (Long participationId : participationIds) {
-            ProgrammingSubmission latestSubmission = latestSubmissionByParticipationId.get(participationId);
-            // A pending submission is the latest submission of a participation whose build has not finished yet. There is
-            // one entry per participation; a participation without a pending submission has a null submission (which the
-            // client uses to prime its per-participation build-state cache), and is not an error case.
-            boolean isPending = latestSubmission != null && isPending(latestSubmission);
-            pendingSubmissions.add(new PendingProgrammingSubmissionDTO(participationId, isPending ? ProgrammingSubmissionInfoDTO.of(latestSubmission) : null));
-        }
-        return pendingSubmissions;
+        return programmingSubmissionRepository.findLatestBuildsByExerciseId(programmingExerciseId).stream().map(row -> new PendingProgrammingSubmissionDTO(row.participationId(),
+                row.pending() ? new ProgrammingSubmissionInfoDTO(row.submissionId(), row.commitHash(), row.submissionDate()) : null)).toList();
     }
 
     private Optional<ProgrammingSubmission> findLatestPendingSubmissionForParticipation(final long participationId, final boolean isGraded) {
@@ -533,12 +541,12 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * @param skipAssessmentQueue flag to determine if the submission should be retrieved from the assessment queue
      * @param correctionRound     - the correction round we want our submission to have results for
      * @param examMode            flag to determine if test runs should be removed. This should be set to true for exam exercises
-     * @return a programmingSubmission without any manual result or an empty Optional if no submission without manual result could be found
+     * @return the id of a programming submission eligible for assessment or an empty Optional if no submission without manual result could be found
      */
-    public Optional<ProgrammingSubmission> getRandomAssessableSubmission(ProgrammingExercise programmingExercise, boolean skipAssessmentQueue, boolean examMode,
-            int correctionRound) {
-        return super.getRandomAssessableSubmission(programmingExercise, skipAssessmentQueue, examMode, correctionRound,
-                programmingSubmissionRepository::findWithEagerResultsAndFeedbacksById);
+    public Optional<Long> selectSubmissionForAssessment(ProgrammingExercise programmingExercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound) {
+        return getAthenaSubmissionToAssess(programmingExercise, skipAssessmentQueue, examMode, correctionRound,
+                programmingSubmissionRepository::findWithEagerResultsAndFeedbacksById).map(ProgrammingSubmission::getId)
+                .or(() -> getRandomAssessableSubmissionId(programmingExercise, examMode, correctionRound));
     }
 
     /**
@@ -630,7 +638,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
         // Deliberately keep (and return) the original object instead of the merge result: the merge would
         // replace the assessor and the eagerly fetched test-case/message associations of the typed copies
         // with uninitialized proxies, which would break the synthesized serialization of the locked result.
-        resultRepository.save(newResult);
+        resultRepository.saveAssessmentWithFeedback(newResult);
         log.debug("Assessment locked with result id: {} for assessor: {}", newResult.getId(), newResult.getAssessor().getName());
 
         // Make sure that submission is set back after saving

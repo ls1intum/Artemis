@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.quiz.dto.submittedanswer;
 
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -19,8 +20,8 @@ public record DragAndDropSubmittedAnswerDTO(Set<DragAndDropMappingDTO> mappings,
         // The picture URL of a drag item is scoped by the question that owns the item, and the submitted answer is what knows which question that is. Reading the id off the
         // association does not initialize it.
         Long questionId = answer.getQuizQuestion() != null ? answer.getQuizQuestion().getId() : null;
-        return new DragAndDropSubmittedAnswerDTO(answer.getMappings().stream().map(mapping -> DragAndDropMappingDTO.of(questionId, mapping)).collect(Collectors.toSet()),
-                "drag-and-drop");
+        return new DragAndDropSubmittedAnswerDTO(
+                answer.getMappings().stream().map(mapping -> DragAndDropMappingDTO.of(questionId, mapping)).collect(Collectors.toCollection(LinkedHashSet::new)), "drag-and-drop");
     }
 
 }

@@ -274,7 +274,10 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // remove all students
         var paramsParticipations = new LinkedMultiValueMap<String, String>();
         paramsParticipations.add("withParticipationsAndSubmission", "true");
+        queryInterceptor.startQueryCount();
         request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/students", HttpStatus.OK, paramsParticipations);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("delete from submission ")).hasSizeLessThanOrEqualTo(3);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from submission_version ") && sql.contains(".submission_id=?"));
 
         // Verify all exam users were removed
         assertThat(examUserRepository.findAllByExamId(exam.getId())).isEmpty();
@@ -360,8 +363,14 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         studentParticipations = participationTestRepository.findByExercise_ExerciseGroup_Exam_Id(exam.getId());
         assertThat(studentParticipations).hasSize(12);
 
+        // Each student draws four exercises from fifteen. Reset one exercise at a time so a failure
+        // does not disturb plagiarism comparisons for exercises that have not been reached yet.
+        int assignedExercises = (int) studentParticipations.stream().map(participation -> participation.getExercise().getId()).distinct().count();
+        queryInterceptor.startQueryCount();
         request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/generate-student-exams", Optional.empty(), StudentExamDTO.class,
                 HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("delete from submission ")).hasSize(assignedExercises);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from submission_version ") && sql.contains(".submission_id=?"));
 
         studentParticipations = participationTestRepository.findByExercise_ExerciseGroup_Exam_Id(exam.getId());
         assertThat(studentParticipations).isEmpty();
@@ -426,6 +435,21 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
                 .findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(student1.getId(), studentExam1.getExercises());
         assertThat(participationsStudent1).hasSize(studentExam1.getExercises().size());
 
+        // Mix an assessed answer with the untouched submissions. The former must go through result cleanup.
+        var assessed = participationsStudent1.getFirst();
+        var answer = assessed.findLatestSubmission().orElseThrow();
+        var assessment = new Result().score(75.0);
+        assessment.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
+        assessment.setSubmission(answer);
+        assessment.setExerciseId(assessed.getExercise().getId());
+        var ids = participationsStudent1.stream().map(StudentParticipation::getId).toList();
+        assertThat(studentParticipationRepository.findSimpleExamParticipationIds(ids)).contains(assessed.getId());
+        var resultId = resultRepository.save(assessment).getId();
+        // Simulate an assessment arriving after the bulk selection. The parent must survive for full cleanup.
+        assertThat(studentParticipationRepository.deleteSimpleExamParticipations(Set.of(assessed.getId()))).isZero();
+        assertThat(resultRepository.existsById(resultId)).isTrue();
+        assertThat(studentParticipationRepository.findSimpleExamParticipationIds(ids)).doesNotContain(assessed.getId()).hasSize(ids.size() - 1);
+
         // explicitly set the user again to prevent issues in the following server call due to the use of SecurityUtils.setAuthorizationObject();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
@@ -433,6 +457,9 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         var params = new LinkedMultiValueMap<String, String>();
         params.add("withParticipationsAndSubmission", "true");
         request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK, params);
+
+        assertThat(resultRepository.existsById(resultId)).isFalse();
+        assertThat(submissionRepository.existsById(answer.getId())).isFalse();
 
         // Ensure that student1 was removed from the exam
         var examUser1 = examUserRepository.findByExamIdAndUserId(exam.getId(), student1.getId());
@@ -511,7 +538,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             var registeredExamUser = new ExamUser();
             registeredExamUser.setExam(exam);
             registeredExamUser.setUser(student);
-            exam.addExamUser(registeredExamUser);
+            exam.addExamUser(examUserRepository.save(registeredExamUser));
         }
         exam.setNumberOfExercisesInExam(exam.getExerciseGroups().size());
         exam.setRandomizeExerciseOrder(false);
@@ -523,6 +550,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // generate individual student exams
         List<StudentExamDTO> studentExams = request.postListWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/generate-student-exams",
                 Optional.empty(), StudentExamDTO.class, HttpStatus.OK);
+        assertThat(studentExams).hasSameSizeAs(registeredStudents);
         int noGeneratedParticipations = ExamPrepareExercisesTestUtil.prepareExerciseStart(request, exam, course);
         // set start and submitted date as results are created below (on the managed entities; the response masks them)
         List<StudentExam> managedStudentExams = new ArrayList<>(studentExamRepository.findByExamId(exam.getId()));
@@ -706,20 +734,12 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // test the query needed for assessment information
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         exam.getExerciseGroups().forEach(group -> {
-            var locksRound1 = group.getExercises().stream().map(
-                    exercise -> resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2)[0]
-                            .inTime())
-                    .reduce(Long::sum).orElseThrow();
+            var locks = group.getExercises().stream()
+                    .map(exercise -> resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2))
+                    .toList();
+            assertThat(locks).as("the first round is assessed completely").allSatisfy(rounds -> assertThat(rounds[0].inTime()).isZero());
             if (group.getExercises().stream().anyMatch(exercise -> !(exercise instanceof QuizExercise))) {
-                assertThat(locksRound1).isZero();
-            }
-
-            var locksRound2 = group.getExercises().stream().map(
-                    exercise -> resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2)[1]
-                            .inTime())
-                    .reduce(Long::sum).orElseThrow();
-            if (group.getExercises().stream().anyMatch(exercise -> !(exercise instanceof QuizExercise))) {
-                assertThat(locksRound2).isEqualTo(studentExams.size());
+                assertThat(locks.stream().mapToLong(rounds -> rounds[1].inTime()).sum()).as("locks of the second round").isEqualTo(studentExams.size());
             }
         });
 

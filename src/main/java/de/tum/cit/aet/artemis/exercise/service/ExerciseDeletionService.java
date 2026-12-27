@@ -388,7 +388,7 @@ public class ExerciseDeletionService {
     }
 
     /**
-     * Resets an Exercise by deleting all its participations and plagiarism results.
+     * Resets an Exercise by deleting all its student participations, tutor participations and plagiarism results.
      * This overload fetches the exercise by ID, avoiding the need to load the full entity beforehand.
      * Prefer this method when only the exercise ID is available to avoid unnecessary database queries.
      *
@@ -408,6 +408,9 @@ public class ExerciseDeletionService {
         boolean isExamExercise = exercise.isExamExercise();
         participationDeletionService.deleteAllByExercise(exercise, !isExamExercise);
 
+        // Tutors have to read the instructions and train with the example submissions again
+        tutorParticipationRepository.deleteAllByAssessedExerciseId(exerciseId);
+
         // Quiz-specific reset is only needed for course exercises
         if (exercise instanceof QuizExercise && exercise.isCourseExercise()) {
             quizExerciseService.resetExercise(exerciseId);
@@ -415,16 +418,26 @@ public class ExerciseDeletionService {
     }
 
     /**
-     * Deletes all plagiarism results and participations for an exercise.
+     * Clear an exam before regenerating its student exams.
      *
-     * @param exercise for which the plagiarism results and participations should be deleted
+     * @param exercises exercises of the exam
      */
-    public void deletePlagiarismResultsAndParticipations(Exercise exercise) {
-        // delete all plagiarism results for this exercise
-        plagiarismResultApi.ifPresent(api -> api.deletePlagiarismResultsByExerciseId(exercise.getId()));
-
-        // delete all participations belonging to this exercise, this will also delete submissions, results, feedback, complaints, etc.
-        // TODO: recalculateCompetencyProgress = true does not make sense here for exam exercises
-        participationDeletionService.deleteAllByExercise(exercise, true);
+    public void deletePlagiarismResultsAndParticipations(List<Exercise> exercises) {
+        if (exercises.isEmpty()) {
+            return;
+        }
+        var exerciseIds = exercises.stream().map(Exercise::getId).toList();
+        var participationIds = participationDeletionService.findExamParticipationIdsByExercise(exerciseIds);
+        var withResults = participationIds.isEmpty() ? Set.<Long>of() : plagiarismResultApi.map(api -> api.findExerciseIdsWithResults(exerciseIds)).orElseGet(Set::of);
+        // A build plan deletion can fail. Leave comparisons for exercises we have not reached intact.
+        for (var exercise : exercises) {
+            if (withResults.contains(exercise.getId())) {
+                plagiarismResultApi.orElseThrow().deletePlagiarismResultsByExerciseId(exercise.getId());
+            }
+            participationDeletionService.deleteExamParticipations(exercise, participationIds.getOrDefault(exercise.getId(), List.of()));
+        }
+        // Detection can finish during slow build-plan cleanup. Only sweep all exercises after the loop succeeds.
+        // On first generation there are no participations, so this is the only lookup.
+        plagiarismResultApi.ifPresent(api -> api.findExerciseIdsWithResults(exerciseIds).forEach(api::deletePlagiarismResultsByExerciseId));
     }
 }

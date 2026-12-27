@@ -23,6 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -43,7 +44,6 @@ import de.tum.cit.aet.artemis.course.domain.Course_;
 import de.tum.cit.aet.artemis.course.dto.ActiveCourseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseContentAvailabilityDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForArchiveDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
@@ -65,6 +65,22 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Lazy
 @Repository
 public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, CourseDefaultConfigurationsRepository {
+
+    /**
+     * Records a completed archive without merging the course snapshot loaded before the export.
+     *
+     * @param courseId    the ID of the archived course
+     * @param archivePath the file name of the completed archive
+     * @return the number of updated rows, zero if the course disappeared during export
+     */
+    @Transactional // ok because of update
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.courseArchivePath = :archivePath
+            WHERE c.id = :courseId
+            """)
+    int updateCourseArchivePath(@Param("courseId") long courseId, @Param("archivePath") String archivePath);
 
     /**
      * Stores a course and initializes its permanent configuration rows on first creation, including rows of disabled
@@ -140,7 +156,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * would need database-specific JSON extraction and would duplicate that default. It is a primary-key lookup anyway.
      *
      * @param courseId      the course to inspect
-     * @param userId        the user asking, for the user-scoped exam visibility check
+     * @param login         the user asking, for the user-scoped exam visibility check
      * @param acceptedState the FAQ state that counts as visible to students
      * @param now           the current time, used for quiz due dates and exam visibility
      * @return which kinds of content the course has
@@ -159,25 +175,26 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                         AND e.visibleDate <= :now
                         AND (
                             e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                            OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user.id = :userId)
-                            OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
+                            OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user.id = viewer.id)
+                            OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user.id = viewer.id AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
                         )
                 ) THEN TRUE ELSE FALSE END,
-                CASE WHEN EXISTS (SELECT 1 FROM HyperionCourseSettingsEntity h WHERE h.courseId = :courseId AND h.studentPracticeEnabled = TRUE) THEN TRUE ELSE FALSE END
+                CASE WHEN EXISTS (SELECT 1 FROM HyperionCourseSettingsEntity h WHERE h.courseId = :courseId AND h.studentPracticeEnabled = TRUE) THEN TRUE ELSE FALSE END,
+                c.courseInformationSharingConfiguration, c.learningPathsEnabled
             )
             FROM Course c
+                JOIN User viewer ON viewer.login = :login
             WHERE c.id = :courseId
             """)
-    CourseContentAvailabilityDTO findContentAvailability(@Param("courseId") long courseId, @Param("userId") long userId, @Param("acceptedState") FaqState acceptedState,
+    Optional<CourseContentAvailabilityDTO> findContentAvailability(@Param("courseId") long courseId, @Param("login") String login, @Param("acceptedState") FaqState acceptedState,
             @Param("now") ZonedDateTime now);
 
     @Query("""
-            SELECT COUNT(c) > 0
+            SELECT c.courseInformationSharingConfiguration
             FROM Course c
             WHERE c.id = :courseId
-                AND c.courseInformationSharingConfiguration IN :values
             """)
-    boolean informationSharingConfigurationIsOneOf(@Param("courseId") long courseId, @Param("values") Set<CourseInformationSharingConfiguration> values);
+    Optional<CourseInformationSharingConfiguration> findInformationSharingConfiguration(long courseId);
 
     /**
      * Finds all courses that ended before the given date. Used by the data-privacy retention cleanup to determine which
@@ -555,27 +572,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     Integer countCourseMembers(@Param("courseId") long courseId);
 
     /**
-     * Query which fetches all courses for which the user is editor or instructor and matching the search criteria.
-     *
-     * @param partialTitle title search term
-     * @param userId       the id of the user
-     * @param pageable     Pageable
-     * @return Page with course results
-     */
-    @Query("""
-            SELECT c.id, c.title, c.shortName, c.semester
-            FROM Course c
-            WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
-                AND EXISTS (
-                    SELECT ucr FROM UserCourseRole ucr
-                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
-                    AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
-                                     de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-                )
-            """)
-    Page<CourseForImportDTO> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, Pageable pageable);
-
-    /**
      * Searches all courses by a part of their title or short name, ignoring case. A blank term finds nothing. The wildcards of the term are matched literally.
      * Courses whose short name equals the term come first, then those whose short name starts with it, then the others; within each group the most recently started
      * course comes first. Selects the minimal DTO directly, so no course entity is loaded.
@@ -702,8 +698,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
 
     Page<Course> findByTitleIgnoreCaseContaining(String partialTitle, Pageable pageable);
 
-    Page<CourseForImportDTO> findForImportByTitleIgnoreCaseContaining(String partialTitle, Pageable pageable);
-
     /**
      * Checks if the messaging feature is enabled for a course.
      *
@@ -711,7 +705,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return true if the messaging feature is enabled for the course, false otherwise
      */
     default boolean isMessagingEnabled(long courseId) {
-        return informationSharingConfigurationIsOneOf(courseId, Set.of(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING));
+        return findInformationSharingConfiguration(courseId).map(CourseInformationSharingConfiguration::isMessagingEnabled).orElse(false);
     }
 
     /**
@@ -721,8 +715,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return true if the communication feature is enabled for the course, false otherwise
      */
     default boolean isCommunicationEnabled(long courseId) {
-        return informationSharingConfigurationIsOneOf(courseId,
-                Set.of(CourseInformationSharingConfiguration.COMMUNICATION_ONLY, CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING));
+        return findInformationSharingConfiguration(courseId).map(CourseInformationSharingConfiguration::isAnyCommunicationEnabled).orElse(false);
     }
 
     /**
@@ -888,7 +881,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return one row per user and course where the user is an instructor
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO(ucr.user.id, c.id, c.title, c.shortName, c.semester)
+            SELECT new de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO(ucr.user.id, c.id, c.title, c.shortName, c.semester, c.testCourse)
             FROM UserCourseRole ucr
                 JOIN ucr.course c
             WHERE ucr.user.id IN :userIds
@@ -904,9 +897,9 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * means the successful path materialises no entity at all, so nothing can lazily initialise on the way out and the
      * response cannot drift as the entity gains fields.
      * <p>
-     * The unread notification count lives outside this table, so the caller fills it in with
-     * {@link CourseForOverviewDTO#withNotificationCount(long)}.
+     * Count only this viewer's unseen notifications in the same statement.
      *
+     * @param login    the authenticated viewer
      * @param courseId the course to project
      * @return the projected course, or empty when it does not exist
      */
@@ -935,10 +928,12 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                 course.maxComplaintResponseTextLimit,
                 course.maxRequestMoreFeedbackTimeDays,
                 COALESCE(athenaConfig.gradingFeedbackEnabled, false),
-                COALESCE(athenaConfig.formativeFeedbackEnabled, false))
+                COALESCE(athenaConfig.formativeFeedbackEnabled, false),
+                (SELECT COUNT(status) FROM UserCourseNotificationStatus status
+                    WHERE status.user.login = :login AND status.courseNotification.course.id = :courseId AND status.status = 0))
             FROM Course course
                 LEFT JOIN CourseAthenaConfig athenaConfig ON athenaConfig.course = course
             WHERE course.id = :courseId
             """)
-    Optional<CourseForOverviewDTO> findForOverview(@Param("courseId") long courseId);
+    Optional<CourseForOverviewDTO> findForOverview(long courseId, String login);
 }

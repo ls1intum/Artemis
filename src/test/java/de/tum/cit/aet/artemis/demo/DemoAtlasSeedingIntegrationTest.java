@@ -15,8 +15,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -64,7 +62,7 @@ import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
 
@@ -74,8 +72,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-@Execution(ExecutionMode.SAME_THREAD)
-class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String JAVA = "Program in Java";
 
@@ -150,7 +147,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
         seed();
         Course course = demoCourse();
 
-        CourseAvailableTabsDTO tabs = courseAvailableTabsService.getAvailableTabs(course, demoStudent());
+        CourseAvailableTabsDTO tabs = courseAvailableTabsService.getAvailableTabs(course.getId(), demoStudent().getLogin());
         assertThat(tabs.competencies()).as("the course shows its competencies").isTrue();
         assertThat(tabs.learningPaths()).as("the course shows the learning path of the student").isTrue();
 

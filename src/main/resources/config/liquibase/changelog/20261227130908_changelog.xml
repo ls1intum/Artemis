@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+    A submission policy had no key of its own. The exercise pointed at it through a nullable column, so nothing tied the policy to the
+    exercise it applies to, and removing it from the exercise could leave the row behind for good.
+
+    The policy now holds the key. A deleted exercise takes its policy along through the database, and a policy that belongs to no
+    exercise can no longer be written. A policy cannot belong to two exercises today, because the column of the exercise is unique.
+
+    DDL commits implicitly on MySQL, so every step is its own changeset and can be repeated after an interruption.
+    -->
+
+    <changeSet id="20261227130908-01-add-exercise-key-to-submission-policy" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="submission_policy" columnName="exercise_id"/></not>
+        </preConditions>
+        <comment>The key of the exercise moves onto the policy, so that it cannot outlive the exercise it applies to.</comment>
+        <addColumn tableName="submission_policy">
+            <column name="exercise_id" type="BIGINT"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="submission_policy" columnName="exercise_id"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227130908-02-set-exercise-key-of-submission-policy" author="krusche">
+        <comment>The exercise that pointed at a policy becomes its key.</comment>
+        <sql>UPDATE submission_policy SET exercise_id =
+            (SELECT exercise.id FROM exercise WHERE exercise.submission_policy_id = submission_policy.id)
+            WHERE exercise_id IS NULL;</sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261227130908-03-remove-submission-policies-no-exercise-points-at" author="krusche">
+        <comment>Remove the policies that no exercise points at. They apply to nothing and nothing can reach them.</comment>
+        <sql>DELETE FROM submission_policy WHERE exercise_id IS NULL;</sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261227130908-04-one-submission-policy-per-exercise" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not><indexExists tableName="submission_policy" indexName="UK_SUBMISSION_POLICY_EXERCISE"/></not>
+        </preConditions>
+        <addUniqueConstraint tableName="submission_policy" columnNames="exercise_id" constraintName="UK_SUBMISSION_POLICY_EXERCISE"/>
+        <rollback>
+            <dropUniqueConstraint tableName="submission_policy" constraintName="UK_SUBMISSION_POLICY_EXERCISE"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227130908-05-submission-policy-exercise-key-not-null" author="krusche">
+        <addNotNullConstraint tableName="submission_policy" columnName="exercise_id" columnDataType="BIGINT"/>
+        <rollback>
+            <dropNotNullConstraint tableName="submission_policy" columnName="exercise_id" columnDataType="BIGINT"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227130908-06-submission-policy-follows-its-exercise" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not><foreignKeyConstraintExists foreignKeyTableName="submission_policy" foreignKeyName="FK_SUBMISSION_POLICY_EXERCISE"/></not>
+        </preConditions>
+        <addForeignKeyConstraint baseTableName="submission_policy" baseColumnNames="exercise_id" constraintName="FK_SUBMISSION_POLICY_EXERCISE"
+                                 referencedTableName="exercise" referencedColumnNames="id" onDelete="CASCADE"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="submission_policy" constraintName="FK_SUBMISSION_POLICY_EXERCISE"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227130908-07-exercises-stop-pointing-at-their-submission-policy-constraint" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <foreignKeyConstraintExists foreignKeyTableName="exercise" foreignKeyName="fk_exercise_submission_policy"/>
+        </preConditions>
+        <comment>The policy holds the key, so the exercise no longer points at it.</comment>
+        <dropForeignKeyConstraint baseTableName="exercise" constraintName="fk_exercise_submission_policy"/>
+        <rollback>
+            <addForeignKeyConstraint baseTableName="exercise" baseColumnNames="submission_policy_id" constraintName="fk_exercise_submission_policy"
+                                     referencedTableName="submission_policy" referencedColumnNames="id" onDelete="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261227130908-08-exercises-stop-pointing-at-their-submission-policy" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="exercise" columnName="submission_policy_id"/>
+        </preConditions>
+        <comment>Dropping the column also drops the index that only covers it.</comment>
+        <dropColumn tableName="exercise" columnName="submission_policy_id"/>
+        <rollback>
+            <addColumn tableName="exercise">
+                <column name="submission_policy_id" type="BIGINT"/>
+            </addColumn>
+            <sql>UPDATE exercise SET submission_policy_id =
+                (SELECT policy.id FROM submission_policy policy WHERE policy.exercise_id = exercise.id);</sql>
+            <createIndex indexName="UC_EXERCISEUBMISSION_POLICY_ID_COL" tableName="exercise" unique="true">
+                <column name="submission_policy_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

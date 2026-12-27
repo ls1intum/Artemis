@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,6 +63,6 @@ class IncomingObjectsCleanupServiceTest {
 
     @Test
     void aMissingBaseDirectoryIsNotAnError() {
-        new IncomingObjectsCleanupService(base.resolve("does-not-exist")).cleanup();
+        assertThatCode(() -> new IncomingObjectsCleanupService(base.resolve("does-not-exist")).cleanup()).doesNotThrowAnyException();
     }
 }

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -50,6 +49,8 @@ import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRep
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
@@ -90,6 +91,9 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     @Autowired
     private CompetencyUtilService competencyUtilService;
 
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
+
     private Lecture lecture1;
 
     private TextUnit textUnit;
@@ -105,13 +109,12 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     @BeforeEach
     void initTestCase() throws Exception {
         userUtilService.addUsers(TEST_PREFIX, 2, 1, 1, 1);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, 1);
-        Course course1 = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
-        var sortedLectures = course1.getLectures().stream().sorted(Comparator.comparing(Lecture::getId)).toList();
+        Course course1 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         // a programming exercise, so the projection's programming-only fields (IDE flags, language, final test date, feedback view settings) are covered
-        this.exerciseOfCourse1 = course1.getExercises().stream().filter(ProgrammingExercise.class::isInstance).min(Comparator.comparing(Exercise::getId)).orElseThrow();
-        this.lecture1 = sortedLectures.getFirst();
-        var lecture2 = sortedLectures.get(1);
+        this.exerciseOfCourse1 = programmingExerciseUtilService
+                .storeWithoutParticipations(ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course1));
+        this.lecture1 = lectureUtilService.createLecture(course1);
+        var lecture2 = lectureUtilService.createLecture(course1);
 
         // Add users that are not in the course
         userUtilService.createAndSaveUser(OTHER_PREFIX + "student42");
@@ -393,17 +396,29 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void setLectureUnitCompletion() throws Exception {
         Long lectureUnitId = lecture1.getLectureUnits().getFirst().getId();
-        // Set lecture unit as completed for current user
+        queryInterceptor.startQueryCount();
         request.postWithoutLocation("/api/lecture/lectures/" + lecture1.getId() + "/lecture-units/" + lectureUnitId + "/completion?completed=true", null, HttpStatus.OK, null);
 
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from lecture_unit_user "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into lecture_unit_user ")).hasSize(1);
+        // One course role check and one access projection. Neither writing completion nor scheduling progress needs an entity lookup.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(2);
         this.lecture1 = lectureRepository.findByIdWithLectureUnitsAndCompletionsElseThrow(lecture1.getId());
         LectureUnit lectureUnit = this.lecture1.getLectureUnits().stream().filter(unit -> unit.getId().equals(lectureUnitId)).findFirst().orElseThrow();
 
         assertThat(lectureUnit.getCompletedUsers()).isNotEmpty();
         assertThat(lectureUnit.isCompletedFor(userTestRepository.getUser())).isTrue();
 
-        // Set lecture unit as uncompleted for user
+        var userId = userTestRepository.getUser().getId();
+        var completedAt = lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, userId).orElseThrow().getCompletedAt();
+        lectureUnitCompletionRepository.completeIfAbsent(lectureUnitId, userId, completedAt.plusHours(1));
+        assertThat(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, userId).orElseThrow().getCompletedAt()).isEqualTo(completedAt);
+
+        queryInterceptor.startQueryCount();
         request.postWithoutLocation("/api/lecture/lectures/" + lecture1.getId() + "/lecture-units/" + lectureUnitId + "/completion?completed=false", null, HttpStatus.OK, null);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("select ") && sql.contains(" from lecture_unit_user "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("delete from lecture_unit_user ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(2);
 
         this.lecture1 = lectureRepository.findByIdWithLectureUnitsAndCompletionsElseThrow(lecture1.getId());
         lectureUnit = this.lecture1.getLectureUnits().stream().filter(unit -> unit.getId().equals(lectureUnitId)).findFirst().orElseThrow();
@@ -898,5 +913,19 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         lectureUnitProcessingStateRepository.save(processingState);
 
         return unit;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void setLectureUnitCompletion_respectsTheLinkedExerciseRelease() throws Exception {
+        exerciseOfCourse1.setReleaseDate(ZonedDateTime.now().plusDays(1));
+        var exercise = exerciseRepository.save(exerciseOfCourse1);
+        var unit = lectureUtilService.createExerciseUnit(exercise, lecture1);
+        lectureUtilService.addLectureUnitsToLecture(lecture1, List.of(unit));
+        String endpoint = "/api/lecture/lectures/" + lecture1.getId() + "/lecture-units/" + unit.getId() + "/completion?completed=true";
+        request.postWithoutLocation(endpoint, null, HttpStatus.BAD_REQUEST, null);
+        exercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
+        exerciseRepository.save(exercise);
+        request.postWithoutLocation(endpoint, null, HttpStatus.OK, null);
     }
 }

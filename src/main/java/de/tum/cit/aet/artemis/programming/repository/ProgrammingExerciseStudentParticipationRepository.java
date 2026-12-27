@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
@@ -19,8 +20,12 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationRepositoryUriDTO;
@@ -33,6 +38,61 @@ import de.tum.cit.aet.artemis.programming.dto.ParticipationSubmissionDateDTO;
 @Lazy
 @Repository
 public interface ProgrammingExerciseStudentParticipationRepository extends ArtemisJpaRepository<ProgrammingExerciseStudentParticipation, Long> {
+
+    record CommitResult(String commitHash, long submissionId, SubmissionType submissionType, Boolean submitted, ZonedDateTime submissionDate, boolean buildFailed, long resultId,
+            ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType, Integer testCaseCount, Integer passedTestCaseCount,
+            Integer codeIssueCount) {
+    }
+
+    // Only completed builds, Athena feedback and released assessments can supply a badge. Use Athena only when the commit has no released grade or completed build.
+    @Query("""
+            SELECT s.commitHash, s.id, s.type, s.submitted, s.submissionDate, s.buildFailed,
+                r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
+            FROM ProgrammingSubmission s
+                JOIN s.results r
+            WHERE s.participation.id = :participationId AND s.commitHash IS NOT NULL
+                AND (r.assessmentType = AUTOMATIC_ATHENA OR (r.completionDate IS NOT NULL AND (r.assessmentType = AUTOMATIC OR :assessmentReleased = TRUE)))
+            ORDER BY CASE WHEN r.assessmentType = AUTOMATIC_ATHENA THEN 1 ELSE 0 END, r.id DESC
+            """)
+    List<CommitResult> findCommitResults(long participationId, boolean assessmentReleased);
+
+    record VisibleTestCount(long resultId, long total, long passed) {
+    }
+
+    // Match Result.filterSensitiveFeedbacks for typed tests and legacy automatic test feedback, without loading messages.
+    @Query("""
+            SELECT tests.resultId, COUNT(*), SUM(CASE WHEN tests.positive = TRUE THEN 1L ELSE 0L END)
+            FROM (
+                SELECT f.result.id AS resultId, f.positive AS positive, (tc.visibility = AFTER_DUE_DATE) AS delayed, f.result.assessmentType AS assessmentType
+                FROM TestCaseFeedback f LEFT JOIN f.testCase tc
+                WHERE f.result.id IN :resultIds AND (tc.visibility IS NULL OR tc.visibility <> NEVER)
+                UNION ALL
+                SELECT f.result.id AS resultId, f.positive AS positive, (f.visibility = AFTER_DUE_DATE) AS delayed, f.result.assessmentType AS assessmentType
+                FROM Feedback f
+                WHERE f.result.id IN :resultIds AND f.type = AUTOMATIC AND (f.visibility IS NULL OR f.visibility <> NEVER)
+                    AND (f.text IS NULL OR (f.text NOT LIKE :scaPattern AND f.text NOT LIKE :policyPattern))
+            ) tests
+            WHERE tests.delayed IS NOT TRUE
+                OR CASE WHEN tests.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC THEN :hideAutomatic ELSE :hideManual END = FALSE
+            GROUP BY tests.resultId
+            """)
+    List<VisibleTestCount> countVisibleTests(Collection<Long> resultIds, boolean hideAutomatic, boolean hideManual, String scaPattern, String policyPattern);
+
+    record BuildAccess(Long courseId, boolean owner) {
+    }
+
+    @Query("""
+            SELECT COALESCE(e.course.id, exam.course.id), ((student.id IS NOT NULL AND student.login = :login) OR (student.id IS NULL AND teammate.id IS NOT NULL))
+            FROM ProgrammingExerciseStudentParticipation p
+                JOIN p.exercise e
+                LEFT JOIN e.exerciseGroup eg
+                LEFT JOIN eg.exam exam
+                LEFT JOIN p.student student
+                LEFT JOIN p.team team
+                LEFT JOIN team.students teammate ON teammate.login = :login
+            WHERE p.id = :participationId
+            """)
+    Optional<BuildAccess> findBuildAccess(long participationId, String login);
 
     /**
      * Loads a {@link ProgrammingExerciseStudentParticipation} by id with all related submissions and results in one query (avoiding N+1 issues via {@code LEFT JOIN FETCH}).
@@ -130,20 +190,6 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
                 AND student.id = :studentId
             """)
     Optional<ProgrammingExerciseStudentParticipation> findTeamParticipationByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
-
-    /**
-     * Returns the ids of all student participations of the given programming exercise. Used to build a per-participation
-     * result without loading the participations (and their submissions/results) themselves.
-     *
-     * @param exerciseId the id of the programming exercise
-     * @return the ids of all student participations of the exercise
-     */
-    @Query("""
-            SELECT p.id
-            FROM ProgrammingExerciseStudentParticipation p
-            WHERE p.exercise.id = :exerciseId
-            """)
-    List<Long> findStudentParticipationIdsByExerciseId(@Param("exerciseId") long exerciseId);
 
     @EntityGraph(type = LOAD, attributePaths = { "submissions", "team.students" })
     List<ProgrammingExerciseStudentParticipation> findWithSubmissionsAndTeamStudentsByExerciseId(long exerciseId);
@@ -349,8 +395,10 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
     @Query("""
             SELECT p.id
             FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
             WHERE p.exercise.id = :exerciseId
-                AND p.student.login IN :participantIdentifierList
+                AND (s.login IN :participantIdentifierList OR t.shortName IN :participantIdentifierList)
             """)
     Set<Long> findIdsByExerciseIdAndParticipantIdentifier(@Param("exerciseId") long exerciseId, @Param("participantIdentifierList") Set<String> participantIdentifierList);
 
@@ -367,4 +415,72 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             WHERE p.id IN :participationIds
             """)
     Set<ProgrammingExerciseStudentParticipation> findByIds(@Param("participationIds") Collection<Long> participationIds);
+
+    @Query("""
+            SELECT p
+            FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN FETCH p.student
+                LEFT JOIN FETCH p.exercise e
+                LEFT JOIN FETCH e.course
+                LEFT JOIN FETCH p.submissions s
+            WHERE p.id = :participationId
+                AND (s.id IS NULL OR s.id = (SELECT MAX(last.id) FROM Submission last WHERE last.participation = p))
+            """)
+    Optional<ProgrammingExerciseStudentParticipation> findWithLatestEditorSubmission(long participationId);
+
+    @Query("""
+            SELECT r
+            FROM Submission s
+                JOIN s.results r
+                LEFT JOIN FETCH r.feedbacks
+            WHERE s.id = :submissionId
+                AND r.id IN (
+                    SELECT MAX(r2.id)
+                    FROM Submission s2
+                        JOIN s2.results r2
+                    WHERE s2.id = :submissionId
+                        AND (
+                            (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
+                            OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                            OR (
+                                r2.completionDate IS NOT NULL
+                                AND (
+                                    s2.participation.exercise.assessmentDueDate IS NULL
+                                    OR s2.participation.exercise.assessmentDueDate < :dateTime
+                                )
+                            )
+                        )
+                    GROUP BY CASE WHEN r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
+                )
+            ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
+            """)
+    List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(long submissionId, ZonedDateTime dateTime);
+
+    record EditorParticipation(ProgrammingExerciseStudentParticipation participation, Optional<Submission> submission, List<Result> results) {
+    }
+
+    /**
+     * Load the editor data in one persistence context. The submission and results reuse the participation
+     * and submission already loaded, including when feedback filtering walks back to the exercise.
+     *
+     * @param participationId the requested participation
+     * @param now             the time at which to check assessment visibility
+     * @return the participation, its latest submission if present, and the visible results in official-first order
+     */
+    @Transactional(readOnly = true) // ok because both reads share the same participation and submission
+    default EditorParticipation findEditorParticipationElseThrow(long participationId, ZonedDateTime now) {
+        var participation = getValueElseThrow(findWithLatestEditorSubmission(participationId), participationId);
+        var submission = participation.getSubmissions().stream().findFirst();
+        var results = submission.map(latest -> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(latest.getId(), now)).orElseGet(List::of);
+        return new EditorParticipation(participation, submission, results);
+    }
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ProgrammingExerciseStudentParticipation p
+            SET p.repositoryUri = :repositoryUri, p.branch = :branch, p.buildPlanId = :buildPlanId, p.initializationState = :state
+            WHERE p.id = :id
+            """)
+    int updatePracticeProvisioning(long id, @Nullable String repositoryUri, @Nullable String branch, @Nullable String buildPlanId, InitializationState state);
 }

@@ -7,7 +7,8 @@ description: Select, run, write or debug Artemis JUnit and Vitest tests, includi
 
 1. Read `git status --short --branch` and `git rev-parse HEAD`. Identify the behavior and any local changes.
 2. Find the existing test by path, class or title. Choose the smallest test that observes the behavior.
-   Use [e2e-pr-check](../e2e-pr-check/SKILL.md) when the outcome requires a complete browser workflow.
+   Use [e2e-pr-check](../e2e-pr-check/SKILL.md) when the outcome requires a complete browser workflow, and
+   [Keep the suite fast](../../documentation/docs/developer/e2e-testing-playwright.mdx#keep-the-suite-fast) when you write one.
 3. Run commands from the repository root. Replace the example with the actual class, file or method.
    For a regression, reproduce the failure before fixing it when possible and repeat the same test afterwards.
 
@@ -51,6 +52,8 @@ pnpm exec vitest run src/main/webapp/app/assessment/manage/secure-link.directive
 - For directives that act on their own host, use `TestBed.createDirective` and apply inputs with `detectChanges()`.
   See [the client reference](reference/client.md) and [tested examples](../../documentation/docs/developer/guidelines/client-tests.mdx)
   for host components, signals, zoneless rendering and HTTP requests.
+- Never wait in real time for a debounce, a delay or polling. Use `vi.useFakeTimers()`, advance by the delay and call
+  `vi.useRealTimers()` in `afterEach`.
 
 ## Report what ran
 

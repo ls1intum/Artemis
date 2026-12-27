@@ -37,12 +37,12 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { LectureUnitManagementComponent } from 'app/lecture/manage/lecture-units/management/lecture-unit-management.component';
 import { TextUnitApi } from 'app/openapi/api/text-unit-api';
 import { OnlineUnitApi } from 'app/openapi/api/online-unit-api';
-import { toLectureUnitRequest } from 'app/lecture/shared/util/generated-lecture.util';
+import { competencyLinksToSend, toLectureUnitRequest } from 'app/lecture/shared/util/generated-lecture.util';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { AttachmentVideoUnitService, withFileName } from 'app/lecture/manage/lecture-units/services/attachment-video-unit.service';
 import dayjs from 'dayjs/esm';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { UnitCreationCardComponent } from 'app/lecture/manage/lecture-units/unit-creation-card/unit-creation-card.component';
 import { CreateExerciseUnitComponent } from 'app/lecture/manage/lecture-units/create-exercise-unit/create-exercise-unit.component';
@@ -148,7 +148,12 @@ export class LectureUpdateUnitsComponent implements OnInit {
     textUnitForm = viewChild(TextUnitFormComponent);
     onlineUnitForm = viewChild(OnlineUnitFormComponent);
     attachmentVideoUnitForm = viewChild(AttachmentVideoUnitFormComponent);
+    private readonly exerciseUnitForm = viewChild(CreateExerciseUnitComponent);
     isUnitConfigurationValid = computed(() => {
+        // The form of a new item is no mistake of the user while it is still empty.
+        if (this.isCreationFormOpen() && !this.hasUnsavedNewItem()) {
+            return true;
+        }
         return (
             (this.textUnitForm()?.isFormValid() || !this.isTextUnitFormOpen()) &&
             (this.onlineUnitForm()?.isFormValid() || !this.isOnlineUnitFormOpen()) &&
@@ -279,12 +284,22 @@ export class LectureUpdateUnitsComponent implements OnInit {
     });
     /** Whether a save of the item runs or waits. */
     readonly isSaving = computed(() => this.isSaveInFlight() || !!this.pendingDetails() || this.pendingConfirmed().length > 0);
+    /** Whether the form of a new item is open, which the user saves with a button of its own. */
+    readonly isCreationFormOpen = computed(() => this.isAnyUnitFormOpen() && !this.isEditingLectureUnit());
+    /** Whether the form of a new item holds input that was neither added yet nor is being sent. */
+    private readonly hasUnsavedNewItem = computed(
+        () =>
+            this.isCreationFormOpen() &&
+            !this.isCreatingUnit() &&
+            [this.textUnitForm(), this.onlineUnitForm(), this.attachmentVideoUnitForm(), this.exerciseUnitForm()].some((form) => form?.hasInput()),
+    );
     /**
-     * Whether leaving the page now would lose a change of the item that is edited in place: one that failed, a form that cannot be saved,
-     * or a new video link that was not confirmed. The user has to decide about such a change.
+     * Whether leaving the page now would lose content: a new item that was not added yet, or a change of the item that is edited in place,
+     * such as one that failed, a form that cannot be saved, or a new video link that was not confirmed. The user has to decide about it.
      */
     readonly hasUnsavedContent = computed(
         () =>
+            this.hasUnsavedNewItem() ||
             !!this.saveFailure() ||
             this.heldConfirmed().length > 0 ||
             this.isFormInvalid() ||
@@ -315,6 +330,9 @@ export class LectureUpdateUnitsComponent implements OnInit {
     /** The newest details of the file item that can be saved, which a confirmed file or video link is sent with. */
     private latestAttachmentDetails?: AttachmentVideoUnitFormData;
     private autosaveTimer?: ReturnType<typeof setTimeout>;
+    /** The query parameters of the link to this page: `createUnit` names the kind of a new item, `editUnit` the id of an item to edit. */
+    private requestedForm?: Params;
+
     /** Runs once the item is saved, such as closing its form after Done. */
     private afterAutosave?: () => void;
 
@@ -330,12 +348,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
     }
 
     ngOnInit() {
-        this.activatedRoute.queryParams.subscribe((params) => {
-            // Checks if the exercise unit form should be opened initially, i.e. coming back from the exercise creation
-            if (params.shouldOpenCreateExercise) {
-                this.onCreateLectureUnit(LectureUnitType.EXERCISE);
-            }
-        });
+        this.requestedForm = this.activatedRoute.snapshot.queryParams;
         const { id: lectureId, course } = this.lecture();
         if (course?.id !== undefined && lectureId !== undefined) {
             const recovery = this.recordingRedirect.recoverPendingSave(course.id, lectureId);
@@ -358,10 +371,29 @@ export class LectureUpdateUnitsComponent implements OnInit {
         if (wasListed && !lectureUnits.some((unit) => unit.id === editingUnitId)) {
             this.closeEditor();
         }
+        this.openRequestedForm();
+    }
+
+    /** Opens the form the link to this page asks for, once the list is loaded, so the form keeps its place on the page. */
+    private openRequestedForm(): void {
+        if (!this.requestedForm || !this.unitManagementComponent()?.lecture()) {
+            return;
+        }
+        const { createUnit, editUnit } = this.requestedForm;
+        this.requestedForm = undefined;
+        const unitToEdit = this.lectureUnits().find((unit) => unit.id === Number(editUnit));
+        if (unitToEdit) {
+            this.startEditLectureUnit(unitToEdit);
+        } else if (createUnit) {
+            this.onCreateLectureUnit(createUnit);
+            // The form starts at the top of the page, since the list of exercises grows once it is loaded.
+            setTimeout(() => this.editFormContainer()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+        }
     }
 
     /**
-     * Opens the form of a new item of the given kind. An item that is edited in place is saved and closed first.
+     * Opens the form of a new item of the given kind. An item that is edited in place is saved and closed first, and input of another new
+     * item is only discarded when the user agrees.
      * @param type the kind of item to create
      */
     onCreateLectureUnit(type: LectureUnitType) {
@@ -372,10 +404,35 @@ export class LectureUpdateUnitsComponent implements OnInit {
             this.saveAndCloseEditor(() => this.openCreationForm(type));
             return;
         }
-        if (type === LectureUnitType.ATTACHMENT_VIDEO && this.isAttachmentVideoUnitFormOpen()) {
+        const isAlreadyOpen = {
+            [LectureUnitType.TEXT]: this.isTextUnitFormOpen(),
+            [LectureUnitType.EXERCISE]: this.isExerciseUnitFormOpen(),
+            [LectureUnitType.ONLINE]: this.isOnlineUnitFormOpen(),
+            [LectureUnitType.ATTACHMENT_VIDEO]: this.isAttachmentVideoUnitFormOpen(),
+        };
+        if (!isAlreadyOpen[type]) {
+            this.afterDiscardingNewItem(() => this.openCreationForm(type));
+        }
+    }
+
+    /** Runs the action that closes the form of a new item; when the form holds input, the user is asked first. */
+    private afterDiscardingNewItem(action: () => void): void {
+        if (this.isCreationFormOpen()) {
+            this.textUnitForm()?.flushPendingEdits();
+        }
+        if (!this.hasUnsavedNewItem()) {
+            action();
             return;
         }
-        this.openCreationForm(type);
+        this.confirmation.confirm({
+            header: this.translate.instant('artemisApp.lecture.discardNewItemModal.title'),
+            message: this.translate.instant('artemisApp.lecture.discardNewItemModal.message'),
+            icon: faTriangleExclamation,
+            acceptLabel: this.translate.instant('artemisApp.lecture.discardNewItemModal.discard'),
+            acceptSeverity: 'danger',
+            rejectLabel: this.translate.instant('artemisApp.lecture.dismissChangesModal.keepEditing'),
+            accept: action,
+        });
     }
 
     private openCreationForm(type: LectureUnitType) {
@@ -575,7 +632,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
             this.saveAndCloseEditor(() => this.openEditor(lectureUnit));
             return;
         }
-        this.openEditor(lectureUnit);
+        this.afterDiscardingNewItem(() => this.openEditor(lectureUnit));
     }
 
     private openEditor(lectureUnit: LectureUnit, recording?: File) {
@@ -1057,7 +1114,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
         textUnit.name = data.name;
         textUnit.releaseDate = data.releaseDate;
         textUnit.content = data.content;
-        textUnit.competencyLinks = this.competencyLinksToSend(data.competencyLinks);
+        textUnit.competencyLinks = competencyLinksToSend(data.competencyLinks, textUnit.competencyLinks);
         return this.textUnitApi.updateTextUnit(this.lecture().id!, toLectureUnitRequest(textUnit), { context: AUTOSAVE_REQUEST_CONTEXT() }).pipe(map(() => textUnit));
     }
 
@@ -1067,7 +1124,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
         onlineUnit.description = data.description || undefined;
         onlineUnit.releaseDate = data.releaseDate || undefined;
         onlineUnit.source = data.source || undefined;
-        onlineUnit.competencyLinks = this.competencyLinksToSend(data.competencyLinks);
+        onlineUnit.competencyLinks = competencyLinksToSend(data.competencyLinks, onlineUnit.competencyLinks);
         return this.onlineUnitApi.updateOnlineUnit(this.lecture().id!, toLectureUnitRequest(onlineUnit), { context: AUTOSAVE_REQUEST_CONTEXT() }).pipe(map(() => onlineUnit));
     }
 
@@ -1088,7 +1145,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
         attachmentVideoUnit.name = name;
         attachmentVideoUnit.description = description || undefined;
         attachmentVideoUnit.releaseDate = releaseDate || undefined;
-        attachmentVideoUnit.competencyLinks = this.competencyLinksToSend(competencyLinks);
+        attachmentVideoUnit.competencyLinks = competencyLinksToSend(competencyLinks, savedUnit.competencyLinks);
         attachmentVideoUnit.videoSource = options.withVideoSource ? videoSource || undefined : savedUnit.videoSource;
         // An empty loaded link is sent as '': without the field the server compares with the link the unit has now.
         attachmentVideoUnit.loadedVideoSource = savedUnit.videoSource ?? '';
@@ -1122,14 +1179,6 @@ export class LectureUpdateUnitsComponent implements OnInit {
                     return attachmentVideoUnit;
                 }),
             );
-    }
-
-    /**
-     * The competency selection reports no links once the last one is removed, but the server reads missing links as "unchanged". So an item
-     * that had links sends an empty list, and one without links sends none.
-     */
-    private competencyLinksToSend(links: CompetencyLectureUnitLink[] | undefined): CompetencyLectureUnitLink[] | undefined {
-        return links ?? (this.editingUnit()?.competencyLinks?.length ? [] : undefined);
     }
 
     private attachmentForUpload(attachment: Attachment, name: string | undefined, releaseDate: dayjs.Dayjs | undefined): Attachment {

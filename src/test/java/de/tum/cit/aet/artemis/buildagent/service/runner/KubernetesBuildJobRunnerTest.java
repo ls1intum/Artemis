@@ -90,7 +90,7 @@ class KubernetesBuildJobRunnerTest {
             assertThat(result.completedAt().toInstant()).isEqualTo(ZonedDateTime.parse("2026-08-01T12:00:00Z").toInstant());
             assertThat(result.resultArchive()).isNotNull();
             assertThat(result.resultArchive().readAllBytes()).isNotEmpty();
-            assertThat(Files.notExists(inputArchive)).isTrue();
+            assertThat(inputArchive).doesNotExist();
         }
 
         assertTemporaryFilesAreDeleted();

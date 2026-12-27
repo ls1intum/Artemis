@@ -58,6 +58,10 @@ export class FormFooterComponent {
     isCreation = input<boolean>();
     /** The text of the save button while something new is created. */
     createKey = input('artemisApp.exercise.form.create');
+    /** What the footer says once a new entry can be created. */
+    readonly readyToCreateKey = input('artemisApp.exercise.form.footer.readyToCreate');
+    /** Whether the form differs from what is saved, which the footer then says. */
+    readonly hasUnsavedChanges = input(false);
     /** Whether Enter in a single-line field of the surrounding form saves as well. */
     readonly submitsWithEnter = input(false);
 
@@ -84,7 +88,10 @@ export class FormFooterComponent {
         if (this.isImport()) {
             return 'artemisApp.exercise.form.footer.readyToImport';
         }
-        return this.isCreation() ? 'artemisApp.exercise.form.footer.readyToCreate' : undefined;
+        if (this.isCreation()) {
+            return this.readyToCreateKey();
+        }
+        return this.hasUnsavedChanges() ? 'artemisApp.exercise.form.footer.unsavedChanges' : undefined;
     });
 
     // The submit buttons are aria-disabled rather than disabled, so they stay focusable and can explain

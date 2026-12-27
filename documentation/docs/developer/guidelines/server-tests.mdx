@@ -3,7 +3,7 @@ id: server-tests
 title: Server Tests
 sidebar_label: Server Tests
 description: Choose a JUnit test, prepare Artemis fixtures and diagnose failures in a shared Spring context.
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 ---
 
 ## Choose the test {/* #general-testing-tips */}
@@ -30,6 +30,38 @@ Use a factory to construct objects and a module's utility service to persist the
 Keep the operation under test visible. If the test checks a request, prepare records directly and make that request once.
 Use the IDs returned by the database. Multiple tests can allocate IDs concurrently.
 
+### Keep the data small
+
+Create only the records that the test compares or counts. The size of a course, a group or a file rarely changes what a test proves.
+
+- **Pages and batches.** Do not fill a page of the production size with stored records. Request a small page, or let a mocked repository return a full one.
+- **Users.** `userUtilService.addUsers(prefix, students, tutors, editors, instructors)` creates the users of a prefix once.
+  Every further call resets them and removes all course roles, which costs three statements if nothing has changed.
+  So the methods of a class can share their users, and a fixed set of users in the database would not make tests faster.
+- **A second group of users.** Give people outside the course their own prefix and create them with `userUtilService.addFurtherUsers(...)`,
+  which keeps the course roles of the first group.
+- **Large sample courses.** `createEnrolledCoursesWithExercisesAndLectures` stores exercises of every type and, on request, participations and results.
+  Use it only if the test looks at that variety. Otherwise start with `addEnrolledEmptyCourse` and add what the test needs.
+
+### Store an object once {/* #store-an-object-once */}
+
+Tests spend more time on the preparation of their records than on the operation under test, because each repository call is a
+transaction of its own. Set all values of an object first, then store it with
+[TestEntityStore](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/core/util/TestEntityStore.java).
+It creates a course or an exercise together with the configuration rows that production code creates as well.
+For a programming exercise with its build configuration, template and solution, use
+`ProgrammingExerciseParticipationUtilService.storeWithParticipations`.
+
+```java
+textExercise.setMaxPoints(20.0);
+textExercise.setDueDate(dueDate);
+textExercise = testEntityStore.store(textExercise);
+```
+
+A helper that needs several repository calls can run them in one transaction with `testEntityStore.inOneTransaction(...)`.
+Queries inside of it return the objects that are already loaded, with the values they have in memory.
+Do not wrap the operation under test in it: production code would no longer see the transaction boundaries it has in Artemis.
+
 ### Course membership
 
 `@WithMockUser` sets the authenticated principal. For course access, the corresponding user also needs a role in `user_course_role`.
@@ -46,7 +78,14 @@ When a helper is missing, add it to the relevant utility or factory and document
 ## Assert the outcome {/* #assert-using-the-most-specific-overload-method */}
 
 Use AssertJ and finish every `assertThat` with a specific assertion.
+Import `assertThat` from `Assertions`. `AssertionsForClassTypes` has no assertions for collections.
 Keep the original collection, optional or string in the error message.
+A test that only calls a method passes even if the method does nothing.
+If "no exception" is the expected outcome, state it with `assertThatCode(...).doesNotThrowAnyException()`.
+
+Make sure that every assertion runs. An assertion in `Optional.ifPresent`, in an `if` or in a loop is skipped without a message
+if the module is off or the list is empty. Inject the bean directly, and check the size of a list before you loop over it.
+Read the state after the request from the database or the response, not from an object that the test loaded before.
 
 ```java
 assertThat(submissions).hasSize(1);
@@ -61,6 +100,12 @@ A different offset can represent the same deadline.
 ```java
 assertThat(actual.getDueDate().toInstant()).isEqualTo(expected.getDueDate().toInstant());
 ```
+
+## Disable a test only with a reason
+
+Fix a failing test or delete it if another test covers the same behavior.
+If neither is possible now, state in `@Disabled("...")` what has to happen before the test can run again.
+An architecture test rejects `@Disabled` without a reason.
 
 ## Count database queries {/* #counting-database-query-calls-within-tests */}
 
@@ -102,6 +147,10 @@ For example, the [admin module](https://github.com/ls1intum/Artemis/blob/develop
 accepts `AbstractSpringIntegrationIndependentBatchTest` and both LocalCI with LocalVC variants.
 Pick an allowed base for the services the test needs. Check its actual resource lock before reasoning about isolation.
 
+A base class and its `Batch` variant are two Spring contexts, which CI runs in different test jobs. Their mocks and services differ slightly.
+For example, `AbstractSpringIntegrationIndependentTest` connects to Weaviate, but its `Batch` variant does not. If both fit, compare the
+`Test Bucket Timing Summary` of the two jobs and choose the context with the shorter wall time.
+
 ### What changes the context? {/* #annotations-that-can-cause-context-pollution */}
 
 Spring reuses a context when its configuration matches. Different profiles, test properties, imports or mock definitions
@@ -121,6 +170,7 @@ lists the permitted base classes and narrow exceptions, including `RedissonDistr
 ### Why reuse matters {/* #why-this-matters */}
 
 Each new context starts services, initializes fixtures and consumes memory. CI counts starts across the test run.
+All contexts share [one database server](/developer/local-database-tests#how-the-test-database-is-created), and each has a database of its own.
 A case that passes in isolation can still leave a stub or background task behind for the next class sharing that context.
 
 ## Manage shared mocks {/* #avoid-using-mockitobean */}
@@ -140,6 +190,9 @@ Restore the holder and clear recorded calls after each test. Resetting that spy 
 
 [JUnit parallel execution](https://github.com/ls1intum/Artemis/blob/develop/src/test/resources/junit-platform.properties) is enabled.
 Shared bases use `@ResourceLock` to serialize tests that need the same exclusive resource.
+This lock already runs all tests of a base class one after the other, while the tests of other base classes run at the same time.
+Do not add `@Execution(SAME_THREAD)`: it makes the class wait for the tests of all other base classes as well.
+Tests without a base class run one after the other. Add `@Execution(CONCURRENT)` only to a class that mostly waits, for example for a container, and shares no static state.
 Other lock groups can run concurrently. Changing a class name or picking a different group does not isolate JVM-wide state.
 
 If a test fails only alongside others, run the failing class and its suspected predecessor together with repeated `--tests` options.
@@ -152,6 +205,11 @@ architecture checks. To run one test method, use `--tests` as shown in [the loca
 
 ## Diagnose slow or intermittent tests {/* #test-performance-tips */}
 
+- **A test needs time to pass.** Pass a `MutableClock` to a class that takes a clock, or set one with `TimeUtil.setClock`, instead of calling `Thread.sleep`.
+  `TimeUtil.setClock` affects only code that calls `TimeUtil.now()` on the thread of the test. Call `TimeUtil.resetClock()` in `@AfterEach`.
+  To observe an intermediate state, let the mock wait on a latch that the test releases.
+- **A build never starts.** The LocalCI classes share one build agent, and some of them stop it.
+  Call `startIdleBuildAgent()` of `AbstractProgrammingIntegrationLocalCILocalVCTest` in the setup of a class that needs builds.
 - **An asynchronous result is missing.** Use Awaitility to wait for the exact entity or transition.
   A search on a shared prefix can match another test's data. For global search use `WeaviateTestUtil.assertExamExistsInWeaviate`
   or `WeaviateTestUtil.awaitIndexing` for indexing diagnostics and the shared timeout.

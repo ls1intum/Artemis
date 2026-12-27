@@ -64,6 +64,8 @@ runs:
       with:
         name: E2E Client Coverage Report${{ inputs.artifact-name-suffix && format(' {0}', inputs.artifact-name-suffix) || '' }}
         path: src/test/playwright/test-reports/client-coverage
+        # Coverage is only collected with PLAYWRIGHT_COVERAGE=on.
+        if-no-files-found: ignore
 
     - name: Upload Playwright Failure Artifacts
       if: ${{ !cancelled() }}

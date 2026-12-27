@@ -37,6 +37,7 @@ describe('CourseRequestFormComponent', () => {
             testCourse: [false],
             gradeRelevant: [true],
             additionalTestCourse: [false],
+            previousCourseId: [null as number | null],
             reason: ['', [Validators.required]],
         });
 
@@ -212,10 +213,10 @@ describe('CourseRequestFormComponent', () => {
             fixture.detectChanges();
         };
 
-        it('should hand each picker the translation key of its label, which the picker translates itself', () => {
-            const labels = fixture.debugElement.queryAll(By.directive(TumAetUiDatePickerComponent)).map((picker) => picker.componentInstance.labelName());
+        it('should name each picker with the label of its field', () => {
+            const labels = ['startDate-input', 'endDate-input'].map((id) => document.getElementById(pickerInput(id).getAttribute('aria-labelledby')!));
 
-            expect(labels).toEqual(['artemisApp.courseRequest.form.startDate', 'artemisApp.courseRequest.form.endDate']);
+            expect(labels.map((label) => label?.getAttribute('for'))).toEqual(['startDate-input', 'endDate-input']);
         });
 
         it('should give each picker its host id and a prefixed input id', () => {
@@ -249,7 +250,9 @@ describe('CourseRequestFormComponent', () => {
             expect(fixture.nativeElement.querySelector('#startDate-missing')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('#endDate-missing')).toBeNull();
             expect(pickerInput('startDate-input').getAttribute('aria-invalid')).toBe('true');
-            expect(pickerInput('startDate-input').getAttribute('aria-describedby')).toBe('startDate-missing');
+            const description = document.getElementById(pickerInput('startDate-input').getAttribute('aria-describedby')!);
+            expect(description).not.toBeNull();
+            expect(description!.querySelector('#startDate-missing')).not.toBeNull();
             expect(pickerInput('startDate-input').getAttribute('aria-required')).toBe('true');
         });
 
@@ -305,6 +308,55 @@ describe('CourseRequestFormComponent', () => {
             fixture.detectChanges();
 
             expect(checkbox()).toBeNull();
+        });
+    });
+
+    describe('previous course', () => {
+        const previousCourse = () => fixture.nativeElement.querySelector('[data-testid="previous-course"]') as HTMLElement | null;
+
+        it('should not offer the choice when the user has no course to continue', () => {
+            expect(previousCourse()).toBeNull();
+        });
+
+        it('should offer the courses of the user for a regular course', () => {
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should keep showing the course of an existing request that is not among the options', () => {
+            form.get('previousCourseId')!.setValue(9);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should keep the choice visible while a search on the server finds no course', () => {
+            fixture.componentRef.setInput('previousCourseSearchable', true);
+            fixture.componentRef.setInput('previousCourseOptions', []);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should pass the text typed into the select on to the parent', () => {
+            const searches: string[] = [];
+            component.previousCourseSearch.subscribe((searchTerm) => searches.push(searchTerm));
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            fixture.detectChanges();
+
+            fixture.debugElement.query(By.css('[data-testid="previous-course"] tumaet-ui-select')).componentInstance.filterTextChange.emit('soft');
+
+            expect(searches).toEqual(['soft']);
+        });
+
+        it('should not offer the choice for a request that is a test course', () => {
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            form.get('testCourse')!.setValue(true);
+            fixture.detectChanges();
+
+            expect(previousCourse()).toBeNull();
         });
     });
 

@@ -139,7 +139,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 /* Aligns the group label with the entries, which are smaller here than the default of the menu component. */
 .jh-menu-group {
     --tumaet-ui-menu-group-label-padding: 0.5rem 1rem;
-    --tumaet-ui-menu-group-label-font-size: 0.7875rem;
+    --tumaet-ui-menu-group-label-font-size: var(--text-xs);
 }
 
 .jh-navbar {
@@ -167,6 +167,14 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     flex-wrap: nowrap;
     gap: 0.5rem;
     height: 2rem;
+}
+
+/*
+ * A long course title gets shorter instead of pushing the account menu out. In the expanded navbar, the menu is an element
+ * of its own that claims the whole width, so the title would get no width there.
+ */
+.jh-navbar:not(.expanded) .jh-logo-container {
+    min-width: 0;
 }
 
 .jh-navbar .jh-logo-container .jh-brand {

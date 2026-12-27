@@ -1,13 +1,16 @@
 package de.tum.cit.aet.artemis.programming.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
+import static de.tum.cit.aet.artemis.core.config.Constants.SIZE_OF_UNSIGNED_TINYINT;
 
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,6 +40,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
@@ -62,7 +67,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
-import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -73,6 +77,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
+import de.tum.cit.aet.artemis.programming.dto.CommitHistoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
 import de.tum.cit.aet.artemis.programming.dto.PendingProgrammingSubmissionDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
@@ -86,6 +91,8 @@ import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryReposito
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository.CommitResult;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository.VisibleTestCount;
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
@@ -187,14 +194,14 @@ public class ProgrammingExerciseParticipationResource {
     public ResponseEntity<ProgrammingExerciseStudentParticipationDTO> getParticipationWithLatestResultForStudentParticipation(@PathVariable long participationId) {
         ProgrammingExerciseStudentParticipation participation = programmingExerciseParticipationService
                 .findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(participationId);
-        hasAccessToParticipationElseThrow(participation);
+        var viewer = hasAccessToParticipationElseThrow(participation);
 
         boolean hideResults = participationAuthCheckService.shouldHideExamExerciseResults(participation);
         ProgrammingSubmission submission = participation.getSubmissions().isEmpty() ? null : (ProgrammingSubmission) participation.getSubmissions().iterator().next();
         // hide details that should not be shown to the students; masking happens by mapping fewer DTOs, never by mutating the loaded (possibly managed) submission
         Collection<Result> results = submission == null || hideResults ? List.of() : submission.getResults();
         // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
-        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
+        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results, viewer);
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submission == null ? List.of()
                 : List.of(ProgrammingSubmissionWithResultsDTO.of(submission, mapResults(results)));
@@ -218,8 +225,6 @@ public class ProgrammingExerciseParticipationResource {
      * @param participationId for which to retrieve the student participation with all results and feedbacks.
      * @return the ResponseEntity with status 200 (OK) and the participation with all results and feedbacks in the body.
      */
-    // TODO: this is currently only used in the commit history view. Ideally we add an option to fetch this data additionally as part of the commit history endpoint below and
-    // avoid sending so much data. Then, we can remove this endpoint in the future as well
     @FeatureUsage(UserFeature.PROGRAMMING_RESULTS)
     @GetMapping("programming-exercise-participations/{participationId}/student-participation-with-all-results")
     @EnforceAtLeastStudent
@@ -228,7 +233,7 @@ public class ProgrammingExerciseParticipationResource {
                 .orElseThrow(() -> new EntityNotFoundException("Participation", participationId));
 
         // TODO: improve access checks to avoid fetching the user multiple times
-        hasAccessToParticipationElseThrow(participation);
+        var viewer = hasAccessToParticipationElseThrow(participation);
         boolean hideResults = participationAuthCheckService.shouldHideExamExerciseResults(participation);
 
         List<ProgrammingSubmission> submissions = participation.getSubmissions().stream().filter(ProgrammingSubmission.class::isInstance).map(ProgrammingSubmission.class::cast)
@@ -236,7 +241,7 @@ public class ProgrammingExerciseParticipationResource {
 
         Set<Result> results = hideResults ? Set.of()
                 : submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
-        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
+        boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results, viewer);
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()
                 // the result of a build that is still running holds only part of its feedback, so it is left out like on the other student endpoints
@@ -314,8 +319,11 @@ public class ProgrammingExerciseParticipationResource {
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<ProgrammingParticipationLatestResultDTO> getLatestResultWithFeedbacksForProgrammingExerciseParticipation(@PathVariable Long participationId,
             @RequestParam(defaultValue = "false") boolean withSubmission) {
-        var participation = participationRepository.findByIdElseThrow(participationId);
-        participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
+        // Result.submission and Submission.participation are eager for both fetch variants. Reuse the same participation for authorization and
+        // filtering. Without a visible result we still check existence and permissions before returning an empty response.
+        var result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participationId, withSubmission, ZonedDateTime.now());
+        var participation = result.map(value -> value.getSubmission().getParticipation()).orElseGet(() -> participationRepository.findByIdElseThrow(participationId));
+        var viewer = requireParticipationAccess(participation);
 
         // This endpoint also serves text and other student participations (findByIdElseThrow is not restricted to programming), so the exam hiding must apply to every student
         // participation, not only programming ones; otherwise an unpublished exam result of a non-programming exercise would leak here.
@@ -323,12 +331,9 @@ public class ProgrammingExerciseParticipationResource {
             return ResponseEntity.ok(null);
         }
 
-        // Apply the same release gate as the sibling student endpoints: a not-yet-released manual assessment must not leak its score, so only a visible result (automatic, or a
-        // completed manual assessment after the assessment due date) is returned, falling back to an earlier automatic result. The exam hiding above runs first.
-        Optional<Result> result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now());
         // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
         return result.map(value -> {
-            boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value));
+            boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value), viewer);
             boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
             var response = ProgrammingParticipationLatestResultDTO.of(value);
             if (!teachesExercise) {
@@ -370,23 +375,17 @@ public class ProgrammingExerciseParticipationResource {
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<SubmissionDTO> getLatestPendingSubmission(@PathVariable Long participationId, @RequestParam(defaultValue = "false") boolean lastGraded) {
-        Optional<ProgrammingSubmission> submissionOpt;
-        try {
-            submissionOpt = submissionService.getLatestPendingSubmission(participationId, lastGraded);
-        }
-        catch (IllegalArgumentException ex) {
-            throw new EntityNotFoundException("participation", participationId);
-        }
-        if (submissionOpt.isEmpty()) {
+        var pending = submissionService.getPendingBuild(participationId, lastGraded);
+        if (pending.isEmpty()) {
             return ResponseEntity.ok(null);
         }
-        ProgrammingSubmission programmingSubmission = submissionOpt.get();
+        var build = pending.get();
         boolean isSubmissionProcessing = false;
         ZonedDateTime buildStartDate = null;
         ZonedDateTime estimatedCompletionDate = null;
         if (sharedQueueManagementService.isPresent()) {
             try {
-                var buildTimingInfo = sharedQueueManagementService.get().isSubmissionProcessing(participationId, programmingSubmission.getCommitHash());
+                var buildTimingInfo = sharedQueueManagementService.get().isSubmissionProcessing(participationId, build.commitHash());
                 if (buildTimingInfo != null) {
                     isSubmissionProcessing = true;
                     buildStartDate = buildTimingInfo.buildStartDate();
@@ -394,14 +393,12 @@ public class ProgrammingExerciseParticipationResource {
                 }
             }
             catch (Exception e) {
-                log.warn("Failed to get build timing info for submission {} of participation {}: {}", programmingSubmission.getCommitHash(), participationId, e.getMessage());
+                log.warn("Failed to get build timing info for submission {} of participation {}: {}", build.commitHash(), participationId, e.getMessage());
             }
         }
 
-        // Remove participation, is not needed in the response.
-        programmingSubmission.setParticipation(null);
-        var submissionDTO = SubmissionMapper.of(programmingSubmission, isSubmissionProcessing, buildStartDate, estimatedCompletionDate);
-        return ResponseEntity.ok(submissionDTO);
+        return ResponseEntity.ok(new SubmissionDTO(build.id(), build.submitted(), build.type(), build.exampleSubmission(), build.submissionDate(), build.commitHash(),
+                build.buildFailed(), null, "programming", isSubmissionProcessing, buildStartDate, estimatedCompletionDate));
     }
 
     /**
@@ -483,6 +480,63 @@ public class ProgrammingExerciseParticipationResource {
     }
 
     /**
+     * Get the repository history with at most one visible result per commit. The feedback dialog fetches details on demand.
+     *
+     * @param participationId the requested student participation
+     * @return the commits and their result summaries
+     */
+    @GetMapping("programming-exercise-participations/{participationId}/commit-history-with-results")
+    @EnforceAtLeastStudent
+    public ResponseEntity<CommitHistoryDTO> getCommitHistoryWithResults(@PathVariable long participationId) {
+        var participation = programmingExerciseStudentParticipationRepository.findByIdElseThrow(participationId);
+        var viewer = hasAccessToParticipationElseThrow(participation);
+        checkParticipantRepositoryVisibilityElseThrow(participation);
+        var commits = programmingExerciseParticipationService.getCommitInfos(participation.getVcsRepositoryUri());
+        var exercise = participation.getProgrammingExerciseElseThrow();
+        boolean teaches = authCheckService.isAtLeastTeachingAssistantForExercise(exercise, viewer);
+        List<ProgrammingSubmissionWithResultsDTO> submissions = List.of();
+        if (!commits.isEmpty() && !participationAuthCheckService.shouldHideExamExerciseResults(participation)) {
+            var hashes = commits.stream().map(CommitInfoDTO::hash).collect(Collectors.toSet());
+            boolean released = exercise.getAssessmentDueDate() == null || exercise.getAssessmentDueDate().isBefore(ZonedDateTime.now());
+            Map<String, CommitResult> badges = new LinkedHashMap<>();
+            for (var row : programmingExerciseStudentParticipationRepository.findCommitResults(participationId, released)) {
+                if (hashes.contains(row.commitHash())) {
+                    badges.putIfAbsent(row.commitHash(), row);
+                }
+            }
+            submissions = commitSubmissions(participation, badges.values(), resultService.shouldFilterFeedback(participation, teaches, viewer));
+        }
+        var response = ProgrammingExerciseStudentParticipationDTO.of(participation, ProgrammingExerciseResponseDTO.of(exercise), submissions);
+        if (!teaches) {
+            response = response.withoutStaffContentOfExercise();
+        }
+        return ResponseEntity.ok(new CommitHistoryDTO(commits, canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation()));
+    }
+
+    private List<ProgrammingSubmissionWithResultsDTO> commitSubmissions(ProgrammingExerciseStudentParticipation participation, Collection<CommitResult> badges, boolean filter) {
+        Map<Long, VisibleTestCount> counts = Map.of();
+        if (filter && !badges.isEmpty()) {
+            var resultIds = badges.stream().map(CommitResult::resultId).toList();
+            boolean hideAutomatic = resultService.shouldHideAfterDueDateFeedback(participation, AssessmentType.AUTOMATIC);
+            boolean hideManual = resultService.shouldHideAfterDueDateFeedback(participation, AssessmentType.MANUAL);
+            counts = programmingExerciseStudentParticipationRepository.countVisibleTests(resultIds, hideAutomatic, hideManual,
+                    Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER + "%", Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER + "%").stream()
+                    .collect(Collectors.toMap(VisibleTestCount::resultId, count -> count));
+        }
+        List<ProgrammingSubmissionWithResultsDTO> submissions = new ArrayList<>();
+        for (var row : badges) {
+            var tests = counts.getOrDefault(row.resultId(), new VisibleTestCount(row.resultId(), 0, 0));
+            Integer total = filter ? Integer.valueOf((int) Math.min(tests.total(), SIZE_OF_UNSIGNED_TINYINT)) : row.testCaseCount();
+            Integer passed = filter ? Integer.valueOf((int) Math.min(tests.passed(), SIZE_OF_UNSIGNED_TINYINT)) : row.passedTestCaseCount();
+            var badge = new ResultResponseDTO(row.resultId(), row.completionDate(), row.successful(), row.score(), row.rated(), null, null, null, row.assessmentType(), null, null,
+                    null, total, passed, row.codeIssueCount());
+            submissions.add(new ProgrammingSubmissionWithResultsDTO(row.submissionId(), ProgrammingSubmissionWithResultsDTO.SUBMISSION_EXERCISE_TYPE, row.submissionType(),
+                    row.submitted(), row.submissionDate(), row.commitHash(), row.buildFailed(), List.of(badge)));
+        }
+        return submissions;
+    }
+
+    /**
      * GET /programming-exercise-participations/{participationId}/commits-history : Get the commit history of a programming exercise participation.
      * Here we check is at least a teaching assistant for the exercise. If true the user can have access to the commit history of any participation of the exercise.
      * If the user is a student, we check if the user is the owner of the participation.
@@ -493,9 +547,6 @@ public class ProgrammingExerciseParticipationResource {
     @GetMapping("programming-exercise-participations/{participationId}/commit-history")
     @EnforceAtLeastStudent
     // TODO: we should change this to use a paging mechanism in the future, as this can return a lot of data
-    // TODO: allow to add result information, i.e. fetch the corresponding submissions (based on the commit hashes) and their results from the database
-    // check if the user has access and then add the result information to the commit info DTOs so the client can display them grouped by pushed commit
-    // each pushed commit should have a submission with result in the database
     public ResponseEntity<List<CommitInfoDTO>> getCommitHistoryForParticipationRepo(@PathVariable long participationId) {
         ProgrammingExerciseStudentParticipation participation = programmingExerciseStudentParticipationRepository.findByIdElseThrow(participationId);
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
@@ -796,17 +847,24 @@ public class ProgrammingExerciseParticipationResource {
      * If the exercise has not started yet and the user is a student, access is denied.
      *
      * @param participation the participation to check
+     * @return the authorized viewer with course roles for filtering feedback
      */
-    private void hasAccessToParticipationElseThrow(ProgrammingExerciseStudentParticipation participation) {
-        participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
+    private User hasAccessToParticipationElseThrow(ProgrammingExerciseStudentParticipation participation) {
+        var viewer = requireParticipationAccess(participation);
         ZonedDateTime exerciseStartDate = participation.getExercise().getParticipationStartDate();
-        if (exerciseStartDate != null) {
-            boolean isStudent = authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null);
-            boolean exerciseNotStarted = exerciseStartDate.isAfter(ZonedDateTime.now());
-            if (isStudent && exerciseNotStarted) {
-                throw new AccessForbiddenException("Participation not yet started");
-            }
+        if (exerciseStartDate != null && exerciseStartDate.isAfter(ZonedDateTime.now())
+                && authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), viewer)) {
+            throw new AccessForbiddenException("Participation not yet started");
         }
+        return viewer;
+    }
+
+    private User requireParticipationAccess(Participation participation) {
+        var viewer = userRepository.getUserWithCourseRolesAndAuthorities();
+        if (!participationAuthCheckService.canAccessParticipation(participation, viewer)) {
+            throw new AccessForbiddenException("participation", participation.getId());
+        }
+        return viewer;
     }
 
 }

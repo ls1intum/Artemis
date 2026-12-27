@@ -3,10 +3,10 @@ package de.tum.cit.aet.artemis.lecture.web;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toMap;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
@@ -27,9 +27,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -161,34 +161,33 @@ public class LectureUnitResource {
      *
      * @param lectureId     the id of the lecture to which the unit belongs
      * @param lectureUnitId the id of the lecture unit to mark as completed for the logged-in user
-     * @param completed     true if the lecture unit should be marked as completed, false for uncompleted
-     * @return the ResponseEntity with status 200 (OK)
+     * @param completed     the requested completion state
+     * @param competencyId  the competency currently displayed, if any
+     * @return the updated progress if the displayed competency is linked to this unit
      */
     @FeatureUsage(UserFeature.LECTURE_UNITS)
     @PostMapping("lectures/{lectureId}/lecture-units/{lectureUnitId}/completion")
     @EnforceAtLeastStudentInLectureUnit
-    public ResponseEntity<Void> completeLectureUnit(@PathVariable Long lectureUnitId, @PathVariable Long lectureId, @RequestParam("completed") boolean completed) {
+    public ResponseEntity<CompetencyProgressDTO> completeLectureUnit(@PathVariable Long lectureUnitId, @PathVariable Long lectureId, @RequestParam("completed") boolean completed,
+            @RequestParam(required = false) Long competencyId) {
         log.info("REST request to mark lecture unit as completed: {}", lectureUnitId);
-        LectureUnit lectureUnit = lectureUnitRepository.findById(lectureUnitId).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME));
+        var access = lectureUnitRepository.findCompletionAccess(lectureUnitId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME));
 
-        if (lectureUnit.getLecture() == null || lectureUnit.getLecture().getCourse() == null) {
+        if (access.lectureId() == null || access.courseId() == null) {
             throw new BadRequestAlertException("Lecture unit must be associated to a lecture of a course", ENTITY_NAME, "lectureOrCourseMissing");
         }
 
-        if (!lectureUnit.getLecture().getId().equals(lectureId)) {
+        if (!access.lectureId().equals(lectureId)) {
             throw new BadRequestAlertException("Requested lecture unit is not part of the specified lecture", ENTITY_NAME, "lectureIdMismatch");
         }
 
-        if (!lectureUnit.isVisibleToStudents()) {
+        if (access.examExercise() || (access.releaseDate() != null && !access.releaseDate().isBefore(ZonedDateTime.now()))) {
             throw new BadRequestAlertException("Requested lecture unit is not yet visible for students", ENTITY_NAME, "lectureUnitNotReleased");
         }
 
-        User user = userRepository.getUserWithAuthorities();
-
-        lectureUnitService.setLectureUnitCompletion(lectureUnit, user, completed);
-        competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectForUsersAsync(lectureUnit, Set.of(user)));
-
-        return ResponseEntity.ok().build();
+        lectureUnitService.setLectureUnitCompletion(lectureUnitId, access.userId(), completed);
+        return ResponseEntity
+                .ok(competencyProgressApi.flatMap(api -> api.updateProgressForLectureUnit(access.courseId(), lectureUnitId, access.userId(), competencyId)).orElse(null));
     }
 
     /**

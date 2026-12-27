@@ -9,7 +9,6 @@ export const TIMELINE_DATE_FORMAT = 'DD.MM.YYYY HH:mm';
 export class ProgrammingExerciseCreationPage extends AbstractExerciseCreationPage {
     async setShortName(shortName: string) {
         const shortNameField = this.page.locator('#field_shortName');
-        await shortNameField.clear();
         await shortNameField.fill(shortName);
     }
 
@@ -26,13 +25,11 @@ export class ProgrammingExerciseCreationPage extends AbstractExerciseCreationPag
 
     async setPackageName(packageName: string) {
         const packageNameField = this.page.locator('#field_packageName');
-        await packageNameField.clear();
         await packageNameField.fill(packageName);
     }
 
     async setPoints(points: number) {
         const pointsField = this.page.locator('#field_points');
-        await pointsField.clear();
         await pointsField.fill(points.toString());
     }
 

@@ -28,7 +28,7 @@ import { ConversationOptionsComponent } from './conversation-options/conversatio
 type NavigationCard = SidebarCardSmallComponent | SidebarCardMediumComponent | SidebarCardLargeComponent;
 const cardTypes: Type<NavigationCard>[] = [SidebarCardSmallComponent, SidebarCardMediumComponent, SidebarCardLargeComponent];
 
-describe.each(cardTypes)('Sidebar navigation with %s', (cardType) => {
+describe.each(cardTypes.map((cardType) => ({ cardType, name: cardType.name })))('Sidebar navigation with $name', ({ cardType }) => {
     let fixture: ComponentFixture<NavigationCard>;
     let router: Router;
 
@@ -89,7 +89,6 @@ describe.each(cardTypes)('Sidebar navigation with %s', (cardType) => {
         await fixture.whenStable();
         const card = fixture.nativeElement.querySelector('[id^="test-sidebar-card-"]') as HTMLElement;
         expect(card.classList.contains('bg-selected')).toBe(true);
-        expect(card.classList.contains('border-selected')).toBe(true);
     });
 
     it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])('preserves native modified navigation for %j', (modifiers) => {
@@ -155,6 +154,7 @@ describe('Medium exercise card retry separation', () => {
         link.click();
         expect(store).toHaveBeenCalledOnce();
         expect(navigation).toHaveBeenCalledOnce();
-        expect(refresh).toHaveBeenCalledOnce();
+        expect(navigation.mock.calls[0][0].toString()).toBe('/42');
+        expect(refresh).not.toHaveBeenCalled();
     });
 });

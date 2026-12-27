@@ -32,8 +32,8 @@ describe('ManageAssessmentButtonsComponent', () => {
         type: ExerciseType.PROGRAMMING,
     } as Exercise;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ManageAssessmentButtonsComponent],
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },

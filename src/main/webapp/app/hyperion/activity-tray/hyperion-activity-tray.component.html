@@ -94,7 +94,7 @@
                                 }
                             </span>
                         </button>
-                        <div class="mt-2 flex items-center gap-2 text-sm text-default">
+                        <div class="mt-2 flex items-center gap-2 text-sm">
                             @if (row.active) {
                                 <fa-icon [icon]="icons.faSpinner" animation="spin" />
                             }
@@ -133,7 +133,7 @@
                             <p class="mt-4 mb-0 line-clamp-2 text-sm leading-relaxed text-muted-color" data-testid="ai-activity-message">{{ row.message }}</p>
                         }
                         @if (row.recoveryRequired) {
-                            <p class="mt-2 mb-0 text-sm text-default" data-testid="ai-activity-recovery">
+                            <p class="mt-2 mb-0 text-sm" data-testid="ai-activity-recovery">
                                 {{ 'artemisApp.hyperion.activity.recoveryRequired' | artemisTranslate }}
                             </p>
                         }

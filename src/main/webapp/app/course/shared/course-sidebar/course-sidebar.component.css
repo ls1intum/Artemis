@@ -118,6 +118,7 @@ button.nav-link-sidebar {
     width: 100%;
     border: 0;
     background: none;
+    /* stylelint-disable-next-line rule-selector-property-disallowed-list -- it looks like the links around it */
     font: inherit;
     text-align: start;
 }

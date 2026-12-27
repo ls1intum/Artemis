@@ -40,16 +40,14 @@ class BuildJobGitServiceTest extends AbstractArtemisBuildAgentTest {
     @Test
     void shouldNotUseSshWhenUseSshBuildAgentDisabled() {
         assertThat(buildJobGitService.useSsh()).isFalse();
-        buildJobGitService.init();
-        // should not throw
+        assertThatCode(() -> buildJobGitService.init()).doesNotThrowAnyException();
     }
 
     @Test
     void shouldSucceedInitWhenUseSshBuildEnabled() {
         ReflectionTestUtils.setField(buildJobGitService, "useSshForBuildAgent", true);
         assertThat(buildJobGitService.useSsh()).isTrue();
-        buildJobGitService.init();
-        // should not throw
+        assertThatCode(() -> buildJobGitService.init()).doesNotThrowAnyException();
     }
 
     @Test
@@ -91,8 +89,7 @@ class BuildJobGitServiceTest extends AbstractArtemisBuildAgentTest {
         ReflectionTestUtils.setField(buildJobGitService, "buildAgentGitUsername", "");
         ReflectionTestUtils.setField(buildJobGitService, "buildAgentGitPassword", "");
 
-        buildJobGitService.init();
-        // should not throw
+        assertThatCode(() -> buildJobGitService.init()).doesNotThrowAnyException();
     }
 
     /**

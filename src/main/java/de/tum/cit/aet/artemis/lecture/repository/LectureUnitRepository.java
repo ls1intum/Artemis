@@ -19,10 +19,10 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureUnitSearchableEntityDTO;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 import de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase;
 import de.tum.cit.aet.artemis.lecture.domain.TranscriptionStatus;
 import de.tum.cit.aet.artemis.lecture.dto.LectureLearningStatisticsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitAccessDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
@@ -174,13 +174,13 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
     Optional<LectureUnit> findByIdWithCompletedUsers(@Param("lectureUnitId") long lectureUnitId);
 
     @Query("""
-            SELECT cu
+            SELECT lu.id
             FROM LectureUnit lu
                 JOIN lu.completedUsers cu
             WHERE lu.lecture.id = :lectureId
                 AND cu.user.id = :userId
             """)
-    Set<LectureUnitCompletion> findCompletionsForLectureAndUser(@Param("lectureId") long lectureId, @Param("userId") long userId);
+    Set<Long> findCompletedUnitIdsForLectureAndUser(@Param("lectureId") long lectureId, @Param("userId") long userId);
 
     /**
      * Finds a lecture unit by name, lecture title and course id. Currently, name duplicates are allowed but this method throws an exception if multiple lecture units with the
@@ -381,4 +381,16 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
                 AND TYPE(u) IN (TextUnit, OnlineUnit, AttachmentVideoUnit)
             """)
     Optional<LectureUnitSearchableEntityDTO> findLectureUnitForIndex(@Param("unitId") long unitId);
+
+    // ExerciseUnit inherits visibility from its exercise. An unlinked exercise unit has no release restriction.
+    @Query("""
+            SELECT viewer.id, l.id, l.course.id, CASE WHEN TYPE(u) = ExerciseUnit THEN e.releaseDate ELSE u.releaseDate END, e.exerciseGroup.id IS NOT NULL
+            FROM LectureUnit u
+                LEFT JOIN u.lecture l
+                LEFT JOIN ExerciseUnit eu ON eu.id = u.id
+                LEFT JOIN eu.exercise e
+                JOIN User viewer ON viewer.login = :login
+            WHERE u.id = :unitId
+            """)
+    Optional<LectureUnitAccessDTO> findCompletionAccess(long unitId, String login);
 }

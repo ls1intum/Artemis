@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.core.util;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -33,10 +35,10 @@ public class QueryCountAssert<T, E extends Exception> extends AbstractAssert<Que
      */
     public T hasBeenCalledTimes(long times) throws E {
         var result = performCall();
-        if (result.callCount != times) {
-            throw failureWithActualExpected(interceptor.getQueryCount(), times, "Expected <%d> queries, but <%d> were performed.", times, result.callCount);
+        if (result.statements.size() != times) {
+            throw failureWithActualExpected(result.statements.size(), times, "Expected <%d> queries, but <%d> were performed: %s", times, result.statements.size(),
+                    result.describeStatements());
         }
-        log.info("result.callCount: {}", result.callCount);
         return result.result;
     }
 
@@ -49,38 +51,30 @@ public class QueryCountAssert<T, E extends Exception> extends AbstractAssert<Que
      */
     public T hasBeenCalledAtMostTimes(long times) throws E {
         var result = performCall();
-        if (result.callCount > times) {
-            throw failureWithActualExpected(interceptor.getQueryCount(), times, "Expected at most <%d> queries, but <%d> were performed.", times, result.callCount);
+        if (result.statements.size() > times) {
+            throw failureWithActualExpected(result.statements.size(), times, "Expected at most <%d> queries, but <%d> were performed: %s", times, result.statements.size(),
+                    result.describeStatements());
         }
-        log.info("result.callCount: {}", result.callCount);
         return result.result;
+    }
+
+    private record CallResult<T>(T result, List<String> statements) {
+
+        private String describeStatements() {
+            return String.join("\n", statements);
+        }
     }
 
     /**
-     * The CSP response header can refresh the cached LTI platform origins during the same REST request.
-     * Keep the endpoint's query budget and allow at most one independent refresh.
-     *
-     * @param times maximum number of endpoint queries
-     * @return the result of the call
+     * Runs the call and collects its statements. The header with the content security policy contains the LTI platforms, which the server caches for a while. Any request can be
+     * the one that refreshes them, so one such query does not count.
      */
-    public T hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(long times) throws E {
-        var result = performCall();
-        var statements = interceptor.getStatements();
-        long refreshes = statements.stream().filter(LOADS_LTI_PLATFORMS).count();
-        if (refreshes > 1 || result.callCount - refreshes > times) {
-            failWithMessage("Expected at most <%d> endpoint queries and one LTI origin refresh, but observed <%d> endpoint queries and <%d> refreshes. Statements: %s", times,
-                    result.callCount - refreshes, refreshes, statements);
-        }
-        return result.result;
-    }
-
-    private record CallResult<T>(T result, long callCount) {
-    }
-
     private CallResult<T> performCall() throws E {
         interceptor.startQueryCount();
         T result = actual.call();
-        long callCount = interceptor.getQueryCount();
-        return new CallResult<>(result, callCount);
+        var statements = new ArrayList<>(interceptor.getStatements());
+        statements.stream().filter(LOADS_LTI_PLATFORMS).findFirst().ifPresent(statements::remove);
+        log.info("result.callCount: {}", statements.size());
+        return new CallResult<>(result, statements);
     }
 }

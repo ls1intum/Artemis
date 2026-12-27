@@ -8,11 +8,13 @@ import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.util.MigrationTestDatabases;
 import de.tum.cit.aet.artemis.programming.domain.BranchingSettings;
 import de.tum.cit.aet.artemis.programming.domain.BuildConfigAdvancedSettings;
 import liquibase.Contexts;
@@ -26,13 +28,13 @@ import liquibase.resource.ClassLoaderResourceAccessor;
  * Runs the changeset that moves the branching settings of the build configurations into the {@code advanced_settings} column against both supported databases, with the
  * kinds of rows that exist in an installation, and reads the stored documents back the way the application does.
  */
+@ResourceLock(MigrationTestDatabases.LOCK)
 class BuildConfigAdvancedSettingsMigrationTest {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    // MySQL may perform many fsyncs when it first initializes its data directory, which can slow startup on a busy CI runner, so it lives in memory
     @ParameterizedTest
-    @ValueSource(strings = { "jdbc:tc:postgresql:18.4-alpine:///build_config_upgrade", "jdbc:tc:mysql:8.4:///build_config_upgrade?TC_TMPFS=/var/lib/mysql:rw" })
+    @ValueSource(strings = { MigrationTestDatabases.POSTGRESQL, MigrationTestDatabases.MYSQL })
     void movesTheBranchingSettingsAndLeavesDefaultsNull(String url) throws Exception {
         try (var connection = DriverManager.getConnection(url); var statement = connection.createStatement()) {
             // the columns as the baseline schema defines them

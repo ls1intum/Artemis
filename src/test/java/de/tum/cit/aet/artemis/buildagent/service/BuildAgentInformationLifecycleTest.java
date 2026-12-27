@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -118,7 +119,7 @@ class BuildAgentInformationLifecycleTest {
             keyLock.unlock();
             return null;
         }).when(guardedAgents).unlock("agent");
-        service.updateLocalBuildAgentInformation(initialStatus != BuildAgentStatus.IDLE, initialStatus == BuildAgentStatus.SELF_PAUSED, initialFailures);
+        service.updateLocalBuildAgentInformation(() -> initialStatus != BuildAgentStatus.IDLE, initialStatus == BuildAgentStatus.SELF_PAUSED, initialFailures);
         when(runner.status()).thenReturn(BuildRunnerStatus.available("v1"));
         doAnswer(invocation -> {
             var snapshot = invocation.callRealMethod();
@@ -137,7 +138,7 @@ class BuildAgentInformationLifecycleTest {
                 });
                 assertThat(snapshotRead.await(10, TimeUnit.SECONDS)).isTrue();
                 var transition = executor.submit(
-                        () -> service.updateLocalBuildAgentInformation(targetStatus != BuildAgentStatus.IDLE, targetStatus == BuildAgentStatus.SELF_PAUSED, targetFailures));
+                        () -> service.updateLocalBuildAgentInformation(() -> targetStatus != BuildAgentStatus.IDLE, targetStatus == BuildAgentStatus.SELF_PAUSED, targetFailures));
                 // A state change can finish between the old refresh's read and write. With the fix it waits
                 // for the atomic refresh, then publishes the newer state and failure count.
                 await().atMost(10, TimeUnit.SECONDS).until(() -> transition.isDone() || keyLock.hasQueuedThreads());
@@ -154,6 +155,25 @@ class BuildAgentInformationLifecycleTest {
         assertThat(updated.status()).isEqualTo(targetStatus);
         assertThat(updated.buildAgentDetails().consecutiveBuildFailures()).isEqualTo(targetFailures);
         assertThat(updated.buildAgentDetails().buildRunnerVersion()).isEqualTo("v1");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = BuildAgentStatus.class, names = { "PAUSED", "SELF_PAUSED" })
+    void updateCannotOverwriteAPauseThatWasPublishedWhileItWaitedForTheLock(BuildAgentStatus pausedStatus) {
+        var isPaused = new AtomicBoolean(false);
+        var guardedAgents = spy(agents);
+        when(distributed.getDistributedBuildAgentInformation()).thenReturn(guardedAgents);
+        // The first call to lock is the one of the update below. The whole pause happens before it returns.
+        doAnswer(_ -> {
+            if (isPaused.compareAndSet(false, true)) {
+                service.updateLocalBuildAgentInformation(isPaused::get, pausedStatus == BuildAgentStatus.SELF_PAUSED, 5);
+            }
+            return null;
+        }).when(guardedAgents).lock("agent");
+
+        service.updateLocalBuildAgentInformationWithRecentJob(null, isPaused::get, false, 5);
+
+        assertThat(agents.get("agent").status()).isEqualTo(pausedStatus);
     }
 
     @Test
@@ -220,7 +240,7 @@ class BuildAgentInformationLifecycleTest {
         var foreignJob = new BuildJobQueueItem("foreign", "Foreign", new BuildAgentDTO("other", "address", "Other"), 1, 2, 3, 0, 1, null, null, null, null, null);
         when(distributed.getProcessingJobs()).thenReturn(List.of(unidentifiedJob, foreignJob));
         var before = ZonedDateTime.now();
-        service.updateLocalBuildAgentInformation(true);
+        service.updateLocalBuildAgentInformation(() -> true);
         var updated = agents.get("agent");
         assertThat(updated.status()).isEqualTo(selfPaused ? BuildAgentStatus.SELF_PAUSED : BuildAgentStatus.PAUSED);
         assertThat(updated.numberOfCurrentBuildJobs()).isZero();

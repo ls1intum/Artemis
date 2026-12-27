@@ -13,7 +13,7 @@ export class ExerciseVariantAiWizard {
     }
 
     async expectOpen() {
-        await expect(this.page.locator('.wizard-step-indicator')).toBeVisible();
+        await expect(this.page.getByTestId('variant-wizard-step-indicator')).toBeVisible();
     }
 
     /** Step 1: select the "Application Domain" adaptation and advance. */
