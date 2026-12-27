@@ -126,13 +126,13 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
         expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/course-management', 1, 'tutorial-groups']);
     });
 
-    it('should name the date that keeps the form from being saved in the footer', () => {
+    it('should name every date that keeps the form from being saved in the footer', () => {
         const blockingFields = () => {
             runOnPushChangeDetection(fixture);
             const footer: FormFooterComponent = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance;
             return footer.invalidReasons().map((reason) => reason.field?.elementId);
         };
-        expect(blockingFields()).toEqual(['period-start']);
+        expect(blockingFields()).toEqual(['period-start', 'period-end']);
 
         component['onPeriodStartChange'](dayjs(validPeriodEnd));
         expect(blockingFields()).toEqual(['period-end']);

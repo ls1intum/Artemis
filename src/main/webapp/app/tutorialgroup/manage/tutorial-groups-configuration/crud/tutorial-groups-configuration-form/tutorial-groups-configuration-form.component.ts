@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { Router } from '@angular/router';
@@ -119,6 +119,11 @@ export class TutorialGroupsConfigurationFormComponent implements OnInit {
     private readonly periodStartTextValid = signal(true);
     private readonly periodEndTextValid = signal(true);
 
+    private readonly missingDates = computed(() => [
+        ...(this.periodStart() && this.periodStartTextValid() ? NO_REASONS : PERIOD_START_MISSING),
+        ...(this.periodEnd() && this.periodEndTextValid() ? NO_REASONS : PERIOD_END_MISSING),
+    ]);
+
     form!: FormGroup; // built by initializeForm() in the constructor effect and ngOnInit, before any template/getter read
 
     constructor() {
@@ -158,7 +163,7 @@ export class TutorialGroupsConfigurationFormComponent implements OnInit {
         if (errors.invalidRange) {
             return PERIOD_RANGE_INVALID;
         }
-        return this.periodStart() && this.periodStartTextValid() ? PERIOD_END_MISSING : PERIOD_START_MISSING;
+        return this.missingDates();
     }
 
     ngOnInit(): void {
