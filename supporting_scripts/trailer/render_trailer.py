@@ -1250,10 +1250,12 @@ def render(module, cut, storyboard, default_mp4, out, preview):
     # CRF 30 with the animation tuning keeps the screenshot text sharp at about 5 MB per trailer.
     # The flat backgrounds and slow camera moves compress well, so a higher quality barely shows.
     encoder = "-c:v libx264 -preset veryslow -tune animation -crf 30 -pix_fmt yuv420p -an"
+    # Only a finished video replaces the committed one.
+    unfinished = mp4.with_name(f"unfinished-{mp4.name}")
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}"]
         + ["-r", str(FPS), "-i", "-", *encoder.split(), "-movflags", "+faststart"]
-        + [str(mp4)],
+        + [str(unfinished)],
         stdin=subprocess.PIPE,
     )
     total = int(DUR * FPS)
@@ -1263,7 +1265,9 @@ def render(module, cut, storyboard, default_mp4, out, preview):
             print(f"{label}: frame {i}/{total}", flush=True)
     ff.stdin.close()
     if ff.wait() != 0:
+        unfinished.unlink(missing_ok=True)
         sys.exit(f"ffmpeg failed for the {label} trailer")
+    unfinished.replace(mp4)
     if not out:
         record_screenshots(module, cut, scenes, mp4)
     print(f"{label}: {mp4} ({mp4.stat().st_size // 1000} kB)")
