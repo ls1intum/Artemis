@@ -149,11 +149,10 @@ export class ExampleSubmissionsComponent implements OnInit, OnDestroy {
     openImportModal() {
         this.importDialogRef = this.dialogService.open<ExampleSubmissionImportComponent, Submission>(ExampleSubmissionImportComponent, {
             size: 'large',
-            closable: false,
-            closeOnEscape: false,
+            closable: true,
+            closeOnEscape: true,
             dismissableMask: false,
-            showHeader: false,
-            ariaLabel: this.translateService.instant('artemisApp.exampleSubmission.useAsExampleSubmissionLabel'),
+            header: this.translateService.instant('artemisApp.exampleSubmission.useAsExampleSubmissionLabel'),
             inputValues: {
                 exercise: this.exercise(),
             },

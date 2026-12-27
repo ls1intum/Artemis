@@ -49,6 +49,14 @@ jacoco {
     toolVersion = "0.8.16"
 }
 
+// The reports contain only our own classes. Without this, JaCoCo also instruments every class of every library, which slows down each start of a
+// Spring context and everything that Hibernate and Spring do in the tests.
+tasks.withType(Test).configureEach {
+    jacoco {
+        includes = ['de.tum.cit.aet.artemis.*']
+    }
+}
+
 jacocoTestReport {
     // Every execution data file under build/jacoco counts towards the report, not only the one the local `test` task
     // writes. A sharded CI run executes the suite as several jobs, each producing its own file; the reporting job

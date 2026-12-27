@@ -7,10 +7,14 @@ import { MODULE_FEATURE_ATLAS } from 'app/app.constants';
 
 export interface ScienceCourseConsent {
     courseId: number;
-    courseTitle?: string;
-    courseShortName?: string;
     active?: boolean;
     scienceEnabled: boolean;
+}
+
+export interface ScienceCourseConsentSettings extends ScienceCourseConsent {
+    courseTitle: string;
+    courseShortName: string;
+    hasDataToDelete: boolean;
 }
 
 /**
@@ -28,12 +32,12 @@ export class ScienceSettingsService {
      * Loads the consent history of every course the user may decide for, for the settings page. Each caller handles a
      * failure itself, so the global error alert is skipped.
      */
-    getConsents(): Observable<ScienceCourseConsent[]> {
+    getConsents(): Observable<ScienceCourseConsentSettings[]> {
         if (!this.profileService.isModuleFeatureActive(MODULE_FEATURE_ATLAS)) {
             return of([]);
         }
         const context = new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
-        return this.httpClient.get<ScienceCourseConsent[]>(`${this.resourceURL}/consents`, { context });
+        return this.httpClient.get<ScienceCourseConsentSettings[]>(`${this.resourceURL}/consents`, { context });
     }
 
     /**
@@ -48,8 +52,8 @@ export class ScienceSettingsService {
         return this.httpClient.get<ScienceCourseConsent>(`${this.resourceURL}/courses/${courseId}/consent`, { context });
     }
 
-    saveConsentForCourse(courseId: number, active: boolean): Observable<ScienceCourseConsent> {
-        return this.httpClient.put<ScienceCourseConsent>(`${this.resourceURL}/courses/${courseId}/consent`, { active });
+    saveConsentForCourse(courseId: number, active: boolean): Observable<void> {
+        return this.httpClient.put<void>(`${this.resourceURL}/courses/${courseId}/consent`, { active });
     }
 
     deleteScienceDataForCourse(courseId: number): Observable<void> {

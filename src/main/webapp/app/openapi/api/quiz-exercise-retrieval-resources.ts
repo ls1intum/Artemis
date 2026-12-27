@@ -54,8 +54,9 @@ export function getAllExercisesOnPageResource(params: Signal<GetAllExercisesOnPa
         appendQueryParam(searchParams, 'searchTerm', queryParams.searchTerm);
         appendQueryParam(searchParams, 'isCourseFilter', queryParams.isCourseFilter);
         appendQueryParam(searchParams, 'isExamFilter', queryParams.isExamFilter);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/quiz/quiz-exercises${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/quiz/quiz-exercises${query}`;
     });
 }
 

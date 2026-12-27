@@ -11,10 +11,6 @@ on:
         description: 'SHA under test. For PRs this is the PR head SHA.'
         required: true
         type: string
-      base_branch:
-        description: 'Base branch for relevant-tests computation.'
-        required: true
-        type: string
       is_pr:
         description: 'True when the umbrella was triggered by pull_request.'
         required: true
@@ -24,6 +20,21 @@ on:
         required: false
         type: boolean
         default: true
+      run_all_tests:
+        description: 'PR only: `true` when the changes need every spec. `build-war` in ci-build.yml selects the tests; without a selection the full suite runs.'
+        required: false
+        type: string
+        default: ''
+      relevant_tests:
+        description: 'PR only: the specs of Phase 1, separated by spaces.'
+        required: false
+        type: string
+        default: ''
+      remaining_tests:
+        description: 'PR only: all other specs, for Phase 2.'
+        required: false
+        type: string
+        default: ''
       pr_number:
         description: 'PR number (0 when not a PR).'
         required: false
@@ -71,46 +82,12 @@ env:
   TEST_WORKER_PROCESSES: ${{ vars.TEST_WORKER_PROCESSES }}
 
 jobs:
-  determine-tests:
-    name: Determine Relevant Tests
-    if: inputs.is_pr
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      run_all_tests: ${{ steps.determine.outputs.RUN_ALL_TESTS }}
-      relevant_tests: ${{ steps.determine.outputs.RELEVANT_TESTS }}
-      remaining_tests: ${{ steps.determine.outputs.REMAINING_TESTS }}
-      relevant_count: ${{ steps.determine.outputs.RELEVANT_COUNT }}
-      remaining_count: ${{ steps.determine.outputs.REMAINING_COUNT }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.commit_sha }}
-          fetch-depth: 0
-      - name: Fetch base branch
-        env:
-          BASE_BRANCH: ${{ inputs.base_branch }}
-        run: |
-          set -Eeuo pipefail
-          git fetch origin "$BASE_BRANCH:base_branch"
-      - name: Setup Node.js for dependency selection
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26'
-      - name: Determine relevant tests
-        id: determine
-        run: supporting_scripts/ci/E2E-tests/determine-relevant-tests.sh base_branch
-
   run-e2e-relevant:
     name: 'Phase 1: Relevant E2E Tests'
-    needs: determine-tests
     if: |
       inputs.is_pr &&
-      needs.determine-tests.result == 'success' &&
-      needs.determine-tests.outputs.run_all_tests != 'true' &&
-      needs.determine-tests.outputs.relevant_tests != ''
+      inputs.run_all_tests != 'true' &&
+      inputs.relevant_tests != ''
     runs-on: [self-hosted, e2e-test]
     timeout-minutes: 120
     environment: playwright-e2e-tests
@@ -153,7 +130,7 @@ jobs:
           workflow-run-id: ${{ github.run_id }}
           commit-sha: ${{ inputs.commit_sha }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          test-notice: "Running Phase 1 with relevant tests: ${{ needs.determine-tests.outputs.relevant_tests }}"
+          test-notice: "Running Phase 1 with relevant tests: ${{ inputs.relevant_tests }}"
 
       - name: Record test start time
         id: test-timer
@@ -169,7 +146,7 @@ jobs:
         continue-on-error: true
         env:
           FAST_TEST_TIMEOUT_SECONDS: 60
-          RELEVANT_TESTS: ${{ needs.determine-tests.outputs.relevant_tests }}
+          RELEVANT_TESTS: ${{ inputs.relevant_tests }}
         run: supporting_scripts/ci/E2E-tests/execute.sh postgres-localci playwright "$RELEVANT_TESTS"
 
       - name: Calculate wall-clock duration
@@ -244,8 +221,8 @@ jobs:
         continue-on-error: true
         env:
           HELIOS_REPO_SECRET: ${{ secrets.HELIOS_REPO_SECRET }}
-          INPUT_RELEVANT_TESTS: ${{ needs.determine-tests.outputs.relevant_tests }}
-          INPUT_REMAINING_TESTS: ${{ needs.determine-tests.outputs.remaining_tests }}
+          INPUT_RELEVANT_TESTS: ${{ inputs.relevant_tests }}
+          INPUT_REMAINING_TESTS: ${{ inputs.remaining_tests }}
           INPUT_RUN_FULL_SUITE: ${{ inputs.run_full_suite }}
           INPUT_DETAILS: ${{ steps.format-results.outputs.details }}
           INPUT_FAILURES_SECTION: ${{ steps.format-results.outputs.failures-section }}
@@ -318,15 +295,14 @@ jobs:
 
   run-e2e-remaining:
     name: 'Phase 2: Remaining E2E Tests'
-    needs: [determine-tests, run-e2e-relevant]
+    needs: run-e2e-relevant
     # Evaluate skipped dependencies, but release the runner and PR concurrency slot on cancellation.
     if: |
       !cancelled() &&
       inputs.is_pr &&
       inputs.run_full_suite &&
-      needs.determine-tests.result == 'success' &&
-      needs.determine-tests.outputs.run_all_tests != 'true' &&
-      needs.determine-tests.outputs.remaining_tests != '' &&
+      inputs.run_all_tests != 'true' &&
+      inputs.remaining_tests != '' &&
       ((needs.run-e2e-relevant.result == 'success' &&
         needs.run-e2e-relevant.outputs.infrastructure_failed == 'false' &&
         contains(fromJSON('["clean","flaky"]'), needs.run-e2e-relevant.outputs.phase_result)) || needs.run-e2e-relevant.result == 'skipped')
@@ -373,7 +349,7 @@ jobs:
           workflow-run-id: ${{ github.run_id }}
           commit-sha: ${{ inputs.commit_sha }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          test-notice: "Running Phase 2 with remaining tests: ${{ needs.determine-tests.outputs.remaining_tests }}"
+          test-notice: "Running Phase 2 with remaining tests: ${{ inputs.remaining_tests }}"
 
       - name: Record test start time
         id: test-timer
@@ -386,7 +362,7 @@ jobs:
         continue-on-error: true
         env:
           FAST_TEST_TIMEOUT_SECONDS: 60
-          REMAINING_TESTS: ${{ needs.determine-tests.outputs.remaining_tests }}
+          REMAINING_TESTS: ${{ inputs.remaining_tests }}
         run: supporting_scripts/ci/E2E-tests/execute.sh postgres-localci playwright "$REMAINING_TESTS"
 
       - name: Calculate wall-clock duration
@@ -534,12 +510,10 @@ jobs:
 
   run-e2e-all-pr:
     name: Run All E2E Tests (PR)
-    needs: determine-tests
     if: |
       inputs.is_pr &&
-      needs.determine-tests.result == 'success' &&
-      (needs.determine-tests.outputs.run_all_tests == 'true' ||
-       (needs.determine-tests.outputs.relevant_tests == '' && needs.determine-tests.outputs.remaining_tests == ''))
+      (inputs.run_all_tests == 'true' ||
+       (inputs.relevant_tests == '' && inputs.remaining_tests == ''))
     runs-on: [self-hosted, e2e-test]
     timeout-minutes: 120
     environment: playwright-e2e-tests
@@ -861,7 +835,7 @@ jobs:
   # continue-on-error, so a failed test never fails a phase job; the honest verdict is decided here.
   report-results:
     name: Report E2E Overall Status
-    needs: [determine-tests, run-e2e-relevant, run-e2e-remaining, run-e2e-all-pr, run-e2e-all-non-pr, develop-e2e-tip]
+    needs: [run-e2e-relevant, run-e2e-remaining, run-e2e-all-pr, run-e2e-all-non-pr, develop-e2e-tip]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -880,9 +854,9 @@ jobs:
           DEVELOP_TIP_JOB: ${{ needs.develop-e2e-tip.result }}
           DEVELOP_TIP_CURRENT: ${{ needs.develop-e2e-tip.outputs.current }}
           RUN_FULL_SUITE: ${{ inputs.run_full_suite }}
-          RUN_ALL_TESTS: ${{ needs.determine-tests.outputs.run_all_tests }}
-          RELEVANT_TESTS: ${{ needs.determine-tests.outputs.relevant_tests }}
-          REMAINING_TESTS: ${{ needs.determine-tests.outputs.remaining_tests }}
+          RUN_ALL_TESTS: ${{ inputs.run_all_tests }}
+          RELEVANT_TESTS: ${{ inputs.relevant_tests }}
+          REMAINING_TESTS: ${{ inputs.remaining_tests }}
           # Raw per-phase test outcome (steps.<id>.outcome, not job `result`: test steps are
           # continue-on-error, so a failed test still leaves the job `success`). Empty when skipped.
           RELEVANT_RESULT: ${{ needs.run-e2e-relevant.outputs.tests }}
@@ -900,9 +874,8 @@ jobs:
           REMAINING_CLASS: ${{ needs.run-e2e-remaining.outputs.phase_result }}
           ALL_PR_CLASS: ${{ needs.run-e2e-all-pr.outputs.phase_result }}
           ALL_NON_PR_CLASS: ${{ needs.run-e2e-all-non-pr.outputs.phase_result }}
-          # Job results, to catch infra failures: determine-tests/setup/teardown are NOT
+          # Job results, to catch infra failures: setup and teardown are NOT
           # continue-on-error, so a broken one surfaces as job `result == failure`.
-          DETERMINE_JOB: ${{ needs.determine-tests.result }}
           RELEVANT_JOB: ${{ needs.run-e2e-relevant.result }}
           REMAINING_JOB: ${{ needs.run-e2e-remaining.result }}
           ALL_PR_JOB: ${{ needs.run-e2e-all-pr.result }}
@@ -958,7 +931,7 @@ jobs:
           if [ "${DEVELOP_PUSH:-false}" = true ] && [ "$develop_tip" != success:true ]; then
             any_job_failed=true
           fi
-          for r in "$DETERMINE_JOB" "$RELEVANT_JOB" "$REMAINING_JOB" "$ALL_PR_JOB" "$ALL_NON_PR_JOB"; do
+          for r in "$RELEVANT_JOB" "$REMAINING_JOB" "$ALL_PR_JOB" "$ALL_NON_PR_JOB"; do
             case "$r" in
               success|skipped) ;;
               *) any_job_failed=true ;;
@@ -973,7 +946,7 @@ jobs:
           expected_phases=()
           if [ "$IS_PR" = false ]; then
             expected_phases+=(ALL_NON_PR)
-          elif [ "$IS_PR" != true ] || [ "$DETERMINE_JOB" != success ]; then
+          elif [ "$IS_PR" != true ]; then
             any_job_failed=true
           elif [ "$RUN_ALL_TESTS" = true ] || { [ -z "$RELEVANT_TESTS" ] && [ -z "$REMAINING_TESTS" ]; }; then
             expected_phases+=(ALL_PR)

@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Read DTO for an {@link ExampleSubmission} of a modeling exercise, as exposed on the single modeling-exercise detail
@@ -26,7 +27,8 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
  * @param submission      the minimal example modeling-submission projection
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ModelingExampleSubmissionDTO(Long id, boolean usedForTutorial, ExampleModelingSubmissionDTO submission) implements Serializable {
+public record ModelingExampleSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean usedForTutorial, ExampleModelingSubmissionDTO submission) implements Serializable {
 
     /**
      * Minimal projection of the example {@link ModelingSubmission} the example-submission management page reads.
@@ -38,7 +40,8 @@ public record ModelingExampleSubmissionDTO(Long id, boolean usedForTutorial, Exa
      * @param results         the (example) results; the page reads {@code results[*].exampleResult}
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ExampleModelingSubmissionDTO(Long id, String model, String explanationText, Boolean submitted, List<ResultDTO> results) implements Serializable {
+    public record ExampleModelingSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String model, String explanationText, Boolean submitted,
+            List<ResultDTO> results) implements Serializable {
 
         /**
          * The example-submission edit page echoes the exercise detail response back into its save PUT, where this

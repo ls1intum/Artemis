@@ -11,6 +11,8 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
  * answer
  * type stores its own subtype; the {@link JsonTypeInfo} discriminator lets Jackson (de)serialize the polymorphic value into/out of the column.
  * <p>
+ * Every subtype and its nested entries need value equality over all persisted fields, because Hibernate uses {@code equals} to decide whether the row of an answer is written.
+ * Without it, every save rewrites all answers of a submission. A change to a field that {@code equals} leaves out is silently not saved.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 // The type discriminator and all selection keys are abbreviated (dnd/sa/mc, and short field keys on the subtypes) to save space: submitted_answer.selection has one row per

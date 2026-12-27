@@ -58,10 +58,7 @@
                 }
             },
             "configurationForm": {
-                "hero": {
-                    "title": "Tutorial Group Configuration",
-                    "description": "Default settings applied to every tutorial group in this course."
-                },
+                "channels": "Channels",
                 "timeZoneInput": {
                     "label": "Tutorial Group Time Zone",
                     "changeWarning": "You have changed the time zone. All individually created sessions and tutorial free days will be deleted. Only scheduled sessions will be recreated in the new time zone. Are you absolutely sure you want to do this?",
@@ -69,16 +66,17 @@
                     "invalidTimeZone": "Please select a valid time zone from the list of suggestions."
                 },
                 "periodInput": {
-                    "label": "Tutorial Group Period",
-                    "explanation": "The period in which the tutorial groups occur in the semester. This will the default schedule of every tutorial group. It can be overridden by individual schedules. For example, if you enter '01-01-2020 - 01-06-2020' here, all tutorial groups will have a default schedule from '01-01-2020 - 01-06-2020' by default. You can change this later for individual tutorial groups.",
+                    "start": "Start date",
+                    "end": "End date",
+                    "explanation": "The period in which the tutorial groups meet. It is the default for every tutorial group, and you can choose other dates for a single group later.",
                     "requiredValidationError": "You need to select a period!",
                     "parseError": "Period must be in the format 'YYYY-MM-DD - YYYY-MM-DD'",
                     "invalidRangeError": "Period must be a valid date range"
                 },
                 "useTutorialGroupChannelsInput": {
-                    "label": "Use Artemis managed Tutorial Group Channels",
-                    "channelDeletionWarning": "You have disabled the use of Artemis managed tutorial group channels. All channels that were created by Artemis will be deleted. Are you sure you want to do this?",
-                    "explanation": "If enabled, Artemis will create a dedicated channel for each tutorial group in the 'Communication' section of the course. The channel can still be managed manually, but Artemis automatically performs some common management tasks. Artemis will automatically add and remove students from the channel when they register or unregister for the tutorial group. The assigned tutor of the tutorial group will be made a moderator of the channel. The channel will be deleted when the tutorial group is deleted. It can not be deleted manually. This option can be changed later."
+                    "label": "Create a channel for each tutorial group",
+                    "channelDeletionWarning": "You turned off the channels for tutorial groups. When you save, all channels that Artemis created for them are deleted. Are you sure you want to do this?",
+                    "explanation": "Artemis creates a channel in the communication section of the course for each tutorial group. Students are added and removed when they register or unregister, and the tutor becomes a moderator. The channel is deleted together with the tutorial group. You can change this option later."
                 }
             }
         },
@@ -89,7 +87,7 @@
                 "title": "Tutorial Groups Management",
                 "freePeriodsButtons": "Holidays",
                 "creatTutorialGroupButton": "Create New Tutorial Group",
-                "editConfigurationButton": "Edit Global Configuration",
+                "editConfigurationButton": "Edit Tutorial Group Settings",
                 "configurationRequiredForTutor": "Tutorial group management is only available after an instructor has configured tutorial groups for this course.",
                 "notAuthorized": "You are not authorized to access the tutorial group management of this course.",
                 "deleteDialog": {
@@ -112,7 +110,7 @@
                 "timeZoneExplanation": "The course needs a time zone configured so that the tutorial groups can be scheduled correctly according to that time zone.",
                 "configurationExplanation": "The course needs a course wide configuration for the tutorial groups. This configuration contains default settings for all tutorial groups.",
                 "configuration": "The course has a tutorial group configuration",
-                "createConfiguration": "Create Configuration",
+                "createConfiguration": "Set Up Tutorial Groups",
                 "continueToManagement": "Continue"
             },
             "tutorialGroupRegistrations": {
@@ -387,10 +385,10 @@
                 "title": "Tutorial Group Session Management"
             },
             "createTutorialGroupsConfiguration": {
-                "title": "Create global Tutorial Groups Configuration"
+                "title": "Set Up Tutorial Groups"
             },
             "editTutorialGroupsConfiguration": {
-                "title": "Edit global Tutorial Groups Configuration"
+                "title": "Tutorial Group Settings"
             }
         },
         "services": {

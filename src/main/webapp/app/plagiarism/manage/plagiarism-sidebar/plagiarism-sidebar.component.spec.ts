@@ -119,4 +119,61 @@ describe('Plagiarism Sidebar Component', () => {
         expect(comp.numberOfPages()).toBe(2);
         expect(comp.pagedComparisons()).toEqual(pagedComparisons);
     });
+
+    describe('paging and filter hint', () => {
+        const createComparisons = (count: number) => Array.from({ length: count }, (_, index) => ({ id: index + 1, submissionA: {}, submissionB: {} }) as PlagiarismComparison);
+
+        const visibleIds = () => comp.pagedComparisons()!.map((comparison) => comparison.id);
+
+        it('only shows the filter hint when the cases are filtered', () => {
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelector('.filter-disclaimer')).toBeNull();
+
+            fixture.componentRef.setInput('casesFiltered', true);
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelector('.filter-disclaimer')).not.toBeNull();
+        });
+
+        it('shows the comparisons of the page it moves to', () => {
+            fixture.componentRef.setInput('comparisons', createComparisons(25));
+            fixture.detectChanges();
+
+            comp.handlePageRight();
+
+            expect(visibleIds()).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+
+            comp.handlePageRight();
+
+            expect(visibleIds()).toEqual([21, 22, 23, 24, 25]);
+
+            comp.handlePageLeft();
+
+            expect(visibleIds()).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+        });
+
+        it('returns to the first page when the comparisons change', () => {
+            fixture.componentRef.setInput('comparisons', createComparisons(25));
+            fixture.detectChanges();
+            comp.handlePageRight();
+
+            fixture.componentRef.setInput('comparisons', createComparisons(15));
+            fixture.detectChanges();
+
+            expect(comp.currentPage()).toBe(0);
+            expect(visibleIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        });
+
+        it('keeps a single empty page without comparisons', () => {
+            fixture.componentRef.setInput('comparisons', createComparisons(5));
+            fixture.detectChanges();
+
+            fixture.componentRef.setInput('comparisons', undefined);
+            fixture.detectChanges();
+
+            expect(comp.numberOfPages()).toBe(1);
+            expect(comp.pagedComparisons()).toBeUndefined();
+        });
+    });
 });

@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { PlagiarismCaseInfo } from '../model/plagiarism-case-info';
 import { PlagiarismCaseDetail } from '../model/plagiarism-case-detail';
@@ -23,7 +23,7 @@ import { PlagiarismVerdictRequest } from '../model/plagiarism-verdict-request';
 import { PlagiarismCaseVerdictResponse } from '../model/plagiarism-case-verdict-response';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class PlagiarismCaseApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -121,7 +121,8 @@ export class PlagiarismCaseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'exerciseId', exerciseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/plagiarism/courses/${courseId}/plagiarism-cases${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/plagiarism/courses/${courseId}/plagiarism-cases${query}`;
         return this.http.get<{ [key: string]: PlagiarismCaseInfo; }>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

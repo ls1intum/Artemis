@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.account.test_repository;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -90,6 +91,25 @@ public interface UserTestRepository extends UserRepository {
             WHERE user.login = :login
             """)
     Optional<User> findOneWithExamUsersByLogin(@Param("login") String login);
+
+    /** The login and the id of a stored user. */
+    record LoginAndId(String login, long id) {
+    }
+
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.account.test_repository.UserTestRepository$LoginAndId(user.login, user.id)
+            FROM User user
+            WHERE user.login IN :logins
+            """)
+    List<LoginAndId> findLoginsAndIdsByLoginIn(@Param("logins") Set<String> logins);
+
+    /**
+     * @param logins the logins to look up
+     * @return the ids of those that are stored, by login
+     */
+    default Map<String, Long> findIdsByLogins(Set<String> logins) {
+        return findLoginsAndIdsByLoginIn(logins).stream().collect(Collectors.toMap(LoginAndId::login, LoginAndId::id));
+    }
 
     /**
      * Batch-loads users with their lazy collections eagerly for the given set of logins.

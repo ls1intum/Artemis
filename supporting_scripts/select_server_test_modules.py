@@ -421,7 +421,7 @@ def select(base_ref):
         if source.path.startswith(ROOTS[1]) and re.search(r"(?:Test|Tests|IT)\.java$", source.path)
     }
     # Match gradle/test.gradle's mandatory global checks, including dynamic scanners without
-    # import edges. Count their cost before replacing the full seven-shard matrix with one job.
+    # import edges. Count their cost before replacing the full four-shard matrix with one job.
     selected_test_classes = {
         path for path in test_classes
         if owner(path) in modules | {"shared", "core"}

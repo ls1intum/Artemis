@@ -58,6 +58,7 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 import de.tum.cit.aet.artemis.core.config.OpenApiSchemaReferences;
 import de.tum.cit.aet.artemis.core.config.UnwrappedSchemaOpenApiCustomizer;
 import de.tum.cit.aet.artemis.shared.architecture.AbstractArchitectureTest;
+import de.tum.cit.aet.artemis.shared.architecture.util.SpecifiedEndpoint;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.core.converter.ResolvedSchema;
@@ -91,9 +92,6 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
 
     private static final Map<String, Class<?>> TYPES_WITHOUT_FORMAT = Map.of("integer", BigInteger.class, "number", BigDecimal.class, "string", String.class, "boolean",
             Boolean.class);
-
-    private static final String REGENERATE = "Regenerate with './gradlew generateOpenApiDocs pruneOpenApiSpec -x webapp' and './gradlew openApiGenerate -x webapp', "
-            + "then commit config/openapi/openapi.yaml and src/main/webapp/app/openapi.";
 
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
@@ -186,7 +184,7 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
         Set<String> mapped = new TreeSet<>(endpoints.stream().map(Endpoint::toString).toList());
 
         // "Not found" lists endpoints the specification lacks, "not expected" operations it lists that no longer exist or have changed.
-        assertThat(documented).as("Operations under " + PATH_PREFIX + " in " + SPECIFICATION + " against the quiz controllers. " + REGENERATE)
+        assertThat(documented).as("Operations under " + PATH_PREFIX + " in " + SPECIFICATION + " against the quiz controllers. " + SpecifiedEndpoint.REGENERATE)
                 .containsExactlyInAnyOrderElementsOf(mapped);
     }
 
@@ -216,7 +214,8 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
                 differences.add(endpoint.httpMethod() + " " + endpoint.path() + ". Specification: " + documentedParameters + " Controller: " + endpoint.parameters());
             }
         }
-        assertThat(differences).as("Parameters of the operations under " + PATH_PREFIX + " in " + SPECIFICATION + " against the quiz controllers. " + REGENERATE).isEmpty();
+        assertThat(differences).as("Parameters of the operations under " + PATH_PREFIX + " in " + SPECIFICATION + " against the quiz controllers. " + SpecifiedEndpoint.REGENERATE)
+                .isEmpty();
     }
 
     /**
@@ -253,7 +252,7 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
                 differences.add(name + " differs. Specification: " + committed.get(name) + " DTO: " + generated.get(name));
             }
         }
-        assertThat(differences).as("Schemas of the operations under " + PATH_PREFIX + " in " + SPECIFICATION + " against the quiz DTOs. " + REGENERATE).isEmpty();
+        assertThat(differences).as("Schemas of the operations under " + PATH_PREFIX + " in " + SPECIFICATION + " against the quiz DTOs. " + SpecifiedEndpoint.REGENERATE).isEmpty();
     }
 
     private static void reachableSchemas(Set<String> roots, Function<String, JsonNode> schemas, Map<String, JsonNode> reachable) {

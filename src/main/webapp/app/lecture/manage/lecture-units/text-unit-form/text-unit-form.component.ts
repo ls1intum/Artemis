@@ -9,7 +9,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { CompetencyLectureUnitLink } from 'app/atlas/shared/entities/competency.model';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { UnitFormChange } from 'app/lecture/manage/lecture-units/unit-form-change.model';
+import { UnitFormChange, hasFormInput } from 'app/lecture/manage/lecture-units/unit-form-change.model';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
@@ -67,7 +67,6 @@ export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective i
     isEditMode = input<boolean>(false);
     formSubmitted = output<TextUnitFormData>();
 
-    hasCancelButton = input<boolean>(false);
     onCancel = output<void>();
 
     /** Reports every change instead of offering Submit, for an item that is edited in place and saved automatically. */
@@ -100,6 +99,13 @@ export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective i
 
     private readonly statusChanges = toSignal(this.form.statusChanges ?? 'INVALID');
     isFormValid = computed(() => this.statusChanges() === 'VALID' && this.isReleaseDateTextValid() && !this.isContentTooLong());
+
+    private readonly formEvent = toSignal(this.form.events);
+    /** Whether the form of a new item holds anything the user entered. */
+    readonly hasInput = computed(() => {
+        this.formEvent();
+        return hasFormInput(this.form) || !this.isReleaseDateTextValid() || !!this._content();
+    });
 
     private markdownChanges = new Subject<string>();
     private markdownChangesSubscription!: Subscription; // set in ngOnInit(), always before ngOnDestroy() unsubscribes
@@ -183,17 +189,18 @@ export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective i
     }
 
     submitForm() {
+        this.flushPendingEdits();
         this.localStorageService.remove(this.router.url);
         this.formSubmitted.emit(this.currentFormData());
     }
 
     /**
-     * Reports text that the markdown editor did not report yet: it waits a moment after typing, which a save that closes the form, or
-     * leaving the form, would cut off.
+     * Takes over text that the markdown editor did not report yet, and reports it for an item that saves itself: the editor waits a moment
+     * after typing, which adding the item, a save that closes the form, or leaving the form would cut off.
      */
     flushPendingEdits(): void {
         const text = this.markdownEditor()?.monacoEditor()?.getText();
-        if (!this.autosave() || text === undefined || text === (this.content ?? '')) {
+        if (text === undefined || text === (this.content ?? '')) {
             return;
         }
         this.content = text;
