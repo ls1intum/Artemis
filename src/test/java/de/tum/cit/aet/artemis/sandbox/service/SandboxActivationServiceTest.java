@@ -838,14 +838,15 @@ class SandboxActivationServiceTest {
         pushPolicyAndVersion(BEHAVIOR_POLICY, "2.3.0");
         assertThat(configurationService.getConfiguration(exercise).versionCompatibilities()).containsExactly(
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.3.0", CompatibilityVerdict.UNVERIFIED, List.of()),
-                new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.2", CompatibilityVerdict.UNVERIFIED, List.of()),
+                new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.2", CompatibilityVerdict.INCOMPATIBLE,
+                        List.of(TestRepositoryFiles.POLICY_FILE_NAME + ": " + UNKNOWN_BEHAVIOR_FIELD)),
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.1", CompatibilityVerdict.INCOMPATIBLE,
                         List.of(TestRepositoryFiles.POLICY_FILE_NAME + ": " + UNKNOWN_BEHAVIOR_FIELD)));
 
         pushPolicyAndVersion(CUSTOM_POLICY, "2.2.1");
         assertThat(configurationService.getConfiguration(exercise).versionCompatibilities()).containsExactly(
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.3.0", CompatibilityVerdict.UNVERIFIED, List.of()),
-                new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.2", CompatibilityVerdict.UNVERIFIED, List.of()),
+                new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.2", CompatibilityVerdict.COMPATIBLE, List.of()),
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.1", CompatibilityVerdict.COMPATIBLE, List.of()));
 
         activationService.deactivate(exercise, user);
