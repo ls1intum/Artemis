@@ -318,7 +318,7 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
         assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
 
         // Another thread (node) holds the lock, so a triggered recompute must skip rather than run.
-        assertThat(coverageRecomputeService.runUnderLock(false, false, Duration.ofSeconds(1))).isEqualTo(CoverageRecomputeService.RecomputeOutcome.LOCK_TIMEOUT);
+        assertThat(coverageRecomputeService.runUnderLock(false, false, Duration.ofMillis(100))).isEqualTo(CoverageRecomputeService.RecomputeOutcome.LOCK_TIMEOUT);
 
         release.countDown();
         holder.join(5000);
@@ -331,7 +331,7 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
     void forcedRecomputeWaitsForARunningOneInsteadOfSkipping() throws Exception {
         // A refresh clicked while another recompute holds the lock must still run: that recompute may have read the
         // data before the change the admin is refreshing for.
-        Thread holder = holdRecomputeLockElsewhere(2000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofMillis(300));
 
         assertThat(coverageRecomputeService.forceRecompute()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
         holder.join(5000);
@@ -341,7 +341,7 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
     void aStaleReadWaitsForTheRunningRecomputeInsteadOfServingOldRows() throws Exception {
         // The table is empty, so the projection is stale. Giving up on the held lock left the caller reading the old
         // table; waiting and re-checking under the lock is what hands it the new rows.
-        Thread holder = holdRecomputeLockElsewhere(2000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofMillis(300));
 
         coverageRecomputeService.triggerRecomputeIfStale();
 
@@ -352,13 +352,15 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
     @Test
     void aFreshReadDoesNotWaitForTheLock() throws Exception {
         assertThat(coverageRecomputeService.forceRecompute()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
-        Thread holder = holdRecomputeLockElsewhere(2000);
-
-        long start = System.nanoTime();
-        coverageRecomputeService.triggerRecomputeIfStale();
-
-        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
-        holder.join(5000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofSeconds(30));
+        try {
+            assertThat(coverageRecomputeService.triggerRecomputeIfStale()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.FRESH);
+            assertThat(holder.isAlive()).as("the lock is still held elsewhere").isTrue();
+        }
+        finally {
+            holder.interrupt();
+            holder.join(5000);
+        }
     }
 
     @Test
@@ -370,15 +372,15 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
         assertThat(coverageRecomputeService.triggerRecomputeIfStale()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.FRESH);
     }
 
-    /** Holds the recompute lock on a different thread, standing in for another node, and returns once it is held. */
-    private Thread holdRecomputeLockElsewhere(long millis) throws InterruptedException {
+    /** Holds the recompute lock on a different thread, standing in for another node, and returns once it is held. An interrupt releases it early. */
+    private Thread holdRecomputeLockElsewhere(Duration duration) throws InterruptedException {
         DistributedLock lock = distributedDataProvider.getLock("ingestion-coverage-recompute");
         CountDownLatch locked = new CountDownLatch(1);
         Thread holder = new Thread(() -> {
             lock.lock();
             locked.countDown();
             try {
-                Thread.sleep(millis);
+                Thread.sleep(duration);
             }
             catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

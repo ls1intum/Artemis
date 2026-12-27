@@ -207,7 +207,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var updatedCourse = courseRepository.findWithEagerLearningPathsByIdElseThrow(course.getId());
         assertThat(updatedCourse.getLearningPathsEnabled()).as("should enable LearningPaths").isTrue();
         assertThat(updatedCourse.getLearningPaths()).isNotNull();
-        assertThat(updatedCourse.getLearningPaths().size()).as("should create LearningPath for each student").isEqualTo(NUMBER_OF_STUDENTS);
+        assertThat(updatedCourse.getLearningPaths()).as("should create LearningPath for each student").hasSize(NUMBER_OF_STUDENTS);
     }
 
     @Test
@@ -218,7 +218,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var updatedCourse = courseRepository.findWithEagerLearningPathsByIdElseThrow(courseWithoutCompetencies.getId());
         assertThat(updatedCourse.getLearningPathsEnabled()).as("should enable LearningPaths").isTrue();
         assertThat(updatedCourse.getLearningPaths()).isNotNull();
-        assertThat(updatedCourse.getLearningPaths().size()).as("should create LearningPath for each student").isEqualTo(NUMBER_OF_STUDENTS);
+        assertThat(updatedCourse.getLearningPaths()).as("should create LearningPath for each student").hasSize(NUMBER_OF_STUDENTS);
         updatedCourse.getLearningPaths().forEach(lp -> assertThat(lp.getProgress()).as("LearningPath (id={}) should have no progress", lp.getId()).isEqualTo(0));
     }
 
@@ -346,7 +346,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var learningPathOptional = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(course.getId(), student.getId());
         assertThat(learningPathOptional).isPresent();
         assertThat(learningPathOptional.get().getCompetencies()).as("should contain new competency").contains(newCompetency);
-        assertThat(learningPathOptional.get().getCompetencies().size()).as("should not remove old competencies").isEqualTo(competencies.length + 1);
+        assertThat(learningPathOptional.get().getCompetencies()).as("should not remove old competencies").hasSize(competencies.length + 1);
         final var oldCompetencies = Set.of(competencies[0], competencies[1], competencies[2], competencies[3], competencies[4]);
         assertThat(learningPathOptional.get().getCompetencies()).as("should not remove old competencies").containsAll(oldCompetencies);
     }

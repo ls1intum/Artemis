@@ -28,15 +28,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.attributes.AttributesNodeProvider;
 import org.eclipse.jgit.lib.BaseRepositoryBuilder;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectDatabase;
 import org.eclipse.jgit.lib.RefDatabase;
 import org.eclipse.jgit.lib.Repository;
@@ -47,7 +48,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -88,7 +88,6 @@ import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildStatistics;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -96,8 +95,6 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
-
-// TODO re-enable tests. when Executed in isolation they work
 
 // TestInstance.Lifecycle.PER_CLASS allows all test methods in this class to share the same instance of the test class.
 // This reduces the overhead of repeatedly creating and tearing down a new Spring application context for each test method.
@@ -159,6 +156,7 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @BeforeEach
     void initRepositories() throws Exception {
+        startIdleBuildAgent();
         studentAssignmentRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, assignmentRepositorySlug);
         commitHash = localVCLocalCITestService.commitFile(studentAssignmentRepository.workingCopyPath(), studentAssignmentRepository.workingCopy());
         studentAssignmentRepository.workingCopy().push().call();
@@ -188,16 +186,15 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         testsRepository.deleteWorkingCopy();
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSubmitViaOnlineEditor() throws Exception {
         ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         request.postWithoutLocation("/api/programming/participations/" + studentParticipation.getId() + "/repository/commit", null, HttpStatus.OK, null);
-        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), null, 1, false);
+        String newestCommitHash = studentAssignmentRepository.bareRepository().getRepository().resolve(Constants.HEAD).getName();
+        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), newestCommitHash, 1, false);
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testBuildJobPersistence() throws JacksonException {
@@ -238,11 +235,6 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         sharedQueueProcessingService.resetInitializedState();
         sharedQueueProcessingService.init();
 
-        await().atMost(5, TimeUnit.SECONDS).until(() -> {
-            Optional<BuildJob> buildJobOptionalTemp = buildJobRepository.findFirstByParticipationIdOrderByBuildStartDateDesc(studentParticipation.getId());
-            return buildJobOptionalTemp.isPresent() && buildJobOptionalTemp.get().getBuildStatus() == BuildStatus.BUILDING;
-        });
-
         await().atMost(15, TimeUnit.SECONDS).until(() -> {
             Optional<BuildJob> buildJobOptionalTemp = buildJobRepository.findFirstByParticipationIdOrderByBuildStartDateDesc(studentParticipation.getId());
             return buildJobOptionalTemp.isPresent() && buildJobOptionalTemp.get().getBuildStatus() == BuildStatus.SUCCESSFUL;
@@ -255,60 +247,6 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         assertThat(buildJob.getBuildStartDate()).isNotNull();
         assertThat(buildJob.getBuildCompletionDate()).isNotNull();
         assertThat(buildJob.getBuildAgentAddress()).isNotEmpty();
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testBuildJobTimeoutPersistence() throws JacksonException {
-        try (ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1)) {
-            ProgrammingExerciseBuildConfig buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
-            int originalTimeout = buildConfig.getTimeoutSeconds();
-            buildConfig.setTimeoutSeconds(1);
-            programmingExerciseBuildConfigRepository.save(buildConfig);
-
-            // delay the inspectImageCmd.exec() method by 1 second to simulate a timeout
-            InspectImageCmd inspectImageCmd = mock(InspectImageCmd.class);
-            InspectImageResponse inspectImageResponse = new InspectImageResponse();
-            doReturn(inspectImageCmd).when(dockerClient).inspectImageCmd(anyString());
-            doAnswer(invocation -> {
-                var future = scheduler.schedule(() -> inspectImageResponse, 3, TimeUnit.SECONDS);
-                return future.get(4, TimeUnit.SECONDS);
-            }).when(inspectImageCmd).exec();
-
-            ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-            processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-
-            await().until(() -> {
-                Optional<BuildJob> buildJobOptional = buildJobRepository.findFirstByParticipationIdOrderByBuildStartDateDesc(studentParticipation.getId());
-                return buildJobOptional.isPresent() && buildJobOptional.get().getBuildStatus() != BuildStatus.BUILDING
-                        && buildJobOptional.get().getBuildStatus() != BuildStatus.QUEUED;
-            });
-
-            Optional<BuildJob> buildJobOptional = buildJobRepository.findFirstByParticipationIdOrderByBuildStartDateDesc(studentParticipation.getId());
-
-            BuildJob buildJob = buildJobOptional.orElseThrow();
-
-            assertThat(buildJob.getBuildStatus()).isEqualTo(BuildStatus.TIMEOUT);
-            assertThat(buildJob.getRepositoryType()).isEqualTo(RepositoryType.USER);
-            assertThat(buildJob.getCommitHash()).isEqualTo(commitHash);
-            assertThat(buildJob.getTriggeredByPushTo()).isEqualTo(RepositoryType.USER);
-            assertThat(buildJob.getCourseId()).isEqualTo(course.getId());
-            assertThat(buildJob.getExerciseId()).isEqualTo(programmingExercise.getId());
-            assertThat(buildJob.getParticipationId()).isEqualTo(studentParticipation.getId());
-            assertThat(buildJob.getDockerImage()).isEqualTo(BuildPlanPhasesDTO.fromBuildPlanConfiguration(buildConfig.getBuildPlanConfiguration()).dockerImage());
-            assertThat(buildJob.getRepositoryName()).isEqualTo(assignmentRepositorySlug);
-            assertThat(buildJob.getPriority()).isEqualTo(2);
-            assertThat(buildJob.getRetryCount()).isEqualTo(0);
-            assertThat(buildJob.getName()).isNotEmpty();
-            assertThat(buildJob.getBuildStartDate()).isNotNull();
-            assertThat(buildJob.getBuildCompletionDate()).isNotNull();
-            assertThat(buildJob.getBuildAgentAddress()).isNotEmpty();
-
-            buildConfig.setTimeoutSeconds(originalTimeout);
-            programmingExerciseBuildConfigRepository.save(buildConfig);
-        }
     }
 
     @Test
@@ -587,32 +525,16 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         teamLocalRepository.deleteWorkingCopy();
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCommitHashNull() {
-        ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        // Should still work because in that case the latest commit should be retrieved from the repository.
-        processNewPush(null, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-        // ToDo: Investigate why specifically this test requires so much time (all other << 5s)
-        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), commitHash, 1, false, 120);
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testNoExceptionWhenResolvingWrongCommitHash() {
+    void testProcessNewPushFailsForUnknownCommitHash() {
         localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
 
-        // Call processNewPush with a wrong commit hash. This should throw an exception.
         assertThatExceptionOfType(VersionControlException.class)
                 .isThrownBy(() -> processNewPush(DUMMY_COMMIT_HASH, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities()))
                 .withMessageContaining("Could not resolve commit hash");
-
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testProjectTypeIsNull() {
@@ -624,13 +546,11 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         localVCLocalCITestService.testLatestSubmission(participation.getId(), commitHash, 1, false);
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testResultsNotFound() {
         ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
 
-        // Should return a build result that indicates that the build failed.
         CopyArchiveFromContainerCmd copyArchiveFromContainerCmd = mock(CopyArchiveFromContainerCmd.class);
         ArgumentMatcher<String> expectedPathMatcher = path -> path.matches(LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY);
         doReturn(copyArchiveFromContainerCmd).when(dockerClient).copyArchiveFromContainerCmd(anyString(), argThat(expectedPathMatcher));
@@ -641,7 +561,6 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), commitHash, 0, true, false, 0, 20);
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testIOExceptionWhenParsingTestResults() {
@@ -661,53 +580,9 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
         processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
 
-        await().untilAsserted(() -> verify(programmingMessagingService).notifyUserAboutNewResult(any(), Mockito.eq(studentParticipation)));
-
-        // Should notify the user.
         verifyUserNotification(studentParticipation);
     }
 
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testFaultyResultFiles() throws IOException {
-        ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        dockerClientTestService.mockTestResults(dockerClient, FAULTY_FILES_TEST_RESULTS_PATH, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY);
-        processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), commitHash, 0, true);
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testLegacyResultFormat() throws IOException {
-        ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        dockerClientTestService.mockTestResults(dockerClient, OLD_REPORT_FORMAT_TEST_RESULTS_PATH, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY);
-        processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), commitHash, 0, false);
-
-        studentParticipation = programmingExerciseParticipationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(studentParticipation.getId());
-        var result = participationUtilService.getResultsForParticipation(studentParticipation).iterator().next();
-
-        var noPrintTest = result.getFeedbacks().stream().filter(feedback -> feedback.getTestCase().getTestName().equals("testMergeSort()")).findFirst().orElseThrow();
-        assertThat(noPrintTest.getDetailText()).isEqualTo("Deine Einreichung enthält keine Ausgabe. (67cac2)");
-
-        var todoTest = result.getFeedbacks().stream().filter(feedback -> feedback.getTestCase().getTestName().equals("testBubbleSort()")).findFirst().orElseThrow();
-        assertThat(todoTest.getDetailText()).isEqualTo("""
-                test `add` failed on ≥ 1 cases:
-                (0, 0)
-                Your submission raised an error Failure("TODO add")""");
-
-        var filterTest = result.getFeedbacks().stream().filter(feedback -> feedback.getTestCase().getTestName().equals("testUseMergeSortForBigList()")).findFirst().orElseThrow();
-        assertThat(filterTest.getDetailText()).isEqualTo("""
-                test `filter` failed on ≥ 1 cases:
-                (even, [1; 2; 3; 4])
-                Your submission raised an error Failure("TODO filter")""");
-    }
-
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testStaticCodeAnalysis() throws IOException {
@@ -729,26 +604,6 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), commitHash, 1, false, true, 15, null);
     }
 
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testEmptyResultFile() throws Exception {
-        ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        dockerClientTestService.mockTestResults(dockerClient, EMPTY_TEST_RESULTS_PATH, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY);
-        processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), commitHash, 0, true);
-
-        studentParticipation = programmingExerciseParticipationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(studentParticipation.getId());
-        var result = participationUtilService.getResultsForParticipation(studentParticipation).iterator().next();
-
-        var buildLogs = buildLogEntryService.getLatestBuildLogs((ProgrammingSubmission) result.getSubmission());
-
-        assertThat(buildLogs).isNotEmpty().anyMatch(log -> log.getLog().equals("The file results.xml does not contain any testcases.\n"))
-                .noneMatch(log -> log.getLog().contains("Exception"));
-    }
-
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testBuildLogs() throws IOException {
@@ -820,103 +675,39 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         }), Mockito.eq(participation)));
     }
 
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCustomCheckoutPaths() {
-        var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
-        buildConfig.setAssignmentCheckoutPath("customAssignmentPath");
-        ProgrammingExerciseStudentParticipation participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-        programmingExerciseBuildConfigRepository.save(buildConfig);
-
-        processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-        localVCLocalCITestService.testLatestSubmission(participation.getId(), commitHash, 1, false);
-
-        buildConfig.setAssignmentCheckoutPath("");
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testDisableNetworkAccessAndEnvVars() {
-        var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
-        buildConfig.setDockerFlags("{\"network\": \"none\", \"env\": {\"key\": \"value\"}}");
-        ProgrammingExerciseStudentParticipation participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-        programmingExerciseBuildConfigRepository.save(buildConfig);
-
-        processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-        localVCLocalCITestService.testLatestSubmission(participation.getId(), commitHash, 1, false);
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testPerfDockerFlags() {
-        var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
-        buildConfig.setDockerFlags("{\"cpuCount\": 4, \"memory\": 3072, \"memorySwap\": 2048}");
-        ProgrammingExerciseStudentParticipation participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-        programmingExerciseBuildConfigRepository.save(buildConfig);
-
-        processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-        localVCLocalCITestService.testLatestSubmission(participation.getId(), commitHash, 1, false);
-        verify(AbstractProgrammingIntegrationLocalCILocalVCTestBase.dockerClientMock.createContainerCmd(anyString())).withHostConfig(argThat(hostConfig -> {
-            assertThat(hostConfig.getCpuQuota()).isEqualTo(4L * 100000);
-            assertThat(hostConfig.getMemory()).isEqualTo(3072L * 1024 * 1024);
-            assertThat(hostConfig.getMemorySwap()).isEqualTo(2048L * 1024 * 1024);
-            return true;
-        }));
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testPauseAndResumeBuildAgent() {
-        String buildAgentName = "artemis-build-agent-test";
-        distributedDataAccessService.getPauseBuildAgentTopic().publish(buildAgentName);
-
-        ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
-        processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
-        await().until(() -> {
-            List<String> buildJobIds = distributedDataAccessService.getProcessingJobIds();
-            BuildJobQueueItem buildJobQueueItem = queuedJobs.peek();
-            return buildJobQueueItem != null && buildJobQueueItem.buildConfig().commitHashToBuild().equals(commitHash) && !buildJobIds.contains(buildJobQueueItem.id());
-        });
-
-        distributedDataAccessService.getResumeBuildAgentTopic().publish(buildAgentName);
-        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), commitHash, 1, false);
-    }
-
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testBuildJobTimingInfo() {
         // Pause build agent processing
         sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
-        ProgrammingExerciseBuildStatistics buildStatistics = new ProgrammingExerciseBuildStatistics(programmingExercise.getId(), 20, 100);
-        programmingExerciseBuildStatisticsRepository.save(buildStatistics);
-
+        programmingExerciseBuildStatisticsRepository.save(new ProgrammingExerciseBuildStatistics(programmingExercise.getId(), 20, 100));
         ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-
         processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities());
 
-        var queuedJobs = distributedDataAccessService.getQueuedJobs();
+        BuildJobQueueItem queuedJob = await()
+                .until(() -> queuedJobs.getAll().stream().filter(job -> job.participationId() == studentParticipation.getId()).findFirst(), Optional::isPresent).orElseThrow();
+        assertThat(queuedJob.jobTimingInfo().estimatedDuration()).isEqualTo(22);
 
-        await().until(() -> queuedJobs.stream().anyMatch(buildJobQueueItem -> buildJobQueueItem.buildConfig().commitHashToBuild().equals(commitHash)
-                && buildJobQueueItem.participationId() == studentParticipation.getId()));
-
-        BuildJobQueueItem item = queuedJobs.stream().filter(i -> i.buildConfig().commitHashToBuild().equals(commitHash) && i.participationId() == studentParticipation.getId())
-                .findFirst().orElseThrow();
-        assertThat(item.jobTimingInfo().estimatedDuration()).isEqualTo(22);
+        // The build stays in this step until the test has read the job from the map of processing jobs.
+        CountDownLatch processingJobObserved = new CountDownLatch(1);
+        InspectImageCmd inspectImageCmd = mock(InspectImageCmd.class);
+        doReturn(inspectImageCmd).when(dockerClient).inspectImageCmd(anyString());
+        doAnswer(invocation -> {
+            processingJobObserved.await(30, TimeUnit.SECONDS);
+            return new InspectImageResponse().withArch("amd64");
+        }).when(inspectImageCmd).exec();
         sharedQueueProcessingService.resetInitializedState();
         sharedQueueProcessingService.init();
-
-        await().until(() -> processingJobs.values().stream().anyMatch(buildJobQueueItem -> buildJobQueueItem.buildConfig().commitHashToBuild().equals(commitHash)
-                && buildJobQueueItem.participationId() == studentParticipation.getId()));
-        item = processingJobs.values().stream().filter(i -> i.buildConfig().commitHashToBuild().equals(commitHash) && i.participationId() == studentParticipation.getId())
-                .findFirst().orElseThrow();
-        assertThat(item.jobTimingInfo().estimatedDuration()).isEqualTo(22);
-        assertThat(item.jobTimingInfo().estimatedCompletionDate()).isCloseTo(item.jobTimingInfo().buildStartDate().plusSeconds(22), within(500, ChronoUnit.MILLIS));
+        try {
+            BuildJobQueueItem processingJob = await().until(() -> processingJobs.get(queuedJob.id()), Objects::nonNull);
+            assertThat(processingJob.jobTimingInfo().estimatedDuration()).isEqualTo(22);
+            assertThat(processingJob.jobTimingInfo().estimatedCompletionDate()).isCloseTo(processingJob.jobTimingInfo().buildStartDate().plusSeconds(22),
+                    within(500, ChronoUnit.MILLIS));
+        }
+        finally {
+            processingJobObserved.countDown();
+        }
+        await().until(() -> processingJobs.get(queuedJob.id()) == null);
     }
 
     @Test

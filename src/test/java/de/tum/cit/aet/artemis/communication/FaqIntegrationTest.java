@@ -318,7 +318,6 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         List<Faq> faqs = faqRepository.findAllByCourseIdAndFaqStateOrderByCreatedDateDesc(course1.getId(), FaqState.ACCEPTED);
         List<FaqDTO> returnedFaqs = request.getList("/api/communication/courses/" + course1.getId() + "/faqs", HttpStatus.OK, FaqDTO.class);
         assertThat(returnedFaqs).hasSize(faqs.size());
-        assertThat(returnedFaqs.size()).isEqualTo(faqs.size());
     }
 
     @Test

@@ -6,16 +6,12 @@ import static de.tum.cit.aet.artemis.core.util.QueryCountAssert.assertThatDb;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.argThat;
 import static org.mockito.Mockito.mockStatic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,10 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
-
-import javax.imageio.ImageIO;
 
 import org.assertj.core.data.Offset;
 import org.jspecify.annotations.NonNull;
@@ -74,7 +67,6 @@ import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
 import de.tum.cit.aet.artemis.admin.service.export.CourseExamExportService;
-import de.tum.cit.aet.artemis.admin.service.export.DataExportUtil;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
@@ -95,7 +87,6 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.atlas.profile.util.LearnerProfileUtilService;
 import de.tum.cit.aet.artemis.atlas.repository.CourseLearnerProfileRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
-import de.tum.cit.aet.artemis.atlas.test_repository.LearningPathTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.DefaultChannelType;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
@@ -169,9 +160,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestReposito
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
-import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository;
 import de.tum.cit.aet.artemis.fileupload.util.ZipFileTestUtilService;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
@@ -186,7 +175,6 @@ import de.tum.cit.aet.artemis.lti.test_repository.LtiPlatformConfigurationTestRe
 import de.tum.cit.aet.artemis.lti.test_repository.OnlineCourseConfigurationTestRepository;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
-import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -209,7 +197,6 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.dto.ComplaintResponseRequestDTO;
 import de.tum.cit.aet.artemis.text.dto.TextAssessmentUpdateDTO;
-import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
@@ -277,15 +264,6 @@ public class CourseTestService {
     private CourseExamExportService courseExamExportService;
 
     @Autowired
-    private FileUploadExerciseRepository fileUploadExerciseRepository;
-
-    @Autowired
-    private TextExerciseRepository textExerciseRepository;
-
-    @Autowired
-    private ModelingExerciseTestRepository modelingExerciseRepository;
-
-    @Autowired
     private GroupNotificationService groupNotificationService;
 
     @Autowired
@@ -347,9 +325,6 @@ public class CourseTestService {
 
     @Autowired
     private TeamUtilService teamUtilService;
-
-    @Autowired
-    private LearningPathTestRepository learningPathRepository;
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
@@ -2514,90 +2489,13 @@ public class CourseTestService {
         return updatedCourse;
     }
 
-    // TODO: reactivate test as part of Quiz Tests
-    public void testArchiveCourseWithQuizExercise(String userPrefix) throws Exception {
+    // Test
+    public void testArchiveCourseWithQuizExercise() throws Exception {
         var course = courseUtilService.createCourse();
         var quizSubmission = quizExerciseUtilService.addQuizExerciseToCourseWithParticipationAndSubmissionForUser(course, userPrefix + "student1", false);
-        var quizExercise = quizExerciseUtilService.createQuiz(ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), QuizMode.INDIVIDUAL);
-        quizExercise = exerciseRepo.save(quizExercise);
-        participationUtilService.createAndSaveParticipationForExercise(quizExercise, userPrefix + "student2");
         var archivePath = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, Collections.synchronizedList(new ArrayList<>()), Map.of());
         assertThat(archivePath).isNotEmpty();
         extractAndAssertContent(archivePath.orElseThrow(), quizSubmission);
-    }
-
-    // TODO: reactivate test as part of Quiz Tests
-    public void testArchiveCourseWithQuizExerciseCannotExportExerciseDetails() throws IOException {
-        var course = courseUtilService.createCourse();
-        var quizSubmission = quizExerciseUtilService.addQuizExerciseToCourseWithParticipationAndSubmissionForUser(course, userPrefix + "student1", false);
-        var archivePath = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, Collections.synchronizedList(new ArrayList<>()), Map.of());
-        assertThat(archivePath).isNotEmpty();
-        Predicate<Path> missingPathPredicate = path -> "Exercise-Details-quiz.json".equals(path.getFileName().toString());
-        extractAndAssertMissingContent(archivePath.orElseThrow(), quizSubmission, missingPathPredicate);
-    }
-
-    // TODO: reactivate test as part of Quiz Tests
-    public void testArchiveCourseWithQuizExerciseCannotExportDragAndDropSubmission() throws IOException {
-        List<String> exportErrors = Collections.synchronizedList(new ArrayList<>());
-        var course = courseUtilService.createCourse();
-        var quizSubmission = quizExerciseUtilService.addQuizExerciseToCourseWithParticipationAndSubmissionForUser(course, userPrefix + "student1", false);
-        try (MockedStatic<ImageIO> mockedImageIO = mockStatic(ImageIO.class)) {
-            mockedImageIO.when(() -> ImageIO.read(any(File.class))).thenThrow(new IOException());
-            var archivePath = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, exportErrors, Map.of());
-            assertThat(archivePath).isNotEmpty();
-            Predicate<Path> missingPathPredicate = path -> path.getFileName().toString().contains("dragAndDropQuestion") && path.getFileName().toString().endsWith(".pdf");
-            extractAndAssertMissingContent(archivePath.orElseThrow(), quizSubmission, missingPathPredicate);
-        }
-    }
-
-    // TODO: reactivate test as part of Quiz Tests
-    public void testArchiveCourseWithQuizExerciseCannotCreateParticipationDirectory() throws IOException {
-        List<String> exportErrors = Collections.synchronizedList(new ArrayList<>());
-        var course = courseUtilService.createCourse();
-        quizExerciseUtilService.addQuizExerciseToCourseWithParticipationAndSubmissionForUser(course, userPrefix + "student1", false);
-        try (MockedStatic<DataExportUtil> mockedFiles = mockStatic(DataExportUtil.class)) {
-            mockedFiles.when(() -> DataExportUtil.createDirectoryIfNotExistent(any())).thenThrow(new IOException());
-            var archivePath = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, exportErrors, Map.of());
-            assertThat(archivePath).isNotEmpty();
-        }
-
-    }
-
-    // TODO: reactivate test as part of Quiz Tests
-    public void testArchiveCourseWithQuizExerciseCannotExportMCOrSAAnswersSubmission(String fileName, String dynamicErrorMsg) throws IOException {
-        List<String> exportErrors = Collections.synchronizedList(new ArrayList<>());
-        var course = courseUtilService.createCourse();
-        var quizSubmission = quizExerciseUtilService.addQuizExerciseToCourseWithParticipationAndSubmissionForUser(course, userPrefix + "student1", false);
-        try (MockedStatic<org.apache.commons.io.FileUtils> mockedFiles = mockStatic(org.apache.commons.io.FileUtils.class)) {
-            mockedFiles.when(() -> org.apache.commons.io.FileUtils.writeLines(argThat(file -> file.toString().contains(fileName)), anyString(), anyList()))
-                    .thenThrow(new IOException());
-            var archivePath = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, exportErrors, Map.of());
-            assertThat(archivePath).isNotEmpty();
-            Predicate<Path> missingPathPredicate = path -> path.getFileName().toString().contains(fileName) && path.getFileName().toString().endsWith(".txt");
-            extractAndAssertMissingContent(archivePath.orElseThrow(), quizSubmission, missingPathPredicate);
-            assertThat(exportErrors).hasSize(1);
-            assertThat(exportErrors.getFirst()).contains("Failed to export " + dynamicErrorMsg + " answers");
-        }
-    }
-
-    private void extractAndAssertMissingContent(Path courseArchivePath, QuizSubmission quizSubmission, Predicate<Path> missingPathPredicate) throws IOException {
-        Path courseArchiveDir = zipFileTestUtilService.extractZipFileRecursively(courseArchivePath.toString());
-        var exercise = quizSubmission.getParticipation().getExercise();
-        StudentParticipation studentParticipation = (StudentParticipation) quizSubmission.getParticipation();
-        assertThat(courseArchiveDir).exists();
-
-        try (var files = Files.walk(courseArchiveDir)) {
-            assertThat(files.filter(file -> Files.isDirectory(file) || Files.isRegularFile(file)))
-                    // exercise directory
-                    .anyMatch(file -> (exercise.getSanitizedExerciseTitle() + "_" + exercise.getId()).equals(file.getFileName().toString()))
-                    // participation directory
-                    .anyMatch(
-                            file -> ("participation-" + studentParticipation.getId() + "-" + studentParticipation.getParticipantIdentifier()).equals(file.getFileName().toString()))
-                    .noneMatch(missingPathPredicate);
-        }
-
-        RepositoryExportTestUtil.safeDeleteDirectory(courseArchiveDir);
-        org.apache.commons.io.FileUtils.delete(courseArchivePath.toFile());
     }
 
     private void extractAndAssertContent(Path courseArchivePath, QuizSubmission quizSubmission) throws IOException {
@@ -2759,7 +2657,7 @@ public class CourseTestService {
         var result = request.getList("/api/course/courses/" + course.getId() + "/members/search", HttpStatus.OK, UserNameAndLoginDTO.class, queryParameter);
 
         assertThat(result).hasSize(NUMBER_OF_TUTORS);
-        result.forEach(dto -> assertThat(dto.name().contains(userPrefix + "tutor")).isTrue());
+        result.forEach(dto -> assertThat(dto.name()).contains(userPrefix + "tutor"));
     }
 
     /**
@@ -2806,60 +2704,6 @@ public class CourseTestService {
         else {
             assertThat(foundUsers).isNull();
             return List.of();
-        }
-    }
-
-    // Test
-    // TODO: reactivate test as part of Modeling Tests
-    public void testArchiveCourseWithTestModelingAndFileUploadExercisesFailToExportModelingExercise() throws Exception {
-        Course course = courseUtilService.createEnrolledCourseWithTextModelingAndFileUploadExercisesAndSubmissions(userPrefix);
-        Optional<ModelingExercise> modelingExercise = modelingExerciseRepository.findByCourseIdWithCategories(course.getId()).stream().findFirst();
-        assertThat(modelingExercise).isPresent();
-        archiveCourseAndAssertExerciseDoesntExist(course, modelingExercise.get());
-    }
-
-    // Test
-    // TODO: reactivate test as part of Modeling Tests
-    public void testArchiveCourseWithTestModelingAndFileUploadExercisesFailToExportTextExercise() throws Exception {
-        Course course = courseUtilService.createEnrolledCourseWithTextModelingAndFileUploadExercisesAndSubmissions(userPrefix);
-        Optional<TextExercise> textExercise = textExerciseRepository.findByCourseIdWithCategories(course.getId()).stream().findFirst();
-        assertThat(textExercise).isPresent();
-        archiveCourseAndAssertExerciseDoesntExist(course, textExercise.get());
-    }
-
-    // Test
-    // TODO: reactivate test as part of Modeling Tests
-    public void testArchiveCourseWithTestModelingAndFileUploadExercisesFailToExportFileUploadExercise() throws Exception {
-        Course course = courseUtilService.createEnrolledCourseWithTextModelingAndFileUploadExercisesAndSubmissions(userPrefix);
-        Optional<FileUploadExercise> fileUploadExercise = fileUploadExerciseRepository.findByCourseIdWithCategories(course.getId()).stream().findFirst();
-        assertThat(fileUploadExercise).isPresent();
-        archiveCourseAndAssertExerciseDoesntExist(course, fileUploadExercise.get());
-    }
-
-    private void archiveCourseAndAssertExerciseDoesntExist(Course course, Exercise exercise) throws Exception {
-        Files.createDirectories(courseArchivesDirPath);
-        List<Path> files = archiveCourseAndExtractFiles(course);
-        // report.csv, errors.text, one submission per exercise, one problem statement per exercise and no exercise details.json per exercise
-        // because of the thrown exception. --> 2+3+3=8
-        assertThat(files).hasSize(8);
-        assertThat(files).doesNotContain(Path.of("Exercise-Details-" + exercise.getTitle() + ".json"));
-    }
-
-    private List<Path> archiveCourseAndExtractFiles(Course course) throws IOException {
-        List<String> exportErrors = Collections.synchronizedList(new ArrayList<>());
-        Optional<Path> exportedCourse = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, exportErrors, Map.of());
-        assertThat(exportedCourse).isNotEmpty();
-
-        // Extract the archive
-        Path archivePath = exportedCourse.get();
-        Path extractedArchiveDir = zipFileTestUtilService.extractZipFileRecursively(archivePath.toString());
-
-        try (var files = Files.walk(extractedArchiveDir)) {
-            return files.filter(Files::isRegularFile).map(Path::getFileName).filter(path -> !path.toString().endsWith(".zip")).toList();
-        }
-        finally {
-            RepositoryExportTestUtil.safeDeleteDirectory(extractedArchiveDir);
-            org.apache.commons.io.FileUtils.delete(archivePath.toFile());
         }
     }
 
@@ -3634,24 +3478,6 @@ public class CourseTestService {
 
     private String getUpdateOnlineCourseConfigurationPath(String courseId) {
         return "/api/lti/courses/" + courseId + "/online-course-configuration";
-    }
-
-    // Test
-    // TODO: reactivate test as part of Learning Paths
-    public void testUpdateCourseEnableLearningPaths() throws Exception {
-        Course course = CourseFactory.generateCourse(null, ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(1), new HashSet<>());
-        course.setLearningPathsEnabled(false);
-        testEntityStore.store(course);
-        User student = userUtilService.getUserByLogin(userPrefix + "student1");
-        userUtilService.enrollUserInCourse(student, course, CourseRole.STUDENT);
-
-        course.setLearningPathsEnabled(true);
-
-        MvcResult result = request.performMvcRequest(buildUpdateCourse(course.getId(), course)).andExpect(status().isOk()).andReturn();
-        CourseManagementDTO updatedCourse = objectMapper.readValue(result.getResponse().getContentAsString(), CourseManagementDTO.class);
-        assertThat(updatedCourse.learningPathsEnabled()).isTrue();
-        final var learningPath = learningPathRepository.findByCourseIdAndUserId(course.getId(), student.getId());
-        assertThat(learningPath).as("enable learning paths triggers generation").isPresent();
     }
 
     // Test

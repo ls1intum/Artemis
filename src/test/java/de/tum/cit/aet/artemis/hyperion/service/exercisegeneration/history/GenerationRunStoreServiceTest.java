@@ -83,11 +83,11 @@ class GenerationRunStoreServiceTest {
         var store = new GenerationRunStoreService(provider, retention);
         store.save(run("long-run"));
         assertThat(store.linkBeforeVersion("long-run", 1, "main", Instant.now())).isOne();
-        provider.<String, AuthoringRun>getExpiringMap("hyperion-authoring-activity", retention).refreshTimeToLive("long-run", Duration.ofSeconds(2));
-        provider.<Long, GenerationRunStoreService.Mutation>getExpiringMap("hyperion-authoring-latest-mutation", retention).refreshTimeToLive(12L, Duration.ofSeconds(2));
+        provider.<String, AuthoringRun>getExpiringMap("hyperion-authoring-activity", retention).refreshTimeToLive("long-run", Duration.ofSeconds(1));
+        provider.<Long, GenerationRunStoreService.Mutation>getExpiringMap("hyperion-authoring-latest-mutation", retention).refreshTimeToLive(12L, Duration.ofSeconds(1));
         assertThat(store.complete("long-run", AuthoringRun.Status.SAVED, Instant.now(), true)).isOne();
 
-        Thread.sleep(2200);
+        Thread.sleep(1100);
         assertThat(store.findByJobId("long-run")).isPresent();
         assertThat(store.findLatestMutation(12)).extracting(AuthoringRun::getJobId).containsExactly("long-run");
     }

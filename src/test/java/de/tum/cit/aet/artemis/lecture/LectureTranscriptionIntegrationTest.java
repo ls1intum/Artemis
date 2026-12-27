@@ -255,7 +255,7 @@ class LectureTranscriptionIntegrationTest extends AbstractSpringIntegrationIndep
             var writeResult = writer.submit(() -> lectureTranscriptionRepository.saveCheckpointIfTokenMatches(lectureUnit, "in-flight-token", "en",
                     List.of(new LectureTranscriptionSegment(0.0, 10.0, "Should not persist", 1)), TranscriptionStatus.COMPLETED));
 
-            assertThatThrownBy(() -> writeResult.get(2, TimeUnit.SECONDS)).as("the checkpoint must block while the processing-state row is locked by the invalidation")
+            assertThatThrownBy(() -> writeResult.get(500, TimeUnit.MILLISECONDS)).as("the checkpoint must block while the processing-state row is locked by the invalidation")
                     .isInstanceOf(TimeoutException.class);
 
             releaseHolder.countDown();

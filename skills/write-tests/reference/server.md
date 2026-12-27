@@ -67,6 +67,13 @@ to a `@BeforeEach`, check how many of the test methods need it, and create the r
 - To check that something did not happen, call `awaitAsyncWork()` and then `verify(mock, never())`. A fixed time such as
   `after(1000).never()` always costs that time, and it can end too early on a busy machine. The fixed time remains necessary if the work
   starts on a scheduler or thread that `awaitAsyncWork()` does not cover.
+- Do not wait with `Thread.sleep`. Pass a `MutableClock` to a class that takes a clock, or set one with `TimeUtil.setClock`. The latter affects
+  only code that calls `TimeUtil.now()` on the thread of the test, and needs `TimeUtil.resetClock()` in `@AfterEach`. Use a latch in the mock if
+  the test has to observe an intermediate state, such as a running build.
+- A LocalCI test that needs a build calls `startIdleBuildAgent()` of `AbstractProgrammingIntegrationLocalCILocalVCTest` in its setup, because
+  other classes of the context stop the shared agent.
+- `@Disabled` needs a reason that says what has to happen before the test can run (`ArchitectureTest.testDisabledTestsStateTheReason`). Fix the
+  test, or delete it if another test covers the behavior.
 - Migration tests share two database containers through `MigrationTestDatabases`. Do not write another `jdbc:tc:` URL.
 - An architecture test takes its classes from `AbstractArchitectureTest`. Importing them again takes more than ten seconds.
 
