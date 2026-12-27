@@ -114,6 +114,14 @@ describe('ImportTableComponent', () => {
         });
     });
 
+    it('should pass the search options to the paging service', async () => {
+        fixture.componentRef.setInput('searchOptions', { courseId: 7 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(searchSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sortedColumn: 'ID' }), { courseId: 7 });
+    });
+
     it('should show the empty state only when there are no results and nothing is loading', async () => {
         fixture.detectChanges();
         await fixture.whenStable();

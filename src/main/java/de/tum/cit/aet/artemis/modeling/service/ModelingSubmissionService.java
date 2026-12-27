@@ -205,13 +205,13 @@ public class ModelingSubmissionService extends SubmissionService {
      */
     public Optional<ModelingSubmission> findRandomSubmissionWithoutExistingAssessment(boolean lockSubmission, int correctionRound, ModelingExercise modelingExercise,
             boolean isExamMode) {
-        var submissionWithoutResult = super.getRandomAssessableSubmission(modelingExercise, isExamMode, correctionRound);
+        var submissionWithoutResult = getRandomAssessableSubmissionId(modelingExercise, isExamMode, correctionRound);
         if (submissionWithoutResult.isEmpty()) {
             return Optional.empty();
         }
 
         // NOTE: we load the feedback for the submission eagerly to avoid org.hibernate.LazyInitializationException
-        var submissionId = submissionWithoutResult.get().getId();
+        var submissionId = submissionWithoutResult.get();
         var submission = modelingSubmissionRepository.findByIdWithEagerResultAndFeedbackAndAssessorAndAssessmentNoteAndParticipationResultsElseThrow(submissionId);
         if (lockSubmission) {
             lockSubmission(submission, correctionRound);

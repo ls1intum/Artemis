@@ -9,7 +9,6 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
@@ -68,7 +67,7 @@ class ResultServiceLongFeedbackTest {
         var feedback = feedbackFlaggedWithLongText(11L);
         when(longFeedbackTextRepository.findByFeedbackIds(List.of(11L))).thenReturn(List.of());
 
-        ReflectionTestUtils.invokeMethod(resultService, "saveFeedbackWithHibernateWorkaround", new Result(), List.of(feedback));
+        resultService.storeFeedbackInResult(new Result(), List.of(feedback), false);
 
         assertThat(feedback.getHasLongFeedbackText()).isFalse();
         assertThat(feedback.getLongFeedback()).isEmpty();
@@ -81,7 +80,7 @@ class ResultServiceLongFeedbackTest {
         stored.setFeedback(feedback);
         when(longFeedbackTextRepository.findByFeedbackIds(List.of(12L))).thenReturn(List.of(stored));
 
-        ReflectionTestUtils.invokeMethod(resultService, "saveFeedbackWithHibernateWorkaround", new Result(), List.of(feedback));
+        resultService.storeFeedbackInResult(new Result(), List.of(feedback), false);
 
         assertThat(feedback.getHasLongFeedbackText()).isTrue();
         assertThat(feedback.getLongFeedback()).containsSame(stored);

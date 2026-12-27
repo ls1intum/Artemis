@@ -51,6 +51,9 @@ export class ImportTableComponent<T extends BaseEntity> {
 
     columns = input.required<Column<T>[]>();
     readonly columnBaseTranslationKey = input.required<string>();
+
+    /** Options the paging service understands, for example the course the material is imported into, so that related courses are listed first. */
+    readonly searchOptions = input<object>();
     disabledIds = input<number[]>([]);
 
     readonly onRowSelection = output<T>();
@@ -96,7 +99,8 @@ export class ImportTableComponent<T extends BaseEntity> {
                 sortingOrder: this.sortingOrder(),
                 pageSize: this.pageSize(),
             };
-            const result = await lastValueFrom(this.pagingService.search(searchState));
+            const searchOptions = this.searchOptions();
+            const result = await lastValueFrom(searchOptions ? this.pagingService.search(searchState, searchOptions) : this.pagingService.search(searchState));
             // A newer request has superseded this one; discard its (now stale) response.
             if (
                 searchState.searchTerm !== this.searchTerm() ||

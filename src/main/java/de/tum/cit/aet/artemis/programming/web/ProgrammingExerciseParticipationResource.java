@@ -314,7 +314,10 @@ public class ProgrammingExerciseParticipationResource {
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<ProgrammingParticipationLatestResultDTO> getLatestResultWithFeedbacksForProgrammingExerciseParticipation(@PathVariable Long participationId,
             @RequestParam(defaultValue = "false") boolean withSubmission) {
-        var participation = participationRepository.findByIdElseThrow(participationId);
+        // Result.submission and Submission.participation are eager for both fetch variants. Reuse the same participation for authorization and
+        // filtering. Without a visible result we still check existence and permissions before returning an empty response.
+        var result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participationId, withSubmission, ZonedDateTime.now());
+        var participation = result.map(value -> value.getSubmission().getParticipation()).orElseGet(() -> participationRepository.findByIdElseThrow(participationId));
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
 
         // This endpoint also serves text and other student participations (findByIdElseThrow is not restricted to programming), so the exam hiding must apply to every student
@@ -323,9 +326,6 @@ public class ProgrammingExerciseParticipationResource {
             return ResponseEntity.ok(null);
         }
 
-        // Apply the same release gate as the sibling student endpoints: a not-yet-released manual assessment must not leak its score, so only a visible result (automatic, or a
-        // completed manual assessment after the assessment due date) is returned, falling back to an earlier automatic result. The exam hiding above runs first.
-        Optional<Result> result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now());
         // the automatic test-case and SCA feedback lives in the compact typed tables and has to be attached as legacy views before filtering
         return result.map(value -> {
             boolean teachesExercise = resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value));
@@ -800,12 +800,9 @@ public class ProgrammingExerciseParticipationResource {
     private void hasAccessToParticipationElseThrow(ProgrammingExerciseStudentParticipation participation) {
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
         ZonedDateTime exerciseStartDate = participation.getExercise().getParticipationStartDate();
-        if (exerciseStartDate != null) {
-            boolean isStudent = authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null);
-            boolean exerciseNotStarted = exerciseStartDate.isAfter(ZonedDateTime.now());
-            if (isStudent && exerciseNotStarted) {
-                throw new AccessForbiddenException("Participation not yet started");
-            }
+        if (exerciseStartDate != null && exerciseStartDate.isAfter(ZonedDateTime.now())
+                && authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null)) {
+            throw new AccessForbiddenException("Participation not yet started");
         }
     }
 

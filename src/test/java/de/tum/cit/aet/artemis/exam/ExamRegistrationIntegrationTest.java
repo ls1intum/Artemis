@@ -47,12 +47,14 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.domain.SuspiciousSessionsAnalysisOptions;
 import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
+import de.tum.cit.aet.artemis.exam.service.ExamSessionService;
 import de.tum.cit.aet.artemis.exam.service.ExamSubmissionService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
@@ -89,6 +91,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Autowired
     private ExamRegistrationService examRegistrationService;
+
+    @Autowired
+    private ExamSessionService examSessionService;
 
     @Autowired
     private UserService userService;
@@ -540,9 +545,15 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         unassigned.setExam(exam);
         unassigned.setSubmitted(false);
         studentExamRepository.save(unassigned);
+        for (var attempt : List.of(legacy, testRun, unassigned)) {
+            examSessionService.startExamSession(attempt, "first", null, null, null);
+            examSessionService.startExamSession(attempt, "second", null, null, null);
+        }
+        var options = new SuspiciousSessionsAnalysisOptions(false, false, false, true, false);
+        assertThat(examSessionService.retrieveAllSuspiciousExamSessionsByExamId(examId, options, Optional.empty())).singleElement()
+                .satisfies(group -> assertThat(group.examSessions()).hasSize(2).allMatch(session -> session.studentExam().id() == legacy.getId()));
         assertThat(examService.calculateExamScores(examId).studentResults()).extracting(result -> result.userId()).containsExactly(student1.getId());
         assertThat(studentExamRepository.findAllUnsubmittedWithExercisesByExamId(examId)).containsExactly(legacy);
-        assertThat(studentExamRepository.findByExamIdWithSessions(examId)).containsExactly(legacy);
         assertThat(studentExamRepository.findStudentExamSummariesByExamId(examId)).containsExactly(StudentExamDTO.of(legacy));
         var summaries = studentExamRepository.findSummaryByExamIdAndUserIds(examId, List.of(student1.getId()));
         assertThat(summaries).extracting(summary -> summary.studentExamId()).containsExactly(legacy.getId());
@@ -773,18 +784,21 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void repeatedCourseRegistrationRetriesTheBatchWithoutWritingEachExistingStudent() {
-        var firstRequest = examRepository.findByIdWithExamUsersElseThrow(exam1.getId());
-        var secondRequest = examRepository.findByIdWithExamUsersElseThrow(exam1.getId());
-        examRegistrationService.addAllStudentsOfCourseToExam(course1.getId(), firstRequest);
+    void repeatedCourseRegistrationDoesNotWriteExistingStudents() {
+        var firstRequest = examRepository.findByIdElseThrow(exam1.getId());
+        var secondRequest = examRepository.findByIdElseThrow(exam1.getId());
+        queryInterceptor.startQueryCount();
+        examRegistrationService.addAllStudentsOfCourseToExam(firstRequest);
+        assertBatchedRegistrationReads();
         var registeredUserIds = examUserRepository.findUserIdsByExamId(exam1.getId());
         assertThat(registeredUserIds).hasSizeGreaterThan(1);
 
         queryInterceptor.startQueryCount();
-        examRegistrationService.addAllStudentsOfCourseToExam(course1.getId(), secondRequest);
+        examRegistrationService.addAllStudentsOfCourseToExam(secondRequest);
 
-        // The stale request attempts one insert before it reads the registrations made by the first request.
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("insert into exam_user ")).hasSize(1);
+        assertBatchedRegistrationReads();
+        // The second request checks current registration IDs even though it loaded the exam before the first request.
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("insert into exam_user "));
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("update exam_user "));
         assertThat(examUserRepository.findUserIdsByExamId(exam1.getId())).isEqualTo(registeredUserIds);
     }
@@ -1274,5 +1288,12 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         // a normal course student is still registered
         var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         assertThat(examUserRepository.findByExamIdAndUserId(exam.getId(), student1.getId())).isPresent();
+    }
+
+    private void assertBatchedRegistrationReads() {
+        var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).toList();
+        assertThat(reads).hasSizeLessThanOrEqualTo(10);
+        assertThat(reads).filteredOn(sql -> sql.contains(" from exam_user ")).hasSize(1);
+        assertThat(reads).noneMatch(sql -> sql.contains(" from jhi_user ") && sql.contains(".id=?"));
     }
 }

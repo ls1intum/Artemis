@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismMapping;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
@@ -49,16 +50,12 @@ class PlagiarismDtoTest {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void mappingKeepsTheMoreSevereCaseOfAStudentInAnExercise(boolean moreSevereCaseFirst) {
-        var student = new User();
-        student.setId(1L);
-        var exercise = new TextExercise();
-        exercise.setId(2L);
-        var lowerDeduction = plagiarismCase(student, exercise, PlagiarismVerdict.POINT_DEDUCTION, 10);
-        var higherDeduction = plagiarismCase(student, exercise, PlagiarismVerdict.POINT_DEDUCTION, 50);
-        var warning = plagiarismCase(student, exercise, PlagiarismVerdict.WARNING, 0);
-        var withoutVerdict = plagiarismCase(student, exercise, null, 0);
+        var lowerDeduction = new PlagiarismCaseScoreDTO(1L, 2L, PlagiarismVerdict.POINT_DEDUCTION, 10);
+        var higherDeduction = new PlagiarismCaseScoreDTO(1L, 2L, PlagiarismVerdict.POINT_DEDUCTION, 50);
+        var warning = new PlagiarismCaseScoreDTO(1L, 2L, PlagiarismVerdict.WARNING, 0);
+        var withoutVerdict = new PlagiarismCaseScoreDTO(1L, 2L, null, 0);
 
-        var mapping = PlagiarismMapping.createFromPlagiarismCases(
+        var mapping = PlagiarismMapping.fromScores(
                 moreSevereCaseFirst ? List.of(higherDeduction, warning, withoutVerdict, lowerDeduction) : List.of(withoutVerdict, lowerDeduction, warning, higherDeduction));
 
         assertThat(mapping.getPlagiarismCase(1L, 2L)).isSameAs(higherDeduction);
@@ -81,8 +78,9 @@ class PlagiarismDtoTest {
         assertThat(pointDeduction.pointDeductionOfVerdict()).isEqualTo(10);
         assertThat(detail.verdictPointDeduction()).isZero();
         if (verdict != PlagiarismVerdict.PLAGIARISM) {
-            var mapping = PlagiarismMapping.createFromPlagiarismCases(List.of(pointDeduction, earlierDeduction));
-            assertThat(mapping.getPlagiarismCase(1L, 2L)).isSameAs(pointDeduction);
+            var current = new PlagiarismCaseScoreDTO(1L, 2L, PlagiarismVerdict.POINT_DEDUCTION, 10);
+            var mapping = PlagiarismMapping.fromScores(List.of(current, new PlagiarismCaseScoreDTO(1L, 2L, verdict, 50)));
+            assertThat(mapping.getPlagiarismCase(1L, 2L)).isSameAs(current);
         }
     }
 
