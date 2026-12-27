@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,7 +33,6 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepository
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
-import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 
 /**
@@ -49,9 +47,6 @@ import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionT
 class SubmissionPolicyServiceTest {
 
     private static final long PARTICIPATION_ID = 7L;
-
-    @Mock
-    private ProgrammingExerciseTestRepository programmingExerciseRepository;
 
     @Mock
     private SubmissionPolicyRepository submissionPolicyRepository;
@@ -136,17 +131,17 @@ class SubmissionPolicyServiceTest {
     }
 
     @Test
-    void validateSubmissionPolicyCreation_activatesThePolicyAndWiresItToTheExercise() {
+    void validateSubmissionPolicyCreation_activatesThePolicyWithoutStoringIt() {
         // The client sends policies inactive to keep them from taking effect while an exercise is still being created; creation is where they are turned on.
         ProgrammingExercise exercise = new ProgrammingExercise();
         SubmissionPenaltyPolicy policy = penaltyPolicy(5, 2.0, false);
         exercise.setSubmissionPolicy(policy);
-        when(submissionPolicyRepository.save(policy)).thenReturn(policy);
 
         submissionPolicyService.validateSubmissionPolicyCreation(exercise);
 
         assertThat(exercise.getSubmissionPolicy().isActive()).as("a policy given at creation is active from the start").isTrue();
-        assertThat(exercise.getSubmissionPolicy().getProgrammingExercise()).as("the policy knows the exercise it belongs to").isEqualTo(exercise);
+        // the policy holds the key to the exercise, which does not exist yet
+        verifyNoInteractions(submissionPolicyRepository);
     }
 
     @Test
@@ -189,64 +184,44 @@ class SubmissionPolicyServiceTest {
     }
 
     @Test
-    void removeSubmissionPolicyFromProgrammingExercise_disablesThePolicyBeforeDroppingIt() {
-        // Dropping the policy without disabling it first would leave its effect on the participations in place.
+    void removeSubmissionPolicyFromProgrammingExercise_deletesThePolicy() {
         ProgrammingExercise exercise = new ProgrammingExercise();
-        LockRepositoryPolicy policy = lockRepositoryPolicy(5, true);
-        exercise.setSubmissionPolicy(policy);
-        when(submissionPolicyRepository.save(any(SubmissionPolicy.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        exercise.setId(3L);
+        exercise.setSubmissionPolicy(lockRepositoryPolicy(5, true));
 
         submissionPolicyService.removeSubmissionPolicyFromProgrammingExercise(exercise);
 
-        assertThat(policy.isActive()).as("the policy is disabled on the way out").isFalse();
+        verify(submissionPolicyRepository).deleteByProgrammingExerciseId(3L);
         assertThat(exercise.getSubmissionPolicy()).as("the exercise no longer has a policy").isNull();
-        verify(programmingExerciseRepository).save(exercise);
     }
 
     @Test
-    void updateSubmissionPolicy_forATypeChange_insertsTheReplacementWithoutThePreviousPolicyId() {
+    void updateSubmissionPolicy_forATypeChange_replacesThePolicyByAnActiveOne() {
         ProgrammingExercise exercise = new ProgrammingExercise();
-        LockRepositoryPolicy originalPolicy = lockRepositoryPolicy(10, true);
-        originalPolicy.setId(1L);
-        exercise.setSubmissionPolicy(originalPolicy);
-        SubmissionPenaltyPolicy newPolicy = penaltyPolicy(4, 2.0, true);
-        newPolicy.setId(1L);
-        List<Long> idsOnSave = new ArrayList<>();
-        when(submissionPolicyRepository.save(any(SubmissionPolicy.class))).thenAnswer(invocation -> {
-            SubmissionPolicy savedPolicy = invocation.getArgument(0);
-            idsOnSave.add(savedPolicy.getId());
-            if (savedPolicy.getId() == null) {
-                savedPolicy.setId(2L);
-            }
-            return savedPolicy;
-        });
+        exercise.setSubmissionPolicy(lockRepositoryPolicy(10, true));
+        SubmissionPenaltyPolicy newPolicy = penaltyPolicy(4, 2.0, false);
+        when(submissionPolicyRepository.replaceFor(exercise, newPolicy)).thenReturn(newPolicy);
 
         SubmissionPolicy replacementPolicy = submissionPolicyService.updateSubmissionPolicy(exercise, newPolicy);
 
-        assertThat(idsOnSave).as("the replacement is inserted without an id and enabled afterwards").containsExactly(null, 2L);
         assertThat(replacementPolicy).isSameAs(newPolicy);
         assertThat(replacementPolicy.isActive()).isTrue();
-        assertThat(exercise.getSubmissionPolicy()).as("the exercise points at the replacement").isSameAs(newPolicy);
-        assertThat(originalPolicy.isActive()).as("the policy that is replaced is not written to").isTrue();
-        verify(submissionPolicyRepository, never()).save(originalPolicy);
-        verify(programmingExerciseRepository).save(exercise);
+        assertThat(exercise.getSubmissionPolicy()).as("the exercise carries the replacement").isSameAs(newPolicy);
+        verify(submissionPolicyRepository, never()).save(any(SubmissionPolicy.class));
     }
 
     @Test
-    void updateSubmissionPolicy_forATypeChange_whenTheInsertFails_leavesTheExercisePolicyUntouched() {
+    void updateSubmissionPolicy_forATypeChange_whenTheReplacementFails_leavesTheExercisePolicyUntouched() {
         ProgrammingExercise exercise = new ProgrammingExercise();
         LockRepositoryPolicy originalPolicy = lockRepositoryPolicy(10, true);
-        originalPolicy.setId(1L);
         exercise.setSubmissionPolicy(originalPolicy);
         SubmissionPenaltyPolicy newPolicy = penaltyPolicy(4, 2.0, true);
-        newPolicy.setId(1L);
-        when(submissionPolicyRepository.save(any(SubmissionPolicy.class))).thenThrow(new IllegalStateException("insert failed"));
+        when(submissionPolicyRepository.replaceFor(exercise, newPolicy)).thenThrow(new IllegalStateException("insert failed"));
 
         assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> submissionPolicyService.updateSubmissionPolicy(exercise, newPolicy));
 
-        assertThat(exercise.getSubmissionPolicy()).as("the exercise keeps its policy when the replacement cannot be inserted").isSameAs(originalPolicy);
+        assertThat(exercise.getSubmissionPolicy()).as("the exercise keeps its policy when the replacement cannot be stored").isSameAs(originalPolicy);
         assertThat(originalPolicy.isActive()).isTrue();
-        verifyNoInteractions(programmingExerciseRepository);
     }
 
     @Test

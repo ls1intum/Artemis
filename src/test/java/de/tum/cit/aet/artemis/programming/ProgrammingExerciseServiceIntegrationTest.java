@@ -597,7 +597,6 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
     private ProgrammingExercise createToBeImportedWithSubmissionPolicy(SubmissionPolicy submissionPolicy) {
         var exercise = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("Test", "TST", programmingExercise, additionalEmptyCourse);
         if (submissionPolicy != null) {
-            submissionPolicy.setProgrammingExercise(exercise);
             exercise.setSubmissionPolicy(submissionPolicy);
         }
         return exercise;
