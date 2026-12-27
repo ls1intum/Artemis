@@ -45,8 +45,13 @@ Comparing the `ZonedDateTime` values directly passes locally in one timezone and
 The integration tests of a base class run one after the other, and most of their time is setup and database access. Before you add
 to a `@BeforeEach`, check how many of the test methods need it, and create the rest in the tests that do.
 
+- Create only the records that the test compares or counts. To reach a limit, request a small page or let a mocked repository return a full
+  one instead of storing more records than the page size. `createEnrolledCoursesWithExercisesAndLectures` stores exercises of every type;
+  use `addEnrolledEmptyCourse` if the test does not look at them.
 - Create users with `userUtilService.addUsers` and `addStudents`, and enrol them by login prefix. These work in batches and hash the
-  test password once. Calling `PasswordService.hashPassword` per user costs tens of milliseconds each.
+  test password once. Calling `PasswordService.hashPassword` per user costs tens of milliseconds each. `addUsers` resets the existing users
+  of the prefix and removes their course roles. Give people outside the course their own prefix, and use `addFurtherUsers` for another
+  group that must keep the roles of the first.
 - Set all values of a course or an exercise first, then store it once with `testEntityStore.store(...)`. It creates the configuration rows as
   well. Several repository calls of a helper can share a transaction with `testEntityStore.inOneTransaction(...)`, but never the operation
   under test.

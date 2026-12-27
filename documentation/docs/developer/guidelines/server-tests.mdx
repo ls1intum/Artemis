@@ -30,6 +30,19 @@ Use a factory to construct objects and a module's utility service to persist the
 Keep the operation under test visible. If the test checks a request, prepare records directly and make that request once.
 Use the IDs returned by the database. Multiple tests can allocate IDs concurrently.
 
+### Keep the data small
+
+Create only the records that the test compares or counts. The size of a course, a group or a file rarely changes what a test proves.
+
+- **Pages and batches.** Do not store more records than the production page size. Request a small page, or let a mocked repository return a full one.
+- **Users.** `userUtilService.addUsers(prefix, students, tutors, editors, instructors)` creates the users of a prefix once.
+  Every further call resets them and removes their course roles, which costs three statements if nothing has changed.
+  So the methods of a class can share their users, and a fixed set of users in the database would not make tests faster.
+- **Two groups of users.** Give people outside the course their own prefix. For another group that must keep the course roles of the first,
+  use `userUtilService.addFurtherUsers(...)`.
+- **Large sample courses.** `createEnrolledCoursesWithExercisesAndLectures` stores exercises of every type with participations and results.
+  Use it only if the test looks at that variety. Otherwise start with `addEnrolledEmptyCourse` and add what the test needs.
+
 ### Store an object once {/* #store-an-object-once */}
 
 Tests spend more time on the preparation of their records than on the operation under test, because each repository call is a
@@ -46,6 +59,7 @@ textExercise = testEntityStore.store(textExercise);
 ```
 
 A helper that needs several repository calls can run them in one transaction with `testEntityStore.inOneTransaction(...)`.
+Queries inside of it return the objects that are already loaded, with the values they have in memory.
 Do not wrap the operation under test in it: production code would no longer see the transaction boundaries it has in Artemis.
 
 ### Course membership
@@ -119,6 +133,10 @@ checks classes ending in `IntegrationTest`.
 For example, the [admin module](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/admin/architecture/AdminTestArchitectureTest.java)
 accepts `AbstractSpringIntegrationIndependentBatchTest` and both LocalCI with LocalVC variants.
 Pick an allowed base for the services the test needs. Check its actual resource lock before reasoning about isolation.
+
+A base class and its `Batch` variant are two Spring contexts whose tests run at the same time. Their mocks and services differ slightly,
+for example only `AbstractSpringIntegrationIndependentTest` connects to Weaviate. If both fit, choose the one with the shorter wall time in
+`Test Bucket Timing Summary`, because the longer one decides when the job ends.
 
 ### What changes the context? {/* #annotations-that-can-cause-context-pollution */}
 
