@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -50,6 +49,8 @@ import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRep
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
@@ -90,6 +91,9 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     @Autowired
     private CompetencyUtilService competencyUtilService;
 
+    @Autowired
+    private ProgrammingExerciseParticipationUtilService programmingExerciseParticipationUtilService;
+
     private Lecture lecture1;
 
     private TextUnit textUnit;
@@ -105,13 +109,13 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     @BeforeEach
     void initTestCase() throws Exception {
         userUtilService.addUsers(TEST_PREFIX, 2, 1, 1, 1);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, 1);
-        Course course1 = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
-        var sortedLectures = course1.getLectures().stream().sorted(Comparator.comparing(Lecture::getId)).toList();
+        Course course1 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         // a programming exercise, so the projection's programming-only fields (IDE flags, language, final test date, feedback view settings) are covered
-        this.exerciseOfCourse1 = course1.getExercises().stream().filter(ProgrammingExercise.class::isInstance).min(Comparator.comparing(Exercise::getId)).orElseThrow();
-        this.lecture1 = sortedLectures.getFirst();
-        var lecture2 = sortedLectures.get(1);
+        this.exerciseOfCourse1 = programmingExerciseParticipationUtilService.storeWithParticipations(
+                ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course1),
+                ProgrammingExerciseFactory.generateDefaultBuildConfig());
+        this.lecture1 = lectureUtilService.createLecture(course1);
+        var lecture2 = lectureUtilService.createLecture(course1);
 
         // Add users that are not in the course
         userUtilService.createAndSaveUser(OTHER_PREFIX + "student42");

@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.io.IOException;
 import java.net.URI;
 import java.time.ZonedDateTime;
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,9 +76,7 @@ class ForwardedMessageResourceIntegrationTest extends AbstractConversationTest {
     @BeforeEach
     void setUp() throws IOException {
         userUtilService.addUsers(TEST_PREFIX, 2, 0, 0, 0);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, 0);
-
-        exampleCourse = courses.get(0);
+        exampleCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         exampleCourse.setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
         exampleCourse = courseRepository.save(exampleCourse);
         exampleCourseId = exampleCourse.getId();

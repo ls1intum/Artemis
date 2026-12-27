@@ -60,9 +60,8 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     void initTestCase() throws Exception {
         int numberOfTutors = 2;
         userUtilService.addUsers(TEST_PREFIX, 2, numberOfTutors, 0, 1);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, numberOfTutors);
-        this.course1 = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
-        this.course2 = courses.getLast();
+        this.course1 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        this.course2 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         this.faq = FaqFactory.generateFaq(course1, FaqState.PROPOSED, "answer", "title");
         faqRepository.save(this.faq);
         // Add users that are not in the course

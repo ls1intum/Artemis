@@ -82,7 +82,6 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTO;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.programming.web.repository.FileSubmission;
@@ -171,17 +170,6 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
 
         logs.add(buildLogEntry);
         logs.add(largeBuildLogEntry);
-
-        // Following setup is to check log messages see: https://stackoverflow.com/a/51812144
-        // Get Logback Logger
-        Logger logger = (Logger) LoggerFactory.getLogger(ProgrammingExerciseParticipationService.class);
-
-        // Create and start a ListAppender
-        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
-        listAppender.start();
-
-        // Add the appender to the logger, the addAppender is outdated now
-        logger.addAppender(listAppender);
     }
 
     @AfterEach

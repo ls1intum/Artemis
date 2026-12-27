@@ -1,15 +1,23 @@
 package de.tum.cit.aet.artemis.athena.service.connectors;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 
 import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.test.web.client.RequestMatcher;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
@@ -21,7 +29,10 @@ import de.tum.cit.aet.artemis.athena.service.AthenaSubmissionSendingService;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -34,8 +45,7 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
 
     private static final String TEST_PREFIX = "athenasubmissionsendingservice";
 
-    /** The service sends at most 100 submissions at once. */
-    private static final int NUMBER_OF_SUBMISSIONS_IN_TWO_BATCHES = 110;
+    private static final int MAX_SUBMISSIONS_PER_REQUEST = 100;
 
     private static final Language DEFAULT_SUBMISSION_LANGUAGE = Language.ENGLISH;
 
@@ -75,8 +85,7 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
         athenaRequestMockProvider.enableMockingOfRequests();
         student = userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 0).getFirst();
 
-        athenaSubmissionSendingService = new AthenaSubmissionSendingService(athenaRequestMockProvider.getRestClient(), submissionRepository, athenaModuleService,
-                athenaDTOConverterService);
+        athenaSubmissionSendingService = createService(submissionRepository);
 
         var course = courseUtilService.createCourse();
         var athenaConfig = new CourseAthenaConfig();
@@ -93,33 +102,24 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
     }
 
-    @AfterEach
-    void tearDown() {
-        submissionRepository.deleteAll(submissionRepository.findByParticipation_ExerciseIdAndSubmittedIsTrue(textExercise.getId()));
-        studentParticipationRepository.deleteAll(studentParticipationRepository.findByExerciseId(textExercise.getId()));
-        submissionRepository.deleteAll(submissionRepository.findByParticipation_ExerciseIdAndSubmittedIsTrue(programmingExercise.getId()));
-        studentParticipationRepository.deleteAll(studentParticipationRepository.findByExerciseId(programmingExercise.getId()));
+    private AthenaSubmissionSendingService createService(SubmissionRepository submissions) {
+        return new AthenaSubmissionSendingService(athenaRequestMockProvider.getRestClient(), submissions, athenaModuleService, athenaDTOConverterService);
     }
 
-    private void createTextSubmissions(List<User> students) {
-        var participations = students.stream().map(author -> ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise, author)).toList();
-        studentParticipationRepository.saveAll(participations);
-        submissionRepository.saveAll(participations.stream().map(participation -> {
-            var submission = new TextSubmission();
-            submission.setLanguage(DEFAULT_SUBMISSION_LANGUAGE);
-            submission.setText(DEFAULT_SUBMISSION_TEXT);
-            submission.setSubmitted(true);
-            // Set a submission date so that the submission is found
-            submission.setSubmissionDate(participation.getInitializationDate());
-            submission.setParticipation(participation);
-            return submission;
-        }).toList());
+    private TextSubmission newTextSubmission(StudentParticipation participation) {
+        var submission = new TextSubmission();
+        submission.setLanguage(DEFAULT_SUBMISSION_LANGUAGE);
+        submission.setText(DEFAULT_SUBMISSION_TEXT);
+        submission.setSubmitted(true);
+        submission.setSubmissionDate(participation.getInitializationDate());
+        submission.setParticipation(participation);
+        return submission;
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSendTextSubmissionsSuccess() {
-        createTextSubmissions(List.of(student));
+        var participation = studentParticipationRepository.save(ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise, student));
+        submissionRepository.save(newTextSubmission(participation));
         athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
                 jsonPath("$.exercise.title").value(textExercise.getTitle()), jsonPath("$.exercise.maxPoints").value(textExercise.getMaxPoints()),
                 jsonPath("$.exercise.bonusPoints").value(textExercise.getBonusPoints()), jsonPath("$.exercise.gradingInstructions").value(textExercise.getGradingInstructions()),
@@ -139,7 +139,6 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSendSubmissionsSuccessProgramming() {
         createProgrammingSubmissionForSubmissionSending();
         athenaRequestMockProvider.mockSendSubmissionsAndExpect("programming", jsonPath("$.exercise.id").value(programmingExercise.getId()),
@@ -154,7 +153,6 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSendNoSubmissions() {
         athenaSubmissionSendingService.sendSubmissions(textExercise);
         athenaSubmissionSendingService.sendSubmissions(programmingExercise);
@@ -162,23 +160,31 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSendMultipleSubmissionBatches() {
-        // An exercise can have only one participation per student.
-        createTextSubmissions(userUtilService.addUsers(TEST_PREFIX, NUMBER_OF_SUBMISSIONS_IN_TWO_BATCHES, 0, 0, 0));
-        // expect two batches of submissions
-        athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
-                // We cannot check IDs or similar here because the submissions are not ordered
-                jsonPath("$.submissions[0].text").value(DEFAULT_SUBMISSION_TEXT));
-        athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
-                jsonPath("$.submissions[0].text").value(DEFAULT_SUBMISSION_TEXT));
+        var participation = ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise, student);
+        List<Submission> submissions = LongStream.rangeClosed(1, MAX_SUBMISSIONS_PER_REQUEST + 1).mapToObj(id -> {
+            Submission submission = newTextSubmission(participation);
+            submission.setId(id);
+            return submission;
+        }).toList();
+        var pagedSubmissions = mock(SubmissionRepository.class);
+        when(pagedSubmissions.findLatestSubmittedSubmissionsByExerciseId(eq(textExercise.getId()), any())).thenAnswer(invocation -> {
+            Pageable page = invocation.getArgument(1);
+            return new PageImpl<>(submissions.stream().skip(page.getOffset()).limit(page.getPageSize()).toList(), page, submissions.size());
+        });
+        athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", sendsSubmissions(1, MAX_SUBMISSIONS_PER_REQUEST));
+        athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", sendsSubmissions(MAX_SUBMISSIONS_PER_REQUEST + 1, MAX_SUBMISSIONS_PER_REQUEST + 1));
 
-        athenaSubmissionSendingService.sendSubmissions(textExercise);
+        createService(pagedSubmissions).sendSubmissions(textExercise);
+
         athenaRequestMockProvider.verify();
     }
 
+    private static RequestMatcher sendsSubmissions(int firstId, int lastId) {
+        return jsonPath("$.submissions[*].id", containsInAnyOrder(IntStream.rangeClosed(firstId, lastId).boxed().toArray()));
+    }
+
     @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSendSubmissionsWithFeedbackSuggestionsDisabledText() {
         textExercise.getCourseViaExerciseGroupOrCourseMember().setAthenaConfig(new CourseAthenaConfig());
         assertThatThrownBy(() -> athenaSubmissionSendingService.sendSubmissions(textExercise)).isInstanceOf(IllegalArgumentException.class);

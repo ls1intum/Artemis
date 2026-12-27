@@ -13,11 +13,12 @@ import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
-import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
@@ -39,6 +40,9 @@ public abstract class AbstractIrisChatSessionTest extends AbstractIrisIntegratio
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
+
+    @Autowired
+    private ProgrammingExerciseParticipationUtilService programmingExerciseParticipationUtilService;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
@@ -67,8 +71,7 @@ public abstract class AbstractIrisChatSessionTest extends AbstractIrisIntegratio
             userTestRepository.save(user);
         }
 
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(prefix, true, 1);
-        course = courses.getFirst();
+        course = courseUtilService.createEnrolledCourse(prefix);
 
         textExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now(), ZonedDateTime.of(2040, 9, 9, 12, 12, 0, 0, ZoneId.of("Europe/Berlin")),
                 ZonedDateTime.of(2040, 9, 9, 12, 12, 0, 0, ZoneId.of("Europe/Berlin")));
@@ -76,7 +79,9 @@ public abstract class AbstractIrisChatSessionTest extends AbstractIrisIntegratio
         studentParticipation.setParticipant(userUtilService.getUserByLogin(prefix + "student1"));
         studentParticipationRepository.save(studentParticipation);
 
-        programmingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
+        programmingExercise = programmingExerciseParticipationUtilService.storeWithParticipations(
+                ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course),
+                ProgrammingExerciseFactory.generateDefaultBuildConfig());
         lecture = lectureUtilService.createLecture(course);
 
         activateIrisGlobally();
