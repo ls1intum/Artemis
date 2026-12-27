@@ -234,10 +234,7 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
     void aCourseOutsideTheIngestionWindowExpectsNoLectureContent() {
         // The ingestion path catches up on content only for courses that ended within the ingestion window. Expecting the
         // content of an older course would report a gap that nothing is going to close.
-        Course oldCourse = courseUtilService.createCourse();
-        oldCourse.setStartDate(ZonedDateTime.now().minusYears(4));
-        oldCourse.setEndDate(ZonedDateTime.now().minusYears(3));
-        courseRepository.save(oldCourse);
+        Course oldCourse = createCourse(ZonedDateTime.now().minusYears(4), ZonedDateTime.now().minusYears(3));
         Lecture lecture = lectureUtilService.createLecture(oldCourse);
         seedUnitWithAttachment(attachmentVideoUnitRepository, attachmentRepository, lecture, null, "attachments/attachment-unit/slides.pdf", AttachmentType.FILE);
         seedUnitWithVideoSource(attachmentVideoUnitRepository, lecture, null, "https://www.youtube.com/watch?v=oldCourse01");
@@ -249,6 +246,27 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
             assertThat(typeCount(entry, CoverageRecomputeService.TYPE_SLIDES)).isEqualTo(new IngestionTypeCountDTO(CoverageRecomputeService.TYPE_SLIDES, 0, 0, 0, 0));
             assertThat(typeCount(entry, CoverageRecomputeService.TYPE_TRANSCRIPT)).isEqualTo(new IngestionTypeCountDTO(CoverageRecomputeService.TYPE_TRANSCRIPT, 0, 0, 0, 0));
         });
+    }
+
+    @Test
+    void onlyARunningCourseIsActive() {
+        ZonedDateTime now = ZonedDateTime.now();
+        Course finished = createCourse(now.minusDays(2), now.minusDays(1));
+        Course running = createCourse(now.minusDays(1), now.plusDays(1));
+        Course upcoming = createCourse(now.plusDays(1), now.plusDays(2));
+
+        coverageRecomputeService.recomputeAllCourses();
+
+        assertThat(coverageRepository.findByCourseId(finished.getId()).orElseThrow().isActive()).isFalse();
+        assertThat(coverageRepository.findByCourseId(running.getId()).orElseThrow().isActive()).isTrue();
+        assertThat(coverageRepository.findByCourseId(upcoming.getId()).orElseThrow().isActive()).isFalse();
+    }
+
+    private Course createCourse(ZonedDateTime startDate, ZonedDateTime endDate) {
+        Course newCourse = courseUtilService.createCourse();
+        newCourse.setStartDate(startDate);
+        newCourse.setEndDate(endDate);
+        return courseRepository.save(newCourse);
     }
 
     @Test

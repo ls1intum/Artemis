@@ -31,12 +31,7 @@ export class OnlineEditorPage {
     async typeSubmission(exerciseID: number, submission: ProgrammingExerciseSubmission): Promise<WrittenFile[]> {
         const written: WrittenFile[] = [];
         for (const newFile of submission.files) {
-            let repositoryPath: string;
-            if (submission.createFilesInRootFolder) {
-                repositoryPath = await this.createFileInRootFolder(exerciseID, newFile.name);
-            } else {
-                repositoryPath = await this.createFileInRootPackage(exerciseID, newFile.name, submission.packageName!);
-            }
+            const repositoryPath = await this.createFileInRootFolder(exerciseID, newFile.name);
             const fileContent = await Fixtures.get(newFile.path);
             await this.awaitFileOpened(exerciseID, repositoryPath);
             await setMonacoEditorContent(getExercise(this.page, exerciseID).locator('jhi-code-editor-monaco'), fileContent!);
@@ -134,20 +129,6 @@ export class OnlineEditorPage {
         return fileName;
     }
 
-    async createFileInRootPackage(exerciseID: number, fileName: string, packageName: string): Promise<string> {
-        const packagePath = packageName.replace(/\./g, '/');
-        const filePath = `src/${packagePath}/${fileName}`;
-        await getExercise(this.page, exerciseID).getByTestId('file-browser-folder-create-file').nth(2).click();
-        const responsePromise = this.page.waitForResponse(`${BASE_API}/programming/participations/*/repository/file?file=${filePath}`);
-        await getExercise(this.page, exerciseID).getByTestId('file-browser-create-node').pressSequentially(fileName);
-        await getExercise(this.page, exerciseID).getByTestId('file-browser-create-node').press('Enter');
-        const response = await responsePromise;
-        expect(response.status()).toBe(200);
-        this.rememberParticipationId(response.url());
-        await expect(this.findFileBrowser(exerciseID).filter({ hasText: fileName })).toBeVisible();
-        return filePath;
-    }
-
     getResultScoreFromExercise(exerciseID: number) {
         return getExercise(this.page, exerciseID).locator('#result-score');
     }
@@ -220,7 +201,6 @@ function normalizeSource(source: string): string {
  */
 export interface ProgrammingExerciseSubmission {
     deleteFiles: string[];
-    createFilesInRootFolder: boolean;
     files: ProgrammingExerciseFile[];
     expectedResult: string;
     packageName?: string;

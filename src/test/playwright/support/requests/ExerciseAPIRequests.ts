@@ -890,6 +890,21 @@ export class ExerciseAPIRequests {
         );
     }
 
+    /**
+     * Waits for the result of the solution build and returns its score.
+     */
+    async waitForSolutionScore(exerciseId: number): Promise<number | undefined> {
+        const getSolutionResults = async () => {
+            const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/with-template-and-solution-participation?withSubmissionResults=true`, {
+                failOnStatusCode: true,
+            });
+            const exercise: ProgrammingExercise = await response.json();
+            return exercise.solutionParticipation?.submissions?.flatMap((submission) => submission.results ?? []) ?? [];
+        };
+        const results = await readUntil(`result of the solution of exercise ${exerciseId}`, getSolutionResults, (found) => found.length > 0);
+        return results[0].score;
+    }
+
     private async getTestCases(exerciseId: number): Promise<ProgrammingExerciseTestCase[]> {
         const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/test-cases`, { failOnStatusCode: true });
         return await response.json();

@@ -550,6 +550,12 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
         participationUtilService.addResultToSubmission(participation, submission2);
         numberOfSubmissionsForSubmissionPolicy = request.get("/api/programming/participations/" + participation.getId() + "/submission-count", HttpStatus.OK, Integer.class);
         assertThat(numberOfSubmissionsForSubmissionPolicy).isEqualTo(2);
+
+        // Building the same commit again must not cost the student another submission
+        Submission submissionWithSameCommit = participationUtilService.addSubmission(participation, new ProgrammingSubmission().commitHash("second").type(SubmissionType.MANUAL));
+        participationUtilService.addResultToSubmission(participation, submissionWithSameCommit);
+        numberOfSubmissionsForSubmissionPolicy = request.get("/api/programming/participations/" + participation.getId() + "/submission-count", HttpStatus.OK, Integer.class);
+        assertThat(numberOfSubmissionsForSubmissionPolicy).isEqualTo(2);
     }
 
     @Test

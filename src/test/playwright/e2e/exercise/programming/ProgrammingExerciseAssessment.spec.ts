@@ -43,6 +43,8 @@ test.describe('Programming exercise assessment', { tag: '@slow' }, () => {
             // A tutor can only assess a submission that has an automatic result.
             await waitForParticipationBuildToFinish(participation.id!, undefined, undefined, null);
             await login(admin);
+            // This is the only Java exercise that is built with the build plan of the server, so check that the plan reports the passed tests.
+            expect(await exerciseAPIRequests.waitForSolutionScore(exercise.id!)).toBe(100);
             exercise = await exerciseAPIRequests.updateProgrammingExerciseDates(exercise, { dueDate: dayjs() });
         },
     );

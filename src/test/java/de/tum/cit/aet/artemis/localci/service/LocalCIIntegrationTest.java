@@ -231,6 +231,17 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         assertThat(buildJob.getBuildStartDate()).isNull();
         assertThat(buildJob.getBuildCompletionDate()).isNull();
 
+        // An agent that takes the job adds it to the running jobs. The test does this itself, because the mocked build can finish before its status is read.
+        String buildJobId = buildJob.getBuildJobId();
+        BuildJobQueueItem queuedJob = queuedJobs.getAll().stream().filter(job -> job.id().equals(buildJobId)).findFirst().orElseThrow();
+        processingJobs.put(buildJobId, new BuildJobQueueItem(queuedJob, queuedJob.buildAgent(), null));
+        await().untilAsserted(() -> {
+            BuildJob runningJob = buildJobRepository.findByBuildJobId(buildJobId).orElseThrow();
+            assertThat(runningJob.getBuildStatus()).isEqualTo(BuildStatus.BUILDING);
+            assertThat(runningJob.getBuildStartDate()).isNotNull();
+        });
+        processingJobs.remove(buildJobId);
+
         // resume the build agent
         sharedQueueProcessingService.resetInitializedState();
         sharedQueueProcessingService.init();

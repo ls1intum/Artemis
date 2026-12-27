@@ -156,7 +156,12 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await page.emulateMedia({ colorScheme: 'light' });
             await page.setViewportSize({ width: 1280, height: 800 });
             await page.unrouteAll();
-            await page.getByTestId('search-filter').getByRole('searchbox').fill(studentOne.username);
+            const search = page.getByTestId('search-filter').getByRole('searchbox');
+            await search.fill(studentTwo.username);
+            await expect(rows).toHaveCount(1);
+            await search.clear();
+            await expect(rows).toHaveCount(2);
+            await search.fill(studentOne.username);
             await expect(rows).toHaveCount(1);
             await expect(rows).toContainText(studentOne.username);
             const remove = rows.getByRole('button', { name: 'Remove', exact: true });
