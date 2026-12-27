@@ -306,7 +306,8 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
     private List<VcsAccessLog> awaitAccessLogs(long participationId, int count) {
         await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(200)).until(() -> {
             var shown = shownAccessLogs(participationId);
-            return shown.size() >= count && shown.stream().noneMatch(entry -> entry.getRepositoryActionType() == RepositoryActionType.READ);
+            return shown.size() >= count && shown.stream().map(VcsAccessLog::getRepositoryActionType)
+                    .noneMatch(action -> action == RepositoryActionType.READ || action == RepositoryActionType.WRITE);
         });
         return shownAccessLogs(participationId);
     }
