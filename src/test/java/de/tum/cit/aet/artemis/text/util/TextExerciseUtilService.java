@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
-import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TextBlockRepository;
@@ -43,12 +42,9 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
-import de.tum.cit.aet.artemis.text.domain.TextAssessmentEvent;
 import de.tum.cit.aet.artemis.text.domain.TextBlock;
-import de.tum.cit.aet.artemis.text.domain.TextBlockType;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
-import de.tum.cit.aet.artemis.text.dto.TextAssessmentEventType;
 import de.tum.cit.aet.artemis.text.test_repository.TextSubmissionTestRepository;
 
 /**
@@ -488,21 +484,6 @@ public class TextExerciseUtilService {
         result.setSimilarityDistribution(new int[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
         result.setDuration(4);
         return plagiarismResultRepo.save(result);
-    }
-
-    /**
-     * Creates a TextAssessmentEvent with the given parameters.
-     *
-     * @param courseId        The id of the Course the TextAssessmentEvent belongs to
-     * @param userId          The id of the User the TextAssessmentEvent belongs to
-     * @param exerciseId      The id of the Exercise the TextAssessmentEvent belongs to
-     * @param participationId The id of the Participation the TextAssessmentEvent belongs to
-     * @param submissionId    The id of the Submission the TextAssessmentEvent belongs to
-     * @return The created TextAssessmentEvent
-     */
-    public TextAssessmentEvent createSingleTextAssessmentEvent(Long courseId, Long userId, Long exerciseId, Long participationId, Long submissionId) {
-        return TextExerciseFactory.generateTextAssessmentEvent(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK, FeedbackType.AUTOMATIC, TextBlockType.AUTOMATIC, courseId, userId,
-                exerciseId, participationId, submissionId);
     }
 
     /**

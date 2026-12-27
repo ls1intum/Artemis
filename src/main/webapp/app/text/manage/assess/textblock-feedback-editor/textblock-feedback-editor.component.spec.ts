@@ -4,8 +4,8 @@ import { By } from '@angular/platform-browser';
 import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { TextBlockFeedbackEditorComponent } from 'app/text/manage/assess/textblock-feedback-editor/text-block-feedback-editor.component';
-import { Feedback, FeedbackCorrectionErrorType, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
-import { TextBlock, TextBlockType } from 'app/text/shared/entities/text-block.model';
+import { Feedback, FeedbackCorrectionErrorType } from 'app/assessment/shared/entities/feedback.model';
+import { TextBlock } from 'app/text/shared/entities/text-block.model';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { MockProvider } from 'ng-mocks';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
@@ -13,9 +13,6 @@ import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grad
 import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 import { ChangeDetectorRef, signal } from '@angular/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
-import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
-import { ActivatedRoute } from '@angular/router';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -31,7 +28,7 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 /**
  * Test suite for TextBlockFeedbackEditorComponent.
  * Tests component creation, feedback editing, delete button behavior,
- * keyboard events, grading instruction links, and assessment event tracking.
+ * keyboard events and grading instruction links.
  */
 describe('TextBlockFeedbackEditorComponent', () => {
     let component: TextBlockFeedbackEditorComponent;
@@ -66,7 +63,6 @@ describe('TextBlockFeedbackEditorComponent', () => {
                 SessionStorageService,
                 { provide: TranslateService, useClass: MockTranslateService },
                 LocalStorageService,
-                { provide: ActivatedRoute, useValue: new MockActivatedRoute({ id: 123 }) },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ProfileService, useClass: MockProfileService },
                 provideHttpClient(),
@@ -79,7 +75,6 @@ describe('TextBlockFeedbackEditorComponent', () => {
         fixture = TestBed.createComponent(TextBlockFeedbackEditorComponent);
         component = fixture.componentInstance;
         const feedback = Feedback.forText(textBlock);
-        fixture.componentRef.setInput('textBlock', textBlock);
         fixture.componentRef.setInput('feedback', feedback);
         compiled = fixture.debugElement.nativeElement;
         fixture.detectChanges();
@@ -202,14 +197,10 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(linkIcon).toBeFalsy();
     });
 
-    it('should send assessment event on dismiss button click', () => {
-        component.feedback().type = FeedbackType.MANUAL;
-        component.textBlock().type = TextBlockType.MANUAL;
-        //@ts-ignore
-        const sendAssessmentEvent = vi.spyOn<any, any>(component.textAssessmentAnalytics, 'sendAssessmentEvent');
+    it('should close on dismiss', () => {
+        const closeSpy = vi.spyOn(component.onClose, 'emit');
         component.dismiss();
-        fixture.changeDetectorRef.detectChanges();
-        expect(sendAssessmentEvent).toHaveBeenCalledWith(TextAssessmentEventType.DELETE_FEEDBACK, FeedbackType.MANUAL, TextBlockType.MANUAL);
+        expect(closeSpy).toHaveBeenCalledOnce();
     });
 
     it('hands the score accuracy of the course to the points rounding of the feedback card', () => {
@@ -245,57 +236,29 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(component.feedback().correctionStatus).toBeUndefined();
     });
 
-    it('should send assessment event and rewrite the prefix on the first edit of an accepted suggestion', () => {
+    it('should rewrite the prefix on the first edit of an accepted suggestion', () => {
         const feedback = Feedback.forText(textBlock);
         feedback.text = 'FeedbackSuggestion:accepted:Test';
         fixture.componentRef.setInput('feedback', feedback);
         fixture.changeDetectorRef.detectChanges();
-        //@ts-ignore
-        const typeSpy = vi.spyOn(component.textAssessmentAnalytics, 'sendAssessmentEvent');
 
         component.didChange();
 
-        expect(typeSpy).toHaveBeenCalledOnce();
         expect(component.feedback().text).toBe('FeedbackSuggestion:adapted:Test');
     });
 
-    it('should not send another assessment event on later edits of an already-adapted suggestion', () => {
-        const feedback = Feedback.forText(textBlock);
-        feedback.text = 'FeedbackSuggestion:accepted:Test';
-        fixture.componentRef.setInput('feedback', feedback);
-        fixture.changeDetectorRef.detectChanges();
-        //@ts-ignore
-        const typeSpy = vi.spyOn(component.textAssessmentAnalytics, 'sendAssessmentEvent');
-
-        component.didChange();
-        component.didChange();
-
-        expect(typeSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should transition an accepted suggestion via connectFeedbackWithInstruction and send the assessment event once', () => {
+    it('should transition an accepted suggestion via connectFeedbackWithInstruction', () => {
         const feedback = Feedback.forText(textBlock);
         feedback.text = 'FeedbackSuggestion:accepted:Test';
         fixture.componentRef.setInput('feedback', feedback);
         fixture.changeDetectorRef.detectChanges();
         //@ts-ignore
         vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(true);
-        //@ts-ignore
-        const typeSpy = vi.spyOn(component.textAssessmentAnalytics, 'sendAssessmentEvent');
         const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{"id":1,"credits":1}') } } as unknown as Event;
 
         component.connectFeedbackWithInstruction(mockEvent);
 
-        expect(typeSpy).toHaveBeenCalledOnce();
         expect(component.feedback().text).toBe('FeedbackSuggestion:adapted:Test');
-    });
-
-    it('should not send assessment event if feedback text is unchanged', () => {
-        component.feedback().text = 'Unchanged text';
-        //@ts-ignore
-        const typeSpy = vi.spyOn(component.textAssessmentAnalytics, 'sendAssessmentEvent');
-        component.didChange();
-        expect(typeSpy).not.toHaveBeenCalled();
     });
 
     it('should render the grading instruction dropdown next to the feedback detail when criteria exist', () => {

@@ -92,7 +92,7 @@
                             <fa-icon id="code-issue-warnings-icon" class="result-orange" [icon]="faExclamationTriangle" />
                         </span>
                     }
-                    @if (!isInSidebarCard() && showCompletion()) {
+                    @if (!isInSidebarCard() && showCompletion() && currentResult.completionDate) {
                         <span [tumAetUiTooltip]="currentResult.completionDate | artemisDate">({{ currentResult.completionDate | artemisTimeAgo }})</span>
                     }
                 </span>
