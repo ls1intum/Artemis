@@ -394,6 +394,17 @@ describe('IrisSettingsUpdateComponent', () => {
             expect(component.isSaving()).toBe(false);
         });
 
+        it('should have no unsaved changes once the newer change is undone', () => {
+            component.rateLimitRequests.set(200);
+            component.saveSettings();
+            component.setEnabled(false);
+            response.next(new HttpResponse({ body: { ...mockResponse, settings: { ...mockSettings, rateLimit: { requests: 200, timeframeHours: 24 } } } }));
+
+            component.setEnabled(true);
+
+            expect(component.isDirty()).toBe(false);
+        });
+
         it('should take over the saved settings when there are none', () => {
             response.next(new HttpResponse({ body: { ...mockResponse, settings: { ...mockSettings, customInstructions: 'Trimmed' } } }));
 

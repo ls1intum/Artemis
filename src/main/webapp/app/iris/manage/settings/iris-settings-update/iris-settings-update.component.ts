@@ -293,6 +293,8 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
             // A never-opted-in course loads the flag as `false` (or absent, on a row predating the field). Coerce to
             // a boolean so an unchanged off-course is not falsely flagged dirty against an explicit `false`.
             proactiveStruggleEnabled: !!settings.proactiveStruggleEnabled,
+            // The form fields hold the rate limit, and isDirty() compares them separately
+            rateLimit: undefined,
         });
     }
 
