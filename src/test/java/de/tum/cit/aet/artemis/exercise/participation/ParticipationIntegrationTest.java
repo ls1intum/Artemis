@@ -3394,8 +3394,11 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
             r2.setAssessmentType(AssessmentType.AUTOMATIC);
             resultRepository.save(r2);
 
+            queryInterceptor.startQueryCount();
             var search = buildParticipationSearch("", "Successful", "id", SortingOrder.ASCENDING);
             var results = request.getList(managementUrl, HttpStatus.OK, ParticipationManagementDTO.class, pageableSearchUtilService.searchMapping(search));
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from submission ") && sql.contains(" join participation "));
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from jhi_user ") && sql.contains("password_hash") && !sql.contains("login=?"));
             assertThat(results).hasSize(1);
             assertThat(results.getFirst().participantIdentifier()).contains("student1");
         }

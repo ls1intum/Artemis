@@ -15,6 +15,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
+import { CompetencyProgress } from '../model/competency-progress';
 import { LectureUnitGetLectureUnitById200Response } from '../model/lecture-unit-get-lecture-unit-by-id200response';
 import { LectureUnitForLearningPathNodeDetails } from '../model/lecture-unit-for-learning-path-node-details';
 import { LectureUnitMaterialVersions } from '../model/lecture-unit-material-versions';
@@ -33,15 +34,17 @@ export class LectureUnitApi {
      * @param lectureUnitId
      * @param lectureId
      * @param completed
+     * @param competencyId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    completeLectureUnit(lectureUnitId: number, lectureId: number, completed: boolean, options?: import('./request-options').RequestOptions): Observable<void> {
+    completeLectureUnit(lectureUnitId: number, lectureId: number, completed: boolean, competencyId?: number, options?: import('./request-options').RequestOptions): Observable<CompetencyProgress> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'completed', completed);
+        appendQueryParam(queryParams, 'competencyId', competencyId);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}/completion${query}`;
-        return this.http.post<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.post<CompetencyProgress>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

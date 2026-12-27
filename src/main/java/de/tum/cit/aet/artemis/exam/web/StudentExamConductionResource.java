@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
@@ -270,17 +269,8 @@ public class StudentExamConductionResource {
 
         var programmingExercises = studentExam.getExercises().stream().filter(exercise -> exercise instanceof ProgrammingExercise).map(exercise -> (ProgrammingExercise) exercise)
                 .collect(Collectors.toSet());
-        if (!programmingExercises.isEmpty()) {
-            // Load all potential submission policies from the database
-            var submissionPolicies = submissionPolicyRepository.findAllByProgrammingExerciseIds(programmingExercises.stream().map(DomainObject::getId).collect(Collectors.toSet()));
-            // Add the policy to their respective programming exercise
-            if (!submissionPolicies.isEmpty()) {
-                for (var programmingExercise : programmingExercises) {
-                    programmingExercise.setSubmissionPolicy(
-                            submissionPolicies.stream().filter(policy -> policy.getProgrammingExercise().getId().equals(programmingExercise.getId())).findFirst().orElse(null));
-                }
-            }
-        }
+        // The client shows the submission policy, which an exercise does not carry by itself.
+        submissionPolicyRepository.attachTo(programmingExercises);
 
         // remove build script and config information from the student exam
         for (var programmingExercise : programmingExercises) {

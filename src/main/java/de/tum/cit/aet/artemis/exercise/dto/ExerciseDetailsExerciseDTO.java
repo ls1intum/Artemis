@@ -47,7 +47,7 @@ public record ExerciseDetailsExerciseDTO(@JsonUnwrapped ExerciseResponseDTO exer
      */
     public static ExerciseDetailsExerciseDTO of(Exercise exercise, @Nullable BuildTimeWindow buildTimeWindow, List<DetailedParticipationDTO> studentParticipations) {
         SubmissionPolicyDTO submissionPolicy = null;
-        if (exercise instanceof ProgrammingExercise programmingExercise && Hibernate.isInitialized(programmingExercise.getSubmissionPolicy())) {
+        if (exercise instanceof ProgrammingExercise programmingExercise) {
             submissionPolicy = SubmissionPolicyDTO.of(programmingExercise.getSubmissionPolicy());
         }
         List<QuizBatchWithPasswordDTO> quizBatches = null;
