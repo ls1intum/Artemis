@@ -37,7 +37,8 @@ export class IrisChatSessionApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'courseId', courseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/iris/chat/sessions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/iris/chat/sessions${query}`;
         return this.http.post<IrisChatSessionResponse>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -96,7 +97,8 @@ export class IrisChatSessionApi {
         appendQueryParam(queryParams, 'mode', mode);
         appendQueryParam(queryParams, 'entityId', entityId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/iris/chat/sessions/current${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/iris/chat/sessions/current${query}`;
         return this.http.post<IrisChatSessionResponse>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

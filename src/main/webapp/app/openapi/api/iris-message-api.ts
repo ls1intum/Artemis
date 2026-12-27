@@ -73,7 +73,8 @@ export class IrisMessageApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'clientId', clientId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/iris/sessions/${sessionId}/messages/${messageId}/resend${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/iris/sessions/${sessionId}/messages/${messageId}/resend${query}`;
         return this.http.post<IrisMessageResponse>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
