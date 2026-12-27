@@ -1,0 +1,16 @@
+{
+    "examId": 42,
+    "generation": 1797580800000,
+    "revision": 5,
+    "groups": [
+        {
+            "roomIds": [7, 9],
+            "status": "OCCUPIED",
+            "lockHolderRoomId": 7
+        },
+        {
+            "roomIds": [11],
+            "status": "FREE"
+        }
+    ]
+}

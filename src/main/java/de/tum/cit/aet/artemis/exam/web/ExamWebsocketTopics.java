@@ -47,6 +47,12 @@ public class ExamWebsocketTopics implements WebsocketTopicProvider {
             WebsocketTopicAccess.custom(ExamWebsocketTopics.class, ExamWebsocketTopics::isAtLeastTutorOfExam));
 
     /**
+     * The toilet signs of all rooms of an exam, sent whole after every change, for the editors and instructors of the course.
+     */
+    public static final WebsocketTopic EXAM_SUPERVISION_TOILET_SIGNS = WebsocketTopic.of("/topic/exam/{examId}/supervision/toilet-signs",
+            WebsocketTopicAccess.custom(ExamWebsocketTopics.class, ExamWebsocketTopics::isAtLeastEditorOfExam));
+
+    /**
      * Progress of preparing the exercises of all student exams.
      */
     public static final WebsocketTopic EXERCISE_START_STATUS = WebsocketTopic.of("/topic/exams/{examId}/exercise-start-status",
@@ -98,6 +104,11 @@ public class ExamWebsocketTopics implements WebsocketTopicProvider {
     private boolean isAtLeastTutorOfExam(WebsocketSubscription subscription) {
         return examRepository.findCourseIdById(subscription.id("examId")).filter(courseId -> userRepository.isAtLeastTeachingAssistantInCourse(subscription.login(), courseId))
                 .isPresent() || subscription.hasAdministratorAccess();
+    }
+
+    private boolean isAtLeastEditorOfExam(WebsocketSubscription subscription) {
+        return examRepository.findCourseIdById(subscription.id("examId")).filter(courseId -> userRepository.isAtLeastEditorInCourse(subscription.login(), courseId)).isPresent()
+                || subscription.hasAdministratorAccess();
     }
 
     private boolean isInstructorInCourseOfExam(long examId, WebsocketSubscription subscription) {

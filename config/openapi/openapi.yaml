@@ -1388,6 +1388,62 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Exam'}
+  /api/exam/courses/{courseId}/exams/{examId}/supervision/toilet-signs/rooms/{roomId}/synced-rooms:
+    put:
+      tags: [exam-toilet-sign]
+      operationId: ExamToiletSign_updateSyncedRooms
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: roomId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExamToiletSignSyncedRooms'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamToiletSignBoard'}
+  /api/exam/courses/{courseId}/exams/{examId}/supervision/toilet-signs/rooms/{roomId}/status:
+    put:
+      tags: [exam-toilet-sign]
+      operationId: ExamToiletSign_updateToiletSignStatus
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: roomId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExamToiletSignStatusUpdate'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamToiletSignBoard'}
   /api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/toggle-to-unsubmitted:
     put:
       tags: [student-exam]
@@ -6996,6 +7052,25 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamSupervisionContext'}
+  /api/exam/courses/{courseId}/exams/{examId}/supervision/toilet-signs:
+    get:
+      tags: [exam-toilet-sign]
+      operationId: ExamToiletSign_getToiletSigns
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamToiletSignBoard'}
   /api/exam/courses/{courseId}/exams/{examId}/supervision/rooms/{roomId}/seating-plan:
     get:
       tags: [exam-supervision]
@@ -9119,6 +9194,29 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/exam/courses/{courseId}/exams/{examId}/supervision/toilet-signs/rooms/{roomId}/lock:
+    delete:
+      tags: [exam-toilet-sign]
+      operationId: ExamToiletSign_releaseToiletSignLock
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: roomId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamToiletSignBoard'}
   /api/exam/courses/{courseId}/exams/{examId}/students/{studentLogin}:
     delete:
       tags: [exam]
@@ -11154,6 +11252,43 @@ components:
         channelName: {type: string}
         examArchivePath: {type: string}
       x-parent: true
+    ExamToiletSignSyncedRooms:
+      type: object
+      properties:
+        roomIds:
+          type: array
+          items: {type: integer, format: int64}
+        generation: {type: integer, format: int64}
+        revision: {type: integer, format: int64}
+      required: [generation, revision]
+    ExamToiletSignBoard:
+      type: object
+      properties:
+        examId: {type: integer, format: int64}
+        generation: {type: integer, format: int64}
+        revision: {type: integer, format: int64}
+        groups:
+          type: array
+          items: {$ref: '#/components/schemas/ExamToiletSignGroup'}
+      required: [examId, groups]
+    ExamToiletSignGroup:
+      type: object
+      properties:
+        roomIds:
+          type: array
+          items: {type: integer, format: int64}
+          minItems: 1
+        status: {$ref: '#/components/schemas/ToiletSignStatus'}
+        lockHolderRoomId: {type: integer, format: int64}
+      required: [roomIds, status]
+    ToiletSignStatus:
+      type: string
+      enum: [FREE, OCCUPIED, CLOSED]
+    ExamToiletSignStatusUpdate:
+      type: object
+      properties:
+        status: {$ref: '#/components/schemas/ToiletSignStatus'}
+      required: [status]
     CourseForStudentExam:
       type: object
       properties:

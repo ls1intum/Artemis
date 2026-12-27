@@ -59,6 +59,7 @@ import de.tum.cit.aet.artemis.core.service.erroranalysis.ErrorGroupState;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.messaging.WebsocketBrokerReconnectMessage;
 import de.tum.cit.aet.artemis.core.service.messaging.WebsocketBrokerReconnectionService.ControlAction;
+import de.tum.cit.aet.artemis.exam.domain.supervision.ToiletSignBoard;
 import de.tum.cit.aet.artemis.hyperion.domain.AuthoringRun;
 import de.tum.cit.aet.artemis.hyperion.service.codegeneration.HyperionCodeGenerationJobService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.history.GenerationRunStoreService;
@@ -120,7 +121,7 @@ class DistributedDataSurfaceTest {
             GenerationJobService.JobFileChangeIndex.class, GenerationJobService.JobArtifacts.class, ExerciseGenerationBaseline.class, AuthoringRun.class,
             GenerationRunStoreService.Mutation.class, GenerationRunStoreService.RunReference.class, OIDCExchangeCodeService.ExchangeCodeEntry.class,
             AtlasAgentSessionCacheService.MessagePreviewData.class, ContentChangeAccumulator.class, PublicKeyCredentialCreationOptionsDTO.class, QueueItemEvent.class,
-            MapItemEvent.class, PerNodeCacheEviction.class, WebsocketBrokerReconnectMessage.class, ErrorGroupState.class);
+            MapItemEvent.class, PerNodeCacheEviction.class, WebsocketBrokerReconnectMessage.class, ErrorGroupState.class, ToiletSignBoard.class);
 
     /**
      * Where the {@link PyrisJob} implementations live. The {@code pyris-job-map-v2} stores them polymorphically, so the

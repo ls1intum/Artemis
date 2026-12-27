@@ -39,6 +39,8 @@ api/exam-summary-pdf-api.ts
 api/exam-summary-pdf-resources.ts
 api/exam-supervision-api.ts
 api/exam-supervision-resources.ts
+api/exam-toilet-sign-api.ts
+api/exam-toilet-sign-resources.ts
 api/exam-user-api.ts
 api/exam-user-resources.ts
 api/example-submission-api.ts
@@ -370,6 +372,10 @@ model/exam-supervision-context.ts
 model/exam-supervision-room.ts
 model/exam-supervision-seating-plan-entry.ts
 model/exam-supervision-seating-plan.ts
+model/exam-toilet-sign-board.ts
+model/exam-toilet-sign-group.ts
+model/exam-toilet-sign-status-update.ts
+model/exam-toilet-sign-synced-rooms.ts
 model/exam-update.ts
 model/exam-user-attendance-check.ts
 model/exam-user-details.ts
@@ -883,6 +889,7 @@ model/text-exam-submission.ts
 model/text-feedback.ts
 model/text-unit.ts
 model/timing.ts
+model/toilet-sign-status.ts
 model/tokens.ts
 model/transcription-status.ts
 model/tum-live-upload-availability.ts

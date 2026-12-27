@@ -4,6 +4,7 @@ import { Observable, firstValueFrom, of } from 'rxjs';
 import routes from 'app/app.routes';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
 import { SeatingPlanWindowComponent } from 'app/exam/manage/supervision/seating-plan/seating-plan-window.component';
+import { ToiletSignWindowComponent } from 'app/exam/manage/supervision/toilet-sign/toilet-sign-window.component';
 import { IS_AT_LEAST_EDITOR } from 'app/foundation/constants/authority.constants';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 
@@ -90,6 +91,57 @@ describe('app.routes', () => {
                 ],
             });
             const guard = projectorRoute!.canActivate![1] as CanActivateFn;
+            const result = TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Observable<boolean>;
+
+            await expect(firstValueFrom(result)).resolves.toBe(true);
+            expect(getFeatureToggleActive).toHaveBeenCalledWith(FeatureToggle.ExamSupervision);
+        });
+    });
+
+    describe('toilet-sign projector window', () => {
+        const TOILET_SIGN_PATH = 'course-management/:courseId/exams/:examId/supervision/toilet-sign';
+        const toiletSignRoute = findRoute(TOILET_SIGN_PATH);
+
+        it('resolves to the toilet-sign window component', async () => {
+            expect(toiletSignRoute).toBeDefined();
+            const component = await (toiletSignRoute!.loadComponent as () => Promise<unknown>)();
+
+            expect(component).toBe(ToiletSignWindowComponent);
+        });
+
+        it('is placed before both lazy course-management entries', () => {
+            const toiletSignIndex = routes.indexOf(toiletSignRoute!);
+            const lazyManagementRoutes = routes.filter((route) => route.path === 'course-management' && !!route.loadChildren);
+            const lazyExamRoutes = routes.filter((route) => route.path === 'course-management/:courseId/exams');
+
+            expect(toiletSignIndex).toBeGreaterThan(-1);
+            expect(lazyManagementRoutes).toHaveLength(1);
+            expect(lazyExamRoutes).toHaveLength(1);
+            expect(toiletSignIndex).toBeLessThan(routes.indexOf(lazyManagementRoutes[0]));
+            expect(toiletSignIndex).toBeLessThan(routes.indexOf(lazyExamRoutes[0]));
+        });
+
+        it('hides the shell and the global overlays for an editor', () => {
+            expect(toiletSignRoute?.data?.['authorities']).toEqual(IS_AT_LEAST_EDITOR);
+            expect(toiletSignRoute?.data?.['showSkeleton']).toBe(false);
+            expect(toiletSignRoute?.data?.['usesModuleBackground']).toBe(false);
+            expect(toiletSignRoute?.data?.['hidePageRibbon']).toBe(true);
+            expect(toiletSignRoute?.data?.['hideGlobalOverlays']).toBe(true);
+        });
+
+        it('guards the route with the user access check and the exam supervision feature toggle', async () => {
+            expect(toiletSignRoute?.canActivate).toHaveLength(2);
+            expect(toiletSignRoute?.canActivate?.[0]).toBe(UserRouteAccessService);
+            expect(typeof toiletSignRoute?.canActivate?.[1]).toBe('function');
+
+            const getFeatureToggleActive = vi.fn().mockReturnValue(of(true));
+            TestBed.configureTestingModule({
+                providers: [
+                    { provide: FeatureToggleService, useValue: { getFeatureToggleActive } },
+                    { provide: Router, useValue: { createUrlTree: vi.fn() } },
+                ],
+            });
+            const guard = toiletSignRoute!.canActivate![1] as CanActivateFn;
             const result = TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Observable<boolean>;
 
             await expect(firstValueFrom(result)).resolves.toBe(true);
