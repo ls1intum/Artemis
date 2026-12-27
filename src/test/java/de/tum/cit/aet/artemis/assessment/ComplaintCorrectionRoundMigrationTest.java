@@ -7,6 +7,8 @@ import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -24,7 +26,10 @@ import liquibase.resource.ClassLoaderResourceAccessor;
  * The results are the ones a complaint about an automatic result left behind before the complaint assigned a round itself:
  * the original result turned into a manual one without a round, and, once the complaint was answered, an answer that got
  * round 0 because a result without a round is not counted when the next round is chosen.
+ * <p>
+ * The first migration test waits until both databases have started, so it does not hold up the other unit tests, which run one after the other.
  */
+@Execution(ExecutionMode.CONCURRENT)
 class ComplaintCorrectionRoundMigrationTest {
 
     @ParameterizedTest

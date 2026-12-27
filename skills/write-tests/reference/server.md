@@ -52,6 +52,8 @@ to a `@BeforeEach`, check how many of the test methods need it, and create the r
 - The `@ResourceLock` of the base class already runs its tests one after the other. Do not add `@Execution(SAME_THREAD)`, which queues
   the class behind the tests of all other contexts. `@Isolated` stops everything else in the JVM while the class runs. Use it only for state
   of the whole JVM, for example the locale or a log level, and give the reason in the annotation.
+- Tests without a base class run one after the other. Add `@Execution(CONCURRENT)` only to a class that mostly waits, for example for a
+  container, and shares no static state.
 - To check that something did not happen, call `awaitAsyncWork()` and then `verify(mock, never())`. A fixed time such as
   `after(1000).never()` always costs that time, and it can end too early on a busy machine. The fixed time remains necessary if the work
   starts on a scheduler or thread that `awaitAsyncWork()` does not cover.
