@@ -13,12 +13,12 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { GocastBinding } from '../model/gocast-binding';
 import { GocastApprovalStart } from '../model/gocast-approval-start';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class GocastIntegrationApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

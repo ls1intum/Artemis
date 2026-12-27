@@ -84,8 +84,9 @@ export function getGradeStepByPercentageForCourseResource(courseId: Signal<numbe
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'gradePercentage', queryParams.gradePercentage);
         appendQueryParam(searchParams, 'bonusPercentage', queryParams.bonusPercentage);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/grading-scale/match-grade-step${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/grading-scale/match-grade-step${query}`;
     });
 }
 
@@ -117,8 +118,9 @@ export function getGradeStepByPercentageForExamResource(courseId: Signal<number 
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'gradePercentage', queryParams.gradePercentage);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/exams/${examIdValue}/grading-scale/match-grade-step${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/exams/${examIdValue}/grading-scale/match-grade-step${query}`;
     });
 }
 

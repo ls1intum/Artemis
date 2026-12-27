@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { TextExampleResult } from '../model/text-example-result';
 import { TextParticipation } from '../model/text-participation';
@@ -22,7 +22,7 @@ import { Result } from '../model/result';
 import { TextAssessmentUpdate } from '../model/text-assessment-update';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TextAssessmentApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -39,7 +39,8 @@ export class TextAssessmentApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/participations/${participationId}/submissions/${submissionId}/cancel-assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/participations/${participationId}/submissions/${submissionId}/cancel-assessment${query}`;
         return this.http.post<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -105,7 +106,8 @@ export class TextAssessmentApi {
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/text-submissions/${submissionId}/for-assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-submissions/${submissionId}/for-assessment${query}`;
         return this.http.get<TextParticipation>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

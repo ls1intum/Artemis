@@ -41,8 +41,9 @@ export function getOnlineResourceResource(params: Signal<GetOnlineResourceParams
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'link', queryParams.link);
         appendQueryParam(searchParams, 'courseId', queryParams.courseId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/lecture/lectures/online-units/fetch-online-resource${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/lecture/lectures/online-units/fetch-online-resource${query}`;
     });
 }
 

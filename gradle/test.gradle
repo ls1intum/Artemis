@@ -212,6 +212,7 @@ test {
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.*.architecture.*")
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.core.authorization.*")
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.core.service.featureusage.*")
+            testFilter.includeTestsMatching("de.tum.cit.aet.artemis.core.config.CommittedOpenApiSpecificationTest")
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.core.service.distributed.*")
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.videosource.service.GocastLoggingSafetyTest")
         }

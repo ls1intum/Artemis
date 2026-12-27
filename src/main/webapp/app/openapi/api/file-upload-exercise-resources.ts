@@ -68,8 +68,9 @@ export function getAllFileUploadExercisesOnPageResource(params: Signal<GetAllFil
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
         appendQueryParam(searchParams, 'sortingOrder', queryParams.sortingOrder);
         appendQueryParam(searchParams, 'searchTerm', queryParams.searchTerm);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/fileupload/file-upload-exercises${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/fileupload/file-upload-exercises${query}`;
     });
 }
 

@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Result } from '../model/result';
 import { ModelingAssessment } from '../model/modeling-assessment';
@@ -21,7 +21,7 @@ import { Feedback } from '../model/feedback';
 import { ModelingAssessmentUpdate } from '../model/modeling-assessment-update';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ModelingAssessmentApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -37,7 +37,8 @@ export class ModelingAssessmentApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/cancel-assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/cancel-assessment${query}`;
         return this.http.put<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -65,7 +66,8 @@ export class ModelingAssessmentApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/result${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/result${query}`;
         return this.http.get<Result>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -80,7 +82,8 @@ export class ModelingAssessmentApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/result/for-instructor${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/result/for-instructor${query}`;
         return this.http.get<Result>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -109,7 +112,8 @@ export class ModelingAssessmentApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submit', submit);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/results/${resultId}/assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/results/${resultId}/assessment${query}`;
         return this.http.put<Result>(url, modelingAssessment, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

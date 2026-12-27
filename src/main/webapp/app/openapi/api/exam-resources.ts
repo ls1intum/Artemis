@@ -83,8 +83,9 @@ export function getAllActiveExamsResource(params?: Signal<GetAllActiveExamsParam
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
         appendQueryParam(searchParams, 'sort', queryParams.sort);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/exams/active${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/exams/active${query}`;
     });
 }
 
@@ -116,8 +117,9 @@ export function getAllExamsOnPageResource(params: Signal<GetAllExamsOnPageParams
         appendQueryParam(searchParams, 'pageSize', queryParams.pageSize);
         appendQueryParam(searchParams, 'sortingOrder', queryParams.sortingOrder);
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/exams${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/exams${query}`;
     });
 }
 
@@ -180,8 +182,9 @@ export function getAllSuspiciousExamSessionsResource(courseId: Signal<number | u
         appendQueryParam(searchParams, 'sameStudentExamDifferentBrowserFingerprints', queryParams.sameStudentExamDifferentBrowserFingerprints);
         appendQueryParam(searchParams, 'ipOutsideOfRange', queryParams.ipOutsideOfRange);
         appendQueryParam(searchParams, 'ipSubnet', queryParams.ipSubnet);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/suspicious-sessions${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/suspicious-sessions${query}`;
     });
 }
 
@@ -255,8 +258,9 @@ export function getExamResource(courseId: Signal<number | undefined> | number, e
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'withExerciseGroups', queryParams.withExerciseGroups);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}${query}`;
     });
 }
 

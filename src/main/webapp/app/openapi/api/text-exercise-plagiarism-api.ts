@@ -13,12 +13,12 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { PlagiarismResult } from '../model/plagiarism-result';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TextExercisePlagiarismApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -38,7 +38,8 @@ export class TextExercisePlagiarismApi {
         appendQueryParam(queryParams, 'minimumScore', minimumScore);
         appendQueryParam(queryParams, 'minimumSize', minimumSize);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/text-exercises/${exerciseId}/check-plagiarism${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-exercises/${exerciseId}/check-plagiarism${query}`;
         return this.http.get<PlagiarismResult>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

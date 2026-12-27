@@ -13,14 +13,14 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SubmissionExportOptions } from '../model/submission-export-options';
 import { UpdateTextExercise } from '../model/update-text-exercise';
 import { TextExerciseResponse } from '../model/text-exercise-response';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TextExerciseExportImportApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -59,7 +59,8 @@ export class TextExerciseExportImportApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'sourceExerciseId', sourceExerciseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/text-exercises/import${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-exercises/import${query}`;
         return this.http.post<TextExerciseResponse>(url, updateTextExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
