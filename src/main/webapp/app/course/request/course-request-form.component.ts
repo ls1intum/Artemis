@@ -60,6 +60,7 @@ export class CourseRequestFormComponent {
     formChange = output<void>();
 
     protected readonly SHORT_NAME_PATTERN = SHORT_NAME_PATTERN;
+    protected readonly currentTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     /** Whether the course is currently marked as a test course; drives the grade-relevant checkbox and its hint. */
     protected readonly isTestCourse = signal(false);

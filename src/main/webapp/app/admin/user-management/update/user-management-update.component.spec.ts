@@ -763,6 +763,20 @@ describe('UserManagementUpdateComponent', () => {
             expect(component.editForm).toBe(firstForm);
         });
 
+        it('should preselect the default language only for a new user', () => {
+            component.user.set(new User());
+            component.languages.set(LANGUAGES);
+            component['initializeForm']();
+            expect(component.editForm.get('langKey')?.value).toBe('en');
+        });
+
+        it('should keep a missing language of an existing user', () => {
+            component.user.set(new User(1));
+            component.languages.set(LANGUAGES);
+            component['initializeForm']();
+            expect(component.editForm.get('langKey')?.value).toBeFalsy();
+        });
+
         it('should enable internal field for new users', () => {
             component.user.set(new User()); // No id = new user
             // @ts-ignore - accessing private method for testing
@@ -1006,23 +1020,23 @@ describe('UserManagementUpdateComponent credential revocation controls', () => {
         fixture.detectChanges();
 
         const input = fixture.nativeElement.querySelector('#password') as HTMLInputElement;
-        const save = fixture.nativeElement.querySelector('[data-testid="save-user-button"]') as HTMLButtonElement;
+        const save = fixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
         const error = fixture.nativeElement.querySelector('[jhiTranslate="global.messages.validate.newpassword.maxbytes"]');
         expect(error).not.toBeNull();
         expect(input.getAttribute('aria-invalid')).toBe('true');
-        expect(save.disabled).toBe(true);
+        expect(save.getAttribute('aria-disabled')).toBe('true');
 
         password.setValue('ä'.repeat(36));
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[jhiTranslate="global.messages.validate.newpassword.maxbytes"]')).toBeNull();
         expect(input.getAttribute('aria-invalid')).toBeNull();
-        expect(save.disabled).toBe(false);
+        expect(save.getAttribute('aria-disabled')).toBe('false');
     });
 
     it.each([true, false])('explains an invalid email and blocks saving until it is corrected (new user: %s)', async (isNew) => {
         await render(new User(isNew ? undefined : 123, 'emailuser', 'Email', 'Test', 'valid@example.org', true, 'en', [Authority.STUDENT]));
         const email = fixture.nativeElement.querySelector('input#email') as HTMLInputElement;
-        const save = fixture.nativeElement.querySelector('[data-testid="save-user-button"]') as HTMLButtonElement;
+        const save = fixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
 
         email.value = 'abcde';
         email.dispatchEvent(new Event('input'));
@@ -1031,7 +1045,7 @@ describe('UserManagementUpdateComponent credential revocation controls', () => {
         expect(component.editForm.get('email')!.hasError('email')).toBe(true);
         expect(email.getAttribute('aria-invalid')).toBe('true');
         expect(fixture.nativeElement.querySelector('[jhiTranslate="global.messages.validate.email.invalid"]')).not.toBeNull();
-        expect(save.disabled).toBe(true);
+        expect(save.getAttribute('aria-disabled')).toBe('true');
 
         email.value = 'valid@example.org';
         email.dispatchEvent(new Event('input'));
@@ -1040,7 +1054,19 @@ describe('UserManagementUpdateComponent credential revocation controls', () => {
         expect(component.editForm.get('email')!.valid).toBe(true);
         expect(email.getAttribute('aria-invalid')).toBeNull();
         expect(fixture.nativeElement.querySelector('[jhiTranslate="global.messages.validate.email.invalid"]')).toBeNull();
-        expect(save.disabled).toBe(false);
+        expect(save.getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('names the fields that are missing before a new user can be created', async () => {
+        await render(new User(undefined, undefined, 'New', undefined, 'new@example.com', true, 'en', [Authority.STUDENT]));
+
+        expect(component['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['login', 'lastName']);
+
+        component.editForm.patchValue({ login: 'new user', lastName: 'User' });
+        expect(component['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['login']);
+
+        component.editForm.patchValue({ login: 'new_user' });
+        expect(component['invalidReasons']()).toEqual([]);
     });
 
     it('marks every required field with a marker hidden from assistive technology', async () => {

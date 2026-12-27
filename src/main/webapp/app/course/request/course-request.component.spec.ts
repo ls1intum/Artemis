@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { HttpErrorResponse } from '@angular/common/http';
+import { By } from '@angular/platform-browser';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective } from 'ng-mocks';
 import { CourseRequest } from 'app/course/request/course-request.model';
@@ -14,7 +16,8 @@ import { CourseForImportDTOPagingService } from 'app/course/shared/services/cour
 import { CourseRequestService } from 'app/course/request/course-request.service';
 import { CourseRequestFormComponent } from 'app/course/request/course-request-form.component';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { getSemesterDateRange } from 'app/foundation/util/semester-utils';
 
@@ -64,7 +67,12 @@ describe('CourseRequestComponent', () => {
         })
             .overrideComponent(CourseRequestComponent, {
                 set: {
-                    imports: [MockComponent(CourseRequestFormComponent), MockComponent(ButtonComponent), MockDirective(TranslateDirective)],
+                    imports: [
+                        MockComponent(CourseRequestFormComponent),
+                        MockComponent(FormFooterComponent),
+                        MockComponent(FormSectionComponent),
+                        MockDirective(TranslateDirective),
+                    ],
                 },
             })
             .compileComponents();
@@ -89,6 +97,38 @@ describe('CourseRequestComponent', () => {
 
         expect(component.dateRangeInvalid()).toBe(true);
         expect(courseRequestService.create).not.toHaveBeenCalled();
+    });
+
+    it('should name the fields that are missing in the footer and forget them once they are filled in', () => {
+        const fixture = TestBed.createComponent(CourseRequestComponent);
+        fixture.detectChanges();
+        const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+        const blockingFields = () => footer.invalidReasons().map((reason) => reason.field?.elementId);
+
+        expect(blockingFields()).toEqual(['title', 'shortName', 'reason']);
+
+        fixture.componentInstance.form.patchValue({ title: 'New Course', shortName: 'ABC', reason: 'A valid reason' });
+        fixture.detectChanges();
+
+        expect(blockingFields()).toEqual([]);
+    });
+
+    it('should name the end date in the footer until the course ends after it starts', () => {
+        component.form.patchValue({ title: 'New Course', shortName: 'ABC', reason: 'A valid reason', startDate: dayjs('2025-01-10'), endDate: dayjs('2025-01-05') });
+
+        expect(component['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['endDate-input']);
+
+        component.form.patchValue({ endDate: dayjs('2025-02-01') });
+
+        expect(component['invalidReasons']()).toEqual([]);
+    });
+
+    it('should go back to the courses on cancel', () => {
+        const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        component['cancel']();
+
+        expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/courses']);
     });
 
     it('should submit when the form is valid', () => {

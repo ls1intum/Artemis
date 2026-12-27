@@ -1,14 +1,13 @@
-import { Component, DestroyRef, OnInit, inject, input, output, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { concatMap, finalize, map, switchMap, take } from 'rxjs/operators';
+import { concatMap, finalize, map } from 'rxjs/operators';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { SortService } from 'app/foundation/service/sort.service';
-import { Observable, combineLatest, forkJoin, from } from 'rxjs';
+import { Observable, forkJoin, from } from 'rxjs';
 import { ExerciseUnitApi } from 'app/openapi/api/exercise-unit-api';
 import { toLectureUnit, toLectureUnitRequest } from 'app/lecture/shared/util/generated-lecture.util';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
@@ -19,6 +18,7 @@ import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 @Component({
     selector: 'jhi-create-exercise-unit',
@@ -33,11 +33,10 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
         TumAetUiTableLayoutComponent,
         TumAetUiTableSortableColumnComponent,
         ArtemisDatePipe,
+        ArtemisTranslatePipe,
     ],
 })
 export class CreateExerciseUnitComponent implements OnInit {
-    private readonly activatedRoute = inject(ActivatedRoute);
-    private readonly router = inject(Router);
     private readonly courseManagementService = inject(CourseManagementService);
     private readonly alertService = inject(AlertService);
     private readonly sortService = inject(SortService);
@@ -45,19 +44,13 @@ export class CreateExerciseUnitComponent implements OnInit {
 
     protected readonly faTimes = faTimes;
 
-    lectureId = input<number | undefined>(undefined);
-    courseId = input<number | undefined>(undefined);
-    hasCancelButton = input<boolean>();
-    shouldNavigateOnSubmit = input<boolean>(true);
+    readonly lectureId = input.required<number>();
+    readonly courseId = input.required<number>();
     /** Lets the lecture editor follow the create requests, also after this form is closed, so it asks before it is left while they run. */
     readonly trackRequest = input<<T>(request: Observable<T>) => Observable<T>>((request) => request);
 
     onCancel = output<void>();
     onExerciseUnitCreated = output<void>();
-
-    // Internal mutable copies of inputs for route param resolution
-    private resolvedLectureId = signal<number | undefined>(undefined);
-    private resolvedCourseId = signal<number | undefined>(undefined);
 
     readonly predicate = signal('type');
     /** Starts descending, which lists the exercises in the order this page always had. */
@@ -68,6 +61,8 @@ export class CreateExerciseUnitComponent implements OnInit {
     /** Whether the course has exercises at all, which tells an empty list apart from one whose exercises are all content already. */
     readonly hasCourseExercises = signal(false);
     exercisesToCreateUnitFor = signal<Exercise[]>([]);
+    /** Whether exercises are selected that are not added yet. */
+    readonly hasInput = computed(() => this.exercisesToCreateUnitFor().length > 0);
     /** Set once the form is closed; create requests that still run complete without it, and the page that follows them reloads its list. */
     private isDestroyed = false;
 
@@ -77,24 +72,12 @@ export class CreateExerciseUnitComponent implements OnInit {
 
     ngOnInit(): void {
         this.isLoading.set(true);
-        const lectureRoute = this.activatedRoute.parent!.parent!;
-        combineLatest([lectureRoute.paramMap, lectureRoute.parent!.paramMap])
-            .pipe(
-                take(1),
-                switchMap(([params, parentParams]) => {
-                    this.resolvedLectureId.set(this.lectureId() ?? Number(params.get('lectureId')));
-                    this.resolvedCourseId.set(this.courseId() ?? Number(parentParams.get('courseId')));
-
-                    const courseObservable = this.courseManagementService.findWithExercises(this.resolvedCourseId()!);
-                    const exerciseUnitObservable = this.exerciseUnitApi
-                        .getAllExerciseUnitsOfLecture(this.resolvedLectureId()!)
-                        .pipe(map((units) => units.map((unit) => toLectureUnit<ExerciseUnit>(unit))));
-                    return forkJoin([courseObservable, exerciseUnitObservable]);
-                }),
-                finalize(() => {
-                    this.isLoading.set(false);
-                }),
-            )
+        const courseObservable = this.courseManagementService.findWithExercises(this.courseId());
+        const exerciseUnitObservable = this.exerciseUnitApi
+            .getAllExerciseUnitsOfLecture(this.lectureId())
+            .pipe(map((units) => units.map((unit) => toLectureUnit<ExerciseUnit>(unit))));
+        forkJoin([courseObservable, exerciseUnitObservable])
+            .pipe(finalize(() => this.isLoading.set(false)))
             .subscribe({
                 next: ([courseResult, exerciseUnitResult]) => {
                     const allExercisesOfCourse = courseResult?.body?.exercises ? courseResult?.body?.exercises : [];
@@ -115,11 +98,9 @@ export class CreateExerciseUnitComponent implements OnInit {
 
         this.trackRequest()(
             from(exerciseUnitsToCreate).pipe(
-                concatMap((unit) => this.exerciseUnitApi.createExerciseUnit(this.resolvedLectureId()!, toLectureUnitRequest(unit))),
+                concatMap((unit) => this.exerciseUnitApi.createExerciseUnit(this.lectureId(), toLectureUnitRequest(unit))),
                 finalize(() => {
-                    if (this.shouldNavigateOnSubmit()) {
-                        void this.router.navigate(['../../'], { relativeTo: this.activatedRoute });
-                    } else if (!this.isDestroyed) {
+                    if (!this.isDestroyed) {
                         this.onExerciseUnitCreated.emit();
                     }
                 }),

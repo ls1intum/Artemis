@@ -15,11 +15,11 @@
     <ng-container *ngTemplateOutlet="courseFormTemplate" />
 } @else {
     <!-- Creating has no course shell yet, so the page brings the same frame: a title bar above the form, which fills the rest of the window. -->
-    <div class="course-create-layout" data-testid="course-create-layout">
-        <div id="course-create-title-bar" class="bg-(--module-bg) rounded-md px-4!">
-            <h1 id="jhi-course-heading-create" class="course-create-title" jhiTranslate="artemisApp.course.home.createLabel"></h1>
+    <div class="standalone-page" data-testid="course-create-layout">
+        <div id="course-create-title-bar" class="standalone-page__title-bar">
+            <h1 id="jhi-course-heading-create" class="standalone-page__title" jhiTranslate="artemisApp.course.home.createLabel"></h1>
         </div>
-        <div id="course-create-body" class="scrollable-content">
+        <div id="course-create-body" class="standalone-page__body scrollable-content">
             <ng-container *ngTemplateOutlet="courseFormTemplate" />
         </div>
     </div>

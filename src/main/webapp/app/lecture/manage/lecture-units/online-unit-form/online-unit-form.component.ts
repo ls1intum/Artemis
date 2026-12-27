@@ -6,7 +6,7 @@ import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { OnlineUnitApi } from 'app/openapi/api/online-unit-api';
 import { CompetencyLectureUnitLink } from 'app/atlas/shared/entities/competency.model';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { UnitFormChange } from 'app/lecture/manage/lecture-units/unit-form-change.model';
+import { UnitFormChange, hasFormInput } from 'app/lecture/manage/lecture-units/unit-form-change.model';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
@@ -66,7 +66,6 @@ export class OnlineUnitFormComponent extends LectureUnitReleaseDateFormDirective
 
     formSubmitted = output<OnlineUnitFormData>();
 
-    hasCancelButton = input<boolean>(false);
     onCancel = output<void>();
 
     /** Reports every change instead of offering Submit, for an item that is edited in place and saved automatically. */
@@ -89,6 +88,13 @@ export class OnlineUnitFormComponent extends LectureUnitReleaseDateFormDirective
 
     private readonly statusChanges = toSignal(this.form.statusChanges ?? 'INVALID');
     isFormValid = computed(() => this.statusChanges() === 'VALID' && this.isReleaseDateTextValid());
+
+    private readonly formEvent = toSignal(this.form.events);
+    /** Whether the form of a new item holds anything the user entered. */
+    readonly hasInput = computed(() => {
+        this.formEvent();
+        return hasFormInput(this.form) || !this.isReleaseDateTextValid();
+    });
 
     // Tracks the formData reference already applied to the form so the patching effect stays idempotent.
     private appliedFormData?: OnlineUnitFormData;
