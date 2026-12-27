@@ -51,7 +51,7 @@
                             <td>{{ notification.id }}</td>
                             <td>{{ notification.title }}</td>
                             <td>{{ notification.text }}</td>
-                            <td>{{ notification.type }}</td>
+                            <td>{{ 'artemisApp.systemNotification.types.' + notification.type | artemisTranslate }}</td>
                             <td>
                                 @switch (getNotificationState(notification)) {
                                     @case (ACTIVE) {

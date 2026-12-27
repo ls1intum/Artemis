@@ -30,7 +30,7 @@ test.describe('Internal user creation', { tag: '@fast' }, () => {
                 }
 
                 const creationResponse = page.waitForResponse((response) => response.url().endsWith('/api/account/admin/users') && response.request().method() === 'POST');
-                await page.getByTestId('save-user-button').click();
+                await page.locator('#save-entity').click();
                 const response = await creationResponse;
                 expect(response.request().postDataJSON()).not.toHaveProperty('password');
                 expect(response.status()).toBe(201);

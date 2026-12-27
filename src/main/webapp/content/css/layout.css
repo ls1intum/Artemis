@@ -112,8 +112,8 @@
  * its scrollbar, therefore end at the bar, which is always visible, instead of running behind a bar that sticks to the
  * bottom of a region that scrolls as a whole.
  *
- * Inside a content card (`scrollable-content`: the card of the course shell, the content of an exam) the page fills the
- * card, so the bar sits at the bottom edge of the card and the dividers around the card stay as they are. The card stops
+ * Inside a content card (`scrollable-content`: the card of the course shell, the content of an exam; `admin-body`: the one of the
+ * administration) the page fills the card, so the bar sits at the bottom edge of the card and the dividers around the card stay as they are. The card stops
  * scrolling itself then. The page is placed relative to the card rather than sized with a percentage, so it does not
  * depend on the elements between the two. The content takes over the padding of the card, so the headline bar that sticks
  * to the top of the content (`top: -1rem`) behaves as it did when the card scrolled.
@@ -317,12 +317,12 @@ jhi-form-fold + jhi-form-fold {
     }
 }
 
-.scrollable-content:has(.page-scroll-layout) {
+:is(.scrollable-content, .admin-body):has(.page-scroll-layout) {
     position: relative;
     overflow: hidden;
 }
 
-.scrollable-content:has(.page-scroll-layout) .page-scroll-layout {
+:is(.scrollable-content, .admin-body):has(.page-scroll-layout) .page-scroll-layout {
     position: absolute;
     inset: 0;
 }
