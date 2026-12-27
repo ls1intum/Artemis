@@ -285,11 +285,6 @@ public class ConversationUtilService {
         conversationPost.setAnswers(createBasicAnswers(conversationPost, userPrefix));
         postRepository.save(conversationPost);
 
-        Post studentConversationPost = posts.stream().filter(coursePost -> coursePost.getConversation() != null && coursePost.getAuthor().getLogin().contains("student"))
-                .findFirst().orElseThrow();
-        studentConversationPost.setAnswers(createBasicAnswers(studentConversationPost, userPrefix));
-        postRepository.save(studentConversationPost);
-
         Post plagiarismPost = posts.stream().filter(coursePost -> coursePost.getPlagiarismCase() != null).findFirst().orElseThrow();
         plagiarismPost.setAnswers(createBasicAnswers(plagiarismPost, userPrefix));
         plagiarismPost.getAnswers().addAll(createBasicAnswers(plagiarismPost, userPrefix));

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
-import java.io.IOException;
 import java.net.URI;
 import java.time.ZonedDateTime;
 
@@ -74,7 +73,7 @@ class ForwardedMessageResourceIntegrationTest extends AbstractConversationTest {
     private User testUser;
 
     @BeforeEach
-    void setUp() throws IOException {
+    void setUp() {
         userUtilService.addUsers(TEST_PREFIX, 2, 0, 0, 0);
         exampleCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         exampleCourse.setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);

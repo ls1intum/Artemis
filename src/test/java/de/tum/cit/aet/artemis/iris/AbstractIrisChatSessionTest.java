@@ -18,7 +18,6 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
-import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
@@ -40,9 +39,6 @@ public abstract class AbstractIrisChatSessionTest extends AbstractIrisIntegratio
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
-
-    @Autowired
-    private ProgrammingExerciseParticipationUtilService programmingExerciseParticipationUtilService;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
@@ -79,9 +75,8 @@ public abstract class AbstractIrisChatSessionTest extends AbstractIrisIntegratio
         studentParticipation.setParticipant(userUtilService.getUserByLogin(prefix + "student1"));
         studentParticipationRepository.save(studentParticipation);
 
-        programmingExercise = programmingExerciseParticipationUtilService.storeWithParticipations(
-                ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course),
-                ProgrammingExerciseFactory.generateDefaultBuildConfig());
+        programmingExercise = programmingExerciseUtilService
+                .storeWithoutParticipations(ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course));
         lecture = lectureUtilService.createLecture(course);
 
         activateIrisGlobally();

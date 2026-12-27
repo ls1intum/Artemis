@@ -115,8 +115,8 @@ public class TestEntityStore {
     }
 
     /**
-     * Runs a part of the test setup in one transaction. Use it only for storing new data: queries inside of it return the instances that the setup has just stored
-     * and do not read them again.
+     * Runs a part of the test setup in one transaction. Queries inside of it return the instances that are already loaded, with the values that they have in memory.
+     * Never use it for the operation under test, which needs the transactions that it has in production.
      *
      * @param setup stores the data
      * @param <T>   the type of the result

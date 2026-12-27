@@ -50,7 +50,7 @@ import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
-import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
@@ -92,7 +92,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     private CompetencyUtilService competencyUtilService;
 
     @Autowired
-    private ProgrammingExerciseParticipationUtilService programmingExerciseParticipationUtilService;
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
 
     private Lecture lecture1;
 
@@ -111,9 +111,8 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         userUtilService.addUsers(TEST_PREFIX, 2, 1, 1, 1);
         Course course1 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         // a programming exercise, so the projection's programming-only fields (IDE flags, language, final test date, feedback view settings) are covered
-        this.exerciseOfCourse1 = programmingExerciseParticipationUtilService.storeWithParticipations(
-                ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course1),
-                ProgrammingExerciseFactory.generateDefaultBuildConfig());
+        this.exerciseOfCourse1 = programmingExerciseUtilService
+                .storeWithoutParticipations(ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5), course1));
         this.lecture1 = lectureUtilService.createLecture(course1);
         var lecture2 = lectureUtilService.createLecture(course1);
 

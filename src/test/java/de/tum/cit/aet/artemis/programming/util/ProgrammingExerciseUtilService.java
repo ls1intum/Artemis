@@ -143,6 +143,20 @@ public class ProgrammingExerciseUtilService {
     @Autowired
     private SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository;
 
+    /**
+     * Stores a new programming exercise with its settings and the default build configuration, but without participations and repositories.
+     *
+     * @param newExercise The exercise, which must not be stored yet.
+     * @return The given exercise, which is stored now.
+     */
+    public ProgrammingExercise storeWithoutParticipations(ProgrammingExercise newExercise) {
+        return testEntityStore.inOneTransaction(() -> {
+            ProgrammingExercise storedExercise = testEntityStore.store(newExercise);
+            programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), storedExercise);
+            return storedExercise;
+        });
+    }
+
     public ProgrammingExercise createSampleProgrammingExercise(Course course) {
         return createSampleProgrammingExercise(course, "Title", "Shortname");
     }

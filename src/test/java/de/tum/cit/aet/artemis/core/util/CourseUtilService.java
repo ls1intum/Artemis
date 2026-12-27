@@ -507,9 +507,10 @@ public class CourseUtilService {
         for (int i = 1; i <= numberOfTutorParticipations; i++) {
             var exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(exampleModel, exercise, true));
             exampleSubmission.assessmentExplanation("exp");
-            exampleSubmission.setTutorParticipations(new HashSet<>(tutorParticipations));
             exampleSubmissionRepo.save(exampleSubmission);
+            tutorParticipations.forEach(tutorParticipation -> tutorParticipation.addTrainedExampleSubmissions(exampleSubmission));
         }
+        tutorParticipationRepo.saveAll(tutorParticipations);
     }
 
     private void addParticipationsWithResults(Course course, String userPrefix) {

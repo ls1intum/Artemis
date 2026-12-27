@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.athena.service.connectors;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,11 +12,13 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.test.web.client.RequestMatcher;
 
@@ -76,6 +79,8 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
 
     private User student;
 
+    private User secondStudent;
+
     private TextExercise textExercise;
 
     private ProgrammingExercise programmingExercise;
@@ -83,7 +88,9 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
     @BeforeEach
     void setUp() {
         athenaRequestMockProvider.enableMockingOfRequests();
-        student = userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 0).getFirst();
+        List<User> students = userUtilService.addUsers(TEST_PREFIX, 2, 0, 0, 0);
+        student = students.getFirst();
+        secondStudent = students.get(1);
 
         athenaSubmissionSendingService = createService(submissionRepository);
 
@@ -116,10 +123,14 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
         return submission;
     }
 
+    private Submission saveTextSubmission(User participant) {
+        var participation = studentParticipationRepository.save(ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise, participant));
+        return submissionRepository.save(newTextSubmission(participation));
+    }
+
     @Test
     void testSendTextSubmissionsSuccess() {
-        var participation = studentParticipationRepository.save(ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise, student));
-        submissionRepository.save(newTextSubmission(participation));
+        saveTextSubmission(student);
         athenaRequestMockProvider.mockSendSubmissionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
                 jsonPath("$.exercise.title").value(textExercise.getTitle()), jsonPath("$.exercise.maxPoints").value(textExercise.getMaxPoints()),
                 jsonPath("$.exercise.bonusPoints").value(textExercise.getBonusPoints()), jsonPath("$.exercise.gradingInstructions").value(textExercise.getGradingInstructions()),
@@ -178,6 +189,18 @@ class AthenaSubmissionSendingServiceTest extends AbstractAthenaTest {
         createService(pagedSubmissions).sendSubmissions(textExercise);
 
         athenaRequestMockProvider.verify();
+    }
+
+    @Test
+    void testPagesOfLatestSubmissionsAreComplete() {
+        Submission first = saveTextSubmission(student);
+        Submission second = saveTextSubmission(secondStudent);
+
+        var firstPage = submissionRepository.findLatestSubmittedSubmissionsByExerciseId(textExercise.getId(), PageRequest.of(0, 1));
+        var secondPage = submissionRepository.findLatestSubmittedSubmissionsByExerciseId(textExercise.getId(), PageRequest.of(1, 1));
+
+        assertThat(firstPage.getTotalElements()).isEqualTo(2);
+        assertThat(Stream.concat(firstPage.stream(), secondPage.stream())).extracting(Submission::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
     }
 
     private static RequestMatcher sendsSubmissions(int firstId, int lastId) {
