@@ -15262,16 +15262,6 @@ components:
     TranscriptionStatus:
       type: string
       enum: [PENDING, COMPLETED, FAILED]
-    CompetencyProgressConfidenceReason:
-      type: string
-      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
-        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
-    CompetencyProgress:
-      type: object
-      properties:
-        progress: {type: number, format: double}
-        confidence: {type: number, format: double}
-        confidenceReason: {$ref: '#/components/schemas/CompetencyProgressConfidenceReason'}
     LectureUnitSplit:
       type: object
       properties:

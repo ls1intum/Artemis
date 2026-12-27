@@ -322,7 +322,7 @@ export const toCompetency = (dto: CourseCompetencyResponse): Competency => mapCo
 
 export const toPrerequisite = (dto: CourseCompetencyResponse): Prerequisite => mapCourseCompetencyBase(dto, new Prerequisite());
 
-export const toCompetencyProgress = (dto: CompetencyProgressResponse): CompetencyProgress => ({
+const toCompetencyProgress = (dto: CompetencyProgressResponse): CompetencyProgress => ({
     progress: dto.progress,
     confidence: dto.confidence,
     confidenceReason: dto.confidenceReason ? confidenceReasonByValue[dto.confidenceReason] : undefined,
