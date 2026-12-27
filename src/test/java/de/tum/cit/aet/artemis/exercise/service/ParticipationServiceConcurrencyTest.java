@@ -17,15 +17,17 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
+import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 
 /**
- * Two members of the same team starting an exercise at the same moment.
+ * Overlapping starts by teammates or by a student joining a quiz twice.
  * <p>
  * startExercise looks for an existing participation and creates one when it finds none, and those two steps are not
  * atomic. For a team exercise the overlap is the ordinary case rather than a corner one - two teammates opening the
@@ -78,6 +80,21 @@ class ParticipationServiceConcurrencyTest {
         participation.setExercise(exercise);
         participation.setInitializationState(InitializationState.INITIALIZED);
         return participation;
+    }
+
+    @Test
+    void duplicateWaitingRoomJoinLeavesTheExistingSubmissionAlone() {
+        var quiz = new QuizExercise();
+        quiz.setId(EXERCISE_ID);
+        var student = new User();
+        student.setId(42L);
+        // Another tab created the participation between the attempt lookup and the insert.
+        when(participationRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate participation"));
+        when(participationRepository.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(EXERCISE_ID, student.getId(), false))
+                .thenReturn(Optional.of(new StudentParticipation()));
+
+        assertThat(participationService.tryStartWaitingQuiz(quiz, student)).isEmpty();
+        verify(submissionRepository, never()).initializeSubmission(any(), any(), any());
     }
 
     @Test

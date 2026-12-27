@@ -513,6 +513,22 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(participationRepository.findByExerciseId(examQuiz.getId())).isEmpty();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void rejoinRespectsAssignedBatchWhenAnotherBatchHasStarted() throws Exception {
+        var quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusMinutes(1), ZonedDateTime.now().plusHours(1), QuizMode.SYNCHRONIZED);
+        var assignedBatch = quizBatchService.save(QuizExerciseFactory.generateQuizBatch(quiz, ZonedDateTime.now().plusMinutes(10)));
+        var submission = new QuizSubmission();
+        submission.setQuizBatch(assignedBatch.getId());
+        participationUtilService.addSubmission(quiz, submission, TEST_PREFIX + "student1");
+
+        var rejoin = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quiz.getId() + "/start-participation", null, JsonNode.class, HttpStatus.OK);
+
+        assertThat(rejoin.at("/exercise/quizBatches/0/id").asLong()).isEqualTo(assignedBatch.getId());
+        assertThat(rejoin.path("quizQuestionsType").asString()).isEqualTo("before-quiz-start");
+        assertThat(rejoin.path("exercise").has("quizQuestions")).isFalse();
+    }
+
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     @EnumSource
@@ -532,7 +548,13 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
                 HttpStatus.OK);
 
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from result "));
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).hasSize(1);
+        if (quizMode == QuizMode.SYNCHRONIZED) {
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_batch "));
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join quiz_batch ")).hasSize(1);
+        }
+        else {
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).hasSize(1);
+        }
 
         MvcResult participationResponse = request.performMvcRequest(post("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation")).andExpect(status().isOk())
                 .andReturn();

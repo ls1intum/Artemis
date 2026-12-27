@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.Comparator;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -97,7 +98,9 @@ public class QuizParticipationResource {
     @EnforceAtLeastStudentInExercise
     public ResponseEntity<StudentQuizParticipationDTO> startParticipation(@PathVariable Long exerciseId) {
         log.debug("REST request to start quiz exercise participation : {}", exerciseId);
-        QuizExercise exercise = quizExerciseRepository.findByIdWithQuestionsElseThrow(exerciseId);
+        // With multiple batches, the regular lookup must honor the student's previous assignment.
+        var synchronizedQuiz = quizExerciseRepository.findSynchronizedCourseQuizWithBatch(exerciseId).filter(quiz -> quiz.getQuizBatches().size() <= 1);
+        QuizExercise exercise = synchronizedQuiz.orElseGet(() -> quizExerciseRepository.findByIdWithQuestionsElseThrow(exerciseId));
 
         if (exercise.isExamExercise()) {
             throw new BadRequestAlertException("The participation in a quiz of an exam is started through the exam", "quizExercise", "examQuizNotStartable");
@@ -109,8 +112,16 @@ public class QuizParticipationResource {
 
         User user = userRepository.getUserWithAuthorities();
 
-        var quizBatch = quizBatchService.getQuizBatchTimingForStudent(exercise, user.getLogin());
+        var quizBatch = synchronizedQuiz.isPresent() ? Optional.of(quizBatchService.getOrCreateSynchronizedQuizBatch(exercise))
+                : quizBatchService.getQuizBatchTimingForStudent(exercise, user.getLogin());
         exercise.setQuizBatches(quizBatch.stream().collect(Collectors.toSet()));
+
+        if (synchronizedQuiz.isPresent() && !exercise.isQuizEnded() && !quizBatch.orElseThrow().isStarted()) {
+            var fresh = participationService.tryStartWaitingQuiz(exercise, user);
+            if (fresh.isPresent() && !exercise.isQuizEnded() && !quizBatch.orElseThrow().isStarted()) {
+                return ResponseEntity.ok(StudentQuizParticipationWithoutQuestionsDTO.of(fresh.get()));
+            }
+        }
 
         StudentParticipation participation = participationService.startExercise(exercise, user, true);
 
@@ -121,13 +132,19 @@ public class QuizParticipationResource {
         submission.setResults(Set.of(result));
         participation.setSubmissions(Set.of(submission));
 
+        boolean ended = exercise.isQuizEnded();
+        boolean started = quizBatch.isPresent() && quizBatch.get().isStarted();
+        if (synchronizedQuiz.isPresent() && (ended || started)) {
+            exercise = quizExerciseRepository.findByIdWithQuestionsElseThrow(exerciseId);
+            exercise.setQuizBatches(quizBatch.stream().collect(Collectors.toSet()));
+        }
         participation.setExercise(exercise);
 
         StudentQuizParticipationDTO responseDTO;
-        if (exercise.isQuizEnded()) {
+        if (ended) {
             responseDTO = StudentQuizParticipationWithSolutionsDTO.of(participation);
         }
-        else if (quizBatch.isPresent() && quizBatch.get().isStarted()) {
+        else if (started) {
             responseDTO = StudentQuizParticipationWithQuestionsDTO.of(participation);
         }
         else {

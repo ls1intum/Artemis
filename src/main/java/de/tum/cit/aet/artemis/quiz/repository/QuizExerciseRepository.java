@@ -91,6 +91,18 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions", "categories", "competencyLinks.competency", "quizBatches", "gradingCriteria", "exerciseVariantGroup" })
     Optional<QuizExercise> findWithEagerQuestionsAndCompetenciesAndBatchesAndGradingCriteriaById(Long quizExerciseId);
 
+    // Only synchronized quizzes share a single batch. Fetching all batches of an individual quiz would load one per student.
+    @Query("""
+            SELECT q
+            FROM QuizExercise q
+                JOIN FETCH q.course
+                LEFT JOIN FETCH q.quizBatches
+            WHERE q.id = :exerciseId
+                AND q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.SYNCHRONIZED
+                AND q.exerciseGroup IS NULL
+            """)
+    Optional<QuizExercise> findSynchronizedCourseQuizWithBatch(long exerciseId);
+
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions", "exerciseGroup.exam.course" })
     Optional<QuizExercise> findWithEagerQuestionsById(Long quizExerciseId);
 
