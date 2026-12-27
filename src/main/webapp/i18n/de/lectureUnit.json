@@ -319,10 +319,10 @@
         "exerciseUnit": {
             "created": "Übung mit Vorlesung verbunden",
             "createExerciseUnit": {
-                "description": "Wähle alle Übungen zur Verbindung mit der Vorlesung aus.",
+                "description": "Wähle die Aufgaben aus, die du dieser Vorlesung hinzufügen möchtest.",
                 "select": "Auswählen",
-                "noExercises": "Alle Übungen des Kurses sind bereits Inhalte dieser Vorlesung.",
-                "noCourseExercises": "Der Kurs hat noch keine Übungen."
+                "noExercises": "Alle Aufgaben des Kurses sind bereits Inhalte dieser Vorlesung.",
+                "noCourseExercises": "Der Kurs hat noch keine Aufgaben."
             },
             "delete": {
                 "question": "Willst du wirklich die Verknüpfung mit der Übung <strong>{{ title }}</strong> entfernen? Die Übung bleibt erhalten! Du kannst diese Aktion nicht rückgängig machen!",

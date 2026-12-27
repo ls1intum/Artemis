@@ -319,7 +319,7 @@
         "exerciseUnit": {
             "created": "Exercise connected with lecture",
             "createExerciseUnit": {
-                "description": "Select all the Exercises to connect with the Lecture.",
+                "description": "Select the exercises to add to this lecture.",
                 "select": "Select",
                 "noExercises": "Every exercise of the course is already content of this lecture.",
                 "noCourseExercises": "The course has no exercises yet."

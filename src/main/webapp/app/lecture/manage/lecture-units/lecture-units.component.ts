@@ -148,7 +148,12 @@ export class LectureUpdateUnitsComponent implements OnInit {
     textUnitForm = viewChild(TextUnitFormComponent);
     onlineUnitForm = viewChild(OnlineUnitFormComponent);
     attachmentVideoUnitForm = viewChild(AttachmentVideoUnitFormComponent);
+    private readonly exerciseUnitForm = viewChild(CreateExerciseUnitComponent);
     isUnitConfigurationValid = computed(() => {
+        // The form of a new item is no mistake of the user while it is still empty.
+        if (this.isCreationFormOpen() && !this.hasUnsavedNewItem()) {
+            return true;
+        }
         return (
             (this.textUnitForm()?.isFormValid() || !this.isTextUnitFormOpen()) &&
             (this.onlineUnitForm()?.isFormValid() || !this.isOnlineUnitFormOpen()) &&
@@ -279,12 +284,22 @@ export class LectureUpdateUnitsComponent implements OnInit {
     });
     /** Whether a save of the item runs or waits. */
     readonly isSaving = computed(() => this.isSaveInFlight() || !!this.pendingDetails() || this.pendingConfirmed().length > 0);
+    /** Whether the form of a new item is open, which the user saves with a button of its own. */
+    readonly isCreationFormOpen = computed(() => this.isAnyUnitFormOpen() && !this.isEditingLectureUnit());
+    /** Whether the form of a new item holds input that was neither added yet nor is being sent. */
+    private readonly hasUnsavedNewItem = computed(
+        () =>
+            this.isCreationFormOpen() &&
+            !this.isCreatingUnit() &&
+            [this.textUnitForm(), this.onlineUnitForm(), this.attachmentVideoUnitForm(), this.exerciseUnitForm()].some((form) => form?.hasInput()),
+    );
     /**
-     * Whether leaving the page now would lose a change of the item that is edited in place: one that failed, a form that cannot be saved,
-     * or a new video link that was not confirmed. The user has to decide about such a change.
+     * Whether leaving the page now would lose content: a new item that was not added yet, or a change of the item that is edited in place,
+     * such as one that failed, a form that cannot be saved, or a new video link that was not confirmed. The user has to decide about it.
      */
     readonly hasUnsavedContent = computed(
         () =>
+            this.hasUnsavedNewItem() ||
             !!this.saveFailure() ||
             this.heldConfirmed().length > 0 ||
             this.isFormInvalid() ||
@@ -377,7 +392,8 @@ export class LectureUpdateUnitsComponent implements OnInit {
     }
 
     /**
-     * Opens the form of a new item of the given kind. An item that is edited in place is saved and closed first.
+     * Opens the form of a new item of the given kind. An item that is edited in place is saved and closed first, and input of another new
+     * item is only discarded when the user agrees.
      * @param type the kind of item to create
      */
     onCreateLectureUnit(type: LectureUnitType) {
@@ -388,10 +404,35 @@ export class LectureUpdateUnitsComponent implements OnInit {
             this.saveAndCloseEditor(() => this.openCreationForm(type));
             return;
         }
-        if (type === LectureUnitType.ATTACHMENT_VIDEO && this.isAttachmentVideoUnitFormOpen()) {
+        const isAlreadyOpen = {
+            [LectureUnitType.TEXT]: this.isTextUnitFormOpen(),
+            [LectureUnitType.EXERCISE]: this.isExerciseUnitFormOpen(),
+            [LectureUnitType.ONLINE]: this.isOnlineUnitFormOpen(),
+            [LectureUnitType.ATTACHMENT_VIDEO]: this.isAttachmentVideoUnitFormOpen(),
+        };
+        if (!isAlreadyOpen[type]) {
+            this.afterDiscardingNewItem(() => this.openCreationForm(type));
+        }
+    }
+
+    /** Runs the action that closes the form of a new item; when the form holds input, the user is asked first. */
+    private afterDiscardingNewItem(action: () => void): void {
+        if (this.isCreationFormOpen()) {
+            this.textUnitForm()?.flushPendingEdits();
+        }
+        if (!this.hasUnsavedNewItem()) {
+            action();
             return;
         }
-        this.openCreationForm(type);
+        this.confirmation.confirm({
+            header: this.translate.instant('artemisApp.lecture.discardNewItemModal.title'),
+            message: this.translate.instant('artemisApp.lecture.discardNewItemModal.message'),
+            icon: faTriangleExclamation,
+            acceptLabel: this.translate.instant('artemisApp.lecture.discardNewItemModal.discard'),
+            acceptSeverity: 'danger',
+            rejectLabel: this.translate.instant('artemisApp.lecture.dismissChangesModal.keepEditing'),
+            accept: action,
+        });
     }
 
     private openCreationForm(type: LectureUnitType) {
@@ -591,7 +632,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
             this.saveAndCloseEditor(() => this.openEditor(lectureUnit));
             return;
         }
-        this.openEditor(lectureUnit);
+        this.afterDiscardingNewItem(() => this.openEditor(lectureUnit));
     }
 
     private openEditor(lectureUnit: LectureUnit, recording?: File) {

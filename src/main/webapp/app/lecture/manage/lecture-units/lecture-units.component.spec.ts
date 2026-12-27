@@ -1224,6 +1224,82 @@ describe('LectureUpdateUnitsComponent', () => {
         });
     });
 
+    describe('a new item that was not added yet', () => {
+        let hasInput: ReturnType<typeof signal<boolean>>;
+        let flushPendingEdits: Mock;
+        const request = () => TestBed.inject(TumAetUiConfirmationService).request(undefined);
+
+        beforeEach(() => {
+            hasInput = signal(false) as ReturnType<typeof signal<boolean>>;
+            flushPendingEdits = vi.fn();
+            wizardUnitComponent.textUnitForm = computed(() =>
+                wizardUnitComponent.isTextUnitFormOpen() ? ({ hasInput, flushPendingEdits, isFormValid: () => false } as unknown as TextUnitFormComponent) : undefined,
+            );
+            wizardUnitComponent.onCreateLectureUnit(LectureUnitType.TEXT);
+        });
+
+        it('should count as unsaved content, and as invalid, only once it holds input', () => {
+            expect(wizardUnitComponent.isCreationFormOpen()).toBe(true);
+            expect(wizardUnitComponent.hasUnsavedContent()).toBe(false);
+            expect(wizardUnitComponent.isUnitConfigurationValid()).toBe(true);
+
+            hasInput.set(true);
+
+            expect(wizardUnitComponent.hasUnsavedContent()).toBe(true);
+            expect(wizardUnitComponent.isUnitConfigurationValid()).toBe(false);
+        });
+
+        it('should not count as unsaved content while it is being sent, but again when that failed', () => {
+            hasInput.set(true);
+            const response = new Subject<GeneratedTextUnit>();
+            vi.spyOn(TestBed.inject(TextUnitApi), 'createTextUnit').mockReturnValue(response as never);
+
+            wizardUnitComponent.createTextUnit({ name: 'Reading' });
+            expect(wizardUnitComponent.hasUnsavedContent()).toBe(false);
+            expect(wizardUnitComponent.isSavingContent()).toBe(true);
+
+            response.error(new HttpErrorResponse({ status: 500 }));
+            expect(wizardUnitComponent.hasUnsavedContent()).toBe(true);
+        });
+
+        it('should be replaced by another new item without asking while it is empty', () => {
+            wizardUnitComponent.onCreateLectureUnit(LectureUnitType.ONLINE);
+
+            expect(request()).toBeUndefined();
+            expect(wizardUnitComponent.isOnlineUnitFormOpen()).toBe(true);
+            expect(wizardUnitComponent.isTextUnitFormOpen()).toBe(false);
+        });
+
+        it.each(['another new item', 'an existing item'])('should be discarded for %s only when the user agrees', (target) => {
+            hasInput.set(true);
+            const open = () =>
+                target === 'another new item' ? wizardUnitComponent.onCreateLectureUnit(LectureUnitType.ONLINE) : wizardUnitComponent.startEditLectureUnit(existingItem);
+            const existingItem = new OnlineUnit();
+            existingItem.id = 4;
+
+            open();
+            expect(flushPendingEdits).toHaveBeenCalled();
+            expect(wizardUnitComponent.isTextUnitFormOpen()).toBe(true);
+            request()!.reject?.();
+            expect(wizardUnitComponent.isTextUnitFormOpen()).toBe(true);
+
+            open();
+            request()!.accept?.();
+            expect(wizardUnitComponent.isTextUnitFormOpen()).toBe(false);
+            expect(wizardUnitComponent.isOnlineUnitFormOpen()).toBe(true);
+            expect(wizardUnitComponent.isEditingLectureUnit()).toBe(target === 'an existing item');
+        });
+
+        it('should stay as it is when its kind is chosen again', () => {
+            hasInput.set(true);
+
+            wizardUnitComponent.onCreateLectureUnit(LectureUnitType.TEXT);
+
+            expect(request()).toBeUndefined();
+            expect(wizardUnitComponent.isTextUnitFormOpen()).toBe(true);
+        });
+    });
+
     describe('editing an item in place', () => {
         let textUnitApi: TextUnitApi;
 

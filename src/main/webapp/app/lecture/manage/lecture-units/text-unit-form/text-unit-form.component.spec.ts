@@ -285,6 +285,24 @@ describe('TextUnitFormComponent', () => {
         });
     });
 
+    it('should know whether a new item holds input, and add text the markdown editor has not reported yet', () => {
+        textUnitFormComponentFixture.detectChanges();
+        expect(textUnitFormComponent.hasInput()).toBe(false);
+
+        textUnitFormComponent.nameControl!.setValue('Reading');
+        expect(textUnitFormComponent.hasInput()).toBe(true);
+        textUnitFormComponent.nameControl!.setValue('');
+        expect(textUnitFormComponent.hasInput()).toBe(false);
+
+        (textUnitFormComponent as unknown as { markdownEditor: () => unknown }).markdownEditor = () => ({ monacoEditor: () => ({ getText: () => 'Typed just now' }) });
+        const submitted = vi.fn();
+        textUnitFormComponent.formSubmitted.subscribe(submitted);
+        textUnitFormComponent.submitForm();
+
+        expect(submitted).toHaveBeenCalledWith(expect.objectContaining({ content: 'Typed just now' }));
+        expect(textUnitFormComponent.hasInput()).toBe(true);
+    });
+
     it('should not offer a draft from the browser for an item that saves itself', async () => {
         const routerMock: MockRouter = TestBed.inject<MockRouter>(Router as any);
         routerMock.setUrl('/test');

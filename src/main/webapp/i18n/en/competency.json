@@ -121,7 +121,7 @@
             },
             "link": {
                 "title": "Linked Competencies",
-                "lectureUnit": "Students can find linked units on competency pages. Completing a unit counts toward progress and mastery.",
+                "lectureUnit": "Students can find this content on the pages of the linked competencies. Completing it counts toward progress and mastery.",
                 "exercise": "Exercise scores count toward progress in linked competencies. You can use mastery to decide what to revisit.",
                 "search": "Search competencies",
                 "searchHint": "Title or description",

@@ -93,10 +93,13 @@ describe('CreateExerciseUnitComponent', () => {
 
         const tableRows = createExerciseUnitComponentFixture.debugElement.queryAll(By.css('tbody > tr'));
         expect(tableRows).toHaveLength(5);
+        expect(tableRows[3].nativeElement.textContent).toContain('artemisApp.exerciseDetail.types.file-upload');
+        expect(createExerciseUnitComponent.hasInput()).toBe(false);
         tableRows[0].nativeElement.click(); // textExercise
         tableRows[1].nativeElement.click(); // programmingExercise
         tableRows[2].nativeElement.click(); // quizExercise
         expect(createExerciseUnitComponent.exercisesToCreateUnitFor()).toHaveLength(3);
+        expect(createExerciseUnitComponent.hasInput()).toBe(true);
         expect(createExerciseUnitComponent.exercisesAvailableForUnitCreation()[0].id).toEqual(textExercise.id);
         expect(createExerciseUnitComponent.exercisesAvailableForUnitCreation()[1].id).toEqual(programmingExercise.id);
         expect(createExerciseUnitComponent.exercisesAvailableForUnitCreation()[2].id).toEqual(quizExercise.id);

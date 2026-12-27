@@ -38,7 +38,7 @@
                                 (checkedChange)="selectExerciseForUnitCreation(exercise)"
                             />
                         </td>
-                        <td>{{ exercise.type ?? '' }}</td>
+                        <td>{{ 'artemisApp.exerciseDetail.types.' + exercise.type | artemisTranslate }}</td>
                         <td>{{ exercise.title ?? '' }}</td>
                         <td>{{ exercise.shortName ?? '' }}</td>
                         <td>{{ exercise.releaseDate | artemisDate }}</td>
@@ -51,7 +51,7 @@
     </tumaet-ui-table-layout>
     <div class="flex flex-wrap gap-2">
         <button tumAetUiButton id="createButton" type="button" [disabled]="exercisesToCreateUnitFor().length === 0" (click)="createExerciseUnits()">
-            <span jhiTranslate="entity.action.submit"></span>
+            <span jhiTranslate="entity.action.add"></span>
         </button>
         <button tumAetUiButton type="button" severity="secondary" (click)="cancelForm()">
             <fa-icon [icon]="faTimes" />

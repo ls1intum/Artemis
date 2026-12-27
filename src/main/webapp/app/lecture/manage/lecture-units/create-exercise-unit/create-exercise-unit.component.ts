@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -18,6 +18,7 @@ import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 @Component({
     selector: 'jhi-create-exercise-unit',
@@ -32,6 +33,7 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
         TumAetUiTableLayoutComponent,
         TumAetUiTableSortableColumnComponent,
         ArtemisDatePipe,
+        ArtemisTranslatePipe,
     ],
 })
 export class CreateExerciseUnitComponent implements OnInit {
@@ -59,6 +61,8 @@ export class CreateExerciseUnitComponent implements OnInit {
     /** Whether the course has exercises at all, which tells an empty list apart from one whose exercises are all content already. */
     readonly hasCourseExercises = signal(false);
     exercisesToCreateUnitFor = signal<Exercise[]>([]);
+    /** Whether exercises are selected that are not added yet. */
+    readonly hasInput = computed(() => this.exercisesToCreateUnitFor().length > 0);
     /** Set once the form is closed; create requests that still run complete without it, and the page that follows them reloads its list. */
     private isDestroyed = false;
 
