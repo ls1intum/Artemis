@@ -66,8 +66,8 @@
                     "description": "Enables the Deimos module that lets instructors screen programming-exercise participations for malicious behavior using an LLM."
                 },
                 "serverProblemStatements": {
-                    "name": "Server-rendered problem statements",
-                    "description": "Renders exercise statements, formulas and diagrams on the server."
+                    "name": "Server-rendered texts",
+                    "description": "Renders formatted texts, formulas and diagrams on the server."
                 },
                 "exam": {
                     "name": "Exam Mode",
