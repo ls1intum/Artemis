@@ -58,9 +58,7 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
 
     @AfterEach
     void resumeBuildAgent() {
-        sharedQueueProcessingService.setPauseState(false);
-        sharedQueueProcessingService.resetInitializedState();
-        sharedQueueProcessingService.init();
+        startIdleBuildAgent();
     }
 
     /**
