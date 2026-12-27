@@ -163,13 +163,18 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 .jh-navbar .jh-logo-container {
     display: flex;
     flex: 1;
-
-    /* A long course title gets shorter instead of pushing the account menu out. */
-    min-width: 0;
     align-items: center;
     flex-wrap: nowrap;
     gap: 0.5rem;
     height: 2rem;
+}
+
+/*
+ * A long course title gets shorter instead of pushing the account menu out. In the expanded navbar, the menu is an element
+ * of its own that claims the whole width, so the title would get no width there.
+ */
+.jh-navbar:not(.expanded) .jh-logo-container {
+    min-width: 0;
 }
 
 .jh-navbar .jh-logo-container .jh-brand {
