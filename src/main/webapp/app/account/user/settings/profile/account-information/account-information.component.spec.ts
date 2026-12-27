@@ -216,6 +216,7 @@ describe('AccountInformationComponent', () => {
             accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
             await render();
 
+            expect(byTestId('account-status-messages')).not.toBeNull();
             expect(byTestId('pending-email-change-new-email').nativeElement.textContent).toBe('new.email@mail.com');
             expect(byTestId('pending-email-change-current').nativeElement.textContent).toContain('john.doe@mail.com');
             expect(byTestId('pending-email-change-current').nativeElement.textContent).toContain('settings.pendingEmailChange.confirmed');
@@ -226,7 +227,7 @@ describe('AccountInformationComponent', () => {
         it('shows no notice when no email change is pending', async () => {
             await render();
 
-            expect(byTestId('pending-email-change')).toBeNull();
+            expect(byTestId('account-status-messages')).toBeNull();
         });
 
         it.each([

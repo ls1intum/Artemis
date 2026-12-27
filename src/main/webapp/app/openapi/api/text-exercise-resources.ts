@@ -47,8 +47,9 @@ export function getDataForTextEditorResource(participationId: Signal<number | un
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/participations/${participationIdValue}/text-editor${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/participations/${participationIdValue}/text-editor${query}`;
     });
 }
 
@@ -75,8 +76,9 @@ export function getDataForTextEditorForStaffResource(participationId: Signal<num
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/participations/${participationIdValue}/text-editor/for-staff${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/participations/${participationIdValue}/text-editor/for-staff${query}`;
     });
 }
 
@@ -103,8 +105,9 @@ export function getTextExerciseResource(exerciseId: Signal<number | undefined> |
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'withPlagiarismDetectionConfig', queryParams.withPlagiarismDetectionConfig);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/text-exercises/${exerciseIdValue}${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/text-exercises/${exerciseIdValue}${query}`;
     });
 }
 
@@ -131,8 +134,9 @@ export function getTextExerciseForExamResource(exerciseId: Signal<number | undef
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'withPlagiarismDetectionConfig', queryParams.withPlagiarismDetectionConfig);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/text-exercises/${exerciseIdValue}/for-exam${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/text-exercises/${exerciseIdValue}/for-exam${query}`;
     });
 }
 
@@ -182,7 +186,8 @@ export function getTextExercisesOnPageResource(params: Signal<GetTextExercisesOn
         appendQueryParam(searchParams, 'isCourseFilter', queryParams.isCourseFilter);
         appendQueryParam(searchParams, 'isExamFilter', queryParams.isExamFilter);
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/text-exercises${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/text-exercises${query}`;
     });
 }

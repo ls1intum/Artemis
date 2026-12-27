@@ -38,7 +38,8 @@ export function getEventsByCourseIdResource(params: Signal<GetEventsByCourseIdPa
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'courseId', queryParams.courseId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/admin/event-insights/text-assessment/events${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/admin/event-insights/text-assessment/events${query}`;
     });
 }

@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ExamUser } from '../model/exam-user';
 import { ExamRegistrationResult } from '../model/exam-registration-result';
@@ -47,7 +47,7 @@ import { ExamImport } from '../model/exam-import';
 import { ExamImportResult } from '../model/exam-import-result';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ExamApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
