@@ -172,7 +172,6 @@
             "totalScore": "Gesamtergebnis:",
             "title": "Titel",
             "color": "Farbe",
-            "courseIcon": "Kursicon",
             "shortName": "Kurzname",
             "maxComplaints": {
                 "title": "Max. Anzahl an Beschwerden pro Studierende:n",
@@ -470,7 +469,18 @@
                     "maxComplaintTextLimit": "Zeichen pro Beschwerde",
                     "maxComplaintResponseTextLimit": "Zeichen pro Antwort",
                     "maxRequestMoreFeedbackTimeDays": "Tage für Feedbackanfragen",
-                    "enrollmentConfirmationMessage": "Bestätigungsnachricht"
+                    "enrollmentConfirmationMessage": "Bestätigungsnachricht",
+                    "courseIcon": "Kursicon",
+                    "shortName": "Kurzname",
+                    "description": "Kursbeschreibung",
+                    "testCourse": "Testkurs",
+                    "timeZone": "Zeitzone der Übungsgruppen",
+                    "defaultProgrammingLanguage": "Standard-Programmiersprache",
+                    "enrollmentStartDate": "Einschreibungsbeginn",
+                    "enrollmentEndDate": "Einschreibungsende",
+                    "unenrollmentEndDate": "Spätestes Datum zur Austragung",
+                    "organizations": "Organisationen des Kurses",
+                    "codeOfConduct": "Verhaltenskodex"
                 },
                 "toggles": {
                     "complaints": {
@@ -733,7 +743,7 @@
             },
             "studentWelcomeContext": {
                 "label": "Lernansatz",
-                "hint": "Optional",
+                "hint": "Studierende sehen das beim ersten Besuch.",
                 "tooLong": "Verwenden Sie höchstens 2.000 Zeichen.",
                 "help": "Hinweise, wie man in diesem Kurs lernt. Studierende sehen sie beim ersten Besuch der Startseite des Kurses, und sie werden für optionale KI-Begrüßungen verwendet."
             }
