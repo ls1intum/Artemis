@@ -178,7 +178,10 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
     /** Deletes test data in the background, for all afterEach and afterAll hooks of a worker. See {@link Cleanup}. */
     cleanup: [
         async ({ playwright }, use, workerInfo) => {
-            const cleanup = new Cleanup(() => createAuthenticatedApiContext(playwright.request, workerInfo.project.use.baseURL!, admin, ['ROLE_ADMIN', 'ROLE_SUPER_ADMIN']));
+            const cleanup = new Cleanup(
+                () => createAuthenticatedApiContext(playwright.request, workerInfo.project.use.baseURL!, admin, ['ROLE_ADMIN', 'ROLE_SUPER_ADMIN']),
+                () => test.info().titlePath[0],
+            );
             await use(cleanup);
             await cleanup.finish();
         },

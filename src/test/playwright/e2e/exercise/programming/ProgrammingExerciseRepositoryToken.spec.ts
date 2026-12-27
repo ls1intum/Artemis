@@ -38,6 +38,13 @@ test.describe('Programming exercise staff repository access token', { tag: '@fas
             expect(cloneUrl).toContain(slugSuffix);
         };
 
+        // The clone dialog of this page used to show a "set up your VCS token manually" warning and a disabled copy button to staff who had no
+        // personal token. It must provide a repository-scoped token as well. This step comes first, because the template repository has no token yet.
+        await test.step('Exercise detail page', async () => {
+            await page.goto(exerciseUrl);
+            await expectTokenInCloneUrl('-exercise.git', page.getByTestId('template-build-panel').getByTestId('code-button'));
+        });
+
         // The route segments of the staff repository views and the slug suffix the resulting clone URL must end with.
         const baseRepositories = [
             { route: 'TEMPLATE', slugSuffix: '-exercise.git' },
@@ -51,12 +58,5 @@ test.describe('Programming exercise staff repository access token', { tag: '@fas
                 await expectTokenInCloneUrl(slugSuffix);
             });
         }
-
-        // The clone dialog of this page used to show a "set up your VCS token manually" warning and a disabled copy button to staff who had no
-        // personal token. It must provide a repository-scoped token as well.
-        await test.step('Exercise detail page', async () => {
-            await page.goto(exerciseUrl);
-            await expectTokenInCloneUrl('-exercise.git', page.getByTestId('template-build-panel').getByTestId('code-button'));
-        });
     });
 });

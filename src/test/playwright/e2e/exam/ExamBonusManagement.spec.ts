@@ -35,10 +35,7 @@ test.describe('Exam bonus management', { tag: '@slow' }, () => {
         await examAPIRequests.createGradingScale(bonusExam, { gradeType: 'BONUS', gradeSteps: BONUS_STEPS });
     });
 
-    test.afterEach('Delete the exams', ({ cleanup }) => {
-        cleanup.deleteExam(mainExam);
-        cleanup.deleteExam(bonusExam);
-    });
+    test.afterEach('Delete the exams', ({ cleanup }) => cleanup.deleteExamsInOrder(mainExam, bonusExam));
 
     test('A bonus is created, previewed, stored, changed and deleted in the bonus page', async ({ page, login }) => {
         const bonusUrl = `api/assessment/courses/${course.id}/exams/${mainExam.id}/bonuses`;

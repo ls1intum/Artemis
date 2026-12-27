@@ -7,9 +7,8 @@ import cAllSuccessfulSubmission from '../../../fixtures/exercise/programming/c/a
 import { Commands } from '../../../support/commands';
 import { ExerciseType } from '../../../support/constants';
 import { OnlineEditorPage } from '../../../support/pageobjects/exercises/programming/OnlineEditorPage';
-import { ProgrammingExerciseOverviewPage } from '../../../support/pageobjects/exercises/programming/ProgrammingExerciseOverviewPage';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
-import { admin, studentOne, studentTwo } from '../../../support/users';
+import { admin, studentOne, studentThree, studentTwo } from '../../../support/users';
 import { test } from '../../../support/fixtures';
 import { SEED_COURSES } from '../../../support/seedData';
 import { getExercise, newBrowserPage } from '../../../support/utils';
@@ -81,11 +80,18 @@ test.describe('Programming exercise practice mode', { tag: '@slow' }, () => {
         await practiceButton.click();
         await expectModeSelected(practiceButton);
 
-        await reloadAndSubmitInPracticeMode(page, programmingExerciseEditor, exercise.id!);
+        await reloadAndExpectBothModes(page, exercise.id!);
+
+        await practiceButton.click();
+        // Selecting a mode re-routes the embedded editor to that mode's participation, and the file tree must not be
+        // touched before that swap: the graded repository is read-only after the due date, so a file action aimed at
+        // it is dropped and the editor never sends the request the submission helper waits for. The enabled button for
+        // a new file is what says the writable practice repository is the one on screen.
+        await expect(getExercise(page, exercise.id!).locator('#create_file_root')).toBeEnabled({ timeout: 30000 });
+        await submitInPracticeMode(page, programmingExerciseEditor, exercise.id!);
     });
 
-    test('Starts the practice mode without a graded participation and allows switching to the missed graded mode', async ({ login, page, programmingExerciseEditor }) => {
-        test.slow();
+    test('Starts the practice mode without a graded participation and allows switching to the missed graded mode', async ({ login, page }) => {
         await login(studentTwo, `/courses/${course.id}/exercises/${exercise.id}`);
         // Starting the first participation moves the student to the page with the editor, which loads the exercise again and selects the
         // mode from the answer. A mode chosen before that answer would be replaced by it.
@@ -100,9 +106,6 @@ test.describe('Programming exercise practice mode', { tag: '@slow' }, () => {
         await expect(practiceButton).toBeVisible();
         await expectModeSelected(practiceButton);
         await expect(page.getByTestId('code-button')).toBeVisible();
-        // The live submission state is shown in practice mode even though the due date has passed
-        // (instead of a static "currently participating" text that never updates)
-        await expect(exerciseStatus(page)).toContainText('No result');
 
         // The graded mode stays reachable, so the student can recognize that they missed the due date
         await gradedButton.click();
@@ -113,7 +116,21 @@ test.describe('Programming exercise practice mode', { tag: '@slow' }, () => {
         await practiceButton.click();
         await expectModeSelected(practiceButton);
 
-        await reloadAndSubmitInPracticeMode(page, programmingExerciseEditor, exercise.id!);
+        await reloadAndExpectBothModes(page, exercise.id!);
+        await expect(page.getByTestId('code-button')).toBeVisible();
+    });
+
+    test('Shows the submission state when submitting in the practice mode code editor', async ({ login, page, programmingExerciseEditor }) => {
+        test.slow();
+        await login(studentThree, `/courses/${course.id}/exercises/${exercise.id}`);
+        await startPractice(page, exercise.id!, 'Practice');
+        await expectModeSelected(modeButton(page, 'practice'));
+
+        // The live submission state is shown in practice mode even though the due date has passed
+        // (instead of a static "currently participating" text that never updates)
+        await expect(exerciseStatus(page)).toContainText('No result');
+
+        await submitInPracticeMode(page, programmingExerciseEditor, exercise.id!);
     });
 });
 
@@ -127,21 +144,16 @@ async function startPractice(page: Page, exerciseId: number, optionLabel: string
     await page.waitForURL(`**/code-editor/${(await response.json()).id}`);
 }
 
-/** Checks that the practice mode survives a fresh page load, although it has no submission yet, and that a submission in it shows its result. */
-async function reloadAndSubmitInPracticeMode(page: Page, programmingExerciseEditor: OnlineEditorPage, exerciseId: number) {
+/** Checks that the practice mode survives a fresh page load, although it has no submission yet. */
+async function reloadAndExpectBothModes(page: Page, exerciseId: number) {
     await page.goto(`/courses/${course.id}/exercises/${exerciseId}`);
     await expect(modeButton(page, 'practice')).toBeVisible({ timeout: 15000 });
     await expect(modeButton(page, 'graded')).toBeVisible();
-    await expect(page.getByTestId('code-button')).toBeVisible();
+}
 
-    await modeButton(page, 'practice').click();
-    // Selecting a mode re-routes the embedded editor to that mode's participation, and the file tree must not be
-    // touched before that swap: the graded repository is read-only after the due date, so a file action aimed at
-    // it is dropped and the editor never sends the request the submission helper waits for. The enabled button for
-    // a new file is what says the writable practice repository is the one on screen.
-    await expect(getExercise(page, exerciseId).locator('#create_file_root')).toBeEnabled({ timeout: 30000 });
-    const expectedResult = ProgrammingExerciseOverviewPage.buildResultScorePattern(cAllSuccessfulSubmission.expectedResult);
+/** Submits in the practice mode, which must process the submission and update the shown result. */
+async function submitInPracticeMode(page: Page, programmingExerciseEditor: OnlineEditorPage, exerciseId: number) {
     await programmingExerciseEditor.makeSubmissionAndVerifyResults(exerciseId, cAllSuccessfulSubmission, async () => {
-        await expect(exerciseStatus(page)).toContainText(expectedResult, { timeout: BUILD_RESULT_TIMEOUT });
+        await expect(exerciseStatus(page)).toContainText(cAllSuccessfulSubmission.expectedResult, { timeout: BUILD_RESULT_TIMEOUT });
     });
 }

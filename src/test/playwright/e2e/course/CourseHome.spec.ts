@@ -108,7 +108,7 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
         // A new course is created with Iris enabled, and on a server with the Iris module (the nightly Iris run) a student who opted into AI, as the Iris
         // specs of this file do for studentOne, then sees the Iris tile. The tile must be absent here, so Iris is switched off for this course explicitly.
-        // The page is signed in as admin at this point, see deleteCourse above.
+        // The page is signed in as admin at this point, see the hook that creates the course.
         const info = await (await page.request.get('management/info')).json();
         if (info.activeModuleFeatures?.includes('iris')) {
             await disableIrisForCourse(page.request, course.id!);

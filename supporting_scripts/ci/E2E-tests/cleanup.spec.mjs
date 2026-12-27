@@ -53,7 +53,7 @@ function createCleanup({ deletions = {}, progress = {} } = {}) {
         dispose: vi.fn(),
     };
     const login = vi.fn(async () => request);
-    return { cleanup: new Cleanup(login), attempted, login, request };
+    return { cleanup: new Cleanup(login, () => 'e2e/Some.spec.ts'), attempted, login, request };
 }
 
 function loadCourseExerciseHooks() {
@@ -146,12 +146,42 @@ describe('background cleanup', () => {
         expect(attempted).toEqual([quiz(2), quiz(3), quiz(4), text(1)]);
         expect(error).toBeInstanceOf(AggregateError);
         expect(error.errors).toHaveLength(3);
-        expect(error.errors[1]).toBe(transportError);
+        expect(error.errors[1].cause).toBe(transportError);
         for (const reason of ['exercise 2: 403', 'connection closed', 'exercise 1: 500']) expect(error.message).toContain(reason);
     });
 
+    it('names the spec that asked for the deletion, not the one that is running when it fails', async () => {
+        const { request } = createCleanup({ deletions: { [quiz(2)]: 403 } });
+        let spec = 'e2e/First.spec.ts';
+        const cleanup = new Cleanup(
+            async () => request,
+            () => spec,
+        );
+        cleanup.deleteExercise(ExerciseType.QUIZ, 2);
+        spec = 'e2e/Second.spec.ts';
+        await expect(cleanup.finish()).rejects.toThrow('e2e/First.spec.ts: Failed to delete exercise 2: 403');
+    });
+
+    it('starts the deletion of an exam only after the end of the previous one when the order matters', async () => {
+        const running = answer(200, { status: 'IN_PROGRESS', entityType: 'EXAM', entityId: 2 });
+        const { cleanup, attempted, request } = createCleanup();
+        const attemptedWhileRunning = [];
+        const answers = [running, answer(404)];
+        request.get = async (url) => {
+            attemptedWhileRunning.push([...attempted]);
+            return url.includes('/exams/2/') ? answers.shift() : answer(404);
+        };
+        cleanup.deleteExamsInOrder({ id: 2, course: { id: 1 } }, undefined, { id: 3, course: { id: 1 } });
+        await cleanup.finish();
+        const [first, second] = ['api/exam/courses/1/exams/2', 'api/exam/courses/1/exams/3'];
+        expect(attemptedWhileRunning).toEqual([[first], [first], [first, second]]);
+    });
+
     it('reports a failed login of the administrator', async () => {
-        const cleanup = new Cleanup(async () => Promise.reject(new Error('login failed')));
+        const cleanup = new Cleanup(
+            async () => Promise.reject(new Error('login failed')),
+            () => 'e2e/Some.spec.ts',
+        );
         cleanup.deleteExercise(ExerciseType.TEXT, 1);
         await expect(cleanup.finish()).rejects.toThrow('login failed');
     });

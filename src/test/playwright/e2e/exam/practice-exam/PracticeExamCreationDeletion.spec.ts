@@ -95,13 +95,6 @@ test.describe('Test Exam creation/deletion', { tag: '@fast' }, () => {
         });
     });
 
-    test.afterEach('Delete exam if exists', ({ cleanup }) => {
-        if (exam?.id) {
-            try {
-                cleanup.deleteExam(exam);
-            } catch {
-                // Exam may already be deleted by the test
-            }
-        }
-    });
+    // An exam that the test has already deleted is fine.
+    test.afterEach('Delete exam if exists', ({ cleanup }) => cleanup.deleteExam(exam));
 });

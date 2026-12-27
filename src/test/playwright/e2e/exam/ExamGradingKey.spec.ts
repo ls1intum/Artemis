@@ -79,10 +79,7 @@ test.describe.serial('Exam grading key and bonus', { tag: '@slow' }, () => {
         await page.close();
     });
 
-    test.afterAll('Delete the exams', ({ cleanup }) => {
-        cleanup.deleteExam(mainExam);
-        cleanup.deleteExam(bonusExam);
-    });
+    test.afterAll('Delete the exams', ({ cleanup }) => cleanup.deleteExamsInOrder(mainExam, bonusExam));
 
     test('The student sees no grade before the results are published', async ({ page, login }) => {
         await login(studentOne, `/courses/${course.id}/exams/${mainExam.id}`);

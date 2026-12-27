@@ -502,8 +502,10 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
     test('native copy/paste and cut/paste retain mentions and image attachments through save and reopen', async ({ page, composer, communicationAPIRequests }) => {
         for (const operation of ['copy', 'cut']) {
             await test.step(operation, async () => {
-                const source = `**Read** [user]${studentOne.displayName}(${studentOne.username})[/user] ![copy.png](/api/core/files/attachments/copy.png)`;
-                await page.route('**/copy.png*', (route) =>
+                // Each step has a picture of its own, so a cut that leaves the clipboard unchanged pastes the picture of the copy.
+                const attachment = `/api/core/files/attachments/${operation}.png`;
+                const source = `**Read** [user]${studentOne.displayName}(${studentOne.username})[/user] ![${operation}.png](${attachment})`;
+                await page.route(`**/${operation}.png*`, (route) =>
                     route.fulfill({
                         contentType: 'image/png',
                         body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=', 'base64'),
@@ -517,12 +519,12 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
                 await expectText(editor, '');
                 await editor.press('ControlOrMeta+v');
                 await expect(editor.locator('[data-reference-type="user"]')).toContainText(studentOne.displayName!);
-                await expect(editor.locator('img')).toHaveAttribute('src', '/api/core/files/attachments/copy.png');
+                await expect(editor.locator('img')).toHaveAttribute('src', attachment);
                 const saved = await saveEdited(page, composer, posting, original);
                 expect(saved.content).toBe(source);
                 const reopened = await reopen(page, saved);
                 await expect(reopened.editor.locator('[data-reference-type="user"]')).toContainText(studentOne.displayName!);
-                await expect(reopened.editor.locator('img')).toHaveAttribute('src', '/api/core/files/attachments/copy.png');
+                await expect(reopened.editor.locator('img')).toHaveAttribute('src', attachment);
                 await cancelEditing(reopened.posting);
             });
         }

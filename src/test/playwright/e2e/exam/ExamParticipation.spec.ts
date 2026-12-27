@@ -394,6 +394,8 @@ test.describe('Exam participation', () => {
                     {
                         submission: cAllSuccessfulSubmission,
                         progExerciseAssessmentType: ProgrammingExerciseAssessmentType.AUTOMATIC,
+                        // The tests check that the student sees no test results during the exam. That is what the server puts into the plan of the template.
+                        useTemplateBuildPlan: true,
                     },
                 );
                 await prepareStudentExams(
