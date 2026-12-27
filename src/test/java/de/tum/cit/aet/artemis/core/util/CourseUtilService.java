@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -414,6 +413,19 @@ public class CourseUtilService {
      * @throws IOException If a file cannot be loaded from resources.
      */
     public List<Course> createEnrolledCoursesWithExercisesAndLectures(String userPrefix, boolean withParticipations, int numberOfTutorParticipations) throws IOException {
+        String exampleModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
+        return testEntityStore.inOneTransaction(() -> {
+            List<Course> courses = storeCoursesWithExercisesAndLectures(userPrefix);
+            if (withParticipations) {
+                Course course = courses.getFirst();
+                addTutorParticipations(ExerciseUtilService.getFirstExerciseWithType(course, ModelingExercise.class), exampleModel, userPrefix, numberOfTutorParticipations);
+                addParticipationsWithResults(course, userPrefix);
+            }
+            return courses;
+        });
+    }
+
+    private List<Course> storeCoursesWithExercisesAndLectures(String userPrefix) {
         ZonedDateTime pastTimestamp = ZonedDateTime.now().minusDays(5);
         ZonedDateTime futureTimestamp = ZonedDateTime.now().plusDays(5);
         ZonedDateTime futureFutureTimestamp = ZonedDateTime.now().plusDays(8);
@@ -465,113 +477,68 @@ public class CourseUtilService {
         Lecture lecture2 = LectureFactory.generateLecture(lecture2Start, lecture2End, course1);
         course1.addLectures(lecture2);
 
-        course1 = testEntityStore.store(course1);
-        lecture1.setCourse(course1);
-        lecture2.setCourse(course1);
+        testEntityStore.store(course1);
         userUtilService.enrollPrefixedUsersInCourse(course1, userPrefix);
-        course2 = testEntityStore.store(course2);
+        testEntityStore.store(course2);
         userUtilService.enrollPrefixedUsersInCourse(course2, userPrefix);
 
         lectureRepo.save(lecture1);
         lectureRepo.save(lecture2);
 
-        modelingExercise = testEntityStore.store(modelingExercise);
-        textExercise = testEntityStore.store(textExercise);
+        testEntityStore.store(modelingExercise);
+        testEntityStore.store(textExercise);
         testEntityStore.store(fileUploadExercise);
         testEntityStore.store(programmingExercise);
-        saveBuildConfigIfMissing(programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId()));
+        programmingExerciseBuildConfigRepository.saveForExercise(ProgrammingExerciseFactory.generateDefaultBuildConfig(), programmingExercise);
         testEntityStore.store(quizExercise);
 
-        if (withParticipations) {
+        return List.of(course1, course2);
+    }
 
-            // create "numberOfTutorParticipations" tutor participations and example submissions. Connect all of them (to test the many-to-many relationship).
-            Set<TutorParticipation> tutorParticipations = new HashSet<>();
-            for (int i = 1; i < numberOfTutorParticipations + 1; i++) {
-                var tutorParticipation = new TutorParticipation().tutor(userUtilService.getUserByLogin(userPrefix + "tutor" + i)).status(TutorParticipationStatus.NOT_PARTICIPATED)
-                        .assessedExercise(modelingExercise);
-                tutorParticipationRepo.save(tutorParticipation);
-                tutorParticipations.add(tutorParticipation);
-            }
-
-            for (int i = 1; i < numberOfTutorParticipations + 1; i++) {
-                String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
-                var exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, modelingExercise, true));
-                exampleSubmission.assessmentExplanation("exp");
-                exampleSubmission.setTutorParticipations(tutorParticipations);
-                exampleSubmissionRepo.save(exampleSubmission);
-            }
-
-            User user = userUtilService.getUserByLogin(userPrefix + "student1");
-            StudentParticipation participation1 = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, modelingExercise, user);
-            StudentParticipation participation2 = ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise, user);
-            StudentParticipation participation4 = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.FINISHED, programmingExercise, user);
-            StudentParticipation participation5 = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise, user);
-            participation5.setPracticeMode(true);
-
-            User user2 = userUtilService.getUserByLogin(userPrefix + "student2");
-            StudentParticipation participation3 = ParticipationFactory.generateStudentParticipation(InitializationState.UNINITIALIZED, modelingExercise, user2);
-
-            Submission modelingSubmission1 = ParticipationFactory.generateModelingSubmission("model1", true);
-            Submission modelingSubmission2 = ParticipationFactory.generateModelingSubmission("model2", true);
-            Submission textSubmission = ParticipationFactory.generateTextSubmission("text", Language.ENGLISH, true);
-            Submission programmingSubmission1 = ParticipationFactory.generateProgrammingSubmission(true, "1234", SubmissionType.MANUAL);
-            Submission programmingSubmission2 = ParticipationFactory.generateProgrammingSubmission(true, "5678", SubmissionType.MANUAL);
-
-            Result result1 = generateResult(true, 10D);
-            Result result2 = generateResult(true, 12D);
-            Result result3 = generateResult(false, 0D);
-            Result result4 = generateResult(true, 12D);
-            Result result5 = generateResult(false, 42D);
-            result1.setExerciseId(modelingExercise.getId());
-            result2.setExerciseId(modelingExercise.getId());
-            result3.setExerciseId(textExercise.getId());
-            result4.setExerciseId(programmingExercise.getId());
-            result5.setExerciseId(programmingExercise.getId());
-
-            participation1 = studentParticipationRepo.save(participation1);
-            participation2 = studentParticipationRepo.save(participation2);
-            participation3 = studentParticipationRepo.save(participation3);
-            participation4 = studentParticipationRepo.save(participation4);
-            participation5 = studentParticipationRepo.save(participation5);
-
-            submissionRepository.save(modelingSubmission1);
-            submissionRepository.save(modelingSubmission2);
-            submissionRepository.save(textSubmission);
-            submissionRepository.save(programmingSubmission1);
-            submissionRepository.save(programmingSubmission2);
-
-            modelingSubmission1.setParticipation(participation1);
-            textSubmission.setParticipation(participation2);
-            modelingSubmission2.setParticipation(participation3);
-            programmingSubmission1.setParticipation(participation4);
-            programmingSubmission2.setParticipation(participation5);
-
-            result1.setSubmission(modelingSubmission1);
-            result2.setSubmission(modelingSubmission2);
-            result3.setSubmission(textSubmission);
-            result4.setSubmission(programmingSubmission1);
-            result5.setSubmission(programmingSubmission2);
-
-            result1 = resultRepo.save(result1);
-            result2 = resultRepo.save(result2);
-            result3 = resultRepo.save(result3);
-            result4 = resultRepo.save(result4);
-            result5 = resultRepo.save(result5);
-
-            modelingSubmission1.addResult(result1);
-            modelingSubmission2.addResult(result2);
-            textSubmission.addResult(result3);
-            programmingSubmission1.addResult(result4);
-            programmingSubmission2.addResult(result5);
-
-            submissionRepository.save(modelingSubmission1);
-            submissionRepository.save(modelingSubmission2);
-            submissionRepository.save(textSubmission);
-            submissionRepository.save(programmingSubmission1);
-            submissionRepository.save(programmingSubmission2);
+    /** Connects every tutor participation with every example submission, to test the many-to-many relationship. */
+    private void addTutorParticipations(ModelingExercise exercise, String exampleModel, String userPrefix, int numberOfTutorParticipations) {
+        Set<TutorParticipation> tutorParticipations = new HashSet<>();
+        for (int i = 1; i <= numberOfTutorParticipations; i++) {
+            var tutorParticipation = new TutorParticipation().tutor(userUtilService.getUserByLogin(userPrefix + "tutor" + i)).status(TutorParticipationStatus.NOT_PARTICIPATED)
+                    .assessedExercise(exercise);
+            tutorParticipations.add(tutorParticipationRepo.save(tutorParticipation));
         }
 
-        return Arrays.asList(course1, course2);
+        for (int i = 1; i <= numberOfTutorParticipations; i++) {
+            var exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(exampleModel, exercise, true));
+            exampleSubmission.assessmentExplanation("exp");
+            exampleSubmission.setTutorParticipations(new HashSet<>(tutorParticipations));
+            exampleSubmissionRepo.save(exampleSubmission);
+        }
+    }
+
+    private void addParticipationsWithResults(Course course, String userPrefix) {
+        ModelingExercise modelingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ModelingExercise.class);
+        TextExercise textExercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
+        ProgrammingExercise programmingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
+        User student1 = userUtilService.getUserByLogin(userPrefix + "student1");
+        User student2 = userUtilService.getUserByLogin(userPrefix + "student2");
+
+        var practiceParticipation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise, student1);
+        practiceParticipation.setPracticeMode(true);
+
+        storeWithResult(ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, modelingExercise, student1),
+                ParticipationFactory.generateModelingSubmission("model1", true), generateResult(true, 10D));
+        storeWithResult(ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, textExercise, student1),
+                ParticipationFactory.generateTextSubmission("text", Language.ENGLISH, true), generateResult(false, 0D));
+        storeWithResult(ParticipationFactory.generateStudentParticipation(InitializationState.UNINITIALIZED, modelingExercise, student2),
+                ParticipationFactory.generateModelingSubmission("model2", true), generateResult(true, 12D));
+        storeWithResult(ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.FINISHED, programmingExercise, student1),
+                ParticipationFactory.generateProgrammingSubmission(true, "1234", SubmissionType.MANUAL), generateResult(true, 12D));
+        storeWithResult(practiceParticipation, ParticipationFactory.generateProgrammingSubmission(true, "5678", SubmissionType.MANUAL), generateResult(false, 42D));
+    }
+
+    /** Stores a participation with one submission. The result is stored together with its submission. */
+    private void storeWithResult(StudentParticipation participation, Submission submission, Result result) {
+        submission.setParticipation(studentParticipationRepo.save(participation));
+        result.setExerciseId(participation.getExercise().getId());
+        submission.addResult(result);
+        submissionRepository.save(submission);
     }
 
     /**

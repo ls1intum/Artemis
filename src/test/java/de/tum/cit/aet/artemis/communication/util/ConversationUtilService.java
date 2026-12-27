@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -140,7 +141,10 @@ public class ConversationUtilService {
      * @return A List of the created Posts
      */
     public List<Post> createPostsWithinCourse(Course course, String userPrefix) {
+        return testEntityStore.inOneTransaction(() -> storePostsWithinCourse(course, userPrefix));
+    }
 
+    private List<Post> storePostsWithinCourse(Course course, String userPrefix) {
         List<Channel> testExerciseChannels = new ArrayList<>();
         List<Channel> testLectureChannels = new ArrayList<>();
 
@@ -254,7 +258,11 @@ public class ConversationUtilService {
      * @return A List of the created Posts
      */
     public List<Post> createPostsWithAnswerPostsWithinCourse(Course course, String userPrefix) {
-        List<Post> posts = createPostsWithinCourse(course, userPrefix);
+        return testEntityStore.inOneTransaction(() -> storePostsWithAnswerPostsWithinCourse(course, userPrefix));
+    }
+
+    private List<Post> storePostsWithAnswerPostsWithinCourse(Course course, String userPrefix) {
+        List<Post> posts = storePostsWithinCourse(course, userPrefix);
 
         // add answer for one post in each context (lecture, exercise, course-wide, conversation)
         Post lecturePost = posts.stream().filter(coursePost -> coursePost.getConversation() instanceof Channel channel && channel.getLecture() != null).findFirst().orElseThrow();
@@ -298,10 +306,11 @@ public class ConversationUtilService {
      * @return A List of the created Posts
      */
     private List<Post> createBasicPosts(Channel[] channelContexts, String userPrefix) {
+        List<User> authors = IntStream.rangeClosed(1, 4).mapToObj(number -> userUtilService.getUserByLoginWithoutAuthorities(userPrefix + "student" + number)).toList();
         List<Post> posts = new ArrayList<>();
         for (Channel channelContext : channelContexts) {
-            for (int i = 0; i < 4; i++) {
-                Post postToAdd = ConversationFactory.createBasicPost(i, userUtilService.getUserByLoginWithoutAuthorities("%s%s".formatted(userPrefix + "student", (i + 1))));
+            for (int i = 0; i < authors.size(); i++) {
+                Post postToAdd = ConversationFactory.createBasicPost(i, authors.get(i));
                 postToAdd.setConversation(channelContext);
                 postRepository.save(postToAdd);
                 posts.add(postToAdd);
