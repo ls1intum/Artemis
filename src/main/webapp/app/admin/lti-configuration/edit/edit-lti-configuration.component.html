@@ -137,6 +137,11 @@
                             <small class="text-state-danger" jhiTranslate="artemisApp.lti.validation.jwkSetUriRequired"></small>
                         }
                     </div>
+                    <div class="mb-4 flex items-center gap-1">
+                        <tumaet-ui-checkbox name="oidcSignIn" inputId="field_oidcSignIn" formControlName="oidcSignIn" data-testid="lti-platform-oidc-sign-in" />
+                        <label class="mb-0" jhiTranslate="artemisApp.lti.oidcSignIn" for="field_oidcSignIn"></label>
+                        <jhi-help-icon text="artemisApp.lti.edit.oidcSignInTooltip" />
+                    </div>
                 </div>
 
                 <div class="mt-4 flex items-center justify-end gap-2">

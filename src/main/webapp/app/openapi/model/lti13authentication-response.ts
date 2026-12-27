@@ -13,4 +13,5 @@ export interface Lti13AuthenticationResponse {
     targetLinkUri?: string;
     ltiIdToken?: string;
     clientRegistrationId?: string;
+    oidcSignInHandle?: string;
 }

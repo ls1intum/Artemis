@@ -96,7 +96,8 @@
                         "maxlength": "User prefix is too long."
                     }
                 },
-                "customNameIdTooltip": "Enter a recognizable name for the platform to easily identify it in the list. This name is for administrative reference only and will not affect the platform's actual configuration or connectivity."
+                "customNameIdTooltip": "Enter a recognizable name for the platform to easily identify it in the list. This name is for administrative reference only and will not affect the platform's actual configuration or connectivity.",
+                "oidcSignInTooltip": "Select this if the platform and Artemis use the same identity provider. People who launch from this platform then sign in through it, and their Artemis account is created from its data instead of from the launch. Accounts with their own Artemis password keep signing in with it. This only takes effect when OIDC sign-in is enabled on this Artemis instance."
             },
             "configuredPlatforms": "Configured Platforms",
             "viewAdvancedSettings": "View Advanced Settings",
@@ -112,7 +113,8 @@
                 "tokenUriRequired": "Token URI is required.",
                 "jwkSetUriRequired": "JWK Set URI is required.",
                 "customNameRequired": "Custom name is required."
-            }
+            },
+            "oidcSignIn": "Sign in through the identity provider"
         },
         "onlineCourseConfiguration": {
             "userPrefix": "User Prefix",
@@ -160,7 +162,19 @@
             "editExternalToolSettingsTooltip": "Please select an External Tool for this course to enable successful LTI communication. Once a pre-configured External Tool is chosen, this online course will become available for exercise linking and participation.",
             "selectExternalTool": "Select an External Tool",
             "selectCourse": "Select Course",
-            "addNewPlatform": "Add new platform configuration"
+            "addNewPlatform": "Add new platform configuration",
+            "oidcSignIn": {
+                "title": "Sign in",
+                "redirecting": "Signing you in...",
+                "signInRequired": "Sign in to continue to this content.",
+                "signInButton": "Sign in",
+                "popupBlocked": "Your browser blocked the sign-in window. Allow pop-ups for Artemis and try again.",
+                "waiting": "Finish signing in in the new window.",
+                "continueInNewWindow": "You are signed in. The content opens in the new window.",
+                "emailMismatch": "You signed in with an account whose email address differs from the one your learning platform sent. The content was not opened. Sign in with the account of that email address and launch it again.",
+                "expired": "The sign-in took too long or the launch was already completed. Launch the content again from your learning platform.",
+                "failed": "The launch could not be completed after the sign-in. Launch the content again from your learning platform."
+            }
         },
         "lti-platform": {
             "deleted": "LTI platform deleted successfully"

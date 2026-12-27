@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { EventManager, EventWithContent } from 'app/foundation/service/event-manager.service';
 import { AccountService } from 'app/core/auth/account.service';
+import { EXPECTED_AUTHENTICATION_CHALLENGE } from 'app/core/interceptor/auth-expired.interceptor';
 
 export interface HttpErrorEvent extends EventWithContent<HttpErrorResponse> {
     requestMethod?: string;
@@ -31,7 +32,7 @@ export class ErrorHandlerInterceptor implements HttpInterceptor {
         return next.handle(request).pipe(
             tap({
                 error: (err: unknown) => {
-                    if (err instanceof HttpErrorResponse && !request.context?.get(SKIP_HTTP_ERROR_ALERT)) {
+                    if (err instanceof HttpErrorResponse && !request.context?.get(SKIP_HTTP_ERROR_ALERT) && !this.isExpectedChallenge(request, err)) {
                         if (!(err.status === 401 && !this.accountService.isAuthenticated())) {
                             const event: HttpErrorEvent = { name: 'artemisApp.httpError', content: err, requestMethod: request.method };
                             this.eventManager.broadcast(event);
@@ -40,5 +41,9 @@ export class ErrorHandlerInterceptor implements HttpInterceptor {
                 },
             }),
         );
+    }
+
+    private isExpectedChallenge(request: HttpRequest<unknown>, err: HttpErrorResponse): boolean {
+        return err.status === 401 && !!request.context?.get(EXPECTED_AUTHENTICATION_CHALLENGE)(err);
     }
 }

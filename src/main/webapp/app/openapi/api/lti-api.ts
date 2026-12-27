@@ -15,8 +15,9 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { OnlineCourse } from '../model/online-course';
 import { Lti13AuthenticationResponse } from '../model/lti13authentication-response';
+import { LtiOidcSignInCompletion } from '../model/lti-oidc-sign-in-completion';
+import { OnlineCourse } from '../model/online-course';
 import { DeepLinkingType } from '../model/deep-linking-type';
 import { DeepLinkingTarget } from '../model/deep-linking-target';
 import { OnlineCourseConfiguration } from '../model/online-course-configuration';
@@ -26,6 +27,17 @@ import { appendQueryParam } from './query-params';
 export class LtiApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
+
+    /**
+     *
+     *
+     * @param ltiOidcSignInCompletion
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    completeLaunchAfterOidcSignIn(ltiOidcSignInCompletion: LtiOidcSignInCompletion, options?: import('./request-options').RequestOptions): Observable<Lti13AuthenticationResponse> {
+        const url = `${this.basePath}/api/lti/lti13/oidc-sign-in/complete`;
+        return this.http.post<Lti13AuthenticationResponse>(url, ltiOidcSignInCompletion, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
 
     /**
      *

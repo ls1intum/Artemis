@@ -88,6 +88,7 @@ describe('LtiConfigurationService', () => {
             authorizationUri: 'platformA.com/auth-login',
             jwkSetUri: 'platformA.com/jwk',
             tokenUri: 'platformA.com/token',
+            oidcSignIn: true,
         };
 
         service.updateLtiPlatformConfiguration(dummyConfig).subscribe((response) => {
@@ -96,6 +97,7 @@ describe('LtiConfigurationService', () => {
 
         const req = httpMock.expectOne('/api/lti/admin/lti-platforms');
         expect(req.request.method).toBe('PUT');
+        expect(req.request.body.oidcSignIn).toBe(true);
         expect(req.request.body).toMatchObject(dummyConfig);
         req.flush(dummyConfig);
     });
@@ -124,6 +126,7 @@ describe('LtiConfigurationService', () => {
 
         const req = httpMock.expectOne('/api/lti/admin/lti-platforms');
         expect(req.request.method).toBe('POST');
+        expect(req.request.body.oidcSignIn).toBe(false);
         expect(req.request.body).toMatchObject(dummyConfig);
         req.flush(dummyConfig);
     });

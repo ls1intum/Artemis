@@ -1,13 +1,12 @@
 import { COURSE_MANAGEMENT_EXTENSION_ROUTES } from './course/manage/course-management-extension-routes';
 import { sharingCourseRoutes, sharingExportProvider, sharingGuard } from './sharing/sharing.routes';
-import { inject } from '@angular/core';
-import { Router, Routes, UrlTree } from '@angular/router';
+import { Routes } from '@angular/router';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
 import { IS_AT_LEAST_ADMIN, IS_AT_LEAST_EDITOR, IS_AT_LEAST_INSTRUCTOR, IS_AT_LEAST_STUDENT, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { navbarRoute } from 'app/core/navbar/navbar.route';
 import { errorRoute } from 'app/core/layouts/error/error.route';
 import { PasskeyAuthenticationGuard } from 'app/core/auth/passkey-authentication-guard/passkey-authentication.guard';
-import { AccountService } from 'app/core/auth/account.service';
+import { landingRouteGuard } from 'app/core/landing/landing-route.guard';
 
 const LAYOUT_ROUTES: Routes = [navbarRoute, ...errorRoute];
 
@@ -21,20 +20,7 @@ const routes: Routes = [
             pageTitle: 'landing.pageTitle',
             showSkeleton: false,
         },
-        canActivate: [
-            (): boolean | UrlTree => {
-                const accountService = inject(AccountService);
-                const router = inject(Router);
-                // Identity is already resolved by the APP_INITIALIZER, so check synchronously.
-                // Note: when returning from a SAML2 IdP, the initializer also completes the
-                // second-step JWT exchange before this guard runs, so userIdentity() is already
-                // populated and no SAML-specific branch is needed here.
-                if (accountService.userIdentity()) {
-                    return router.parseUrl('/courses');
-                }
-                return true;
-            },
-        ],
+        canActivate: [landingRouteGuard],
     },
     {
         path: 'sign-in',

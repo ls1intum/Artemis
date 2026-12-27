@@ -96,7 +96,8 @@
                         "maxlength": "Nutzer-Präfix ist zu lang."
                     }
                 },
-                "customNameIdTooltip": "Gib einen erkennbaren Namen für die Plattform ein, um sie in der Liste leicht identifizieren zu können. Dieser Name dient nur als administrative Referenz und hat keinen Einfluss auf die tatsächliche Konfiguration oder Konnektivität der Plattform."
+                "customNameIdTooltip": "Gib einen erkennbaren Namen für die Plattform ein, um sie in der Liste leicht identifizieren zu können. Dieser Name dient nur als administrative Referenz und hat keinen Einfluss auf die tatsächliche Konfiguration oder Konnektivität der Plattform.",
+                "oidcSignInTooltip": "Wähle dies aus, wenn die Plattform und Artemis denselben Identitätsanbieter verwenden. Personen, die Inhalte von dieser Plattform starten, melden sich dann darüber an, und ihr Artemis-Konto wird aus dessen Daten statt aus dem Start erstellt. Konten mit eigenem Artemis-Passwort melden sich weiterhin damit an. Die Einstellung wirkt nur, wenn die OIDC-Anmeldung in dieser Artemis-Instanz aktiviert ist."
             },
             "configuredPlatforms": "Konfigurierte Plattformen",
             "viewAdvancedSettings": "Erweiterte Einstellungen anzeigen",
@@ -112,7 +113,8 @@
                 "tokenUriRequired": "Token-URI ist erforderlich.",
                 "jwkSetUriRequired": "JWK-Set-URI ist erforderlich.",
                 "customNameRequired": "Benutzerdefinierter Name ist erforderlich."
-            }
+            },
+            "oidcSignIn": "Anmeldung über den Identitätsanbieter"
         },
         "onlineCourseConfiguration": {
             "userPrefix": "Nutzer-Präfix",
@@ -160,7 +162,19 @@
             "editExternalToolSettingsTooltip": "Bitte wähle ein Externes Tool für diesen Kurs, um eine erfolgreiche LTI-Kommunikation zu ermöglichen. Sobald ein vorkonfiguriertes Externes Tool ausgewählt wurde, ist dieser Online-Kurs für die Verknüpfung mit Übungen und die Teilnahme daran verfügbar.",
             "selectExternalTool": "Wähle ein externes Tool",
             "selectCourse": "Kurs wählen",
-            "addNewPlatform": "Neue Plattformkonfiguration hinzufügen"
+            "addNewPlatform": "Neue Plattformkonfiguration hinzufügen",
+            "oidcSignIn": {
+                "title": "Anmelden",
+                "redirecting": "Du wirst angemeldet...",
+                "signInRequired": "Melde dich an, um zu diesem Inhalt zu gelangen.",
+                "signInButton": "Anmelden",
+                "popupBlocked": "Dein Browser hat das Anmeldefenster blockiert. Erlaube Pop-ups für Artemis und versuche es erneut.",
+                "waiting": "Schließe die Anmeldung im neuen Fenster ab.",
+                "continueInNewWindow": "Du bist angemeldet. Der Inhalt öffnet sich im neuen Fenster.",
+                "emailMismatch": "Du hast dich mit einem Konto angemeldet, dessen E-Mail-Adresse sich von der unterscheidet, die deine Lernplattform gesendet hat. Der Inhalt wurde nicht geöffnet. Melde dich mit dem Konto dieser E-Mail-Adresse an und starte ihn erneut.",
+                "expired": "Die Anmeldung hat zu lange gedauert oder der Start wurde bereits abgeschlossen. Starte den Inhalt erneut aus deiner Lernplattform.",
+                "failed": "Der Start konnte nach der Anmeldung nicht abgeschlossen werden. Starte den Inhalt erneut aus deiner Lernplattform."
+            }
         },
         "lti-platform": {
             "deleted": "LTI-Plattform erfolgreich gelöscht"

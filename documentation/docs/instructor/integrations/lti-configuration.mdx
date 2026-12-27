@@ -246,6 +246,12 @@ To limit access to existing users, select **Edit** under **LTI Configuration**, 
 
 <Image src={moodlePasswordPopupImg} alt={"Moodle - Password Pop-up"} size={ImageSize.large} />
 
+### Sign-in through the identity provider
+
+If the platform and Artemis use the same identity provider, for example the single sign-on of your university, an Artemis administrator can set the platform so that students sign in through it instead. Launches from the platform then create no account and show no password. A student whose Artemis account comes from the identity provider, or who has no account yet, is sent to the identity provider at the first launch. Artemis creates or updates the account from the identity provider's data, such as the username, name and email address, and then opens the launched content. Usually no login form appears, because the student is already signed in through the platform.
+
+With this setting, **Require existing user** has no effect for the platform: the identity provider creates the account, not the launch. Students who already have an Artemis account with a password of its own keep signing in with that password. See [Sign-In From an LTI Platform](/admin/oidc-login-registration#sign-in-from-an-lti-platform) for the setting.
+
 ## Linking Artemis Content
 
 Use the [content linking guide](/instructor/integrations/lti-content) once the course is connected.

@@ -53,6 +53,7 @@ export class LtiConfigurationService {
             authorizationUri: config.authorizationUri,
             jwkSetUri: config.jwkSetUri,
             tokenUri: config.tokenUri,
+            oidcSignIn: !!config.oidcSignIn,
         };
     }
 

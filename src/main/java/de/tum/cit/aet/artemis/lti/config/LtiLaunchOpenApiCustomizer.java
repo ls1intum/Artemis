@@ -46,8 +46,8 @@ public class LtiLaunchOpenApiCustomizer implements OpenApiCustomizer, Ordered {
         if (openApi.getComponents() == null) {
             openApi.components(new Components());
         }
-        Schema<?> response = new ObjectSchema().addProperty("targetLinkUri", new StringSchema()).addProperty("ltiIdToken", new StringSchema()).addProperty("clientRegistrationId",
-                new StringSchema());
+        Schema<?> response = new ObjectSchema().addProperty("targetLinkUri", new StringSchema()).addProperty("ltiIdToken", new StringSchema())
+                .addProperty("clientRegistrationId", new StringSchema()).addProperty("oidcSignInHandle", new StringSchema());
         openApi.getComponents().addSchemas(RESPONSE_SCHEMA, response);
 
         Schema<?> form = new ObjectSchema().addProperty("state", new StringSchema()).addProperty("id_token", new StringSchema()).required(List.of("state", "id_token"));

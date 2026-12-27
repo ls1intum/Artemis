@@ -12,6 +12,13 @@ export const ltiLaunchRoutes: Routes = [
         },
     },
     {
+        path: 'oidc-sign-in',
+        loadComponent: () => import('app/lti/overview/lti13-oidc-sign-in/lti13-oidc-sign-in.component').then((m) => m.Lti13OidcSignInComponent),
+        data: {
+            pageTitle: 'artemisApp.lti13.oidcSignIn.title',
+        },
+    },
+    {
         path: 'dynamic-registration',
         loadComponent: () => import('app/lti/overview/lti13-dynamic-registration/lti13-dynamic-registration.component').then((m) => m.Lti13DynamicRegistrationComponent),
         data: {

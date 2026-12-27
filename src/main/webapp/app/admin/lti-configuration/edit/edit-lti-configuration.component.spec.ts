@@ -32,6 +32,7 @@ describe('EditLtiConfigurationComponent', () => {
         jwkSetUri: 'https://example.com/jwks',
         customName: 'Test Platform',
         originalUrl: 'https://example.com',
+        oidcSignIn: true,
     };
 
     const createActivatedRouteMock = (platformId: string | null) => ({
@@ -77,6 +78,7 @@ describe('EditLtiConfigurationComponent', () => {
             expect(component.platformConfigurationForm.get('authorizationUri')?.value).toBe('');
             expect(component.platformConfigurationForm.get('tokenUri')?.value).toBe('');
             expect(component.platformConfigurationForm.get('jwkSetUri')?.value).toBe('');
+            expect(component.platformConfigurationForm.get('oidcSignIn')?.value).toBe(false);
             expect(component.isEditMode()).toBe(false);
         });
 
@@ -317,6 +319,17 @@ describe('EditLtiConfigurationComponent', () => {
             expect(component.platform()).toEqual(mockPlatform);
             expect(component.platformConfigurationForm.get('clientId')?.value).toBe(mockPlatform.clientId);
             expect(component.platformConfigurationForm.get('authorizationUri')?.value).toBe(mockPlatform.authorizationUri);
+            expect(component.platformConfigurationForm.get('oidcSignIn')?.value).toBe(true);
+        });
+
+        it('should send the identity provider sign-in setting when it is turned off', () => {
+            vi.spyOn(router, 'navigate').mockResolvedValue(true);
+            fixture.detectChanges();
+
+            component.platformConfigurationForm.get('oidcSignIn')?.setValue(false);
+            component.save();
+
+            expect(ltiConfigurationService.updateLtiPlatformConfiguration).toHaveBeenCalledWith(expect.objectContaining({ id: 1, oidcSignIn: false }));
         });
 
         it('should call updateLtiConfiguration when editing existing platform', () => {

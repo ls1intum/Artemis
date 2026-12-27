@@ -22,10 +22,10 @@ import de.tum.cit.aet.artemis.lti.domain.LtiPlatformConfiguration;
 public record LtiPlatformConfigurationDTO(@NotNull Long id, @NotBlank @Size(max = MAX_FIELD_LENGTH) String registrationId, @NotBlank @Size(max = MAX_FIELD_LENGTH) String clientId,
         @Nullable @Size(max = MAX_FIELD_LENGTH) String originalUrl, @Nullable @Size(max = MAX_CUSTOM_NAME_LENGTH) String customName,
         @NotBlank @Size(max = MAX_FIELD_LENGTH) String authorizationUri, @NotBlank @Size(max = MAX_FIELD_LENGTH) String jwkSetUri,
-        @NotBlank @Size(max = MAX_FIELD_LENGTH) String tokenUri) {
+        @NotBlank @Size(max = MAX_FIELD_LENGTH) String tokenUri, boolean oidcSignIn) {
 
     public static LtiPlatformConfigurationDTO of(LtiPlatformConfiguration config) {
         return new LtiPlatformConfigurationDTO(config.getId(), config.getRegistrationId(), config.getClientId(), config.getOriginalUrl(), config.getCustomName(),
-                config.getAuthorizationUri(), config.getJwkSetUri(), config.getTokenUri());
+                config.getAuthorizationUri(), config.getJwkSetUri(), config.getTokenUri(), config.isOidcSignIn());
     }
 }

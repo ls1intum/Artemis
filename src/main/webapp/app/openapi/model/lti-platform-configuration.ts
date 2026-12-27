@@ -18,4 +18,5 @@ export interface LtiPlatformConfiguration {
     authorizationUri: string;
     jwkSetUri: string;
     tokenUri: string;
+    oidcSignIn?: boolean;
 }

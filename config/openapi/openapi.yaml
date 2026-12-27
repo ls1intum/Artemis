@@ -2628,6 +2628,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MetisStudentCheck'}
+  /api/lti/lti13/oidc-sign-in/complete:
+    post:
+      tags: [lti]
+      operationId: Lti_completeLaunchAfterOidcSignIn
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LtiOidcSignInCompletion'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lti13AuthenticationResponse'}
   /api/lti/lti13/courses/{courseId}/deep-linking:
     post:
       tags: [lti]
@@ -10475,6 +10490,7 @@ components:
         authorizationUri: {type: string, maxLength: 255, minLength: 0}
         jwkSetUri: {type: string, maxLength: 255, minLength: 0}
         tokenUri: {type: string, maxLength: 255, minLength: 0}
+        oidcSignIn: {type: boolean}
       required: [authorizationUri, clientId, id, jwkSetUri, registrationId, tokenUri]
     OnlineCourseConfiguration:
       type: object
@@ -10495,6 +10511,7 @@ components:
         authorizationUri: {type: string, maxLength: 255, minLength: 0}
         jwkSetUri: {type: string, maxLength: 255, minLength: 0}
         tokenUri: {type: string, maxLength: 255, minLength: 0}
+        oidcSignIn: {type: boolean}
       required: [authorizationUri, clientId, customName, jwkSetUri, tokenUri]
     SimpleLectureCourse:
       type: object
@@ -12150,6 +12167,11 @@ components:
       type: object
       properties:
         answerText: {type: string, maxLength: 20000, minLength: 0}
+    LtiOidcSignInCompletion:
+      type: object
+      properties:
+        handle: {type: string, maxLength: 128, minLength: 0}
+      required: [handle]
     DeepLinkingType:
       type: string
       enum: [EXERCISE, GROUPED_EXERCISE, LECTURE, GROUPED_LECTURE, COMPETENCY, LEARNING_PATH,
@@ -17083,6 +17105,7 @@ components:
         targetLinkUri: {type: string}
         ltiIdToken: {type: string}
         clientRegistrationId: {type: string}
+        oidcSignInHandle: {type: string}
     ExamExerciseDeletionCounts:
       type: object
       properties:

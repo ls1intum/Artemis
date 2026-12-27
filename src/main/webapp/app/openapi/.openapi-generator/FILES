@@ -554,6 +554,7 @@ model/locked-submission-exercise-group.ts
 model/locked-submission-exercise.ts
 model/locked-submission-participation.ts
 model/locked-submission-result.ts
+model/lti-oidc-sign-in-completion.ts
 model/lti-platform-configuration-update.ts
 model/lti-platform-configuration.ts
 model/lti13authentication-response.ts

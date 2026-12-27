@@ -65,6 +65,7 @@ import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.history.Genera
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationJobService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.ExerciseGenerationBaseline;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.PyrisJob;
+import de.tum.cit.aet.artemis.lti.service.LtiOidcSignInService;
 
 /**
  * Fails when the shape of a type stored in the distributed store changes, so that the change is a decision rather than
@@ -119,8 +120,9 @@ class DistributedDataSurfaceTest {
             de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService.LiveSaveSlot.class, GenerationJobService.JobTranscript.class,
             GenerationJobService.JobFileChangeIndex.class, GenerationJobService.JobArtifacts.class, ExerciseGenerationBaseline.class, AuthoringRun.class,
             GenerationRunStoreService.Mutation.class, GenerationRunStoreService.RunReference.class, OIDCExchangeCodeService.ExchangeCodeEntry.class,
-            AtlasAgentSessionCacheService.MessagePreviewData.class, ContentChangeAccumulator.class, PublicKeyCredentialCreationOptionsDTO.class, QueueItemEvent.class,
-            MapItemEvent.class, PerNodeCacheEviction.class, WebsocketBrokerReconnectMessage.class, ErrorGroupState.class);
+            LtiOidcSignInService.PendingLaunch.class, AtlasAgentSessionCacheService.MessagePreviewData.class, ContentChangeAccumulator.class,
+            PublicKeyCredentialCreationOptionsDTO.class, QueueItemEvent.class, MapItemEvent.class, PerNodeCacheEviction.class, WebsocketBrokerReconnectMessage.class,
+            ErrorGroupState.class);
 
     /**
      * Where the {@link PyrisJob} implementations live. The {@code pyris-job-map-v2} stores them polymorphically, so the
