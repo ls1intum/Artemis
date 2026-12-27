@@ -13,12 +13,12 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { IrisCourseSettingsWithRateLimit } from '../model/iris-course-settings-with-rate-limit';
 import { IrisCourseSettings } from '../model/iris-course-settings';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class IrisSettingsApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

@@ -128,9 +128,11 @@
                 // specification lists no plagiarism endpoint (none carries @AllowedScopes), so excluding them there changes nothing.
                 // The TUM Live approval callback is reached by an OAuth redirect and answers with HTML, so no client calls it.
                 // The endpoints below /api/iris/internal are called by Pyris, not by a client.
+                // The two proactive-outcome endpoints take a single JSON enum value, which generator 4.3.0 sends as plain text. The
+                // web client does not call them, so they stay out until the generator sends such a body as JSON.
                 // QuizOpenApiSpecificationArchitectureTest and OpenApiOperationIdArchitectureTest read this list from this file: keep it one
                 // string literal.
-                "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/api/plagiarism/courses/*/posts/**,/api/plagiarism/courses/*/answer-posts/**,/.well-known/jwks.json,/api/lti/public/**,/api/videosource/public/**,/api/text/text-editor/*,/api/iris/internal/**,/api/iris/chat/*/sessions/overview",
+                "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/api/plagiarism/courses/*/posts/**,/api/plagiarism/courses/*/answer-posts/**,/.well-known/jwks.json,/api/lti/public/**,/api/videosource/public/**,/api/text/text-editor/*,/api/iris/internal/**,/api/iris/chat/*/sessions/overview,/api/iris/sessions/*/messages/*/proactive-outcome,/api/iris/chat/exercises/*/episodes/*/proactive-outcome",
                 "-Dartemis.hyperion.enabled=true",
                 "-Dartemis.hyperion.exercise-generation.enabled=true",
                 // Hyperion beans resolve their presets during startup, but springdoc does not call the model.

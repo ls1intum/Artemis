@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { IrisChatSessionResponse } from '../model/iris-chat-session-response';
 import { IrisGlobalSearchHandoff } from '../model/iris-global-search-handoff';
@@ -22,7 +22,7 @@ import { IrisChatMode } from '../model/iris-chat-mode';
 import { IrisChatSessionCount } from '../model/iris-chat-session-count';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class IrisChatSessionApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

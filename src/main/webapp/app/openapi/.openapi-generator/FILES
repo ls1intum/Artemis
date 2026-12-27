@@ -352,7 +352,6 @@ model/entity-deletion-progress.ts
 model/entity-deletion-status.ts
 model/entity-deletion-type.ts
 model/entity-id-ref.ts
-model/episode-outcome-applied.ts
 model/exam-attendance-check-event.ts
 model/exam-attendance-update.ts
 model/exam-checklist.ts

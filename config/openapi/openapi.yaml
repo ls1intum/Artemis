@@ -1656,30 +1656,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AttachmentVideoUnit'}
-  /api/iris/sessions/{sessionId}/messages/{messageId}/proactive-outcome:
-    put:
-      tags: [iris-message]
-      operationId: IrisMessage_setProactiveOutcome
-      parameters:
-      - name: sessionId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: messageId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/IrisProactiveOutcome'}
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/IrisMessageResponse'}
   /api/iris/sessions/{sessionId}/messages/{messageId}/mcq-response:
     put:
       tags: [iris-message]
@@ -1757,30 +1733,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/IrisCourseSettingsWithRateLimit'}
-  /api/iris/chat/exercises/{exerciseId}/episodes/{episodeId}/proactive-outcome:
-    put:
-      tags: [iris-struggle-intervention]
-      operationId: IrisStruggleIntervention_setEpisodeOutcome
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: episodeId
-        in: path
-        required: true
-        schema: {type: string}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/IrisProactiveOutcome'}
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/EpisodeOutcomeApplied'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/student-practice:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -13100,9 +13052,13 @@ components:
       properties:
         slideId: {type: string}
         order: {type: integer, format: int32}
-    IrisProactiveOutcome:
-      type: string
-      enum: [DISMISSED, RECOVERED, ABANDONED, INTERRUPTED]
+    IrisMcqResponse:
+      type: object
+      properties:
+        selectedIndex: {type: integer, format: int32}
+        submitted: {type: boolean}
+        questionIndex: {type: integer, format: int32}
+      required: [selectedIndex, submitted]
     IrisMessageContentResponse:
       type: object
       properties:
@@ -13137,6 +13093,9 @@ components:
     IrisMessageSender:
       type: string
       enum: [USER, LLM, ARTIFACT, CTXSWAP, COMMAND, SUMMARY]
+    IrisProactiveOutcome:
+      type: string
+      enum: [DISMISSED, RECOVERED, ABANDONED, INTERRUPTED]
     PyrisActivity:
       type: object
       properties:
@@ -13154,13 +13113,6 @@ components:
     PyrisActivityState:
       type: string
       enum: [RUNNING, FINISHED, FAILED]
-    IrisMcqResponse:
-      type: object
-      properties:
-        selectedIndex: {type: integer, format: int32}
-        submitted: {type: boolean}
-        questionIndex: {type: integer, format: int32}
-      required: [selectedIndex, submitted]
     IrisCourseSettings:
       type: object
       properties:
@@ -13192,11 +13144,6 @@ components:
         effectiveRateLimit: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
         applicationRateLimitDefaults: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
       required: [applicationRateLimitDefaults, courseId, effectiveRateLimit, settings]
-    EpisodeOutcomeApplied:
-      type: object
-      properties:
-        applied: {type: boolean}
-      required: [applied]
     QuizQuestionPoolToggle:
       type: object
       properties:

@@ -13,16 +13,15 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { CancelStruggleJobRequest } from '../model/cancel-struggle-job-request';
 import { RevealAmbientRequest } from '../model/reveal-ambient-request';
 import { IrisMessageResponse } from '../model/iris-message-response';
-import { EpisodeOutcomeApplied } from '../model/episode-outcome-applied';
 import { StruggleInterventionAccepted } from '../model/struggle-intervention-accepted';
 import { IrisStruggleInterventionRequest } from '../model/iris-struggle-intervention-request';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class IrisStruggleInterventionApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -63,20 +62,6 @@ export class IrisStruggleInterventionApi {
         const episodeIdPath = encodeURIComponent(String(episodeId));
         const url = `${this.basePath}/api/iris/chat/exercises/${exerciseId}/episodes/${episodeIdPath}/reveal`;
         return this.http.post<IrisMessageResponse>(url, revealAmbientRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param exerciseId
-     * @param episodeId
-     * @param body
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    setEpisodeOutcome(exerciseId: number, episodeId: string, body: string, options?: import('./request-options').RequestOptions): Observable<EpisodeOutcomeApplied> {
-        const episodeIdPath = encodeURIComponent(String(episodeId));
-        const url = `${this.basePath}/api/iris/chat/exercises/${exerciseId}/episodes/${episodeIdPath}/proactive-outcome`;
-        return this.http.put<EpisodeOutcomeApplied>(url, body, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

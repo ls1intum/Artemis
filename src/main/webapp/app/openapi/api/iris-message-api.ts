@@ -13,14 +13,14 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { IrisMessageRequest } from '../model/iris-message-request';
 import { IrisMessageResponse } from '../model/iris-message-response';
 import { IrisMcqResponse } from '../model/iris-mcq-response';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class IrisMessageApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -100,19 +100,6 @@ export class IrisMessageApi {
     sendTutorSuggestionMessage(sessionId: number, options?: import('./request-options').RequestOptions): Observable<void> {
         const url = `${this.basePath}/api/iris/sessions/${sessionId}/tutor-suggestion`;
         return this.http.post<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param sessionId
-     * @param messageId
-     * @param body
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    setProactiveOutcome(sessionId: number, messageId: number, body: string, options?: import('./request-options').RequestOptions): Observable<IrisMessageResponse> {
-        const url = `${this.basePath}/api/iris/sessions/${sessionId}/messages/${messageId}/proactive-outcome`;
-        return this.http.put<IrisMessageResponse>(url, body, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }
