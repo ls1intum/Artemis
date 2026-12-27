@@ -24,8 +24,8 @@ export class CompetencyNodeComponent implements AfterViewInit {
     readonly valueType = computed(() => this.competencyNode().valueType);
 
     readonly value = computed(() => this.competencyNode().value);
-    /** Averages arrive with many decimal places. */
-    protected readonly roundedValue = computed(() => Math.round(this.value()));
+    /** The server sends the average of a course as a fraction and the progress of a student as a percentage. */
+    protected readonly percentage = computed(() => Math.round(this.valueType() === CompetencyGraphNodeValueType.AVERAGE_MASTERY_PROGRESS ? this.value() * 100 : this.value()));
 
     readonly onSizeSet = output<SizeUpdate>();
 

@@ -43,8 +43,12 @@ describe('CompetencyNodeComponent', () => {
         expect(sizeUpdateEmitSpy).toHaveBeenCalled();
     });
 
-    it('should show an average without decimal places', () => {
-        fixture.componentRef.setInput('competencyNode', { ...competencyNode, value: 57.142857, valueType: 'AVERAGE_MASTERY_PROGRESS' });
+    it('should show the progress of a student as it arrives', () => {
+        expect(fixture.nativeElement.textContent).toContain('71 %');
+    });
+
+    it('should show the average of a course, which arrives as a fraction, as a whole percentage', () => {
+        fixture.componentRef.setInput('competencyNode', { ...competencyNode, value: 0.57142857, valueType: 'AVERAGE_MASTERY_PROGRESS' });
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain('57 %');

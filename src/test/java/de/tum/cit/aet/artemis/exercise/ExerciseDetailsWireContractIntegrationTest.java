@@ -385,7 +385,8 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         addRichSubmissions(course);
         addRichSubmissions(course);
         TextExercise textExercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
-        assertThatDb(() -> request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.OK, String.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+        assertThatDb(() -> request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.OK, String.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
     }
 
     @Test
@@ -395,7 +396,8 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         addRichSubmissions(course);
         addRichSubmissions(course);
         StudentParticipation participation = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class).getStudentParticipations().iterator().next();
-        assertThatDb(() -> request.get("/api/exercise/participations/" + participation.getId() + "/submissions", HttpStatus.OK, String.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+        assertThatDb(() -> request.get("/api/exercise/participations/" + participation.getId() + "/submissions", HttpStatus.OK, String.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
     }
 
     // ---------------------------------------------------------------- fixtures
