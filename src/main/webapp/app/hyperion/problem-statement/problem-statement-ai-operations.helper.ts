@@ -97,7 +97,7 @@ export class ProblemStatementAiOperationsHelper {
         private readonly problemStatementService: ProblemStatementService,
         private readonly alertService: AlertService,
         private readonly artemisIntelligenceService: ArtemisIntelligenceService,
-        profileService: ProfileService,
+        private readonly profileService: ProfileService,
         private readonly destroyRef: DestroyRef,
         private readonly injector: Injector,
     ) {
@@ -155,7 +155,7 @@ export class ProblemStatementAiOperationsHelper {
                         editableInstructions?.applyGeneratedText(draftContent);
                         exercise.problemStatement = draftContent;
                         this.generationBrief.set(prompt.trim());
-                        const metadataPrefill = deriveDraftMetadataPrefill(exercise, draftContent);
+                        const metadataPrefill = deriveDraftMetadataPrefill(exercise, draftContent, this.profileService.getProfileInfo().packageNamePrefix);
                         const updatedExercise = metadataPrefill ? cloneWith(exercise, metadataPrefill) : exercise;
                         this.currentProblemStatement.set(draftContent);
                         this.userPrompt.set('');

@@ -27,6 +27,8 @@ export type ProgrammingExerciseCreationConfig = {
     onWithDependenciesChanged: (withDependencies: boolean) => boolean;
     packageNameRequired: boolean;
     packageNamePattern: string;
+    // called when the instructor types a package name, which Artemis then no longer replaces with a generated one
+    onPackageNameEdited: () => void;
     supportedLanguages: string[];
     selectedProgrammingLanguage: ProgrammingLanguage;
     onProgrammingLanguageChange: (language: ProgrammingLanguage) => ProgrammingLanguage;
