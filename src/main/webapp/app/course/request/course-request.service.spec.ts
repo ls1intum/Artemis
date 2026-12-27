@@ -318,6 +318,50 @@ describe('CourseRequestService', () => {
         });
     });
 
+    describe('previous course', () => {
+        const request: BaseCourseRequest = {
+            title: 'Test Course',
+            shortName: 'TC001',
+            semester: 'WS2026',
+            startDate: dayjs('2026-10-01'),
+            endDate: dayjs('2027-03-31'),
+            testCourse: false,
+            gradeRelevant: true,
+            additionalTestCourse: false,
+            previousCourseId: 7,
+            reason: 'I teach it again.',
+        };
+
+        it('should send the previous course when a request is created and return it', () => {
+            let previousCourseId: number | undefined;
+            service.create(request).subscribe((result) => (previousCourseId = result.previousCourseId));
+
+            const req = httpMock.expectOne({ method: 'POST', url: resourceUrl });
+            expect(req.request.body.previousCourseId).toBe(7);
+            req.flush({ ...request, id: 1, startDate: '2026-10-01T00:00:00Z', endDate: '2027-03-31T00:00:00Z', previousCourseId: 7 });
+
+            expect(previousCourseId).toBe(7);
+        });
+
+        it('should send the previous course when an admin updates a request', () => {
+            service.updateRequest(5, request).subscribe();
+
+            const req = httpMock.expectOne({ method: 'PUT', url: `${adminResourceUrl}/5` });
+            expect(req.request.body.previousCourseId).toBe(7);
+            req.flush({ ...request, id: 5, startDate: '2026-10-01T00:00:00Z', endDate: '2027-03-31T00:00:00Z', previousCourseId: 7 });
+        });
+
+        it('should keep the stored previous course when the admin overview is read', () => {
+            const stored = { ...request, id: 5, startDate: '2026-10-01T00:00:00Z', endDate: '2027-03-31T00:00:00Z', status: CourseRequestStatus.PENDING };
+            let previousCourseId: number | undefined;
+            service.findAdminOverview().subscribe((overview) => (previousCourseId = overview.pendingRequests[0].previousCourseId));
+
+            httpMock.expectOne((r) => r.url === `${adminResourceUrl}/overview`).flush({ pendingRequests: [stored], decidedRequests: [], totalDecidedCount: 0 });
+
+            expect(previousCourseId).toBe(7);
+        });
+    });
+
     describe('date conversion', () => {
         it('should properly convert dates from server response', () => {
             const mockResponse = {

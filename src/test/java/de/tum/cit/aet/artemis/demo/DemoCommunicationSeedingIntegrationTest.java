@@ -15,8 +15,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import de.tum.cit.aet.artemis.account.api.UserApi;
@@ -54,7 +52,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class DemoCommunicationSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     // The questions identify the demo FAQs on every startup, so they are spelled out here: changing one would create the FAQ a second time on existing demo instances.

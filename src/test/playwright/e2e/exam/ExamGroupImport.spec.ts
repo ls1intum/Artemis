@@ -40,7 +40,7 @@ test.describe('Exam exercise group import', { tag: '@slow' }, () => {
         await login(instructor, `/course-management/${targetCourse.id}/exams/${targetExam.id}/exercise-groups`);
         await page.locator('#import-group').click();
         const dialog = page.getByRole('dialog');
-        await dialog.locator('input[name="searchExcercise"]').fill(sourceExam.title!);
+        await dialog.getByRole('searchbox').fill(sourceExam.title!);
         const row = dialog.locator('tbody tr', { hasText: sourceExam.title! });
         await expect(row).toHaveCount(1);
         await row.getByRole('button', { name: 'Select exercise group' }).click();

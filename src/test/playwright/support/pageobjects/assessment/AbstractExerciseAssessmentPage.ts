@@ -1,5 +1,5 @@
 import { BASE_API, ExerciseType } from '../../constants';
-import { Locator, Page, expect } from '@playwright/test';
+import { Dialog, Locator, Page, Response, expect } from '@playwright/test';
 
 /**
  * Parent class for all exercise assessment pages.
@@ -48,29 +48,14 @@ export abstract class AbstractExerciseAssessmentPage {
         await this.page.keyboard.press('Control+Enter');
     }
 
-    /**
-     * Submits the assessment and handles any confirmation dialogs that might appear.
-     * Sets up the dialog handler before submitting.
-     */
-    async submitWithDialogHandler() {
-        const submitButton = this.page.locator('#submit');
-        await submitButton.waitFor({ state: 'visible' });
-        await expect(submitButton).toBeEnabled({ timeout: 10000 });
-
-        // Set up dialog handler BEFORE triggering the action
-        const dialogPromise = new Promise<void>((resolve) => {
-            const handler = async (dialog: import('@playwright/test').Dialog) => {
-                await dialog.accept();
-                this.page.off('dialog', handler);
-                resolve();
-            };
-            this.page.on('dialog', handler);
-            // Resolve after a timeout if no dialog appears (dialog might not always appear)
-            setTimeout(() => resolve(), 2000);
-        });
-
-        await this.page.keyboard.press('Control+Enter');
-        await dialogPromise;
+    /** Submits the assessment and accepts every confirmation dialog that the page shows until the given response has arrived. */
+    async submitAcceptingDialogs(responsePromise: Promise<Response>) {
+        const acceptDialog = (dialog: Dialog) => dialog.accept();
+        this.page.on('dialog', acceptDialog);
+        await this.submitWithoutInterception();
+        const response = await responsePromise;
+        this.page.off('dialog', acceptDialog);
+        return response;
     }
 
     async submit() {

@@ -6,9 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -82,7 +80,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
     @EnforceAtLeastStudent
     public ResponseEntity<FileUploadResultDTO> getFileUploadAssessmentBySubmissionId(@PathVariable Long submissionId) {
         var response = super.getAssessmentBySubmissionId(submissionId, false);
-        return toFileUploadResultResponse(response.getStatusCode(), response.getHeaders(), response.getBody());
+        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(response.getBody()));
     }
 
     /**
@@ -97,7 +95,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
     @ManualConfig
     public ResponseEntity<FileUploadResultDTO> getFileUploadAssessmentBySubmissionIdForInstructor(@PathVariable Long submissionId) {
         var response = super.getAssessmentBySubmissionId(submissionId, true);
-        return toFileUploadResultResponse(response.getStatusCode(), response.getHeaders(), response.getBody());
+        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(response.getBody()));
     }
 
     /**
@@ -119,7 +117,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
         var latestResult = submission.getLatestResult();
         var resultId = latestResult != null ? latestResult.getId() : null;
         var response = super.saveAssessment(submission, submit, fileUploadAssessment.feedbackEntities(), resultId, fileUploadAssessment.assessmentNote());
-        return toFileUploadResultResponse(response.getStatusCode(), response.getHeaders(), response.getBody());
+        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(response.getBody()));
     }
 
     /**
@@ -164,7 +162,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
     @PutMapping("file-upload-submissions/{submissionId}/cancel-assessment")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<Void> cancelAssessment(@PathVariable Long submissionId, @RequestParam(value = "resultId", required = false) Long resultId) {
+    public ResponseEntity<Void> cancelFileUploadAssessment(@PathVariable Long submissionId, @RequestParam(value = "resultId", required = false) Long resultId) {
         return super.cancelAssessment(submissionId, resultId);
     }
 
@@ -176,15 +174,10 @@ public class FileUploadAssessmentResource extends AssessmentResource {
      * @param resultId        - the id of the result which should get deleted
      * @return 200 Ok response if canceling was successful, 403 Forbidden if current user is not an instructor of the course or an admin
      */
-    @Override
     @DeleteMapping("participations/{participationId}/file-upload-submissions/{submissionId}/results/{resultId}")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<Void> deleteAssessment(@PathVariable Long participationId, @PathVariable Long submissionId, @PathVariable Long resultId) {
+    public ResponseEntity<Void> deleteFileUploadAssessment(@PathVariable Long participationId, @PathVariable Long submissionId, @PathVariable Long resultId) {
         return super.deleteAssessment(participationId, submissionId, resultId);
-    }
-
-    private static ResponseEntity<FileUploadResultDTO> toFileUploadResultResponse(HttpStatusCode status, HttpHeaders headers, Result result) {
-        return ResponseEntity.status(status).headers(headers).body(FileUploadResultDTO.ofTopLevel(result));
     }
 }

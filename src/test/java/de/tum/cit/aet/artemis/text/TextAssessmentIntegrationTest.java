@@ -644,6 +644,133 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(updatedResult).as("updated result found").isNotNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void saveAssessmentOfResultReplacedAfterAcceptedComplaint_badRequest(boolean submit) throws Exception {
+        TextSubmission textSubmission = submitAssessmentAndAcceptComplaint();
+        long participationId = textSubmission.getParticipation().getId();
+        Result originalResult = textSubmission.getLatestResult();
+        Result storedOriginalResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(originalResult.getId());
+        Result complaintResult = resultWithNewestCompletionDate(textSubmission);
+        TextAssessmentDTO staleAssessment = new TextAssessmentDTO(storedOriginalResult.getFeedbacks().stream().map(FeedbackDTO::of).toList(), Set.of(), null);
+
+        saveOrSubmitTextAssessment(participationId, originalResult.getId(), staleAssessment, submit, HttpStatus.BAD_REQUEST);
+
+        Result originalAfterRequest = resultRepository.findByIdWithEagerFeedbacksElseThrow(originalResult.getId());
+        assertThat(originalAfterRequest.getScore()).as("the replaced result keeps its score").isEqualTo(60.0);
+        assertThat(originalAfterRequest.getCompletionDate().toInstant()).as("the replaced result does not become the newest one")
+                .isEqualTo(storedOriginalResult.getCompletionDate().toInstant());
+        Result counted = resultWithNewestCompletionDate(textSubmission);
+        assertThat(counted.getId()).as("the result of the accepted complaint still counts").isEqualTo(complaintResult.getId());
+        assertThat(counted.getScore()).isEqualTo(90.0);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void submitAssessmentOfResultCreatedByAcceptedComplaint_ok() throws Exception {
+        TextSubmission textSubmission = submitAssessmentAndAcceptComplaint();
+        Result complaintResult = resultWithNewestCompletionDate(textSubmission);
+        Feedback fullPoints = new Feedback().credits(10.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("Full points");
+
+        ResultDTO overridden = saveOrSubmitTextAssessment(textSubmission.getParticipation().getId(), complaintResult.getId(),
+                new TextAssessmentDTO(List.of(FeedbackDTO.of(fullPoints)), Set.of(), null), true, HttpStatus.OK);
+
+        assertThat(overridden.id()).isEqualTo(complaintResult.getId());
+        assertThat(resultRepository.findByIdElseThrow(complaintResult.getId()).getScore()).isEqualTo(100.0);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void submitAssessmentOfResultReplacedAfterComplaintWhoseCopyBecameManual_badRequest() throws Exception {
+        TextSubmission textSubmission = submitAssessmentAndAcceptComplaint();
+        Result originalResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(textSubmission.getLatestResult().getId());
+        originalResult.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
+        resultRepository.save(originalResult);
+        Result complaintResult = resultWithNewestCompletionDate(textSubmission);
+        complaintResult.setAssessmentType(AssessmentType.MANUAL);
+        resultRepository.save(complaintResult);
+        TextAssessmentDTO staleAssessment = new TextAssessmentDTO(originalResult.getFeedbacks().stream().map(FeedbackDTO::of).toList(), Set.of(), null);
+
+        saveOrSubmitTextAssessment(textSubmission.getParticipation().getId(), originalResult.getId(), staleAssessment, true, HttpStatus.BAD_REQUEST);
+
+        assertThat(resultWithNewestCompletionDate(textSubmission).getId()).as("the copy of the complaint still counts after its type changed").isEqualTo(complaintResult.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void submitAssessmentOfAnsweredComplaintWithUnrelatedNewerResult_ok(boolean unfinishedCopy) throws Exception {
+        textExercise.setMaxPoints(10.0);
+        exerciseRepository.save(textExercise);
+        exerciseDueDatePassed();
+        TextSubmission textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise,
+                ParticipationFactory.generateTextSubmission("Some submitted text", Language.ENGLISH, true), TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
+        Result originalResult = resultRepository.findByIdElseThrow(textSubmission.getLatestResult().getId());
+        originalResult.setHasComplaint(true);
+        originalResult.setAssessmentType(AssessmentType.MANUAL);
+        resultRepository.save(originalResult);
+        Complaint rejectedComplaint = complaintUtilService.createComplaintAndResponse(originalResult, TEST_PREFIX + "instructor1").complaintResponse().getComplaint();
+        complaintRepo.save(rejectedComplaint);
+        assertThat(complaintRepo.findByResultId(originalResult.getId()).orElseThrow().isAccepted()).as("the complaint is stored as answered").isFalse();
+        Result newerResult = new Result().submission(textSubmission).exerciseId(textExercise.getId());
+        if (unfinishedCopy) {
+            newerResult.setAssessmentType(AssessmentType.MANUAL);
+        }
+        else {
+            newerResult.setAssessmentType(AssessmentType.AUTOMATIC_ATHENA);
+            newerResult.setCompletionDate(now());
+        }
+        resultRepository.save(newerResult);
+        Feedback sevenPoints = new Feedback().credits(7.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("Seven points");
+
+        ResultDTO overridden = saveOrSubmitTextAssessment(textSubmission.getParticipation().getId(), originalResult.getId(),
+                new TextAssessmentDTO(List.of(FeedbackDTO.of(sevenPoints)), Set.of(), null), true, HttpStatus.OK);
+
+        assertThat(overridden.score()).as("a newer result that is not a finished copy of the complaint does not lock the original").isEqualTo(70.0);
+    }
+
+    /**
+     * @param textSubmission the submission whose participation is looked at
+     * @return the result of the participation with the newest completion date, which is the one the student's score is based on
+     */
+    private Result resultWithNewestCompletionDate(TextSubmission textSubmission) {
+        return resultRepository.findAllBySubmissionParticipationIdOrderByCompletionDateDesc(textSubmission.getParticipation().getId()).getFirst();
+    }
+
+    /**
+     * Follows the steps of the bug report: the instructor submits 6 of 10 points, the student complains and the complaint is accepted with 9 points.
+     *
+     * @return the submission, whose latest result in the returned object is still the original one
+     */
+    private TextSubmission submitAssessmentAndAcceptComplaint() throws Exception {
+        textExercise.setMaxPoints(10.0);
+        exerciseRepository.save(textExercise);
+        exerciseDueDatePassed();
+        TextSubmission textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise,
+                ParticipationFactory.generateTextSubmission("Some submitted text", Language.ENGLISH, true), TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
+        long participationId = textSubmission.getParticipation().getId();
+        Result originalResult = textSubmission.getLatestResult();
+        Feedback sixPoints = new Feedback().credits(6.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("Six points");
+        ResultDTO assessed = saveOrSubmitTextAssessment(participationId, originalResult.getId(), new TextAssessmentDTO(List.of(FeedbackDTO.of(sixPoints)), Set.of(), null), true,
+                HttpStatus.OK);
+        assertThat(assessed.score()).isEqualTo(60.0);
+        Result assessedResult = resultRepository.findByIdElseThrow(originalResult.getId());
+        assessedResult.setHasComplaint(true);
+        resultRepository.save(assessedResult);
+
+        ComplaintResponse complaintResponse = complaintUtilService.createComplaintAndResponse(originalResult, TEST_PREFIX + "instructor1").complaintResponse();
+        complaintResponse.getComplaint().setAccepted(true);
+        complaintResponse.setResponseText("accepted");
+        Feedback ninePoints = new Feedback().credits(9.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("Nine points");
+        ResultDTO complaintResult = request.putWithResponseBody(
+                "/api/text/participations/" + participationId + "/submissions/" + textSubmission.getId() + "/text-assessment-after-complaint",
+                new TextAssessmentUpdateDTO(List.of(FeedbackDTO.of(ninePoints)), toComplaintResponseRequestDTO(complaintResponse), null, Set.of()), ResultDTO.class, HttpStatus.OK);
+        assertThat(complaintResult.id()).isNotEqualTo(originalResult.getId());
+        assertThat(complaintResult.score()).isEqualTo(90.0);
+        return textSubmission;
+    }
+
     private static Long participationId(TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment) {
         return submissionWithoutAssessment.participation().id();
     }

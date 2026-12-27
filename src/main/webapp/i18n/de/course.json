@@ -139,8 +139,13 @@
                 "button": "Aus Kurs importieren",
                 "selectCourse": "Quellkurs auswählen",
                 "selectOptions": "Importoptionen auswählen",
-                "searchPlaceholder": "Nach einem Kurs suchen...",
                 "noCourses": "Keine Kurse gefunden",
+                "relation": {
+                    "PREVIOUS_INSTANCE": "Vorherige Durchführung",
+                    "SAME_SERIES": "Gleicher Kurs, anderes Semester",
+                    "TEST_COURSE": "Testkurs",
+                    "MAIN_COURSE": "Hauptkurs"
+                },
                 "selectedCourse": "Importieren von: ",
                 "selectOptionsHint": "Wähle aus, was du aus dem Quellkurs importieren möchtest. Optionen ohne Inhalt sind deaktiviert.",
                 "exercises": "Aufgaben",
@@ -221,6 +226,17 @@
             },
             "defaultProgrammingLanguage": "Standard-Programmiersprache",
             "gradingSystem": "Notenschlüssel",
+            "links": {
+                "title": "Verknüpfte Kurse",
+                "mainCourse": "Dies ist der Testkurs von",
+                "noMainCourse": "Dieser Testkurs ist mit keinem Kurs verknüpft.",
+                "previousCourse": "Vorherige Durchführung dieses Kurses",
+                "previousCourseHint": "Die frühere Durchführung dieses Kurses, zum Beispiel vom Vorjahr. Artemis bietet beim Import zuerst deren Inhalte an und hält die Durchführungen zusammen. Um die Kurse zu verknüpfen, brauchst du in beiden Kursen die Lehrendenrolle.",
+                "removeFromSeries": "Aus der Serie entfernen",
+                "inSeriesAsTestCourse": "Dieser Kurs gehört zu einer Serie, ein Testkurs kann das nicht. Entferne ihn aus der Serie, bevor du speicherst.",
+                "notDirectPrevious": "Diese Kurse gehören zur selben Serie. Die vorherige Durchführung ergibt sich aus den Startdaten, daher wird der gezeigte Kurs als vorherige Durchführung geführt.",
+                "saved": "Die verknüpften Kurse wurden gespeichert."
+            },
             "testCourse": {
                 "title": "Testkurs",
                 "description": "Aktiviere diese Checkbox für Kurse die für Testzwecke sind.",
@@ -235,14 +251,6 @@
                 "description": "Aktiviere dies, solange ein Widerspruch oder ein Rechtsstreit zu diesem Kurs anhängig ist. Ein laufendes Verfahren verlängert die Aufbewahrungsfrist gesetzlich. Ein gesperrter Kurs wird deshalb weder für die automatische Löschung alter Studierendendaten vorgemerkt noch gelöscht. Deaktiviere die Sperre, sobald das Verfahren abgeschlossen ist."
             },
             "accessGroups": "Zugriffsrechte",
-            "learningPaths": {
-                "label": "Lernpfade aktiviert",
-                "tooltip": "Ermöglicht es aus Kompetenzen und deren Lerninhalten einen individuellen Lernpfad für Studierende zu generieren."
-            },
-            "presentationAssessments": {
-                "label": "Präsentationen aktiviert",
-                "tooltip": "Zeigt den Menüpunkt Präsentationen in der Kursnavigation und erlaubt Lehrenden, Kurspräsentationen zu verwalten."
-            },
             "athenaConfig": {
                 "title": "Athena KI-Feedback",
                 "enabledLabel": "Athena aktivieren",
@@ -308,7 +316,6 @@
                 }
             },
             "autoOrchestration": {
-                "label": "Atlas-Auto-Orchestrierung aktiviert",
                 "tooltip": "Lässt Atlas die Kompetenzen dieses Kurses und ihre Verknüpfungen mit Aufgaben und Vorlesungseinheiten ohne Rückfrage aktualisieren, sobald Aufgaben oder Vorlesungseinheiten erstellt werden oder sich ihr Inhalt ändert. Berücksichtigt werden nur Änderungen nach dem Einschalten. Standardmäßig deaktiviert; nur für Kurse aktivieren, in denen die KI die Kompetenzverknüpfungen selbstständig pflegen soll.",
                 "overridePlaceholder": "Standardwert verwenden",
                 "overridePlaceholderWithValue": "Standardwert verwenden ({{ value }})",
@@ -396,13 +403,11 @@
             "instructor": "Lehrkraft",
             "form": {
                 "sections": {
-                    "general": "Allgemeine Informationen",
-                    "exercises": "Aufgaben und Bewertungen",
-                    "additionalFeatures": {
-                        "title": "Zusätzliche Kursfunktionen",
-                        "info": "Lerne mehr über die zusätzlichen Kursfunktionen über die Infosymbole neben den Funktionen."
-                    },
-                    "enrollment": "Kurseinschreibung für Studierende"
+                    "general": "Allgemein",
+                    "schedule": "Zeitplan",
+                    "exercises": "Aufgaben",
+                    "features": "Funktionen",
+                    "enrollment": "Einschreibung"
                 },
                 "shortname": {
                     "minlength": "Der Kurzname muss mindestens 3 Zeichen lang sein.",
@@ -428,7 +433,7 @@
                 },
                 "semester": {
                     "required": "Wähle ein Semester aus.",
-                    "hint": "Die Auswahl eines Semesters übernimmt dessen Start- und Enddatum, sofern du sie nicht selbst festgelegt hast.",
+                    "hint": "Füllt den Start und das Ende aus.",
                     "placeholder": "Semester auswählen"
                 },
                 "enrollmentStartDate": {
@@ -450,18 +455,64 @@
                 "noDefaultProgrammingLanguage": "Keine Vorgabe",
                 "changeIcon": "Kursicon ändern",
                 "organizations": {
-                    "toggle": "Den Kurs Organisationen zuordnen",
                     "description": "Nur Mitglieder der ausgewählten Organisationen können sich selbst in diesen Kurs einschreiben. Ohne Organisationen können sich alle Nutzer:innen einschreiben.",
-                    "empty": "Noch keine Organisation ausgewählt. Solange keine ausgewählt ist, können sich alle Nutzer:innen einschreiben.",
                     "add": "Organisation hinzufügen"
                 },
-                "issues": {
-                    "one": "1 Feld benötigt deine Aufmerksamkeit:",
-                    "other": "{{ count }} Felder benötigen deine Aufmerksamkeit:"
-                },
-                "requiredLegend": "Mit * markierte Felder sind Pflichtfelder.",
                 "timeZone": {
                     "required": "Ein Kurs behält seine Zeitzone, sobald eine festgelegt ist. Wähle eine Zeitzone aus."
+                },
+                "fields": {
+                    "maxPoints": "Maximale Punktzahl",
+                    "accuracyOfScores": "Nachkommastellen der Ergebnisse",
+                    "maxComplaints": "Beschwerden pro Person",
+                    "maxTeamComplaints": "Beschwerden pro Team",
+                    "maxComplaintTimeDays": "Tage für Beschwerden",
+                    "maxComplaintTextLimit": "Zeichen pro Beschwerde",
+                    "maxComplaintResponseTextLimit": "Zeichen pro Antwort",
+                    "maxRequestMoreFeedbackTimeDays": "Tage für Feedbackanfragen",
+                    "enrollmentConfirmationMessage": "Bestätigungsnachricht"
+                },
+                "toggles": {
+                    "complaints": {
+                        "title": "Beschwerden",
+                        "description": "Studierende können sich über Bewertungen beschweren."
+                    },
+                    "moreFeedback": {
+                        "title": "Weitere Feedbackanfragen",
+                        "description": "Studierende können weiteres Feedback anfragen, ohne eine Beschwerde zu verbrauchen."
+                    },
+                    "learningPaths": {
+                        "title": "Lernpfade",
+                        "description": "Studierende erhalten individuelle Wege durch Kompetenzen und deren Lerninhalte."
+                    },
+                    "autoOrchestration": {
+                        "title": "Automatische Kompetenzaktualisierung",
+                        "description": "Atlas aktualisiert Kompetenzen und ihre Verknüpfungen selbstständig, wenn sich Inhalte ändern. Nur für Administrator:innen sichtbar."
+                    },
+                    "presentations": {
+                        "title": "Präsentationen",
+                        "description": "Zeigt Präsentationen in der Seitenleiste und lässt Lehrende sie verwalten."
+                    },
+                    "communication": {
+                        "title": "Kommunikation",
+                        "description": "Studierende und Lehrende tauschen sich in Kanälen aus."
+                    },
+                    "messaging": {
+                        "title": "Direktnachrichten",
+                        "description": "Alle im Kurs können Direktnachrichten und Gruppenchats beginnen."
+                    },
+                    "onlineCourse": {
+                        "title": "Onlinekurs (LTI)",
+                        "description": "Studierende kommen von Moodle oder edX. Die Einschreibung in Artemis ist dann ausgeschaltet."
+                    },
+                    "enrollment": {
+                        "title": "Einschreibung",
+                        "description": "Studierende können sich selbst in den Kurs einschreiben."
+                    },
+                    "unenrollment": {
+                        "title": "Austragung",
+                        "description": "Studierende können den Kurs selbst verlassen."
+                    }
                 }
             },
             "courseDashboard": "Kurs-Dashboard",
@@ -681,9 +732,10 @@
                 }
             },
             "studentWelcomeContext": {
-                "label": "Startseite für Studierende: Lernansatz",
-                "hint": "Optional: Beschreiben Sie, wie Studierende in diesem Kurs lernen sollen (bis zu 2.000 Zeichen). Der Text erscheint beim ersten Besuch der Startseite und wird für optionale KI-Begrüßungen verwendet.",
-                "tooLong": "Verwenden Sie höchstens 2.000 Zeichen."
+                "label": "Lernansatz",
+                "hint": "Optional",
+                "tooLong": "Verwenden Sie höchstens 2.000 Zeichen.",
+                "help": "Hinweise, wie man in diesem Kurs lernt. Studierende sehen sie beim ersten Besuch der Startseite des Kurses, und sie werden für optionale KI-Begrüßungen verwendet."
             }
         },
         "courseStatistics": {

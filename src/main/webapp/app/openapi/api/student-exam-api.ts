@@ -121,7 +121,8 @@ export class StudentExamApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'studentExamId', studentExamId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/live-events${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/live-events${query}`;
         return this.http.get<Array<StudentExamGetExamLiveEvents200ResponseInner>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
@@ -132,9 +133,9 @@ export class StudentExamApi {
      * @param examId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExerciseStartStatus(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<ExamExerciseStartPreparationStatus> {
+    getExerciseStartStatus(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<(ExamExerciseStartPreparationStatus) | null> {
         const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/start-exercises/status`;
-        return this.http.get<ExamExerciseStartPreparationStatus>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(ExamExerciseStartPreparationStatus) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

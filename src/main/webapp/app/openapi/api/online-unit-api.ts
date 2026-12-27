@@ -48,7 +48,8 @@ export class OnlineUnitApi {
         appendQueryParam(queryParams, 'link', link);
         appendQueryParam(queryParams, 'courseId', courseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lectures/online-units/fetch-online-resource${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/online-units/fetch-online-resource${query}`;
         return this.http.get<OnlineResource>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

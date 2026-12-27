@@ -37,7 +37,8 @@ export class TumLiveUploadApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'ref', ref);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lecture-units/${lectureUnitId}/tumlive-upload${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lecture-units/${lectureUnitId}/tumlive-upload${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -97,7 +98,8 @@ export class TumLiveUploadApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'ref', ref);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lecture/lecture-units/${lectureUnitId}/tumlive-upload/file${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lecture-units/${lectureUnitId}/tumlive-upload/file${query}`;
         return this.http.post<void>(url, body, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

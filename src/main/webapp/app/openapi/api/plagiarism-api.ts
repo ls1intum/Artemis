@@ -36,7 +36,8 @@ export class PlagiarismApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'deleteAll', deleteAll);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/plagiarism/exercises/${exerciseId}/plagiarism-results/${plagiarismResultId}/plagiarism-comparisons${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/plagiarism/exercises/${exerciseId}/plagiarism-results/${plagiarismResultId}/plagiarism-comparisons${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -11,6 +11,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Minimal exam exercise-group reference carried on exam modeling-exercise responses. Several unchanged Angular views read
@@ -27,7 +28,8 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
  * @param exam        the minimal exam reference the client reads
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ModelingExerciseExamGroupDTO(Long id, String title, Boolean isMandatory, ExamReferenceDTO exam) implements Serializable {
+public record ModelingExerciseExamGroupDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, Boolean isMandatory, ExamReferenceDTO exam)
+        implements Serializable {
 
     /**
      * Minimal exam reference carrying the fields the unchanged client reads off {@code exercise.exerciseGroup.exam}.
@@ -41,9 +43,10 @@ public record ModelingExerciseExamGroupDTO(Long id, String title, Boolean isMand
      * @param course                         light course projection (id, title, ...); {@code null} when the
      *                                           exam's course is not loaded
      */
+    @Schema(name = "ModelingExerciseExamReferenceDTO")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ExamReferenceDTO(Long id, String title, ExamMode examMode, ZonedDateTime publishResultsDate, ZonedDateTime exampleSolutionPublicationDate,
-            Integer numberOfCorrectionRoundsInExam, CourseForQuizExerciseDTO course) implements Serializable {
+    public record ExamReferenceDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, ExamMode examMode, ZonedDateTime publishResultsDate,
+            ZonedDateTime exampleSolutionPublicationDate, Integer numberOfCorrectionRoundsInExam, CourseForQuizExerciseDTO course) implements Serializable {
     }
 
     /**
