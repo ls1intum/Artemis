@@ -43,8 +43,8 @@ describe('QuizExercise Multiple Choice Question Statistic Component', () => {
     let router: Router;
     let quizServiceFindSpy: any;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: route },
                 LocalStorageService,
@@ -59,16 +59,15 @@ describe('QuizExercise Multiple Choice Question Statistic Component', () => {
             ],
         })
             .overrideTemplate(MultipleChoiceQuestionStatisticComponent, '')
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(MultipleChoiceQuestionStatisticComponent);
-                comp = fixture.componentInstance;
-                quizService = TestBed.inject(QuizExerciseService);
-                accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
-                websocketService = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
-                quizServiceFindSpy = vi.spyOn(quizService, 'findQuestionStatistic').mockReturnValue(of(quizExercise));
-                router = TestBed.inject(Router);
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(MultipleChoiceQuestionStatisticComponent);
+        comp = fixture.componentInstance;
+        quizService = TestBed.inject(QuizExerciseService);
+        accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
+        websocketService = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
+        quizServiceFindSpy = vi.spyOn(quizService, 'findQuestionStatistic').mockReturnValue(of(quizExercise));
+        router = TestBed.inject(Router);
     });
 
     afterEach(() => {

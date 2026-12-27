@@ -22,8 +22,8 @@ describe('Submission Service', () => {
     let expectedResult: any;
     let submission: TextSubmission;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [provideHttpClient(), provideHttpClientTesting(), LocalStorageService, SessionStorageService, { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
 

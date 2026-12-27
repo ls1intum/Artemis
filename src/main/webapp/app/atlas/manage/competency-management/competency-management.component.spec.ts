@@ -236,7 +236,7 @@ describe('CompetencyManagementComponent', () => {
         expect(component.competencies()).toHaveLength(existingCompetencies + 2);
     });
 
-    it('should open import modal with correct options', () => {
+    it('should open import modal with correct options', async () => {
         localStorageService.store<boolean>('alreadyVisitedCompetencyManagement', true);
 
         const dialogRef = {
@@ -247,8 +247,8 @@ describe('CompetencyManagementComponent', () => {
 
         fixture.detectChanges();
 
-        // Call the method - it will open the dialog but we don't await the result
-        component.openImportAllModal();
+        // The dialog stays open, so the promise never resolves
+        void component.openImportAllModal();
 
         expect(openSpy).toHaveBeenCalledWith(
             ImportAllCourseCompetenciesModalComponent,

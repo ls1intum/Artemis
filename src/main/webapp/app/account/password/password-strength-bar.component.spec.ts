@@ -13,8 +13,8 @@ describe('Component Tests', () => {
         let comp: PasswordStrengthBarComponent;
         let fixture: ComponentFixture<PasswordStrengthBarComponent>;
 
-        beforeEach(() => {
-            TestBed.configureTestingModule({
+        beforeEach(async () => {
+            await TestBed.configureTestingModule({
                 imports: [PasswordStrengthBarComponent],
                 providers: [{ provide: TranslateService, useClass: MockTranslateService }],
             }).compileComponents();

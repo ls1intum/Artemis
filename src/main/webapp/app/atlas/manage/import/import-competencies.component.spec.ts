@@ -18,8 +18,8 @@ describe('ImportCompetenciesComponent', () => {
     let component: ImportCompetenciesComponent;
     let competencyService: CompetencyService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ImportCompetenciesComponent],
             declarations: [],
             providers: [
@@ -35,13 +35,11 @@ describe('ImportCompetenciesComponent', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(ImportCompetenciesComponent);
-                component = componentFixture.componentInstance;
-                competencyService = TestBed.inject(CompetencyService);
-            });
+        }).compileComponents();
+
+        componentFixture = TestBed.createComponent(ImportCompetenciesComponent);
+        component = componentFixture.componentInstance;
+        competencyService = TestBed.inject(CompetencyService);
     });
 
     afterEach(() => {

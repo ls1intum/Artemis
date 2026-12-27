@@ -56,7 +56,7 @@ describe('AttachmentVideoUnitsComponent', () => {
     const numberOfPages = 60;
 
     beforeEach(async () => {
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 FormsModule,
                 FaIconComponent,

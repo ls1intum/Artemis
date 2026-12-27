@@ -337,6 +337,8 @@ export default defineConfig({
             files: ['src/test/javascript/**', 'src/main/webapp/app/**/*.spec.ts'],
             rules: {
                 'localRules/enforce-signal-apis': 'error',
+                // An assertion behind a promise that nobody awaits can fail after its test has passed.
+                'typescript/no-floating-promises': ['error', { ignoreVoid: true, ignoreIIFE: true }],
                 'typescript/no-deprecated': 'warn',
                 'typescript/ban-ts-comment': 'off',
                 'typescript/no-require-imports': 'off',

@@ -187,9 +187,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
     };
     const metisService = { config: vi.fn() };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         metisService.config.mockReset().mockReturnValue(of(metisConfig));
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [],
             providers: [
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },

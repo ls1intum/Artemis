@@ -592,6 +592,8 @@ describe('CourseExerciseDetailsComponent', () => {
         mergeStudentParticipationMock.mockReturnValue([newParticipation]);
 
         participationWebsocketBehaviorSubject.next({ ...newParticipation, exercise: programmingExercise });
+
+        expect(comp.studentParticipations).toEqual([newParticipation]);
     });
 
     it('should keep earlier practice submissions when a new practice attempt is emitted', () => {
