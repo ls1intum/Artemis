@@ -117,7 +117,6 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-                LEFT JOIN FETCH e.submissionPolicy
                 LEFT JOIN FETCH e.exerciseGroup eg
                 LEFT JOIN FETCH eg.exam
                 LEFT JOIN FETCH se.examSessions

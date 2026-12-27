@@ -258,23 +258,23 @@ class ProgrammingExerciseRepositoryDefaultMethodsTest {
     }
 
     @Test
-    void lookingUpByProjectKeyWithoutTheSubmissionPolicyUsesThePlainQuery() {
-        // Each variant has its own query; loading the policy always would make every git request pay for it.
+    void lookingUpByProjectKeyWithoutTheCourseAndExamUsesThePlainQuery() {
+        // Each variant has its own query; loading the course and exam always would make every git request pay for them.
         when(repository.findAllByProjectKey("ABC")).thenReturn(List.of(exercise));
 
         assertThat(repository.findOneByProjectKeyOrThrow("ABC", false)).isSameAs(exercise);
 
         verify(repository).findAllByProjectKey("ABC");
-        verify(repository, org.mockito.Mockito.never()).findWithSubmissionPolicyByProjectKey("ABC");
+        verify(repository, org.mockito.Mockito.never()).findWithCourseAndExamByProjectKey("ABC");
     }
 
     @Test
-    void lookingUpByProjectKeyWithTheSubmissionPolicyUsesOnlyThatQuery() {
-        when(repository.findWithSubmissionPolicyByProjectKey("ABC")).thenReturn(List.of(exercise));
+    void lookingUpByProjectKeyWithTheCourseAndExamUsesOnlyThatQuery() {
+        when(repository.findWithCourseAndExamByProjectKey("ABC")).thenReturn(List.of(exercise));
 
         assertThat(repository.findOneByProjectKeyOrThrow("ABC", true)).isSameAs(exercise);
 
-        verify(repository).findWithSubmissionPolicyByProjectKey("ABC");
+        verify(repository).findWithCourseAndExamByProjectKey("ABC");
         verify(repository, org.mockito.Mockito.never()).findAllByProjectKey("ABC");
     }
 
