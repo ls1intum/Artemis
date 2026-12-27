@@ -1,18 +1,22 @@
 <tumaet-ui-form-field
     #welcomeContextField
-    [label]="'artemisApp.course.studentWelcomeContext.label' | artemisTranslate"
     [hint]="'artemisApp.course.studentWelcomeContext.hint' | artemisTranslate"
     [invalid]="control().touched && control().invalid"
     [error]="'artemisApp.course.studentWelcomeContext.tooLong' | artemisTranslate"
 >
+    <span tumAetUiFormFieldLabel class="flex items-center gap-1">
+        <span jhiTranslate="artemisApp.course.studentWelcomeContext.label"></span>
+        <jhi-help-icon text="artemisApp.course.studentWelcomeContext.help" />
+    </span>
     <textarea
         tumAetUiInput
         [id]="welcomeContextField.labelTargetId()"
         class="w-full"
-        rows="4"
+        rows="2"
         maxlength="2000"
         [formControl]="control()"
         data-testid="course-home-welcome-context"
     ></textarea>
 </tumaet-ui-form-field>
-<p class="mt-1 text-right text-sm text-muted-color" aria-hidden="true">{{ control().value.length }} / 2000</p>
+<!-- In the line of the hint, which is short. -->
+<p class="absolute right-0 bottom-0 m-0 text-sm text-muted-color" aria-hidden="true">{{ control().value.length }} / 2000</p>

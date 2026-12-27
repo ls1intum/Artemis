@@ -17,6 +17,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { RecordingLeaveComponent, confirmRecordingLeave, confirmReplacingRecording, recordingNavigation } from '../tum-live-upload/tum-live-creation';
 import { LectureUnitLayoutComponent } from '../lecture-unit-layout/lecture-unit-layout.component';
 import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
+import { competencyLinksToSend } from 'app/lecture/shared/util/generated-lecture.util';
 import { TumLiveUploadComponent } from 'app/lecture/manage/lecture-units/tum-live-upload/tum-live-upload.component';
 import { InteractiveSlidesUploadComponent } from 'app/lecture/manage/lecture-units/interactive-slides-upload/interactive-slides-upload.component';
 
@@ -222,7 +223,7 @@ export class EditAttachmentVideoUnitComponent implements OnInit, RecordingLeaveC
             name,
             description,
             releaseDate,
-            competencyLinks,
+            competencyLinks: competencyLinksToSend(competencyLinks, currentUnit.competencyLinks),
             videoSource,
             // An empty loaded link is sent as '': without the field the server compares with the link the unit has now.
             loadedVideoSource: loadedVideoSource ?? '',

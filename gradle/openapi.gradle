@@ -111,22 +111,25 @@
                 "-Dspring.profiles.active=test,artemis,core,atlas,scheduling,athena,apollon,theia,dev,localci,localvc",
                 "-Dartemis.lti.enabled=true",
                 "-Dartemis.athena.enabled=true",
+                // Registers the Apollon PDF conversion endpoint. Its beans are lazy and call the conversion service only on a request.
+                "-Dartemis.apollon.enabled=true",
                 // The PDF export of the exam summary is an exam endpoint, which exists only with the exam PDF renderer.
                 "-Dartemis.exam-pdf.enabled=true",
                 // The application specification covers only the packages that are fully DTO-based. The agent specification is
                 // picked by an annotation instead, so it has to scan everything: the global setting applies to its group too.
                 "-Dspringdoc.packages-to-scan=" + (openApiGroup
                     ? "de.tum.cit.aet.artemis"
-                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.exam.web,de.tum.cit.aet.artemis.metis.web,de.tum.cit.aet.artemis.plagiarism.web,de.tum.cit.aet.artemis.notification.web,de.tum.cit.aet.artemis.fileupload.web,de.tum.cit.aet.artemis.atlas.web,de.tum.cit.aet.artemis.iris.web.admin,de.tum.cit.aet.artemis.lti.web"),
+                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.exam.web,de.tum.cit.aet.artemis.metis.web,de.tum.cit.aet.artemis.plagiarism.web,de.tum.cit.aet.artemis.notification.web,de.tum.cit.aet.artemis.fileupload.web,de.tum.cit.aet.artemis.atlas.web,de.tum.cit.aet.artemis.iris.web.admin,de.tum.cit.aet.artemis.lti.web,de.tum.cit.aet.artemis.videosource.web,de.tum.cit.aet.artemis.modeling.web,de.tum.cit.aet.artemis.text.web"),
                 // Legacy URL aliases stay mapped in Java for old clients (canonical path first, legacy second), but are kept out
                 // of the specification: springdoc would give each alias a numbered operation id, which pruneOpenApiSpec rejects.
                 // The LTI redirect endpoints and the JWKS endpoint are kept out as well, because the LMS calls them, not the client.
                 // The plagiarism posts and answer posts share the scanned plagiarism.web package but still use the handwritten
                 // communication services, so they stay out of the specification until the Communication migration. The agent
                 // specification lists no plagiarism endpoint (none carries @AllowedScopes), so excluding them there changes nothing.
+                // The TUM Live approval callback is reached by an OAuth redirect and answers with HTML, so no client calls it.
                 // QuizOpenApiSpecificationArchitectureTest and OpenApiOperationIdArchitectureTest read this list from this file: keep it one
                 // string literal.
-                "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/api/plagiarism/courses/*/posts/**,/api/plagiarism/courses/*/answer-posts/**,/.well-known/jwks.json,/api/lti/public/**",
+                "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/api/plagiarism/courses/*/posts/**,/api/plagiarism/courses/*/answer-posts/**,/.well-known/jwks.json,/api/lti/public/**,/api/videosource/public/**,/api/text/text-editor/*",
                 "-Dartemis.hyperion.enabled=true",
                 "-Dartemis.hyperion.exercise-generation.enabled=true",
                 // Hyperion beans resolve their presets during startup, but springdoc does not call the model.
@@ -155,7 +158,7 @@
 
             // Limit the application client's Atlas slice without restricting the annotation-selected agent group.
             if (!openApiGroup) {
-                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/standardized-competencies/{competencyId},/api/atlas/standardized-competencies/for-tree-view,/api/atlas/standardized-competencies/sources,/api/notification/**,/api/fileupload/**,/api/iris/admin/dashboard/**,/api/lti/**")
+                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/standardized-competencies/{competencyId},/api/atlas/standardized-competencies/for-tree-view,/api/atlas/standardized-competencies/sources,/api/notification/**,/api/fileupload/**,/api/iris/admin/dashboard/**,/api/lti/**,/api/videosource/**,/api/modeling/**,/api/text/**")
             }
 
             // TODO add package later add ${System.getProperty("springdoc.packages-to-scan")} package via cli property
@@ -179,7 +182,7 @@
     // 4. Run the OpenAPI generator to generate the complete TypeScript files for the Angular client
     // 5. Remove unused imports from the generated TypeScript files to satisfy our tsconfig.
 
-    // The Angular client is generated by our custom de.tum.cit.aet:openapi-generator-angular22:4.1.0
+    // The Angular client is generated by our custom de.tum.cit.aet:openapi-generator-angular22:4.3.0
     // generator (generatorName "angular22"): standalone, inject()-based services (no constructor
     // injection — required for the AnalogJS fastCompile test runner under Angular 22) and
     // signal/readonly-aware models. The generator is added to the buildscript classpath (only for the
@@ -216,7 +219,7 @@
     }
 
     tasks.register('pruneOpenApiSpec') {
-        description = 'Prune invalid $ref nodes, drop operations (and empty paths) with missing schemas, and fail on numbered operation ids and on ids without their API class'
+        description = 'Prune invalid $ref nodes, drop operations (and empty paths) with missing schemas and enums that nothing uses, and fail on numbered operation ids and on ids without their API class'
 
         doLast {
             def projectRoot = project.rootDir
@@ -252,6 +255,7 @@
                     pruneInvalidReferences(specificationMap, componentsMap)
 
                 removeOperationsWithNullSchemas(prunedSpecificationMap)
+                removeUnreferencedEnums(prunedSpecificationMap)
                 if (specification.forClient) {
                     flattenDiscriminatorAllOfBackReferences(prunedSpecificationMap)
                     failOnNumberedOperationIds(prunedSpecificationMap)
@@ -458,6 +462,32 @@
         }.keySet().toList()
 
         emptyPathNames.each { pathsMap.remove(it) }
+    }
+
+    /**
+     * Removes the enum schemas that nothing refers to. springdoc describes the enums of entities too, and an entity is not part of
+     * the specification, nor is an operation with an entity as its body. This runs on the pruned document, because the last
+     * reference to an enum can be a parameter of such an operation. An enum refers to no other schema, so one pass is enough.
+     */
+    private static void removeUnreferencedEnums(Map<String, Object> specificationMap) {
+        Map<String, Object> schemas = (specificationMap.components as Map<String, Object>)?.schemas as Map<String, Object>
+        if (schemas == null) {
+            return
+        }
+        Set<String> references = []
+        Closure<Void> collect
+        collect = { Object node ->
+            if (node instanceof Map) {
+                if (node['$ref'] instanceof String) {
+                    references << (node['$ref'] as String)
+                }
+                node.values().each { collect(it) }
+            } else if (node instanceof List) {
+                node.each { collect(it) }
+            }
+        }
+        collect(specificationMap)
+        schemas.removeAll { String name, Object schema -> (schema as Map).containsKey('enum') && !references.contains("#/components/schemas/${name}".toString()) }
     }
 
     /**

@@ -13,13 +13,13 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { CourseNotificationInfo } from '../model/course-notification-info';
 import { CourseNotificationPage } from '../model/course-notification-page';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class CourseNotificationApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -47,7 +47,8 @@ export class CourseNotificationApi {
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'size', size);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/notification/courses/${courseId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/notification/courses/${courseId}${query}`;
         return this.http.get<CourseNotificationPage>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

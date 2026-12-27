@@ -130,13 +130,17 @@ public class PlagiarismAnswerPostService extends PostingService {
         boolean resolveFlagChanging = request.resolvesPost() != null && !Objects.equals(existingAnswerPost.doesResolvePost(), request.resolvesPost());
         if (resolveFlagChanging) {
             mayMarkAnswerPostAsResolvingElseThrow(existingAnswerPost, user, course);
+            boolean contentChanging = request.content() != null && !Objects.equals(existingAnswerPost.getContent(), request.content());
+            // authorize the content edit before anything is saved, so a rejected request leaves the parent post unchanged
+            if (contentChanging) {
+                mayUpdateOrDeleteAnswerPostElseThrow(existingAnswerPost, user);
+            }
             existingAnswerPost.setResolvesPost(request.resolvesPost());
             // re-evaluate the parent post's resolved status — any resolving answer keeps the post marked as resolved
             existingAnswerPost.getPost().setResolved(existingAnswerPost.getPost().getAnswers().stream().anyMatch(AnswerPost::doesResolvePost));
             postRepository.save(existingAnswerPost.getPost());
 
-            if (request.content() != null && !Objects.equals(existingAnswerPost.getContent(), request.content())) {
-                mayUpdateOrDeleteAnswerPostElseThrow(existingAnswerPost, user);
+            if (contentChanging) {
                 existingAnswerPost.setContent(request.content());
                 existingAnswerPost.setUpdatedDate(ZonedDateTime.now());
             }

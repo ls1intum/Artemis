@@ -12,8 +12,6 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -47,7 +45,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * pointing to GreenMail. This avoids interference from the {@code @MockitoSpyBean} proxies in the
  * base test class and provides a clean, isolated test of template rendering and email delivery.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     /** A fixed point in time, so the dates rendered into the emails are the same on every run and in every time zone. */

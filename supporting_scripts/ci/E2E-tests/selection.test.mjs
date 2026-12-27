@@ -591,7 +591,6 @@ function gate(overrides = {}) {
         RUN_ALL_TESTS: 'false',
         RELEVANT_TESTS: 'e2e/Login.spec.ts',
         REMAINING_TESTS: 'e2e/exercise/text/',
-        DETERMINE_JOB: 'success',
     };
     for (const phase of ['RELEVANT', 'REMAINING', 'ALL_PR', 'ALL_NON_PR']) {
         Object.assign(env, { [`${phase}_RESULT`]: '', [`${phase}_CLASS`]: '', [`${phase}_INFRA`]: '', [`${phase}_JOB`]: 'skipped' });
@@ -606,7 +605,7 @@ function gate(overrides = {}) {
     );
 }
 function phase2Selected(runFullSuite) {
-    const expression = scalar(job('run-e2e-remaining'), 'if', 4).replaceAll('needs.determine-tests', 'needs.determine').replaceAll('needs.run-e2e-relevant', 'needs.relevant');
+    const expression = scalar(job('run-e2e-remaining'), 'if', 4).replaceAll('needs.run-e2e-relevant', 'needs.relevant');
     return Function(
         'inputs',
         'needs',
@@ -615,9 +614,8 @@ function phase2Selected(runFullSuite) {
         'fromJSON',
         `return (${expression});`,
     )(
-        { is_pr: true, run_full_suite: runFullSuite },
+        { is_pr: true, run_full_suite: runFullSuite, run_all_tests: 'false', remaining_tests: 'e2e/exercise/text/' },
         {
-            determine: { result: 'success', outputs: { run_all_tests: 'false', remaining_tests: 'e2e/exercise/text/' } },
             relevant: { result: 'success', outputs: { infrastructure_failed: 'false', phase_result: 'clean' } },
         },
         () => false,
@@ -628,7 +626,7 @@ function phase2Selected(runFullSuite) {
 
 describe('workflow selection and required report contract', () => {
     it('passes full-mode intent without weakening module selection', () => {
-        assert.match(job('determine-tests'), /determine-relevant-tests\.sh base_branch/);
+        assert.match(readFileSync(new URL('.github/workflows/ci-build.yml', root), 'utf8'), /determine-relevant-tests\.sh base_branch/);
         assert.doesNotMatch(readFileSync(new URL('supporting_scripts/ci/E2E-tests/select-tests.mjs', root), 'utf8'), /process\.env\.E2E_FULL_SUITE/);
     });
     it('does not schedule Phase 2 in selective PR mode', () => assert.equal(phase2Selected(false), false));
@@ -644,7 +642,7 @@ describe('workflow selection and required report contract', () => {
         { RELEVANT_RESULT: '' },
         { RUN_ALL_TESTS: 'true' },
         { RUN_FULL_SUITE: 'true' },
-        { IS_PR: 'false', DETERMINE_JOB: 'skipped' },
+        { IS_PR: 'false' },
     ]) {
         it(`blocks a missing expected phase: ${JSON.stringify(overrides)}`, () => assert.equal(gate(overrides).conclusion, 'failure'));
     }
@@ -675,7 +673,6 @@ describe('workflow selection and required report contract', () => {
     });
     const completedFullSuite = {
         IS_PR: 'false',
-        DETERMINE_JOB: 'skipped',
         RELEVANT_JOB: 'skipped',
         RELEVANT_RESULT: '',
         RELEVANT_CLASS: '',
@@ -695,7 +692,6 @@ describe('workflow selection and required report contract', () => {
     it('reports a proven superseded develop suite as skipped coverage', () => {
         const result = gate({
             IS_PR: 'false',
-            DETERMINE_JOB: 'skipped',
             DEVELOP_PUSH: 'true',
             DEVELOP_TIP_JOB: 'success',
             DEVELOP_TIP_CURRENT: 'false',

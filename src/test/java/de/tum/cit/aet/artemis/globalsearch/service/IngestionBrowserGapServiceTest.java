@@ -7,7 +7,7 @@ import static de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageWeavi
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.dropIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertContent;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertMetadata;
-import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.recreateIrisContentCollections;
+import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.provideEmptyIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.seedUnitWithAttachment;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.seedUnitWithVideoSource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,7 +18,7 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -42,7 +42,7 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
@@ -59,7 +59,7 @@ import io.weaviate.client6.v1.api.WeaviateClient;
  * reader unable to tell which of the two was right.
  */
 @EnabledIf("isWeaviateEnabled")
-class IngestionBrowserGapServiceTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class IngestionBrowserGapServiceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     @Autowired
     private IngestionBrowserService browserService;
@@ -109,7 +109,7 @@ class IngestionBrowserGapServiceTest extends AbstractProgrammingIntegrationLocal
 
     @BeforeEach
     void setUp() throws Exception {
-        recreateIrisContentCollections(weaviateClient);
+        provideEmptyIrisContentCollections(weaviateClient);
 
         ZonedDateTime past = ZonedDateTime.now().minusDays(1);
         ZonedDateTime future = ZonedDateTime.now().plusDays(1);
@@ -136,8 +136,8 @@ class IngestionBrowserGapServiceTest extends AbstractProgrammingIntegrationLocal
         insertContent(weaviateService, LECTURES_COLLECTION, courseId, pdfUnit.getId(), null);
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
+    @AfterAll
+    static void dropCollections(@Autowired(required = false) WeaviateClient weaviateClient) throws Exception {
         if (weaviateClient != null) {
             dropIrisContentCollections(weaviateClient);
         }

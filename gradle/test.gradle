@@ -88,13 +88,13 @@ tasks.withType(Test).configureEach {
 
     // Forward Gradle command-line -D properties to the test JVM for database type selection.
     // Default: PostgreSQL via Testcontainers (Docker required). The default is set in
-    // src/test/resources/config/application.yml (zonky.test.database.type: POSTGRES).
-    // Override: -Dzonky.test.database.type=MYSQL for MySQL.
-    def dbType = System.getProperty('zonky.test.database.type')
+    // src/test/resources/config/application.yml (artemis.test.database.type: POSTGRES).
+    // Override: -Dartemis.test.database.type=MYSQL for MySQL.
+    def dbType = System.getProperty('artemis.test.database.type')?.toUpperCase()
     if (dbType) {
-        systemProperty 'zonky.test.database.type', dbType
+        systemProperty 'artemis.test.database.type', dbType
         // Override Hibernate dialect to match the selected test database.
-        switch (dbType.toUpperCase()) {
+        switch (dbType) {
             // REMOVE_IN_ARTEMIS_11 (MySQL): remove the MYSQL database type
             case 'MYSQL':
                 systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.MySQLDialect'
@@ -212,6 +212,7 @@ test {
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.*.architecture.*")
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.core.authorization.*")
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.core.service.featureusage.*")
+            testFilter.includeTestsMatching("de.tum.cit.aet.artemis.core.config.CommittedOpenApiSpecificationTest")
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.core.service.distributed.*")
             testFilter.includeTestsMatching("de.tum.cit.aet.artemis.videosource.service.GocastLoggingSafetyTest")
         }
@@ -248,10 +249,8 @@ test {
 //   ./gradlew testMysql -x webapp     - Run all tests against MySQL (Docker required)
 //   ./gradlew testPostgres -x webapp  - Run all tests against PostgreSQL (Docker required)
 //
-// These tasks set the Zonky database type and Hibernate dialect/platform so that Spring Boot
-// uses a Testcontainers-managed database. The database container is automatically started and
-// stopped by Zonky. Connection pooling and timezone handling are configured by
-// TestDataSourcePoolConfig, and PostgreSQL tmpfs is configured by PostgresTmpfsContainerCustomizer.
+// These tasks set the database type and the Hibernate dialect/platform. TestDatabaseServer starts the
+// container and gives every Spring context a database of its own.
 //
 // Note: The default 'test' task already uses PostgreSQL (configured in application.yml).
 // These convenience tasks are equivalent but explicit.
@@ -272,7 +271,7 @@ test {
         reports.html.required = false
         minHeapSize = "2g"
         maxHeapSize = "6g"
-        systemProperty 'zonky.test.database.type', config[0]
+        systemProperty 'artemis.test.database.type', config[0]
         systemProperty 'spring.jpa.database-platform', config[1]
         systemProperty 'spring.jpa.database', config[2]
     }

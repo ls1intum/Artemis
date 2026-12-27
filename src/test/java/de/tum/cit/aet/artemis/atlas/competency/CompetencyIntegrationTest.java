@@ -82,7 +82,9 @@ class CompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldReturnCompetencyForStudent() throws Exception {
+        queryInterceptor.startQueryCount();
         super.shouldReturnCompetencyForStudent();
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select exists(") && sql.contains(" from user_course_role ")).hasSize(1);
     }
 
     @Test

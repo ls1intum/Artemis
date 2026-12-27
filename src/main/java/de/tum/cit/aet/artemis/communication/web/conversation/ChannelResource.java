@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -45,7 +44,9 @@ import de.tum.cit.aet.artemis.communication.service.conversation.ConversationDTO
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAuthorizationService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.ErrorConstants;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -193,20 +194,7 @@ public class ChannelResource extends ConversationManagementResource {
     @GetMapping("{courseId}/exercises/{exerciseId}/channel")
     @EnforceAtLeastStudent
     public ResponseEntity<ChannelDTO> getExerciseChannel(@PathVariable Long courseId, @PathVariable Long exerciseId) {
-        log.debug("REST request to get channel of exercise: {}", exerciseId);
-        var requestingUser = userRepository.getUserWithAuthorities();
-        var course = courseRepository.findByIdElseThrow(courseId);
-        checkCommunicationEnabledElseThrow(course);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, requestingUser);
-        var channel = channelRepository.findChannelByExerciseId(exerciseId);
-
-        if (channel == null) {
-            return ResponseEntity.ok(null);
-        }
-        checkEntityIdMatchesPathIds(channel, Optional.of(courseId), Optional.empty());
-        checkChannelMembership(channel, requestingUser);
-
-        return ResponseEntity.ok(conversationDTOService.findChannelDTO(requestingUser, channel).orElse(null));
+        return linkedChannel(courseId, exerciseId, null);
     }
 
     /**
@@ -219,21 +207,31 @@ public class ChannelResource extends ConversationManagementResource {
     @GetMapping("{courseId}/lectures/{lectureId}/channel")
     @EnforceAtLeastStudent
     public ResponseEntity<ChannelDTO> getLectureChannel(@PathVariable Long courseId, @PathVariable Long lectureId) {
-        log.debug("REST request to get channel of lecture: {}", lectureId);
-        var requestingUser = userRepository.getUserWithAuthorities();
-        var course = courseRepository.findByIdElseThrow(courseId);
-        checkCommunicationEnabledElseThrow(course);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, requestingUser);
-        var channel = channelRepository.findChannelByLectureId(lectureId);
+        return linkedChannel(courseId, null, lectureId);
+    }
 
+    private ResponseEntity<ChannelDTO> linkedChannel(long courseId, Long exerciseId, Long lectureId) {
+        checkCommunicationEnabledElseThrow(courseRepository.findInformationSharingConfiguration(courseId).orElseThrow(() -> new EntityNotFoundException("Course", courseId)));
+        var viewer = userRepository.getUserWithAuthorities();
+        if (!authorizationCheckService.isAtLeastStudentInCourse(courseId, viewer)) {
+            throw new AccessForbiddenException();
+        }
+        var channel = channelRepository.findLinkedChannel(exerciseId, lectureId, ZonedDateTime.now());
         if (channel == null) {
             return ResponseEntity.ok(null);
-
         }
-        checkEntityIdMatchesPathIds(channel, Optional.of(courseId), Optional.empty());
-        checkChannelMembership(channel, requestingUser);
-
-        return ResponseEntity.ok(conversationDTOService.findChannelDTO(requestingUser, channel).orElse(null));
+        if (channel.courseId() != courseId) {
+            throw new BadRequestAlertException("The courseId in the path does not match the courseId in the channel", CHANNEL_ENTITY_NAME, "courseIdMismatch");
+        }
+        if (!channel.visible() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, viewer)) {
+            throw new AccessForbiddenException("This channel is not visible to students yet");
+        }
+        var result = conversationDTOService.convertChannelsToDTOs(viewer, courseId, List.of(new ChannelDTO(channel.details()))).stream().findFirst();
+        if (result.isPresent() && !result.get().getIsMember()) {
+            throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this channel, but you could join it.", "channel", "noAccessButCouldJoin",
+                    true);
+        }
+        return ResponseEntity.ok(result.orElse(null));
     }
 
     /**
@@ -618,16 +616,5 @@ public class ChannelResource extends ConversationManagementResource {
 
     private Stream<ChannelDTO> filterVisibleChannelsForNonInstructors(Stream<ChannelDTO> channelDTOs) {
         return channelDTOs.filter(channelDTO -> channelDTO.getIsPublic() || channelDTO.getIsMember());
-    }
-
-    private void checkChannelMembership(Channel channel, @NonNull User user) {
-        conversationService.checkConversationVisibilityElseThrow(channel, user);
-        if (channel == null || channel.getIsCourseWide() || conversationService.isMember(channel.getId(), user.getId())) {
-            return;
-        }
-
-        // suppress error alert with skipAlert: true so that the client can display a custom error message
-        throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this channel, but you could join it.", "channel", "noAccessButCouldJoin",
-                true);
     }
 }

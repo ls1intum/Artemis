@@ -4,7 +4,6 @@ import { Observable } from 'rxjs';
 import {
     CompetencyContributionCardDTO,
     CompetencyExerciseLink,
-    CompetencyProgress,
     CompetencyRelation,
     CompetencyRelationDTO,
     CompetencyWithTailRelationDTO,
@@ -21,19 +20,12 @@ import { AccountService } from 'app/core/auth/account.service';
 import { CompetencyRecommendation } from 'app/atlas/manage/generate-competencies/generate-competencies.component';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
 import { Course } from 'app/course/shared/entities/course.model';
-import {
-    CompetencyProgressDTO,
-    CompetencyWithTailRelationResponseDTO,
-    CourseCompetencyResponseDTO,
-    toCompetency,
-    toPrerequisite,
-} from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CompetencyWithTailRelationResponseDTO, CourseCompetencyResponseDTO, toCompetency, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 type EntityArrayResponseType = HttpResponse<CourseCompetency[]>;
 type EntityResponseDTOType = HttpResponse<CourseCompetencyResponseDTO>;
 type EntityArrayResponseDTOType = HttpResponse<CourseCompetencyResponseDTO[]>;
-type CompetencyProgressResponseDTOType = HttpResponse<CompetencyProgressDTO>;
 
 @Service()
 export class CourseCompetencyService {
@@ -91,25 +83,6 @@ export class CourseCompetencyService {
                     return new HttpResponse({ body: competencies, headers: res.headers, status: res.status, url: res.url ?? undefined });
                 }),
                 tap((res: EntityArrayResponseType) => res?.body?.forEach(this.sendTitlesToEntityTitleService.bind(this))),
-            );
-    }
-
-    getProgress(competencyId: number, courseId: number, refresh = false) {
-        let params = new HttpParams();
-        params = params.set('refresh', refresh.toString());
-        return this.httpClient
-            .get<CompetencyProgressDTO>(`${this.resourceURL}/courses/${courseId}/course-competencies/${competencyId}/student-progress`, { params, observe: 'response' })
-            .pipe(
-                map((res: CompetencyProgressResponseDTOType) => {
-                    const body: CompetencyProgress | undefined = res.body
-                        ? {
-                              progress: res.body.progress,
-                              confidence: res.body.confidence,
-                              confidenceReason: res.body.confidenceReason,
-                          }
-                        : undefined;
-                    return new HttpResponse({ body, headers: res.headers, status: res.status, url: res.url ?? undefined });
-                }),
             );
     }
 

@@ -15,8 +15,8 @@ import org.springframework.util.LinkedMultiValueMap;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.core.domain.Language;
-import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
@@ -24,8 +24,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
-import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -50,13 +48,7 @@ public class PlagiarismUtilService {
     private static final ZonedDateTime FUTURE_FUTURE_TIMESTAMP = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private ExerciseConfigurationService exerciseConfigurationService;
-
-    @Autowired
-    private CourseTestRepository courseRepo;
-
-    @Autowired
-    private ExerciseTestRepository exerciseRepository;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepo;
@@ -84,11 +76,9 @@ public class PlagiarismUtilService {
         var exercise = TextExerciseFactory.generateTextExercise(PAST_TIMESTAMP, FUTURE_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, course);
         exercise.setMode(mode);
         course.addExercises(exercise);
-        courseRepo.saveWithDefaultConfigurations(course);
+        testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
-        var savedExercise = exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(exercise);
     }
 
     private ModelingExercise createModelingExercise(String userPrefix, int studentsAmount, ExerciseMode mode) {
@@ -96,11 +86,9 @@ public class PlagiarismUtilService {
         var exercise = ModelingExerciseFactory.generateModelingExercise(PAST_TIMESTAMP, PAST_TIMESTAMP, FUTURE_TIMESTAMP, DiagramType.ClassDiagram, course);
         exercise.setMode(mode);
         course.addExercises(exercise);
-        courseRepo.saveWithDefaultConfigurations(course);
+        testEntityStore.store(course);
         userUtilService.enrollPrefixedUsersInCourse(course, userPrefix);
-        var savedExercise = exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(exercise);
     }
 
     private StudentParticipation saveParticipationAndAddSubmission(StudentParticipation participation, Submission submission) {
@@ -130,8 +118,7 @@ public class PlagiarismUtilService {
             saveParticipationAndAddSubmission(participation, submission);
             exercise.addParticipation(participation);
         }
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
         return exercise.getId();
     }
 
@@ -153,8 +140,7 @@ public class PlagiarismUtilService {
             saveParticipationAndAddSubmission(participation, submission);
             exercise.addParticipation(participation);
         }
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
         return exercise.getId();
     }
 
@@ -176,8 +162,7 @@ public class PlagiarismUtilService {
             saveParticipationAndAddSubmission(participation, submission);
             exercise.addParticipation(participation);
         }
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
         return exercise.getId();
     }
 
@@ -199,8 +184,7 @@ public class PlagiarismUtilService {
             saveParticipationAndAddSubmission(participation, submission);
             exercise.addParticipation(participation);
         }
-        exerciseRepository.save(exercise);
-        exerciseConfigurationService.initialize(exercise);
+        testEntityStore.store(exercise);
         return exercise.getId();
     }
 

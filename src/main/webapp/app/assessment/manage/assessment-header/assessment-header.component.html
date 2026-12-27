@@ -175,7 +175,7 @@
                             class="m-1"
                             tumAetUiButton
                             severity="success"
-                            (click)="onSubmit.emit(); sendSubmitAssessmentEventToAnalytics()"
+                            (click)="onSubmit.emit()"
                             [disabled]="submitDisabled"
                             [attr.aria-hidden]="submitDisabled || null"
                         >
@@ -237,7 +237,7 @@
                         class="m-1"
                         data-testid="assessNextButton"
                         [disabled]="assessNextDisabled"
-                        (click)="nextSubmission.emit(); sendAssessNextEventToAnalytics()"
+                        (click)="nextSubmission.emit()"
                         [tumAetUiTooltip]="nextSubmissionShortcut"
                         tumAetUiButton
                         severity="primary"

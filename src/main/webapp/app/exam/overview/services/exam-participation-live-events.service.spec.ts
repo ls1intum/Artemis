@@ -54,6 +54,8 @@ describe('ExamParticipationLiveEventsService', () => {
     });
 
     afterEach(() => {
+        service.reset();
+        vi.useRealTimers();
         httpMock.verify();
         vi.restoreAllMocks();
     });
@@ -101,100 +103,81 @@ describe('ExamParticipationLiveEventsService', () => {
 
     it('backfills working time updates persisted after the initial snapshot when the first websocket connection is late', async () => {
         vi.useFakeTimers();
-        try {
-            mockWebsocketService.setConnectionState(new ConnectionState(false, false));
-            currentlyLoadedStudentExamSubject.next({ id: 42, started: true, workingTime: 107, exam: { id: 24, startDate: dayjs(), course: { id: 12 } } });
-            const systemEvents: ExamLiveEvent[] = [];
-            const userEvents: ExamLiveEvent[] = [];
-            service.observeNewEventsAsSystem().subscribe((event) => systemEvents.push(event));
-            service.observeNewEventsAsUser([], dayjs()).subscribe((event) => userEvents.push(event));
+        mockWebsocketService.setConnectionState(new ConnectionState(false, false));
+        currentlyLoadedStudentExamSubject.next({ id: 42, started: true, workingTime: 107, exam: { id: 24, startDate: dayjs(), course: { id: 12 } } });
+        const systemEvents: ExamLiveEvent[] = [];
+        const userEvents: ExamLiveEvent[] = [];
+        service.observeNewEventsAsSystem().subscribe((event) => systemEvents.push(event));
+        service.observeNewEventsAsUser([], dayjs()).subscribe((event) => userEvents.push(event));
 
-            // The initial snapshot completes while STOMP is still connecting.
-            await vi.advanceTimersByTimeAsync(2000);
-            const liveEventsURL = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
-            httpMock.expectOne({ method: 'GET', url: liveEventsURL }).flush([]);
+        // The initial snapshot completes while STOMP is still connecting.
+        await vi.advanceTimersByTimeAsync(2000);
+        const liveEventsURL = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
+        httpMock.expectOne({ method: 'GET', url: liveEventsURL }).flush([]);
 
-            // An instructor changes working time after that snapshot, before the first
-            // successful subscription. There is no WebSocket delivery to replay locally.
-            await vi.advanceTimersByTimeAsync(1000);
-            const persistedEvent = {
-                id: 99,
-                eventType: ExamLiveEventType.WORKING_TIME_UPDATE,
-                createdDate: dayjs().toISOString(),
-                oldWorkingTime: 7260,
-                newWorkingTime: 107,
-                courseWide: true,
-            };
-            expect(systemEvents).toEqual([]);
-            expect(userEvents).toEqual([]);
+        // An instructor changes working time after that snapshot, before the first
+        // successful subscription. There is no WebSocket delivery to replay locally.
+        await vi.advanceTimersByTimeAsync(1000);
+        const persistedEvent = {
+            id: 99,
+            eventType: ExamLiveEventType.WORKING_TIME_UPDATE,
+            createdDate: dayjs().toISOString(),
+            oldWorkingTime: 7260,
+            newWorkingTime: 107,
+            courseWide: true,
+        };
+        expect(systemEvents).toEqual([]);
+        expect(userEvents).toEqual([]);
 
-            mockWebsocketService.setConnectionState(new ConnectionState(true, false));
-            httpMock.expectOne({ method: 'GET', url: liveEventsURL }).flush([persistedEvent]);
+        mockWebsocketService.setConnectionState(new ConnectionState(true, false));
+        httpMock.expectOne({ method: 'GET', url: liveEventsURL }).flush([persistedEvent]);
 
-            expect(systemEvents.map((event) => (event as WorkingTimeUpdateEvent).newWorkingTime)).toEqual([107]);
-            expect(userEvents.map((event) => event.id)).toEqual([99]);
+        expect(systemEvents.map((event) => (event as WorkingTimeUpdateEvent).newWorkingTime)).toEqual([107]);
+        expect(userEvents.map((event) => event.id)).toEqual([99]);
 
-            // A duplicate delivery after subscribing must not update the timer or show
-            // the dialog a second time.
-            mockWebsocketService.emit('/topic/exam-participation/exam/24/events', persistedEvent);
-            expect(systemEvents.map((event) => event.id)).toEqual([99]);
-            expect(userEvents.map((event) => event.id)).toEqual([99]);
-        } finally {
-            service.reset();
-            vi.useRealTimers();
-        }
+        // A duplicate delivery after subscribing must not update the timer or show
+        // the dialog a second time.
+        mockWebsocketService.emit('/topic/exam-participation/exam/24/events', persistedEvent);
+        expect(systemEvents.map((event) => event.id)).toEqual([99]);
+        expect(userEvents.map((event) => event.id)).toEqual([99]);
     });
 
     it('does not send an extra request for a connection that opens before the delayed initial fetch', async () => {
         vi.useFakeTimers();
-        try {
-            mockWebsocketService.setConnectionState(new ConnectionState(false, false));
-            currentlyLoadedStudentExamSubject.next({ id: 42, exam: { id: 24, course: { id: 12 } } });
-            const liveEventsURL = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
+        mockWebsocketService.setConnectionState(new ConnectionState(false, false));
+        currentlyLoadedStudentExamSubject.next({ id: 42, exam: { id: 24, course: { id: 12 } } });
+        const liveEventsURL = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
 
-            // The connection opens while the delayed fetch is pending, which runs after the subscriptions exist.
-            await vi.advanceTimersByTimeAsync(500);
-            mockWebsocketService.setConnectionState(new ConnectionState(true, false));
-            httpMock.expectNone({ method: 'GET', url: liveEventsURL });
+        // The connection opens while the delayed fetch is pending, which runs after the subscriptions exist.
+        await vi.advanceTimersByTimeAsync(500);
+        mockWebsocketService.setConnectionState(new ConnectionState(true, false));
+        httpMock.expectNone({ method: 'GET', url: liveEventsURL });
 
-            await vi.advanceTimersByTimeAsync(1500);
-            httpMock.expectOne({ method: 'GET', url: liveEventsURL }).flush([]);
+        await vi.advanceTimersByTimeAsync(1500);
+        httpMock.expectOne({ method: 'GET', url: liveEventsURL }).flush([]);
 
-            // After the delayed fetch ran, a later reconnection backfills immediately again.
-            mockWebsocketService.setConnectionState(new ConnectionState(true, true));
-            httpMock.expectOne({ method: 'GET', url: liveEventsURL }).flush([]);
-        } finally {
-            service.reset();
-            vi.useRealTimers();
-        }
+        // After the delayed fetch ran, a later reconnection backfills immediately again.
+        mockWebsocketService.setConnectionState(new ConnectionState(true, true));
+        httpMock.expectOne({ method: 'GET', url: liveEventsURL }).flush([]);
     });
 
     it('backfills again for a connection that opens while the delayed initial fetch is still in flight', async () => {
         vi.useFakeTimers();
-        try {
-            mockWebsocketService.setConnectionState(new ConnectionState(false, false));
-            currentlyLoadedStudentExamSubject.next({ id: 42, exam: { id: 24, course: { id: 12 } } });
-            const liveEventsURL = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
+        mockWebsocketService.setConnectionState(new ConnectionState(false, false));
+        currentlyLoadedStudentExamSubject.next({ id: 42, exam: { id: 24, course: { id: 12 } } });
+        const liveEventsURL = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
 
-            await vi.advanceTimersByTimeAsync(2000);
-            const initialRequest = httpMock.expectOne({ method: 'GET', url: liveEventsURL });
+        await vi.advanceTimersByTimeAsync(2000);
+        const initialRequest = httpMock.expectOne({ method: 'GET', url: liveEventsURL });
 
-            // The first request was served before the subscriptions existed, so an event persisted after it was
-            // handled can only be recovered by a request that starts after the connection. It must not be skipped.
-            mockWebsocketService.setConnectionState(new ConnectionState(true, false));
-            const connectionRequest = httpMock.expectOne({ method: 'GET', url: liveEventsURL });
-            initialRequest.flush([]);
-            connectionRequest.flush([]);
-        } finally {
-            service.reset();
-            vi.useRealTimers();
-        }
+        // The first request was served before the subscriptions existed, so an event persisted after it was
+        // handled can only be recovered by a request that starts after the connection. It must not be skipped.
+        mockWebsocketService.setConnectionState(new ConnectionState(true, false));
+        const connectionRequest = httpMock.expectOne({ method: 'GET', url: liveEventsURL });
+        initialRequest.flush([]);
+        connectionRequest.flush([]);
     });
 
-    // Verifies the two-phase initialization when a new student exam loads:
-    //   Phase 1 (immediate): WebSocket subscription is set up so no real-time events are missed
-    //   Phase 2 (after 2s): REST fetch backfills any events created before the subscription
-    // Previously both phases were delayed by 5 seconds, creating a window for event loss.
     it('should not fetch events on a websocket reconnect after the service was reset', () => {
         // @ts-ignore
         const fetchPreviousExamEventsSpy = vi.spyOn(service, 'fetchPreviousExamEvents');
@@ -209,7 +192,12 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(emittedEvents.at(-1)).toEqual([]);
     });
 
+    // Verifies the two-phase initialization when a new student exam loads:
+    //   Phase 1 (immediate): WebSocket subscription is set up so no real-time events are missed
+    //   Phase 2 (after 2s): REST fetch backfills any events created before the subscription
+    // Previously both phases were delayed by 5 seconds, creating a window for event loss.
     it('should subscribe to websocket immediately and fetch events after delay on student exam change', async () => {
+        vi.useFakeTimers();
         // @ts-ignore
         const unsubscribeFromExamLiveEventsSpy = vi.spyOn(service, 'unsubscribeFromExamLiveEvents');
         const unsubscribeSpy = vi.fn();
@@ -285,7 +273,7 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(fetchPreviousExamEventsSpy).not.toHaveBeenCalled();
 
         // After 2 seconds, the historical fetch fires to backfill events
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        vi.advanceTimersByTime(2000);
         expect(fetchPreviousExamEventsSpy).toHaveBeenCalledOnce();
 
         // Simulate a WebSocket event arriving after subscription is active
@@ -306,8 +294,8 @@ describe('ExamParticipationLiveEventsService', () => {
         const systemEvents = firstValueFrom(service.observeNewEventsAsSystem());
         const allEvents = firstValueFrom(service.observeAllEvents());
 
-        // Flush microtask-deferred replayEvents() in observeNewEventsAs*
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        // Run the deferred replayEvents() of observeNewEventsAs*
+        await vi.advanceTimersByTimeAsync(0);
         await expect(userEvents).resolves.toEqual(mockEvent);
         await expect(systemEvents).resolves.toEqual(mockEvent);
         await expect(allEvents).resolves.toEqual([mockEvent]);
@@ -321,7 +309,8 @@ describe('ExamParticipationLiveEventsService', () => {
     // that had already arrived via WebSocket. This caused intermittent event loss: if an instructor
     // sent an announcement and it arrived via WebSocket before the REST fetch completed, the fetch
     // response would erase it. This test verifies that events from both sources are merged.
-    it('should merge fetched events with existing websocket events instead of overwriting', async () => {
+    it('should merge fetched events with existing websocket events instead of overwriting', () => {
+        vi.useFakeTimers();
         const websocketStreamSubject = new Subject<any>();
         vi.spyOn(mockWebsocketService, 'subscribe').mockReturnValue(websocketStreamSubject.asObservable());
 
@@ -343,7 +332,7 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(service['events'][0].id).toBe(42);
 
         // After 2 seconds, the REST fetch fires
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        vi.advanceTimersByTime(2000);
         const req = httpMock.expectOne({ method: 'GET', url: `/api/exam/courses/3/exams/3/student-exams/live-events?studentExamId=3` });
 
         // The server returns the same event (42) that we already got via WebSocket,
@@ -362,10 +351,11 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(eventIds).toContain(10);
     });
 
-    it('converts the dates of fetched events and skips events of an unknown type', async () => {
+    it('converts the dates of fetched events and skips events of an unknown type', () => {
+        vi.useFakeTimers();
         vi.spyOn(mockWebsocketService, 'subscribe').mockReturnValue(new Subject<any>().asObservable());
         currentlyLoadedStudentExamSubject.next({ id: 5, exam: { id: 5, course: { id: 5 } } });
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        vi.advanceTimersByTime(2000);
         const req = httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/5/exams/5/student-exams/live-events?studentExamId=5' });
         req.flush([
             {
@@ -395,14 +385,15 @@ describe('ExamParticipationLiveEventsService', () => {
     // request is in flight. The HTTP response does NOT contain the WS event (it was created
     // after the server processed the GET request). Previously, the HTTP response would overwrite
     // this.events, erasing the WS event. With the merge fix, both events are retained.
-    it('should not lose websocket events when fetch response arrives later', async () => {
+    it('should not lose websocket events when fetch response arrives later', () => {
+        vi.useFakeTimers();
         const websocketStreamSubject = new Subject<any>();
         vi.spyOn(mockWebsocketService, 'subscribe').mockReturnValue(websocketStreamSubject.asObservable());
 
         currentlyLoadedStudentExamSubject.next({ id: 4, exam: { id: 4, course: { id: 4 } } });
 
         // Advance to trigger the delayed REST fetch
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        vi.advanceTimersByTime(2000);
         const req = httpMock.expectOne({ method: 'GET', url: `/api/exam/courses/4/exams/4/student-exams/live-events?studentExamId=4` });
 
         // While the HTTP request is in flight (sent but response not yet received),
@@ -634,59 +625,49 @@ describe('ExamParticipationLiveEventsService', () => {
 
     it('confirms history overtaken by a start response before the socket delivers the update', async () => {
         vi.useFakeTimers();
-        try {
-            const start = dayjs();
-            const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.PRACTICE, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
-            const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
-            const headers = { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': start.add(5400, 'seconds').toISOString() };
-            const extension = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 1800, newWorkingTime: 5400, createdDate: start };
-            currentlyLoadedStudentExamSubject.next(attempt);
-            await vi.advanceTimersByTimeAsync(2000);
-            const first = httpMock.expectOne(url);
-            currentlyLoadedStudentExamSubject.next({ ...attempt, started: true, startedDate: start });
-            const timer = vi.fn();
-            service.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]).subscribe(timer);
-            first.flush([extension], { headers });
-            mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', extension);
-            httpMock.expectOne(url).flush([extension], { headers });
-            expect(timer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 52, newWorkingTime: 5400 }));
-        } finally {
-            service.reset();
-            vi.useRealTimers();
-        }
+        const start = dayjs();
+        const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.PRACTICE, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
+        const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
+        const headers = { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': start.add(5400, 'seconds').toISOString() };
+        const extension = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 1800, newWorkingTime: 5400, createdDate: start };
+        currentlyLoadedStudentExamSubject.next(attempt);
+        await vi.advanceTimersByTimeAsync(2000);
+        const first = httpMock.expectOne(url);
+        currentlyLoadedStudentExamSubject.next({ ...attempt, started: true, startedDate: start });
+        const timer = vi.fn();
+        service.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]).subscribe(timer);
+        first.flush([extension], { headers });
+        mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', extension);
+        httpMock.expectOne(url).flush([extension], { headers });
+        expect(timer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 52, newWorkingTime: 5400 }));
     });
 
     it.each(['confirmed', 'revoked', 'no deadline', 'legacy server'])('checks an unconsumed practice extension when the delayed start response arrives (%s)', async (result) => {
         vi.useFakeTimers();
-        try {
-            const start = dayjs();
-            const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.PRACTICE, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
-            const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
-            const attemptHeaders = { 'X-Artemis-Student-Exam-Id': '42' };
-            currentlyLoadedStudentExamSubject.next(attempt);
-            await vi.advanceTimersByTimeAsync(2000);
-            httpMock.expectOne(url).flush([], { headers: attemptHeaders });
+        const start = dayjs();
+        const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.PRACTICE, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
+        const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
+        const attemptHeaders = { 'X-Artemis-Student-Exam-Id': '42' };
+        currentlyLoadedStudentExamSubject.next(attempt);
+        await vi.advanceTimersByTimeAsync(2000);
+        httpMock.expectOne(url).flush([], { headers: attemptHeaders });
 
-            // The cover has no timer subscriber. The instructor extends the attempt while the 30-minute start response is in flight.
-            const extension = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 1800, newWorkingTime: 5400, createdDate: start };
-            mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', extension);
-            currentlyLoadedStudentExamSubject.next({ ...attempt, started: true, startedDate: start });
+        // The cover has no timer subscriber. The instructor extends the attempt while the 30-minute start response is in flight.
+        const extension = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 1800, newWorkingTime: 5400, createdDate: start };
+        mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', extension);
+        currentlyLoadedStudentExamSubject.next({ ...attempt, started: true, startedDate: start });
 
-            const timer = vi.fn();
-            service.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]).subscribe(timer);
-            await vi.advanceTimersByTimeAsync(0);
+        const timer = vi.fn();
+        service.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]).subscribe(timer);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(timer).not.toHaveBeenCalled();
+        const deadline = result === 'confirmed' ? 5400 : 1800;
+        const headers = result === 'no deadline' ? attemptHeaders : { ...attemptHeaders, 'X-Artemis-Individual-End': start.add(deadline, 'seconds').toISOString() };
+        httpMock.expectOne(url).flush([extension], { headers: result === 'legacy server' ? {} : headers });
+        if (result === 'confirmed') {
+            expect(timer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 52, newWorkingTime: 5400 }));
+        } else {
             expect(timer).not.toHaveBeenCalled();
-            const deadline = result === 'confirmed' ? 5400 : 1800;
-            const headers = result === 'no deadline' ? attemptHeaders : { ...attemptHeaders, 'X-Artemis-Individual-End': start.add(deadline, 'seconds').toISOString() };
-            httpMock.expectOne(url).flush([extension], { headers: result === 'legacy server' ? {} : headers });
-            if (result === 'confirmed') {
-                expect(timer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 52, newWorkingTime: 5400 }));
-            } else {
-                expect(timer).not.toHaveBeenCalled();
-            }
-        } finally {
-            service.reset();
-            vi.useRealTimers();
         }
     });
 

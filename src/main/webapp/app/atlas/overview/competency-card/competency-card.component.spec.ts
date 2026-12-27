@@ -18,8 +18,8 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 describe('CompetencyCardComponent', () => {
     let competencyCardComponentFixture: ComponentFixture<CompetencyCardComponent>;
     let competencyCardComponent: CompetencyCardComponent;
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 FaIconComponent,
                 CompetencyCardComponent,
@@ -43,11 +43,10 @@ describe('CompetencyCardComponent', () => {
                     ],
                 },
             })
-            .compileComponents()
-            .then(() => {
-                competencyCardComponentFixture = TestBed.createComponent(CompetencyCardComponent);
-                competencyCardComponent = competencyCardComponentFixture.componentInstance;
-            });
+            .compileComponents();
+
+        competencyCardComponentFixture = TestBed.createComponent(CompetencyCardComponent);
+        competencyCardComponent = competencyCardComponentFixture.componentInstance;
     });
 
     afterEach(() => {

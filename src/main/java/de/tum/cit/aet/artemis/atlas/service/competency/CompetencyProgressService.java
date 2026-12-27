@@ -101,15 +101,17 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Refresh the learner's progress for competencies linked to the lecture unit after a completion change.
+     * Refresh all other linked competencies after completion or undo.
      *
-     * @param lectureUnitId the changed lecture unit
-     * @param userId        the affected learner
+     * @param lectureUnitId the unit whose completion changed
+     * @param userId        the learner whose progress changed
+     * @param refreshedId   competency already refreshed for the response, or null to update all of them
      */
     @Async
-    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId) {
+    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId, @Nullable Long refreshedId) {
         SecurityUtils.setAuthorizationObject();
-        refreshForUserIds(courseCompetencyRepository.findAllIdsByLectureUnitId(lectureUnitId), Set.of(userId));
+        var ids = courseCompetencyRepository.findAllIdsByLectureUnitId(lectureUnitId);
+        refreshForUserIds(ids.stream().filter(id -> !id.equals(refreshedId)).collect(Collectors.toSet()), Set.of(userId));
     }
 
     /**
@@ -247,7 +249,13 @@ public class CompetencyProgressService {
         refreshForUserIds(competencyIds, users.stream().map(User::getId).collect(Collectors.toSet()));
     }
 
-    private void refreshForUserIds(Set<Long> competencyIds, Set<Long> userIds) {
+    /**
+     * Refresh the specified learners, including those without existing progress.
+     *
+     * @param competencyIds competencies to update
+     * @param userIds       learners to update
+     */
+    public void refreshForUserIds(Set<Long> competencyIds, Set<Long> userIds) {
         if (competencyIds.isEmpty() || userIds.isEmpty()) {
             return;
         }
@@ -469,15 +477,15 @@ public class CompetencyProgressService {
     /**
      * Recalculate a single learner's competency on request.
      *
-     * @param competencyId competency being refreshed
-     * @param user         learner whose progress is requested
+     * @param competency competency being refreshed
+     * @param user       learner whose progress is requested
      * @return the current progress, or null if the competency or learner is missing
      */
-    public CompetencyProgress updateCompetencyProgress(Long competencyId, User user) {
+    public CompetencyProgress updateCompetencyProgress(CourseCompetency competency, User user) {
         if (user == null) {
             return null;
         }
-        return courseCompetencyRepository.findById(competencyId).map(competency -> updateProgressForLearningPath(Set.of(competency), user).get(competencyId)).orElse(null);
+        return updateProgressForLearningPath(Set.of(competency), user).get(competency.getId());
     }
 
     private record ProgressBatch(Map<Long, CompetencyProgress> values, Map<Long, CompetencyProgress> inserts, Set<Long> conflicts, Set<Long> committed, Set<Long> changed) {

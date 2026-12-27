@@ -138,7 +138,6 @@
         <jhi-text-unit-form
             [isEditMode]="isEditingLectureUnit()"
             [autosave]="isEditingLectureUnit()"
-            [hasCancelButton]="true"
             (onCancel)="onCloseLectureUnitForms()"
             (formSubmitted)="createTextUnit($event)"
             (formChanged)="onTextUnitChanged($event)"
@@ -149,7 +148,6 @@
         <jhi-online-unit-form
             [isEditMode]="isEditingLectureUnit()"
             [autosave]="isEditingLectureUnit()"
-            [hasCancelButton]="true"
             (onCancel)="onCloseLectureUnitForms()"
             (formSubmitted)="createOnlineUnit($event)"
             (formChanged)="onOnlineUnitChanged($event)"
@@ -199,12 +197,10 @@
     }
     @if (isExerciseUnitFormOpen()) {
         <jhi-create-exercise-unit
-            [shouldNavigateOnSubmit]="false"
             [trackRequest]="trackExerciseCreation"
             (onExerciseUnitCreated)="onExerciseUnitCreated()"
-            [lectureId]="lecture().id"
-            [courseId]="lecture().course?.id"
-            [hasCancelButton]="true"
+            [lectureId]="lecture().id!"
+            [courseId]="lecture().course?.id!"
             (onCancel)="onCloseLectureUnitForms()"
         />
     }

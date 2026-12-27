@@ -38,7 +38,8 @@ export function findAllOnlineCoursesForLtiDashboardResource(params: Signal<FindA
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'clientId', queryParams.clientId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/lti/courses/for-lti-dashboard${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/lti/courses/for-lti-dashboard${query}`;
     });
 }

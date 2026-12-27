@@ -13,7 +13,6 @@ export enum EntityType {
     EXERCISE = 'EXERCISE',
     LECTURE = 'LECTURE',
     COMPETENCY = 'COMPETENCY',
-    DIAGRAM = 'DIAGRAM',
     ORGANIZATION = 'ORGANIZATION',
     EXAM = 'EXAM',
     TUTORIAL_GROUP = 'TUTORIAL_GROUP',
@@ -184,9 +183,6 @@ export class EntityTitleService implements OnDestroy {
                 break;
             case EntityType.COMPETENCY:
                 resourceUrl += 'atlas/competencies';
-                break;
-            case EntityType.DIAGRAM:
-                resourceUrl += 'modeling/apollon-diagrams';
                 break;
             case EntityType.ORGANIZATION:
                 resourceUrl += 'core/organizations';

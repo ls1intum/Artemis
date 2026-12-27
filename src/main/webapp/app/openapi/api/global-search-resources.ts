@@ -62,7 +62,8 @@ export function globalSearchResource(params: Signal<GlobalSearchParams>): HttpRe
         appendQueryParam(searchParams, 'excludeCourseIds', queryParams.excludeCourseIds);
         appendQueryParam(searchParams, 'limit', queryParams.limit);
         appendQueryParam(searchParams, 'courseId', queryParams.courseId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/search${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/search${query}`;
     });
 }

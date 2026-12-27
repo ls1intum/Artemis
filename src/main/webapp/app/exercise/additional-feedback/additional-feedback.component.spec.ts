@@ -10,8 +10,8 @@ describe('AdditionalFeedbackComponent', () => {
     let fixture: ComponentFixture<AdditionalFeedbackComponent>;
     let comp: AdditionalFeedbackComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [AdditionalFeedbackComponent],
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -21,12 +21,10 @@ describe('AdditionalFeedbackComponent', () => {
                     },
                 }),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(AdditionalFeedbackComponent);
-                comp = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(AdditionalFeedbackComponent);
+        comp = fixture.componentInstance;
     });
 
     it('should initialize', () => {

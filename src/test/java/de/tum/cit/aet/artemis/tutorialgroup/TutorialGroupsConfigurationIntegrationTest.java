@@ -286,7 +286,7 @@ class TutorialGroupsConfigurationIntegrationTest extends AbstractTutorialGroupIn
         var course = courseRepository.findByIdForUpdateElseThrow(courseId);
         course.setTimeZone("Europe/Berlin");
 
-        request.performMvcRequest(courseTestService.buildUpdateCourse(course.getId(), course)).andExpect(status().isOk()).andReturn();
+        request.performMvcRequest(courseRequestUtilService.buildUpdateCourse(course.getId(), course)).andExpect(status().isOk()).andReturn();
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         assertThat(tutorialGroupsConfigurationRepository.findByCourseId(courseId)).isPresent();

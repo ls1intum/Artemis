@@ -12,6 +12,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -140,6 +141,14 @@ public interface ConversationMessageRepository extends ArtemisJpaRepository<Post
 
     @EntityGraph(attributePaths = { "reactions.user" })
     List<Post> findWithReactionsByIdIn(List<Long> postIds);
+
+    // The broadcast needs both sets of reactions. Loading the parent separately avoids a cross product with its replies.
+    @EntityGraph(attributePaths = { "author", "conversation.course", "conversation.creator", "reactions.user" })
+    Optional<Post> findReplyParentByIdAndConversationIsNotNull(Long id);
+
+    default Post findReplyParentElseThrow(Long id) {
+        return getValueElseThrow(findReplyParentByIdAndConversationIsNotNull(id), id);
+    }
 
     default Post findMessagePostByIdElseThrow(Long postId) throws EntityNotFoundException {
         return getValueElseThrow(findById(postId).filter(post -> post.getConversation() != null), postId);

@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseFactory;
 import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.dto.ImportModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseFactory;
@@ -58,7 +57,6 @@ import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
-import de.tum.cit.aet.artemis.text.dto.ImportTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
@@ -195,7 +193,7 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         source.setTitle("Imported text variant");
         source.setChannelName("text-variant-import");
 
-        var imported = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(ImportTextExerciseDTO.of(source)),
+        var imported = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(UpdateTextExerciseDTO.of(source)),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(imported.id());
@@ -228,7 +226,7 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         source.setTitle("Imported modeling variant");
         source.setChannelName("modeling-variant-import");
 
-        var imported = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(ImportModelingExerciseDTO.of(source)),
+        var imported = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(UpdateModelingExerciseDTO.of(source)),
                 ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(imported.id());

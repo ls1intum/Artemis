@@ -33,8 +33,8 @@ describe('EditTutorialGroupsConfigurationComponent', () => {
     const course = { id: 1, title: 'Example' } as Course;
     const router = new MockRouter();
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [],
             providers: [
                 MockProvider(TutorialGroupsConfigurationService),

@@ -9,7 +9,7 @@ export class ExamExerciseGroupsPage {
     }
 
     async shouldHaveTitle(groupID: number, groupTitle: string) {
-        await expect(this.page.locator(`#group-${groupID} .group-title`).filter({ hasText: groupTitle })).toBeVisible();
+        await expect(this.page.locator(`#group-${groupID}`).getByTestId('exercise-group-title').filter({ hasText: groupTitle })).toBeVisible();
     }
 
     async shouldNotExist(groupID: number) {
@@ -28,7 +28,7 @@ export class ExamExerciseGroupsPage {
      */
     private async clickRowAction(groupID: number, exerciseID: number, actionId: string) {
         const row = this.page.locator(`#group-${groupID} #exercise-${exerciseID}`);
-        const inlineAction = row.locator(`[data-testid="exercise-action-${actionId}"]`);
+        const inlineAction = row.getByTestId(`exercise-action-${actionId}`);
         const overflowTrigger = row.locator('.action-more');
         // The bar only decides what collapses once its ResizeObserver has measured the row, so right after the row
         // attaches neither the inline action nor the (hidden until needed) ellipsis trigger is visible yet. The
@@ -50,7 +50,6 @@ export class ExamExerciseGroupsPage {
      */
     private async selectExerciseTypeCard(groupID: number, type: string) {
         const addButton = this.page.locator(`#group-${groupID}`).getByTestId('add-exercise-button');
-        await addButton.waitFor({ state: 'visible', timeout: 30000 });
         await addButton.click();
         // The form of a new exam exercise is only complete once the exercise group it belongs to has been loaded: a save before that is
         // rejected with "An exercise must have either a course or an exerciseGroup". So the group's response is awaited before the test
@@ -78,14 +77,13 @@ export class ExamExerciseGroupsPage {
 
     async shouldShowNumberOfExerciseGroups(numberOfGroups: number) {
         // The count is now part of the page's title-bar heading ("Exercise Groups (N)") rather than a separate line.
-        const titleLocator = this.page.locator('[data-testid="exercise-groups-title"]');
+        const titleLocator = this.page.getByTestId('exercise-groups-title');
         await titleLocator.waitFor({ state: 'visible', timeout: 30000 });
         await expect(titleLocator).toContainText(`(${numberOfGroups})`, { timeout: 30000 });
     }
 
     async clickAddExerciseGroup() {
         const createButton = this.page.locator('#create-new-group');
-        await createButton.waitFor({ state: 'visible', timeout: 30000 });
         await createButton.click();
     }
 
@@ -110,27 +108,11 @@ export class ExamExerciseGroupsPage {
     }
 
     async visitPageViaUrl(courseId: number, examId: number) {
-        // Reload once if the exercise-groups lazy chunk fails to render `[data-testid="exercise-groups-title"]`
-        // within 30s under multi-node CI load (same pattern as other navigateToXxxPage
-        // helpers in this codebase).
-        const url = `/course-management/${courseId}/exams/${examId}/exercise-groups`;
-        const marker = this.page.locator('[data-testid="exercise-groups-title"]');
-        await this.page.goto(url);
-        const visible = await marker
-            .waitFor({ state: 'visible', timeout: 30000 })
-            .then(() => true)
-            .catch(() => false);
-        if (!visible) {
-            await this.page.goto(url);
-            await marker.waitFor({ state: 'visible', timeout: 30000 });
-        }
+        await this.page.goto(`/course-management/${courseId}/exams/${examId}/exercise-groups`);
+        await expect(this.page.getByTestId('exercise-groups-title')).toBeVisible();
     }
 
     async shouldContainExerciseWithTitle(groupID: number, exerciseTitle: string) {
-        // Wait for DOM content to load but NOT networkidle, because programming exercise
-        // creation triggers async builds that produce ongoing network traffic, causing
-        // networkidle to block indefinitely and the test to time out.
-        await this.page.waitForLoadState('domcontentloaded');
         const exerciseElement = this.page.locator(`#group-${groupID} #exercises`, { hasText: exerciseTitle });
         await exerciseElement.waitFor({ state: 'attached', timeout: 30000 });
         await exerciseElement.scrollIntoViewIfNeeded();

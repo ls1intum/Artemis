@@ -45,7 +45,7 @@
 .dnd-question .question-title-display,
 .mc-question .question-title-display,
 .sa-question .question-title-display {
-    max-width: 80%;
+    max-width: 70%;
 }
 
 .dnd-question .question-score,
@@ -54,7 +54,7 @@
     position: absolute;
     top: 20px;
     right: 20px;
-    max-width: 30%;
+    white-space: nowrap;
 }
 
 @media (max-width: 900px) {
@@ -64,7 +64,6 @@
         position: relative;
         top: 0;
         right: 0;
-        max-width: 100%;
     }
 }
 

@@ -61,8 +61,9 @@ export function getIndexedEntityRecordsResource(courseId: Signal<number | undefi
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'type', queryParams.type);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/global-search/admin/courses/${courseIdValue}/entities${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/global-search/admin/courses/${courseIdValue}/entities${query}`;
     });
 }
 
@@ -94,7 +95,8 @@ export function getUnitContentResource(courseId: Signal<number | undefined> | nu
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'key', queryParams.key);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/global-search/admin/courses/${courseIdValue}/units/${unitIdValue}/content${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/global-search/admin/courses/${courseIdValue}/units/${unitIdValue}/content${query}`;
     });
 }

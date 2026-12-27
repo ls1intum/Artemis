@@ -303,12 +303,6 @@ describe('CompetencySelection', () => {
         expect(component.selectedCompetencyLinks()?.last()?.weight).toBe(1);
     });
 
-    it('should trigger change detection after loading competencies', () => {
-        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: undefined });
-
-        fixture.detectChanges();
-    });
-
     it('should select / unselect competencies', () => {
         const competency1 = { id: 1, optional: false } as Competency;
         const competency2 = { id: 2, optional: true } as Competency;
