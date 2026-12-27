@@ -214,12 +214,8 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         assertThat(statsForDashboardDTO.getNumberOfSubmissions().inTime()).isZero();
         assertThat(statsForDashboardDTO.getTotalNumberOfAssessments()).isZero();
         assertThat(statsForDashboardDTO.getNumberOfAutomaticAssistedAssessments().inTime()).isZero();
-
-        for (Exercise exercise : course.getExercises()) {
-            StatsForDashboardDTO stats = request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.OK, StatsForDashboardDTO.class);
-            assertThat(stats.getNumberOfComplaints()).isZero();
-            assertThat(stats.getNumberOfMoreFeedbackRequests()).isZero();
-        }
+        assertThat(statsForDashboardDTO.getNumberOfComplaints()).isZero();
+        assertThat(statsForDashboardDTO.getNumberOfMoreFeedbackRequests()).isZero();
     }
 
     @Test

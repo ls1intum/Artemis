@@ -1022,9 +1022,8 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             Map<String, String> uncommittedFiles = Map.of("src/Main.java", "public class Main { /* uncommitted */ }", "src/Utils.java", "public class Utils { }");
 
             mockChatResponse(dto -> {
-                if (dto.programmingExerciseSubmission() != null && dto.programmingExerciseSubmission().repository() != null) {
-                    assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
-                }
+                assertThat(dto.programmingExerciseSubmission()).isNotNull();
+                assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
             });
 
             IrisMessageRequestDTO requestDto = buildTextRequestDto(session, uncommittedFiles);
@@ -1065,15 +1064,45 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void sendMessageWithUncommittedFiles_lectureForeignContextIgnored() throws Exception {
+            // Lecture context sent from a programming session must be stripped before forwarding to Pyris.
+            IrisChatSession session = createProgrammingSession(programmingExercise, "student1");
+            IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
+
+            var combinedViewContext = new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(999L, 1), null);
+            Map<String, String> uncommittedFiles = Map.of("Main.java", "public class Main {}");
+
+            List<IrisMessageContentDTO> contentDtos = messageToSend.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null))
+                    .toList();
+            var requestDto = new IrisMessageRequestDTO(contentDtos, messageToSend.getMessageDifferentiator(), uncommittedFiles, List.of(combinedViewContext));
+
+            mockChatResponse(dto -> {
+                // Lecture context must be dropped for non-LECTURE_CHAT sessions
+                assertThat(dto.context()).isNull();
+                assertThat(dto.lectureUnitId()).isNull();
+
+                // Uncommitted files are still forwarded via programmingExerciseSubmission.repository
+                assertThat(dto.programmingExerciseSubmission()).isNotNull();
+                assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
+
+                assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Response", FINISHED, null, null));
+                pipelineDone.set(true);
+            });
+
+            request.postWithResponseBody(messagesUrl(session), requestDto, IrisMessageResponseDTO.class, HttpStatus.CREATED);
+            await().until(pipelineDone::get);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void requestMessageFromIris_passesUncommittedFilesThroughToPyrisDto() {
             IrisChatSession session = createProgrammingSession(programmingExercise, "student1");
             irisMessageService.saveMessage(IrisMessageFactory.createIrisMessageForSessionWithContent(session), session, IrisMessageSender.USER);
 
             Map<String, String> uncommittedFiles = Map.of("src/Main.java", "public class Main { }");
             mockChatResponse(dto -> {
-                if (dto.programmingExerciseSubmission() != null && dto.programmingExerciseSubmission().repository() != null) {
-                    assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
-                }
+                assertThat(dto.programmingExerciseSubmission()).isNotNull();
+                assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
             });
 
             irisSessionService.requestMessageFromIris(session, uncommittedFiles, List.of(), null);
@@ -1802,50 +1831,9 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             await().until(pipelineDone::get);
         }
 
-        @Test
-        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-        void sendMessageWithUncommittedFiles_lectureForeignContextIgnored() throws Exception {
-            // Lecture context sent from a programming session must be stripped before forwarding to Pyris.
-            ProgrammingExercise exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course, false, ProgrammingLanguage.JAVA, "ProgContext", "PROGCTX", null);
-            activateIrisFor(exercise);
-
-            IrisChatSession session = createProgrammingSession(exercise, "student1");
-            IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
-
-            var combinedViewContext = new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(999L, 1), null);
-            Map<String, String> uncommittedFiles = Map.of("Main.java", "public class Main {}");
-
-            List<IrisMessageContentDTO> contentDtos = messageToSend.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null))
-                    .toList();
-            var requestDto = new IrisMessageRequestDTO(contentDtos, messageToSend.getMessageDifferentiator(), uncommittedFiles, List.of(combinedViewContext));
-
-            mockChatResponse(dto -> {
-                // Lecture context must be dropped for non-LECTURE_CHAT sessions
-                assertThat(dto.context()).isNull();
-                assertThat(dto.lectureUnitId()).isNull();
-
-                // Uncommitted files are still forwarded via programmingExerciseSubmission.repository
-                if (dto.programmingExerciseSubmission() != null && dto.programmingExerciseSubmission().repository() != null) {
-                    assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
-                }
-
-                assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Response", FINISHED, null, null));
-                pipelineDone.set(true);
-            });
-
-            request.postWithResponseBody(messagesUrl(session), requestDto, IrisMessageResponseDTO.class, HttpStatus.CREATED);
-            await().until(pipelineDone::get);
-        }
-
         private IrisMessageRequestDTO buildRequestWithContext(IrisMessage message, List<IrisMessageContextDTO> context) {
             List<IrisMessageContentDTO> contentDtos = message.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null)).toList();
             return new IrisMessageRequestDTO(contentDtos, message.getMessageDifferentiator(), Map.of(), context);
-        }
-
-        private IrisChatSession createProgrammingSession(ProgrammingExercise exercise, String studentLogin) {
-            User user = userUtilService.getUserByLogin(TEST_PREFIX + studentLogin);
-            IrisChatSession session = IrisChatSessionFactory.createProgrammingExerciseChatSessionForUser(exercise, user);
-            return irisChatSessionRepository.save(session);
         }
     }
 

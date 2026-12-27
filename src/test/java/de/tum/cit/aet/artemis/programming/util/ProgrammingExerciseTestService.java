@@ -1406,7 +1406,7 @@ public class ProgrammingExerciseTestService {
      * @throws Exception if the export fails
      */
     public void exportProgrammingExerciseInstructorMaterial_shouldReturnFileWithBuildplan() throws Exception {
-        exportProgrammingExerciseInstructorMaterial_shouldReturnFile(false, true);
+        exportProgrammingExerciseInstructorMaterial_shouldReturnFile(true, true);
     }
 
     /**
@@ -1606,19 +1606,11 @@ public class ProgrammingExerciseTestService {
      */
     public File exportProgrammingExerciseInstructorMaterial(HttpStatus expectedStatus, boolean problemStatementNull, boolean saveEmbeddedFiles, boolean shouldIncludeBuildplan)
             throws Exception {
-        var originalProblemStatement = exercise.getProblemStatement();
-        log.info("Original problem statement before export: {}", originalProblemStatement);
         if (problemStatementNull) {
             generateProgrammingExerciseWithProblemStatementNullForExport();
         }
         else {
             generateProgrammingExerciseForExport(saveEmbeddedFiles, shouldIncludeBuildplan);
-            if (originalProblemStatement != null) {
-                log.info("Restoring custom problem statement for exercise {}", exercise.getId());
-                exercise.setProblemStatement(originalProblemStatement);
-                exercise = saveWithBuildConfig(exercise);
-                programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-            }
         }
         return exportProgrammingExerciseInstructorMaterial(expectedStatus);
     }

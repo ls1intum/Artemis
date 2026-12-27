@@ -688,7 +688,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         slide.setSlideImagePath("attachments/attachment-unit/" + unit.getId() + "/slide/1.png");
         slide.setHidden(ZonedDateTime.now().plusDays(1));
         slideRepository.save(slide);
-        clearStoredStudentVersion(unit.getAttachment());
+        assertNoStoredStudentVersion(unit.getAttachment());
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
 
@@ -1193,19 +1193,12 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private AttachmentVideoUnit createAttachmentVideoUnitWithoutStudentVersion(byte[] content) throws IOException {
         AttachmentVideoUnit attachmentVideoUnit = createAttachmentVideoUnitWithStoredFile(content);
-        clearStoredStudentVersion(attachmentVideoUnit.getAttachment());
+        assertNoStoredStudentVersion(attachmentVideoUnit.getAttachment());
         return attachmentVideoUnit;
     }
 
-    /**
-     * Removes the stored student version. The reference is not updatable through the entity, so it is cleared with the conditional statement the application uses.
-     */
-    private void clearStoredStudentVersion(Attachment attachment) {
-        String stored = attachmentRepo.findStudentVersionStateById(attachment.getId()).orElseThrow().studentVersion();
-        if (stored != null) {
-            assertThat(attachmentRepo.clearStudentVersionIfUnchanged(attachment.getId(), stored)).isEqualTo(1);
-        }
-        attachment.setStudentVersion(null);
+    private void assertNoStoredStudentVersion(Attachment attachment) {
+        assertThat(attachmentRepo.findStudentVersionStateById(attachment.getId()).orElseThrow().studentVersion()).isNull();
     }
 
     private void saveSlide(AttachmentVideoUnit attachmentVideoUnit, int slideNumber, ZonedDateTime hidden, boolean superseded) {

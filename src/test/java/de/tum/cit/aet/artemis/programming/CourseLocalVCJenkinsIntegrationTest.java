@@ -1531,40 +1531,17 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         assertThat(optionalCourse).as("Active course was not filtered").isPresent();
         CourseDashboardDTO activeCourseNotFiltered = optionalCourse.orElseThrow();
 
-        // Test that the remaining course has five exercises
         assertThat(activeCourseNotFiltered.exercises()).as("Five exercises are returned").hasSize(5);
 
-        // Iterate over all exercises of the remaining course
-        for (CourseDashboardExerciseDTO exercise : activeCourseNotFiltered.exercises()) {
-            // @JsonInclude(NON_EMPTY) omits the field entirely when there are no participations, so it round-trips as null.
-            Set<ParticipationOverviewDTO> studentParticipations = Objects.requireNonNullElse(exercise.overview().studentParticipations(), Set.of());
-            if (exercise.overview().type() == ExerciseType.PROGRAMMING) {
-                assertThat(studentParticipations).as("At most two participations for programming exercise").hasSizeLessThanOrEqualTo(2);
-            }
-            else {
-                assertThat(studentParticipations).as("At most one participation for exercise").hasSizeLessThanOrEqualTo(1);
-            }
-            if (!studentParticipations.isEmpty()) {
-                // Buffer participation so that null checking is easier.
-                studentParticipations.forEach(participation -> {
-                    // @JsonInclude(NON_EMPTY) omits the field entirely when there are no submissions, so it round-trips as null.
-                    if (participation.submissions() != null && !participation.submissions().isEmpty()) {
-                        // The call filters participations by submissions and their result. After the call each participation shouldn't have more than one submission.
-                        assertThat(participation.submissions()).as("At most one submission for participation").hasSizeLessThanOrEqualTo(1);
-                        SubmissionOverviewDTO submission = participation.submissions().iterator().next();
-                        if (submission != null) {
-                            // Test that the correct text submission was filtered.
-                            if (exercise.overview().type() == ExerciseType.TEXT) {
-                                assertThat(submission.submissionExerciseType()).as("Submission exercise type is text").isEqualTo("text");
-                            }
-                            // Test that the correct modeling submission was filtered.
-                            else if (exercise.overview().type() == ExerciseType.MODELING) {
-                                assertThat(submission.submissionExerciseType()).as("Submission exercise type is modeling").isEqualTo("modeling");
-                            }
-                        }
-                    }
-                });
-            }
+        Map<ExerciseType, Set<ParticipationOverviewDTO>> participations = activeCourseNotFiltered.exercises().stream()
+                .filter(exercise -> exercise.overview().studentParticipations() != null)
+                .collect(Collectors.toMap(exercise -> exercise.overview().type(), exercise -> exercise.overview().studentParticipations()));
+        assertThat(participations).containsOnlyKeys(ExerciseType.PROGRAMMING, ExerciseType.MODELING, ExerciseType.TEXT);
+        assertThat(participations.get(ExerciseType.PROGRAMMING)).as("The practice participation is not shown").singleElement()
+                .satisfies(participation -> assertThat(participation.submissions()).extracting(SubmissionOverviewDTO::submissionExerciseType).containsExactly("programming"));
+        for (ExerciseType assessedLater : List.of(ExerciseType.MODELING, ExerciseType.TEXT)) {
+            assertThat(participations.get(assessedLater)).singleElement()
+                    .satisfies(participation -> assertThat(participation.submissions()).as("An assessed submission is hidden until the assessment due date").isNull());
         }
     }
 
