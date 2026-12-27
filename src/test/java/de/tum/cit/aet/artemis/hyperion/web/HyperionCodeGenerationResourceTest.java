@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -161,8 +162,7 @@ class HyperionCodeGenerationResourceTest {
     void validateGenerationRequest_withValidInput_passesValidation() {
         CodeGenerationRequestDTO request = new CodeGenerationRequestDTO(RepositoryType.SOLUTION);
 
-        // Should not throw any exception
-        ReflectionTestUtils.invokeMethod(resource, "validateGenerationRequest", 1L, request);
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(resource, "validateGenerationRequest", 1L, request)).doesNotThrowAnyException();
     }
 
     @Test
@@ -204,8 +204,7 @@ class HyperionCodeGenerationResourceTest {
         de.tum.cit.aet.artemis.exam.domain.ExerciseGroup mockExerciseGroup = mock(de.tum.cit.aet.artemis.exam.domain.ExerciseGroup.class);
         testExercise.setExerciseGroup(mockExerciseGroup);
 
-        // Should not throw any exception
-        ReflectionTestUtils.invokeMethod(resource, "validateExerciseForGeneration", testExercise);
+        assertThatCode(() -> ReflectionTestUtils.invokeMethod(resource, "validateExerciseForGeneration", testExercise)).doesNotThrowAnyException();
     }
 
     @Test

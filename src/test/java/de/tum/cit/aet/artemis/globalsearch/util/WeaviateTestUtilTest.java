@@ -35,6 +35,8 @@ import org.awaitility.core.ConditionTimeoutException;
 import org.awaitility.core.ThrowingRunnable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.MockedStatic;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
@@ -47,6 +49,7 @@ import de.tum.cit.aet.artemis.globalsearch.service.WeaviateOutboxDispatcher;
  * Unit tests for the wait helper {@link WeaviateTestUtil#awaitIndexing}. No Spring context and no Weaviate are needed,
  * because the helper only wraps Awaitility.
  */
+@Execution(ExecutionMode.CONCURRENT)
 class WeaviateTestUtilTest {
 
     private static final Duration OUTER_CEILING = Duration.ofSeconds(3);
@@ -301,16 +304,20 @@ class WeaviateTestUtilTest {
     }
 
     @Test
-    void pollIntervalStartsFastDoublesAndIsCapped() {
+    void pollIntervalStartsFastGrowsByHalfAndIsCapped() {
         List<Duration> intervals = new ArrayList<>();
         Duration previous = Duration.ZERO;
-        for (int pollCount = 1; pollCount <= 8; pollCount++) {
+        for (int pollCount = 1; pollCount <= 16; pollCount++) {
             previous = BOUNDED_BACKOFF_POLL_INTERVAL.next(pollCount, previous);
             intervals.add(previous);
         }
 
-        assertThat(intervals).containsExactly(Duration.ofMillis(100), Duration.ofMillis(200), Duration.ofMillis(400), Duration.ofMillis(800), Duration.ofMillis(1600),
-                Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofSeconds(2));
+        assertThat(intervals).startsWith(Duration.ofMillis(20), Duration.ofMillis(30), Duration.ofMillis(45));
+        assertThat(intervals).endsWith(MAX_POLL_INTERVAL, MAX_POLL_INTERVAL);
+        for (int i = 1; i < intervals.size(); i++) {
+            Duration grown = intervals.get(i - 1).multipliedBy(3).dividedBy(2);
+            assertThat(intervals.get(i)).as("interval %d", i + 1).isEqualTo(grown.compareTo(MAX_POLL_INTERVAL) < 0 ? grown : MAX_POLL_INTERVAL);
+        }
         assertThat(MAX_POLL_INTERVAL).isEqualTo(Duration.ofSeconds(2));
     }
 

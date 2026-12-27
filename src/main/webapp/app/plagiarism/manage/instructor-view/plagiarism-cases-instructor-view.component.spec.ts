@@ -93,10 +93,10 @@ describe('Plagiarism Cases Instructor View Component', () => {
         post: { id: 3 },
     } as PlagiarismCase;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         route = { snapshot: { paramMap: convertToParamMap({ courseId: 1 }) } } as any as ActivatedRoute;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 ArtemisDatePipe,
                 RouterModule.forRoot([

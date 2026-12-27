@@ -413,7 +413,7 @@ class RepositoryServiceFileOperationsTest {
     void emptyRepositoryHasNoSnapshotBeforeDeadlineOrAtHead() throws Exception {
         assertThat(repositoryService.getFilesContentFromBareRepositoryForLastCommitBeforeOrAt(repository, java.time.ZonedDateTime.now())).isEmpty();
         assertThat(repositoryService.getFilesContentFromBareRepositoryForLastCommitBeforeOrAt(repository, null)).isEmpty();
-        assertThat(Files.isDirectory(workingTree.resolve(".git"))).isTrue();
+        assertThat(workingTree.resolve(".git")).isDirectory();
     }
 
     @Test

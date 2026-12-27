@@ -1,6 +1,6 @@
-import { Locator, Page } from '@playwright/test';
+import { Page } from '@playwright/test';
 import { Dayjs } from 'dayjs';
-import { enterDate, setMonacoEditorContentByLocator } from '../../utils';
+import { enterDate } from '../../utils';
 import { ExerciseFormPage } from './ExerciseFormPage';
 
 export class AbstractExerciseCreationPage {
@@ -14,7 +14,6 @@ export class AbstractExerciseCreationPage {
 
     async setTitle(title: string) {
         const titleField = this.page.locator('#field_title');
-        await titleField.clear();
         await titleField.fill(title);
     }
 
@@ -28,16 +27,6 @@ export class AbstractExerciseCreationPage {
 
     async setAssessmentDueDate(date: Dayjs) {
         await enterDate(this.page, '#pick-assessmentDueDate', date);
-    }
-
-    async clearText(textEditor: Locator) {
-        // Use the setMonacoEditorContentByLocator utility to clear the content
-        await setMonacoEditorContentByLocator(this.page, textEditor, '');
-    }
-
-    async typeTextInMonaco(textEditor: Locator, text: string) {
-        // Use the setMonacoEditorContentByLocator utility to set the content
-        await setMonacoEditorContentByLocator(this.page, textEditor, text);
     }
 
     async waitForFormToLoad() {

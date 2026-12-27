@@ -67,6 +67,10 @@ async function prewarmChunks(browser: Browser): Promise<void> {
     chunksWarmedOnThisWorker = true;
 
     const baseURL = process.env.BASE_URL ?? 'http://localhost:9000';
+    if (new URL(baseURL).port !== '9000') {
+        // Only the dev server builds the chunks when they are requested; a production client is a set of finished files.
+        return;
+    }
     const jwt = readAdminJwt();
     if (!jwt) {
         console.log('[prewarm] skipping chunk warm — admin JWT not available');

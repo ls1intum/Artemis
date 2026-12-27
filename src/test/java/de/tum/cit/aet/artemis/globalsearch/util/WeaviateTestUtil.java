@@ -98,13 +98,18 @@ public final class WeaviateTestUtil {
 
     /**
      * Polls quickly at first and backs off, but never waits longer than this between two checks, so a condition that
-     * becomes true late in the {@link #INDEXING_TIMEOUT} is still seen close to the moment it does, not one doubled
-     * interval later.
+     * becomes true late in the {@link #INDEXING_TIMEOUT} is still seen close to the moment it does. Most writes arrive
+     * within a fraction of a second, so the first checks follow each other closely.
      */
     static final Duration MAX_POLL_INTERVAL = Duration.ofSeconds(2);
 
-    static final PollInterval BOUNDED_BACKOFF_POLL_INTERVAL = (pollCount, previousInterval) -> pollCount == 1 ? Duration.ofMillis(100)
-            : previousInterval.multipliedBy(2).compareTo(MAX_POLL_INTERVAL) > 0 ? MAX_POLL_INTERVAL : previousInterval.multipliedBy(2);
+    static final PollInterval BOUNDED_BACKOFF_POLL_INTERVAL = (pollCount, previousInterval) -> {
+        if (pollCount == 1) {
+            return Duration.ofMillis(20);
+        }
+        Duration nextInterval = previousInterval.multipliedBy(3).dividedBy(2);
+        return nextInterval.compareTo(MAX_POLL_INTERVAL) > 0 ? MAX_POLL_INTERVAL : nextInterval;
+    };
 
     /**
      * Marks the Awaitility poll thread that is currently evaluating an {@link #awaitIndexing} assertion. Awaitility

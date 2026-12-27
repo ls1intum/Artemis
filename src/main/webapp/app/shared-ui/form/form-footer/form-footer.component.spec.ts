@@ -21,16 +21,14 @@ describe('FormFooterComponent', () => {
     let fixture: ComponentFixture<FormFooterComponent>;
     let comp: FormFooterComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [MockComponent(ExerciseUpdateNotificationComponent)],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient()],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(FormFooterComponent);
-                comp = fixture.componentInstance;
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(FormFooterComponent);
+        comp = fixture.componentInstance;
     });
 
     afterEach(() => {

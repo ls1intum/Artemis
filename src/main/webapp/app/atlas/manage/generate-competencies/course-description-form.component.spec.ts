@@ -15,8 +15,8 @@ describe('CourseDescriptionFormComponent', () => {
     let courseDescriptionComponentFixture: ComponentFixture<CourseDescriptionFormComponent>;
     let courseDescriptionComponent: CourseDescriptionFormComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 ReactiveFormsModule,
                 CourseDescriptionFormComponent,
@@ -27,12 +27,10 @@ describe('CourseDescriptionFormComponent', () => {
                 MockDirective(TranslateDirective),
             ],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
-        })
-            .compileComponents()
-            .then(() => {
-                courseDescriptionComponentFixture = TestBed.createComponent(CourseDescriptionFormComponent);
-                courseDescriptionComponent = courseDescriptionComponentFixture.componentInstance;
-            });
+        }).compileComponents();
+
+        courseDescriptionComponentFixture = TestBed.createComponent(CourseDescriptionFormComponent);
+        courseDescriptionComponent = courseDescriptionComponentFixture.componentInstance;
     });
 
     afterEach(() => {

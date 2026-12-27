@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.core.domain.ErrorSeverity;
 import de.tum.cit.aet.artemis.core.dto.ErrorGroupDTO;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.core.util.MutableClock;
 
 /**
  * Tests which errors count for the release that is running. The release is part of the key of a group, so a deployment needs no record of

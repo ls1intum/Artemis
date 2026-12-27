@@ -234,10 +234,7 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
     void aCourseOutsideTheIngestionWindowExpectsNoLectureContent() {
         // The ingestion path catches up on content only for courses that ended within the ingestion window. Expecting the
         // content of an older course would report a gap that nothing is going to close.
-        Course oldCourse = courseUtilService.createCourse();
-        oldCourse.setStartDate(ZonedDateTime.now().minusYears(4));
-        oldCourse.setEndDate(ZonedDateTime.now().minusYears(3));
-        courseRepository.save(oldCourse);
+        Course oldCourse = createCourse(ZonedDateTime.now().minusYears(4), ZonedDateTime.now().minusYears(3));
         Lecture lecture = lectureUtilService.createLecture(oldCourse);
         seedUnitWithAttachment(attachmentVideoUnitRepository, attachmentRepository, lecture, null, "attachments/attachment-unit/slides.pdf", AttachmentType.FILE);
         seedUnitWithVideoSource(attachmentVideoUnitRepository, lecture, null, "https://www.youtube.com/watch?v=oldCourse01");
@@ -249,6 +246,27 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
             assertThat(typeCount(entry, CoverageRecomputeService.TYPE_SLIDES)).isEqualTo(new IngestionTypeCountDTO(CoverageRecomputeService.TYPE_SLIDES, 0, 0, 0, 0));
             assertThat(typeCount(entry, CoverageRecomputeService.TYPE_TRANSCRIPT)).isEqualTo(new IngestionTypeCountDTO(CoverageRecomputeService.TYPE_TRANSCRIPT, 0, 0, 0, 0));
         });
+    }
+
+    @Test
+    void onlyARunningCourseIsActive() {
+        ZonedDateTime now = ZonedDateTime.now();
+        Course finished = createCourse(now.minusDays(2), now.minusDays(1));
+        Course running = createCourse(now.minusDays(1), now.plusDays(1));
+        Course upcoming = createCourse(now.plusDays(1), now.plusDays(2));
+
+        coverageRecomputeService.recomputeAllCourses();
+
+        assertThat(coverageRepository.findByCourseId(finished.getId()).orElseThrow().isActive()).isFalse();
+        assertThat(coverageRepository.findByCourseId(running.getId()).orElseThrow().isActive()).isTrue();
+        assertThat(coverageRepository.findByCourseId(upcoming.getId()).orElseThrow().isActive()).isFalse();
+    }
+
+    private Course createCourse(ZonedDateTime startDate, ZonedDateTime endDate) {
+        Course newCourse = courseUtilService.createCourse();
+        newCourse.setStartDate(startDate);
+        newCourse.setEndDate(endDate);
+        return courseRepository.save(newCourse);
     }
 
     @Test
@@ -318,7 +336,7 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
         assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
 
         // Another thread (node) holds the lock, so a triggered recompute must skip rather than run.
-        assertThat(coverageRecomputeService.runUnderLock(false, false, Duration.ofSeconds(1))).isEqualTo(CoverageRecomputeService.RecomputeOutcome.LOCK_TIMEOUT);
+        assertThat(coverageRecomputeService.runUnderLock(false, false, Duration.ofMillis(100))).isEqualTo(CoverageRecomputeService.RecomputeOutcome.LOCK_TIMEOUT);
 
         release.countDown();
         holder.join(5000);
@@ -331,7 +349,7 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
     void forcedRecomputeWaitsForARunningOneInsteadOfSkipping() throws Exception {
         // A refresh clicked while another recompute holds the lock must still run: that recompute may have read the
         // data before the change the admin is refreshing for.
-        Thread holder = holdRecomputeLockElsewhere(2000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofMillis(300));
 
         assertThat(coverageRecomputeService.forceRecompute()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
         holder.join(5000);
@@ -341,7 +359,7 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
     void aStaleReadWaitsForTheRunningRecomputeInsteadOfServingOldRows() throws Exception {
         // The table is empty, so the projection is stale. Giving up on the held lock left the caller reading the old
         // table; waiting and re-checking under the lock is what hands it the new rows.
-        Thread holder = holdRecomputeLockElsewhere(2000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofMillis(300));
 
         coverageRecomputeService.triggerRecomputeIfStale();
 
@@ -352,13 +370,15 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
     @Test
     void aFreshReadDoesNotWaitForTheLock() throws Exception {
         assertThat(coverageRecomputeService.forceRecompute()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
-        Thread holder = holdRecomputeLockElsewhere(2000);
-
-        long start = System.nanoTime();
-        coverageRecomputeService.triggerRecomputeIfStale();
-
-        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
-        holder.join(5000);
+        Thread holder = holdRecomputeLockElsewhere(Duration.ofSeconds(30));
+        try {
+            assertThat(coverageRecomputeService.triggerRecomputeIfStale()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.FRESH);
+            assertThat(holder.isAlive()).as("the lock is still held elsewhere").isTrue();
+        }
+        finally {
+            holder.interrupt();
+            holder.join(5000);
+        }
     }
 
     @Test
@@ -370,15 +390,15 @@ class CoverageRecomputeServiceTest extends AbstractSpringIntegrationLocalCILocal
         assertThat(coverageRecomputeService.triggerRecomputeIfStale()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.FRESH);
     }
 
-    /** Holds the recompute lock on a different thread, standing in for another node, and returns once it is held. */
-    private Thread holdRecomputeLockElsewhere(long millis) throws InterruptedException {
+    /** Holds the recompute lock on a different thread, standing in for another node, and returns once it is held. An interrupt releases it early. */
+    private Thread holdRecomputeLockElsewhere(Duration duration) throws InterruptedException {
         DistributedLock lock = distributedDataProvider.getLock("ingestion-coverage-recompute");
         CountDownLatch locked = new CountDownLatch(1);
         Thread holder = new Thread(() -> {
             lock.lock();
             locked.countDown();
             try {
-                Thread.sleep(millis);
+                Thread.sleep(duration);
             }
             catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

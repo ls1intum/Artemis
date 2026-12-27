@@ -573,8 +573,7 @@ describe('CourseExerciseDetailsComponent', () => {
         expect(comp.submissionPolicy()).toEqual(submissionPolicy);
     });
 
-    it('should handle participation update', async () => {
-        vi.useFakeTimers();
+    it('should handle participation update', () => {
         const submissionId = 55;
         const submission: Submission = { id: submissionId } satisfies Submission;
         const participation = { submissions: [submission], testRun: false } as StudentParticipation;
@@ -585,13 +584,14 @@ describe('CourseExerciseDetailsComponent', () => {
         comp.courseId = programmingExercise.course!.id!;
 
         comp.handleNewExercise({ exercise: programmingExercise });
-        await vi.advanceTimersByTimeAsync(0);
 
         const newParticipation = { ...participation, submissions: [submission, { id: submissionId + 1 } satisfies Submission] } satisfies Participation;
 
         mergeStudentParticipationMock.mockReturnValue([newParticipation]);
 
         participationWebsocketBehaviorSubject.next({ ...newParticipation, exercise: programmingExercise });
+
+        expect(comp.studentParticipations).toEqual([newParticipation]);
     });
 
     it('should keep earlier practice submissions when a new practice attempt is emitted', () => {

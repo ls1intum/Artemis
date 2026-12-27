@@ -1,7 +1,8 @@
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne } from '../../support/users';
+import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { annotateRecovery, generateUUID, prepareExam, startAssessing } from '../../support/utils';
+import { generateUUID, prepareExam, startAssessing } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import dayjs from 'dayjs';
 import { ExamChecklistItem } from '../../support/pageobjects/exam/ExamDetailsPage';
@@ -13,134 +14,93 @@ import { Page, expect } from '@playwright/test';
 import { Commands } from '../../support/commands';
 import { ExamAPIRequests } from '../../support/requests/ExamAPIRequests';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
-test.describe('Exam Checklists', async () => {
+test.describe('Exam Checklists', () => {
     let lastCreatedExam: Exam | undefined;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
+    test.afterEach('Delete exam', ({ cleanup }) => {
         if (lastCreatedExam) {
-            await login(admin);
-            await examAPIRequests.deleteExam(lastCreatedExam);
+            cleanup.deleteExam(lastCreatedExam);
             lastCreatedExam = undefined;
         }
     });
 
-    test.describe('Exercise group checks', { tag: '@fast' }, () => {
-        test('Instructor adds an exercise group and at least one exercise group check is marked', async ({
-            page,
-            login,
-            examDetails,
-            examExerciseGroups,
-            examExerciseGroupCreation,
-        }) => {
+    test(
+        'The checks for the number of exercise groups follow the groups that the instructor adds',
+        { tag: '@fast' },
+        async ({ page, login, examDetails, examExerciseGroups, examExerciseGroupCreation }) => {
             const exam = (lastCreatedExam = await createExam(course, page));
+            const addGroups = async (...mandatory: boolean[]) => {
+                await examDetails.openExerciseGroups();
+                for (const isMandatory of mandatory) {
+                    await addExamExerciseGroup(examExerciseGroups, examExerciseGroupCreation, isMandatory);
+                }
+                await navigateToExamDetailsPage(page, course, exam);
+            };
             await login(instructor);
             await navigateToExamDetailsPage(page, course, exam);
             await examDetails.checkItemUnchecked(ExamChecklistItem.LEAST_ONE_EXERCISE_GROUP);
-            await examDetails.openExerciseGroups();
-            await examExerciseGroups.clickAddExerciseGroup();
-            await examExerciseGroupCreation.typeTitle('Group 1');
-            await examExerciseGroupCreation.clickSave();
-            await navigateToExamDetailsPage(page, course, exam);
+            await examDetails.checkItemUnchecked(ExamChecklistItem.NUMBER_OF_EXERCISE_GROUPS);
+
+            // The exam has two exercises, so one group is not enough.
+            await addGroups(true);
             await examDetails.checkItemChecked(ExamChecklistItem.LEAST_ONE_EXERCISE_GROUP);
-        });
-
-        test('Instructor adds exercise groups and the number of exercise groups check is correctly reacting to changes', async ({
-            page,
-            login,
-            examDetails,
-            examExerciseGroups,
-            examExerciseGroupCreation,
-        }) => {
-            const exam = (lastCreatedExam = await createExam(course, page));
-            await login(instructor);
-            await navigateToExamDetailsPage(page, course, exam);
             await examDetails.checkItemUnchecked(ExamChecklistItem.NUMBER_OF_EXERCISE_GROUPS);
-            await examDetails.openExerciseGroups();
-            for (let i = 0; i < exam.numberOfExercisesInExam!; i++) {
-                await addExamExerciseGroup(examExerciseGroups, examExerciseGroupCreation);
-            }
-            await navigateToExamDetailsPage(page, course, exam);
-            await examDetails.openExerciseGroups();
-            await addExamExerciseGroup(examExerciseGroups, examExerciseGroupCreation, false);
-            await navigateToExamDetailsPage(page, course, exam);
+
+            // Two mandatory groups fill the exam, and an optional one does not hurt.
+            await addGroups(true, false);
             await examDetails.checkItemChecked(ExamChecklistItem.NUMBER_OF_EXERCISE_GROUPS);
-            await examDetails.openExerciseGroups();
-            await addExamExerciseGroup(examExerciseGroups, examExerciseGroupCreation);
-            await navigateToExamDetailsPage(page, course, exam);
-            await examDetails.checkItemUnchecked(ExamChecklistItem.NUMBER_OF_EXERCISE_GROUPS);
-        });
 
-        test('Instructor adds exercise groups and each exercise group has exercises check is correctly reacting to changes', async ({
-            page,
-            login,
-            examDetails,
-            examExerciseGroups,
-            examExerciseGroupCreation,
-        }) => {
+            // Three mandatory groups are more than the exam has exercises.
+            await addGroups(true);
+            await examDetails.checkItemUnchecked(ExamChecklistItem.NUMBER_OF_EXERCISE_GROUPS);
+        },
+    );
+
+    test(
+        'The checks for the exercises and points of the groups follow the content of the groups',
+        { tag: '@fast' },
+        async ({ page, login, examDetails, examAPIRequests, exerciseAPIRequests, examExerciseGroupCreation }) => {
             const exam = (lastCreatedExam = await createExam(course, page));
             await login(instructor);
             await navigateToExamDetailsPage(page, course, exam);
             await examDetails.checkItemUnchecked(ExamChecklistItem.EACH_EXERCISE_GROUP_HAS_EXERCISES);
-            await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT);
+            await examDetails.checkItemUnchecked(ExamChecklistItem.POINTS_IN_EXERCISE_GROUPS_EQUAL);
+            await examDetails.checkItemUnchecked(ExamChecklistItem.TOTAL_POINTS_POSSIBLE);
+
+            // The exam is worth 20 points and every exercise is worth 10.
+            const firstGroup = await examAPIRequests.addExerciseGroupForExam(exam);
+            await exerciseAPIRequests.createTextExercise({ exerciseGroup: firstGroup }, 'Exercise ' + generateUUID(), textExerciseTemplate);
             await navigateToExamDetailsPage(page, course, exam);
             await examDetails.checkItemChecked(ExamChecklistItem.EACH_EXERCISE_GROUP_HAS_EXERCISES);
-            await examDetails.openExerciseGroups();
-            await examExerciseGroups.clickAddExerciseGroup();
-            await examExerciseGroupCreation.typeTitle('Empty group');
-            await examExerciseGroupCreation.clickSave();
-            await navigateToExamDetailsPage(page, course, exam);
-            await examDetails.checkItemUnchecked(ExamChecklistItem.EACH_EXERCISE_GROUP_HAS_EXERCISES);
-        });
-
-        test('Instructor adds exercise groups and points in exercise groups equal check is correctly reacting to changes', async ({
-            page,
-            login,
-            examDetails,
-            examAPIRequests,
-            exerciseAPIRequests,
-        }) => {
-            const exam = (lastCreatedExam = await createExam(course, page));
-            await login(instructor);
-            await navigateToExamDetailsPage(page, course, exam);
-            await examDetails.checkItemUnchecked(ExamChecklistItem.POINTS_IN_EXERCISE_GROUPS_EQUAL);
-            const exerciseGroup = await examAPIRequests.addExerciseGroupForExam(exam);
-            await exerciseAPIRequests.createTextExercise({ exerciseGroup }, 'Exercise ' + generateUUID(), textExerciseTemplate);
-            await navigateToExamDetailsPage(page, course, exam);
             await examDetails.checkItemChecked(ExamChecklistItem.POINTS_IN_EXERCISE_GROUPS_EQUAL);
-            const maxPointsOfFirstExercise = textExerciseTemplate.maxPoints;
-            const exerciseTemplate = { ...textExerciseTemplate };
-            exerciseTemplate.maxPoints = maxPointsOfFirstExercise - 1;
-            await exerciseAPIRequests.createTextExercise({ exerciseGroup }, 'Exercise ' + generateUUID(), exerciseTemplate);
-            await navigateToExamDetailsPage(page, course, exam);
-            await examDetails.checkItemUnchecked(ExamChecklistItem.POINTS_IN_EXERCISE_GROUPS_EQUAL);
-        });
+            await examDetails.checkItemUnchecked(ExamChecklistItem.TOTAL_POINTS_POSSIBLE);
 
-        test('Instructor adds exercise groups and total points possible check is correctly reacting to changes', async ({
-            page,
-            login,
-            examDetails,
-            examExerciseGroupCreation,
-        }) => {
-            const exam = (lastCreatedExam = await createExam(course, page));
-            await login(instructor);
-            await navigateToExamDetailsPage(page, course, exam);
-            await examDetails.checkItemUnchecked(ExamChecklistItem.TOTAL_POINTS_POSSIBLE);
-            await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT);
-            await navigateToExamDetailsPage(page, course, exam);
-            await examDetails.checkItemUnchecked(ExamChecklistItem.TOTAL_POINTS_POSSIBLE);
             await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, {}, false);
             await navigateToExamDetailsPage(page, course, exam);
             await examDetails.checkItemChecked(ExamChecklistItem.TOTAL_POINTS_POSSIBLE);
+
             await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT);
             await navigateToExamDetailsPage(page, course, exam);
             await examDetails.checkItemChecked(ExamChecklistItem.TOTAL_POINTS_POSSIBLE);
+
+            // Three mandatory groups are worth more than the exam.
             await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT);
             await navigateToExamDetailsPage(page, course, exam);
+            await examDetails.checkItemChecked(ExamChecklistItem.EACH_EXERCISE_GROUP_HAS_EXERCISES);
+            await examDetails.checkItemChecked(ExamChecklistItem.POINTS_IN_EXERCISE_GROUPS_EQUAL);
             await examDetails.checkItemUnchecked(ExamChecklistItem.TOTAL_POINTS_POSSIBLE);
-        });
-    });
+
+            // The exercises of the first group now differ in points, and a new group has no exercise.
+            const exerciseWithFewerPoints = { ...textExerciseTemplate, maxPoints: textExerciseTemplate.maxPoints - 1 };
+            await exerciseAPIRequests.createTextExercise({ exerciseGroup: firstGroup }, 'Exercise ' + generateUUID(), exerciseWithFewerPoints);
+            await examAPIRequests.addExerciseGroupForExam(exam);
+            await navigateToExamDetailsPage(page, course, exam);
+            await examDetails.checkItemUnchecked(ExamChecklistItem.POINTS_IN_EXERCISE_GROUPS_EQUAL);
+            await examDetails.checkItemUnchecked(ExamChecklistItem.EACH_EXERCISE_GROUP_HAS_EXERCISES);
+        },
+    );
 
     test('Instructor registers a student to exam and at least one student check is marked', { tag: '@fast' }, async ({ page, login, examDetails, studentExamManagement }) => {
         const exam = (lastCreatedExam = await createExam(course, page));
@@ -232,7 +192,7 @@ test.describe('Exam Checklists', async () => {
             await examDetails.checkItemUnchecked(ExamChecklistItem.UNFINISHED_ASSESSMENTS);
             await startAssessing(course.id!, exam.id!, 60000, examManagement, courseAssessment, exerciseAssessment);
             await textExerciseAssessment.addNewFeedback(5, 'OK');
-            await textExerciseAssessment.submit();
+            expect((await textExerciseAssessment.submit()).status()).toBe(200);
             await navigateToExamDetailsPage(page, course, exam);
             await examDetails.checkItemChecked(ExamChecklistItem.UNFINISHED_ASSESSMENTS);
         },
@@ -280,7 +240,7 @@ test.describe('Exam Checklists', async () => {
     );
 });
 
-async function createExam(course: any, page: Page, customConfig?: any) {
+async function createExam(course: Course, page: Page, customConfig?: Omit<Parameters<ExamAPIRequests['createExam']>[0], 'course'>) {
     const NUMBER_OF_EXERCISES = 2;
     const EXAM_MAX_POINTS = NUMBER_OF_EXERCISES * 10;
 
@@ -296,34 +256,14 @@ async function createExam(course: any, page: Page, customConfig?: any) {
     return await examAPIRequests.createExam(examConfig);
 }
 
-async function navigateToExamDetailsPage(page: Page, course: any, exam: Exam) {
-    // The exam-detail page wraps every checklist row in `@if (exam)` (and several rows in
-    // `@if (exam().publishResultsDate)`), so testid lookups fail until the GET /exams/{id}
-    // round-trip completes. `domcontentloaded` only signals HTML parse — wait for the checklist
-    // explicitly so the page is fully hydrated before checklist assertions run. Under heavy
-    // multi-node CI load the lazy-loaded exam-management chunk can take >30s on first paint;
-    // reload once before giving up so a slow first chunk fetch does not flake the whole test.
-    const examUrl = `/course-management/${course.id}/exams/${exam.id}`;
-    await page.goto(examUrl);
-    const checklist = page.locator('jhi-exam-checklist');
-    const visibleWithin = async (timeout: number): Promise<boolean> =>
-        checklist
-            .waitFor({ state: 'visible', timeout })
-            .then(() => true)
-            .catch(() => false);
-    if (!(await visibleWithin(30_000))) {
-        annotateRecovery(`navigateToExamDetailsPage: checklist not visible after 30s at ${page.url()}; reloading`);
-        await page.reload();
-        await page.waitForLoadState('load');
-        await checklist.waitFor({ state: 'visible', timeout: 30_000 });
-    }
+async function navigateToExamDetailsPage(page: Page, course: Course, exam: Exam) {
+    await page.goto(`/course-management/${course.id}/exams/${exam.id}`);
+    await expect(page.locator('jhi-exam-checklist')).toBeVisible();
 }
 
-async function addExamExerciseGroup(examExerciseGroups: ExamExerciseGroupsPage, examExerciseGroupCreation: ExamExerciseGroupCreationPage, isMandatory?: boolean) {
+async function addExamExerciseGroup(examExerciseGroups: ExamExerciseGroupsPage, examExerciseGroupCreation: ExamExerciseGroupCreationPage, isMandatory: boolean) {
     await examExerciseGroups.clickAddExerciseGroup();
     await examExerciseGroupCreation.typeTitle(`Group ${generateUUID()}`);
-    if (isMandatory !== undefined) {
-        await examExerciseGroupCreation.setMandatoryBox(isMandatory);
-    }
+    await examExerciseGroupCreation.setMandatoryBox(isMandatory);
     await examExerciseGroupCreation.clickSave();
 }

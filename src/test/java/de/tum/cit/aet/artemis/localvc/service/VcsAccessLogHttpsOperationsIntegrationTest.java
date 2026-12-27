@@ -367,6 +367,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void aFetchAndAPushWithAWrongPasswordAreLoggedOnceEachAsFailedAttempts() throws Exception {
         try (Git clone = cloneOverHttps()) {
+            awaitEntries(1);
             vcsAccessLogRepository.deleteAll();
 
             localVCLocalCITestService.testFetchReturnsError(clone, student1Login, "wrong-password", projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
@@ -383,6 +384,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void aFetchWithoutAnyPasswordIsNoAttempt() throws Exception {
         try (Git clone = cloneOverHttps()) {
+            awaitEntries(1);
             vcsAccessLogRepository.deleteAll();
 
             localVCLocalCITestService.testFetchReturnsError(clone, student1Login, "", projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);

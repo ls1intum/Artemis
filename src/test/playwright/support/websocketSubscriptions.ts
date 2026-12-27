@@ -58,6 +58,8 @@ export function trackWebsocketSubscriptions(page: Page) {
             }
             const remaining = connectedAt! + USER_REGISTRY_BROADCAST_INTERVAL_MS + USER_REGISTRY_MARGIN_MS - Date.now();
             if (remaining > 0) {
+                // The nodes exchange their sessions at a fixed interval, and nothing tells when they did.
+                // eslint-disable-next-line no-restricted-syntax
                 await page.waitForTimeout(remaining);
             }
         },

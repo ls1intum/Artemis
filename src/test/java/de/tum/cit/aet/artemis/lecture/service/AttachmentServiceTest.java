@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.lecture.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -74,7 +73,7 @@ class AttachmentServiceTest extends AbstractSpringIntegrationIndependentBatchTes
 
         attachmentService.regenerateStudentVersion(testAttachment1);
         assertThat(testAttachment1.getStudentVersion()).isNull();
-        assertThat(Files.exists(actualFilePath)).isFalse();
+        assertThat(actualFilePath).doesNotExist();
     }
 
     @Test
@@ -87,7 +86,7 @@ class AttachmentServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         Path actualFilePath = new FileSystemLocation.StudentVersionSlides(testAttachment2.getAttachmentVideoUnit().getId(), firstStudentVersionPath).path();
 
         assertThat(testAttachment2.getStudentVersion()).isNotNull();
-        assertThat(Files.exists(actualFilePath)).isTrue();
+        assertThat(actualFilePath).exists();
 
         attachmentService.regenerateStudentVersion(testAttachment2);
 
@@ -98,16 +97,12 @@ class AttachmentServiceTest extends AbstractSpringIntegrationIndependentBatchTes
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor", roles = "USER")
     void testRegenerateStudentVersion_withNullAttachmentVideoUnit() {
-        // Create attachment with null attachment video unit
-        Attachment attachmentWithoutUnit = new Attachment();
-        attachmentWithoutUnit.setName("Test Attachment");
-        attachmentWithoutUnit.setLink("/test/path/file.pdf");
-        attachmentWithoutUnit.setAttachmentVideoUnit(null);
+        // With its unit, the attachment would lose its student version, because no slide is hidden.
+        testAttachment1.setAttachmentVideoUnit(null);
 
-        // Should not throw exception
-        attachmentService.regenerateStudentVersion(attachmentWithoutUnit);
+        attachmentService.regenerateStudentVersion(testAttachment1);
 
-        // No assertions needed as we're testing that no exception occurs
+        assertThat(testAttachment1.getStudentVersion()).isEqualTo("example.pdf");
     }
 
     @Test

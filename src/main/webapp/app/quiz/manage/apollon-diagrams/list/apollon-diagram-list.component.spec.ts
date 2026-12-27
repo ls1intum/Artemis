@@ -33,10 +33,10 @@ describe('ApollonDiagramList Component', () => {
 
     const course: Course = { id: 123 } as Course;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         const route = { params: of({ courseId: 123 }), snapshot: { paramMap: convertToParamMap({ courseId: course.id }) } } as any as ActivatedRoute;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [ApollonDiagramListComponent],
             declarations: [],
             providers: [
@@ -54,14 +54,13 @@ describe('ApollonDiagramList Component', () => {
             ],
         })
             .overrideTemplate(ApollonDiagramListComponent, '')
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ApollonDiagramListComponent);
-                apollonDiagramService = fixture.debugElement.injector.get(ApollonDiagramService);
-                apollonDiagramApi = fixture.debugElement.injector.get(ApollonDiagramApi);
-                courseService = fixture.debugElement.injector.get(CourseManagementService);
-                dialogService = fixture.debugElement.injector.get(TumAetUiDialogService);
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(ApollonDiagramListComponent);
+        apollonDiagramService = fixture.debugElement.injector.get(ApollonDiagramService);
+        apollonDiagramApi = fixture.debugElement.injector.get(ApollonDiagramApi);
+        courseService = fixture.debugElement.injector.get(CourseManagementService);
+        dialogService = fixture.debugElement.injector.get(TumAetUiDialogService);
     });
 
     afterEach(() => {

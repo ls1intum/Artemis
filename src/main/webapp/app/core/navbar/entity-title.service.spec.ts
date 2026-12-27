@@ -38,6 +38,7 @@ describe('EntityTitleService', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
@@ -53,20 +54,20 @@ describe('EntityTitleService', () => {
         { type: EntityType.EXERCISE, ids: [1], url: 'exercise/exercises/1' },
         { type: EntityType.COURSE, ids: [1], url: 'course/courses/1' },
         { type: EntityType.ORGANIZATION, ids: [1], url: 'core/organizations/1' },
-    ])('fires a request to fetch the title after 3 seconds', async ({ type, ids, url }: { type: EntityType; ids: number[]; url: string }) => {
-        // Use real timers with actual delay
+    ])('fires a request to fetch the title after 3 seconds', ({ type, ids, url }: { type: EntityType; ids: number[]; url: string }) => {
+        vi.useFakeTimers();
         const http = TestBed.inject(HttpClient);
         const httpSpy = vi.spyOn(http, 'get').mockReturnValue(of(new HttpResponse<string>({ body: 'Test Entity' })));
 
         let result: string | undefined = undefined;
         const subscription = service.getTitle(type, ids).subscribe((title) => (result = title));
 
-        // Check that nothing happens initially
+        // Nothing happens before the 3 seconds are over
+        vi.advanceTimersByTime(2999);
         expect(result).toBeUndefined();
         expect(httpSpy).not.toHaveBeenCalled();
 
-        // Wait for the 3 second fallback timeout plus a small buffer
-        await new Promise((resolve) => setTimeout(resolve, 3100));
+        vi.advanceTimersByTime(1);
 
         expect(httpSpy).toHaveBeenCalledOnce();
         expect(httpSpy).toHaveBeenCalledWith(`api/${url}/title`, { observe: 'response', responseType: 'text' });
@@ -77,78 +78,63 @@ describe('EntityTitleService', () => {
 
     it('fetches a lecture title as plain text through the generated API', () => {
         vi.useFakeTimers();
-        try {
-            const titles: string[] = [];
-            service.getTitle(EntityType.LECTURE, [17]).subscribe((title) => titles.push(title));
-            vi.advanceTimersByTime(3000);
+        const titles: string[] = [];
+        service.getTitle(EntityType.LECTURE, [17]).subscribe((title) => titles.push(title));
+        vi.advanceTimersByTime(3000);
 
-            const http = TestBed.inject(HttpTestingController);
-            const request = http.expectOne('/api/lecture/lectures/17/title');
-            expect(request.request.method).toBe('GET');
-            expect(request.request.responseType).toBe('text');
-            request.flush('Lecture title');
-            expect(titles).toEqual(['Lecture title']);
-            http.verify();
-        } finally {
-            vi.useRealTimers();
-        }
+        const http = TestBed.inject(HttpTestingController);
+        const request = http.expectOne('/api/lecture/lectures/17/title');
+        expect(request.request.method).toBe('GET');
+        expect(request.request.responseType).toBe('text');
+        request.flush('Lecture title');
+        expect(titles).toEqual(['Lecture title']);
+        http.verify();
     });
 
     it('fetches an exam title as plain text through the generated API', () => {
         vi.useFakeTimers();
-        try {
-            const titles: string[] = [];
-            service.getTitle(EntityType.EXAM, [17]).subscribe((title) => titles.push(title));
-            vi.advanceTimersByTime(3000);
+        const titles: string[] = [];
+        service.getTitle(EntityType.EXAM, [17]).subscribe((title) => titles.push(title));
+        vi.advanceTimersByTime(3000);
 
-            const http = TestBed.inject(HttpTestingController);
-            const request = http.expectOne('/api/exam/exams/17/title');
-            expect(request.request.method).toBe('GET');
-            expect(request.request.responseType).toBe('text');
-            request.flush('Exam title');
-            expect(titles).toEqual(['Exam title']);
-            http.verify();
-        } finally {
-            vi.useRealTimers();
-        }
+        const http = TestBed.inject(HttpTestingController);
+        const request = http.expectOne('/api/exam/exams/17/title');
+        expect(request.request.method).toBe('GET');
+        expect(request.request.responseType).toBe('text');
+        request.flush('Exam title');
+        expect(titles).toEqual(['Exam title']);
+        http.verify();
     });
 
     it('fetches a tutorial group title as plain text through the generated API', () => {
         vi.useFakeTimers();
-        try {
-            const titles: string[] = [];
-            service.getTitle(EntityType.TUTORIAL_GROUP, [17]).subscribe((title) => titles.push(title));
-            vi.advanceTimersByTime(3000);
+        const titles: string[] = [];
+        service.getTitle(EntityType.TUTORIAL_GROUP, [17]).subscribe((title) => titles.push(title));
+        vi.advanceTimersByTime(3000);
 
-            const http = TestBed.inject(HttpTestingController);
-            const request = http.expectOne('/api/tutorialgroup/tutorial-groups/17/title');
-            expect(request.request.method).toBe('GET');
-            expect(request.request.responseType).toBe('text');
-            request.flush('Tutorial title');
-            expect(titles).toEqual(['Tutorial title']);
-            http.verify();
-        } finally {
-            vi.useRealTimers();
-        }
+        const http = TestBed.inject(HttpTestingController);
+        const request = http.expectOne('/api/tutorialgroup/tutorial-groups/17/title');
+        expect(request.request.method).toBe('GET');
+        expect(request.request.responseType).toBe('text');
+        request.flush('Tutorial title');
+        expect(titles).toEqual(['Tutorial title']);
+        http.verify();
     });
 
     it('does not overwrite a renamed tutorial group with an older fallback response', () => {
         vi.useFakeTimers();
-        try {
-            const response = new Subject<string>();
-            vi.spyOn(TestBed.inject(TutorialGroupApi), 'getTitle').mockReturnValue(response);
-            const titles: string[] = [];
-            service.getTitle(EntityType.TUTORIAL_GROUP, [17]).subscribe((title) => titles.push(title));
-            vi.advanceTimersByTime(3000);
-            service.setTitle(EntityType.TUTORIAL_GROUP, [17], 'Renamed group');
-            response.next('Previous group title');
-            expect(titles).toEqual(['Renamed group']);
-        } finally {
-            vi.useRealTimers();
-        }
+        const response = new Subject<string>();
+        vi.spyOn(TestBed.inject(TutorialGroupApi), 'getTitle').mockReturnValue(response);
+        const titles: string[] = [];
+        service.getTitle(EntityType.TUTORIAL_GROUP, [17]).subscribe((title) => titles.push(title));
+        vi.advanceTimersByTime(3000);
+        service.setTitle(EntityType.TUTORIAL_GROUP, [17], 'Renamed group');
+        response.next('Previous group title');
+        expect(titles).toEqual(['Renamed group']);
     });
 
-    it('waits for a title to be set if not present and does not fire the request if it arrives within 3 seconds', async () => {
+    it('waits for a title to be set if not present and does not fire the request if it arrives within 3 seconds', () => {
+        vi.useFakeTimers();
         const http = TestBed.inject(HttpClient);
         const httpSpy = vi.spyOn(http, 'get').mockReturnValue(of(new HttpResponse<string>({ body: 'Test Hint' })));
 
@@ -159,7 +145,7 @@ describe('EntityTitleService', () => {
         expect(result).toBeUndefined();
 
         // Wait a bit but less than 3 seconds
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        vi.advanceTimersByTime(500);
         expect(result).toBeUndefined();
 
         // Set title before the 3 second timeout
@@ -169,7 +155,7 @@ describe('EntityTitleService', () => {
         expect(result).toBe('Test Course');
 
         // Wait past 3 seconds total
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        vi.advanceTimersByTime(3000);
 
         // HTTP should not have been called since we set the title before the timeout
         expect(httpSpy).not.toHaveBeenCalled();

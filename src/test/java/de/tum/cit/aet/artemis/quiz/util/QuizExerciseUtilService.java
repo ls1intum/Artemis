@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropMapping;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
@@ -47,7 +47,6 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedText;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
-import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.SubmittedAnswerTestRepository;
 
@@ -66,7 +65,7 @@ public class QuizExerciseUtilService {
     private static final ZonedDateTime FUTURE_FUTURE_TIMESTAMP = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private ExerciseConfigurationService exerciseConfigurationService;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private CourseTestRepository courseRepo;
@@ -76,9 +75,6 @@ public class QuizExerciseUtilService {
 
     @Autowired
     private QuizSubmissionTestRepository quizSubmissionRepository;
-
-    @Autowired
-    private QuizExerciseTestRepository quizExerciseRepository;
 
     @Autowired
     private ExamTestRepository examTestRepository;
@@ -139,9 +135,8 @@ public class QuizExerciseUtilService {
         assertThat(quizExercise.getQuizQuestions()).isNotEmpty();
         assertThat(quizExercise.isValid()).isTrue();
         course.addExercises(quizExercise);
-        course = courseRepo.saveWithDefaultConfigurations(course);
-        quizExercise = exerciseRepository.save(quizExercise);
-        exerciseConfigurationService.initialize(quizExercise);
+        course = testEntityStore.store(course);
+        quizExercise = testEntityStore.store(quizExercise);
         assertThat(courseRepo.findWithEagerExercisesById(course.getId()).getExercises()).as("course contains the exercise").contains(quizExercise);
         return course;
     }
@@ -184,8 +179,7 @@ public class QuizExerciseUtilService {
      */
     public QuizExercise createAndSaveQuiz(ZonedDateTime releaseDate, ZonedDateTime dueDate, QuizMode quizMode) {
         QuizExercise quizExercise = createQuiz(releaseDate, dueDate, quizMode);
-        quizExerciseRepository.save(quizExercise);
-        exerciseConfigurationService.initialize(quizExercise);
+        testEntityStore.store(quizExercise);
 
         return quizExercise;
     }
@@ -201,8 +195,7 @@ public class QuizExerciseUtilService {
      */
     public QuizExercise createAndSaveSynchronizedQuiz(Course course, ZonedDateTime releaseDate, ZonedDateTime startTime, int duration) {
         QuizExercise synchronizedQuiz = QuizExerciseFactory.createSynchronizedQuiz(course, releaseDate, startTime, duration);
-        quizExerciseRepository.save(synchronizedQuiz);
-        exerciseConfigurationService.initialize(synchronizedQuiz);
+        testEntityStore.store(synchronizedQuiz);
 
         return synchronizedQuiz;
     }
@@ -255,8 +248,7 @@ public class QuizExerciseUtilService {
      */
     public QuizExercise createAndSaveEnrolledQuiz(String userPrefix, ZonedDateTime releaseDate, ZonedDateTime dueDate, QuizMode quizMode) {
         QuizExercise quizExercise = createEnrolledQuiz(userPrefix, releaseDate, dueDate, quizMode);
-        quizExerciseRepository.save(quizExercise);
-        exerciseConfigurationService.initialize(quizExercise);
+        testEntityStore.store(quizExercise);
         return quizExercise;
     }
 
@@ -271,7 +263,7 @@ public class QuizExerciseUtilService {
      */
     public Course createAndSaveCourse(Long id, ZonedDateTime startDate, ZonedDateTime endDate, Set<Exercise> exercises) {
         Course course = CourseFactory.generateCourse(id, startDate, endDate, exercises);
-        courseRepo.saveWithDefaultConfigurations(course);
+        testEntityStore.store(course);
         return course;
     }
 
@@ -311,8 +303,7 @@ public class QuizExerciseUtilService {
         QuizExercise quizExercise = QuizExerciseFactory.generateQuizExerciseForExam(exerciseGroup);
         QuizExerciseFactory.addQuestionsToQuizExercise(quizExercise);
 
-        quizExerciseRepository.save(quizExercise);
-        exerciseConfigurationService.initialize(quizExercise);
+        testEntityStore.store(quizExercise);
 
         return quizExercise;
     }
@@ -325,8 +316,7 @@ public class QuizExerciseUtilService {
      */
     public void renameAndSaveQuiz(QuizExercise quizExercise, String newTitle) {
         quizExercise.setTitle(newTitle);
-        quizExerciseRepository.save(quizExercise);
-        exerciseConfigurationService.initialize(quizExercise);
+        testEntityStore.store(quizExercise);
     }
 
     /**
@@ -444,14 +434,12 @@ public class QuizExerciseUtilService {
         quizSubmission.addSubmittedAnswers(submittedAnswerSC);
         studentParticipation.addSubmission(quizSubmission);
         quizQuestionRepository.save(dragAndDropQuestion);
-        quizExercise = quizExerciseRepository.save(quizExercise);
-        exerciseConfigurationService.initialize(quizExercise);
+        quizExercise = testEntityStore.store(quizExercise);
         studentParticipationRepository.save(studentParticipation);
         quizSubmissionRepository.save(quizSubmission);
         quizExercise.addParticipation(studentParticipation);
-        courseRepo.saveWithDefaultConfigurations(course);
-        quizExerciseRepository.save(quizExercise);
-        exerciseConfigurationService.initialize(quizExercise);
+        testEntityStore.store(course);
+        testEntityStore.store(quizExercise);
         return quizSubmission;
     }
 
@@ -469,8 +457,6 @@ public class QuizExerciseUtilService {
     public QuizExercise createAndSaveQuizWithAllQuestionTypes(Course course, ZonedDateTime releaseDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, QuizMode quizMode) {
         QuizExercise quizExercise = QuizExerciseFactory.generateQuizExercise(releaseDate, dueDate, assessmentDueDate, quizMode, course);
         QuizExerciseFactory.addAllQuestionTypesToQuizExercise(quizExercise);
-        var savedExercise = quizExerciseRepository.save(quizExercise);
-        exerciseConfigurationService.initialize(savedExercise);
-        return savedExercise;
+        return testEntityStore.store(quizExercise);
     }
 }

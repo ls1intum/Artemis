@@ -50,8 +50,8 @@ describe('CourseCompetenciesDetails', () => {
     // example route looks like: /courses/1/competencies/10
     const route = { params: of({ competencyId: 10 }), snapshot: { paramMap: convertToParamMap({ competencyId: '10' }) }, parent: parentRoute } as any as ActivatedRoute;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 FaIconComponent,
                 CourseCompetenciesDetailsComponent,
@@ -89,14 +89,13 @@ describe('CourseCompetenciesDetails', () => {
                 remove: { imports: [ArtemisTimeAgoPipe] },
                 add: { imports: [MockPipe(ArtemisTimeAgoPipe)] },
             })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(CourseCompetenciesDetailsComponent);
-                component = fixture.componentInstance;
-                courseCompetencyService = TestBed.inject(CourseCompetencyService);
-                const featureToggleService = TestBed.inject(FeatureToggleService);
-                vi.spyOn(featureToggleService, 'getFeatureToggleActive').mockReturnValue(of(true));
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(CourseCompetenciesDetailsComponent);
+        component = fixture.componentInstance;
+        courseCompetencyService = TestBed.inject(CourseCompetencyService);
+        const featureToggleService = TestBed.inject(FeatureToggleService);
+        vi.spyOn(featureToggleService, 'getFeatureToggleActive').mockReturnValue(of(true));
     });
 
     afterEach(() => {

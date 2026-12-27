@@ -961,7 +961,7 @@ test('Sonar metadata: the repository checks skip body edits but still run on ret
     assert.equal(evaluatePolicy(condition, editEvent()), false);
     assert.equal(evaluatePolicy(condition, editEvent({ retarget: true })), true);
 });
-for (const file of ['vitest.config.ts', 'config/testing/vitest.monaco.config.ts']) {
+for (const file of ['vitest.config.ts', 'config/testing/vitest.monaco.config.ts', 'config/testing/vitest.shared.ts']) {
     test('Sonar scope: declared configuration inputs include coverage producer ' + file, () => {
         const block = workflow.match(/            has_sonar_config:\n((?:              - [^\n]*\n)+)/)[1];
         const patterns = [...block.matchAll(/- '([^']+)'/g)].map((match) => match[1]);

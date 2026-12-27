@@ -201,7 +201,7 @@ class LtiIntegrationTest extends AbstractLtiIntegrationTest {
         verify(ltiPlatformConfigurationRepository).save(any());
 
         Optional<LtiPlatformConfiguration> addedLtiPlatform = ltiPlatformConfigurationRepository.findByClientId(platformToCreate.getClientId());
-        assertThat(addedLtiPlatform.isPresent()).isTrue();
+        assertThat(addedLtiPlatform).isPresent();
         assertThat(addedLtiPlatform.get().getRegistrationId()).isNotNull();
         assertThat(addedLtiPlatform.get().getAuthorizationUri()).isEqualTo(platformToCreate.getAuthorizationUri());
         assertThat(addedLtiPlatform.get().getJwkSetUri()).isEqualTo(platformToCreate.getJwkSetUri());
