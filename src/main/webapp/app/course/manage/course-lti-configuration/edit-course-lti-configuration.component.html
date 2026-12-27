@@ -1,88 +1,68 @@
-<form [formGroup]="onlineCourseConfigurationForm" (ngSubmit)="save()" #formDir="ngForm">
-    <div class="flex shrink-0 items-center">
-        <h4 class="mb-0 text-lg" id="myProgrammingExerciseLabel" jhiTranslate="artemisApp.lti.edit.configurationForCourse" [translateValues]="{ title: course()?.title }">
-            LTI Configuration for course {{ course()?.title }}
-        </h4>
-    </div>
-    <h4 class="mt-6 mb-0 text-lg" id="generalConfiguration" jhiTranslate="artemisApp.lti.generalConfiguration"></h4>
-    <div class="mt-2 mb-4">
-        <label jhiTranslate="artemisApp.lti.userPrefix" for="field_userPrefix"></label>
-        <jhi-help-icon text="artemisApp.lti.edit.userPrefixTooltip" />
-        <input
-            required
-            type="text"
-            tumAetUiInput
-            class="block w-full"
-            name="userPrefix"
-            id="field_userPrefix"
-            formControlName="userPrefix"
-            [tumAetUiInputInvalid]="userPrefix.invalid && (userPrefix.dirty || userPrefix.touched)"
-        />
-        @if (userPrefix.invalid && (userPrefix.dirty || userPrefix.touched)) {
-            @if ((userPrefix.errors! | keyvalue | removekeys: ['required']).length > 0) {
-                <tumaet-ui-message severity="error" class="mt-2">
-                    @for (e of userPrefix.errors! | keyvalue | removekeys: ['required']; track e) {
-                        <div [jhiTranslate]="'artemisApp.lti.edit.form.userPrefix' + '.' + e.key"></div>
-                    }
-                </tumaet-ui-message>
-            }
-        }
-    </div>
-    <div class="mb-4 flex items-center gap-1">
-        <tumaet-ui-checkbox name="requireExistingUser" inputId="field_requireExistingUser" formControlName="requireExistingUser" />
-        <label class="mb-0" jhiTranslate="artemisApp.lti.requireExistingUser" for="field_requireExistingUser"></label>
-        <jhi-help-icon text="artemisApp.lti.edit.requireExistingUserTooltip" />
-    </div>
-    <div *jhiHasAnyAuthority="IS_AT_LEAST_ADMIN">
-        <h4 class="mt-6 mb-0 text-lg" id="lti13" jhiTranslate="artemisApp.lti.version13"></h4>
-        <div class="mt-2 mb-4">
-            <span jhiTranslate="artemisApp.lti13.externalToolSettings"></span>
-            <jhi-help-icon text="artemisApp.lti13.editExternalToolSettingsTooltip" />
-            <div class="mb-4">
-                <div class="me-2 inline-block">
-                    <button tumAetUiButton variant="outlined" type="button" id="lti-platform-toggle" [tumAetUiPopoverTrigger]="platformPopover">
-                        {{
-                            onlineCourseConfiguration().ltiPlatformConfiguration
-                                ? getLtiPlatform(onlineCourseConfiguration().ltiPlatformConfiguration!)
-                                : ('artemisApp.lti13.selectExternalTool' | artemisTranslate)
-                        }}
-                        <fa-icon [icon]="faChevronDown" />
-                    </button>
-                    <tumaet-ui-popover #platformPopover placement="bottom" alignment="start" padding="none" [ariaLabel]="'artemisApp.lti13.selectExternalTool' | artemisTranslate">
-                        <div class="flex flex-col py-1">
-                            @for (platform of ltiConfiguredPlatforms(); track platform) {
-                                <button
-                                    type="button"
-                                    tumAetUiButton
-                                    variant="text"
-                                    severity="secondary"
-                                    class="justify-start text-left"
-                                    (click)="setPlatform(platform); platformPopover.close()"
-                                    [attr.aria-current]="platform.id === onlineCourseConfiguration().ltiPlatformConfiguration?.id ? 'true' : null"
-                                    [tumAetUiTooltip]="platform.customName"
-                                >
-                                    {{ getLtiPlatform(platform) }}
-                                </button>
-                            }
-                            <tumaet-ui-paginator
-                                [page]="page() - 1"
-                                [pageSize]="itemsPerPage()"
-                                [totalRecords]="totalItems()"
-                                [showRowsPerPage]="false"
-                                (pageChange)="onPageChange($event)"
+@if (onlineCourseConfiguration()) {
+    <form class="page-scroll-layout" [formGroup]="onlineCourseConfigurationForm" novalidate>
+        <div class="form-page">
+            <div class="page-scroll-layout__content" cdkScrollable>
+                <jhi-form-section [titleKey]="generalSectionKey">
+                    <div class="flex flex-col gap-5">
+                        @let isUserPrefixInvalid = userPrefix.invalid && (userPrefix.dirty || userPrefix.touched);
+                        <tumaet-ui-form-field controlId="field_userPrefix" [required]="true" [invalid]="isUserPrefixInvalid">
+                            <span tumAetUiFormFieldLabel class="flex items-center gap-1">
+                                <span id="field_userPrefix-label" jhiTranslate="artemisApp.lti.userPrefix"></span>
+                                <jhi-help-icon text="artemisApp.lti.edit.userPrefixTooltip" />
+                            </span>
+                            <input
+                                required
+                                type="text"
+                                tumAetUiInput
+                                class="w-full"
+                                name="userPrefix"
+                                id="field_userPrefix"
+                                aria-labelledby="field_userPrefix-label"
+                                formControlName="userPrefix"
                             />
+                            <ng-container tumAetUiFormFieldError>
+                                @for (reason of invalidReasons; track reason.translateKey) {
+                                    <span [jhiTranslate]="reason.translateKey"></span>
+                                }
+                            </ng-container>
+                        </tumaet-ui-form-field>
+                        <div class="flex items-center gap-2">
+                            <tumaet-ui-checkbox name="requireExistingUser" inputId="field_requireExistingUser" formControlName="requireExistingUser" />
+                            <label class="mb-0" jhiTranslate="artemisApp.lti.requireExistingUser" for="field_requireExistingUser"></label>
+                            <jhi-help-icon text="artemisApp.lti.edit.requireExistingUserTooltip" />
                         </div>
-                    </tumaet-ui-popover>
-                </div>
+                    </div>
+                </jhi-form-section>
+                @if (isAdmin()) {
+                    <jhi-form-section titleKey="artemisApp.lti13.externalToolSettings" helpKey="artemisApp.lti13.editExternalToolSettingsTooltip">
+                        <tumaet-ui-form-field controlId="field_ltiPlatform" [label]="'artemisApp.lti.edit.platform' | artemisTranslate">
+                            <tumaet-ui-select
+                                class="w-full"
+                                inputId="field_ltiPlatform"
+                                data-testid="lti-platform"
+                                [options]="platformOptions()"
+                                optionLabel="label"
+                                optionValue="platform"
+                                [filter]="true"
+                                [placeholder]="'artemisApp.lti13.selectExternalTool' | artemisTranslate"
+                                formControlName="ltiPlatformConfiguration"
+                            />
+                        </tumaet-ui-form-field>
+                    </jhi-form-section>
+                }
             </div>
         </div>
-    </div>
-    <div class="mt-4 flex">
-        <button type="button" id="cancel-save" tumAetUiButton severity="secondary" (click)="navigateToLtiConfigurationPage()">
-            <fa-icon [icon]="faBan" /><span jhiTranslate="entity.action.cancel"></span>
-        </button>
-        <button type="submit" id="save-entity" [disabled]="onlineCourseConfigurationForm.invalid || isSaving()" tumAetUiButton class="ms-2">
-            <fa-icon [icon]="faSave" /><span jhiTranslate="entity.action.save"></span>
-        </button>
-    </div>
-</form>
+        <jhi-form-footer
+            [hasNotification]="false"
+            [submitsWithEnter]="true"
+            [isSaving]="isSaving()"
+            [invalidReasons]="invalidReasons"
+            (save)="save()"
+            (onCancel)="navigateToLtiConfigurationPage()"
+        />
+    </form>
+} @else {
+    <tumaet-ui-message severity="info" data-testid="no-lti-configuration">
+        <span jhiTranslate="artemisApp.lti.edit.noConfiguration"></span>
+    </tumaet-ui-message>
+}

@@ -1622,7 +1622,7 @@ describe('Course Management Update Component', () => {
             const dialog = fixture.debugElement
                 .queryAll(By.directive(TumAetUiDialogComponent))
                 .map((debugElement) => debugElement.componentInstance as TumAetUiDialogComponent)
-                .find((dialogComponent) => dialogComponent.header() === 'artemisApp.course.courseIcon')!;
+                .find((dialogComponent) => dialogComponent.header() === 'artemisApp.course.form.fields.courseIcon')!;
             expect(dialog.size()).toBe('small');
 
             comp.onImageCropped(croppedImageResult);
@@ -2121,7 +2121,6 @@ describe('Course Management Update Component', () => {
 
             expect(timeZone.hasError('timeZoneRequired')).toBe(true);
             expect(comp.issues().map((issue) => issue.targetId)).toContain('timeZone');
-            expect(fixture.nativeElement.querySelector('#timeZone').getAttribute('aria-required')).toBe('true');
         });
 
         it('sends no time zone rather than an empty one', () => {

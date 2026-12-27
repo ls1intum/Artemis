@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -11,7 +11,9 @@ import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/cours
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormToggleComponent } from 'app/shared-ui/form/form-toggle/form-toggle.component';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { TextResultComponent } from 'app/text/overview/text-result/text-result.component';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
@@ -37,15 +39,15 @@ interface FeedbackStyleTick {
 @Component({
     selector: 'jhi-athena-settings-update',
     templateUrl: './athena-settings-update.component.html',
-    styleUrl: './athena-settings-update.component.css',
-    host: { class: 'block' },
     imports: [
         CourseTitleBarTitleComponent,
         CourseTitleBarTitleDirective,
         TranslateDirective,
         ArtemisTranslatePipe,
         TumAetUiMessageComponent,
-        TumAetUiToggleSwitchComponent,
+        CdkScrollable,
+        FormSectionComponent,
+        FormToggleComponent,
         TextResultComponent,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -76,8 +78,6 @@ export class AthenaSettingsUpdateComponent {
         { key: 'gradingFeedbackEnabled' as const, testId: 'athena-settings-grading-feedback', enabled: this.gradingEnabled },
         { key: 'formativeFeedbackEnabled' as const, testId: 'athena-settings-formative-feedback', enabled: this.formativeEnabled },
     ];
-
-    private readonly toggles = viewChildren(TumAetUiToggleSwitchComponent);
 
     /**
      * The course-level feedback style defaults, applied for a student who has not set their own feedback preference
@@ -130,16 +130,6 @@ export class AthenaSettingsUpdateComponent {
             example: this.feedbackFormalityExample,
         },
     ];
-
-    constructor() {
-        // A click shows the new state on the switch at once. A save failing before the next render rolls the state back to the value a binding
-        // would still hold, so it would never write it again. Every switch or rollback replaces the configuration, so each one is written here.
-        effect(() => {
-            this.state()?.config();
-            const toggles = this.toggles();
-            this.features.forEach((feature, index) => toggles[index]?.writeValue(feature.enabled()));
-        });
-    }
 
     /**
      * The track position, in percent, of a level (1/2/3 -> 0/50/100), so the template can position ticks, the fill
