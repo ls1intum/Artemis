@@ -106,7 +106,7 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
         await runOnPushChangeDetection(fixture);
         fixture.detectChanges();
         expect(component.form.valid).toBe(true);
-        expect(component.isSubmitPossible).toBe(true);
+        expect(component.form.valid).toBe(true);
 
         clickSubmit(true);
     });
@@ -232,7 +232,7 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
             blur(field('period-start'));
 
             expect(component.form.get('period')!.errors).toEqual({ required: true });
-            expect(component.isSubmitPossible).toBe(false);
+            expect(component.form.valid).toBe(false);
             expect(periodErrors()).toHaveLength(1);
             expect(periodErrors()[0].id).toBe('period-required-error');
             expect(field('period-end').getAttribute('aria-invalid')).toBe('true');
@@ -246,7 +246,7 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
             blur(field('period-end'));
 
             expect(component.form.get('period')!.errors).toEqual({ invalidRange: true });
-            expect(component.isSubmitPossible).toBe(false);
+            expect(component.form.valid).toBe(false);
             expect(periodErrors()).toHaveLength(1);
             expect(periodErrors()[0].id).toBe('period-range-error');
             expect(field('period-start').getAttribute('aria-invalid')).toBe('true');
@@ -261,7 +261,7 @@ describe('TutorialGroupsConfigurationFormComponent', () => {
             type(field('period-end'), '01.03.');
 
             expect(component.form.get('period')!.errors).toEqual({ required: true });
-            expect(component.isSubmitPossible).toBe(false);
+            expect(component.form.valid).toBe(false);
         });
 
         it('should submit the period as dates', () => {

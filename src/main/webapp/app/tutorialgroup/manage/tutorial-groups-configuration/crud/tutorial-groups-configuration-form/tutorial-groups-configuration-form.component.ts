@@ -150,10 +150,6 @@ export class TutorialGroupsConfigurationFormComponent implements OnInit {
         return this.form.get('usePublicTutorialGroupChannels');
     }
 
-    get isSubmitPossible() {
-        return !this.form.invalid;
-    }
-
     /** What keeps the form from being saved, for the footer. Only the period can be invalid. */
     protected get invalidReasons(): ValidationReason[] {
         const errors = this.periodControl?.errors;

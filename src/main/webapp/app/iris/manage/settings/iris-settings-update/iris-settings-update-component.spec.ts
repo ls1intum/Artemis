@@ -7,7 +7,7 @@ import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
 import { IrisLogoComponent } from 'app/iris/overview/iris-logo/iris-logo.component';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { MockJhiTranslateDirective } from 'test/helpers/mocks/directive/mock-jhi-translate-directive.directive';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -368,6 +368,37 @@ describe('IrisSettingsUpdateComponent', () => {
             component.saveSettings();
 
             expect(updateSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('changes while a save is running', () => {
+        let response: Subject<HttpResponse<IrisCourseSettingsWithRateLimitDTO>>;
+
+        beforeEach(() => {
+            routeParamsSubject.next({ courseId: '1' });
+            fixture.detectChanges();
+            response = new Subject();
+            vi.spyOn(irisSettingsService, 'updateCourseSettings').mockReturnValue(response);
+            component.saveSettings();
+        });
+
+        it('should keep them as unsaved changes', () => {
+            component.setEnabled(false);
+            component.rateLimitRequests.set(200);
+
+            response.next(new HttpResponse({ body: mockResponse }));
+
+            expect(component.settings()?.enabled).toBe(false);
+            expect(component.rateLimitRequests()).toBe(200);
+            expect(component.isDirty()).toBe(true);
+            expect(component.isSaving()).toBe(false);
+        });
+
+        it('should take over the saved settings when there are none', () => {
+            response.next(new HttpResponse({ body: { ...mockResponse, settings: { ...mockSettings, customInstructions: 'Trimmed' } } }));
+
+            expect(component.settings()?.customInstructions).toBe('Trimmed');
+            expect(component.isDirty()).toBe(false);
         });
     });
 

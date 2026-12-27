@@ -365,6 +365,8 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
             settingsToSave.rateLimit = this.buildRateLimitForSave();
         }
 
+        const sentRequests = this.rateLimitRequests();
+        const sentTimeframe = this.rateLimitTimeframeHours();
         this.isSaving.set(true);
         this.irisSettingsService
             .updateCourseSettings(this.courseId, settingsToSave)
@@ -373,16 +375,19 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
                 next: (response: HttpResponse<IrisCourseSettingsWithRateLimitDTO>) => {
                     this.isSaving.set(false);
                     if (response.body) {
-                        this.settings.set(response.body.settings);
-                        // Update local form fields from saved response
-                        this.rateLimitRequests.set(this.settings()?.rateLimit?.requests);
-                        this.rateLimitTimeframeHours.set(this.settings()?.rateLimit?.timeframeHours);
+                        const saved = response.body.settings;
+                        // What the user changed while the request was running stays in the form as an unsaved change
+                        if (this.settings() === currentSettings && this.rateLimitRequests() === sentRequests && this.rateLimitTimeframeHours() === sentTimeframe) {
+                            this.settings.set(saved);
+                            this.rateLimitRequests.set(saved?.rateLimit?.requests);
+                            this.rateLimitTimeframeHours.set(saved?.rateLimit?.timeframeHours);
+                        }
                         // Reset original values for dirty checking
-                        this.originalRateLimitRequests.set(this.rateLimitRequests());
-                        this.originalRateLimitTimeframeHours.set(this.rateLimitTimeframeHours());
+                        this.originalRateLimitRequests.set(saved?.rateLimit?.requests);
+                        this.originalRateLimitTimeframeHours.set(saved?.rateLimit?.timeframeHours);
                         this.effectiveRateLimit.set(response.body.effectiveRateLimit);
                         this.applicationDefaults.set(response.body.applicationRateLimitDefaults);
-                        this.originalSettings.set(deepClone(this.settings()));
+                        this.originalSettings.set(deepClone(saved));
                     }
                     this.alertService.success('artemisApp.iris.settings.success');
                 },
