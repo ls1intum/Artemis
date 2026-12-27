@@ -18,6 +18,7 @@ import { MockCourseConversationsService } from 'test/helpers/mocks/service/mock-
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { CommunicationService } from 'app/communication/service/communication.service';
+import { PageType } from 'app/communication/communication.util';
 import { Post } from 'app/communication/shared/entities/post.model';
 
 describe('Plagiarism Cases Student View Component', () => {
@@ -150,6 +151,71 @@ describe('Plagiarism Cases Student View Component', () => {
         expect(component.plagiarismCase()?.id).toBe(4);
 
         expect(plagiarismCasesServiceSpy).toHaveBeenCalledTimes(3);
+    });
+
+    describe('links, posts and clean-up', () => {
+        let communicationService: CommunicationService;
+        let postsSubject: Subject<Post[]>;
+
+        const respondWith = (caseExercise: PlagiarismCaseExercise) =>
+            plagiarismCasesServiceSpy.mockImplementation((courseId: number, plagiarismCaseId: number) => of<PlagiarismCase>({ id: plagiarismCaseId, exercise: caseExercise }));
+
+        beforeEach(() => {
+            ancestorRouteParamsSubject.next({ courseId: 1 });
+            routeParamsSubject.next({ plagiarismCaseId: 1 });
+            communicationService = fixture.debugElement.injector.get(CommunicationService);
+            vi.spyOn(communicationService, 'getFilteredPosts').mockImplementation(() => {});
+            postsSubject = new Subject<Post[]>();
+            vi.spyOn(communicationService, 'posts', 'get').mockReturnValue(postsSubject.asObservable());
+        });
+
+        it('should start without posts, link or passed due date before the case is loaded', () => {
+            expect(component.posts()).toEqual([]);
+            expect(component.affectedExerciseRouterLink()).toEqual([]);
+            expect(component.isAfterDueDate()).toBe(false);
+        });
+
+        it('should link to the affected course exercise and load the posts of the case', () => {
+            const setPageTypeSpy = vi.spyOn(communicationService, 'setPageType');
+            respondWith({ id: 7, type: ExerciseType.TEXT, courseTitle: 'Course' } as PlagiarismCaseExercise);
+
+            component.ngOnInit();
+
+            expect(plagiarismCasesServiceSpy).toHaveBeenCalledWith(1, 1);
+            expect(component.affectedExerciseRouterLink()).toEqual(['/courses', 1, 'exercises', 7]);
+            expect(setPageTypeSpy).toHaveBeenCalledWith(PageType.PLAGIARISM_CASE_STUDENT);
+            expect(communicationService.getFilteredPosts).toHaveBeenCalledWith({ plagiarismCaseId: 1 });
+        });
+
+        it('should link to the exam result for an exam exercise', () => {
+            respondWith({ id: 7, type: ExerciseType.TEXT, examId: 5 } as PlagiarismCaseExercise);
+
+            component.ngOnInit();
+
+            expect(component.affectedExerciseRouterLink()).toEqual(['/courses', 1, 'exams', 5]);
+        });
+
+        it('should show the posts of the communication service', () => {
+            respondWith({ id: 7, type: ExerciseType.TEXT } as PlagiarismCaseExercise);
+            const posts = [{ id: 3, content: 'Please explain', plagiarismCase: { id: 1 } }] as Post[];
+            component.ngOnInit();
+
+            postsSubject.next(posts);
+
+            expect(component.posts()).toEqual(posts);
+        });
+
+        it('should ignore route and post changes after it has been destroyed', () => {
+            respondWith({ id: 7, type: ExerciseType.TEXT } as PlagiarismCaseExercise);
+            component.ngOnInit();
+
+            component.ngOnDestroy();
+            routeParamsSubject.next({ plagiarismCaseId: 2 });
+            postsSubject.next([{ id: 3, plagiarismCase: { id: 2 } }] as Post[]);
+
+            expect(plagiarismCasesServiceSpy).toHaveBeenCalledOnce();
+            expect(component.posts()).toEqual([]);
+        });
     });
 
     it('should show that an unavailable case cannot be shown and load the next case', () => {

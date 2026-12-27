@@ -61,6 +61,33 @@ public interface ScienceEventRepository extends ArtemisJpaRepository<ScienceEven
      */
     List<ScienceEventExportDTO> findAllForExportByIdentity(String identity);
 
+    /**
+     * Finds courses where the identity has interaction events that the per-course deletion removes.
+     *
+     * @param identity      the login the events are recorded under
+     * @param courseIds     the courses to check
+     * @param retainedTypes event types kept by per-course deletion
+     * @return the subset of course ids with deletable interaction events
+     */
+    @Query("""
+            SELECT DISTINCT se.courseId
+            FROM ScienceEvent se
+            WHERE se.identity = :identity
+                AND se.courseId IN :courseIds
+                AND se.type NOT IN :retainedTypes
+            """)
+    Set<Long> findCourseIdsWithDeletableInteractionEvents(@Param("identity") String identity, @Param("courseIds") Set<Long> courseIds,
+            @Param("retainedTypes") Set<ScienceEventType> retainedTypes);
+
+    @Query("""
+            SELECT DISTINCT event.courseId
+            FROM ScienceEvent event
+            WHERE event.identity = :identity
+                AND event.type IN :types
+                AND event.courseId IS NOT NULL
+            """)
+    Set<Long> findDecisionCourseIds(@Param("identity") String identity, @Param("types") Set<ScienceEventType> types);
+
     @Transactional // ok because of modifying query
     @Modifying
     @Query("""
@@ -71,6 +98,15 @@ public interface ScienceEventRepository extends ArtemisJpaRepository<ScienceEven
             """)
     int deleteInteractionEventsByIdentityAndCourseId(@Param("identity") String identity, @Param("courseId") long courseId,
             @Param("retainedTypes") Set<ScienceEventType> retainedTypes);
+
+    @Query("""
+            SELECT COUNT(event) > 0
+            FROM ScienceEvent event
+            WHERE event.identity = :identity
+                AND event.courseId = :courseId
+                AND event.type IN :types
+            """)
+    boolean hasDecision(@Param("identity") String identity, @Param("courseId") long courseId, @Param("types") Set<ScienceEventType> types);
 
     /**
      * Deletes a student's interaction events in a course and records the deletion on the science timeline, as one unit:

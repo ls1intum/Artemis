@@ -171,6 +171,22 @@ export class LectureManagementPage {
     }
 
     /**
+     * Opens the lecture form with the given unit opened in its content section, where changes are saved automatically.
+     */
+    async openUnitInLectureForm(courseId: number, lectureId: number, unitId: number) {
+        await Commands.gotoAndEnsureRendered(this.page, `/course-management/${courseId}/lectures/${lectureId}/edit?editUnit=${unitId}`);
+        await this.page.getByTestId('lecture-unit-edit-form').waitFor({ state: 'visible', timeout: 30_000 });
+    }
+
+    /**
+     * Closes the unit that is open in the lecture form, which happens only once its changes are saved.
+     */
+    async finishEditingUnit() {
+        await this.page.getByTestId('lecture-unit-done').click();
+        await expect(this.page.getByTestId('lecture-unit-edit-form')).toHaveCount(0);
+    }
+
+    /**
      * Opens the edit form of a file/video content unit.
      */
     async openAttachmentVideoUnitEditPage(courseId: number, lectureId: number, unitId: number) {

@@ -20,7 +20,6 @@ import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
 @Component({
     selector: 'jhi-course-learner-profile',
     templateUrl: './course-learner-profile.component.html',
-    styleUrls: ['../learner-profile.component.css'],
     imports: [TranslateDirective, FormsModule, TumAetUiPanelComponent, TumAetUiSelectComponent, ArtemisTranslatePipe],
 })
 export class CourseLearnerProfileComponent implements OnInit {
@@ -142,6 +141,9 @@ export class CourseLearnerProfileComponent implements OnInit {
         try {
             const profiles = await this.learnerProfileAPIService.getCourseLearnerProfilesForCurrentUser();
             this.courseLearnerProfiles.set(profiles);
+            if (profiles.length > 0) {
+                this.courseChanged(profiles[0].courseId);
+            }
         } catch (error) {
             this.handleError(error);
         }

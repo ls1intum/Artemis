@@ -15,8 +15,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -74,7 +72,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-@Execution(ExecutionMode.SAME_THREAD)
 class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final String JAVA = "Program in Java";

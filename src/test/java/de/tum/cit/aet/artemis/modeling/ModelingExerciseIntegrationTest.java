@@ -76,7 +76,6 @@ import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
-import de.tum.cit.aet.artemis.modeling.dto.ImportModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
@@ -543,9 +542,9 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         body.setCourse(target);
         body.setChannelName("edited-import-" + UUID.randomUUID().toString().substring(0, 8));
 
-        // The import endpoint consumes the flat ImportModelingExerciseDTO (matching the migrated Angular client), so the
+        // The import endpoint consumes the flat UpdateModelingExerciseDTO (matching the migrated Angular client), so the
         // edited entity is mapped to the DTO shape the client would send.
-        var importedDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceExercise.getId(), ImportModelingExerciseDTO.of(body),
+        var importedDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceExercise.getId(), UpdateModelingExerciseDTO.of(body),
                 ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
         ModelingExercise imported = modelingExerciseTestRepository.findByIdElseThrow(importedDto.id());
 
@@ -571,7 +570,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void importModelingExerciseWithInvalidTitleIsRejected(String title) throws Exception {
         classExercise.setTitle(title);
-        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + classExercise.getId(), ImportModelingExerciseDTO.of(classExercise),
+        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + classExercise.getId(), UpdateModelingExerciseDTO.of(classExercise),
                 ModelingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
@@ -592,7 +591,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExerciseToImport.getCompetencyLinks().forEach(link -> link.getCompetency().setCourse(null));
 
         var importedExerciseDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExerciseToImport.getId(),
-                ImportModelingExerciseDTO.of(modelingExerciseToImport), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(modelingExerciseToImport), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
         ModelingExercise importedExercise = modelingExerciseTestRepository.findById(importedExerciseDto.id()).orElseThrow();
         // The import DTO does not carry assessmentType; without setting it explicitly the new exercise would be persisted
         // with assessmentType == null instead of the MANUAL mode the old entity payload preserved.
@@ -619,7 +618,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         ModelingExercise body = importBodyFor(source);
         body.setGradingCriteria(sourceCriteria);
 
-        var importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + source.getId(), ImportModelingExerciseDTO.of(body),
+        var importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + source.getId(), UpdateModelingExerciseDTO.of(body),
                 ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         Set<GradingCriterion> importedCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(importedExercise.id());
@@ -640,7 +639,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         ModelingExercise body = importBodyFor(source);
         body.setGradingCriteria(new HashSet<>());
 
-        var importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + source.getId(), ImportModelingExerciseDTO.of(body),
+        var importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + source.getId(), UpdateModelingExerciseDTO.of(body),
                 ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertThat(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(importedExercise.id())).isEmpty();
@@ -693,7 +692,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         exerciseToImport.setCompetencyLinks(new HashSet<>(Set.of(new CompetencyExerciseLink(targetCompetency, exerciseToImport, 1))));
 
         var importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceExerciseId,
-                ImportModelingExerciseDTO.of(exerciseToImport), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(exerciseToImport), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertThat(importedExercise.id()).isNotEqualTo(sourceExerciseId);
         ModelingExercise reloaded = modelingExerciseTestRepository.findWithCompetencyLinksByIdElseThrow(importedExercise.id());
@@ -723,7 +722,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setCourse(course2);
         modelingExercise.setMaxPoints(targetMaxPoints);
         var importedModelingExerciseDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
-                ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         var importedExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedModelingExerciseDto.id()).orElseThrow();
         var importedExample = importedExercise.getExampleSubmissions().iterator().next();
@@ -767,7 +766,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(examCourseCompetency, modelingExercise, 1)));
 
         var importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
-                ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertThat(importedExercise.competencyLinks()).hasSize(1);
         var savedExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedExercise.id()).orElseThrow();
@@ -801,7 +800,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setCourse(null);
         modelingExercise.setExerciseGroup(exerciseGroup1);
 
-        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), ImportModelingExerciseDTO.of(modelingExercise),
+        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), UpdateModelingExerciseDTO.of(modelingExercise),
                 ModelingExerciseResponseDTO.class, HttpStatus.FORBIDDEN);
     }
 
@@ -815,7 +814,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setCourse(course1);
         modelingExercise.setExerciseGroup(null);
         modelingExercise.setChannelName("testchannel-" + UUID.randomUUID().toString().substring(0, 8));
-        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), ImportModelingExerciseDTO.of(modelingExercise),
+        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), UpdateModelingExerciseDTO.of(modelingExercise),
                 ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
     }
 
@@ -829,7 +828,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setCourse(course1);
         modelingExercise.setExerciseGroup(null);
 
-        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), ImportModelingExerciseDTO.of(modelingExercise),
+        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), UpdateModelingExerciseDTO.of(modelingExercise),
                 ModelingExerciseResponseDTO.class, HttpStatus.FORBIDDEN);
     }
 
@@ -842,7 +841,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExerciseTestRepository.save(modelingExercise);
         modelingExercise.setExerciseGroup(exerciseGroup2);
 
-        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), ImportModelingExerciseDTO.of(modelingExercise),
+        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), UpdateModelingExerciseDTO.of(modelingExercise),
                 ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
     }
 
@@ -856,7 +855,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExerciseTestRepository.save(modelingExercise);
         modelingExercise.setCourse(null);
 
-        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), ImportModelingExerciseDTO.of(modelingExercise),
+        request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(), UpdateModelingExerciseDTO.of(modelingExercise),
                 ModelingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
@@ -876,7 +875,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setChannelName("testchannel-" + UUID.randomUUID().toString().substring(0, 8));
 
         ModelingExerciseResponseDTO newModelingExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
-                ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
         assertThat(newModelingExercise.exampleSolutionPublicationDate()).as("modeling example solution publication date was correctly set to null in the response").isNull();
 
         ModelingExercise newModelingExerciseFromDatabase = modelingExerciseTestRepository.findById(newModelingExercise.id()).orElseThrow();
@@ -1094,7 +1093,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         exerciseToBeImported.setTeamAssignmentConfig(teamAssignmentConfig);
         exerciseToBeImported.setChannelName("testchannel-" + UUID.randomUUID().toString().substring(0, 8));
         ModelingExerciseResponseDTO importedDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceExercise.getId(),
-                ImportModelingExerciseDTO.of(exerciseToBeImported), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(exerciseToBeImported), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertThat(importedDto.courseId()).isEqualTo(course2.getId());
         assertThat(importedDto.mode()).isEqualTo(ExerciseMode.TEAM);
@@ -1133,7 +1132,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         exerciseToBeImported.setCourse(course2);
         exerciseToBeImported.setChannelName("channelName-" + UUID.randomUUID().toString().substring(0, 8));
         ModelingExerciseResponseDTO importedDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceExercise.getId(),
-                ImportModelingExerciseDTO.of(exerciseToBeImported), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(exerciseToBeImported), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertThat(importedDto.courseId()).isEqualTo(course2.getId());
         assertThat(importedDto.mode()).isEqualTo(ExerciseMode.INDIVIDUAL);
@@ -1674,7 +1673,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         sourceExercise.setChannelName("channel-" + UUID.randomUUID().toString().substring(0, 8));
 
         var importedDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceExercise.getId(),
-                ImportModelingExerciseDTO.of(sourceExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(sourceExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // Reload through a fresh persistence context that eagerly fetches the (lazy) plagiarism config.
         ModelingExercise reloaded = exerciseUtilService.attachPlagiarismDetectionConfig(modelingExerciseTestRepository.findForVersioningById(importedDto.id()).orElseThrow());
@@ -1710,7 +1709,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setChannelName("testchannel-" + UUID.randomUUID().toString().substring(0, 8));
         modelingExercise.setCourse(course2);
         var importedModelingExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
-                ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertThat(modelingExerciseTestRepository.findById(importedModelingExercise.id())).isPresent();
 

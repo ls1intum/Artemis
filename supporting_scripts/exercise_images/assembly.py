@@ -280,6 +280,17 @@ def assemble(templates_dir: Path, variant: Variant, target: Path, *, exercise_ti
                 stage_dir.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(stage_pom, stage_dir / "pom.xml")
             _copy_flat(test_dir / "testFiles" / stage, stage_dir / "test" / PACKAGE_FOLDER_PLACEHOLDER)
+        stage_policy = test_dir / "stageSecurityPolicy.yaml"
+        if stage_policy.is_file():
+            (target / "SecurityPolicy.yaml").unlink(missing_ok=True)
+            for stage in BUILD_STAGES:
+                policy = target / stage / "SecurityPolicy.yaml"
+                shutil.copy2(stage_policy, policy)
+                replace_sections(policy, {name: name == stage for name in BUILD_STAGES})
+                tool = "GRADLE" if variant.is_gradle else "MAVEN"
+                policy.write_text(policy.read_text(encoding="utf-8").replace("${buildTool}", tool), encoding="utf-8")
+                for source in (target / stage / "test").rglob("*.java"):
+                    source.write_text(source.read_text(encoding="utf-8").replace('"SecurityPolicy.yaml"', f'"{stage}/SecurityPolicy.yaml"'), encoding="utf-8")
     else:
         _copy_flat(test_dir / "testFiles", package_folder)
         if variant.static_code_analysis:

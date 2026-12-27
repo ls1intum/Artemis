@@ -7,11 +7,11 @@ import { exerciseDeletionTarget, isDeletionCompleted, isDeletionOutcomeUnknown }
 import { ActionItem } from 'app/exercise/exercise-action-bar/exercise-action-bar.model';
 import { ExerciseActionBarComponent } from 'app/exercise/exercise-action-bar/exercise-action-bar.component';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import dayjs from 'dayjs/esm';
@@ -56,10 +56,10 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1;
     imports: [ExerciseActionBarComponent, FaIconComponent, TumAetUiTooltipDirective, ArtemisTranslatePipe, ExerciseVariantAiModalWizardComponent],
 })
 export class ExamExerciseRowButtonsComponent {
-    private textExerciseService = inject(TextExerciseService);
+    private textExerciseApi = inject(TextExerciseApi);
     private fileUploadExerciseService = inject(FileUploadExerciseService);
     private programmingExerciseService = inject(ProgrammingExerciseService);
-    private modelingExerciseService = inject(ModelingExerciseService);
+    private modelingExerciseApi = inject(ModelingExerciseApi);
     private quizExerciseService = inject(QuizExerciseService);
     private quizExerciseDeletionApi = inject(QuizExerciseDeletionApi);
     private exerciseService = inject(ExerciseService);
@@ -340,11 +340,11 @@ export class ExamExerciseRowButtonsComponent {
     }
 
     private deleteTextExercise() {
-        this.runDeletion(this.textExerciseService.delete(this.exercise().id!), 'textExerciseListModification', 'Deleted a textExercise');
+        this.runDeletion(this.textExerciseApi.deleteTextExercise(this.exercise().id!), 'textExerciseListModification', 'Deleted a textExercise');
     }
 
     private deleteModelingExercise() {
-        this.runDeletion(this.modelingExerciseService.delete(this.exercise().id!), 'modelingExerciseListModification', 'Deleted a modelingExercise');
+        this.runDeletion(this.modelingExerciseApi.deleteModelingExercise(this.exercise().id!), 'modelingExerciseListModification', 'Deleted a modelingExercise');
     }
 
     private deleteFileUploadExercise() {

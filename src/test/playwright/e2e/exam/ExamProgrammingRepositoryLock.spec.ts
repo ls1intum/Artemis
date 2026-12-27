@@ -42,6 +42,7 @@ test.describe('Exam programming repository lock', { tag: '@slow' }, () => {
             visibleDate: dayjs().subtract(1, 'day'),
             startDate: dayjs().add(2, 'days'),
             endDate: dayjs().add(3, 'days'),
+            gracePeriod: 0,
         });
         const exerciseGroup = await examAPIRequests.addExerciseGroupForExam(exam);
         const exercise = await exerciseAPIRequests.createProgrammingExercise({ exerciseGroup, programmingLanguage: ProgrammingLanguage.C });
@@ -60,7 +61,7 @@ test.describe('Exam programming repository lock', { tag: '@slow' }, () => {
 
         // The exam starts in a moment: the repository is unlocked by then.
         await login(admin);
-        const start = await examAPIRequests.rescheduleExam(exam, 15, 60 * 60);
+        const start = await examAPIRequests.rescheduleExam(exam, 5, 60 * 60);
         await examAPIRequests.waitUntilServerClockIsAfter(exam, start);
         await login(studentOne);
         await expect

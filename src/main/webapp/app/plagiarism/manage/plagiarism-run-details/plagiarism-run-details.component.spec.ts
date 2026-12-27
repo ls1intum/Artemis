@@ -11,6 +11,10 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { DatePipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiChartSelectEvent, TumAetUiChartTooltipConfig } from '@tumaet/ui-angular/chart';
+import { PlagiarismComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
+import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
+import { PlagiarismResult } from 'app/plagiarism/shared/entities/PlagiarismResult';
+import { GraphColors } from 'app/exercise/shared/entities/statistics.model';
 
 describe('Plagiarism Run Details', () => {
     let comp: PlagiarismRunDetailsComponent;
@@ -197,5 +201,113 @@ describe('Plagiarism Run Details', () => {
         const lines = tooltip.label!({ seriesIndex: 0, index: 0, label: '[0%-10%)', value: 0 });
 
         expect(lines).toHaveLength(5);
+    });
+
+    describe('similarity buckets and tooltips', () => {
+        const comparison = (similarity: number, status: PlagiarismStatus) => ({ similarity, status }) as PlagiarismComparison;
+
+        const resultWithComparisons = {
+            similarityDistribution: [3, 1, 0, 0, 0, 0, 0, 0, 0, 2],
+            comparisons: [
+                comparison(5, PlagiarismStatus.CONFIRMED),
+                comparison(7, PlagiarismStatus.DENIED),
+                comparison(9.9, PlagiarismStatus.NONE),
+                comparison(10, PlagiarismStatus.CONFIRMED),
+                comparison(95, PlagiarismStatus.NONE),
+                comparison(100, PlagiarismStatus.DENIED),
+            ],
+        } as PlagiarismResult;
+
+        it('defines ten similarity ranges and highlights the two highest in red', () => {
+            expect(comp.chartLabels).toEqual(['[0%-10%)', '[10%-20%)', '[20%-30%)', '[30%-40%)', '[40%-50%)', '[50%-60%)', '[60%-70%)', '[70%-80%)', '[80%-90%)', '[90%-100%]']);
+            expect(comp.chartColors()).toEqual([...Array(8).fill(GraphColors.LIGHT_BLUE), GraphColors.RED, GraphColors.RED]);
+        });
+
+        it('counts confirmed, denied and open comparisons per similarity range', () => {
+            fixture.componentRef.setInput('plagiarismResult', resultWithComparisons);
+            fixture.detectChanges();
+
+            expect(comp.bucketDTOs[0]).toEqual({ confirmed: 1, denied: 1, open: 1 });
+            expect(comp.bucketDTOs[1]).toEqual({ confirmed: 1, denied: 0, open: 0 });
+            expect(comp.bucketDTOs[9]).toEqual({ confirmed: 0, denied: 1, open: 1 });
+            for (let i = 2; i < 9; i++) {
+                expect(comp.bucketDTOs[i]).toEqual({ confirmed: 0, denied: 0, open: 0 });
+            }
+        });
+
+        it('labels each bar with its range and sums up all detected pairs', () => {
+            comp.updateChartDataSet([4, 6]);
+
+            expect(comp.chartEntries()).toEqual([
+                { name: '[0%-10%)', value: 4 },
+                { name: '[10%-20%)', value: 6 },
+            ]);
+            expect(comp.totalDetectedPlagiarisms).toBe(10);
+        });
+
+        it('shows the number of identified pairs in the tooltip title', () => {
+            const instantSpy = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            const tooltip = comp.chartConfig().tooltip as TumAetUiChartTooltipConfig;
+
+            tooltip.title!([{ seriesIndex: 0, index: 1, label: '[10%-20%)', value: 7 }]);
+
+            expect(instantSpy).toHaveBeenCalledWith('artemisApp.plagiarism.numberIdentifiedPairs', { amount: 7 });
+        });
+
+        it('shows the case states and the portion of all pairs in the tooltip label', () => {
+            fixture.componentRef.setInput('plagiarismResult', resultWithComparisons);
+            fixture.detectChanges();
+            const instantSpy = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            const tooltip = comp.chartConfig().tooltip as TumAetUiChartTooltipConfig;
+
+            tooltip.label!({ seriesIndex: 0, index: 0, label: '[0%-10%)', value: 3 });
+
+            expect(instantSpy.mock.calls).toEqual([
+                ['artemisApp.plagiarism.confirmed', { amount: 1 }],
+                ['artemisApp.plagiarism.denied', { amount: 1 }],
+                ['artemisApp.plagiarism.open', { amount: 1 }],
+                ['artemisApp.plagiarism.withSimilarity', { range: '[0%-10%)' }],
+                ['artemisApp.plagiarism.portionOfAllCases', { percentage: 50 }],
+            ]);
+        });
+
+        it('rounds the portion of all pairs to two decimals', () => {
+            comp.updateChartDataSet([1, 2]);
+            const instantSpy = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            const tooltip = comp.chartConfig().tooltip as TumAetUiChartTooltipConfig;
+
+            tooltip.label!({ seriesIndex: 0, index: 0, label: '[0%-10%)', value: 1 });
+
+            expect(instantSpy).toHaveBeenCalledWith('artemisApp.plagiarism.portionOfAllCases', { percentage: 33.33 });
+        });
+
+        it('shows zero cases and a zero portion when nothing was detected', () => {
+            comp.updateChartDataSet([0, 0]);
+            const instantSpy = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            const tooltip = comp.chartConfig().tooltip as TumAetUiChartTooltipConfig;
+
+            tooltip.label!({ seriesIndex: 0, index: 5, label: 'unknown', value: 0 });
+
+            expect(instantSpy).toHaveBeenCalledWith('artemisApp.plagiarism.confirmed', { amount: 0 });
+            expect(instantSpy).toHaveBeenCalledWith('artemisApp.plagiarism.denied', { amount: 0 });
+            expect(instantSpy).toHaveBeenCalledWith('artemisApp.plagiarism.open', { amount: 0 });
+            expect(instantSpy).toHaveBeenCalledWith('artemisApp.plagiarism.portionOfAllCases', { percentage: 0 });
+        });
+
+        it('caps the value axis, shows integer ticks only and prints the raw count on each bar', () => {
+            const config = comp.chartConfig();
+
+            expect(config.yAxis!.max).toBe(comp.yScaleMax);
+            expect(config.yAxis!.tickFormatter).toBe(comp.yAxisTickFormatting);
+            expect(config.dataLabels!.formatter!(3, { seriesIndex: 0, index: 0, label: '[0%-10%)', value: 3 })).toBe('3');
+        });
+
+        it('emits the closed range of the highest similarity bar', () => {
+            const emitSpy = vi.spyOn(comp.similaritySelected, 'emit').mockImplementation(() => {});
+
+            comp.onSelect({ seriesIndex: 0, index: 9, label: '[90%-100%]' });
+
+            expect(emitSpy).toHaveBeenCalledWith(new Range(90, 100));
+        });
     });
 });

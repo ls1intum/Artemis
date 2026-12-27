@@ -12,7 +12,7 @@
             <dt class="md:col-span-3"><span jhiTranslate="artemisApp.systemNotification.text"></span></dt>
             <dd class="md:col-span-9">{{ notif.text }}</dd>
             <dt class="md:col-span-3"><span jhiTranslate="artemisApp.systemNotification.type"></span></dt>
-            <dd class="md:col-span-9">{{ notif.type }}</dd>
+            <dd class="md:col-span-9">{{ 'artemisApp.systemNotification.types.' + notif.type | artemisTranslate }}</dd>
             <dt class="md:col-span-3"><span jhiTranslate="artemisApp.systemNotification.expireDate"></span></dt>
             <dd class="md:col-span-9">{{ notif.expireDate | artemisDate }}</dd>
         </dl>

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -21,8 +22,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,11 +52,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractArtemisBuildAgentTest;
 // In this case, we want to share the same GitService and UsernamePasswordCredentialsProvider.
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 
-// ExecutionMode.SAME_THREAD ensures that all tests within this class are executed sequentially in the same thread, rather than in parallel or in a different thread.
-// This is important in the context of LocalCI because it avoids potential race conditions or inconsistencies that could arise if multiple test methods are executed
-// concurrently. For example, it prevents overloading the LocalCI's result processing system with too many build job results at the same time, which could lead to flaky tests
-// or timeouts. By keeping everything in the same thread, we maintain more predictable and stable test behavior, while not increasing the test execution time significantly.
-@Execution(ExecutionMode.SAME_THREAD)
 class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
 
     @Value("${artemis.continuous-integration.build-agent.short-name}")
@@ -225,14 +219,10 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
                     && (buildAgent.runningBuildJobs().getLast().id().equals(queueItem.id()) || buildAgent.runningBuildJobs().getLast().id().equals(queueItem2.id()));
         });
 
-        await().atMost(30, TimeUnit.SECONDS).until(() -> {
-            var resultQueueItem = resultQueue.poll();
-            var resultQueueItem2 = resultQueue.poll();
-            return resultQueueItem != null && resultQueueItem.buildJobQueueItem().status() == BuildStatus.SUCCESSFUL && resultQueueItem2 != null
-                    && resultQueueItem2.buildJobQueueItem().status() == BuildStatus.SUCCESSFUL
-                    && (resultQueueItem.buildJobQueueItem().id().equals(queueItem.id()) || resultQueueItem.buildJobQueueItem().id().equals(queueItem2.id()))
-                    && (resultQueueItem2.buildJobQueueItem().id().equals(queueItem.id()) || resultQueueItem2.buildJobQueueItem().id().equals(queueItem2.id()));
-        });
+        // Poll only when both results are there. A result that is polled before the other one arrives would be lost.
+        await().atMost(30, TimeUnit.SECONDS).until(() -> resultQueue.size() == 2);
+        assertThat(List.of(resultQueue.poll(), resultQueue.poll())).allMatch(result -> result.buildJobQueueItem().status() == BuildStatus.SUCCESSFUL)
+                .extracting(result -> result.buildJobQueueItem().id()).containsExactlyInAnyOrder(queueItem.id(), queueItem2.id());
     }
 
     @Test

@@ -1,8 +1,8 @@
 import { Locator, Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import type { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
-import type { UpdateModelingExerciseDTO } from 'app/modeling/shared/entities/modeling-exercise-update-dto.model';
-import { dismissPasskeyReminderIfPresent } from '../../support/dismissPasskeyReminder';
+import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
+import { DiagramTypeValues } from 'app/openapi/model/diagram-type';
 import { Course } from 'app/course/shared/entities/course.model';
 import { test } from '../../support/fixtures';
 import {
@@ -83,10 +83,9 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             course = await courseManagementAPIRequests.createCourse({ courseName: `Grading layout ${generateUUID()}`, allowCommunication: false, allowMessaging: false });
             await page.addInitScript(() => localStorage.removeItem('artemisapp.theme.preference'));
             await page.goto(`/course-management/${course.id}/grading`);
-            await dismissPasskeyReminderIfPresent(page);
             await page.getByRole('button', { name: 'Graded', exact: true }).click();
             const presentations = page.locator('jhi-grading-presentations');
-            const number = presentations.getByLabel('Number', { exact: true });
+            const number = presentations.getByLabel('Number of Presentations', { exact: true });
             const weight = presentations.getByLabel('Combined Weight (%)', { exact: true });
             await number.fill('3');
             await weight.fill('20');
@@ -325,7 +324,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             // Submit before closing the period: the real submission remains in time, with no deadline sleeps.
             await login(admin);
             const closedAt = dayjs();
-            const update: UpdateModelingExerciseDTO = {
+            const update: UpdateModelingExercise = {
                 id: exercise.id,
                 courseId: course.id,
                 title: exercise.title,
@@ -335,7 +334,8 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                 maxPoints: exercise.maxPoints,
                 bonusPoints: exercise.bonusPoints,
                 includedInOverallScore: exercise.includedInOverallScore,
-                diagramType: exercise.diagramType,
+                // Apollon knows one diagram type the server does not (ReachabilityGraph); this exercise never uses it.
+                diagramType: DiagramTypeValues.find((type) => type === exercise.diagramType),
                 releaseDate: dayjsToString(closedAt.subtract(2, 'hours')),
                 startDate: dayjsToString(closedAt.subtract(1, 'hour')),
                 dueDate: dayjsToString(closedAt),
@@ -353,7 +353,6 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
 
             const dashboardRoute = `/course-management/${course.id}/assessment-dashboard/${exercise.id}`;
             await login(tutor, dashboardRoute);
-            await dismissPasskeyReminderIfPresent(page);
             await expectExerciseProgressLayout();
             await exerciseAssessment.clickHaveReadInstructionsButton();
             const startAssessment = page.getByTestId('start-new-assessment').first();
@@ -451,7 +450,6 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await expect.poll(async () => Number(await primary.getAttribute('aria-valuenow'))).toBeGreaterThan(previousSize);
 
             await login(admin, `/course-management/${course.id}/grading`);
-            await dismissPasskeyReminderIfPresent(page);
             const help = page.getByRole('button', { name: 'Grading Key Help', exact: true });
             await expect(help).toBeVisible();
             await page.getByRole('button', { name: 'Set Default Grading Key', exact: true }).click();
