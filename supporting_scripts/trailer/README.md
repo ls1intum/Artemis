@@ -19,7 +19,7 @@ several pushes, and a Git terminal); they illustrate the workflow and are not sc
 
 ## Requirements
 
-- Python 3.12 or newer (checked up to 3.15)
+- Python 3.15
 - `ffmpeg` on the `PATH` (`brew install ffmpeg`, `apt install ffmpeg`)
 - The fonts Avenir Next and Menlo, which macOS ships. On other systems, pass other font files with `--font` and
   `--mono`; a file with a single face is used for every weight. The result then looks different, so render the
@@ -28,7 +28,7 @@ several pushes, and a Git terminal); they illustrate the workflow and are not sc
 Install the Python dependencies from the repository root:
 
 ```bash
-python3 -m venv .venv-trailer
+python3.15 -m venv .venv-trailer
 .venv-trailer/bin/pip install --require-hashes -r supporting_scripts/trailer/requirements.txt
 ```
 
@@ -95,12 +95,18 @@ with `--module <module>` and embed the videos in the documentation pages of the 
 
 ## Keep the trailers up to date
 
-When a PR changes a screenshot this script uses (search for its file name in `render_trailer.py`), or the
-programming exercise UI that a trailer shows, update the trailers in the same PR. Check the affected scenes
-with `--preview`, because a new screenshot usually has a different layout or size: fix the `cam` crops and the
-`spots` coordinates so the highlights still sit on the right element, and update captions that no longer
-describe the application. Then render both cuts with the default output paths, commit the two videos and
-describe the changes in the PR description. `AGENTS.md` states the same rule for agents; the
+A PR that changes a screenshot does not have to update the trailers. Every three months, the workflow
+`docs-maintenance.yml` opens an issue that lists the trailers whose screenshots have changed since they were
+rendered. The renderer saves the checksums of the screenshots in `rendered/` for this when it replaces a video,
+so commit these files together with the videos. To see the list at any time, run:
+
+```bash
+node supporting_scripts/trailer/check-trailers.mjs
+```
+
+To update a trailer, check the affected scenes with `--preview`, because a new screenshot usually has a different
+layout or size: fix the `cam` crops and the `spots` coordinates so the highlights still sit on the right element,
+and update captions that no longer describe the application. Then render with the default output paths. The
 [trailers skill](../../skills/trailers/SKILL.md) has the procedure.
 
 The list of programming languages mirrors `ProgrammingLanguage.ENABLED_LANGUAGES` on the server, the languages

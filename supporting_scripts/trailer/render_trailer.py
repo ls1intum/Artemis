@@ -14,7 +14,9 @@ See README.md in this directory for the requirements.
 """
 
 import argparse
+import hashlib
 import importlib
+import json
 import math
 import pkgutil
 import shutil
@@ -35,6 +37,8 @@ VIDEO_PATHS = {
 }
 W, H, FPS, DUR = 1920, 1080, 30, 60.0
 OV = 0.6  # transition overlap in seconds
+# One file per committed video with the checksums of its screenshots, read by check-trailers.mjs.
+RECORDS = Path(__file__).resolve().parent / "rendered"
 # Defaults are macOS system fonts; --font and --mono replace them. A file with a single face is used for every weight.
 FONTS = {"sans": "/System/Library/Fonts/Avenir Next.ttc", "mono": "/System/Library/Fonts/Menlo.ttc"}
 BOLD, DEMI, MED, HEAVY = 0, 2, 5, 8
@@ -844,20 +848,20 @@ def student():
             sub="Get hints on what to improve before the deadline — without the solution.",
             items=[
                 dict(
-                    img=PS + "exercises/assets/ai-feedback/automatic-feedback-request-score.png",
-                    box=(0.0, 0.0, 0.362, 1.0),
-                    scale=2.2,
-                    x=820,
-                    y=370,
+                    img=PS + "exercises/assets/programming/ai-feedback-request.png",
+                    box=(0.6885, 0.082, 0.9895, 0.35),
+                    scale=1.15,
+                    x=806,
+                    y=145,
                     t=0.3,
-                    spots=[(1.0, 2.2, (0.095, 0.2, 0.31, 0.85))],
+                    spots=[(1.0, 2.2, (0.848, 0.262, 0.986, 0.342))],
                 ),
                 dict(
-                    img=PS + "exercises/assets/ai-feedback/automatic-feedback-request-alert.png",
-                    box=(0.037, 0.035, 0.955, 0.32),
-                    scale=0.92,
+                    img=PS + "exercises/assets/programming/ai-feedback-comments.png",
+                    box=(0.352, 0.4155, 0.982, 0.846),
+                    scale=0.94,
                     x=760,
-                    y=590,
+                    y=526,
                     t=2.2,
                 ),
             ],
@@ -1221,6 +1225,15 @@ def load_modules():
     return modules
 
 
+def record_screenshots(module, cut, scenes, mp4):
+    """Save which screenshots the video shows, so that check-trailers.mjs notices when one of them changes."""
+    images = {Path(shot["img"]) for scene in scenes for shot in [scene, *scene.get("items", [])] if "img" in shot}
+    checksums = {str(p.relative_to(REPO)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(images)}
+    RECORDS.mkdir(exist_ok=True)
+    record = {"video": str(mp4.relative_to(REPO)), "screenshots": checksums}
+    (RECORDS / f"{module}-{cut}.json").write_text(json.dumps(record, indent=4) + "\n")
+
+
 def render(module, cut, storyboard, default_mp4, out, preview):
     scenes = storyboard()
     label = f"{module}/{cut}"
@@ -1251,6 +1264,8 @@ def render(module, cut, storyboard, default_mp4, out, preview):
     ff.stdin.close()
     if ff.wait() != 0:
         sys.exit(f"ffmpeg failed for the {label} trailer")
+    if not out:
+        record_screenshots(module, cut, scenes, mp4)
     print(f"{label}: {mp4} ({mp4.stat().st_size // 1000} kB)")
 
 

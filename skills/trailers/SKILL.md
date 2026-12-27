@@ -12,23 +12,23 @@ scene reference (`kind`, `cam`, `spots`).
 
 ## When a trailer needs work
 
-- **A PR changes a screenshot a trailer uses.** Search for the file name in `render_trailer.py` and in
-  the module storyboards (`storyboards/<module>.py` next to it). The trailers change in the same PR, not in a follow-up.
-- **A PR changes UI that a trailer shows.** Check the affected scenes and captions.
+- **The quarterly issue lists it.** `docs-maintenance.yml` opens an issue every three months for trailers whose
+  screenshots have changed. `node supporting_scripts/trailer/check-trailers.mjs` prints the same list. A PR that
+  changes a screenshot does not have to update the trailers.
 - **A module has none yet.** Add it as described below.
 
 ## Update a trailer
 
-1. Set up once: `python3 -m venv .venv-trailer`, then
+1. Set up once: `python3.15 -m venv .venv-trailer`, then
    `.venv-trailer/bin/pip install --require-hashes -r supporting_scripts/trailer/requirements.txt`.
 2. Check the affected scenes with `--module <module> --cut <cut> --preview <seconds,...>` and look at the stills
    in `build/trailers/`. A new screenshot usually has another size or layout, so fix the `cam` crops and the `spots`
    coordinates and rewrite captions that no longer match the application.
 3. Every frame where the camera rests, and the last frame of a scene, shows whole rows, headings and controls. A
    crop through a line of text looks like a mistake. Highlights sit on the element the caption names.
-4. Render with the default output paths (`--module <module>`), commit the videos, and say in the PR description
-   what changed in them. Videos matching `documentation/docs/**/trailer-*.mp4` are stored in Git LFS (see
-   `.gitattributes`): install Git LFS once (`brew install git-lfs`, then `git lfs install`) before you commit them. A
+4. Render with the default output paths (`--module <module>`), commit the videos and the files in
+   `supporting_scripts/trailer/rendered/`, and say in the PR description what changed. Videos matching
+   `documentation/docs/**/trailer-*.mp4` are stored in Git LFS (see `.gitattributes`): install Git LFS once (`brew install git-lfs`, then `git lfs install`) before you commit them. A
    commit made without it stores the raw video and bloats the repository. Check with `git lfs ls-files`.
 
 The committed videos need the macOS fonts (Avenir Next, Menlo). Without them, ask a maintainer with macOS to

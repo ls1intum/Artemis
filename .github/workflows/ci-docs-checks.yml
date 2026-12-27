@@ -53,7 +53,7 @@ jobs:
       - name: Checker self-tests
         run: |
           python supporting_scripts/check_docs_references.py --self-test
-          node --test supporting_scripts/check-docs-freshness.test.mjs
+          node --test supporting_scripts/check-docs-freshness.test.mjs supporting_scripts/trailer/check-trailers.test.mjs
           python supporting_scripts/check_docs_consistency.py --self-test
 
       - name: Sidebars, paths, class names, configuration and labels
