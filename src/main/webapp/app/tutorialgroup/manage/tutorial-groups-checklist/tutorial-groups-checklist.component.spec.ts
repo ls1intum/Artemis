@@ -25,8 +25,8 @@ describe('TutorialGroupsChecklistComponent', () => {
     let getCourseSpy: ReturnType<typeof vi.spyOn>;
     let getOneOfCourseSpy: ReturnType<typeof vi.spyOn>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [TutorialGroupsChecklistComponent, FaIconComponent],
             providers: [
                 MockProvider(CourseManagementService),
@@ -36,23 +36,21 @@ describe('TutorialGroupsChecklistComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 mockedActivatedRoute({ courseId: course.id! }, {}, {}, {}),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(TutorialGroupsChecklistComponent);
-                component = fixture.componentInstance;
-                courseManagementService = TestBed.inject(CourseManagementService);
-                getCourseSpy = vi.spyOn(courseManagementService, 'findForInstructor').mockReturnValue(
-                    of(
-                        new HttpResponse({
-                            body: course,
-                            status: 200,
-                        }),
-                    ),
-                );
-                tutorialGroupsConfigurationService = TestBed.inject(TutorialGroupsConfigurationService);
-                getOneOfCourseSpy = vi.spyOn(tutorialGroupsConfigurationService, 'getOneOfCourse').mockReturnValue(of(generateExampleTutorialGroupsConfigurationDTO({})));
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(TutorialGroupsChecklistComponent);
+        component = fixture.componentInstance;
+        courseManagementService = TestBed.inject(CourseManagementService);
+        getCourseSpy = vi.spyOn(courseManagementService, 'findForInstructor').mockReturnValue(
+            of(
+                new HttpResponse({
+                    body: course,
+                    status: 200,
+                }),
+            ),
+        );
+        tutorialGroupsConfigurationService = TestBed.inject(TutorialGroupsConfigurationService);
+        getOneOfCourseSpy = vi.spyOn(tutorialGroupsConfigurationService, 'getOneOfCourse').mockReturnValue(of(generateExampleTutorialGroupsConfigurationDTO({})));
     });
 
     afterEach(() => {

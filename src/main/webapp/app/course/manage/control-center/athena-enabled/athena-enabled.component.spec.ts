@@ -31,8 +31,8 @@ describe('AthenaEnabledComponent', () => {
         fixture.detectChanges();
     }
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [AthenaEnabledComponent, TranslatePipeMock],
             providers: [
                 provideRouter([]),

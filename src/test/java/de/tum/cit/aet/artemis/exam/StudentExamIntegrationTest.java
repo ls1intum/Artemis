@@ -699,15 +699,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var programmingExercise = ExerciseUtilService.getFirstExerciseWithType(exam2, ProgrammingExercise.class);
         programmingExerciseUtilService.addSubmissionPolicyToExercise(submissionPolicy, programmingExercise);
 
-        StudentExam studentExam = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId(), HttpStatus.OK,
-                StudentExam.class);
+        StudentExam studentExam2 = examUtilService.addStudentExamWithUser(exam2, student1);
+        studentExam2.setExercises(List.of(programmingExercise));
+        studentExam2 = studentExamRepository.save(studentExam2);
+
+        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam2.getId(), HttpStatus.OK,
+                StudentExamWithGradeDTO.class);
 
         // check that the submission policy is included in the response
-        for (var exercise : studentExam.getExercises()) {
-            if (exercise instanceof ProgrammingExercise) {
-                assertThat(((ProgrammingExercise) exercise).getSubmissionPolicy().isActive()).isTrue();
-            }
-        }
+        assertThat(response.studentExam().exercises()).singleElement().satisfies(exercise -> assertThat(exercise.programmingExercise().submissionPolicy().active()).isTrue());
     }
 
     @Test

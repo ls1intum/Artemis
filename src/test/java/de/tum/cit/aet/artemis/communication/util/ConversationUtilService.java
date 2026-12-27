@@ -386,43 +386,6 @@ public class ConversationUtilService {
     }
 
     /**
-     * Asserts that the sensitive information of the Users is hidden in the given Postings.
-     *
-     * @param postings The list of Postings to check
-     */
-    public <T extends Posting> void assertSensitiveInformationHidden(@NonNull Collection<T> postings) {
-        for (Posting posting : postings) {
-            assertSensitiveInformationHidden(posting);
-        }
-    }
-
-    /**
-     * Asserts that the sensitive information of the User is hidden in a Posting.
-     *
-     * @param posting The Posting to check
-     */
-    public void assertSensitiveInformationHidden(@NonNull Posting posting) {
-        if (posting.getAuthor() != null) {
-            assertThat(posting.getAuthor().getEmail()).isNull();
-            assertThat(posting.getAuthor().getLogin()).isNull();
-            assertThat(posting.getAuthor().getRegistrationNumber()).isNull();
-        }
-    }
-
-    /**
-     * Asserts that the sensitive information of the User is hidden in a Reaction.
-     *
-     * @param reaction The Reaction to check
-     */
-    public void assertSensitiveInformationHidden(@NonNull Reaction reaction) {
-        if (reaction.getUser() != null) {
-            assertThat(reaction.getUser().getEmail()).isNull();
-            assertThat(reaction.getUser().getLogin()).isNull();
-            assertThat(reaction.getUser().getRegistrationNumber()).isNull();
-        }
-    }
-
-    /**
      * Asserts that the cycle-free {@link PostResponseDTO} shape exposes no login / email /
      * registrationNumber to the client.
      * <p>

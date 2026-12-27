@@ -12,8 +12,8 @@ describe('CalendarDayBadgeComponent', () => {
         vi.restoreAllMocks();
     });
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [CalendarDayBadgeComponent], // Since it's standalone
         }).compileComponents();
 

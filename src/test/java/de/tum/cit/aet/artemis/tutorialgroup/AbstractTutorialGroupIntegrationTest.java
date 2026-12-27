@@ -32,7 +32,7 @@ import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
-import de.tum.cit.aet.artemis.core.util.CourseTestService;
+import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
@@ -108,7 +108,7 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
     protected ConversationUtilService conversationUtilService;
 
     @Autowired
-    protected CourseTestService courseTestService;
+    protected CourseRequestUtilService courseRequestUtilService;
 
     static final LocalDate FIRST_AUGUST_MONDAY = LocalDate.of(2022, 8, 1);
 

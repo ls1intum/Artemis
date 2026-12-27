@@ -11,8 +11,8 @@ describe('Plagiarism Sidebar Component', () => {
     let comp: PlagiarismSidebarComponent;
     let fixture: ComponentFixture<PlagiarismSidebarComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [PlagiarismSidebarComponent, MockPipe(ArtemisTranslatePipe)],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();

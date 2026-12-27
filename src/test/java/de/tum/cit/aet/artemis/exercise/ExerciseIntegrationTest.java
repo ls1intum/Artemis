@@ -214,12 +214,8 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         assertThat(statsForDashboardDTO.getNumberOfSubmissions().inTime()).isZero();
         assertThat(statsForDashboardDTO.getTotalNumberOfAssessments()).isZero();
         assertThat(statsForDashboardDTO.getNumberOfAutomaticAssistedAssessments().inTime()).isZero();
-
-        for (Exercise exercise : course.getExercises()) {
-            StatsForDashboardDTO stats = request.get("/api/exercise/exercises/" + exercise.getId() + "/stats-for-assessment-dashboard", HttpStatus.OK, StatsForDashboardDTO.class);
-            assertThat(stats.getNumberOfComplaints()).isZero();
-            assertThat(stats.getNumberOfMoreFeedbackRequests()).isZero();
-        }
+        assertThat(statsForDashboardDTO.getNumberOfComplaints()).isZero();
+        assertThat(statsForDashboardDTO.getNumberOfMoreFeedbackRequests()).isZero();
     }
 
     @Test
@@ -1324,13 +1320,13 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testResetExercise() throws Exception {
         List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, NUMBER_OF_TUTORS);
-        for (Course course : courses) {
-            for (Exercise exercise : course.getExercises()) {
-                request.delete("/api/exercise/exercises/" + exercise.getId() + "/reset", HttpStatus.OK);
-                assertThat(exercise.getStudentParticipations()).as("Student participations have been deleted").isEmpty();
-                assertThat(exercise.getTutorParticipations()).as("Tutor participations have been deleted").isEmpty();
-                assertThat(participationRepository.findWithIndividualDueDateByExerciseId(exercise.getId())).isEmpty();
-            }
+        List<Long> exerciseIds = courses.stream().flatMap(course -> course.getExercises().stream()).map(Exercise::getId).toList();
+        assertThat(exerciseIds).as("At least one exercise has participations before the reset")
+                .anySatisfy(exerciseId -> assertThat(participationRepository.countByExerciseId(exerciseId)).isPositive());
+
+        for (long exerciseId : exerciseIds) {
+            request.delete("/api/exercise/exercises/" + exerciseId + "/reset", HttpStatus.OK);
+            assertThat(participationRepository.countByExerciseId(exerciseId)).as("Student participations have been deleted").isZero();
         }
     }
 

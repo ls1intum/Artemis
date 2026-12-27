@@ -39,8 +39,8 @@ describe('CourseTrainingComponent', () => {
         currentTime: new Date(Date.now()).toISOString(),
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [CourseTrainingComponent],
             providers: [
                 provideHttpClient(),
@@ -58,17 +58,15 @@ describe('CourseTrainingComponent', () => {
                     },
                 },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                quizTrainingApi = TestBed.inject(QuizTrainingApi);
-                vi.spyOn(quizTrainingApi, 'getQuizTrainingLeaderboard').mockReturnValue(of(mockLeaderboardDTO));
-                vi.spyOn(quizTrainingApi, 'getLeaderboardSettings').mockReturnValue(of({ showInLeaderboard: true }));
+        }).compileComponents();
 
-                fixture = TestBed.createComponent(CourseTrainingComponent);
-                component = fixture.componentInstance;
-                fixture.detectChanges();
-            });
+        quizTrainingApi = TestBed.inject(QuizTrainingApi);
+        vi.spyOn(quizTrainingApi, 'getQuizTrainingLeaderboard').mockReturnValue(of(mockLeaderboardDTO));
+        vi.spyOn(quizTrainingApi, 'getLeaderboardSettings').mockReturnValue(of({ showInLeaderboard: true }));
+
+        fixture = TestBed.createComponent(CourseTrainingComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
     });
 
     afterEach(() => {

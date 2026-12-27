@@ -15,6 +15,7 @@ import { AttachmentVideoUnitService } from '../services/attachment-video-unit.se
 import { EditAttachmentVideoUnitComponent } from './edit-attachment-video-unit.component';
 import { AttachmentUpdateIntent, AttachmentVideoUnit } from '../../../shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { Attachment, AttachmentType } from '../../../shared/entities/attachment.model';
+import { CompetencyLectureUnitLink, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 
@@ -150,6 +151,19 @@ describe('EditAttachmentVideoUnitComponent', () => {
         expect(sentUpdate!.attachment).toBeDefined();
         expect(sentUpdate!.file).toBe(fakeFile);
         expect(sentUnit.attachmentUpdateIntent).toBe(AttachmentUpdateIntent.FILE_UPLOAD);
+    });
+
+    it('sends an empty list when the last competency is removed, because missing links mean unchanged', () => {
+        attachmentVideoUnit.competencyLinks = [new CompetencyLectureUnitLink({ id: 5, title: 'Sorting' } as CourseCompetency, attachmentVideoUnit, 1)];
+        updateAttachmentVideoUnitSpy.mockReturnValue(of(attachmentVideoUnit));
+        fixture.detectChanges();
+
+        fixture.componentInstance.updateAttachmentVideoUnit({
+            formProperties: { name: 'test', videoSource: attachmentVideoUnit.videoSource, competencyLinks: undefined },
+            fileProperties: {},
+        });
+
+        expect(updateAttachmentVideoUnitSpy.mock.calls[0][2].competencyLinks).toEqual([]);
     });
 
     it('should set form data correctly', async () => {
