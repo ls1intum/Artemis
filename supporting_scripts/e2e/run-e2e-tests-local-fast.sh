@@ -84,7 +84,7 @@ while [[ $# -gt 0 ]]; do
         --headed) PLAYWRIGHT_EXTRA_ARGS+=("--headed"); shift ;;
         --ui) PLAYWRIGHT_EXTRA_ARGS+=("--ui"); shift ;;
         --video) unset PLAYWRIGHT_VIDEO_MODE; shift ;;
-        --coverage) unset PLAYWRIGHT_COVERAGE; export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192"; shift ;;
+        --coverage) export PLAYWRIGHT_COVERAGE=on; export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192"; shift ;;
         --debug) DEBUG=true; shift ;;
         --filter)
             if [[ -z "$2" || "${2:0:1}" == "-" ]]; then
