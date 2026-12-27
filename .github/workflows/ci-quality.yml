@@ -84,8 +84,7 @@ jobs:
         run: ./gradlew verifyBuildscriptClasspathPins -x webapp
         if: ${{ !cancelled() }}
       # With `-PqueryIndex`, as in the packaged application, the queries come from the index that the build generates.
-      # The test classes are compiled for the checks above and below, so only this job does not pay for them again.
-      # `Build .war artifact` proves that the WARs hold this index.
+      # This job compiles the test classes for its other checks anyway. `Build .war artifact` proves that the WARs hold this index.
       - name: Indexed Repository Queries
         run: ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' --tests '*ExerciseHomeQueryPerformanceTest' -x webapp
         if: ${{ !cancelled() }}

@@ -142,6 +142,8 @@ jobs:
       - name: Select the E2E tests that this change needs
         id: select-e2e-tests
         if: inputs.select_e2e_tests
+        # Without a selection E2E runs the full suite, so a failure here must not stop the build.
+        continue-on-error: true
         env:
           BASE_BRANCH: ${{ inputs.base_branch }}
         run: |
@@ -205,8 +207,7 @@ jobs:
             echo "Offline build failed (likely an uncached dependency); retrying online to fetch it and repopulate the cache."
             ./gradlew -Pprod -Pwar bootWar roleWars verifyRoleDependencies ${{ inputs.is_release_build && '-Psbom' || '' }}
           fi
-      # The behaviour of the query index itself is tested in `Server Code Style` (ci-quality.yml), which compiles the tests
-      # anyway. This step proves that the packaged index is the generated one and that the packaged repositories work.
+      # Proves that the packaged index is the generated one and that the packaged repositories work.
       - name: Verify the packaged WARs
         run: |
           set -Eeuo pipefail
@@ -234,6 +235,11 @@ jobs:
           node .github/scripts/verify-war-client.mjs build/role-wars/Artemis-core.war
           node .github/scripts/verify-role-wars.mjs "${wars[0]}" build/role-wars ${{ inputs.is_release_build && '--sbom' || '--no-sbom' }}
           (cd build/role-wars && sha256sum Artemis-{core,buildagent,aiworker}.war > SHA256SUMS)
+      # `Server Code Style` (ci-quality.yml) runs these tests for every change, because it compiles the tests anyway. The WAR and
+      # the images of a release build are published without waiting for that job, so a release build runs them itself.
+      - name: Test the query index of a release build
+        if: inputs.is_release_build
+        run: ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' --tests '*ExerciseHomeQueryPerformanceTest' -x webapp
       - name: Upload dedicated WARs and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
