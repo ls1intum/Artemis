@@ -149,6 +149,22 @@ export class LectureManagementPage {
     }
 
     /**
+     * Opens the lecture form with the given unit opened in its content section, where changes are saved automatically.
+     */
+    async openUnitInLectureForm(courseId: number, lectureId: number, unitId: number) {
+        await this.page.goto(`/course-management/${courseId}/lectures/${lectureId}/edit?editUnit=${unitId}`);
+        await this.page.getByTestId('lecture-unit-edit-form').waitFor({ state: 'visible', timeout: 30_000 });
+    }
+
+    /**
+     * Closes the unit that is open in the lecture form, which happens only once its changes are saved.
+     */
+    async finishEditingUnit() {
+        await this.page.getByTestId('lecture-unit-done').click();
+        await expect(this.page.getByTestId('lecture-unit-edit-form')).toHaveCount(0);
+    }
+
+    /**
      * Opens the edit form of a file/video content unit.
      */
     async openAttachmentVideoUnitEditPage(courseId: number, lectureId: number, unitId: number) {
@@ -179,12 +195,12 @@ export class LectureManagementPage {
     }
 
     /**
-     * Submits the form that creates or edits a unit and waits until the server has saved it.
+     * Submits the form that creates a unit and waits until the server has saved it.
      * @param buttonId - The selector of the submit button. Defaults to '#submitButton'.
      */
     async submitUnit(buttonId = '#submitButton') {
         const responsePromise = this.page.waitForResponse(
-            (response) => /\/api\/lecture\/lectures\/\d+\/[\w-]+-units/.test(response.url()) && ['POST', 'PUT'].includes(response.request().method()),
+            (response) => /\/api\/lecture\/lectures\/\d+\/[\w-]+-units$/.test(response.url()) && response.request().method() === 'POST',
         );
         await this.page.click(buttonId);
         expect((await responsePromise).ok(), 'the unit is saved').toBe(true);

@@ -96,9 +96,9 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
     });
 
     test.describe('Update/change the competency linked to a lecture unit', () => {
-        test('Changes the competency linked to a lecture unit via UI', async ({ page, courseManagementAPIRequests, competencyManagement, lectureManagement }) => {
+        test('Changes the competency linked to a lecture unit via UI', async ({ page, courseManagementAPIRequests, lectureManagement, competencyManagement }) => {
             // Three `competencyManagement.goto` calls plus several navigations to the
-            // unit-management edit page accumulate well beyond the @fast 60s budget under
+            // lecture form accumulate well beyond the @fast 60s budget under
             // heavy multi-node load — even `test.slow()`'s 180s budget can be tight when
             // any single navigation stretches past 30s. Set an explicit 6-minute budget.
             test.setTimeout(360_000);
@@ -113,11 +113,10 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await page.getByRole('link', { name: 'Comp A ' + uid }).click();
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
 
-            await page.goto(`/course-management/${course.id}/lectures/${lecture.id}/unit-management/text-units/${textUnit.id}/edit`);
+            await lectureManagement.openUnitInLectureForm(course.id!, lecture.id!, textUnit.id!);
             await competencyManagement.setRelevance('Comp A ' + uid, 'notLinked');
             await competencyManagement.setRelevance('Comp B ' + uid, 'medium');
-
-            await lectureManagement.submitUnit();
+            await lectureManagement.finishEditingUnit();
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: 'Comp A ' + uid }).click();
@@ -131,8 +130,8 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
     });
 
     test.describe('Remove competency from a lecture unit', () => {
-        test('Unlinks a lecture unit from a competency via UI', async ({ page, courseManagementAPIRequests, competencyManagement, lectureManagement }) => {
-            // Two competencyManagement.goto calls + unit-management navigation + form save
+        test('Unlinks a lecture unit from a competency via UI', async ({ page, courseManagementAPIRequests, lectureManagement, competencyManagement }) => {
+            // Two competencyManagement.goto calls + navigation to the lecture form + save
             // routinely exceed the @fast 60s budget under heavy multi-node load. Triple it.
             test.slow();
             const title = makeCompetencyTitle('Unlink');
@@ -146,18 +145,13 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await page.getByRole('link', { name: title }).click();
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
 
-            await page.goto(`/course-management/${course.id}/lectures/${lecture.id}/unit-management/text-units/${textUnit.id}/edit`);
-
+            await lectureManagement.openUnitInLectureForm(course.id!, lecture.id!, textUnit.id!);
             await competencyManagement.setRelevance(title, 'notLinked');
-
-            await lectureManagement.submitUnit();
+            await lectureManagement.finishEditingUnit();
 
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: title }).click();
             await expect(page.getByRole('heading', { name: title })).toBeVisible();
-            // The client leaves the links out of the request when the last one is removed, and the server then keeps them. Once that is fixed,
-            // this test is reported as "Expected to fail, but passed": remove the marker then. It stands here, so that only this check may fail.
-            test.fail(true, 'Removing the last competency of a lecture unit is not saved');
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeHidden();
         });
     });

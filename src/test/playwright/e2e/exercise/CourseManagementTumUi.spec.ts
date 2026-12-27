@@ -77,7 +77,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await page.goto(`/course-management/${course.id}/grading`);
             await page.getByRole('button', { name: 'Graded', exact: true }).click();
             const presentations = page.locator('jhi-grading-presentations');
-            const number = presentations.getByLabel('Number', { exact: true });
+            const number = presentations.getByLabel('Number of Presentations', { exact: true });
             const weight = presentations.getByLabel('Combined Weight (%)', { exact: true });
             await number.fill('3');
             await weight.fill('20');
