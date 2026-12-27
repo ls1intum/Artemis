@@ -25,7 +25,6 @@
     <jhi-text-block-feedback-editor
         [textBlock]="textBlockRef().block!"
         [feedback]="textBlockRef().feedback!"
-        [class.active]="selected()"
         (click)="select(false)"
         (onFocus)="select(false)"
         (onClose)="unselect()"

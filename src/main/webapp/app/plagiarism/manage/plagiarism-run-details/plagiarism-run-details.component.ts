@@ -42,7 +42,8 @@ export class PlagiarismRunDetailsComponent extends PlagiarismAndTutorEffortDirec
     readonly plagiarismResultStats = input<PlagiarismResultStatsDTO>();
     readonly similaritySelected = output<Range>();
 
-    yScaleMax = 5;
+    /** Shows at least five pairs, so that a single pair does not fill the whole chart. */
+    readonly yScaleMax = computed(() => Math.max(5, ...this.chartEntries().map((entry) => entry.value)));
     totalDetectedPlagiarisms = 0;
     bucketDTOs: SimilarityRangeComparisonStateDTO[] = [];
 
@@ -52,7 +53,7 @@ export class PlagiarismRunDetailsComponent extends PlagiarismAndTutorEffortDirec
 
     readonly chartData = computed(() => singleSeriesChart(this.chartEntries(), this.resolvedColors()));
     readonly chartConfig = computed<TumAetUiBarChartConfig>(() => ({
-        yAxis: { max: this.yScaleMax, tickFormatter: this.yAxisTickFormatting },
+        yAxis: { max: this.yScaleMax(), tickFormatter: this.yAxisTickFormatting },
         tooltip: {
             title: (items) => {
                 const item = items[0];
