@@ -1,7 +1,7 @@
 import { Page, expect } from '@playwright/test';
 import { Dayjs } from 'dayjs';
-import { EXAM_DASHBOARD_TIMEOUT, RELOAD_RENDER_TIMEOUT } from '../../timeouts';
-import { setMonacoEditorContentByLocator } from '../../utils';
+import { RELOAD_RENDER_TIMEOUT } from '../../timeouts';
+import { setMonacoEditorContent } from '../../utils';
 
 /**
  * Navigates to a specific subpage of an exam via the exam management navigation sidebar.
@@ -39,27 +39,6 @@ export class ExamManagementPage {
     }
 
     /**
-     * Searches for an exam with the provided title.
-     * @param examTitle the title of the exam.
-     * @returns the row element of the found exam
-     */
-    async getExamRowRoot(examTitle: string) {
-        return this.page.locator('tr', { has: this.getExamSelector(examTitle) });
-    }
-
-    /** Opens the exam with this exam id. */
-    async openExam(examId: number) {
-        await this.page.locator(`#exam-${examId}-title`).click();
-    }
-
-    /**
-     * Clicks the create new exam button.
-     */
-    async createNewExam() {
-        await this.page.locator('[data-testid="create-exam"]').click();
-    }
-
-    /**
      * Returns the title element of the exam row.
      * @param examTitle the title to search for
      * @returns the element
@@ -69,46 +48,10 @@ export class ExamManagementPage {
     }
 
     /**
-     * Opens the exercise groups page.
-     */
-    async openExerciseGroups(examId?: number) {
-        await this.navigateToSubpage('exercise-groups', examId);
-    }
-
-    /**
-     * Opens the student registration page.
-     */
-    async openStudentRegistration(examId?: number) {
-        await this.navigateToSubpage('students', examId);
-    }
-
-    /**
      * Opens the exam assessment dashboard.
-     *
-     * Under heavy multi-node CI load the goto occasionally lands on `/courses` instead of
-     * the assessment-dashboard route — the assessment dashboard's lazy chunk fails to load
-     * and Angular's auth/router fall-back redirects to /courses. When that happens the
-     * downstream `clickExerciseDashboardButton` reloads /courses forever and ultimately
-     * times out. Verify the URL after navigation and re-issue the goto if it drifted.
      */
-    async openAssessmentDashboard(courseID: number, examID: number, timeout = EXAM_DASHBOARD_TIMEOUT) {
-        const expectedUrl = `/course-management/${courseID}/exams/${examID}/assessment-dashboard`;
-        const expectedPattern = new RegExp(`/course-management/${courseID}/exams/${examID}/assessment-dashboard(?:[/?#].*)?$`);
-        // Try up to twice — under multi-node CI load the first goto occasionally lands on
-        // `/courses` (assessment-dashboard chunk fails to load and Angular's fall-back redirect
-        // kicks in). Detecting the URL drift early lets us retry the navigation cleanly rather
-        // than letting downstream helpers reload the wrong page until they time out.
-        for (let attempt = 0; attempt < 2; attempt++) {
-            await this.page.goto(expectedUrl);
-            await this.page.waitForLoadState('domcontentloaded');
-            if (expectedPattern.test(this.page.url())) {
-                return;
-            }
-        }
-        // Both attempts drifted (typically to /courses). Fail loudly with an actionable
-        // message rather than returning silently and letting a downstream helper time out
-        // against the wrong page — matching the throw-on-miss behaviour of `openExam`.
-        throw new Error(`openAssessmentDashboard: expected URL matching ${expectedUrl} but landed at ${this.page.url()}`);
+    async openAssessmentDashboard(courseID: number, examID: number) {
+        await this.page.goto(`/course-management/${courseID}/exams/${examID}/assessment-dashboard`);
     }
 
     /**
@@ -146,21 +89,18 @@ export class ExamManagementPage {
 
     async checkQuizSubmission(courseID: number, examID: number, username: string, score: string) {
         await this.page.goto(`/course-management/${courseID}/exams/${examID}/students`);
-        await this.page.waitForLoadState('domcontentloaded');
         const row = this.page.locator('tbody tr', { hasText: username }).first();
-        await row.waitFor({ state: 'visible' });
         await row.getByRole('link', { name: 'View exam' }).click();
         await this.page.getByTestId('student-exam-summary-link').click();
-        await expect(this.page.locator('[data-testid="exercise-result-score"]')).toHaveText(score, { useInnerText: true });
+        await expect(this.page.getByTestId('exercise-result-score')).toHaveText(score, { useInnerText: true });
     }
 
     async openAnnouncementDialog() {
-        await this.page.locator('[data-testid="announcement-create-button"]').click();
+        await this.page.getByTestId('announcement-create-button').click();
     }
 
     async typeAnnouncementMessage(message: string) {
-        const modalContent = this.page.getByRole('dialog').first();
-        await setMonacoEditorContentByLocator(this.page, modalContent, message, { formMayStillLoad: false });
+        await setMonacoEditorContent(this.page.getByRole('dialog'), message);
     }
 
     async verifyAnnouncementContent(announcementTime: Dayjs, message: string, authorUsername: string) {
@@ -179,7 +119,7 @@ export class ExamManagementPage {
     }
 
     async openEditWorkingTimeDialog() {
-        await this.page.locator('[data-testid="edit-working-time-button"]').click();
+        await this.page.getByTestId('edit-working-time-button').click();
     }
 
     async changeExamWorkingTime(newWorkingTime: any) {
@@ -195,8 +135,8 @@ export class ExamManagementPage {
     }
 
     async verifyExamWorkingTimeChange(previousWorkingTime: any, newWorkingTime: any) {
-        await expect(this.page.locator('[data-testid="old-time"]').getByText(previousWorkingTime)).toBeVisible();
-        await expect(this.page.locator('[data-testid="new-time"]').getByText(newWorkingTime)).toBeVisible();
+        await expect(this.page.getByTestId('old-time').getByText(previousWorkingTime)).toBeVisible();
+        await expect(this.page.getByTestId('new-time').getByText(newWorkingTime)).toBeVisible();
     }
 
     async confirmWorkingTimeChange(examTitle: string) {

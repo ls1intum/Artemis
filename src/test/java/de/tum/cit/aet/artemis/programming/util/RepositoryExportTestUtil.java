@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.programming.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -10,16 +9,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 import org.apache.commons.io.FileUtils;
 import org.awaitility.Awaitility;
@@ -300,36 +295,6 @@ public final class RepositoryExportTestUtil {
         LocalVCTestRepository testsRepository = trackRepository(localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey, testsRepositorySlug));
 
         return new BaseRepositories(templateRepository, solutionRepository, testsRepository);
-    }
-
-    /**
-     * Verify that the given ZIP contains the expected paths and that each of them is non-empty.
-     * Convenience wrapper used by export tests where only a subset check is needed.
-     *
-     * @param zipBytes      exported ZIP payload
-     * @param expectedPaths set of expected path entries in the ZIP
-     */
-    public static void assertZipContainsFiles(byte[] zipBytes, Set<String> expectedPaths) throws IOException {
-        Set<String> remaining = new HashSet<>(expectedPaths);
-
-        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
-            ZipEntry e;
-            while ((e = zis.getNextEntry()) != null) {
-                if (!e.isDirectory() && remaining.contains(e.getName())) {
-                    byte[] content = zis.readAllBytes();
-                    assertThat(content).isNotNull();
-                    assertThat(content.length).isGreaterThan(0);
-                    // basic sanity for text files
-                    if (e.getName().endsWith(".java") || e.getName().endsWith(".md") || e.getName().endsWith(".xml")) {
-                        assertThat(new String(content, StandardCharsets.UTF_8)).isNotBlank();
-                    }
-                    remaining.remove(e.getName());
-                }
-            }
-        }
-
-        assertThat(remaining).as("missing expected entries in export").isEmpty();
-        assertThat(zipBytes.length).isGreaterThan(100);
     }
 
     /**

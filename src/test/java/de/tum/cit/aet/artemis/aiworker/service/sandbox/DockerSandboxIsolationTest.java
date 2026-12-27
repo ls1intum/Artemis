@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.exception.NotFoundException;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.artemis.aiworker.config.DockerConfiguration;
 
 /** Uses an operator/CI-selected immutable test image; no image pull or shared-server mutation inside tests. */
 @EnabledIfEnvironmentVariable(named = "AI_WORKER_TEST_IMAGE", matches = "sha256:[a-f0-9]{64}")
+@ResourceLock(SandboxTestPolicy.SANDBOX_RESOURCE)
 class DockerSandboxIsolationTest {
 
     private DockerClient docker;

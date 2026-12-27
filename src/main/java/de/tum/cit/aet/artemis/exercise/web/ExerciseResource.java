@@ -3,9 +3,7 @@ package de.tum.cit.aet.artemis.exercise.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -27,7 +25,6 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.TutorParticipationService;
@@ -58,7 +55,6 @@ import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.api.ExamDateApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.EntityDeletionProgressDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionSummaryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDetailsDTO;
@@ -488,17 +484,7 @@ public class ExerciseResource {
         // the page offers the AI feedback request based on these, and the config is lazy
         courseAthenaConfigRepository.attachToCourseOf(exercise);
 
-        List<StudentParticipation> participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.id());
-        // normally we only have one participation here (only in case of practice mode,
-        // there could be two)
-        exercise.setStudentParticipations(new HashSet<>());
-        for (StudentParticipation participation : participations) {
-            // By filtering the results available yet, they can become null for the
-            // exercise.
-            exercise.filterResultsForStudents(participation);
-            participation.getSubmissions().stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).forEach(Result::filterSensitiveInformation);
-            exercise.addParticipation(participation);
-        }
+        var participations = participationService.findStudentDetails(exercise, user.id());
 
         if (exercise instanceof QuizExercise quizExercise) {
             quizExercise.setQuizBatches(null);
@@ -514,7 +500,7 @@ public class ExerciseResource {
         // students are told why a push is not built, which needs the build time window of the exercise
         BuildTimeWindow buildTimeWindow = exercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(exerciseId)
                 : null;
-        return ResponseEntity.ok(new ExerciseDetailsDTO(ExerciseDetailsExerciseDTO.of(exercise, buildTimeWindow), plagiarismCaseInfo));
+        return ResponseEntity.ok(new ExerciseDetailsDTO(ExerciseDetailsExerciseDTO.of(exercise, buildTimeWindow, participations), plagiarismCaseInfo));
     }
 
     /**

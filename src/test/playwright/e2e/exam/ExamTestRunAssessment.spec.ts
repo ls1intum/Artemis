@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { EXAM_DASHBOARD_TIMEOUT } from '../../support/timeouts';
 
-const course = { id: SEED_COURSES.examTestRun.id } as any;
+const course = SEED_COURSES.examTestRun;
 
 /**
  * An instructor who tries an exam out with a test run also assesses it, to see the assessment from the tutors' side: the test run shows on the
@@ -15,10 +15,7 @@ const course = { id: SEED_COURSES.examTestRun.id } as any;
 test.describe('Exam test run assessment', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The instructor assesses the answer of a test run and finds the result in its summary', async ({
         page,

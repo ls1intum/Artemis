@@ -26,9 +26,9 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.test_repository.ConversationTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationFactory;
-import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.util.TestEntityStore;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -63,7 +63,7 @@ public class LectureUtilService {
     private static final ZonedDateTime futureFutureTimestamp = ZonedDateTime.now().plusDays(2);
 
     @Autowired
-    private CourseTestRepository courseRepo;
+    private TestEntityStore testEntityStore;
 
     @Autowired
     private LectureTestRepository lectureRepo;
@@ -110,7 +110,7 @@ public class LectureUtilService {
         Lecture lecture = new Lecture();
         lecture.setDescription("Test Lecture");
         lecture.setCourse(course);
-        courseRepo.saveWithDefaultConfigurations(course);
+        testEntityStore.store(course);
         if (saveLecture) {
             lectureRepo.save(lecture);
         }

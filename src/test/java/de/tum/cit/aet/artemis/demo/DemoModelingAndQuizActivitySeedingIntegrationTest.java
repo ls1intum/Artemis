@@ -54,7 +54,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizStatisticsService;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 /**
  * Tests the past activity that the {@code demo} profile seeds into the modeling and quiz exercises of the demo course: a modeling exercise whose submissions wait for their
@@ -63,7 +63,7 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * Like {@link DemoDataSeedingIntegrationTest}, the tests seed the shared test database and rely on seeding being idempotent, which is why every test seeds first and the tests
  * must not run in parallel.
  */
-class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The titles identify the demo exercises on every startup, so they are spelled out here: renaming one would create the exercise a second time on existing demo instances.
     private static final String ONGOING_MODELING_TITLE = "Class Diagram: Library Management System";

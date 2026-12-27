@@ -44,22 +44,6 @@ export function getApollonDiagramResource(apollonDiagramId: Signal<number | unde
  *
  *
  * Creates a reactive HTTP resource that automatically refetches when signals change.
- * @param diagramId
- */
-export function getDiagramTitleResource(diagramId: Signal<number | undefined> | number): HttpResourceRef<string | undefined> {
-    return httpResource.text(() => {
-        const diagramIdValue = typeof diagramId === 'function' ? diagramId() : diagramId;
-        if (diagramIdValue === undefined) {
-            return undefined;
-        }
-        return `${BASE_PATH}/api/modeling/apollon-diagrams/${diagramIdValue}/title`;
-    });
-}
-
-/**
- *
- *
- * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
  */
 export function getDiagramsByCourseResource(courseId: Signal<number | undefined> | number): HttpResourceRef<Array<ApollonDiagram> | undefined> {

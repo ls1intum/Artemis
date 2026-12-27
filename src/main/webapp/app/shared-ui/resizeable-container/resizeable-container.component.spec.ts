@@ -14,8 +14,8 @@ describe('ResizeableContainerComponent', () => {
 
     const divider = (): HTMLElement | null => fixture.nativeElement.querySelector('[data-testid="resizeable-container-divider"]');
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({}).compileComponents();
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({}).compileComponents();
     });
 
     beforeEach(() => {

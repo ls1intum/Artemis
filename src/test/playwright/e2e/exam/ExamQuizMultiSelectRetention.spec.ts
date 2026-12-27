@@ -18,7 +18,7 @@ import { SEED_COURSES } from '../../support/seedData';
  * earlier answer is NOT lost - both options stay selected, and both survive a second save + reload. Before the fix,
  * the additive click after the reload dropped the first option.
  */
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 test.describe('Exam quiz multiple-choice add-to-saved-selection retention', { tag: '@slow' }, () => {
     let exam: Exam;
@@ -85,8 +85,5 @@ test.describe('Exam quiz multiple-choice add-to-saved-selection retention', { ta
         await expect(option(3)).not.toHaveClass(/selected/);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });

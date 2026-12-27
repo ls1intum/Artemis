@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { readResponseJson } from '../../support/utils';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 const imagesPdf = path.resolve(__dirname, '../../../../test/resources/test-data/exam-users/studentsWithImages.pdf');
 
 /** The PDF holds one image for each of these registration numbers. The numbers are unique, so the students are accounts of this test. */
@@ -21,7 +21,10 @@ const students = [
  * An instructor uploads a PDF with the pictures of the students: each picture belongs to the registered student with the registration number next
  * to it, and is shown in the list of students afterwards. Pictures of students that are not registered for the exam are counted as not found.
  */
-test.describe.serial('Exam student images', { tag: '@slow' }, () => {
+test.describe('Exam student images', { tag: '@slow' }, () => {
+    // The registration numbers of the PDF are unique, so only one test at a time can have the students.
+    test.describe.configure({ mode: 'default' });
+
     let exam: Exam | undefined;
 
     test.beforeEach('Create the students with their registration numbers', async ({ login, userManagementAPIRequests }) => {
@@ -49,7 +52,7 @@ test.describe.serial('Exam student images', { tag: '@slow' }, () => {
 
     async function uploadImages(page: Page) {
         await page.getByRole('button', { name: 'Logistics' }).click();
-        await page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Upload images' }).last().click();
+        await page.getByTestId('exam-students-menu-item').filter({ hasText: 'Upload images' }).last().click();
         const dialog = page.getByRole('dialog');
         await dialog.locator('#importPDF').setInputFiles(imagesPdf);
         await expect(dialog.locator('#import')).toBeEnabled();

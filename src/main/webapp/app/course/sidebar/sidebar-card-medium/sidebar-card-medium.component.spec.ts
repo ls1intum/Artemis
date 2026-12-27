@@ -14,9 +14,9 @@ describe('SidebarCardMediumComponent', () => {
     let fixture: ComponentFixture<SidebarCardMediumComponent>;
     let router: MockRouter;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         router = new MockRouter();
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [MockModule(RouterModule), SidebarCardMediumComponent, SidebarCardItemComponent, MockRouterLinkDirective],
             providers: [
                 { provide: Router, useValue: router },
@@ -118,6 +118,20 @@ describe('SidebarCardMediumComponent', () => {
         it('should not mark the group card as selected when no item is open', () => {
             expect(cardClasses()).not.toContain('bg-group-selected');
         });
+    });
+
+    it('lets the exercise link navigate without an intermediate parent route when an exercise is selected', async () => {
+        fixture.componentRef.setInput('sidebarType', 'exercise');
+        fixture.componentRef.setInput('itemSelected', true);
+        fixture.detectChanges();
+        const refresh = vi.spyOn(component, 'refreshChildComponent').mockImplementation(() => {});
+        const storeSelection = vi.spyOn(component, 'storeTargetComponentSubRoute');
+
+        fixture.nativeElement.querySelector('#test-sidebar-card-medium a').click();
+        await fixture.whenStable();
+
+        expect(storeSelection).toHaveBeenCalledOnce();
+        expect(refresh).not.toHaveBeenCalled();
     });
 
     it('should store target subroute and refresh on click when previously an item was selected', async () => {

@@ -34,13 +34,13 @@ describe('IrisEnabledComponent', () => {
         applicationRateLimitDefaults: { requests: 50, timeframeHours: 12 },
     };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         const mockIrisSettingsService = {
             getCourseSettingsWithRateLimit: vi.fn(),
             updateCourseSettings: vi.fn(),
         };
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [IrisEnabledComponent, TranslatePipeMock],
             providers: [provideRouter([]), { provide: IrisSettingsService, useValue: mockIrisSettingsService }, { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();

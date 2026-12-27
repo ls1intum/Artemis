@@ -45,7 +45,11 @@ public class ConversationManagementResource {
      * @param course the course to check
      */
     void checkCommunicationEnabledElseThrow(Course course) {
-        if (course.getCourseInformationSharingConfiguration() == CourseInformationSharingConfiguration.DISABLED) {
+        checkCommunicationEnabledElseThrow(course.getCourseInformationSharingConfiguration());
+    }
+
+    void checkCommunicationEnabledElseThrow(CourseInformationSharingConfiguration configuration) {
+        if (!configuration.isAnyCommunicationEnabled()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Messaging is not enabled for this course");
         }
     }

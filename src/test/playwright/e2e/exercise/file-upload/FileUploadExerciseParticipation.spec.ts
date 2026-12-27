@@ -7,7 +7,7 @@ import { FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload
 import { SEED_COURSES } from '../../../support/seedData';
 import { readResponseJson } from '../../../support/utils';
 
-const course = { id: SEED_COURSES.exerciseParticipation.id } as any;
+const course = SEED_COURSES.exerciseParticipation;
 
 test.describe('File upload exercise participation', { tag: '@fast' }, () => {
     let exercise: FileUploadExercise;

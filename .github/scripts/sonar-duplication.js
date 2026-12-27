@@ -3,7 +3,9 @@ const { verifyFork } = require('./sonar-pr.js');
 const project = 'ls1intum_Artemis';
 const metrics = ['new_duplicated_lines', 'new_duplicated_blocks', 'new_lines'];
 // Keep these roots aligned with sonar.sources in gradle/sonar.gradle.
-const sourcePath = /^src\/(?:main\/(?:java|resources|webapp)|core|buildagent|aiworker|worker)(?:\/|$)/;
+const sourceRoot = /^src\/(?:main\/(?:java|resources|webapp)|core|buildagent|aiworker|worker)(?:\/|$)/;
+// The specs lie beside the client code, but sonar.exclusions leaves them out, so Sonar reports no metrics for them.
+const isAnalyzedSource = (file) => sourceRoot.test(file) && !file.endsWith('.spec.ts');
 
 async function hasNoSonarSourceChanges(github, repo, pull, fetchImpl) {
     // GitHub's pull request files endpoint lists at most 3,000 files.
@@ -16,7 +18,7 @@ async function hasNoSonarSourceChanges(github, repo, pull, fetchImpl) {
 
     const paths = files.flatMap(({ filename, previous_filename: previous }) => (previous === undefined ? [filename] : [filename, previous]));
     if (paths.some((path) => typeof path !== 'string' || path.length === 0)) return false;
-    const sources = paths.filter((path) => sourcePath.test(path));
+    const sources = paths.filter(isAnalyzedSource);
     if (sources.length === 0) return true;
 
     // Sonar analyzes some YAML resources (e.g. application.yml) but omits others. Check the PR's

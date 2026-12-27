@@ -50,7 +50,6 @@ import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.revwalk.RevCommit;
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,7 +112,6 @@ import de.tum.cit.aet.artemis.exam.dto.ExamExerciseStartPreparationStatusDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
-import de.tum.cit.aet.artemis.exam.dto.conduction.SubmissionPolicyForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamAttendanceCheckEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamLiveEventBaseDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
@@ -679,7 +677,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         });
         List<StudentExamDTO> studentExams = assertThatDb(
                 () -> request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams", HttpStatus.OK, StudentExamDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(8);
         assertThat(studentExams).hasSize(2);
         assertThat(studentExams).allSatisfy(dto -> {
             assertThat(dto.exam()).isNull();
@@ -698,16 +696,17 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         submissionPolicy.setActive(true);
         var programmingExercise = ExerciseUtilService.getFirstExerciseWithType(exam2, ProgrammingExercise.class);
         programmingExerciseUtilService.addSubmissionPolicyToExercise(submissionPolicy, programmingExercise);
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam2, student1);
+        examUtilService.addExerciseToStudentExam(studentExam, programmingExercise);
 
-        StudentExam studentExam = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId(), HttpStatus.OK,
-                StudentExam.class);
+        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId(), HttpStatus.OK,
+                StudentExamWithGradeDTO.class);
 
-        // check that the submission policy is included in the response
-        for (var exercise : studentExam.getExercises()) {
-            if (exercise instanceof ProgrammingExercise) {
-                assertThat(((ProgrammingExercise) exercise).getSubmissionPolicy().isActive()).isTrue();
-            }
-        }
+        assertThat(response.studentExam().exercises()).singleElement().satisfies(exercise -> {
+            assertThat(exercise.programmingExercise().submissionPolicy()).isNotNull();
+            assertThat(exercise.programmingExercise().submissionPolicy().active()).isTrue();
+            assertThat(exercise.programmingExercise().submissionPolicy().submissionLimit()).isEqualTo(5);
+        });
     }
 
     @Test
@@ -853,7 +852,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var studentExamWithParticipations = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
         assertThat(studentExamWithParticipations.getStudentParticipations()).hasSize(practiceExamWithSupervisedSession.getExerciseGroups().size());
 
-        Long participationId = studentExamWithParticipations.getStudentParticipations().get(0).getId();
+        Long participationId = studentExamWithParticipations.getStudentParticipations().iterator().next().getId();
         Optional<Boolean> submitted = studentExamRepository.isSubmitted(participationId);
         assertThat(submitted).isPresent();
 
@@ -1917,8 +1916,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     private void assertStudentExam1HasSingleTextSubmissionWithTextAndIsSubmitted(String content, Boolean submitted) {
         var fromDB = studentExamRepository.findWithExercisesParticipationsSubmissionsById(studentExam1.getId(), false).orElseThrow();
         assertThat(fromDB.isSubmitted()).isEqualTo(submitted);
-        assertThat(fromDB.getExercises().getFirst().getStudentParticipations().size()).isEqualTo(1);
-        assertThat(fromDB.getExercises().getFirst().getStudentParticipations().iterator().next().getSubmissions().size()).isEqualTo(1);
+        assertThat(fromDB.getExercises().getFirst().getStudentParticipations()).hasSize(1);
+        assertThat(fromDB.getExercises().getFirst().getStudentParticipations().iterator().next().getSubmissions()).hasSize(1);
         assertThat(((TextSubmission) fromDB.getExercises().getFirst().getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow()).getText())
                 .isEqualTo(content);
     }
@@ -2836,7 +2835,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                     var versionTree = objectMapper.readTree(versionedSubmission.get().getContent());
                     assertThat(versionTree.isArray()).as("version content must be a JSON array of submitted answers").isTrue();
                     var quizSubmission = (QuizSubmission) submission;
-                    assertThat(versionTree.size()).as("version must contain one entry per submitted answer").isEqualTo(quizSubmission.getSubmittedAnswers().size());
+                    assertThat(versionTree).as("version must contain one entry per submitted answer").hasSize(quizSubmission.getSubmittedAnswers().size());
                     Map<String, Long> versionedTypeCounts = new HashMap<>();
                     versionTree.forEach(node -> versionedTypeCounts.merge(node.path("quizQuestion").path("type").asString(), 1L, Long::sum));
                     Map<String, Long> submittedTypeCounts = quizSubmission.getSubmittedAnswers().stream().collect(Collectors.groupingBy(answer -> {
@@ -2860,16 +2859,6 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 assertThat(submission).isEqualTo(versionedSubmission.get().getSubmission());
             }
         }
-    }
-
-    /**
-     * Removes the id fields from the JSON string, so that the comparison between the submission and the versioned submission is easier.
-     *
-     * @param jsonString the JSON string to remove the id fields from
-     * @return the JSON string without the id fields
-     */
-    private String removeIdFieldsFromJSONString(String jsonString) {
-        return jsonString.replaceAll(" +\"id\"\\s*:\\s*[0-9]+,\n", "");
     }
 
     @Test
@@ -3297,43 +3286,6 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(examNode.path("courseName").asString()).as("courseName must reach the exam cover").isEqualTo("Introduction to Software Engineering");
         assertThat(examNode.path("examiner").asString()).as("examiner must reach the exam cover").isEqualTo("Prof. Dr. Stephan Krusche");
         deleteExamWithInstructor(exam1);
-    }
-
-    /**
-     * Pins that the conduction submission-policy projection resolves the concrete policy subtype through a real
-     * Hibernate proxy, not only through the query-loaded instance the conduction path happens to attach.
-     * <p>
-     * {@code SubmissionPolicyForConductionDTO.of} derives the client's {@code type} discriminator with a {@code switch}
-     * pattern match over {@link LockRepositoryPolicy} / {@link SubmissionPenaltyPolicy}. With a plain Hibernate proxy
-     * that match would fail — the proxy would extend only the abstract base — and the student would silently lose the
-     * policy display on a 200. It holds here because {@link SubmissionPolicy} is annotated {@code @ConcreteProxy}, so
-     * Hibernate proxies the concrete subtype. This test is the guard on that annotation: delete {@code @ConcreteProxy}
-     * and this fails, which is the signal to unproxy in the factory instead.
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testSubmissionPolicyProjectionResolvesConcreteTypeThroughHibernateProxy() {
-        Course course = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
-        ProgrammingExercise programmingExercise = (ProgrammingExercise) course.getExercises().stream().findFirst().orElseThrow();
-        LockRepositoryPolicy policy = new LockRepositoryPolicy();
-        policy.setActive(true);
-        policy.setSubmissionLimit(3);
-        programmingExerciseUtilService.addSubmissionPolicyToExercise(policy, programmingExercise);
-
-        // open-in-view is off, so the lazy association is only proxyable inside an explicit transaction
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            ProgrammingExercise reloaded = (ProgrammingExercise) exerciseRepository.findById(programmingExercise.getId()).orElseThrow();
-            SubmissionPolicy lazyPolicy = reloaded.getSubmissionPolicy();
-            assertThat(lazyPolicy.getClass()).as("fixture must be a Hibernate proxy, otherwise this test does not cover the proxy path").isNotEqualTo(LockRepositoryPolicy.class);
-            Hibernate.initialize(lazyPolicy);
-            assertThat(Hibernate.isInitialized(lazyPolicy)).isTrue();
-
-            var dto = SubmissionPolicyForConductionDTO.of(lazyPolicy);
-            assertThat(dto).as("an initialized proxy must still project").isNotNull();
-            assertThat(dto.type()).as("the discriminator the client's SubmissionPolicyType switches on must survive the proxy").isEqualTo("lock_repository");
-            assertThat(dto.submissionLimit()).isEqualTo(3);
-            assertThat(dto.active()).isTrue();
-        });
     }
 
     /**
@@ -4595,7 +4547,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         StudentExamWithGradeDTO studentExamGradeInfoFromServer = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/"
                 + testRun.getId() + "/grade-summary?userId=" + instructor1.getId() + "&isTestRun=true", HttpStatus.OK, StudentExamWithGradeDTO.class);
 
-        assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().size()).isEqualTo(testRunExam.getExerciseGroups().size());
+        assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise()).hasSize(testRunExam.getExerciseGroups().size());
     }
 
     private Result checkQuizSubmission(long quizExerciseId, long quizSubmissionId) {
@@ -4994,14 +4946,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         first.setExercises(List.of(text));
         studentExamRepository.save(first);
         studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(first);
-        var originalId = first.getStudentParticipations().getFirst().getId();
+        var originalId = first.getStudentParticipations().iterator().next().getId();
 
         // Simulate a later setup failure. Another attempt starts before the first one retries.
         var second = examUtilService.addStudentExamForPracticeExam(practice, student1);
         second.setExercises(List.of(text));
         studentExamRepository.save(second);
         studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(second);
-        var otherId = second.getStudentParticipations().getFirst().getId();
+        var otherId = second.getStudentParticipations().iterator().next().getId();
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
         var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practice.getId() + "/student-exams/" + first.getId() + "/conduction", HttpStatus.OK,

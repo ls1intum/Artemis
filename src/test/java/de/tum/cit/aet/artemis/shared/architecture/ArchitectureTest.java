@@ -61,6 +61,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -198,6 +199,16 @@ class ArchitectureTest extends AbstractArchitectureTest {
         ArchRule noJunitJupiterAssertions = noClasses().should().dependOnClassesThat().haveNameMatching("org.junit.jupiter.api.Assertions");
 
         noJunitJupiterAssertions.check(testClasses);
+    }
+
+    @Test
+    void testDisabledTestsStateTheReason() {
+        String reason = "a disabled test without a reason is never enabled again. Fix or delete the test, or state in the annotation what has to happen before it can run.";
+        DescribedPredicate<JavaAnnotation<?>> disabledWithoutReason = DescribedPredicate.describe("@Disabled without a reason",
+                annotation -> annotation.getRawType().isEquivalentTo(Disabled.class) && annotation.get("value").map(Object::toString).orElse("").isBlank());
+
+        noClasses().should().beAnnotatedWith(disabledWithoutReason).because(reason).check(testClasses);
+        noMethods().should().beAnnotatedWith(disabledWithoutReason).because(reason).check(testClasses);
     }
 
     @Test
@@ -514,7 +525,6 @@ class ArchitectureTest extends AbstractArchitectureTest {
             "de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission.plagiarismComparison",
             "de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation.programmingExercise",
             "de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation.programmingExercise",
-            "de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy.programmingExercise",
             "de.tum.cit.aet.artemis.quiz.domain.QuizPointStatistic.pointCounters", "de.tum.cit.aet.artemis.quiz.domain.QuizQuestionStatistic.quizQuestion",
             "de.tum.cit.aet.artemis.text.domain.TextBlock.feedback", "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup.tutorialGroupChannel",
             "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup.tutorialGroupSchedule", "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule.tutorialGroup");

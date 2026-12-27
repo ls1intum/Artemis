@@ -20,8 +20,8 @@ describe('ExamBarComponent', () => {
     let fixture: ComponentFixture<ExamBarComponent>;
     let comp: ExamBarComponent;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [LocalStorageService, SessionStorageService, { provide: TranslateService, useClass: MockTranslateService }, MockProvider(AlertService), provideHttpClient()],
         }).compileComponents();
 

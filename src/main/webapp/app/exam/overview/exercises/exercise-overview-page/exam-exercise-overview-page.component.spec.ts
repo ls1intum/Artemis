@@ -27,8 +27,8 @@ describe('ExamExerciseOverviewPageComponent', () => {
     let comp: ExamExerciseOverviewPageComponent;
     let studentExam: StudentExam;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 LocalStorageService,
                 SessionStorageService,

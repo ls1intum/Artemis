@@ -50,7 +50,7 @@ class PyrisStruggleInterventionExecutionDTOTest {
         // hints MUST be present and empty -- NON_EMPTY would have dropped hints:[], breaking the Pyris contract
         assertThat(node.get("episode").has("hints")).isTrue();
         assertThat(node.get("episode").get("hints").isArray()).isTrue();
-        assertThat(node.get("episode").get("hints").size()).isEqualTo(0);
+        assertThat(node.get("episode").get("hints")).isEmpty();
     }
 
     @Test

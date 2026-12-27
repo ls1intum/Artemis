@@ -94,10 +94,18 @@ public class TutorLeaderboardService {
      */
     public List<TutorLeaderboardDTO> getExerciseLeaderboard(Exercise exercise) {
         var tutorLeaderboardAssessments = resultRepository.findTutorLeaderboardAssessmentByExerciseId(exercise.getId());
-        var tutorLeaderboardComplaints = complaintRepository.findTutorLeaderboardComplaintsByExerciseId(exercise.getId());
-        var tutorLeaderboardMoreFeedbackRequests = complaintRepository.findTutorLeaderboardMoreFeedbackRequestsByExerciseId(exercise.getId());
-        var tutorLeaderboardComplaintResponses = complaintRepository.findTutorLeaderboardComplaintResponsesByExerciseId(exercise.getId());
-        var tutorLeaderboardAnsweredMoreFeedbackRequests = complaintRepository.findTutorLeaderboardAnsweredMoreFeedbackRequestsByExerciseId(exercise.getId());
+        var assessors = complaintRepository.countByAssessorForExercise(exercise.getId());
+        var reviewers = complaintRepository.countByReviewerForExercise(exercise.getId());
+        // Every row belongs to this exercise, so each count has the same point weight.
+        double points = exercise.getMaxPoints();
+        var tutorLeaderboardComplaints = assessors.stream().map(row -> new TutorLeaderboardComplaintsDTO(row.userId(), row.complaints(), row.accepted(), row.accepted() * points))
+                .toList();
+        var tutorLeaderboardMoreFeedbackRequests = assessors.stream()
+                .map(row -> new TutorLeaderboardMoreFeedbackRequestsDTO(row.userId(), row.feedbackRequests(), row.unanswered(), row.unanswered() * points)).toList();
+        var tutorLeaderboardComplaintResponses = reviewers.stream().map(row -> new TutorLeaderboardComplaintResponsesDTO(row.userId(), row.complaints(), row.complaints() * points))
+                .toList();
+        var tutorLeaderboardAnsweredMoreFeedbackRequests = reviewers.stream()
+                .map(row -> new TutorLeaderboardAnsweredMoreFeedbackRequestsDTO(row.userId(), row.feedbackRequests(), row.feedbackRequests() * points)).toList();
         return aggregateTutorLeaderboardData(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), tutorLeaderboardAssessments, tutorLeaderboardComplaints,
                 tutorLeaderboardMoreFeedbackRequests, tutorLeaderboardComplaintResponses, tutorLeaderboardAnsweredMoreFeedbackRequests, exercise.isExamExercise());
     }

@@ -27,14 +27,14 @@ describe('Plagiarism Run Details', () => {
         similarityDistribution: [24, 18, 16, 13, 7, 9, 5, 4, 0, 1],
     } as any;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         TestBed.overrideComponent(PlagiarismRunDetailsComponent, {
             set: {
                 imports: [DatePipe, ArtemisDatePipe, ArtemisTranslatePipe],
                 schemas: [CUSTOM_ELEMENTS_SCHEMA],
             },
         });
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             schemas: [NO_ERRORS_SCHEMA],
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
@@ -220,7 +220,7 @@ describe('Plagiarism Run Details', () => {
 
         it('defines ten similarity ranges and highlights the two highest in red', () => {
             expect(comp.chartLabels).toEqual(['[0%-10%)', '[10%-20%)', '[20%-30%)', '[30%-40%)', '[40%-50%)', '[50%-60%)', '[60%-70%)', '[70%-80%)', '[80%-90%)', '[90%-100%]']);
-            expect(comp.chartColors()).toEqual([...Array(8).fill(GraphColors.LIGHT_BLUE), GraphColors.RED, GraphColors.RED]);
+            expect(comp.chartColors).toEqual([...Array(8).fill(GraphColors.LIGHT_BLUE), GraphColors.RED, GraphColors.RED]);
         });
 
         it('counts confirmed, denied and open comparisons per similarity range', () => {
@@ -297,9 +297,17 @@ describe('Plagiarism Run Details', () => {
         it('caps the value axis, shows integer ticks only and prints the raw count on each bar', () => {
             const config = comp.chartConfig();
 
-            expect(config.yAxis!.max).toBe(comp.yScaleMax);
+            expect(config.yAxis!.max).toBe(comp.yScaleMax());
             expect(config.yAxis!.tickFormatter).toBe(comp.yAxisTickFormatting);
             expect(config.dataLabels!.formatter!(3, { seriesIndex: 0, index: 0, label: '[0%-10%)', value: 3 })).toBe('3');
+        });
+
+        it('raises the value axis above five pairs so that no bar is cut', () => {
+            comp.updateChartDataSet([2, 1]);
+            expect(comp.chartConfig().yAxis!.max).toBe(5);
+
+            comp.updateChartDataSet([12, 1]);
+            expect(comp.chartConfig().yAxis!.max).toBe(12);
         });
 
         it('emits the closed range of the highest similarity bar', () => {

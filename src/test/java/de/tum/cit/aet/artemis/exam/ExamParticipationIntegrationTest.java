@@ -538,7 +538,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             var registeredExamUser = new ExamUser();
             registeredExamUser.setExam(exam);
             registeredExamUser.setUser(student);
-            exam.addExamUser(registeredExamUser);
+            exam.addExamUser(examUserRepository.save(registeredExamUser));
         }
         exam.setNumberOfExercisesInExam(exam.getExerciseGroups().size());
         exam.setRandomizeExerciseOrder(false);
@@ -550,6 +550,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // generate individual student exams
         List<StudentExamDTO> studentExams = request.postListWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/generate-student-exams",
                 Optional.empty(), StudentExamDTO.class, HttpStatus.OK);
+        assertThat(studentExams).hasSameSizeAs(registeredStudents);
         int noGeneratedParticipations = ExamPrepareExercisesTestUtil.prepareExerciseStart(request, exam, course);
         // set start and submitted date as results are created below (on the managed entities; the response masks them)
         List<StudentExam> managedStudentExams = new ArrayList<>(studentExamRepository.findByExamId(exam.getId()));
@@ -733,20 +734,12 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // test the query needed for assessment information
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         exam.getExerciseGroups().forEach(group -> {
-            var locksRound1 = group.getExercises().stream().map(
-                    exercise -> resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2)[0]
-                            .inTime())
-                    .reduce(Long::sum).orElseThrow();
+            var locks = group.getExercises().stream()
+                    .map(exercise -> resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2))
+                    .toList();
+            assertThat(locks).as("the first round is assessed completely").allSatisfy(rounds -> assertThat(rounds[0].inTime()).isZero());
             if (group.getExercises().stream().anyMatch(exercise -> !(exercise instanceof QuizExercise))) {
-                assertThat(locksRound1).isZero();
-            }
-
-            var locksRound2 = group.getExercises().stream().map(
-                    exercise -> resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2)[1]
-                            .inTime())
-                    .reduce(Long::sum).orElseThrow();
-            if (group.getExercises().stream().anyMatch(exercise -> !(exercise instanceof QuizExercise))) {
-                assertThat(locksRound2).isEqualTo(studentExams.size());
+                assertThat(locks.stream().mapToLong(rounds -> rounds[1].inTime()).sum()).as("locks of the second round").isEqualTo(studentExams.size());
             }
         });
 

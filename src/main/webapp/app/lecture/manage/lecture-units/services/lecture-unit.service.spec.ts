@@ -99,10 +99,10 @@ describe('LectureUnitService', () => {
     it('should invoke the success callback after a completed request', async () => {
         exerciseUnit.completed = false;
         const onSuccess = vi.fn();
-        service.completeLectureUnit(lecture, { lectureUnit: exerciseUnit, completed: true }, onSuccess);
-        httpMock.expectOne({ method: 'POST', url: '/api/lecture/lectures/5/lecture-units/42/completion?completed=true' }).flush(null);
+        service.completeLectureUnit(lecture, { lectureUnit: exerciseUnit, completed: true }, onSuccess, 23);
+        httpMock.expectOne({ method: 'POST', url: '/api/lecture/lectures/5/lecture-units/42/completion?completed=true&competencyId=23' }).flush({ progress: 75 });
         expect(exerciseUnit.completed).toBe(true);
-        expect(onSuccess).toHaveBeenCalledOnce();
+        expect(onSuccess).toHaveBeenCalledWith({ progress: 75 });
     });
 
     it('should not invoke the success callback when the request is skipped', async () => {

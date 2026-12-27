@@ -15,6 +15,9 @@ import buildNotificationsLight from './assets/programming/build-notifications-li
 import buildNotificationsDark from './assets/programming/build-notifications-dark.png';
 import buildWindowNotice from './assets/programming/build-window-notice.png';
 import testClassSetupError from './assets/programming/test-class-setup-error.png';
+import trailerStudent from './assets/programming/trailer-student.mp4';
+import aiFeedbackRequest from './assets/programming/ai-feedback-request.png';
+import aiFeedbackComments from './assets/programming/ai-feedback-comments.png';
 
 ## Overview
 
@@ -24,6 +27,10 @@ Check the deadline, any [build window](#exercises-with-a-build-window) and the
 
 After the due date, look for the **Comprehension check** tab. If your instructor enabled it, you can
 [explain your solution and get feedback with Metis](/student/exercises/comprehension-checks) without changing your exercise score.
+
+This one-minute trailer shows how you work on a programming exercise, from the first push to practice mode and exams:
+
+<video controls preload="metadata" src={trailerStudent} title="Programming exercises for students" style={{width: '100%', borderRadius: '8px'}} />
 
 ### Exercise Workflow
 
@@ -227,6 +234,14 @@ If your code doesn't compile or has syntax errors, you will see a build failure 
 Where the exercise is assessed semi-automatically — a person marks it as well as the tests — and your instructor has
 switched the feature on, **Request AI feedback** gives you preliminary comments on what you have pushed, beyond what
 the tests report. It is not your mark. See [AI Feedback on a Draft](/student/exercises/ai-feedback).
+
+In the online editor, the offer appears when you select **Submit**:
+
+<Image src={aiFeedbackRequest} alt="The AI Feedback window below Submit in the online editor, with the button Request AI feedback" size={ImageSize.large} caption="Asking for feedback on submitted code" />
+
+The comments appear beside the lines they are about. Reload the page if you do not see them yet:
+
+<Image src={aiFeedbackComments} alt="The online editor with two AI comments between the lines of the bubble sort" size={ImageSize.large} caption="AI feedback beside the code" />
 
 ## Submission Policies
 
