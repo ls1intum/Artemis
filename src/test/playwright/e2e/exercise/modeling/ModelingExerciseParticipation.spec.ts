@@ -2,9 +2,10 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 
 import { admin, studentOne } from '../../../support/users';
 import { test } from '../../../support/fixtures';
+import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.exerciseParticipation.id } as any;
+const course = SEED_COURSES.exerciseParticipation;
 
 test.describe('Modeling Exercise Participation', { tag: '@fast' }, () => {
     let modelingExercise: ModelingExercise;
@@ -20,7 +21,8 @@ test.describe('Modeling Exercise Participation', { tag: '@fast' }, () => {
         await modelingExerciseEditor.addComponentToModel(modelingExercise.id!, 1, 310, 320);
         await modelingExerciseEditor.addComponentToModel(modelingExercise.id!, 2, 730, 500);
         await modelingExerciseEditor.addComponentToModel(modelingExercise.id!, 3, 1000, 100);
-        await courseOverview.submitExercise('api/modeling/exercises/*/modeling-submissions');
+        const submission = await courseOverview.submitExercise('api/modeling/exercises/*/modeling-submissions');
+        expect(submission.status()).toBe(200);
     });
 
     // Seed courses are persistent — no cleanup needed

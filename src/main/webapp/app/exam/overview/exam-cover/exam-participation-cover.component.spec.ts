@@ -53,7 +53,7 @@ describe('ExamParticipationCoverComponent', () => {
         fixture.detectChanges();
     }
 
-    beforeEach(() => {
+    beforeEach(async () => {
         exam = new Exam();
         exam.course = course;
         exam.id = 123;
@@ -62,7 +62,7 @@ describe('ExamParticipationCoverComponent', () => {
         studentExam.testRun = false;
         studentExam.id = 1;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 FormsModule,
                 FaIconComponent,

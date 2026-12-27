@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -36,8 +37,8 @@ public final class DashboardExerciseMapper {
     /**
      * Build an unmanaged input for the existing dashboard visibility, solution publication and grading rules. Never persisted.
      *
-     * @param row projected dashboard fields
-     * @return exercise for the dashboard rules
+     * @param row the dashboard columns of one exercise
+     * @return an exercise of the matching type that carries only those columns
      */
     public static Exercise toDashboardExercise(DashboardExerciseRowDTO row) {
         var details = row.details();
@@ -66,7 +67,7 @@ public final class DashboardExerciseMapper {
         if (details.variantGroupId() != null) {
             var group = new ExerciseVariantGroup();
             group.setId(details.variantGroupId());
-            group.setTitle(details.variantGroupTitle());
+            group.setTitle(Objects.requireNonNull(details.variantGroupTitle()));
             group.setMaxPoints(details.variantGroupMaxPoints());
             group.setReleaseDate(details.variantGroupReleaseDate());
             group.setStartDate(details.variantGroupStartDate());
@@ -99,9 +100,9 @@ public final class DashboardExerciseMapper {
      * Assemble only the unmanaged inputs of the existing assessment visibility and grading rules.
      * Tied submission dates and pending assessments can yield several rows for one participation.
      *
-     * @param rows      latest participation rows for the viewer
-     * @param exercises visible exercises keyed by ID
-     * @return participations grouped by exercise ID
+     * @param rows      the participation rows of the dashboard, each with at most one submission and result
+     * @param exercises the exercises from {@link #toDashboardExercise} by their id
+     * @return the participations with their submissions and results by the id of their exercise
      */
     public static Map<Long, Set<StudentParticipation>> groupByExercise(List<DashboardParticipationRowDTO> rows, Map<Long, Exercise> exercises) {
         Map<Long, Set<StudentParticipation>> byExercise = new HashMap<>();

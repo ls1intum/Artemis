@@ -38,8 +38,8 @@ describe('Programming Exercise Group Cell Component', () => {
 
     let profileService: ProfileService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AccountService, useClass: MockAccountService },
@@ -47,17 +47,15 @@ describe('Programming Exercise Group Cell Component', () => {
                 MockProvider(AlertService),
                 provideHttpClient(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ProgrammingExerciseGroupCellComponent);
-                fixture.componentRef.setInput('exercise', exercise);
-                profileService = TestBed.inject(ProfileService);
-                vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({
-                    buildPlanURLTemplate: 'https://example.com/{buildPlanId}/{projectKey}',
-                    activeModuleFeatures: [MODULE_FEATURE_THEIA],
-                } as ProfileInfo);
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(ProgrammingExerciseGroupCellComponent);
+        fixture.componentRef.setInput('exercise', exercise);
+        profileService = TestBed.inject(ProfileService);
+        vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({
+            buildPlanURLTemplate: 'https://example.com/{buildPlanId}/{projectKey}',
+            activeModuleFeatures: [MODULE_FEATURE_THEIA],
+        } as ProfileInfo);
     });
 
     afterEach(() => {

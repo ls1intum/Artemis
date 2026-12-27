@@ -178,10 +178,12 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
 
     @Test
     void testBuildAgentConcurrentBuilds() throws IOException {
+        CountDownLatch bothBuildsObserved = new CountDownLatch(1);
         StartContainerCmd startContainerCmd = mock(StartContainerCmd.class);
         when(dockerClient.startContainerCmd(anyString())).thenReturn(startContainerCmd);
         doAnswer(invocation -> {
-            Thread.sleep(1000);
+            // both builds stay in this step until the test has seen them running at the same time
+            bothBuildsObserved.await(30, TimeUnit.SECONDS);
             return null;
         }).when(startContainerCmd).exec();
         // For this test, we need to return different test result streams for different containers. This is necessary since the first job would close the stream
@@ -218,6 +220,8 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
                     && (buildAgent.runningBuildJobs().getFirst().id().equals(queueItem.id()) || buildAgent.runningBuildJobs().getFirst().id().equals(queueItem2.id()))
                     && (buildAgent.runningBuildJobs().getLast().id().equals(queueItem.id()) || buildAgent.runningBuildJobs().getLast().id().equals(queueItem2.id()));
         });
+
+        bothBuildsObserved.countDown();
 
         // Poll only when both results are there. A result that is polled before the other one arrives would be lost.
         await().atMost(30, TimeUnit.SECONDS).until(() -> resultQueue.size() == 2);

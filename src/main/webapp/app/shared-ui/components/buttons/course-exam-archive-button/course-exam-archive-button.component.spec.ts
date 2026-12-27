@@ -38,8 +38,8 @@ describe('Course Exam Archive Button Component', () => {
     let examManagementService: ExamManagementService;
     let accountService: AccountService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 CourseExamArchiveButtonComponent,
                 MockComponent(ImageComponent),

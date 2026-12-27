@@ -101,8 +101,8 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         learnerProfileUtilService.createLearnerProfilesForUsers(TEST_PREFIX);
 
         // Course must be created BEFORE outsider users are saved so that enrollPrefixedUsersInCourse
-        // (called inside createEnrolledCoursesWithExercisesAndLectures) does not pick them up.
-        course = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, 1).getFirst();
+        // (called inside createEnrolledCourse) does not pick them up.
+        course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
 
         // Add users that are not in the course (created AFTER enrollment so they stay unenrolled)
         userUtilService.createAndSaveUser(NOT_STUDENT_OF_COURSE);
@@ -235,18 +235,18 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var updatedCourse = courseRepository.findWithEagerLearningPathsByIdElseThrow(course.getId());
         assertThat(updatedCourse.getLearningPathsEnabled()).as("should enable LearningPaths").isTrue();
         assertThat(updatedCourse.getLearningPaths()).isNotNull();
-        assertThat(updatedCourse.getLearningPaths().size()).as("should create LearningPath for each student").isEqualTo(NUMBER_OF_STUDENTS);
+        assertThat(updatedCourse.getLearningPaths()).as("should create LearningPath for each student").hasSize(NUMBER_OF_STUDENTS);
     }
 
     @Test
     @WithMockUser(username = INSTRUCTOR_OF_COURSE, roles = "USER")
     void testEnableLearningPathsWithNoCompetencies() throws Exception {
-        var courseWithoutCompetencies = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, false, 0).getFirst();
+        var courseWithoutCompetencies = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         enableLearningPathsRESTCall(courseWithoutCompetencies);
         final var updatedCourse = courseRepository.findWithEagerLearningPathsByIdElseThrow(courseWithoutCompetencies.getId());
         assertThat(updatedCourse.getLearningPathsEnabled()).as("should enable LearningPaths").isTrue();
         assertThat(updatedCourse.getLearningPaths()).isNotNull();
-        assertThat(updatedCourse.getLearningPaths().size()).as("should create LearningPath for each student").isEqualTo(NUMBER_OF_STUDENTS);
+        assertThat(updatedCourse.getLearningPaths()).as("should create LearningPath for each student").hasSize(NUMBER_OF_STUDENTS);
         updatedCourse.getLearningPaths().forEach(lp -> assertThat(lp.getProgress()).as("LearningPath (id={}) should have no progress", lp.getId()).isEqualTo(0));
     }
 
@@ -391,7 +391,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var learningPathOptional = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(course.getId(), student.getId());
         assertThat(learningPathOptional).isPresent();
         assertThat(learningPathOptional.get().getCompetencies()).as("should contain new competency").contains(newCompetency);
-        assertThat(learningPathOptional.get().getCompetencies().size()).as("should not remove old competencies").isEqualTo(competencies.length + 1);
+        assertThat(learningPathOptional.get().getCompetencies()).as("should not remove old competencies").hasSize(competencies.length + 1);
         final var oldCompetencies = Set.of(competencies[0], competencies[1], competencies[2], competencies[3], competencies[4]);
         assertThat(learningPathOptional.get().getCompetencies()).as("should not remove old competencies").containsAll(oldCompetencies);
     }

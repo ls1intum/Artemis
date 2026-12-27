@@ -4,8 +4,9 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 import { test } from '../../../support/fixtures';
 import { SEED_COURSES } from '../../../support/seedData';
 import { admin, instructor } from '../../../support/users';
+import { ExerciseType } from '../../../support/constants';
 
-const course = { id: SEED_COURSES.programmingManagement.id } as any;
+const course = SEED_COURSES.programmingManagement;
 
 /** what only matters with several containers, which a plain build plan with one container does not show */
 const CONTAINER_SETTINGS = ['container-name-input', 'container-timeout-input', 'container-scoping-checkbox', 'container-docker-flags-checkbox'];
@@ -15,13 +16,10 @@ test.describe('Build plan editor', { tag: '@fast' }, () => {
 
     test.beforeEach('Create a programming exercise', async ({ login, exerciseAPIRequests }) => {
         await login(admin);
-        exercise = await exerciseAPIRequests.createProgrammingExercise({ course });
+        exercise = await exerciseAPIRequests.createProgrammingExercise({ course, useTemplateBuildPlan: true });
     });
 
-    test.afterEach('Delete the programming exercise', async ({ login, exerciseAPIRequests }) => {
-        await login(admin);
-        await exerciseAPIRequests.deleteProgrammingExercise(exercise.id!);
-    });
+    test.afterEach('Delete the programming exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id));
 
     const containerEditors = (page: Page) => page.getByTestId('build-container-editor');
 

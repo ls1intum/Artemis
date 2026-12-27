@@ -16,12 +16,12 @@ describe('GitDiffReportModalComponent', () => {
     let fixture: ComponentFixture<GitDiffReportModalComponent>;
     let dialogRef: TumAetUiDialogRef;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         const mockDialogRef = {
             close: vi.fn(),
         };
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [MockComponent(GitDiffReportComponent), MockPipe(ArtemisTranslatePipe)],
             providers: [
                 { provide: TumAetUiDialogRef, useValue: mockDialogRef },

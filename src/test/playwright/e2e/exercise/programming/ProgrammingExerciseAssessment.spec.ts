@@ -3,10 +3,9 @@ import dayjs from 'dayjs';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
-import { ProgrammingExerciseAssessmentType } from '../../../support/constants';
+import { ProgrammingExerciseAssessmentType, ProgrammingLanguage } from '../../../support/constants';
 import { admin, instructor, studentOne, tutor } from '../../../support/users';
 import { test } from '../../../support/fixtures';
-import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { expect } from '@playwright/test';
 import javaPartiallySuccessfulSubmission from '../../../fixtures/exercise/programming/java/partially_successful/submission.json';
 
@@ -31,25 +30,27 @@ test.describe('Programming exercise assessment', { tag: '@slow' }, () => {
             await courseManagementAPIRequests.addInstructorToCourse(course, instructor);
             exercise = await exerciseAPIRequests.createProgrammingExercise({
                 course,
+                programmingLanguage: ProgrammingLanguage.JAVA,
+                useTemplateBuildPlan: true,
                 releaseDate: dayjs(),
                 dueDate: dayjs().add(1, 'day'),
                 assessmentDate: dayjs().add(2, 'days'),
                 assessmentType: ProgrammingExerciseAssessmentType.SEMI_AUTOMATIC,
             });
             await login(studentOne);
-            const response = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-            const participation: Participation = await response.json();
+            const participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
             await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id!, javaPartiallySuccessfulSubmission);
             // A tutor can only assess a submission that has an automatic result.
             await waitForParticipationBuildToFinish(participation.id!, undefined, undefined, null);
             await login(admin);
+            // This is the only Java exercise that is built with the build plan of the server, so check that the plan reports the passed tests.
+            expect(await exerciseAPIRequests.waitForSolutionScore(exercise.id!)).toBe(100);
             exercise = await exerciseAPIRequests.updateProgrammingExerciseDates(exercise, { dueDate: dayjs() });
         },
     );
 
     test('Assesses the programming exercise submission and verifies it', async ({
         login,
-        page,
         courseManagement,
         courseAssessment,
         exerciseAssessment,
@@ -91,7 +92,5 @@ test.describe('Programming exercise assessment', { tag: '@slow' }, () => {
         // expect(acceptComplaintResponse.status()).toBe(200);
     });
 
-    test.afterEach('Delete course', async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach('Delete course', ({ cleanup }) => cleanup.deleteCourse(course));
 });

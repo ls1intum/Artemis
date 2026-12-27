@@ -52,6 +52,8 @@ pnpm exec vitest run src/main/webapp/app/assessment/manage/secure-link.directive
 - For directives that act on their own host, use `TestBed.createDirective` and apply inputs with `detectChanges()`.
   See [the client reference](reference/client.md) and [tested examples](../../documentation/docs/developer/guidelines/client-tests.mdx)
   for host components, signals, zoneless rendering and HTTP requests.
+- Never wait in real time for a debounce, a delay or polling. Use `vi.useFakeTimers()`, advance by the delay and call
+  `vi.useRealTimers()` in `afterEach`.
 
 ## Report what ran
 

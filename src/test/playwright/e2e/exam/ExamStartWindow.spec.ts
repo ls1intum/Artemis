@@ -7,7 +7,7 @@ import { ModalDialogBox } from '../../support/pageobjects/exam/ModalDialogBox';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * A student can already confirm and get ready for an exam in the last five minutes before it starts: the student then waits on a screen that
@@ -18,10 +18,7 @@ const course = { id: SEED_COURSES.examParticipation.id } as any;
 test.describe('Exam start window', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The student waits for the planned start and is taken into the exam when it begins', async ({
         browser,

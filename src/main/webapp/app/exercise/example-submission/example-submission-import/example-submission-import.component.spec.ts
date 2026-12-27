@@ -36,13 +36,13 @@ describe('ExampleSubmissionImportComponent', () => {
     let exercise: Exercise;
     let dialogRef: TumAetUiDialogRef;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         dialogRef = {
             close: vi.fn(),
             onClose: new Subject<Submission | undefined>(),
         } as unknown as TumAetUiDialogRef;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: TumAetUiDialogRef, useValue: dialogRef },

@@ -42,10 +42,10 @@ describe('SidebarComponent', () => {
     let activatedRoute: MockActivatedRoute;
     let modalService: TumAetUiDialogService;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         router = new MockRouter();
         activatedRoute = new MockActivatedRoute();
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 MockModule(FormsModule),
                 MockModule(ReactiveFormsModule),

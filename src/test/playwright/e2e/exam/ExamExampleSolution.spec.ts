@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { RELOAD_RENDER_TIMEOUT } from '../../support/timeouts';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const textFixture = 'loremIpsum-short.txt';
 // The text of the example solution of the exercise template.
 const exampleSolution = 'Example Solution';
@@ -18,10 +18,7 @@ const exampleSolution = 'Example Solution';
 test.describe('Exam example solution', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('The example solution is hidden until its publication date, then the student can show and hide it', async ({
         browser,

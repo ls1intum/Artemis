@@ -17,9 +17,7 @@ test.describe('Presentation assessments', { tag: '@fast' }, () => {
         await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
-    });
+    test.afterEach(({ cleanup }) => cleanup.deleteCourse(course));
 
     test('Instructor creates a presentation, grades a student and deletes both again', async ({ page, login, presentationAssessmentManagement }) => {
         const title = `Final presentation ${generateUUID()}`;

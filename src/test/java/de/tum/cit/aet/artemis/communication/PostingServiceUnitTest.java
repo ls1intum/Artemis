@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.communication;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -113,16 +115,15 @@ class PostingServiceUnitTest {
         }
     }
 
-    @Test
-    void testParseUserMentionsEmptyContent() throws InvocationTargetException, IllegalAccessException {
-        Course course = new Course();
-        String content = "";
-
-        parseUserMentions.invoke(postingService, course, content);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { "", "This is a regular content without any user mention." })
+    void shouldFindNoUserInContentWithoutUserMention(String content) throws InvocationTargetException, IllegalAccessException {
+        assertThat((Set<?>) parseUserMentions.invoke(postingService, new Course(), content)).isEmpty();
     }
 
     @Test
-    void shouldAcceptEqualCourseIdsWhenDifferentLongObjectsAreUsed() throws InvocationTargetException, IllegalAccessException {
+    void shouldAcceptEqualCourseIdsWhenDifferentLongObjectsAreUsed() {
         Long storedCourseId = Long.valueOf(1000L);
         Long requestedCourseId = Long.valueOf(1000L);
         assertThat(storedCourseId).isNotSameAs(requestedCourseId);
@@ -133,7 +134,7 @@ class PostingServiceUnitTest {
         conversation.setId(2000L);
         conversation.setCourse(course);
 
-        ensureConversationBelongsToCourse.invoke(postingService, conversation, requestedCourseId);
+        assertThatCode(() -> ensureConversationBelongsToCourse.invoke(postingService, conversation, requestedCourseId)).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -152,21 +153,6 @@ class PostingServiceUnitTest {
                     assertThat(error.getEntityName()).isEqualTo("messages.post");
                     assertThat(error.getMessage()).isEqualTo("The conversation does not belong to the specified course");
                 }));
-    }
-
-    @Test
-    void testParseUserMentionsContentNull() throws InvocationTargetException, IllegalAccessException {
-        Course course = new Course();
-
-        parseUserMentions.invoke(postingService, course, null);
-    }
-
-    @Test
-    void testParseUserMentionsNoUserMentioned() throws InvocationTargetException, IllegalAccessException {
-        Course course = new Course();
-        String content = "This is a regular content without any user mention.";
-
-        parseUserMentions.invoke(postingService, course, content);
     }
 
     @Test
