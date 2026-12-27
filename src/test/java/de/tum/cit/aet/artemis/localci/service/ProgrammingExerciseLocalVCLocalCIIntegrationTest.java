@@ -98,12 +98,14 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.CheckoutDirectoriesDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
+import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
 import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
@@ -1096,6 +1098,31 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         assertThat(importedExercise.exerciseVariantGroup()).isNull();
         assertNotInAnyVariantGroup(importedExercise.id());
         assertVariantGroupMembers(group, programmingExercise.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSetupProgrammingExercise_storesTheSubmissionPolicy() throws Exception {
+        mockDockerForTheBuildsCreatingAnExerciseTriggers();
+        ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
+        newExercise.setProjectType(ProjectType.PLAIN_GRADLE);
+        newExercise.setChannelName("pe-submission-policy");
+        LockRepositoryPolicy policy = new LockRepositoryPolicy();
+        policy.setActive(true);
+        policy.setSubmissionLimit(3);
+        newExercise.setSubmissionPolicy(policy);
+
+        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup",
+                CreateProgrammingExerciseDTO.of(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig()), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        createdExercisesToCleanUp.add(programmingExerciseRepository.findWithAllParticipationsById(response.id()).orElseThrow());
+
+        SubmissionPolicy stored = submissionPolicyRepository.findByProgrammingExerciseId(response.id());
+        assertThat(stored).isInstanceOf(LockRepositoryPolicy.class);
+        assertThat(stored.getSubmissionLimit()).isEqualTo(3);
+        SubmissionPolicyDTO expected = SubmissionPolicyDTO.of(stored);
+        assertThat(response.submissionPolicy()).isEqualTo(expected);
+        var retrieved = request.get("/api/programming/programming-exercises/" + response.id(), HttpStatus.OK, ProgrammingExerciseResponseDTO.class);
+        assertThat(retrieved.submissionPolicy()).isEqualTo(expected);
     }
 
     @Test

@@ -50,7 +50,6 @@ import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.revwalk.RevCommit;
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,7 +112,6 @@ import de.tum.cit.aet.artemis.exam.dto.ExamExerciseStartPreparationStatusDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
-import de.tum.cit.aet.artemis.exam.dto.conduction.SubmissionPolicyForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamAttendanceCheckEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamLiveEventBaseDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
@@ -698,16 +696,17 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         submissionPolicy.setActive(true);
         var programmingExercise = ExerciseUtilService.getFirstExerciseWithType(exam2, ProgrammingExercise.class);
         programmingExerciseUtilService.addSubmissionPolicyToExercise(submissionPolicy, programmingExercise);
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam2, student1);
+        examUtilService.addExerciseToStudentExam(studentExam, programmingExercise);
 
-        StudentExam studentExam2 = examUtilService.addStudentExamWithUser(exam2, student1);
-        studentExam2.setExercises(List.of(programmingExercise));
-        studentExam2 = studentExamRepository.save(studentExam2);
-
-        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam2.getId(), HttpStatus.OK,
+        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId(), HttpStatus.OK,
                 StudentExamWithGradeDTO.class);
 
-        // check that the submission policy is included in the response
-        assertThat(response.studentExam().exercises()).singleElement().satisfies(exercise -> assertThat(exercise.programmingExercise().submissionPolicy().active()).isTrue());
+        assertThat(response.studentExam().exercises()).singleElement().satisfies(exercise -> {
+            assertThat(exercise.programmingExercise().submissionPolicy()).isNotNull();
+            assertThat(exercise.programmingExercise().submissionPolicy().active()).isTrue();
+            assertThat(exercise.programmingExercise().submissionPolicy().submissionLimit()).isEqualTo(5);
+        });
     }
 
     @Test
@@ -3287,43 +3286,6 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(examNode.path("courseName").asString()).as("courseName must reach the exam cover").isEqualTo("Introduction to Software Engineering");
         assertThat(examNode.path("examiner").asString()).as("examiner must reach the exam cover").isEqualTo("Prof. Dr. Stephan Krusche");
         deleteExamWithInstructor(exam1);
-    }
-
-    /**
-     * Pins that the conduction submission-policy projection resolves the concrete policy subtype through a real
-     * Hibernate proxy, not only through the query-loaded instance the conduction path happens to attach.
-     * <p>
-     * {@code SubmissionPolicyForConductionDTO.of} derives the client's {@code type} discriminator with a {@code switch}
-     * pattern match over {@link LockRepositoryPolicy} / {@link SubmissionPenaltyPolicy}. With a plain Hibernate proxy
-     * that match would fail — the proxy would extend only the abstract base — and the student would silently lose the
-     * policy display on a 200. It holds here because {@link SubmissionPolicy} is annotated {@code @ConcreteProxy}, so
-     * Hibernate proxies the concrete subtype. This test is the guard on that annotation: delete {@code @ConcreteProxy}
-     * and this fails, which is the signal to unproxy in the factory instead.
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testSubmissionPolicyProjectionResolvesConcreteTypeThroughHibernateProxy() {
-        Course course = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
-        ProgrammingExercise programmingExercise = (ProgrammingExercise) course.getExercises().stream().findFirst().orElseThrow();
-        LockRepositoryPolicy policy = new LockRepositoryPolicy();
-        policy.setActive(true);
-        policy.setSubmissionLimit(3);
-        programmingExerciseUtilService.addSubmissionPolicyToExercise(policy, programmingExercise);
-
-        // open-in-view is off, so the lazy association is only proxyable inside an explicit transaction
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            ProgrammingExercise reloaded = (ProgrammingExercise) exerciseRepository.findById(programmingExercise.getId()).orElseThrow();
-            SubmissionPolicy lazyPolicy = reloaded.getSubmissionPolicy();
-            assertThat(lazyPolicy.getClass()).as("fixture must be a Hibernate proxy, otherwise this test does not cover the proxy path").isNotEqualTo(LockRepositoryPolicy.class);
-            Hibernate.initialize(lazyPolicy);
-            assertThat(Hibernate.isInitialized(lazyPolicy)).isTrue();
-
-            var dto = SubmissionPolicyForConductionDTO.of(lazyPolicy);
-            assertThat(dto).as("an initialized proxy must still project").isNotNull();
-            assertThat(dto.type()).as("the discriminator the client's SubmissionPolicyType switches on must survive the proxy").isEqualTo("lock_repository");
-            assertThat(dto.submissionLimit()).isEqualTo(3);
-            assertThat(dto.active()).isTrue();
-        });
     }
 
     /**

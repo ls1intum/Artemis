@@ -251,7 +251,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         () =>
             new Set(
                 this.assessedSubmissionsByRound().flatMap((submissions, correctionRound) =>
-                    submissions
+                    (submissions ?? [])
                         .filter((submission) => submission.id !== undefined && getSubmissionResultByCorrectionRound(submission, correctionRound)?.completionDate)
                         .map((submission) => submission.id),
                 ),

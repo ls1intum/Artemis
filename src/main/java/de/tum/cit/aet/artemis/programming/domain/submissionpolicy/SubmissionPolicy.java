@@ -5,18 +5,20 @@ import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.DiscriminatorType;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-import org.hibernate.annotations.ConcreteProxy;
-
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
+import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
@@ -35,7 +37,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue("SP")
-@ConcreteProxy
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 // @formatter:off
@@ -46,7 +47,14 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 // @formatter:on
 public abstract class SubmissionPolicy extends DomainObject {
 
-    @OneToOne(mappedBy = "submissionPolicy")
+    /**
+     * The exercise this policy applies to. The policy holds the key, so it cannot be stored without its exercise and is
+     * deleted together with it. Read it through {@code SubmissionPolicyRepository} where it is needed.
+     */
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "exercise_id", nullable = false, unique = true)
+    @JsonIgnore
+    @Parent
     private ProgrammingExercise programmingExercise;
 
     @Column(name = "submission_limit")

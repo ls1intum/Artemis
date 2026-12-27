@@ -505,7 +505,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
         final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
 
-        Arrays.stream(competencies).forEach(competency -> competencyProgressService.updateCompetencyProgress(competency.getId(), student));
+        Arrays.stream(competencies).forEach(competency -> competencyProgressService.updateCompetencyProgress(competency, student));
 
         LearningPathCompetencyGraphDTO response = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/competency-graph", HttpStatus.OK,
                 LearningPathCompetencyGraphDTO.class);

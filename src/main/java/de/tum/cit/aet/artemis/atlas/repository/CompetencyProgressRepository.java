@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.CompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserCompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
@@ -208,14 +209,11 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
     Set<CompetencyProgress> findByCompetenciesAndUser(@Param("competencies") Collection<? extends CourseCompetency> competencies, @Param("userId") long userId);
 
     @Query("""
-            SELECT cp
+            SELECT cp.progress, cp.confidence, cp.confidenceReason
             FROM CompetencyProgress cp
-                LEFT JOIN FETCH cp.user
-                LEFT JOIN FETCH cp.competency
-            WHERE cp.competency.id = :competencyId
-                AND cp.user.id = :userId
+            WHERE cp.competency.id = :competencyId AND cp.user.id = :userId
             """)
-    Optional<CompetencyProgress> findEagerByCompetencyIdAndUserId(@Param("competencyId") long competencyId, @Param("userId") long userId);
+    Optional<CompetencyProgressDTO> findStudentProgress(long competencyId, long userId);
 
     @Query("""
             SELECT cp

@@ -44,7 +44,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
-import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -150,8 +149,8 @@ public class ProgrammingExerciseImportBasicService {
      * <li>The example submissions</li>
      * </ul>
      * The method runs without an enclosing transaction: every entity it references is fetched and persisted explicitly,
-     * in an order that respects the foreign keys the exercise owns (build config and submission policy first, then the
-     * exercise, then its participations, test cases and tasks).
+     * in an order that respects the foreign keys (the exercise first, then its build configuration, submission policy,
+     * participations, test cases and tasks).
      *
      * @param sourceExercise    the source exercise providing the data to copy into the new exercise
      * @param sourceBuildConfig the stored build configuration of the source exercise
@@ -186,13 +185,10 @@ public class ProgrammingExerciseImportBasicService {
         }
         newExercise.validateDates();
 
-        // Resolve every selected competency before the first write, including the submission policy. A selection may
-        // have been deleted while the import form was open; discovering that after saving would leave an incomplete import.
+        // Resolve every selected competency before the first write. A selection may have been deleted while the import form
+        // was open; discovering that after saving would leave an incomplete import.
         var competencyLinks = competencyExerciseLinkService.resolveCompetencyLinksForCreation(newExercise,
                 competencyExerciseLinkService.extractCompetencyLinksForCreation(newExercise));
-
-        // Persist the submission policy (as a fresh entity) up front for the same reason.
-        importSubmissionPolicy(newExercise);
 
         // Deep-copy the grading criteria from the source. They are cascaded (CascadeType.ALL) when the exercise is saved
         // below, so no separate save is needed.
@@ -214,6 +210,7 @@ public class ProgrammingExerciseImportBasicService {
         // configuration with the defaults rather than a copy of the source's.
         final var storedTeamAssignmentConfig = teamAssignmentConfigRepository.initializeFor(newExercise, desiredTeamAssignmentConfig);
         final var storedPlagiarismDetectionConfig = plagiarismDetectionConfigRepository.initializeFor(newExercise, desiredPlagiarismDetectionConfig);
+        final var storedSubmissionPolicy = submissionPolicyRepository.createFor(newExercise, newExercise.getSubmissionPolicy());
         exerciseDefaultConfigurationsRepository.ensureDefaultConfigurations(newExercise);
         if (!competencyLinks.isEmpty()) {
             for (var link : competencyLinks) {
@@ -268,6 +265,7 @@ public class ProgrammingExerciseImportBasicService {
         newExercise = programmingExerciseRepository.saveForCreation(newExercise);
         newExercise.setTeamAssignmentConfig(storedTeamAssignmentConfig);
         newExercise.setPlagiarismDetectionConfig(storedPlagiarismDetectionConfig);
+        newExercise.setSubmissionPolicy(storedSubmissionPolicy);
         // Restore the transient channel name on the re-fetched exercise, so the serialized import response reports the
         // channel the caller asked for.
         newExercise.setChannelName(channelName);
@@ -364,21 +362,6 @@ public class ProgrammingExerciseImportBasicService {
         // the dates of an imported exercise differ from the source, so the window of the source would no longer fit them
         copiedBuildConfig.setBuildTimeWindow(null);
         return copiedBuildConfig;
-    }
-
-    /**
-     * Persists the submission policy of the new exercise as a fresh entity. Its id and back-reference to the programming
-     * exercise are cleared first so that it is inserted rather than updating the source exercise's policy.
-     *
-     * @param newExercise the exercise whose submission policy is persisted (no-op if it has none)
-     */
-    private void importSubmissionPolicy(ProgrammingExercise newExercise) {
-        if (newExercise.getSubmissionPolicy() != null) {
-            SubmissionPolicy newSubmissionPolicy = newExercise.getSubmissionPolicy();
-            newSubmissionPolicy.setId(null);
-            newSubmissionPolicy.setProgrammingExercise(null);
-            newExercise.setSubmissionPolicy(submissionPolicyRepository.save(newSubmissionPolicy));
-        }
     }
 
     /**
