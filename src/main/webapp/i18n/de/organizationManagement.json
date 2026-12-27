@@ -4,6 +4,7 @@
             "title": "Organisationsverwaltung",
             "name": "Name",
             "shortName": "Kurzname",
+            "shortNameInvalid": "Der Kurzname darf nur Buchstaben und Ziffern enthalten.",
             "url": "URL",
             "description": "Beschreibung",
             "logoUrl": "Logo URL",

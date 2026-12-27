@@ -4,6 +4,7 @@
             "title": "Organization Management",
             "name": "Name",
             "shortName": "Short Name",
+            "shortNameInvalid": "The short name may only contain letters and digits.",
             "url": "URL",
             "description": "Description",
             "logoUrl": "Logo URL",

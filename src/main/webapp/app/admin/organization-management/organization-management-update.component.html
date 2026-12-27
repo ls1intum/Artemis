@@ -32,7 +32,7 @@
                                 <span jhiTranslate="entity.validation.maxlength" [translateValues]="{ max: SHORT_NAME_MAX_LENGTH }"></span>
                             }
                             @if (form.controls.shortName.errors?.pattern) {
-                                <span jhiTranslate="entity.validation.patternLogin"></span>
+                                <span jhiTranslate="artemisApp.organizationManagement.shortNameInvalid"></span>
                             }
                         </ng-container>
                     </tumaet-ui-form-field>
