@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentCandidateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentPublicationRecipientDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
@@ -1055,34 +1056,28 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<StartedExerciseDTO> findStartedStudents(Collection<Long> exerciseIds, Collection<InitializationState> states);
 
-    /**
-     * The student's participations in an exercise, with their submissions and results.
-     * <p>
-     * The collection joins repeat a participation once per submission and result, and there is deliberately no SELECT
-     * DISTINCT: Hibernate passes that through to SQL, where it becomes a sort over every selected column. Hibernate
-     * hands back the same instance for each repeated row, so the caller collapses them - see
-     * {@code ParticipationService#findByExerciseAndStudentIdWithSubmissionsAndResults}.
-     *
-     * @param exerciseId the id of the exercise
-     * @param studentId  the id of the student
-     * @return the student's participations in that exercise, repeated once per fetched row
-     */
-    // The exercise is already loaded. Keep the student and full history, without the exercise/course or masked assessors.
-    @EntityGraph(attributePaths = { "student", "submissions.results.id" })
-    List<StudentParticipation> findWithSubmissionsAndResultsByExerciseIdAndStudentId(long exerciseId, long studentId);
+    // Do not join the exercise again, or repeat the submission text/model for every correction.
+    @EntityGraph(attributePaths = { "student", "submissions.id" })
+    List<StudentParticipation> findForDetailsByExerciseIdAndStudentId(long exerciseId, long studentId);
+
+    @EntityGraph(attributePaths = { "student", "team.owner", "team.students", "submissions.id" })
+    List<StudentParticipation> findForDetailsByExerciseIdAndTeamStudentsIdOrExerciseIdAndStudentId(long exerciseId, long memberId, long practiceExerciseId, long studentId);
+
+    record VisibleResult(long submissionId, DetailedResultDTO result) {
+    }
 
     @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.team t
-                LEFT JOIN FETCH t.students s
-                LEFT JOIN FETCH p.submissions sub
-                LEFT JOIN FETCH sub.results r
-            WHERE p.exercise.id = :exerciseId
-                AND s.id = :studentId
+            SELECT new de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository$VisibleResult(r.submission.id,
+                new de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
+                    null, r.assessmentType, r.correctionRound, r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId))
+            FROM Result r
+            WHERE r.submission.id IN :submissionIds AND (
+                :allResults = TRUE OR (:completed = TRUE AND r.completionDate IS NOT NULL)
+                OR (:automatic = TRUE AND r.completionDate IS NOT NULL AND r.assessmentType IN (AUTOMATIC, AUTOMATIC_ATHENA))
+                OR (:athena = TRUE AND r.assessmentType = AUTOMATIC_ATHENA))
+            ORDER BY r.id
             """)
-    List<StudentParticipation> findAllWithTeamStudentsByExerciseIdAndTeamStudentIdWithSubmissionsAndResults(@Param("exerciseId") long exerciseId,
-            @Param("studentId") long studentId);
+    List<VisibleResult> findVisibleResults(Set<Long> submissionIds, boolean allResults, boolean completed, boolean automatic, boolean athena);
 
     /**
      * Loads the participations included in a team's assignment update, including the members, submissions and results.
@@ -1178,8 +1173,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND submission.id = (SELECT MAX(s3.id) FROM p.submissions s3)
             """)
     List<Long> findExamAssessmentCandidateIds(long exerciseId, int correctionRound, long assessorId);
-
-    Set<StudentParticipation> findDistinctAllByExerciseIdInAndStudentId(Set<Long> exerciseIds, Long studentId);
 
     @Query("""
             SELECT s.id, (p.exercise.dueDate IS NULL OR s.submissionDate IS NOT NULL AND s.submissionDate < COALESCE(p.individualDueDate, p.exercise.dueDate))

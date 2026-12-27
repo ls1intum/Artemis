@@ -10,7 +10,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
@@ -39,13 +38,14 @@ public record ExerciseDetailsExerciseDTO(@JsonUnwrapped ExerciseResponseDTO exer
         @Nullable List<DetailedParticipationDTO> studentParticipations) {
 
     /**
-     * Maps an exercise the details route has loaded, filtered and attached the participations of the requesting user to.
+     * Maps a filtered exercise with the requesting student’s participation details.
      *
-     * @param exercise        the exercise to map
-     * @param buildTimeWindow the build time window of a programming exercise, null if there is none or the exercise is of another type
+     * @param exercise              the exercise to map
+     * @param buildTimeWindow       the build time window of a programming exercise, null if there is none or the exercise is of another type
+     * @param studentParticipations the current student’s attempts and visible results
      * @return the exercise as the details page reads it
      */
-    public static ExerciseDetailsExerciseDTO of(Exercise exercise, @Nullable BuildTimeWindow buildTimeWindow) {
+    public static ExerciseDetailsExerciseDTO of(Exercise exercise, @Nullable BuildTimeWindow buildTimeWindow, List<DetailedParticipationDTO> studentParticipations) {
         SubmissionPolicyDTO submissionPolicy = null;
         if (exercise instanceof ProgrammingExercise programmingExercise && Hibernate.isInitialized(programmingExercise.getSubmissionPolicy())) {
             submissionPolicy = SubmissionPolicyDTO.of(programmingExercise.getSubmissionPolicy());
@@ -55,10 +55,6 @@ public record ExerciseDetailsExerciseDTO(@JsonUnwrapped ExerciseResponseDTO exer
             Set<QuizBatch> batches = quizExercise.getQuizBatches();
             quizBatches = batches != null && Hibernate.isInitialized(batches) ? batches.stream().map(QuizBatchWithPasswordDTO::of).toList() : null;
         }
-        Set<StudentParticipation> participations = exercise.getStudentParticipations();
-        List<DetailedParticipationDTO> studentParticipations = participations != null && Hibernate.isInitialized(participations)
-                ? participations.stream().map(DetailedParticipationDTO::withSubmissions).toList()
-                : null;
         return new ExerciseDetailsExerciseDTO(ExerciseResponseDTO.of(exercise), exercise.getStudentAssignedTeamId(), submissionPolicy,
                 UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), quizBatches, studentParticipations);
     }
