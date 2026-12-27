@@ -1,0 +1,16 @@
+{
+    "video": "documentation/docs/student/assets/exams/trailer-student.mp4",
+    "screenshots": {
+        "documentation/docs/student/assets/exams/access_exam.png": "ca083d3527542bbb2dc755f68565f39db60be3a135e2edfd7c0383aef691712f",
+        "documentation/docs/student/assets/exams/complaint.png": "febdab6bd846c969720638a1c5c256eea54882b1a7545bd14752345e66da18ff",
+        "documentation/docs/student/assets/exams/exam_end_screen.png": "dd70e491984028c1df0bc64019c40081da5f2fb781cb911be29062797e8de2a5",
+        "documentation/docs/student/assets/exams/exam_example_solutions.png": "a3c74d10a29a28532d3193bfa45fa2106ba4581d8a4f55ca82f84df33f25235d",
+        "documentation/docs/student/assets/exams/exam_modeling_exercises.png": "f7930b540a08bdafbbfc9044ccca334423debea194f7831a4448b26a88e7606b",
+        "documentation/docs/student/assets/exams/exam_overview.png": "b1abdf673e350479b51eb3a9b43ed2c4d64f993aa59926484622534f4fd69f4a",
+        "documentation/docs/student/assets/exams/exam_programming_exercises.png": "38a9bb9653672af79c9b015b66553d01e608cad668dba3d376a7369a7d3a08c5",
+        "documentation/docs/student/assets/exams/exam_quiz_exercises.png": "f72e141c49d68864aec6aee33dfc928db6f10062e75f4d27d994c370b97b658b",
+        "documentation/docs/student/assets/exams/exam_summary.png": "c12b70175941ebab3706106da11578a0cc46bfec0cee499d4659355668cfc975",
+        "documentation/docs/student/assets/exams/exam_text_exercises.png": "4957f3a3d323446b45b73937eb0d76d73a63da31dee8de66af0faddf1040cf58",
+        "documentation/docs/student/assets/exams/welcome_page.png": "a51ded2f9986f0ef479b4b33f2cd25d9617ba63d986d4366203af9771438ddd3"
+    }
+}
