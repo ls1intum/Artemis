@@ -49,7 +49,7 @@
                     "SEMESTER": "Semester",
                     "doImport": "Import"
                 },
-                "search": "Search for lecture",
+                "search": "Search by title or course",
                 "label": "Import Lecture"
             },
             "sections": {

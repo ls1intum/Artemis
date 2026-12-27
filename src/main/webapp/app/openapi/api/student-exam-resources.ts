@@ -112,8 +112,8 @@ export function getExamLiveEventsResource(courseId: Signal<number | undefined> |
  * @param courseId
  * @param examId
  */
-export function getExerciseStartStatusResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number): HttpResourceRef<ExamExerciseStartPreparationStatus | undefined> {
-    return httpResource<ExamExerciseStartPreparationStatus>(() => {
+export function getExerciseStartStatusResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number): HttpResourceRef<(ExamExerciseStartPreparationStatus) | null | undefined> {
+    return httpResource<(ExamExerciseStartPreparationStatus) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;
