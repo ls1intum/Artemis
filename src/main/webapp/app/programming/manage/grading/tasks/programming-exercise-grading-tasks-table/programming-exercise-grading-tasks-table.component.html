@@ -56,7 +56,7 @@
     <div class="ps-12! task__row">
         <button
             type="button"
-            class="task__row__cell sort__button"
+            class="task__row__cell task__row__cell--name sort__button"
             [tumAetUiTooltip]="'artemisApp.programmingExercise.configureGrading.help.name' | artemisTranslate"
             tumAetUiTooltipPlacement="bottom"
             (click)="changeSort('name')"
@@ -100,7 +100,7 @@
         </button>
         <button
             type="button"
-            class="task__row__cell sort__button"
+            class="task__row__cell task__row__cell--visibility sort__button"
             [tumAetUiTooltip]="
                 (this.isExamExercise() ? 'artemisApp.programmingExercise.configureGrading.help.visibilityExam' : 'artemisApp.programmingExercise.configureGrading.help.visibility')
                     | artemisTranslate

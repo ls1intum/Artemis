@@ -163,6 +163,9 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 .jh-navbar .jh-logo-container {
     display: flex;
     flex: 1;
+
+    /* A long course title gets shorter instead of pushing the account menu out. */
+    min-width: 0;
     align-items: center;
     flex-wrap: nowrap;
     gap: 0.5rem;

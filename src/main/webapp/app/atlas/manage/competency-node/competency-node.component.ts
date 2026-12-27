@@ -24,6 +24,8 @@ export class CompetencyNodeComponent implements AfterViewInit {
     readonly valueType = computed(() => this.competencyNode().valueType);
 
     readonly value = computed(() => this.competencyNode().value);
+    /** Averages arrive with many decimal places. */
+    protected readonly roundedValue = computed(() => Math.round(this.value()));
 
     readonly onSizeSet = output<SizeUpdate>();
 

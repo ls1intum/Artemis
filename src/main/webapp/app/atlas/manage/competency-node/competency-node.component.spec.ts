@@ -43,6 +43,13 @@ describe('CompetencyNodeComponent', () => {
         expect(sizeUpdateEmitSpy).toHaveBeenCalled();
     });
 
+    it('should show an average without decimal places', () => {
+        fixture.componentRef.setInput('competencyNode', { ...competencyNode, value: 57.142857, valueType: 'AVERAGE_MASTERY_PROGRESS' });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.textContent).toContain('57 %');
+    });
+
     it('should check if competency is green', () => {
         expect(component.isGreen()).toBeFalsy();
     });

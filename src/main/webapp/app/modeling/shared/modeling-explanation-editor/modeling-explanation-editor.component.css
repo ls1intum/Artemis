@@ -30,3 +30,7 @@
 .text-editor-textarea:focus {
     outline: none;
 }
+
+.text-editor-textarea::placeholder {
+    white-space: nowrap;
+}
