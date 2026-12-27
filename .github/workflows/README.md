@@ -702,8 +702,11 @@ one newly duplicated line remains. The job summary records new duplicated lines,
 new lines. This verification performs only metadata/measure reads; it does not start another scan
 or repeat tests. It applies to scanned PRs and secretless verification of maintainer-published
 fork analyses. A valid Sonar response with `component.measures: []` can pass for a PR with fewer
-than 3,000 changed files when GitHub confirms that the complete diff is outside Sonar's source
-roots or consists of specs, which the analysis excludes. The comparison must still match after the final Sonar request. Missing or invalid response
+than 3,000 changed files when GitHub confirms that every changed path is outside Sonar's source
+roots or is an excluded `.spec.ts` file. If the remaining paths are all YAML files in
+`src/main/resources/`, the check accepts empty metrics only when Sonar's file tree for that PR
+confirms zero analyzed files.
+The comparison must still match after the final Sonar request. Missing or invalid response
 bodies, partial metrics, unavailable APIs, changed analyses, and source or target mismatches fail
 verification. Sonar tracks the existing default-branch duplication while the PR guard checks
 additions within the configured analysis scope. The generated OpenAPI client
