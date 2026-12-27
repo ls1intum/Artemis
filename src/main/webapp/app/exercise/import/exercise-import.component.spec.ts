@@ -1,3 +1,5 @@
+import { ExerciseImportFromFileComponent } from 'app/exercise/import/from-file/exercise-import-from-file.component';
+import { By } from '@angular/platform-browser';
 import { Injector } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
@@ -492,6 +494,44 @@ describe('ExerciseImportComponent template', () => {
         const headerColumns = table.querySelectorAll('thead tr th').length;
         const firstRowColumns = table.querySelectorAll('tbody tr:first-child td').length;
         expect(firstRowColumns).toBe(headerColumns);
+    });
+
+    it('should mark an exam exercise with its exam next to the course', () => {
+        const exercise = { id: 1, title: 'Some exercise', exerciseGroup: { exam: { title: 'Midterm', course: { title: 'Patterns' } } } } as Exercise;
+        fixture.detectChanges();
+        comp.content.set({ resultsOnPage: [exercise], numberOfPages: 1 });
+        fixture.detectChanges();
+
+        const courseCell = fixture.nativeElement.querySelectorAll('tbody td')[1] as HTMLElement;
+        expect(courseCell.textContent).toContain('Patterns');
+        expect(courseCell.querySelector('tumaet-ui-tag')?.textContent).toContain('Midterm');
+    });
+
+    it('should only offer the import from a file where the host allows it', () => {
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="exercise-import-source"]')).toBeNull();
+    });
+
+    it('should switch to the import from a file and keep the search', async () => {
+        fixture.componentRef.setInput('fileImport', true);
+        fixture.componentRef.setInput('courseId', 3);
+        comp.searchTerm = 'sorting';
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        fixture.nativeElement.querySelector('[data-testid="import-from-file-tab"]').click();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('table')).toBeNull();
+        const fromFile = fixture.debugElement.query(By.directive(ExerciseImportFromFileComponent)).componentInstance as ExerciseImportFromFileComponent;
+        expect(fromFile.courseId()).toBe(3);
+        const selected = vi.fn();
+        comp.selected.subscribe(selected);
+        fromFile.imported.emit({ title: 'From file' } as Exercise);
+        expect(selected).toHaveBeenCalledExactlyOnceWith({ title: 'From file' });
+
+        fixture.nativeElement.querySelector('[data-testid="import-from-artemis-tab"]').click();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('input[type="search"]').value).toBe('sorting');
     });
 
     describe('quiz preview', () => {

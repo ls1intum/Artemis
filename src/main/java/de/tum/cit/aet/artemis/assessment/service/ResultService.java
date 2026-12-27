@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -397,7 +398,7 @@ public class ResultService {
         var exercise = participation.getExercise();
         boolean teachesExercise = user.map(viewer -> authCheckService.isAtLeastTeachingAssistantForExercise(exercise, viewer))
                 .orElseGet(() -> authCheckService.isAtLeastTeachingAssistantInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId()));
-        if (!results.isEmpty() && (!teachesExercise || isOwnExamTestRun(participation, user.orElse(null)))) {
+        if (!results.isEmpty() && shouldFilterFeedback(participation, teachesExercise, user.orElse(null))) {
             filterInformation(participation, results);
         }
         return teachesExercise;
@@ -406,10 +407,15 @@ public class ResultService {
     /**
      * An instructor conducting an exam test run is the participant of that run and simulates a student, so the run has to hide what the student exam hides as well. Instructors
      * who look at the test run of someone else (e.g. to assess it) keep seeing everything.
+     *
+     * @param participation   the participation whose feedback is being displayed
+     * @param teachesExercise whether the viewer has teaching permissions for this exercise
+     * @param user            the viewer, or null to resolve the current user
+     * @return whether student feedback visibility rules apply
      */
-    private boolean isOwnExamTestRun(Participation participation, User user) {
-        return participation instanceof StudentParticipation studentParticipation && studentParticipation.isTestRun() && participation.getExercise().isExamExercise()
-                && authCheckService.isOwnerOfParticipation(studentParticipation, user);
+    public boolean shouldFilterFeedback(Participation participation, boolean teachesExercise, @Nullable User user) {
+        return !teachesExercise || (participation instanceof StudentParticipation studentParticipation && studentParticipation.isTestRun()
+                && participation.getExercise().isExamExercise() && authCheckService.isOwnerOfParticipation(studentParticipation, user));
     }
 
     /**
@@ -419,11 +425,12 @@ public class ResultService {
      *
      * @param participation the results belong to
      * @param results       the results to complete and filter, in place
+     * @param viewer        the viewer already authorized for this participation, if available
      * @return whether the viewer may see staff content on the exercise, so the response mapper can reuse the same decision
      */
-    public boolean attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
+    public boolean attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results, @Nullable User viewer) {
         programmingFeedbackSynthesizerService.attachSynthesizedFeedback(results);
-        return filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
+        return filterSensitiveInformationIfNecessary(participation, results, Optional.ofNullable(viewer));
     }
 
     private void filterInformation(Participation participation, Collection<Result> results) {

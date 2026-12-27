@@ -1,5 +1,5 @@
 import { Page, expect } from '@playwright/test';
-import { users } from '../../users';
+import { UserCredentials } from '../../users';
 
 export class StudentExamManagementPage {
     private readonly page: Page;
@@ -11,7 +11,7 @@ export class StudentExamManagementPage {
     async clickGenerateStudentExams() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/generate-student-exams`);
         await this.openManageStudentExamsMenu();
-        await this.page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Generate individual exams' }).last().click();
+        await this.chooseMenuItem('Generate individual exams');
         const response = await responsePromise;
         await this.page.keyboard.press('Escape');
         return response;
@@ -20,13 +20,13 @@ export class StudentExamManagementPage {
     async clickRegisterCourseStudents() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/register-course-students`);
         await this.page.getByRole('button', { name: 'Students' }).click();
-        await this.page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Register course students' }).last().click();
+        await this.chooseMenuItem('Register course students');
         return await responsePromise;
     }
 
     async clickPrepareExerciseStart() {
         await this.openManageStudentExamsMenu();
-        await this.page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Prepare exercise start' }).last().click();
+        await this.chooseMenuItem('Prepare exercise start');
     }
 
     async openManageStudentExamsMenu() {
@@ -57,28 +57,29 @@ export class StudentExamManagementPage {
     }
 
     /** @param column the field of the column in the table, for example `progress` or `workingTime` */
-    async checkStudentExamProperty(username: string, column: string, value: string) {
-        const studentInfo = await users.getUserInfo(username, this.page);
-        await this.checkPropertyValue(column, value, studentInfo.name!);
+    async checkStudentExamProperty(student: UserCredentials, column: string, value: string) {
+        await this.checkPropertyValue(column, value, student.displayName!);
     }
 
     async checkStudent(username: string) {
         await expect(this.page.getByTestId('exam-students-table').locator('tbody tr', { hasText: username }).first()).toBeVisible();
     }
 
-    async checkExamStudent(username: string) {
-        const studentInfo = await users.getUserInfo(username, this.page);
+    async checkExamStudent(student: UserCredentials) {
         // Extend the default 10s expect timeout to 30s. Callers run this immediately after
         // `typeSearchText`, which fires a server-side filter request — under multi-node CI
         // load that round trip + the table re-render can exceed the default.
-        await expect(this.page.getByTestId('exam-students-table').locator('tbody tr', { hasText: studentInfo.name! }).first()).toBeVisible({ timeout: 30000 });
+        await expect(this.page.getByTestId('exam-students-table').locator('tbody tr', { hasText: student.displayName! }).first()).toBeVisible({ timeout: 30000 });
     }
 
     async typeSearchText(text: string) {
         // The search field's own test id is the contract: the role and accessible name of its inner control are
         // implementation details of the field. The page applies the term after a short debounce.
         const searchTextField = this.page.getByTestId('exam-students-search').locator('input');
-        await searchTextField.clear();
         await searchTextField.fill(text);
+    }
+
+    private async chooseMenuItem(name: string) {
+        await this.page.getByTestId('exam-students-menu-item').filter({ hasText: name }).last().click();
     }
 }

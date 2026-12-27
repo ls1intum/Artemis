@@ -257,9 +257,7 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
         PlagiarismDetectionConfigDTO plagiarismDetectionConfig = plagiarismDetectionConfigEntity != null && Hibernate.isInitialized(plagiarismDetectionConfigEntity)
                 ? PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfigEntity)
                 : null;
-        var submissionPolicyEntity = exercise.getSubmissionPolicy();
-        SubmissionPolicyDTO submissionPolicy = submissionPolicyEntity != null && Hibernate.isInitialized(submissionPolicyEntity) ? SubmissionPolicyDTO.of(submissionPolicyEntity)
-                : null;
+        SubmissionPolicyDTO submissionPolicy = SubmissionPolicyDTO.of(exercise.getSubmissionPolicy());
         TemplateSolutionParticipationDTO templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(exercise.getTemplateParticipation());
         TemplateSolutionParticipationDTO solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(exercise.getSolutionParticipation());
 

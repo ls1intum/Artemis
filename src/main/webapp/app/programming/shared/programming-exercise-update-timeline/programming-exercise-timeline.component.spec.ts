@@ -34,9 +34,9 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
     const exampleSolutionPublicationDate = dayjs().add(9, 'days');
     let exercise: ProgrammingExercise;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         activatedRouteUrlSubject = new BehaviorSubject<UrlSegment[]>([{ path: 'programming-exercises' }] as UrlSegment[]);
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [ProgrammingExerciseTimelineComponent],
             providers: [
                 {

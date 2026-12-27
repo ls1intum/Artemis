@@ -22,7 +22,6 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { ActivatedRoute } from '@angular/router';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { SubmissionType } from 'app/exercise/shared/entities/submission/submission-type.model';
 
@@ -79,7 +78,6 @@ describe('ManualTextblockSelectionComponent', () => {
                 { provide: TumAetUiDialogService, useClass: MockDialogService },
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute({ id: 123 }) },
                 MockProvider(StructuredGradingCriterionService),
-                MockProvider(TextAssessmentAnalytics),
             ],
         })
             .compileComponents()

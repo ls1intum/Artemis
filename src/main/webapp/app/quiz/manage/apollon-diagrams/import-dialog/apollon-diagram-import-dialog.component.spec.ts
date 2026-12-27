@@ -11,8 +11,8 @@ describe('ApollonDiagramImportDialog Component', () => {
     const dialogRefMock = { close: vi.fn() } as unknown as TumAetUiDialogRef;
     const dialogConfigMock = new TumAetUiDialogConfig({ data: { courseId: 123 } });
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ApollonDiagramImportDialogComponent],
             providers: [
                 { provide: TumAetUiDialogRef, useValue: dialogRefMock },
@@ -20,11 +20,10 @@ describe('ApollonDiagramImportDialog Component', () => {
             ],
         })
             .overrideTemplate(ApollonDiagramImportDialogComponent, '')
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ApollonDiagramImportDialogComponent);
-                dialogRef = TestBed.inject(TumAetUiDialogRef);
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(ApollonDiagramImportDialogComponent);
+        dialogRef = TestBed.inject(TumAetUiDialogRef);
     });
 
     afterEach(() => {

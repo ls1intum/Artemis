@@ -80,8 +80,9 @@ export function getPresentationAssessmentStudentRowsResource(courseId: Signal<nu
         appendQueryParam(searchParams, 'size', queryParams.size);
         appendQueryParam(searchParams, 'sortField', queryParams.sortField);
         appendQueryParam(searchParams, 'direction', queryParams.direction);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments/student-rows${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments/student-rows${query}`;
     });
 }
 
@@ -187,7 +188,8 @@ export function searchPresentationAssessorsResource(courseId: Signal<number | un
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'searchTerm', queryParams.searchTerm);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments/assessors${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments/assessors${query}`;
     });
 }

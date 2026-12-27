@@ -11,7 +11,7 @@ export class MockRouterLinkDirective {
 
     @HostListener('click')
     onClick() {
-        this.router.navigateByUrl(this.data());
+        void this.router.navigateByUrl(this.data());
     }
 }
 

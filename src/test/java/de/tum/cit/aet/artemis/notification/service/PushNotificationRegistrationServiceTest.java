@@ -26,9 +26,9 @@ import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationApiType;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceType;
 import de.tum.cit.aet.artemis.notification.repository.PushNotificationDeviceConfigurationRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
-class PushNotificationRegistrationServiceTest extends AbstractSpringIntegrationIndependentTest {
+class PushNotificationRegistrationServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String USER_LOGIN = "registration-test-user";
 

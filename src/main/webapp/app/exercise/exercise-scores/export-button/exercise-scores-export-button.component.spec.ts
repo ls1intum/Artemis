@@ -134,8 +134,8 @@ describe('ExerciseScoresExportButtonComponent', () => {
         },
     ];
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ExerciseScoresExportButtonComponent],
             providers: [
                 MockProvider(AlertService),

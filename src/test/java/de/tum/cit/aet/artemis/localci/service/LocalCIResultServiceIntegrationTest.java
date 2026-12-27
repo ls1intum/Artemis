@@ -112,9 +112,6 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
     private FailedBuildLogService failedBuildLogService;
 
     @Autowired
-    private LocalCIResultProcessingService localCIResultProcessingService;
-
-    @Autowired
     private ResultService resultService;
 
     @Autowired

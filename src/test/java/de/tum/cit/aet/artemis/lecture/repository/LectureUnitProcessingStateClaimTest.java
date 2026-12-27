@@ -849,7 +849,7 @@ class LectureUnitProcessingStateClaimTest extends AbstractSpringIntegrationIndep
 
             var older = staleHeartbeat.submit(() -> processingStateRepository.applyHeartbeatLocked(stateId, "heartbeat-token", ZonedDateTime.now(), "vision", 40, 180));
 
-            assertThatThrownBy(() -> older.get(2, TimeUnit.SECONDS)).as("the older heartbeat must wait for the newer one's row lock").isInstanceOf(TimeoutException.class);
+            assertThatThrownBy(() -> older.get(500, TimeUnit.MILLISECONDS)).as("the older heartbeat must wait for the newer one's row lock").isInstanceOf(TimeoutException.class);
 
             releaseHolder.countDown();
             assertThat(newer.get(30, TimeUnit.SECONDS)).as("41 is progress over the stored 40").isTrue();

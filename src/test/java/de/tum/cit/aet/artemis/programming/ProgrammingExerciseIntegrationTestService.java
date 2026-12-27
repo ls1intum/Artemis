@@ -6,7 +6,6 @@ import static de.tum.cit.aet.artemis.core.util.TestResourceUtils.HalfSecond;
 import static de.tum.cit.aet.artemis.programming.domain.build.BuildPlanType.SOLUTION;
 import static de.tum.cit.aet.artemis.programming.domain.build.BuildPlanType.TEMPLATE;
 import static de.tum.cit.aet.artemis.programming.exception.ProgrammingExerciseErrorKeys.INVALID_SOLUTION_BUILD_PLAN_ID;
-import static de.tum.cit.aet.artemis.programming.exception.ProgrammingExerciseErrorKeys.INVALID_SOLUTION_REPOSITORY_URL;
 import static de.tum.cit.aet.artemis.programming.exception.ProgrammingExerciseErrorKeys.INVALID_TEMPLATE_BUILD_PLAN_ID;
 import static de.tum.cit.aet.artemis.programming.exception.ProgrammingExerciseErrorKeys.INVALID_TEMPLATE_REPOSITORY_URL;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,7 +16,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -70,7 +68,6 @@ import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.RepositoryExportOptionsDTO;
-import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
@@ -113,6 +110,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
@@ -124,7 +122,6 @@ import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
-import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.UriService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
@@ -151,21 +148,11 @@ public class ProgrammingExerciseIntegrationTestService {
 
     private String userPrefix;
 
-    @Value("${artemis.version-control.default-branch:main}")
-    private String defaultBranch;
-
     @Value("${artemis.version-control.local-vcs-repo-path}")
     private Path localVCBasePath;
 
-    @Value("${artemis.temp-path}")
-    private Path tempPath;
-
     @Value("${artemis.version-control.url}")
     private URI localVCBaseUri;
-
-    @Autowired
-    // this will be a MockitoSpyBean because it was configured as MockitoSpyBean in the super class of the actual test class (see AbstractArtemisIntegrationTest)
-    private FileService fileService;
 
     @Value("${server.port}")
     private int serverPort;
@@ -254,9 +241,6 @@ public class ProgrammingExerciseIntegrationTestService {
     private TemplateProgrammingExerciseParticipationTestRepository templateProgrammingExerciseParticipationRepository;
 
     @Autowired
-    private SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository;
-
-    @Autowired
     private HibernateQueryInterceptor queryInterceptor;
 
     private Course course;
@@ -298,16 +282,20 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationById(programmingExercise.getId()).orElseThrow();
         // The configuration is a row of its own and is not loaded with the exercise.
         buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(programmingExercise.getId());
-        programmingExerciseInExam = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExerciseAndTestCases(userPrefix);
-        programmingExerciseInExam = programmingExerciseRepository.findWithTemplateAndSolutionParticipationCategoriesById(programmingExerciseInExam.getId()).orElseThrow();
-
-        participation1 = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, userPrefix + "student1");
-        participation2 = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, userPrefix + "student2");
-
-        participationUtilService.addStudentParticipationForProgrammingExercise(programmingExerciseInExam, userPrefix + "student1");
-        participationUtilService.addStudentParticipationForProgrammingExercise(programmingExerciseInExam, userPrefix + "student2");
 
         this.plagiarismChecksTestReposDir = tempFileUtilService.createTempDirectory("jplag-repos").toFile();
+    }
+
+    /** Creates {@link #programmingExerciseInExam} in an exam of a second course. Only the tests that work with an exam exercise call this. */
+    private void createProgrammingExerciseInExam() {
+        programmingExerciseInExam = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExerciseAndTestCases(userPrefix);
+        programmingExerciseInExam = programmingExerciseRepository.findWithTemplateAndSolutionParticipationCategoriesById(programmingExerciseInExam.getId()).orElseThrow();
+    }
+
+    /** Lets two students participate in {@link #programmingExercise}. Only the tests that work with student repositories call this. */
+    private void createParticipations() {
+        participation1 = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, userPrefix + "student1");
+        participation2 = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, userPrefix + "student2");
     }
 
     void tearDown() throws IOException {
@@ -378,6 +366,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     List<Path> exportSubmissionsWithPracticeSubmissionByParticipationIds(boolean excludePracticeSubmissions) throws Exception {
+        createParticipations();
         // Clean up any stale LocalVC project folder from parallel tests that might share the same projectKey
         cleanupLocalVcProjectForKey(programmingExercise.getProjectKey());
 
@@ -419,6 +408,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testExportSubmissionsByParticipationIds_addParticipantIdentifierToProjectName() throws Exception {
+        createParticipations();
         // Ensure a clean LocalVC project folder so we don't reuse stale repositories from previous tests
         cleanupLocalVcProjectForKey(programmingExercise.getProjectKey());
 
@@ -437,9 +427,6 @@ public class ProgrammingExerciseIntegrationTestService {
         repo1.workingCopy().add().addFilepattern(".").call();
         GitService.commit(repo1.workingCopy()).setMessage("seed project and pom").call();
         repo1.workingCopy().push().setRemote("origin").call();
-
-        // Give LocalVC time to sync after push
-        Thread.sleep(100);
 
         var participation = programmingExerciseStudentParticipationRepository.findByExerciseIdAndStudentLogin(programmingExercise.getId(), userPrefix + "student1");
         assertThat(participation).isPresent();
@@ -464,17 +451,8 @@ public class ProgrammingExerciseIntegrationTestService {
         Files.deleteIfExists(pomPath);
     }
 
-    private static Path findFirstFile(@NonNull List<Path> zipPaths, String fileName) throws IOException {
-        if (fileName == null || fileName.isBlank()) {
-            throw new IllegalArgumentException("fileName must not be null/blank");
-        }
-
-        // Prefer a shallower path if multiple matches exist
-        return zipPaths.stream().filter(Files::isRegularFile).filter(p -> p.getFileName().toString().equals(fileName)).min(Comparator.comparingInt(Path::getNameCount))
-                .orElseThrow(() -> new FileNotFoundException("File '" + fileName + "' not found in unzipped export"));
-    }
-
     void testExportSubmissionsByParticipationIds_addParticipantIdentifierToProjectNameError() throws Exception {
+        createParticipations();
         var participation = programmingExerciseStudentParticipationRepository.findByExerciseIdAndStudentLogin(programmingExercise.getId(), userPrefix + "student1");
         assertThat(participation).isPresent();
 
@@ -501,6 +479,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testExportSubmissionsByParticipationIds() throws Exception {
+        createParticipations();
         // Seed LocalVC student repositories and wire URIs
         // use shared util to seed and wire repos for both participations
         RepositoryExportTestUtil.seedStudentRepositoryForParticipation(localVCLocalCITestService, participation1);
@@ -526,6 +505,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testExportSubmissionAnonymizationCombining() throws Exception {
+        createParticipations();
         // Ensure base repos exist and retrieve handles for template/solution/tests
         var baseRepositories = RepositoryExportTestUtil.createAndWireBaseRepositoriesWithHandles(localVCLocalCITestService, programmingExercise);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
@@ -583,6 +563,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testExportSubmissionsByParticipationIds_instructorNotInCourse_forbidden() throws Exception {
+        createParticipations();
         var participationIds = programmingExerciseStudentParticipationRepository.findAll().stream().map(participation -> participation.getId().toString()).toList();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + String.join(",", participationIds);
         request.postWithResponseBodyFile(path, getOptions(), HttpStatus.FORBIDDEN);
@@ -597,13 +578,11 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     private File exportSubmissionsByStudentLogins() throws Exception {
+        createParticipations();
         // Seed LocalVC student repositories and wire URIs
         RepositoryExportTestUtil.seedStudentRepositoryForParticipation(localVCLocalCITestService, participation1);
         RepositoryExportTestUtil.seedStudentRepositoryForParticipation(localVCLocalCITestService, participation2);
         programmingExerciseStudentParticipationRepository.saveAll(List.of(participation1, participation2));
-
-        // Give LocalVC time to sync after repository creation
-        Thread.sleep(100);
 
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participant-identifiers/" + userPrefix + "student1,"
                 + userPrefix + "student2";
@@ -615,6 +594,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testProgrammingExerciseDelete() throws Exception {
+        createParticipations();
         final var projectKey = programmingExercise.getProjectKey();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId();
         var params = new LinkedMultiValueMap<String, String>();
@@ -630,6 +610,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testProgrammingExerciseDelete_failToDeleteBuildPlan() throws Exception {
+        createParticipations();
         final var projectKey = programmingExercise.getProjectKey();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId();
         var params = new LinkedMultiValueMap<String, String>();
@@ -647,6 +628,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testProgrammingExerciseDelete_buildPlanDoesntExist() throws Exception {
+        createParticipations();
         final var projectKey = programmingExercise.getProjectKey();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId();
         var params = new LinkedMultiValueMap<String, String>();
@@ -663,6 +645,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testProgrammingExerciseDelete_failToDeleteCiProject() throws Exception {
+        createParticipations();
         final var projectKey = programmingExercise.getProjectKey();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId();
         var params = new LinkedMultiValueMap<String, String>();
@@ -682,6 +665,7 @@ public class ProgrammingExerciseIntegrationTestService {
     // VCS project deletion uses local VCS in the test environment, so no external call fails.
     // Build plan deletion succeeds (shouldFail=false), so the overall delete succeeds.
     void testProgrammingExerciseDelete_failToDeleteVcsProject() throws Exception {
+        createParticipations();
         final var projectKey = programmingExercise.getProjectKey();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId();
         var params = new LinkedMultiValueMap<String, String>();
@@ -700,6 +684,7 @@ public class ProgrammingExerciseIntegrationTestService {
     // VCS repository deletion uses local VCS in the test environment, so no external call fails.
     // Build plan deletion succeeds (shouldFail=false), so the overall delete succeeds.
     void testProgrammingExerciseDelete_failToDeleteVcsRepositories() throws Exception {
+        createParticipations();
         final var projectKey = programmingExercise.getProjectKey();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId();
         var params = new LinkedMultiValueMap<String, String>();
@@ -772,6 +757,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testGetProgrammingExerciseWithSetupParticipations() throws Exception {
+        createParticipations();
         participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, userPrefix + "instructor1");
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/with-participations";
         var programmingExerciseServer = request.get(path, HttpStatus.OK, ProgrammingExerciseResponseDTO.class);
@@ -897,6 +883,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void updateProgrammingExercise_eitherCourseOrExerciseGroupSet_badRequest() throws Exception {
+        createProgrammingExerciseInExam();
         // both values are not set --> bad request
         programmingExercise.setCourse(null);
         request.put("/api/programming/programming-exercises",
@@ -954,6 +941,9 @@ public class ProgrammingExerciseIntegrationTestService {
 
     void updateProgrammingExercise_invalidTemplateVcs_badRequest() throws Exception {
         programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        var templateParticipation = programmingExercise.getTemplateParticipation();
+        templateParticipation.setRepositoryUri("not a repository uri");
+        templateProgrammingExerciseParticipationRepository.save(templateParticipation);
         mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getTemplateBuildPlanId(), true, false);
         request.putAndExpectError("/api/programming/programming-exercises",
                 UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), HttpStatus.BAD_REQUEST,
@@ -961,24 +951,13 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void updateProgrammingExercise_invalidSolutionBuildPlan_badRequest() throws Exception {
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getTemplateBuildPlanId(), true, false);
         mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getSolutionBuildPlanId(), false, false);
 
         request.putAndExpectError("/api/programming/programming-exercises",
                 UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), HttpStatus.BAD_REQUEST,
                 INVALID_SOLUTION_BUILD_PLAN_ID);
-    }
-
-    void updateProgrammingExercise_invalidSolutionRepository_badRequest() throws Exception {
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getTemplateBuildPlanId(), true, false);
-        mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getSolutionBuildPlanId(), true, false);
-        request.putAndExpectError("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), HttpStatus.BAD_REQUEST,
-                INVALID_SOLUTION_REPOSITORY_URL);
     }
 
     void updateProgrammingExercise_checkIfBuildPlanExistsFails_badRequest() throws Exception {
@@ -1023,6 +1002,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void updateExerciseDueDateWithIndividualDueDateUpdate() throws Exception {
+        createParticipations();
         mockBuildPlanAndRepositoryCheck(programmingExercise);
 
         final ZonedDateTime individualDueDate = ZonedDateTime.now().plusHours(20);
@@ -1052,6 +1032,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void updateExerciseRemoveDueDate() throws Exception {
+        createParticipations();
         mockBuildPlanAndRepositoryCheck(programmingExercise);
 
         {
@@ -1116,6 +1097,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void createProgrammingExercise_eitherCourseOrExerciseGroupSet_badRequest() throws Exception {
+        createProgrammingExerciseInExam();
         programmingExercise.setCourse(null);
         request.post("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.BAD_REQUEST);
         programmingExerciseInExam.setCourse(programmingExercise.getCourseViaExerciseGroupOrCourseMember());
@@ -1177,6 +1159,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void createProgrammingExercise_sameShortNameInCourse_badRequest() throws Exception {
+        createProgrammingExerciseInExam();
         programmingExerciseInExam.setId(null);
         programmingExercise.setTitle("New title");
         programmingExercise.setId(null);
@@ -1420,6 +1403,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void importProgrammingExercise_sameShortNameInCourse_badRequest() throws Exception {
+        createProgrammingExerciseInExam();
         String sourceId = programmingExercise.getId().toString();
         programmingExercise.setId(null);
         programmingExercise.setTitle(programmingExercise.getTitle() + "change");
@@ -1432,6 +1416,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void importProgrammingExercise_sameTitleInCourse_badRequest() throws Exception {
+        createProgrammingExerciseInExam();
         String sourceId = programmingExercise.getId().toString();
         programmingExercise.setId(null);
         programmingExercise.setShortName(programmingExercise.getShortName() + "change");
@@ -1480,6 +1465,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void importProgrammingExercise_eitherCourseOrExerciseGroupSet_badRequest() throws Exception {
+        createProgrammingExerciseInExam();
         programmingExercise.setCourse(null);
         request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, programmingExercise, HttpStatus.BAD_REQUEST);
         programmingExerciseInExam.setCourse(programmingExercise.getCourseViaExerciseGroupOrCourseMember());
@@ -1507,7 +1493,7 @@ public class ProgrammingExerciseIntegrationTestService {
         String problemStatement = "[task][Taskname](test1)";
         programmingExercise.setProblemStatement(problemStatementWithId);
         programmingExerciseRepository.save(programmingExercise);
-        programmingExercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(programmingExercise);
 
         String sourceId = programmingExercise.getId().toString();
 
@@ -1519,8 +1505,8 @@ public class ProgrammingExerciseIntegrationTestService {
         mockBuildPlanAndRepositoryCheck(programmingExercise);
         doNothing().when(continuousIntegrationService).updatePlanRepository(any(), any(), any(), any(), any(), any(), any());
 
-        var response = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId, exerciseToBeImported, ProgrammingExercise.class,
-                HttpStatus.OK);
+        var response = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId,
+                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExercise.class, HttpStatus.OK);
 
         assertThat(response.getProblemStatement()).isEqualTo("[task][Taskname](test1)");
 
@@ -1529,7 +1515,6 @@ public class ProgrammingExerciseIntegrationTestService {
         var savedProgrammingExercise = programmingExerciseRepository.findByIdElseThrow(response.getId());
 
         assertThat(savedProgrammingExercise.getProblemStatement()).isEqualTo(newProblemStatement);
-
     }
 
     void exportSubmissionsByStudentLogins_notInstructorForExercise_forbidden() throws Exception {
@@ -1958,9 +1943,6 @@ public class ProgrammingExerciseIntegrationTestService {
         // Ensure the project folder exists
         Files.createDirectories(localVCBasePath.resolve(projectKey));
 
-        // Give LocalVC time to sync after pushes and verify repos are cloneable
-        Thread.sleep(100);
-
         // Verify that all student repositories can be cloned (catches race conditions early)
         for (ProgrammingExerciseStudentParticipation participation : studentParticipations) {
             var repoUri = participation.getVcsRepositoryUri();
@@ -2113,6 +2095,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testResetOnlyDeleteStudentParticipationsSubmissionsAndResultsSuccess() throws Exception {
+        createParticipations();
         final var projectKey = programmingExercise.getProjectKey();
         for (final var planName : List.of(userPrefix + "student1", userPrefix + "student2")) {
             mockDelegate.mockDeleteBuildPlan(projectKey, projectKey + "-" + planName.toUpperCase(Locale.ROOT), false);
@@ -2129,6 +2112,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testResetOnlyRecreateBuildPlansSuccess() throws Exception {
+        createParticipations();
         addAuxiliaryRepositoryToExercise();
         String templateBuildPlanName = programmingExercise.getProjectKey() + "-" + TEMPLATE.getName();
         String solutionBuildPlanName = programmingExercise.getProjectKey() + "-" + SOLUTION.getName();

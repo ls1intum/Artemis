@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CourseLinksComponent } from 'app/course/manage/course-links/course-links.component';
 import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AbstractControl, FormControl, FormGroup, FormsModule, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
+import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { Observable, firstValueFrom, forkJoin, of, tap } from 'rxjs';
@@ -35,13 +35,9 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
-import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons/faCircleExclamation';
 import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
-import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { base64StringToBlob } from 'app/foundation/util/blob-util';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
@@ -64,68 +60,101 @@ import { FeatureToggleHideDirective } from 'app/foundation/feature-toggle/featur
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
 import { FileService } from 'app/foundation/service/file.service';
-import { SaveShortcutDirective } from 'app/shared-ui/form/form-footer/save-shortcut.directive';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { FormToggleComponent } from 'app/shared-ui/form/form-toggle/form-toggle.component';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 
-/**
- * Something that keeps the course from being saved, shown in the footer so the reason is visible instead of a
- * silently disabled button.
- */
+/** The sections of the form in page order. */
+const SECTIONS = ['general', 'schedule', 'exercises', 'features', 'enrollment'] as const;
+type CourseFormSection = (typeof SECTIONS)[number];
+
+/** Something that keeps the course from being saved. The footer counts these and names the first one. */
 export interface CourseFormIssue {
+    section: CourseFormSection;
     /** Translation key of the label of the field that needs attention. */
     labelKey: string;
-    /** Id of the element that receives focus when the issue is selected. */
-    targetId: string;
-    /** Name of the form control at fault, whose error is revealed when the issue is selected. */
-    control?: string;
+    /** Id of the element that receives the focus. Left out for a rule that belongs to no single field. */
+    targetId?: string;
 }
 
 /**
- * The form controls whose own validators can block saving, in the order they appear on the page, so the footer lists
- * them top to bottom. The rules spanning several dates are added in {@link CourseUpdateComponent}.
+ * The form controls whose own validators can block saving, in the order they appear on the page.
+ * The rules spanning several dates are added in {@link CourseUpdateComponent}.
  */
-const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
-    { control: 'title', labelKey: 'artemisApp.course.title', targetId: 'field_title' },
-    { control: 'shortName', labelKey: 'artemisApp.course.shortName', targetId: 'field_shortName' },
-    { control: 'description', labelKey: 'artemisApp.course.description', targetId: 'field_description' },
-    { control: 'initialCommitAuthor.name', labelKey: 'artemisApp.course.initialCommitAuthor.name.label', targetId: 'initialCommitAuthorName' },
-    { control: 'initialCommitAuthor.email', labelKey: 'artemisApp.course.initialCommitAuthor.email.label', targetId: 'initialCommitAuthorEmail' },
-    { control: 'semester', labelKey: 'artemisApp.course.semester', targetId: 'semester' },
-    { control: 'startDate', labelKey: 'artemisApp.course.startDate', targetId: 'field_startDate_input' },
-    { control: 'endDate', labelKey: 'artemisApp.course.endDate', targetId: 'field_endDate_input' },
-    { control: 'timeZone', labelKey: 'artemisApp.forms.configurationForm.timeZoneInput.label', targetId: 'timeZone' },
-    { control: 'maxPoints', labelKey: 'artemisApp.course.maxPoints.title', targetId: 'field_maxPoints' },
-    { control: 'accuracyOfScores', labelKey: 'artemisApp.course.accuracyOfScores.title', targetId: 'field_accuracyOfScores' },
-    { control: 'maxComplaints', labelKey: 'artemisApp.course.maxComplaints.title', targetId: 'field_maxComplaints' },
-    { control: 'maxTeamComplaints', labelKey: 'artemisApp.course.maxTeamComplaints.title', targetId: 'field_maxTeamComplaints' },
-    { control: 'maxComplaintTimeDays', labelKey: 'artemisApp.course.maxComplaintTimeDays.title', targetId: 'field_maxComplaintTimeDays' },
-    { control: 'maxComplaintTextLimit', labelKey: 'artemisApp.course.maxComplaintTextLimit.title', targetId: 'field_maxComplaintTextLimit' },
-    { control: 'maxComplaintResponseTextLimit', labelKey: 'artemisApp.course.maxComplaintResponseTextLimit.title', targetId: 'field_maxComplaintResponseTextLimit' },
-    { control: 'maxRequestMoreFeedbackTimeDays', labelKey: 'artemisApp.course.maxRequestMoreFeedbackTimeDays.title', targetId: 'field_maxRequestMoreFeedbackTimeDays' },
+const CONTROL_ISSUES: readonly (Required<CourseFormIssue> & { control: string })[] = [
+    { section: 'general', control: 'title', labelKey: 'artemisApp.course.title', targetId: 'field_title' },
+    { section: 'general', control: 'shortName', labelKey: 'artemisApp.course.form.fields.shortName', targetId: 'field_shortName' },
+    { section: 'general', control: 'description', labelKey: 'artemisApp.course.form.fields.description', targetId: 'field_description' },
+    { section: 'schedule', control: 'semester', labelKey: 'artemisApp.course.semester', targetId: 'semester' },
+    { section: 'schedule', control: 'startDate', labelKey: 'artemisApp.course.startDate', targetId: 'field_startDate_input' },
+    { section: 'schedule', control: 'endDate', labelKey: 'artemisApp.course.endDate', targetId: 'field_endDate_input' },
+    { section: 'schedule', control: 'timeZone', labelKey: 'artemisApp.course.form.fields.timeZone', targetId: 'timeZone' },
+    { section: 'exercises', control: 'maxPoints', labelKey: 'artemisApp.course.form.fields.maxPoints', targetId: 'field_maxPoints' },
+    { section: 'exercises', control: 'accuracyOfScores', labelKey: 'artemisApp.course.form.fields.accuracyOfScores', targetId: 'field_accuracyOfScores' },
+    { section: 'exercises', control: 'initialCommitAuthor.name', labelKey: 'artemisApp.course.initialCommitAuthor.name.label', targetId: 'initialCommitAuthorName' },
+    { section: 'exercises', control: 'initialCommitAuthor.email', labelKey: 'artemisApp.course.initialCommitAuthor.email.label', targetId: 'initialCommitAuthorEmail' },
+    { section: 'exercises', control: 'maxComplaints', labelKey: 'artemisApp.course.form.fields.maxComplaints', targetId: 'field_maxComplaints' },
+    { section: 'exercises', control: 'maxTeamComplaints', labelKey: 'artemisApp.course.form.fields.maxTeamComplaints', targetId: 'field_maxTeamComplaints' },
+    { section: 'exercises', control: 'maxComplaintTimeDays', labelKey: 'artemisApp.course.form.fields.maxComplaintTimeDays', targetId: 'field_maxComplaintTimeDays' },
+    { section: 'exercises', control: 'maxComplaintTextLimit', labelKey: 'artemisApp.course.form.fields.maxComplaintTextLimit', targetId: 'field_maxComplaintTextLimit' },
     {
+        section: 'exercises',
+        control: 'maxComplaintResponseTextLimit',
+        labelKey: 'artemisApp.course.form.fields.maxComplaintResponseTextLimit',
+        targetId: 'field_maxComplaintResponseTextLimit',
+    },
+    {
+        section: 'exercises',
+        control: 'maxRequestMoreFeedbackTimeDays',
+        labelKey: 'artemisApp.course.form.fields.maxRequestMoreFeedbackTimeDays',
+        targetId: 'field_maxRequestMoreFeedbackTimeDays',
+    },
+    {
+        section: 'features',
         control: 'debounceWindowSecondsOverride',
         labelKey: 'artemisApp.course.autoOrchestration.debounceWindowSecondsOverride.label',
         targetId: 'field_debounceWindowSecondsOverride',
     },
     {
+        section: 'features',
         control: 'maxDailyOrchestrationOverride',
         labelKey: 'artemisApp.course.autoOrchestration.maxDailyOrchestrationOverride.label',
         targetId: 'field_maxDailyOrchestrationOverride',
     },
-    { control: 'courseInformationSharingMessagingCodeOfConduct', labelKey: 'artemisApp.codeOfConduct.title', targetId: 'field_codeOfConduct' },
-    { control: 'enrollmentStartDate', labelKey: 'artemisApp.course.enrollmentStartDate', targetId: 'field_enrollmentStartDate_input' },
-    { control: 'enrollmentEndDate', labelKey: 'artemisApp.course.enrollmentEndDate', targetId: 'field_enrollmentEndDate_input' },
-    { control: 'enrollmentConfirmationMessage', labelKey: 'artemisApp.course.enrollmentConfirmationMessage', targetId: 'field_enrollmentConfirmationMessage' },
-    { control: 'unenrollmentEndDate', labelKey: 'artemisApp.course.unenrollmentEndDate', targetId: 'field_unenrollmentEndDate_input' },
+    { section: 'features', control: 'courseInformationSharingMessagingCodeOfConduct', labelKey: 'artemisApp.course.form.fields.codeOfConduct', targetId: 'field_codeOfConduct' },
+    { section: 'enrollment', control: 'enrollmentStartDate', labelKey: 'artemisApp.course.form.fields.enrollmentStartDate', targetId: 'field_enrollmentStartDate_input' },
+    { section: 'enrollment', control: 'enrollmentEndDate', labelKey: 'artemisApp.course.form.fields.enrollmentEndDate', targetId: 'field_enrollmentEndDate_input' },
+    {
+        section: 'enrollment',
+        control: 'enrollmentConfirmationMessage',
+        labelKey: 'artemisApp.course.form.fields.enrollmentConfirmationMessage',
+        targetId: 'field_enrollmentConfirmationMessage',
+    },
+    { section: 'enrollment', control: 'unenrollmentEndDate', labelKey: 'artemisApp.course.form.fields.unenrollmentEndDate', targetId: 'field_unenrollmentEndDate_input' },
 ];
 
 @Component({
     selector: 'jhi-course-update',
     templateUrl: './course-update.component.html',
     styleUrls: ['./course-update.component.css'],
+    host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
     imports: [
-        SaveShortcutDirective,
-        FormsModule,
+        CdkScrollable,
+        CourseTitleBarActionsDirective,
+        FormFooterComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
+        FormToggleComponent,
+        HelpIconComponent,
         ReactiveFormsModule,
         CourseLinksComponent,
         ImageComponent,
@@ -157,7 +186,7 @@ const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
         CourseInitialCommitAuthorFormComponent,
     ],
 })
-export class CourseUpdateComponent implements OnInit {
+export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
     private readonly eventManager = inject(EventManager);
     private readonly courseManagementService = inject(CourseManagementService);
     private readonly courseAdminService = inject(CourseAdminService);
@@ -172,7 +201,6 @@ export class CourseUpdateComponent implements OnInit {
     private readonly accountService = inject(AccountService);
     private readonly competencyOrchestrationApiService = inject(CompetencyOrchestrationApiService);
     private readonly destroyRef = inject(DestroyRef);
-    private readonly translatePipe = inject(ArtemisTranslatePipe);
     private courseStorageService = inject(CourseStorageService);
 
     protected readonly ProgrammingLanguage = ProgrammingLanguage;
@@ -180,20 +208,17 @@ export class CourseUpdateComponent implements OnInit {
     protected readonly COURSE_SHORT_NAME_MAX_LENGTH = COURSE_SHORT_NAME_MAX_LENGTH;
     protected readonly MAX_GRADING_POINTS = MAX_GRADING_POINTS;
 
-    protected readonly faSave = faSave;
-    protected readonly faBan = faBan;
     protected readonly faTrash = faTrash;
-    protected readonly faQuestionCircle = faQuestionCircle;
+    protected readonly faWandMagicSparkles = faWandMagicSparkles;
     protected readonly faPen = faPen;
     protected readonly faPlus = faPlus;
-    protected readonly faSpinner = faSpinner;
-    protected readonly faCircleExclamation = faCircleExclamation;
 
     /** Options of the default programming language select, sorted like the previous native select; clearing it leaves the course without a default. */
     protected readonly programmingLanguageOptions = Object.values(ProgrammingLanguage).sort((a, b) => a.localeCompare(b));
 
     readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
     readonly colorSelector = viewChild.required(ColorSelectorComponent);
+    private readonly courseLinks = viewChild(CourseLinksComponent);
 
     timeZones: string[] = [];
     readonly filteredTimeZones = signal<string[]>([]);
@@ -234,11 +259,6 @@ export class CourseUpdateComponent implements OnInit {
     readonly complaintsEnabled = signal(true);
     readonly requestMoreFeedbackEnabled = signal(true);
     readonly courseOrganizations = signal<Organization[]>(undefined!);
-    /**
-     * Whether the course is assigned to organizations at all. Switching it off keeps the selection, so switching it
-     * back on restores it, but the course is saved without organizations while it is off.
-     */
-    readonly organizationsEnabled = signal(false);
     /** Controls visibility of the declarative organization-selector dialog. */
     readonly orgSelectorVisible = signal(false);
     /** Snapshot of the organization ids loaded from the server, used to diff add/remove on save. */
@@ -246,8 +266,8 @@ export class CourseUpdateComponent implements OnInit {
     readonly isAdmin = signal(false);
     readonly isAtLeastInstructor = signal(false);
 
-    communicationEnabled = true;
-    messagingEnabled = true;
+    readonly communicationEnabled = signal(true);
+    readonly messagingEnabled = signal(true);
     readonly athenaFeedbackEnabled = signal(false);
     readonly atlasEnabled = signal(false);
     /**
@@ -285,7 +305,25 @@ export class CourseUpdateComponent implements OnInit {
         return this.collectIssues();
     });
 
-    protected readonly issueLabels = computed(() => this.issues().map((issue) => this.translatePipe.transform(issue.labelKey)));
+    /** The issues as the footer shows them. */
+    protected readonly invalidReasons = computed<ValidationReason[]>(() => this.issues().map(toValidationReason));
+
+    protected readonly sections = computed<FormSectionStatus[]>(() =>
+        SECTIONS.map((section) => ({ title: sectionKey(section), valid: this.issues().every((issue) => issue.section !== section) })),
+    );
+
+    /** The settings that were loaded, or saved last, to tell whether the user changed any. */
+    private readonly savedState = signal<string | undefined>(undefined);
+
+    readonly hasUnsavedChanges = computed(() => {
+        this.formRevision();
+        if (this.savedState() === undefined) {
+            return false;
+        }
+        const organizationIds = this.toOrganizationIdSet(this.courseOrganizations() ?? []);
+        const organizationsChanged = organizationIds.size !== this.initialOrganizationIds.size || [...organizationIds].some((id) => !this.initialOrganizationIds.has(id));
+        return this.currentState() !== this.savedState() || organizationsChanged || !!this.courseLinks()?.hasUnsavedChoice();
+    });
 
     /** Live character count of the description control, for the inline counter. Bridged to reactive-form changes via formRevision. */
     readonly descriptionLength = computed(() => {
@@ -329,9 +367,8 @@ export class CourseUpdateComponent implements OnInit {
                 this.course = deepClone(course);
                 this.croppedImage.set(course.courseIconPath);
                 this.organizationService.getOrganizationsByCourse(course.id).subscribe((organizations) => {
-                    this.courseOrganizations.set(organizations);
-                    this.organizationsEnabled.set(organizations.length > 0);
                     this.initialOrganizationIds = this.toOrganizationIdSet(organizations);
+                    this.courseOrganizations.set(organizations);
                 });
                 this.originalTimeZone.set(this.course.timeZone);
                 // complaints are only enabled when at least one complaint is allowed and the complaint duration is positive
@@ -346,11 +383,15 @@ export class CourseUpdateComponent implements OnInit {
                 this.fileService.getTemplateCodeOfConduct().subscribe({
                     next: (res: HttpResponse<string>) => {
                         if (res.body) {
+                            const wasUnchanged = !this.hasUnsavedChanges();
                             this.course.courseInformationSharingMessagingCodeOfConduct = res.body;
                             this.commitCourse();
                             // Mirror the template content into the FormControl so the length counter and the
                             // Validators.maxLength check inspect the content the editor is actually showing.
                             this.courseForm.controls['courseInformationSharingMessagingCodeOfConduct'].setValue(res.body);
+                            if (wasUnchanged) {
+                                this.rememberSavedState();
+                            }
                         }
                     },
                     error: (res: HttpErrorResponse) => onError(this.alertService, res),
@@ -383,8 +424,8 @@ export class CourseUpdateComponent implements OnInit {
                 });
         }
 
-        this.communicationEnabled = isCommunicationEnabled(this.course);
-        this.messagingEnabled = isMessagingEnabled(this.course);
+        this.communicationEnabled.set(isCommunicationEnabled(this.course));
+        this.messagingEnabled.set(isMessagingEnabled(this.course));
         this.athenaFeedbackEnabled.set(!!(this.course.athenaGradingFeedbackEnabled || this.course.athenaFormativeFeedbackEnabled));
 
         this.studentWelcomeContext.setValue(this.course.courseConfiguration?.studentWelcomeContext ?? '');
@@ -427,8 +468,6 @@ export class CourseUpdateComponent implements OnInit {
                     validators: [Validators.min(1), Validators.pattern(/^\d+$/)],
                 }),
                 onlineCourse: new FormControl(this.course.onlineCourse),
-                complaintsEnabled: new FormControl(this.complaintsEnabled()),
-                requestMoreFeedbackEnabled: new FormControl(this.requestMoreFeedbackEnabled()),
                 maxPoints: new FormControl(this.course.maxPoints, {
                     validators: [Validators.min(1), Validators.max(MAX_GRADING_POINTS), integerValidator()],
                 }),
@@ -503,6 +542,43 @@ export class CourseUpdateComponent implements OnInit {
         this.isAdmin.set(this.accountService.isAdmin());
         this.isAtLeastInstructor.set(this.accountService.isAtLeastInstructorInCourse(this.course));
         this.loadSupportedTimeZones();
+        this.rememberSavedState();
+    }
+
+    canDeactivate(): boolean {
+        return !this.hasUnsavedChanges();
+    }
+
+    /** Lets the browser ask before the page is closed or reloaded with unsaved changes. */
+    protected onBeforeUnload(event: BeforeUnloadEvent): void {
+        this.commitFocusedField();
+        if (this.hasUnsavedChanges()) {
+            event.preventDefault();
+        }
+    }
+
+    /**
+     * Title and short name only commit their value on blur, and pressing Enter submits while one of them still has the focus.
+     * Leaving the field first commits what was typed, so it is neither reported missing, saved stale nor taken for unchanged.
+     * Only text fields need this; the Save button keeps the focus, so it is still there after a failed save.
+     */
+    private commitFocusedField(): void {
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+            active.blur();
+        }
+    }
+
+    private rememberSavedState(): void {
+        this.savedState.set(this.currentState());
+        // The saved organizations are no signal, so a save that changed nothing else has to be announced
+        this.formRevision.update((revision) => revision + 1);
+    }
+
+    /** Everything the user can change, except for the organizations. An empty field is the same as a missing value, whatever its control uses for it. */
+    private currentState(): string {
+        const state = [this.courseForm.getRawValue(), this.communicationEnabled(), this.messagingEnabled(), this.croppedImage()];
+        return JSON.stringify(state, (_key, value) => (value === null || value === '' || value === false ? undefined : value));
     }
 
     /**
@@ -567,52 +643,33 @@ export class CourseUpdateComponent implements OnInit {
         }
     }
 
-    /**
-     * Handles the form submission. While something still keeps the course from being saved, it reveals every problem
-     * and moves the focus to the first one instead, so pressing Save always answers with what is missing.
-     */
+    /** Saves the course, unless a save is running or something keeps it from being saved. */
     onSubmit() {
-        if (this.isSaving()) {
-            return;
+        if (!this.isSaving() && this.checkBeforeSave().length === 0) {
+            this.save();
         }
-        // Title and short name only commit their value on blur, and pressing Enter submits while one of them still has
-        // the focus. Leaving the field first commits what was typed, so it is neither reported missing nor saved stale.
-        // Only text fields need this; the Save button keeps the focus, so it is still there after a failed save.
-        const active = document.activeElement;
-        if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
-            active.blur();
-        }
+    }
+
+    /**
+     * Commits what is still being typed and checks the form. While something keeps the course from being saved, it reveals every problem and
+     * moves the focus to the first one, so pressing Save always answers with what is missing.
+     */
+    protected readonly checkBeforeSave = (): ValidationReason[] => {
+        this.commitFocusedField();
         // The Code of Conduct markdown editor debounces its textChanged emission by 200 ms. Pressing Save inside that
         // window would otherwise let issues() and save() read the pre-edit value and persist stale content. Flush the
         // pending edit synchronously so both see the current text.
         this.codeOfConductEditor()?.flushPendingTextChange();
-        const issues = this.issues();
-        if (issues.length > 0) {
+        const firstIssue = this.issues()[0];
+        if (firstIssue) {
             this.submitAttempted.set(true);
             this.courseForm.markAllAsTouched();
-            this.focusIssue(issues[0]);
-            return;
+            if (!firstIssue.targetId || !scrollToFormField(firstIssue.targetId)) {
+                scrollToFormSection(sectionKey(firstIssue.section));
+            }
         }
-        this.save();
-    }
-
-    /**
-     * Scrolls the field of the given issue into view and focuses it.
-     * @param issue the issue whose field to focus
-     */
-    focusIssue(issue: CourseFormIssue) {
-        // Show the field's own message right away, also for a stored value that was never edited.
-        if (issue.control) {
-            this.courseForm.get(issue.control)?.markAsTouched();
-        }
-        // Fall back to the footer, which lists the issue, rather than leave a link that does nothing.
-        const target = document.getElementById(issue.targetId) ?? document.getElementById('course-form-footer');
-        if (!target) {
-            return;
-        }
-        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        target.focus({ preventScroll: true });
-    }
+        return this.invalidReasons();
+    };
 
     /**
      * Whether the given control should show its error: once it was edited or left, or after an attempt to save.
@@ -646,7 +703,7 @@ export class CourseUpdateComponent implements OnInit {
         const issues: CourseFormIssue[] = CONTROL_ISSUES.filter(({ control }) => this.courseForm.get(control)?.invalid || crossFieldIssues[control]);
         // Keep the footer truthful when a rule without a field of its own fails, such as the group-level validator.
         if (issues.length === 0 && (this.courseForm.invalid || !this.isValidConfiguration)) {
-            issues.push({ labelKey: 'artemisApp.course.form.invalidForm', targetId: 'course-form-footer' });
+            issues.push({ section: 'enrollment', labelKey: 'artemisApp.course.form.invalidForm' });
         }
         return issues;
     }
@@ -691,12 +748,11 @@ export class CourseUpdateComponent implements OnInit {
             maxDailyOrchestrationOverride: rawValue.maxDailyOrchestrationOverride ?? undefined,
         };
 
-        if (this.communicationEnabled && this.messagingEnabled) {
+        if (this.communicationEnabled() && this.messagingEnabled()) {
             course.courseInformationSharingConfiguration = CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING;
-        } else if (this.communicationEnabled && !this.messagingEnabled) {
+        } else if (this.communicationEnabled()) {
             course.courseInformationSharingConfiguration = CourseInformationSharingConfiguration.COMMUNICATION_ONLY;
         } else {
-            this.communicationEnabled = false;
             course.courseInformationSharingConfiguration = CourseInformationSharingConfiguration.DISABLED;
         }
 
@@ -751,7 +807,7 @@ export class CourseUpdateComponent implements OnInit {
      * @param courseId the id of the saved course
      */
     private syncCourseOrganizations(courseId: number): Observable<HttpResponse<void>[]> {
-        const currentOrganizationIds = this.toOrganizationIdSet(this.organizationsEnabled() ? (this.courseOrganizations() ?? []) : []);
+        const currentOrganizationIds = this.toOrganizationIdSet(this.courseOrganizations() ?? []);
 
         const requests: Observable<HttpResponse<void>>[] = [];
         currentOrganizationIds.forEach((organizationId) => {
@@ -781,7 +837,7 @@ export class CourseUpdateComponent implements OnInit {
      * and navigates to the course.
      */
     private finalizeSave(courseId: number | undefined, updatedCourse?: Course) {
-        this.isSaving.set(false);
+        this.rememberSavedState();
 
         this.eventManager.broadcast({
             name: 'courseModification',
@@ -789,6 +845,23 @@ export class CourseUpdateComponent implements OnInit {
         });
         this.courseStorageService.updateCourse(updatedCourse);
 
+        const courseLinks = this.courseLinks();
+        if (!courseLinks?.hasUnsavedChoice()) {
+            this.leaveAfterSave(courseId);
+            return;
+        }
+        courseLinks.save((saved) => {
+            if (saved) {
+                this.leaveAfterSave(courseId);
+            } else {
+                // The server refuses, for example, courses of different series. The page stays open, so the user can choose another course
+                this.isSaving.set(false);
+            }
+        });
+    }
+
+    private leaveAfterSave(courseId: number | undefined): void {
+        this.isSaving.set(false);
         void this.router.navigate(['course-management', courseId?.toString()]);
         scrollToTopOfPage();
     }
@@ -840,9 +913,9 @@ export class CourseUpdateComponent implements OnInit {
      */
     changeOnlineCourse() {
         this.course.onlineCourse = !this.course.onlineCourse;
-        if (this.course.onlineCourse) {
-            // enrollment enabled cannot be activated if online course is active
-            this.courseForm.controls['enrollmentEnabled'].setValue(false);
+        // Students of an online course come from another platform, so they cannot enroll themselves
+        if (this.course.onlineCourse && this.course.enrollmentEnabled) {
+            this.changeEnrollmentEnabled();
         }
         this.courseForm.controls['onlineCourse'].setValue(this.course.onlineCourse);
     }
@@ -853,6 +926,7 @@ export class CourseUpdateComponent implements OnInit {
         this.course.enrollmentEnabled = !this.course.enrollmentEnabled;
         if (this.course.enrollmentEnabled) {
             // online course cannot be activated if enrollment enabled is set
+            this.course.onlineCourse = false;
             this.courseForm.controls['onlineCourse'].setValue(false);
             if (!this.course.enrollmentStartDate) {
                 this.course.enrollmentStartDate = this.course.startDate;
@@ -937,11 +1011,19 @@ export class CourseUpdateComponent implements OnInit {
     }
 
     /**
-    /**
      * Enable or disable test course
      */
     changeTestCourseEnabled() {
         this.course.testCourse = !this.course.testCourse;
+    }
+
+    /**
+     * Switches a feature that is nothing but a value of the form.
+     * @param controlName the name of the control in {@link courseForm}
+     * @param enabled whether the feature is on
+     */
+    protected setFeature(controlName: 'learningPathsEnabled' | 'presentationAssessmentsEnabled' | 'autoOrchestratorEnabled', enabled: boolean) {
+        this.courseForm.controls[controlName].setValue(enabled);
     }
 
     /**
@@ -965,19 +1047,10 @@ export class CourseUpdateComponent implements OnInit {
     }
 
     /**
-     * Switches the organization assignment on or off. The selection is kept either way, see {@link organizationsEnabled}.
-     * @param enabled whether the course is assigned to organizations
-     */
-    setOrganizationsEnabled(enabled: boolean) {
-        this.organizationsEnabled.set(enabled);
-    }
-
-    /**
      * Adds the organization chosen in the selector dialog to the course.
      * @param organization the organization selected in the dialog
      */
     onOrgSelected(organization: Organization) {
-        this.organizationsEnabled.set(true);
         this.courseOrganizations.set([...(this.courseOrganizations() ?? []), organization]);
     }
 
@@ -1128,7 +1201,7 @@ export class CourseUpdateComponent implements OnInit {
      * Enable or disable communication
      */
     async changeCommunicationEnabled() {
-        if (this.communicationEnabled && !this.course.courseInformationSharingMessagingCodeOfConduct) {
+        if (this.communicationEnabled() && !this.course.courseInformationSharingMessagingCodeOfConduct) {
             try {
                 const res = await firstValueFrom(this.fileService.getTemplateCodeOfConduct());
                 if (res.body) {
@@ -1141,14 +1214,23 @@ export class CourseUpdateComponent implements OnInit {
             }
         }
 
-        if (this.communicationEnabled) {
+        if (this.communicationEnabled()) {
             this.disableMessaging();
         }
     }
 
     disableMessaging() {
-        this.messagingEnabled = false;
+        this.messagingEnabled.set(false);
     }
+}
+
+/** The translation key of the title of a section, which is also the id of its heading. */
+function sectionKey(section: CourseFormSection): string {
+    return `artemisApp.course.form.sections.${section}`;
+}
+
+function toValidationReason({ labelKey, targetId }: CourseFormIssue): ValidationReason {
+    return { translateKey: labelKey, translateValues: {}, field: targetId ? { labelKey, elementId: targetId } : undefined };
 }
 
 const CourseValidator: ValidatorFn = (control: AbstractControl) => {

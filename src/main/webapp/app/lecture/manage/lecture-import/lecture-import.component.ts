@@ -1,31 +1,29 @@
 import { SearchHighlightComponent } from 'app/admin/shared/search-highlight.component';
 import { Component, DestroyRef, OnInit, inject, output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime, switchMap, tap } from 'rxjs';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
 import { TumAetUiTableDirective, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { LecturePagingService } from 'app/lecture/manage/services/lecture-paging.service';
 import { SearchResult, SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
 
 /** Lecture-specific picker. The caller owns its dialog and receives the chosen lecture. */
 @Component({
     selector: 'jhi-lecture-import',
     templateUrl: './lecture-import.component.html',
     imports: [
-        FormsModule,
         TumAetUiButtonDirective,
-        TumAetUiInputDirective,
+        TumAetUiSearchFieldComponent,
         TumAetUiPaginatorComponent,
         TumAetUiTableDirective,
         TumAetUiTableLayoutComponent,
-        ArtemisTranslatePipe,
+        ImportRowDetailsComponent,
         TumAetUiTableSortableColumnComponent,
         TranslateDirective,
         SearchHighlightComponent,

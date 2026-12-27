@@ -604,7 +604,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var result = mockMvc.perform(multipart(url).file(file).param("keepFileName", Boolean.toString(keepFileName)).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated()).andExpect(content().contentType(MediaType.APPLICATION_JSON)).andReturn();
         var body = objectMapper.readTree(result.getResponse().getContentAsString());
-        assertThat(body.size()).isEqualTo(1);
+        assertThat(body).hasSize(1);
         var path = body.get("path").asString();
         assertThat(path).startsWith("/api/core/files/markdown/Markdown_").endsWith(".png").doesNotContain("<", ">", "\"", "..", "unsafe.png/");
         assertThat(path.substring("/api/core/files/markdown/".length())).matches("[A-Za-z0-9_.-]+\\.png");
@@ -688,7 +688,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         slide.setSlideImagePath("attachments/attachment-unit/" + unit.getId() + "/slide/1.png");
         slide.setHidden(ZonedDateTime.now().plusDays(1));
         slideRepository.save(slide);
-        clearStoredStudentVersion(unit.getAttachment());
+        assertNoStoredStudentVersion(unit.getAttachment());
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
 
@@ -1193,19 +1193,12 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private AttachmentVideoUnit createAttachmentVideoUnitWithoutStudentVersion(byte[] content) throws IOException {
         AttachmentVideoUnit attachmentVideoUnit = createAttachmentVideoUnitWithStoredFile(content);
-        clearStoredStudentVersion(attachmentVideoUnit.getAttachment());
+        assertNoStoredStudentVersion(attachmentVideoUnit.getAttachment());
         return attachmentVideoUnit;
     }
 
-    /**
-     * Removes the stored student version. The reference is not updatable through the entity, so it is cleared with the conditional statement the application uses.
-     */
-    private void clearStoredStudentVersion(Attachment attachment) {
-        String stored = attachmentRepo.findStudentVersionStateById(attachment.getId()).orElseThrow().studentVersion();
-        if (stored != null) {
-            assertThat(attachmentRepo.clearStudentVersionIfUnchanged(attachment.getId(), stored)).isEqualTo(1);
-        }
-        attachment.setStudentVersion(null);
+    private void assertNoStoredStudentVersion(Attachment attachment) {
+        assertThat(attachmentRepo.findStudentVersionStateById(attachment.getId()).orElseThrow().studentVersion()).isNull();
     }
 
     private void saveSlide(AttachmentVideoUnit attachmentVideoUnit, int slideNumber, ZonedDateTime hidden, boolean superseded) {
@@ -1465,6 +1458,8 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         attachment = attachmentRepo.save(attachment);
         attachmentVideoUnit.setAttachment(attachment);
         attachmentVideoUnitRepo.save(attachmentVideoUnit);
+        // An earlier local run can have stored a file for a unit with the same id, and the server would prefer it.
+        Files.deleteIfExists(storedAttachmentVideoUnitFile(attachmentVideoUnit.getId()));
         FileUtils.writeByteArrayToFile(new FileSystemLocation.LectureAttachment(lecture.getId(), STORED_ATTACHMENT_FILENAME).path().toFile(), content);
         if (studentVersionContent != null) {
             FileUtils.writeByteArrayToFile(new FileSystemLocation.StudentVersionSlides(attachmentVideoUnit.getId(), STORED_STUDENT_VERSION_FILENAME).path().toFile(),

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.artemis.quiz;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.time.Clock;
@@ -363,7 +363,7 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         QuizQuestionProgressData data = savedProgress.get().getProgressJson();
         assertThat(data.getLastScore()).isEqualTo(1.0);
         assertThat(data.getSessionCount()).isEqualTo(1);
-        assertThat(data.getAttempts().size()).isEqualTo(1);
+        assertThat(data.getAttempts()).hasSize(1);
         assertThat(data.getAttempts().getFirst().getScore()).isEqualTo(1.0);
         assertThat(data.getRepetition()).isEqualTo(1);
         assertThat(data.getEasinessFactor()).isEqualTo(2.6);

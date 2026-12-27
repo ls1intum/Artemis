@@ -7,11 +7,11 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 
 import { test } from '../../support/fixtures';
 import { admin, instructor, studentOne } from '../../support/users';
-import { ExerciseType, ProgrammingLanguage } from '../../support/constants';
+import { ExerciseType } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 import { downloadArchive, readArchiveEntries } from '../../support/ArchiveInspector';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 /**
  * What an institution keeps of an exam that students took: the archive nests the repository of every student next to the repositories of the
@@ -21,13 +21,12 @@ test.describe('Exam archive and cleanup with a student', { tag: '@slow' }, () =>
     let exam: Exam;
     let downloadDirectories: string[] = [];
 
-    test.afterEach('Deletes the exam and the downloaded archives', async ({ login, examAPIRequests }) => {
+    test.afterEach('Deletes the exam and the downloaded archives', ({ cleanup }) => {
         for (const directory of downloadDirectories) {
             fs.rmSync(directory, { recursive: true, force: true });
         }
         downloadDirectories = [];
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
+        cleanup.deleteExam(exam);
     });
 
     test('The archive holds the repository of the student, and the cleanup deletes it but keeps the archive', async ({
@@ -42,7 +41,7 @@ test.describe('Exam archive and cleanup with a student', { tag: '@slow' }, () =>
 
         await login(admin);
         exam = await examAPIRequests.createExam({ course, startDate: dayjs().subtract(1, 'minute'), endDate: dayjs().add(30, 'minutes'), gracePeriod: 0 });
-        const exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, { programmingLanguage: ProgrammingLanguage.C });
+        const exercise = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, { skipBuildResultCheck: true });
         await examAPIRequests.registerStudentForExam(exam, studentOne);
         await examAPIRequests.generateMissingIndividualExams(exam);
         // Preparing the exercises creates the repository of the student.
@@ -56,10 +55,9 @@ test.describe('Exam archive and cleanup with a student', { tag: '@slow' }, () =>
         await page.locator('[data-testid="archiveButton"][data-mode="Exam"]').click();
         await page.getByTestId('archive-confirm-button').click();
         const downloadButton = page.locator('[data-testid="archive-download-button"][data-mode="Exam"]');
-        await expect(async () => {
-            await page.reload();
-            await expect(downloadButton).toBeVisible({ timeout: 5000 });
-        }).toPass({ timeout: 300_000 });
+        await examAPIRequests.waitForExamArchive(exam);
+        await page.reload();
+        await expect(downloadButton).toBeVisible();
 
         // The archive nests the repository of the student.
         const { filePath } = await downloadArchive(page, () => downloadButton.click());

@@ -62,7 +62,6 @@ describe('AdminContainerComponent', () => {
         sshCloneURLTemplate: '',
         studentExamStoreSessionData: false,
         testServer: false,
-        textAssessmentAnalyticsEnabled: false,
         useExternal: false,
         versionControlName: '',
         versionControlUrl: '',

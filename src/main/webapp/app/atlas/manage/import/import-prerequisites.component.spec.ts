@@ -21,8 +21,8 @@ describe('ImportPrerequisitesComponent', () => {
     let component: ImportPrerequisitesComponent;
     let prerequisiteService: PrerequisiteService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ImportCompetenciesComponent],
             declarations: [],
             providers: [
@@ -39,13 +39,11 @@ describe('ImportPrerequisitesComponent', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(ImportPrerequisitesComponent);
-                component = componentFixture.componentInstance;
-                prerequisiteService = TestBed.inject(PrerequisiteService);
-            });
+        }).compileComponents();
+
+        componentFixture = TestBed.createComponent(ImportPrerequisitesComponent);
+        component = componentFixture.componentInstance;
+        prerequisiteService = TestBed.inject(PrerequisiteService);
     });
 
     afterEach(() => {
