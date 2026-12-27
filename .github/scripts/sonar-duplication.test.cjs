@@ -118,6 +118,10 @@ for (const [reason, change] of [
     ['a rename from Java', (s) => (s.files[0].previous_filename = 'src/main/java/Example.java')],
     ['a rename without an original path', (s) => (s.files[0].status = 'renamed')],
     ['a Java source change', (s) => (s.files[1].filename = 'src/main/java/Example.java')],
+    ['a core change', (s) => (s.files[1].filename = 'src/core/java/CoreApp.java')],
+    ['a build agent change', (s) => (s.files[1].filename = 'src/buildagent/java/BuildAgentApplication.java')],
+    ['an AI worker change', (s) => (s.files[1].filename = 'src/aiworker/java/AiWorkerApplication.java')],
+    ['a shared worker change', (s) => (s.files[1].filename = 'src/worker/resources/logback-spring.xml')],
     ['a change to another resource', (s) => (s.files[1].filename = 'src/main/resources/logback.xml')],
     ['a partial set of metrics', (s) => s.measures.push({ metric: 'new_lines', value: '0' })],
 ]) {
