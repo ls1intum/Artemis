@@ -868,6 +868,33 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(comp.numberOfAssessmentsOfCorrectionRounds()).toEqual(numberOfAssessmentsOfCorrectionRounds);
     });
 
+    it('should explain how many submissions are open, locked by others and assessed by the tutor in the first round', () => {
+        exerciseServiceGetStatsForTutorsStub.mockReturnValue(
+            of(
+                new HttpResponse({
+                    body: {
+                        ...stats,
+                        numberOfSubmissions: { inTime: 10, late: 0 },
+                        numberOfAssessmentsOfCorrectionRounds: [
+                            { inTime: 10, late: 0 },
+                            { inTime: 4, late: 0 },
+                        ],
+                        numberOfLockedAssessmentByOtherTutorsOfCorrectionRound: [
+                            { inTime: 0, late: 0 },
+                            { inTime: 3, late: 0 },
+                        ],
+                    } as StatsForDashboard,
+                }),
+            ),
+        );
+
+        comp.loadAll();
+
+        expect(comp.notYetAssessed).toEqual([0, 6]);
+        expect(comp.lockedSubmissionsByOtherTutor).toEqual([0, 3]);
+        expect(comp.firstRoundAssessments()).toBe(3);
+    });
+
     it('should calculateStatus DRAFT', () => {
         expect(modelingSubmission.latestResult).toBeUndefined();
         expect(comp.calculateSubmissionStatusIsDraft(modelingSubmission)).toBe(true);

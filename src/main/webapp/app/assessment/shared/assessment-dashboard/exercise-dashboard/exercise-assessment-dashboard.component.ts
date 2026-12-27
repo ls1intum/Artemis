@@ -1046,8 +1046,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
             for (let i = 0; i < (exam.numberOfCorrectionRoundsInExam ?? 0); i++) {
                 this.lockedSubmissionsByOtherTutor[i] = this.numberOfLockedAssessmentByOtherTutorsOfCorrectionRound()[i]?.inTime;
 
-                // number of submissions in the particular round that still need assessment and are not locked
-                this.notYetAssessed[i] = this.numberOfSubmissions().inTime - this.numberOfAssessmentsOfCorrectionRounds()[i].inTime - this.lockedSubmissionsByOtherTutor[i];
+                // number of submissions in the particular round that still need assessment, including the locked ones
+                this.notYetAssessed[i] = this.numberOfSubmissions().inTime - this.numberOfAssessmentsOfCorrectionRounds()[i].inTime;
 
                 // The number of assessments which are still open but cannot be assessed as they were already assessed in the first round.
                 // Since if this will be displayed the number of assessments the tutor can create is 0 we can simply get this number by subtracting the

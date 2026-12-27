@@ -93,8 +93,8 @@ describe('ProgrammingExerciseInstructionComponent', () => {
 
     const dialogRef = {} as unknown as TumAetUiDialogRef;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ProgrammingExerciseInstructionComponent],
             providers: [
                 ProgrammingExerciseTaskExtensionWrapper,
@@ -982,8 +982,8 @@ describe('ProgrammingExerciseInstructionComponent - PlantUML exam mode isolation
         return { comp, fixture };
     }
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ProgrammingExerciseInstructionComponent],
             providers: [
                 ProgrammingExerciseTaskExtensionWrapper,

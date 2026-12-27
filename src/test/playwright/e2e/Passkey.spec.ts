@@ -1,10 +1,11 @@
 import { expect } from '@playwright/test';
 import { test } from '../support/fixtures';
-import { admin } from '../support/users';
+import { UserRole, admin } from '../support/users';
 import { BASE_API } from '../support/constants';
 
 function passkeyTestUser(testTitle: string) {
     const id = testTitle.split(' ')[0].toLowerCase();
+    // The email is the one that createUser() gives the account.
     return { username: `passkey_e2e_${id}`, password: `passkey_e2e_${id}`, email: `passkey_e2e_${id}@example.com` };
 }
 
@@ -22,31 +23,19 @@ async function disableConditionalMediation(page: import('@playwright/test').Page
 }
 
 test.describe('Passkey', () => {
-    test.beforeEach(async ({ page, login, userManagementAPIRequests }, testInfo) => {
+    test.beforeEach(async ({ login, userManagementAPIRequests }, testInfo) => {
         const user = passkeyTestUser(testInfo.title);
-        await login(admin, '/courses');
+        await login(admin);
         // Delete the user first to ensure clean state (removes any leftover passkeys from prior runs). Deletion
         // confirms against the impact fingerprint, which is why this goes through the helper rather than a bare DELETE.
         await userManagementAPIRequests.deleteUser(user.username);
-        await page.request.post(`${BASE_API}/account/admin/users`, {
-            data: {
-                login: user.username,
-                password: user.password,
-                firstName: 'Passkey',
-                lastName: 'TestUser',
-                email: user.email,
-                authorities: ['ROLE_USER'],
-                internal: true,
-            },
-        });
+        const response = await userManagementAPIRequests.createUser(user.username, user.password, UserRole.Student);
+        expect(response.status()).toBe(201);
     });
 
-    test.afterEach(async ({ page, userManagementAPIRequests }, testInfo) => {
+    test.afterEach(async ({ login, userManagementAPIRequests }, testInfo) => {
         const user = passkeyTestUser(testInfo.title);
-        await page.context().clearCookies();
-        await page.request.post(`${BASE_API}/core/public/authenticate`, {
-            data: { username: admin.username, password: admin.password, rememberMe: true },
-        });
+        await login(admin);
         await userManagementAPIRequests.deleteUser(user.username);
     });
 
@@ -66,7 +55,7 @@ test.describe('Passkey', () => {
         // Register passkey via the modal
         await page.getByRole('button', { name: 'Set Up Passkey' }).click();
 
-        const successAlert = page.locator('[data-testid="alert"]').getByText('Your passkey has been successfully registered.');
+        const successAlert = page.getByTestId('alert').getByText('Your passkey has been successfully registered.');
         await expect(successAlert).toBeVisible();
         await page.waitForURL('**/courses**');
 
@@ -88,7 +77,6 @@ test.describe('Passkey', () => {
         // Click Edit on the first passkey
         await passkeyTable.getByRole('button', { name: 'Edit' }).first().click();
         const labelInput = passkeyTable.getByRole('textbox');
-        await labelInput.clear();
         await labelInput.fill('My Renamed Passkey');
         await passkeyTable.getByRole('button', { name: 'Save' }).click();
 
@@ -121,9 +109,7 @@ test.describe('Passkey', () => {
         await page.context().clearCookies();
         await page.goto('/sign-in');
 
-        // Wait for the passkey login button to be stable before clicking
-        await page.locator('[data-testid="passkey-login-button"]').waitFor({ state: 'visible' });
-        await page.locator('[data-testid="passkey-login-button"]').click();
+        await page.getByTestId('passkey-login-button').click();
 
         // Verify login succeeded by checking navigation to courses
         await page.waitForURL('**/courses**');
@@ -153,19 +139,17 @@ test.describe('Passkey', () => {
         const passkeysResponse = await page.request.get(`${BASE_API}/account/passkeys/user`);
         const passkeys = await passkeysResponse.json();
         for (const passkey of passkeys) {
-            await page.request.delete(`${BASE_API}/account/passkeys/${passkey.credentialId}`);
+            await page.request.delete(`${BASE_API}/account/passkeys/${passkey.credentialId}`, { failOnStatusCode: true });
         }
 
         // Clear session and try to login with passkey
         await page.context().clearCookies();
         await page.goto('/sign-in');
 
-        // Wait for the passkey login button to be stable before clicking
-        await page.locator('[data-testid="passkey-login-button"]').waitFor({ state: 'visible' });
-        await page.locator('[data-testid="passkey-login-button"]').click();
+        await page.getByTestId('passkey-login-button').click();
 
         // Verify login fails with an error
-        const errorAlert = page.locator('[data-testid="alert"]').getByText('No passkey was found for Artemis.');
+        const errorAlert = page.getByTestId('alert').getByText('No passkey was found for Artemis.');
         await expect(errorAlert).toBeVisible();
 
         // Verify user is still on the sign-in page
@@ -187,7 +171,6 @@ async function registerPasskeyViaApi(page: import('@playwright/test').Page, user
 
     // Navigate to app so navigator.credentials and fetch are available on the correct origin
     await page.goto('/');
-    await page.waitForLoadState('load');
 
     // Get account info for the credential label
     const accountResponse = await page.request.get(`${BASE_API}/core/public/account`);

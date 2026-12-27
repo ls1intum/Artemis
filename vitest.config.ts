@@ -1,7 +1,7 @@
 /**
  * Vitest Configuration for Artemis Angular Tests
  *
- * Uses @analogjs/vite-plugin-angular for Angular compilation with Vitest 4.
+ * Uses @analogjs/vite-plugin-angular for Angular compilation with Vitest.
  *
  * The entire Angular client runs on Vitest, so the spec/coverage globs are broad (all of
  * src/main/webapp/app) rather than an explicit per-module allowlist. The only exceptions:
@@ -10,37 +10,14 @@
  *   - generated code (openapi) and non-testable config/model/route files are excluded from coverage.
  */
 import { defineConfig } from 'vitest/config';
-import angular from '@analogjs/vite-plugin-angular';
-import path from 'node:path';
+import { clientProject, clientTestOptions } from './config/testing/vitest.shared';
 
 const isCI = process.env.CI === 'true';
 
 export default defineConfig({
-    // Only show errors, suppress sourcemap warnings from node_modules packages
-    logLevel: 'error',
-    resolve: {
-        alias: {
-            'monaco-editor': path.resolve(__dirname, 'src/test/javascript/spec/helpers/mocks/mock-monaco-editor.ts'),
-            app: path.resolve(__dirname, 'src/main/webapp/app'),
-            test: path.resolve(__dirname, 'src/test/javascript/spec'),
-            src: path.resolve(__dirname, 'src'),
-            // The Angular test compiler emits root-relative imports for shared component stylesheets.
-            '/src': path.resolve(__dirname, 'src'),
-        },
-    },
-    css: {
-        // .postcssrc.json (Tailwind) is a production-build concern. Vitest would otherwise auto-load it and run
-        // PostCSS over the styles of every component. Tests don't need Tailwind generation, so run no PostCSS
-        // plugins here.
-        postcss: { plugins: [] },
-    },
-    // JIT mode required for ng-mocks compatibility; fastCompile is required under Angular 22 so the
-    // plugin inlines external templateUrl/styleUrl (the two-pass JIT path's compiler markers are gone).
-    plugins: [angular({ jit: true, fastCompile: true, tsconfig: path.resolve(__dirname, 'config/client/tsconfig.spec.json') })],
+    ...clientProject({ monacoEditor: 'src/test/javascript/spec/helpers/mocks/mock-monaco-editor.ts', tsconfig: 'config/client/tsconfig.spec.json' }),
     test: {
-        globals: true,
-        pool: 'forks',
-        environment: 'jsdom',
+        ...clientTestOptions,
         setupFiles: ['src/test/javascript/spec/vitest-test-setup.ts'],
         include: [
             'src/main/webapp/app/**/*.spec.ts', // entire Angular client runs on Vitest
@@ -51,13 +28,6 @@ export default defineConfig({
         testTimeout: 10000,
         reporters: ['default', 'junit'],
         outputFile: './build/test-results/vitest/junit.xml',
-        server: {
-            deps: {
-                // @tumaet/ui-angular imports `dayjs/esm`, a directory, which only a bundler resolves: Node rejects directory imports of ES
-                // modules, so Vite has to transform the package instead of leaving it to Node.
-                inline: [/@tumaet\/apollon/, /@tumaet\/ui-angular/, /html-diff-ts/, /monaco-editor/],
-            },
-        },
         coverage: {
             provider: 'istanbul',
             reporter: isCI ? ['text', 'lcov', 'json-summary'] : ['text', 'lcov', 'html', 'json-summary'],

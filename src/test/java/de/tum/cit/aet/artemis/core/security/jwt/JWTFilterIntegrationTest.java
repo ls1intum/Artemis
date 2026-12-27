@@ -190,14 +190,10 @@ class JWTFilterIntegrationTest extends AbstractSpringIntegrationIndependentTest 
             void testExpiredToken() throws Exception {
                 Authentication authentication = AuthenticationFactory.createWebAuthnAuthentication(USER_NAME);
 
-                long remainingValidityTimeOfTokenInMilliseconds = 1000;
-                Date issuedAt = new Date(System.currentTimeMillis() - (TOKEN_VALIDITY_IN_SECONDS_FOR_PASSKEY * 1000) + remainingValidityTimeOfTokenInMilliseconds);
-                Date expiration = new Date(issuedAt.getTime() + TOKEN_VALIDITY_IN_SECONDS_FOR_PASSKEY * 1000 + remainingValidityTimeOfTokenInMilliseconds);
+                Date expiration = new Date(System.currentTimeMillis() - 1000);
+                Date issuedAt = new Date(expiration.getTime() - TOKEN_VALIDITY_IN_SECONDS_FOR_PASSKEY * 1000);
 
                 String jwt = tokenProvider.createToken(authentication, issuedAt, expiration, null, true);
-                assertThat(tokenProvider.getAuthenticationMethod(jwt)).isEqualTo(AuthenticationMethod.PASSKEY);
-
-                Thread.sleep(remainingValidityTimeOfTokenInMilliseconds + 1000);
 
                 MockHttpServletResponse response = performRequest(jwt, false);
 

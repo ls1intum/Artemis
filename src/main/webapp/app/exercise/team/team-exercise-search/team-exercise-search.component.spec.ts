@@ -16,8 +16,8 @@ describe('Team Exercise Search Component', () => {
     let comp: TeamExerciseSearchComponent;
     let fixture: ComponentFixture<TeamExerciseSearchComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: CourseManagementService, useClass: MockCourseManagementService },
                 LocalStorageService,

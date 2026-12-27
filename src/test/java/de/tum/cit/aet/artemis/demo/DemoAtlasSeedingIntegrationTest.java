@@ -62,7 +62,7 @@ import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
 
@@ -72,7 +72,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String JAVA = "Program in Java";
 

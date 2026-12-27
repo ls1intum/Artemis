@@ -18,8 +18,8 @@ describe('QuizConfirmImportInvalidQuestionsModalComponent', () => {
     const dialogRefMock = { close: vi.fn() } as unknown as TumAetUiDialogRef;
     const dialogConfigMock = new TumAetUiDialogConfig({ data: { invalidFlaggedQuestions: invalidQuestions } });
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: TumAetUiDialogRef, useValue: dialogRefMock },
                 { provide: TumAetUiDialogConfig, useValue: dialogConfigMock },

@@ -54,8 +54,8 @@ describe('AssessmentInstructionsComponent', () => {
     let comp: AssessmentInstructionsComponent;
     let fixture: ComponentFixture<AssessmentInstructionsComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
             // The sample solution diagram sits in a deferred block (it brings the diagram editor), which a test renders explicitly.
             deferBlockBehavior: DeferBlockBehavior.Manual,
@@ -84,11 +84,10 @@ describe('AssessmentInstructionsComponent', () => {
                     ],
                 },
             })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(AssessmentInstructionsComponent);
-                comp = fixture.componentInstance;
-            });
+            .compileComponents();
+
+        fixture = TestBed.createComponent(AssessmentInstructionsComponent);
+        comp = fixture.componentInstance;
     });
 
     it('should initialize exercise input for modeling exercise', () => {

@@ -59,8 +59,8 @@ describe('DetailOverviewList', () => {
     let apollonConversionApi: ApollonConversionApi;
     let alertService: AlertService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: AlertService, useClass: MockAlertService },
                 provideRouter([]),
@@ -68,12 +68,10 @@ describe('DetailOverviewList', () => {
                 { provide: ApollonConversionApi, useValue: { convertApollonModel: vi.fn() } },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                apollonConversionApi = TestBed.inject(ApollonConversionApi);
-                alertService = TestBed.inject(AlertService);
-            });
+        }).compileComponents();
+
+        apollonConversionApi = TestBed.inject(ApollonConversionApi);
+        alertService = TestBed.inject(AlertService);
 
         fixture = TestBed.createComponent(DetailOverviewListComponent);
         component = fixture.componentInstance;

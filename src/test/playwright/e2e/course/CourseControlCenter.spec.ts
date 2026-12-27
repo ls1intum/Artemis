@@ -1,23 +1,10 @@
 import { Locator, Page, expect } from '@playwright/test';
 import { ArtemisCommands, test } from '../../support/fixtures';
+import { showModuleFeatures } from '../../support/moduleFeatures';
 import { admin } from '../../support/users';
 import { SEED_COURSES } from '../../support/seedData';
 
 const course = SEED_COURSES.general;
-
-/**
- * Injects 'iris' and 'athena' into activeModuleFeatures, so the course overview renders both AI panels. The layout
- * under test is purely client-side: the Athena panel reads its switches from a core endpoint, and the Iris panel shows
- * itself as disabled when the Iris settings cannot be loaded.
- */
-async function enableAiPanels(page: Page) {
-    await page.route('**/management/info', async (route) => {
-        const response = await route.fetch();
-        const json = await response.json();
-        json.activeModuleFeatures = [...(json.activeModuleFeatures ?? []), 'iris', 'athena'];
-        await route.fulfill({ json });
-    });
-}
 
 /** Asserts that nothing of an AI feature sticks out of its panel: the button to learn more, the toggle and the link to the settings. */
 async function expectControlsFit(panel: Locator) {
@@ -32,7 +19,9 @@ async function expectControlsFit(panel: Locator) {
 
 async function openAiPanels(page: Page, login: ArtemisCommands['login'], width: number, height: number) {
     await page.setViewportSize({ width, height });
-    await enableAiPanels(page);
+    // The layout under test is purely client-side: the Athena panel reads its switches from a core endpoint, and the Iris panel shows itself as
+    // disabled when the Iris settings cannot be loaded.
+    await showModuleFeatures(page, 'iris', 'athena');
     await login(admin, `/course-management/${course.id}`);
 
     const irisPanel = page.getByTestId('iris-panel');

@@ -8,8 +8,8 @@ describe('QuizScoringInfoModalComponent', () => {
     let component: QuizScoringInfoModalComponent;
     let fixture: ComponentFixture<QuizScoringInfoModalComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
 

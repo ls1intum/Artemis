@@ -68,7 +68,7 @@ import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
@@ -77,7 +77,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-class DemoLectureSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoLectureSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String ARCHITECTURE = "Software Architecture";
 

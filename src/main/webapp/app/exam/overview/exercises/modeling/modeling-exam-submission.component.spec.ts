@@ -77,7 +77,7 @@ describe('ModelingExamSubmissionComponent', () => {
     };
 
     beforeEach(async () => {
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 FaIconComponent,
                 StubModelingEditorComponent,

@@ -24,8 +24,8 @@ describe('Example Solution Component', () => {
         exampleSolution: 'Example Solution',
     } as TextExercise;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 {
                     provide: ActivatedRoute,

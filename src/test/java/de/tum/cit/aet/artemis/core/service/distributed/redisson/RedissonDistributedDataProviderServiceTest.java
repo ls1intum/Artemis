@@ -12,8 +12,11 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.redisson.api.RedissonClient;
 
+@Execution(ExecutionMode.CONCURRENT)
 class RedissonDistributedDataProviderServiceTest {
 
     @Test

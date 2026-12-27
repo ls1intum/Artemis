@@ -31,8 +31,8 @@ describe('DragAndDropQuestionComponent', () => {
         fixture.componentRef.setInput('question', question);
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 DragDropModule,
                 FitTextDirective,
@@ -48,14 +48,12 @@ describe('DragAndDropQuestionComponent', () => {
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(DragAndDropQuestionComponent);
-                comp = fixture.componentInstance;
-                reset();
-                dragAndDropQuestionUtil = fixture.debugElement.injector.get(DragAndDropQuestionUtil);
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(DragAndDropQuestionComponent);
+        comp = fixture.componentInstance;
+        reset();
+        dragAndDropQuestionUtil = fixture.debugElement.injector.get(DragAndDropQuestionUtil);
     });
 
     afterEach(() => {

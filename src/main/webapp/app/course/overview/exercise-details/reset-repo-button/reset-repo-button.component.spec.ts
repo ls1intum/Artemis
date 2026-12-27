@@ -39,8 +39,8 @@ describe('JhiResetRepoButtonComponent', () => {
     const gradedParticipation: StudentParticipation = { id: 1, testRun: false, initializationState: InitializationState.INITIALIZED };
     const practiceParticipation: StudentParticipation = { id: 2, testRun: true, initializationState: InitializationState.INITIALIZED };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [ResetRepoButtonComponent, MockComponent(ExerciseActionButtonComponent), MockPipe(ArtemisTranslatePipe), MockDirective(FeatureToggleDirective)],
             providers: [
                 { provide: ParticipationService, useClass: MockParticipationService },

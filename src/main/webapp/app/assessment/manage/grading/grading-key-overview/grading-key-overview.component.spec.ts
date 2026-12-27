@@ -77,10 +77,10 @@ describe('GradingKeyOverviewComponent', () => {
         expect(component.courseId).toBe(345);
     });
 
-    it('should print PDF', () => {
+    it('should print PDF', async () => {
         const printSpy = vi.spyOn(TestBed.inject(ThemeService), 'print').mockImplementation(async () => {});
 
-        component.printPDF();
+        await component.printPDF();
 
         expect(printSpy).toHaveBeenCalledTimes(1);
     });

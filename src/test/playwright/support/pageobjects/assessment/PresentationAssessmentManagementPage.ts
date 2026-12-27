@@ -1,6 +1,5 @@
 import { Locator, Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
-import { Commands } from '../../commands';
 import { fillDateTimePicker } from '../../utils';
 import { PresentationGradingMethod } from '../../constants';
 
@@ -19,7 +18,7 @@ export class PresentationAssessmentManagementPage {
 
     /** Opens the presentation management of the course and waits until its overview is shown. */
     async goto(courseId: number) {
-        await Commands.gotoAndEnsureRendered(this.page, `/course-management/${courseId}/presentations`);
+        await this.page.goto(`/course-management/${courseId}/presentations`);
         await expect(this.page.getByTestId('presentation-master-detail')).toBeVisible();
     }
 

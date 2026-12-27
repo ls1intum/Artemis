@@ -8,8 +8,8 @@ describe('GitDiffLineStatComponent', () => {
     let comp: GitDiffLineStatComponent;
     let fixture: ComponentFixture<GitDiffLineStatComponent>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [GitDiffLineStatComponent, MockPipe(ArtemisTranslatePipe)],
             providers: [],
         }).compileComponents();

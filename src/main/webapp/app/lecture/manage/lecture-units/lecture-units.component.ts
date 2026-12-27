@@ -37,7 +37,7 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { LectureUnitManagementComponent } from 'app/lecture/manage/lecture-units/management/lecture-unit-management.component';
 import { TextUnitApi } from 'app/openapi/api/text-unit-api';
 import { OnlineUnitApi } from 'app/openapi/api/online-unit-api';
-import { toLectureUnitRequest } from 'app/lecture/shared/util/generated-lecture.util';
+import { competencyLinksToSend, toLectureUnitRequest } from 'app/lecture/shared/util/generated-lecture.util';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { AttachmentVideoUnitService, withFileName } from 'app/lecture/manage/lecture-units/services/attachment-video-unit.service';
@@ -1114,7 +1114,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
         textUnit.name = data.name;
         textUnit.releaseDate = data.releaseDate;
         textUnit.content = data.content;
-        textUnit.competencyLinks = this.competencyLinksToSend(data.competencyLinks);
+        textUnit.competencyLinks = competencyLinksToSend(data.competencyLinks, textUnit.competencyLinks);
         return this.textUnitApi.updateTextUnit(this.lecture().id!, toLectureUnitRequest(textUnit), { context: AUTOSAVE_REQUEST_CONTEXT() }).pipe(map(() => textUnit));
     }
 
@@ -1124,7 +1124,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
         onlineUnit.description = data.description || undefined;
         onlineUnit.releaseDate = data.releaseDate || undefined;
         onlineUnit.source = data.source || undefined;
-        onlineUnit.competencyLinks = this.competencyLinksToSend(data.competencyLinks);
+        onlineUnit.competencyLinks = competencyLinksToSend(data.competencyLinks, onlineUnit.competencyLinks);
         return this.onlineUnitApi.updateOnlineUnit(this.lecture().id!, toLectureUnitRequest(onlineUnit), { context: AUTOSAVE_REQUEST_CONTEXT() }).pipe(map(() => onlineUnit));
     }
 
@@ -1145,7 +1145,7 @@ export class LectureUpdateUnitsComponent implements OnInit {
         attachmentVideoUnit.name = name;
         attachmentVideoUnit.description = description || undefined;
         attachmentVideoUnit.releaseDate = releaseDate || undefined;
-        attachmentVideoUnit.competencyLinks = this.competencyLinksToSend(competencyLinks);
+        attachmentVideoUnit.competencyLinks = competencyLinksToSend(competencyLinks, savedUnit.competencyLinks);
         attachmentVideoUnit.videoSource = options.withVideoSource ? videoSource || undefined : savedUnit.videoSource;
         // An empty loaded link is sent as '': without the field the server compares with the link the unit has now.
         attachmentVideoUnit.loadedVideoSource = savedUnit.videoSource ?? '';
@@ -1179,14 +1179,6 @@ export class LectureUpdateUnitsComponent implements OnInit {
                     return attachmentVideoUnit;
                 }),
             );
-    }
-
-    /**
-     * The competency selection reports no links once the last one is removed, but the server reads missing links as "unchanged". So an item
-     * that had links sends an empty list, and one without links sends none.
-     */
-    private competencyLinksToSend(links: CompetencyLectureUnitLink[] | undefined): CompetencyLectureUnitLink[] | undefined {
-        return links ?? (this.editingUnit()?.competencyLinks?.length ? [] : undefined);
     }
 
     private attachmentForUpload(attachment: Attachment, name: string | undefined, releaseDate: dayjs.Dayjs | undefined): Attachment {

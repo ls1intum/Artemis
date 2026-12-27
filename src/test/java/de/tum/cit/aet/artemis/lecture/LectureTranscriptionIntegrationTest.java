@@ -19,8 +19,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
-import de.tum.cit.aet.artemis.core.util.CourseUtilService;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureTranscription;
 import de.tum.cit.aet.artemis.lecture.domain.LectureTranscriptionSegment;
@@ -51,9 +49,6 @@ class LectureTranscriptionIntegrationTest extends AbstractSpringIntegrationIndep
     private UserUtilService userUtilService;
 
     @Autowired
-    private CourseUtilService courseUtilService;
-
-    @Autowired
     private LectureUtilService lectureUtilService;
 
     @Autowired
@@ -66,9 +61,7 @@ class LectureTranscriptionIntegrationTest extends AbstractSpringIntegrationIndep
     @BeforeEach
     void initTestCase() throws Exception {
         userUtilService.addUsers(TEST_PREFIX, 2, 2, 0, 2);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, 1);
-        Course course = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
-        this.lecture = course.getLectures().stream().findFirst().orElseThrow();
+        this.lecture = lectureUtilService.createEnrolledCourseWithLecture(TEST_PREFIX, true);
         this.lecture.setTitle("Lecture " + lecture.getId());
         this.lecture = lectureRepository.save(this.lecture);
         this.lectureUnit = lectureUtilService.createAttachmentVideoUnit(lecture, false);
@@ -262,7 +255,7 @@ class LectureTranscriptionIntegrationTest extends AbstractSpringIntegrationIndep
             var writeResult = writer.submit(() -> lectureTranscriptionRepository.saveCheckpointIfTokenMatches(lectureUnit, "in-flight-token", "en",
                     List.of(new LectureTranscriptionSegment(0.0, 10.0, "Should not persist", 1)), TranscriptionStatus.COMPLETED));
 
-            assertThatThrownBy(() -> writeResult.get(2, TimeUnit.SECONDS)).as("the checkpoint must block while the processing-state row is locked by the invalidation")
+            assertThatThrownBy(() -> writeResult.get(500, TimeUnit.MILLISECONDS)).as("the checkpoint must block while the processing-state row is locked by the invalidation")
                     .isInstanceOf(TimeoutException.class);
 
             releaseHolder.countDown();

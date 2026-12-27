@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureUnitSearchableEntityDTO;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 import de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase;
 import de.tum.cit.aet.artemis.lecture.domain.TranscriptionStatus;
 import de.tum.cit.aet.artemis.lecture.dto.LectureLearningStatisticsDTO;
@@ -175,13 +174,13 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
     Optional<LectureUnit> findByIdWithCompletedUsers(@Param("lectureUnitId") long lectureUnitId);
 
     @Query("""
-            SELECT cu
+            SELECT lu.id
             FROM LectureUnit lu
                 JOIN lu.completedUsers cu
             WHERE lu.lecture.id = :lectureId
                 AND cu.user.id = :userId
             """)
-    Set<LectureUnitCompletion> findCompletionsForLectureAndUser(@Param("lectureId") long lectureId, @Param("userId") long userId);
+    Set<Long> findCompletedUnitIdsForLectureAndUser(@Param("lectureId") long lectureId, @Param("userId") long userId);
 
     /**
      * Finds a lecture unit by name, lecture title and course id. Currently, name duplicates are allowed but this method throws an exception if multiple lecture units with the

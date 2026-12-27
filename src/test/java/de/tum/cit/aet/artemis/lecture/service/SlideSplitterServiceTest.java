@@ -116,7 +116,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         // Assert
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3);
+        assertThat(slides).hasSize(3);
 
         for (int i = 0; i < slides.size(); i++) {
             Slide slide = slides.get(i);
@@ -260,7 +260,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         // Assert
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3);
+        assertThat(slides).hasSize(3);
 
         // First slide should be hidden with exercise
         Slide firstSlide = slides.stream().filter(s -> s.getSlideNumber() == 1).findFirst().orElse(null);
@@ -337,7 +337,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         // Assert
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3); // Should now have 3 slides
+        assertThat(slides).hasSize(3); // Should now have 3 slides
 
         // Verify new slide was created with order 2
         boolean hasSlideWithOrder2 = slides.stream().anyMatch(s -> s.getSlideNumber() == 2);
@@ -395,7 +395,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         // Assert
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(2); // Should only have 2 slides attached to unit
+        assertThat(slides).hasSize(2); // Should only have 2 slides attached to unit
 
         // Slide 3 is out of the deck, which keeps the row and marks it rather than deleting it
         Slide slide3 = slideRepository.findById(slideIds.get(2)).orElseThrow();
@@ -809,7 +809,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
                 new SlideOrderDTO(createdSlides.get(1).getId().toString(), 3));
 
         // Verify we have 2 slides before starting the test
-        assertThat(slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId()).size()).isEqualTo(2);
+        assertThat(slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId())).hasSize(2);
 
         // Instead of using the async method, use the direct method with the loaded document
         // This avoids issues with file loading in the asynchronous context
@@ -827,7 +827,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
 
         // Assert
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3); // Should have 3 slides now
+        assertThat(slides).hasSize(3); // Should have 3 slides now
 
         // Verify slide numbers match the order in pageOrder
         assertThat(slides.stream().filter(s -> s.getSlideNumber() == 1).count()).isEqualTo(1);
@@ -900,7 +900,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
 
         // Assert
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3);
+        assertThat(slides).hasSize(3);
 
         // Verify slide numbers match the order in pageOrder
         assertThat(slides.stream().filter(s -> s.getSlideNumber() == 1).count()).isEqualTo(1);
@@ -1091,7 +1091,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
 
         // Assert
         assertThat(slides).isNotNull();
-        assertThat(slides.size()).isEqualTo(3);
+        assertThat(slides).hasSize(3);
 
         // Verify slide numbers match the order in pageOrder
         assertThat(slides.stream().filter(s -> s.getSlideNumber() == 1).count()).isEqualTo(1);

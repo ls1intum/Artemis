@@ -1320,7 +1320,7 @@ describe('ExamParticipationComponent', () => {
             expectSyncedSubmissions(submission, syncedSubmission);
         });
 
-        it('should sync quiz submissions', async () => {
+        it('should sync quiz submissions', () => {
             const quizExercise = new QuizExercise(new Course(), undefined);
             quizExercise.id = 5;
             const participation = new StudentParticipation();
@@ -1334,7 +1334,6 @@ describe('ExamParticipationComponent', () => {
             comp.studentExam().exercises = [quizExercise];
             quizSubmissionUpdateSpy = vi.spyOn(TestBed.inject(QuizSubmissionApi), 'submitQuizForExam').mockReturnValue(of({}));
             comp.triggerSave(false);
-            await new Promise((resolve) => setTimeout(resolve, 500));
             expect(quizSubmissionUpdateSpy).toHaveBeenCalledWith(5, toQuizSubmissionFromLiveClient(submission));
             expect(quizSubmissionUpdateSpy).not.toHaveBeenCalledWith(5, toQuizSubmissionFromLiveClient(syncedSubmission));
             expectSyncedSubmissions(submission, syncedSubmission);

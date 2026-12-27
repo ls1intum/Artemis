@@ -2,17 +2,17 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 
 import cBuildErrorSubmission from '../../../fixtures/exercise/programming/c/build_error/submission.json';
 import cPartiallySuccessfulSubmission from '../../../fixtures/exercise/programming/c/partially_successful/submission.json';
-import { ExerciseCommit, ExerciseMode, ProgrammingLanguage } from '../../../support/constants';
+import { ExerciseCommit, ExerciseMode } from '../../../support/constants';
+import { Commands } from '../../../support/commands';
 import { test } from '../../../support/fixtures';
 import { Browser, expect } from '@playwright/test';
 import { BUILD_RESULT_TIMEOUT } from '../../../support/timeouts';
 import { SshEncryptionAlgorithm } from '../../../support/pageobjects/exercises/programming/GitClient';
 import cAllSuccessful from '../../../fixtures/exercise/programming/c/all_successful/submission.json';
 import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, tutor, UserCredentials } from '../../../support/users';
-import { Commands } from '../../../support/commands';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 import { UserManagementAPIRequests } from '../../../support/requests/UserManagementAPIRequests';
-import { newBrowserPage } from '../../../support/utils';
+import { asAdmin } from '../../../support/utils';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { GitCloneMethod, ProgrammingExerciseOverviewPage } from 'src/test/playwright/support/pageobjects/exercises/programming/ProgrammingExerciseOverviewPage';
 
@@ -20,24 +20,17 @@ import { Participation } from 'app/exercise/shared/entities/participation/partic
 import { GitExerciseParticipation } from '../../../support/pageobjects/exercises/programming/GitExerciseParticipation';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.programmingParticipation.id } as any;
+const course = SEED_COURSES.programmingParticipation;
 
 /** Creates an exercise that several tests share. Every test uses a student of its own, so that no test depends on another one. */
 async function createSharedExercise(browser: Browser, options: Omit<Parameters<ExerciseAPIRequests['createProgrammingExercise']>[0], 'course'> = {}): Promise<ProgrammingExercise> {
-    const page = await newBrowserPage(browser);
-    try {
-        await Commands.login(page, admin);
-        return await new ExerciseAPIRequests(page).createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C, ...options });
-    } finally {
-        await page.context().close();
-    }
+    return await asAdmin(browser, (_examAPIRequests, page) => new ExerciseAPIRequests(page).createProgrammingExercise({ course, ...options }));
 }
 
 /**
  * Waits for the solution build, which has to finish before a student submits something that is graded. Artemis creates the test cases of an
  * exercise only from the result of the solution build. A student result that is graded before keeps the score 0, and nothing grades it again.
- * The solution build in C takes about 70 seconds, because one test of the template runs into its own timeout. Therefore the tests below share
- * their exercises, and the tests that need no graded result come first.
+ * Therefore the tests below share their exercises, and the tests that need no graded result come first.
  */
 async function waitForSolutionBuild(login: (user: UserCredentials) => Promise<void>, exerciseAPIRequests: ExerciseAPIRequests, exercise: ProgrammingExercise) {
     await login(admin);
@@ -51,7 +44,8 @@ test.describe('Programming exercise submissions', { tag: '@slow' }, () => {
     let exercise: ProgrammingExercise;
 
     test.beforeAll('Create the exercise', async ({ browser }) => {
-        exercise = await createSharedExercise(browser);
+        // These are the tests in which students get their results from the tests of the template.
+        exercise = await createSharedExercise(browser, { useTemplateBuildPlan: true });
     });
 
     test.beforeEach('Wait for the test cases', async ({ login, exerciseAPIRequests }) => {
@@ -100,30 +94,12 @@ test.describe('Programming exercise submissions', { tag: '@slow' }, () => {
             // alone: first the building/queued indicator, then the result again — proving the live re-render.
             const card = courseOverview.getExerciseSidebarCard(exercise.title!);
             const buildingIndicator = card.locator('#test-building, #test-queued, jhi-result-progress-bar');
-            // The live building/queued indicator is driven by the per-user /user/topic/newSubmissions and
-            // /user/topic/submissionProcessing websocket notifications. In the multi-node cluster these user-destination
-            // messages are delivered cross-node via the broker's user-destination broadcast, which is best-effort under
-            // load: a single notification can be missed when the trigger-build request is processed on a different node
-            // than the student's websocket session. The build (and its eventual result) always run; only the transient
-            // building push may be lost. Re-trigger a fresh build until the card shows the live indicator — mirroring how
-            // other tests here re-issue best-effort async server actions (e.g. the message-search retry) — so this
-            // assertion reliably observes the websocket-driven re-render instead of depending on a single push.
-            let buildingObserved = false;
-            for (let attempt = 0; attempt < 6 && !buildingObserved; attempt++) {
-                // A transient non-2xx (the build dispatch itself can briefly fail under heavy multi-node load) is just
-                // retried — only the final "never observed" outcome fails the test.
-                const triggerResponse = await page.request
-                    .post(`/api/programming/participations/${participationId}/trigger-build?submissionType=MANUAL`, { data: {} })
-                    .catch(() => undefined);
-                if (!triggerResponse?.ok()) {
-                    continue;
-                }
-                buildingObserved = await buildingIndicator.waitFor({ state: 'visible', timeout: 20000 }).then(
-                    () => true,
-                    () => false,
-                );
-            }
-            expect(buildingObserved, 'the course-overview sidebar card never showed the live building/queued indicator after re-triggering the build').toBe(true);
+            // On a cluster, a message to a user can get lost when another node sends it, and the indicator is only shown while the build runs. So the build is
+            // triggered again until the card has shown it.
+            await expect(async () => {
+                await page.request.post(`/api/programming/participations/${participationId}/trigger-build?submissionType=MANUAL`, { data: {}, failOnStatusCode: true });
+                await expect(buildingIndicator).toBeVisible({ timeout: 20_000 });
+            }).toPass({ timeout: 120_000 });
             // After the live building indicator, the card must transition back to the result purely from the websocket result push.
             await expect(card.locator('#result-score')).toContainText(expectedResultPattern, { timeout: BUILD_RESULT_TIMEOUT * 2 });
         });
@@ -132,7 +108,6 @@ test.describe('Programming exercise submissions', { tag: '@slow' }, () => {
             // The finished-jobs table renders jhi-result with a result only, without a participation or an exercise.
             await login(instructor);
             await page.goto(`/course-management/${course.id}/build-overview`);
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.locator('jhi-result #result-score').filter({ hasText: expectedResult }).first()).toBeVisible({ timeout: 30000 });
         });
     });
@@ -151,29 +126,11 @@ test.describe('Programming exercise submissions', { tag: '@slow' }, () => {
         ProgrammingExerciseOverviewPage.verifyResultScore(participation, cAllSuccessful.expectedResult);
 
         await login(instructor);
-        // Under multi-node CI load the course-management lazy chunk occasionally fails to
-        // resolve and Angular's auth/router fall-back lands the page on /courses instead.
-        // Verify the URL after navigation and re-issue the goto if it drifted — without
-        // this the subsequent `openCloneMenu` reloads /courses forever and times out.
         const participationsUrl = `/course-management/${course.id}/programming-exercises/${exercise.id!}/participations`;
-        const expectedParticipationsUrl = new RegExp(`/course-management/${course.id}/programming-exercises/${exercise.id!}/participations(?:[/?#].*)?$`);
-        const gotoParticipations = async () => {
-            for (let attempt = 0; attempt < 2; attempt++) {
-                await page.goto(participationsUrl);
-                const settled = await page.waitForURL(expectedParticipationsUrl, { timeout: 15000 }).then(
-                    () => true,
-                    () => false,
-                );
-                if (settled) {
-                    return;
-                }
-            }
-            throw new Error(`Failed to navigate to participations page after 2 attempts — landed on ${page.url()}`);
-        };
-        await gotoParticipations();
+        await page.goto(participationsUrl);
         const codeButton = programmingExerciseParticipations.getStudentParticipation(studentFour).getByTestId('code-button');
         await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, instructor, cPartiallySuccessfulSubmission, 'instructor commit', { codeButton });
-        await gotoParticipations();
+        await page.goto(participationsUrl);
         await programmingExerciseParticipations.openStudentParticipationSubmissions(studentFour);
         await programmingExerciseSubmissions.checkInstructorSubmission(60000);
         await programmingExerciseSubmissions.checkStudentSubmission();
@@ -224,7 +181,7 @@ test.describe('Programming exercise participation', { tag: '@slow' }, () => {
         programmingExerciseEditor,
     }) => {
         await login(studentThree);
-        const studentParticipation: Participation = await (await exerciseAPIRequests.startExerciseParticipation(exercise.id!)).json();
+        const studentParticipation: Participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
         const createResponse = await exerciseAPIRequests.createProgrammingExerciseFile(studentParticipation.id!, studentOnlyFile);
         expect(createResponse.ok(), `Creating the file failed: ${createResponse.status()}`).toBeTruthy();
         const commitResponse = await page.request.put(`/api/programming/participations/${studentParticipation.id}/repository/files?commit=yes`, {
@@ -233,13 +190,12 @@ test.describe('Programming exercise participation', { tag: '@slow' }, () => {
         expect(commitResponse.ok(), `Committing the file failed: ${commitResponse.status()}`).toBeTruthy();
 
         await login(instructor);
-        const instructorParticipation: Participation = await (await exerciseAPIRequests.startExerciseParticipation(exercise.id!)).json();
+        const instructorParticipation: Participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
         expect(instructorParticipation.id).not.toBe(studentParticipation.id);
 
         await page.goto(`/course-management/${course.id}/programming-exercises/${exercise.id}/participations`);
         // The participations table fills asynchronously after navigation.
         const studentRow = programmingExerciseParticipations.getStudentParticipation(studentThree);
-        await studentRow.waitFor({ state: 'visible', timeout: 60_000 });
         await studentRow.getByTestId('participation-online-editor').click();
 
         const studentEditorUrl = new RegExp(`/course-management/${course.id}/programming-exercises/${exercise.id}/code-editor/participations/${studentParticipation.id}$`);
@@ -285,16 +241,9 @@ test.describe('Programming exercise participation', { tag: '@slow' }, () => {
             await expect(programmingExerciseOverview.getCloneUrlButton()).toBeEnabled();
             const sshKeyNotFoundAlert = page.getByTestId('ssh-key-missing-alert');
             await expect(sshKeyNotFoundAlert).toBeVisible();
-            // SSH-setup happens in a separate page context, then we reload the main
-            // page. Under heavy multi-node CI load the reload-vs-SSH-key-registration
-            // race occasionally lands the main page on /courses (Angular's
-            // auth/router fall-back) instead of the exercise route. Navigate to the
-            // exercise URL explicitly so the subsequent `makeSubmission` reliably
-            // finds the code button. A direct goto is idempotent — it costs ~200ms on
-            // the happy path and eliminates the drift-recovery branch.
-            const exerciseUrl = `/courses/${course.id}/exercises/${exercise.id!}`;
             await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ecdsa);
-            await page.goto(exerciseUrl);
+            // The popover reads the keys of the user when the page is loaded.
+            await page.reload();
             await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, studentOne, cAllSuccessful, 'Solution', { cloneMethod: GitCloneMethod.ssh });
             const participation = await waitForParticipationBuildToFinish(participationId);
             ProgrammingExerciseOverviewPage.verifyResultScore(participation, cAllSuccessful.expectedResult);
@@ -316,26 +265,18 @@ test.describe('Programming exercise team participation', { tag: '@slow' }, () =>
 
     test.beforeAll('Create the team exercise and a team', async ({ browser }) => {
         exercise = await createSharedExercise(browser, { mode: ExerciseMode.TEAM, teamAssignmentConfig: { minTeamSize: 2, maxTeamSize: 3 } });
-        const page = await newBrowserPage(browser);
-        const userManagementAPIRequests = new UserManagementAPIRequests(page);
-        await Commands.login(page, admin);
-        const students = await Promise.all(
-            submissions.map(async ({ student }) => {
-                const response = await userManagementAPIRequests.getUser(student.username);
-                return response.json();
-            }),
-        );
-        tutorUser = await (await userManagementAPIRequests.getUser(tutor.username)).json();
-        const response = await new ExerciseAPIRequests(page).createTeam(exercise.id!, students, tutorUser);
-        expect(response.ok(), `Team creation failed: ${response.status()} ${response.statusText()}`).toBeTruthy();
-        team = await response.json();
-        await page.context().close();
+        team = await asAdmin(browser, async (_examAPIRequests, page) => {
+            const userManagementAPIRequests = new UserManagementAPIRequests(page);
+            const students = await Promise.all(submissions.map(async ({ student }) => (await userManagementAPIRequests.getUser(student.username)).json()));
+            tutorUser = await (await userManagementAPIRequests.getUser(tutor.username)).json();
+            const response = await new ExerciseAPIRequests(page).createTeam(exercise.id!, students, tutorUser);
+            expect(response.ok(), `Team creation failed: ${response.status()} ${response.statusText()}`).toBeTruthy();
+            return response.json();
+        });
     });
 
     test('Students without a team can not participate in the team exercise', async ({ login, page, courseOverview, programmingExerciseOverview }) => {
-        await login(studentThree, '/');
-        await page.waitForURL(/\/courses/);
-        await courseOverview.openExerciseById(course.id!, exercise.id!);
+        await login(studentThree, `/courses/${course.id}/exercises/${exercise.id}`);
         await expect(programmingExerciseOverview.getExerciseDetails().getByText('No team yet')).toBeVisible();
         await expect(courseOverview.getStartExerciseButton(exercise.id!)).not.toBeVisible();
         await expect(programmingExerciseOverview.getCodeButton()).not.toBeVisible();
@@ -354,11 +295,9 @@ test.describe('Programming exercise team participation', { tag: '@slow' }, () =>
         const studentFourUser = await response.json();
         await exerciseAPIRequests.createTeam(exercise.id!, [studentFourUser], tutorUser);
 
-        await login(studentFour, '/');
-        await page.waitForURL(/\/courses/);
-        await courseOverview.openExerciseById(course.id!, exercise.id!);
-        await expect(programmingExerciseOverview.getCodeButton()).not.toBeVisible();
+        await login(studentFour, `/courses/${course.id}/exercises/${exercise.id}`);
         await expect(programmingExerciseOverview.getExerciseDetails().getByText('Not yet started')).toBeVisible();
+        await expect(programmingExerciseOverview.getCodeButton()).not.toBeVisible();
         await courseOverview.startExercise(exercise.id!);
         // Starting gives this student their own fresh participation, so the header shows the graded-result
         // placeholder `artemisApp.result.noGradedResult` ("Not graded") instead of the other team's score. The text
@@ -372,8 +311,6 @@ test.describe('Programming exercise team participation', { tag: '@slow' }, () =>
         login,
         page,
         courseOverview,
-        navigationBar,
-        courseManagement,
         courseManagementExercises,
         exerciseAPIRequests,
         programmingExerciseOverview,
@@ -388,23 +325,20 @@ test.describe('Programming exercise team participation', { tag: '@slow' }, () =>
         const participation = await waitForParticipationBuildToFinish(participationId);
         ProgrammingExerciseOverviewPage.verifyResultScore(participation, firstSubmission.submission.expectedResult);
 
-        await login(secondSubmission.student, '/');
-        await page.waitForURL(/\/courses/);
-        await courseOverview.openExerciseById(course.id!, exercise.id!);
+        await login(secondSubmission.student, `/courses/${course.id}/exercises/${exercise.id}`);
+        await programmingExerciseOverview.waitForEditor(exercise.id!, participationId);
         await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, secondSubmission.student, secondSubmission.submission, secondSubmission.commitMessage);
-        await programmingExerciseOverview.checkResultScoreAfterBuild(course.id!, exercise.id!, secondSubmission.submission.expectedResult);
+        await waitForParticipationBuildToFinish(participationId, undefined, undefined, Commands.latestResultId(participation));
+        await programmingExerciseOverview.checkResultScore(course.id!, exercise.id!, secondSubmission.submission.expectedResult);
         // The same student commits through the endpoint of the online editor. The commit history below waits for the result.
         await exerciseAPIRequests.makeProgrammingExerciseSubmission(participationId, cAllSuccessful);
 
-        await login(studentThree, '/');
-        await page.waitForURL(/\/courses/);
-        await courseOverview.openExerciseById(course.id!, exercise.id!);
+        await login(studentThree, `/courses/${course.id}/exercises/${exercise.id}`);
+        await expect(programmingExerciseOverview.getExerciseDetails().getByText('No team yet')).toBeVisible();
         await expect(programmingExerciseOverview.getCodeButton()).not.toBeVisible();
 
         await test.step('Instructor checks the participation', async () => {
-            await login(instructor, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+            await login(instructor, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.openExerciseParticipations(exercise.id!);
             // The participations table fills asynchronously after navigation; give it a
             // generous timeout because under heavy parallel load both the API response

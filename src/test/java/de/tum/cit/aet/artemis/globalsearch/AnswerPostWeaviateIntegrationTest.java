@@ -216,7 +216,7 @@ class AnswerPostWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCI
             assertAnswerPostExistsInWeaviate(weaviateService, answerPost.getId());
 
             long answerPostId = answerPost.getId();
-            searchableEntityWeaviateService.deleteEntityAsync(SearchableEntitySchema.TypeValues.ANSWER_POST, answerPostId);
+            request.delete("/api/communication/courses/" + course.getId() + "/answer-messages/" + answerPostId, HttpStatus.OK);
 
             assertAnswerPostNotInWeaviate(weaviateService, answerPostId);
         }
