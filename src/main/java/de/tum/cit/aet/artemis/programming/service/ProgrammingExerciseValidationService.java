@@ -18,6 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -749,8 +750,8 @@ public class ProgrammingExerciseValidationService {
         if (exercise.getSolutionBuildPlanId() != null && !continuousIntegration.checkIfBuildPlanExists(exercise.getProjectKey(), exercise.getSolutionBuildPlanId())) {
             throw new BadRequestAlertException("The Solution Build Plan ID seems to be invalid.", "Exercise", ProgrammingExerciseErrorKeys.INVALID_SOLUTION_BUILD_PLAN_ID);
         }
-        var solutionRepositoryUri = exercise.getVcsSolutionRepositoryUri();
-        if (solutionRepositoryUri != null && !versionControl.repositoryUriIsValid(solutionRepositoryUri)) {
+        // getVcsSolutionRepositoryUri() also returns null for an address that cannot be parsed, so whether there is an address is decided on the stored text
+        if (StringUtils.isNotEmpty(exercise.getSolutionRepositoryUri()) && !versionControl.repositoryUriIsValid(exercise.getVcsSolutionRepositoryUri())) {
             throw new BadRequestAlertException("The Solution Repository URI seems to be invalid.", "Exercise", ProgrammingExerciseErrorKeys.INVALID_SOLUTION_REPOSITORY_URL);
         }
     }
