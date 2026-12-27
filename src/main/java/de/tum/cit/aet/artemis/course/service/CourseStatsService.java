@@ -1,22 +1,16 @@
 package de.tum.cit.aet.artemis.course.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.core.util.DateUtil.getWeekOfDate;
-import static de.tum.cit.aet.artemis.core.util.DateUtil.sortDataIntoWeeks;
 import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedByCourseSettings;
 
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.time.temporal.IsoFields;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -27,9 +21,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
-import de.tum.cit.aet.artemis.admin.repository.StatisticsRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
@@ -64,8 +56,6 @@ public class CourseStatsService {
 
     private final CourseRepository courseRepository;
 
-    private final StatisticsRepository statisticsRepository;
-
     private final UserRepository userRepository;
 
     private final ExerciseRepository exerciseRepository;
@@ -90,13 +80,12 @@ public class CourseStatsService {
 
     private final LLMTokenUsageTraceRepository llmTokenUsageTraceRepository;
 
-    public CourseStatsService(CourseRepository courseRepository, StatisticsRepository statisticsRepository, UserRepository userRepository, ExerciseRepository exerciseRepository,
+    public CourseStatsService(CourseRepository courseRepository, UserRepository userRepository, ExerciseRepository exerciseRepository,
             ExerciseScoringRepository exerciseScoringRepository, ResultRepository resultRepository, SubmissionRepository submissionRepository,
             PresentationPointsCalculationService presentationPointsCalculationService, TutorLeaderboardService tutorLeaderboardService,
             StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             RatingRepository ratingRepository, LLMTokenUsageTraceRepository llmTokenUsageTraceRepository) {
         this.courseRepository = courseRepository;
-        this.statisticsRepository = statisticsRepository;
         this.userRepository = userRepository;
         this.exerciseRepository = exerciseRepository;
         this.exerciseScoringRepository = exerciseScoringRepository;
@@ -141,55 +130,11 @@ public class CourseStatsService {
             // avoid database call if there are no exercises to reduce performance issues
             return List.of();
         }
-        long start = System.currentTimeMillis();
-        List<StatisticsEntry> outcome = courseRepository.getActiveStudents(exerciseIds, startDate, endDate);
-        log.debug("courseRepository.getActiveStudents took {} ms for exercises with ids {} between start {} and end {}", System.currentTimeMillis() - start, exerciseIds, startDate,
-                endDate);
-        List<StatisticsEntry> distinctOutcome = removeDuplicateActiveUserRows(outcome, startDate);
         List<Integer> result = new ArrayList<>(Collections.nCopies(length, 0));
-        sortDataIntoWeeks(distinctOutcome, result, startDate);
-        return result;
-    }
-
-    /**
-     * The List of StatisticsEntries can contain duplicated entries, which means that a user has two entries in the same week.
-     * This method compares the values and returns a List<StatisticsEntry> without duplicated entries.
-     *
-     * @param activeUserRows a list of entries
-     * @param startDate      the startDate of the period
-     * @return a List<StatisticsEntry> containing date and amount of active users in this period
-     */
-
-    private List<StatisticsEntry> removeDuplicateActiveUserRows(List<StatisticsEntry> activeUserRows, ZonedDateTime startDate) {
-        int startIndex = getWeekOfDate(startDate);
-        Map<Integer, Set<String>> usersByDate = new HashMap<>();
-        for (StatisticsEntry listElement : activeUserRows) {
-            // listElement.date has the form "2021-05-04", to convert it to ZonedDateTime, it needs a time
-            String dateOfElement = listElement.getDate() + " 10:00";
-            var zone = startDate.getZone();
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-            ZonedDateTime date = LocalDateTime.parse(dateOfElement, formatter).atZone(zone);
-            int index = getWeekOfDate(date);
-            /*
-             * The database stores entries in UTC, so it can happen that entries lay in the calendar week one week before the calendar week of the startDate If startDate lays in a
-             * calendar week other than the first one, we simply check whether the calendar week of the entry equals to the calendar week of startDate - 1. If startDate lays in the
-             * first calendar week, we check whether the calendar week of the entry equals the last calendar week of the prior year. In either case, if the condition resolves to
-             * true, we shift the index the submission is sorted in to the calendar week of startDate, as this is the first bucket in the timeframe of interest.
-             */
-            var unifiedDateWeekBeforeStartIndex = startIndex == 1 ? Math.toIntExact(IsoFields.WEEK_OF_WEEK_BASED_YEAR.rangeRefinedBy(startDate.minusWeeks(1)).getMaximum())
-                    : startIndex - 1;
-            index = index == unifiedDateWeekBeforeStartIndex ? startIndex : index;
-            statisticsRepository.addUserToTimeslot(usersByDate, listElement, index);
+        for (var week : courseRepository.getActiveStudents(exerciseIds, startDate, endDate, startDate.toLocalDate())) {
+            result.set(week.getWeekIndex(), Math.toIntExact(week.getStudents()));
         }
-        List<StatisticsEntry> returnList = new ArrayList<>();
-        usersByDate.forEach((date, users) -> {
-            int year = date < getWeekOfDate(startDate) ? startDate.getYear() + 1 : startDate.getYear();
-            ZonedDateTime firstDateOfYear = ZonedDateTime.of(year, 1, 1, 0, 0, 0, 0, startDate.getZone());
-            ZonedDateTime start = getWeekOfDate(firstDateOfYear) == 1 ? firstDateOfYear.plusWeeks((long) date - 1) : firstDateOfYear.plusWeeks(date);
-            StatisticsEntry listElement = new StatisticsEntry(start, users.size());
-            returnList.add(listElement);
-        });
-        return returnList;
+        return result;
     }
 
     /**

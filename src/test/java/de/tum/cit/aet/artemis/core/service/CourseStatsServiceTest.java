@@ -84,6 +84,14 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
 
         var ids = Set.of(exercise.getId());
         assertThat(assertThatDb(() -> submissionRepository.countCourseSubmissions(ids)).hasBeenCalledTimes(1)).isEqualTo(new DueDateStat(2, 1));
+        course.setMaxComplaintTimeDays(7);
+        course.setMaxRequestMoreFeedbackTimeDays(7);
+        // Two cost queries, exercise points, average, two assessment counts, two submission counts and one complaint query.
+        var detail = assertThatDb(() -> courseStatsService.getStatsForDetailView(course, null)).hasBeenCalledAtMostTimes(9);
+        assertThat(detail.currentMaxAssessments()).isEqualTo(3L);
+        assertThat(detail.currentMaxComplaints()).isZero();
+        assertThat(detail.currentMaxMoreFeedbacks()).isZero();
+
         exercise.setDueDate(null);
         exerciseRepository.save(exercise);
         assertThat(assertThatDb(() -> submissionRepository.countCourseSubmissions(ids)).hasBeenCalledTimes(1)).isEqualTo(new DueDateStat(3, 0));
@@ -173,8 +181,29 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
 
         var exerciseList = new HashSet<Long>();
         exerciseList.add(exercise.getId());
-        var activeStudents = courseStatsService.getActiveStudents(exerciseList, 0, 4, date);
+        var activeStudents = assertThatDb(() -> courseStatsService.getActiveStudents(exerciseList, 0, 4, date)).hasBeenCalledTimes(1);
         assertThat(activeStudents).hasSize(4).containsExactly(0, 1, 1, 2);
+    }
+
+    @Test
+    void weeklyActivityCountsRepeatedSubmissionsOnceAcrossTheYearBoundary() {
+        var monday = ZonedDateTime.of(2020, 12, 28, 0, 0, 0, 0, ZoneId.of("Europe/Berlin"));
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        var exercise = exerciseRepository.save(TextExerciseFactory.generateTextExercise(monday, monday.plusWeeks(3), monday.plusWeeks(4), course));
+        var participation = new StudentParticipation();
+        participation.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        participation.exercise(exercise);
+        studentParticipationRepo.save(participation);
+        for (var date : List.of(monday, monday.plusDays(2), monday.plusDays(5), monday.plusDays(8), monday.plusDays(22))) {
+            var submission = new TextSubmission();
+            submission.setParticipation(participation);
+            submission.setSubmissionDate(date);
+            submissionRepository.save(submission);
+        }
+        var ids = Set.of(exercise.getId());
+        var counts = assertThatDb(() -> courseStatsService.getActiveStudents(ids, 0, 3, monday.plusDays(16))).hasBeenCalledTimes(1);
+        assertThat(counts).containsExactly(1, 1, 0);
+        assertThat(courseStatsService.getActiveStudents(ids, -1, 3, monday.plusDays(37))).isEqualTo(counts);
     }
 
     @Test
