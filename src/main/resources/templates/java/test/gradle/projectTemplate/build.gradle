@@ -42,7 +42,7 @@ repositories {
 }
 
 ext {
-    aresVersion = '2.2.1'
+    aresVersion = '2.2.2'
     aspectjVersion = '1.9.27'
 }
 
@@ -187,13 +187,25 @@ configurations {
     behaviorTestRuntime.extendsFrom testRuntime
 }
 
+// Ares verifies the active stage's compiled tests in the standard test output directory.
+def stageForAres = { stage ->
+    tasks.register("stage${stage.name.capitalize()}ForAres", Sync) {
+        from stage.output.classesDirs
+        into layout.buildDirectory.dir('classes/java/test')
+    }
+}
+def stageStructural = stageForAres(sourceSets.structuralTest)
+def stageBehavior = stageForAres(sourceSets.behaviorTest)
+
 tasks.register('structuralTests', Test) {
+    dependsOn stageStructural
     testClassesDirs = sourceSets.structuralTest.output.classesDirs
     classpath += sourceSets.structuralTest.runtimeClasspath
     useJUnitPlatform()
 }
 
 tasks.register('behaviorTests', Test) {
+    dependsOn stageBehavior
     testClassesDirs = sourceSets.behaviorTest.output.classesDirs
     classpath += sourceSets.behaviorTest.runtimeClasspath
     useJUnitPlatform()

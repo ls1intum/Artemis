@@ -10,9 +10,29 @@
     <build>
         <sourceDirectory>${project.basedir}/..${studentWorkingDirectory}</sourceDirectory>
         <!-- Ares looks for the compiled student code in the target directory of its working directory, which is the test repository
-             root (see the surefire configuration below). Without this, it finds no classes and silently skips its static analysis. -->
+             root (see the Surefire configuration below). -->
         <outputDirectory>${project.basedir}/../target/classes</outputDirectory>
         <plugins>
+            <!-- Ares verifies the current stage's compiled tests relative to the repository root.
+                 Surefire still discovers tests only in this stage's own output directory. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>stage-ares-test-classes</id>
+                        <phase>process-test-classes</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <sync todir="${project.basedir}/../target/test-classes">
+                                    <fileset dir="${project.build.testOutputDirectory}" includes="**/*.class"/>
+                                </sync>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -26,8 +46,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.7.0</version>
                 <configuration>
-                    <!-- Ares requires the student code to be located within its working directory. The test repository
-                         (containing the security policy) is the parent of the build stage directories. -->
+                    <!-- Both stages resolve student code and their policy paths from the test repository root. -->
                     <workingDirectory>${project.basedir}/..</workingDirectory>
                 </configuration>
             </plugin>

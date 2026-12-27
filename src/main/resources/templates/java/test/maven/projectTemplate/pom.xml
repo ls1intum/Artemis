@@ -8,7 +8,7 @@
     <name>${exerciseName} Tests</name>
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <ares.version>2.2.1</ares.version>
+        <ares.version>2.2.2</ares.version>
         <aspectj.version>1.9.27</aspectj.version>
         <!-- Ares brings Guava with it. Keep it on a release that fixes GHSA-xxph-c9ww-hj94 (33.7.2 or newer) -->
         <guava.version>33.8.0-jre</guava.version>

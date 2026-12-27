@@ -2,7 +2,7 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-27
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -32,6 +32,11 @@ Two things in the tests repository control the sandbox:
   ```
 
   With `activated = false` as an additional argument, the class runs without the sandbox.
+
+New Java exercises with sequential tests use `structural/SecurityPolicy.yaml` and `behavior/SecurityPolicy.yaml`.
+List each test class in the policy for its own stage. Ares 2.2.2 checks that every listed class has been compiled,
+and the behavior tests are still uncompiled when the structural tests run. If the solution needs an additional
+package in both stages, add it to both policies.
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
@@ -202,13 +207,14 @@ of a test class in the tests repository first.
 ## Choose the Framework Version
 
 **Framework version** is the Ares version pinned in the build file of the tests repository. Artemis supports Ares
-2.2.1 and later. By default, the version the Java templates use is the only one you can select. Administrators can
+2.2.1 and later. New Java exercises use Ares 2.2.2 by default. Existing exercises keep their pinned version.
+By default, you can select only the version used by the Java templates. Administrators can
 offer further versions with the `artemis.sandbox.supported-versions` setting; it should only
 list published versions, and versions older than 2.2.1 are ignored.
 
 Newer versions support more policy settings and fix sandbox issues, so keep the latest one unless you have a reason
 not to. Choose an older version only if an exercise must keep behaving exactly as it did with it, for example during a
-running course. The selector shows the versions as plain numbers, such as `2.2.1 (latest)`.
+running course. The selector shows the versions as plain numbers, such as `2.2.2 (latest)`.
 
 The version can be changed while the sandbox is **Configured** or **Misconfigured**, and the change is again one
 commit followed by new template and solution builds. While the sandbox is **Inactive**, the selector is locked:
