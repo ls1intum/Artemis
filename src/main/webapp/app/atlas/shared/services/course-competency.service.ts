@@ -20,7 +20,13 @@ import { AccountService } from 'app/core/auth/account.service';
 import { CompetencyRecommendation } from 'app/atlas/manage/generate-competencies/generate-competencies.component';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
 import { Course } from 'app/course/shared/entities/course.model';
-import { CompetencyWithTailRelationResponseDTO, CourseCompetencyResponseDTO, toCompetency, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
+import {
+    CompetencyWithTailRelationResponseDTO,
+    CourseCompetencyResponseDTO,
+    toCompetency,
+    toCompetencyRelationDTO,
+    toPrerequisite,
+} from 'app/atlas/shared/dto/course-competency-response.dto';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 type EntityArrayResponseType = HttpResponse<CourseCompetency[]>;
@@ -144,7 +150,7 @@ export class CourseCompetencyService {
                         const competency = entry.competency ? this.postProcessCompetency(this.toCourseCompetency(entry.competency)) : undefined;
                         return {
                             competency: competency,
-                            tailRelations: entry.tailRelations,
+                            tailRelations: entry.tailRelations?.map(toCompetencyRelationDTO),
                         };
                     });
                     return new HttpResponse({ body, headers: res.headers, status: res.status, url: res.url ?? undefined });
