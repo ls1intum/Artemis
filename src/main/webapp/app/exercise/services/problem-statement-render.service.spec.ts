@@ -17,7 +17,7 @@ describe('ProblemStatementRenderService', () => {
     const user = signal({ id: 1 });
     const output = {
         mathMode: 'SERVER_SVG',
-        html: '<div class="artemis-problem-statement"><script>bad()</script><span class="artemis-math"><img src="data:image/svg+xml;base64,PHN2Zy8+" onload="bad()"></span><span class="artemis-task" data-task-name="A" data-test-ids="7">ok</span><svg><path d="M1 1"/></svg><code>$x$</code></div>',
+        html: '<div class="artemis-problem-statement"><script>bad()</script><span class="artemis-math" style="font-size:1.21em;display:block;text-align:center;overflow-x:auto"><img src="data:image/svg+xml;base64,PHN2Zy8+" onload="bad()"></span><span class="artemis-task" data-task-name="A" data-test-ids="7">ok</span><svg><path d="M1 1"/></svg><code>$x$</code></div>',
     };
     let service: ProblemStatementRenderService;
     let http: HttpTestingController;
@@ -50,6 +50,7 @@ describe('ProblemStatementRenderService', () => {
         expect(req.request.urlWithParams).not.toMatch(/issued|private|testCase/);
         req.flush(output);
         expect(callback).toHaveBeenCalledWith(expect.stringContaining('artemis-task'));
+        expect(callback).toHaveBeenCalledWith(expect.stringContaining('font-size:1.21em'));
         http.verify();
     });
 

@@ -102,7 +102,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     private readonly resultReset = new Subject<void>();
     private renderRevision = 0;
     private statementSubscription?: Subscription;
-    private previewExerciseId?: number;
+    /** The exercise and Markdown of the formatted statement on the screen. */
+    private formatted?: { exerciseId?: number; source: string };
     private participationSubscription?: Subscription;
     private testCasesSubscription?: Subscription;
 
@@ -474,7 +475,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     /** Retire the task controls together with the markup that owns their anchors. */
     private resetRenderedContent(): void {
         this.renderRevision++;
-        this.previewExerciseId = undefined;
+        this.formatted = undefined;
         this.destroyTaskComponents();
         this.taskIndex = 0;
         this.injectableContentForMarkdownCallbacks = [];
@@ -504,11 +505,14 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             const source = this.exercise()!.problemStatement!;
             const origin = this.sourceForRender();
             const render = this.statementRenderer.enabled(this.liveExam()) ? this.statementRenderer.render(source, this.latestResult, origin) : of(undefined);
-            const keepPreview = origin?.kind === 'preview' && this.previewExerciseId === origin.exerciseId;
-            if (!keepPreview) {
+            // A draft and a statement with a new result or theme keep their formatting until the server answers. The spinner has removed the content before.
+            const keepFormatted =
+                !this.isLoading() && this.formatted?.exerciseId === this.exercise()!.id && !!this.formatted && (origin?.kind === 'preview' || this.formatted.source === source);
+            if (!keepFormatted) {
                 this.resetRenderedContent();
-                // Keep issued exam text readable while the server is pending, even on a slow connection.
+                // Keep the text readable if the server takes long. The class hides it for the first moment, so that no raw Markdown flashes up.
                 const issued = document.createElement('pre');
+                issued.className = 'statement-source';
                 issued.textContent = source;
                 this.renderedMarkdown.set(issued.outerHTML);
                 this.tasks.set([]);
@@ -517,10 +521,10 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                 if (this.exercise()?.problemStatement !== source) {
                     return;
                 }
-                if (keepPreview) {
+                if (keepFormatted) {
                     this.resetRenderedContent();
                 }
-                this.previewExerciseId = origin?.kind === 'preview' ? origin.exerciseId : undefined;
+                this.formatted = { exerciseId: this.exercise()?.id, source };
                 if (html === undefined) {
                     this.bindLocalExtensions();
                 }
@@ -609,6 +613,10 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                       .filter((value) => /^\d+$/.test(value))
                       .map(Number);
             tasks.push({ id, taskName, testIds, completeString: marker.outerHTML });
+            // The task component is a block of its own, so the line break of the server would only add an empty line.
+            if (marker.nextSibling instanceof HTMLBRElement) {
+                marker.nextSibling.remove();
+            }
             const anchor = doc.createElement('span');
             anchor.className = `pe-${this.exercise()?.id}-task-${id} flex`;
             anchor.textContent = '\u200b';

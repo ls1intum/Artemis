@@ -299,6 +299,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     readonly onSelectionChange = output<EditorSelectionWithPosition | undefined>();
 
     private previewSubscription?: Subscription;
+    private previewedMarkdown?: string;
     readonly defaultPreviewHtml = signal<SafeHtml | undefined>(undefined);
     /** The id of the currently active tab. */
     readonly activeTab = signal<string>(TAB_EDIT_ID);
@@ -908,8 +909,10 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
         if (this.showDefaultPreview()) {
             const renderer = this.statementPreviewRenderer();
             const serverPreview = markdown && renderer && renderer.enabled();
-            if (serverPreview) {
+            // The formatted preview of the same text stays until the server answers. The class shows a new text as Markdown only if that takes long.
+            if (serverPreview && markdown !== this.previewedMarkdown) {
                 const pending = document.createElement('pre');
+                pending.className = 'statement-source';
                 pending.textContent = markdown;
                 this.defaultPreviewHtml.set(pending.outerHTML);
             }
@@ -917,6 +920,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
             this.previewSubscription = render.subscribe((html) => {
                 // The statement service has extracted and sanitized the body with DOMPurify.
                 this.defaultPreviewHtml.set(html === undefined ? this.artemisMarkdown.safeHtmlForMarkdown(markdown) : this.statementSanitizer.bypassSecurityTrustHtml(html)); // NOSONAR // nosemgrep
+                this.previewedMarkdown = markdown;
                 this.onDefaultPreviewHtmlChanged.emit(this.defaultPreviewHtml());
             });
         }

@@ -1,3 +1,4 @@
+import { setAllowedImageHosts } from 'app/foundation/util/image-host-policy.util';
 import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -137,12 +138,13 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         const renderer = TestBed.inject(ProblemStatementRenderService);
         vi.spyOn(renderer, 'enabled').mockReturnValue(true);
         vi.spyOn(renderer, 'render').mockReturnValue(
-            of('<span class="artemis-task" data-test-ids="1" data-test-refs="&lt;testid&gt;1&lt;/testid&gt;,fails" data-task-name="A">A</span>'),
+            of('<span class="artemis-task" data-test-ids="1" data-test-refs="&lt;testid&gt;1&lt;/testid&gt;,fails" data-task-name="A">A</span><br>'),
         );
         fixture.componentRef.setInput('exercise', { id: 3, problemStatement: '[task][A](<testid>1</testid>,fails)' });
         comp['testCases'] = [{ id: 2, testName: 'fails' }];
         comp.updateMarkdown(true);
         expect(internals(comp).tasks()[0].testIds).toEqual([1, 2]);
+        expect(comp['renderedMarkdown']()).not.toContain('<br>');
     });
 
     it('shows the issued exam text before feedback loads and ignores earlier participations', () => {
@@ -347,6 +349,59 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         expect(task.hostView.destroyed).toBe(true);
         expect(internals(comp).tasks()).toEqual([]);
         expect(fixture.nativeElement.textContent).toContain('Final');
+    });
+
+    it('keeps the formatted statement until the server has rendered a new result', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        const graded = new Subject<string>();
+        const websocket = new Subject<Result>();
+        vi.spyOn(renderer, 'render').mockReturnValueOnce(of('<p>Neutral</p>')).mockReturnValueOnce(graded);
+        getLatestResultWithFeedbacks.mockReturnValue(of(undefined));
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(websocket);
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: '**Source**' });
+        fixture.componentRef.setInput('participation', { id: 1 });
+        fixture.componentRef.setInput('statementSource', 'saved');
+        fixture.detectChanges();
+
+        websocket.next({ id: 9, feedbacks: [] });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Neutral');
+        expect(fixture.nativeElement.textContent).not.toContain('**Source**');
+
+        graded.next('<p>Graded</p>');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Graded');
+    });
+
+    it('keeps the websocket result when the request for the initial result fails', () => {
+        const result: Result = { id: 7, feedbacks: [] };
+        const pending = new Subject<Result>();
+        getLatestResultWithFeedbacks.mockReturnValue(pending);
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(new BehaviorSubject<Result>(result));
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Statement' });
+        fixture.componentRef.setInput('participation', { id: 5 });
+        fixture.detectChanges();
+
+        pending.error(new Error('offline'));
+        expect(comp.latestResult?.id).toBe(7);
+    });
+
+    it('does not load an image in a task name from a host that the server does not allow', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        vi.spyOn(renderer, 'render').mockReturnValue(
+            of('<span class="artemis-task" data-test-ids="1" data-task-name="Sort &lt;img src=&quot;https://other.example.org/a.png&quot;&gt;">Sort</span>'),
+        );
+        setAllowedImageHosts('images.example.org');
+        try {
+            fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Statement' });
+            comp.updateMarkdown(true);
+        } finally {
+            setAllowedImageHosts(undefined);
+        }
+        expect(internals(comp).tasks()[0].taskName).toContain('Sort <img');
+        expect(internals(comp).tasks()[0].taskName).not.toContain('other.example.org');
     });
 
     it('keeps task anchors and discards late server previews', () => {

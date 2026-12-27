@@ -16,15 +16,20 @@ export class ProblemStatementDirective {
     readonly liveExamId = input<number>();
     readonly savedExerciseId = input<number>();
     protected readonly content = signal<SafeHtml>('');
+    private formatted?: string;
 
     constructor() {
         effect((onCleanup) => {
             const markdown = this.jhiProblemStatement() ?? '';
             const literal = document.createElement('span');
+            literal.className = 'statement-source';
             literal.textContent = markdown;
             const live = this.liveExamId();
-            // Only the wait for the server is long enough to show the source. The local renderer answers almost at once.
-            this.content.set(this.renderer.enabled(!!live) ? literal.innerHTML : '');
+            // A new theme keeps the formatted text until the server answers. The class shows the source only if that takes long.
+            if (markdown !== this.formatted) {
+                this.content.set(this.renderer.enabled(!!live) ? literal.outerHTML : '');
+                this.formatted = undefined;
+            }
             if (!markdown) {
                 return;
             }
@@ -34,6 +39,7 @@ export class ProblemStatementDirective {
                 next: (html) => {
                     // Both renderers restrict the content with DOMPurify before Angular sees the fragment.
                     this.content.set(this.sanitizer.bypassSecurityTrustHtml(html)); // NOSONAR // nosemgrep
+                    this.formatted = markdown;
                 },
                 error: () => this.content.set(literal.innerHTML),
             });

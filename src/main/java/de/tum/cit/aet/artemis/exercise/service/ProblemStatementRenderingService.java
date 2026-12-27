@@ -343,8 +343,9 @@ public class ProblemStatementRenderingService {
             String encoded = Base64.getEncoder().encodeToString(outcome.svg().getBytes(StandardCharsets.US_ASCII));
             remainingBytes -= encoded.length();
             String style = "width:" + outcome.widthEm() + "em;height:auto;max-width:none;vertical-align:bottom";
-            String wrapper = formula.displayMode() ? "display:block;text-align:center;overflow-x:auto"
-                    : "display:inline-block;max-width:100%;overflow-x:auto;line-height:0;vertical-align:" + (-outcome.depthEm()) + "em";
+            // The same size as the formulas that KaTeX renders in the browser.
+            String wrapper = "font-size:1.21em;" + (formula.displayMode() ? "display:block;text-align:center;overflow-x:auto"
+                    : "display:inline-block;max-width:100%;overflow-x:auto;line-height:0;vertical-align:" + (-outcome.depthEm()) + "em");
             return "<span class=\"artemis-math\" style=\"" + wrapper + "\"><img alt=\"" + HtmlEscaper.escapeAttribute(formula.latex()) + "\" title=\""
                     + HtmlEscaper.escapeAttribute(source) + "\" style=\"" + style + "\" src=\"data:image/svg+xml;base64," + encoded + "\"></span>";
         }
