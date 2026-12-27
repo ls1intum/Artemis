@@ -52,7 +52,7 @@ class BuildJobManagementServiceTest {
     /**
      * Kept well below the pull duration so that a build budget exhausted by the pull would fail the test.
      */
-    private static final int BUILD_TIMEOUT_SECONDS = 2;
+    private static final int BUILD_TIMEOUT_SECONDS = 1;
 
     @Mock
     private BuildJobRunner buildJobRunner;
@@ -94,14 +94,15 @@ class BuildJobManagementServiceTest {
     void awaitBuildResult_doesNotTimeOutWhileTheImageIsStillBeingPulled() throws Exception {
         setUpService();
 
-        // The pull takes longer than the whole build budget, but only ~200 ms of the wait happens outside the pull.
-        long pullEndNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        when(buildJobRunner.isFetchingImage(BUILD_JOB_ID)).thenAnswer(invocation -> System.nanoTime() < pullEndNanos);
-
+        // The build only finishes after the pull alone has taken longer than the whole build budget.
         BuildResult expectedResult = someBuildResult();
-        Future<BuildResult> future = executor.submit(() -> {
-            Thread.sleep(3200);
-            return expectedResult;
+        CompletableFuture<BuildResult> future = new CompletableFuture<>();
+        long budgetExceededNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(BUILD_TIMEOUT_SECONDS);
+        when(buildJobRunner.isFetchingImage(BUILD_JOB_ID)).thenAnswer(_ -> {
+            if (System.nanoTime() > budgetExceededNanos) {
+                future.complete(expectedResult);
+            }
+            return true;
         });
 
         BuildResult result = buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, BUILD_TIMEOUT_SECONDS);

@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.lecture.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -74,7 +73,7 @@ class AttachmentServiceTest extends AbstractSpringIntegrationIndependentBatchTes
 
         attachmentService.regenerateStudentVersion(testAttachment1);
         assertThat(testAttachment1.getStudentVersion()).isNull();
-        assertThat(Files.exists(actualFilePath)).isFalse();
+        assertThat(actualFilePath).doesNotExist();
     }
 
     @Test
@@ -87,7 +86,7 @@ class AttachmentServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         Path actualFilePath = new FileSystemLocation.StudentVersionSlides(testAttachment2.getAttachmentVideoUnit().getId(), firstStudentVersionPath).path();
 
         assertThat(testAttachment2.getStudentVersion()).isNotNull();
-        assertThat(Files.exists(actualFilePath)).isTrue();
+        assertThat(actualFilePath).exists();
 
         attachmentService.regenerateStudentVersion(testAttachment2);
 
@@ -104,10 +103,9 @@ class AttachmentServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         attachmentWithoutUnit.setLink("/test/path/file.pdf");
         attachmentWithoutUnit.setAttachmentVideoUnit(null);
 
-        // Should not throw exception
         attachmentService.regenerateStudentVersion(attachmentWithoutUnit);
 
-        // No assertions needed as we're testing that no exception occurs
+        assertThat(attachmentWithoutUnit.getStudentVersion()).isNull();
     }
 
     @Test

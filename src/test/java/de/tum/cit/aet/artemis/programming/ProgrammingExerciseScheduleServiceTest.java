@@ -1,9 +1,7 @@
 package de.tum.cit.aet.artemis.programming;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.inOrder;
@@ -23,15 +21,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.security.test.context.support.WithMockUser;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
-import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseLifecycle;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -69,14 +65,11 @@ class ProgrammingExerciseScheduleServiceTest extends AbstractProgrammingIntegrat
 
     private ProgrammingExercise programmingExercise;
 
-    // Delay in milliseconds for scheduling exercise dates in the future.
-    private static final long DELAY_MS = 3000;
+    // Delay in milliseconds for scheduling exercise dates in the future. Long enough that the real scheduler never runs a task during a test.
+    private static final long DELAY_MS = 3_600_000;
 
     // Timeout for verifying mock interactions that happen after a scheduled task fires.
     private static final long VERIFY_TIMEOUT_MS = 20000;
-
-    // Delay for after().never() checks - wait long enough to be confident no invocation occurs.
-    private static final long NEVER_VERIFY_DELAY_MS = 2000;
 
     // Frozen reference time, set by freezeTime()
     private ZonedDateTime frozenNow;
@@ -248,7 +241,8 @@ class ProgrammingExerciseScheduleServiceTest extends AbstractProgrammingIntegrat
 
         verify(scheduleService, never()).scheduleExerciseTask(eq(programmingExercise), eq(ExerciseLifecycle.BUILD_AND_TEST_AFTER_DUE_DATE), any(Runnable.class), any());
         // has AFTER_DUE_DATE tests and no additional build after due date => update the scores to show those test cases in it
-        verify(programmingExerciseGradingService, timeout(VERIFY_TIMEOUT_MS)).updateResultsOnlyRegularDueDateParticipations(programmingExercise);
+        runScheduledExerciseTask(ExerciseLifecycle.DUE);
+        verify(programmingExerciseGradingService).updateResultsOnlyRegularDueDateParticipations(programmingExercise);
         // make sure to trigger the update only for participants who do not have got an individual due date
         verify(programmingExerciseGradingService, never()).updateAllResults(programmingExercise);
     }
@@ -267,10 +261,8 @@ class ProgrammingExerciseScheduleServiceTest extends AbstractProgrammingIntegrat
         instanceMessageReceiveService.processScheduleProgrammingExercise(programmingExercise.getId());
 
         // has AFTER_DUE_DATE tests, but also buildAfterDueDate => do not update results, but use the results created on additional build run
-        verify(programmingExerciseGradingService, after(NEVER_VERIFY_DELAY_MS).never()).updateAllResults(programmingExercise);
-        // Use atLeastOnce() because the DUE lifecycle task firing during the after() wait can trigger
-        // a second scheduling round when the spy's real method executes asynchronously in the full suite.
-        verify(scheduleService, atLeastOnce()).scheduleExerciseTask(eq(programmingExercise), eq(ExerciseLifecycle.BUILD_AND_TEST_AFTER_DUE_DATE), any(Runnable.class), any());
+        verify(scheduleService, never()).scheduleExerciseTask(eq(programmingExercise), eq(ExerciseLifecycle.DUE), any(Runnable.class), any());
+        verify(scheduleService).scheduleExerciseTask(eq(programmingExercise), eq(ExerciseLifecycle.BUILD_AND_TEST_AFTER_DUE_DATE), any(Runnable.class), any());
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -293,7 +285,7 @@ class ProgrammingExerciseScheduleServiceTest extends AbstractProgrammingIntegrat
         instanceMessageReceiveService.processScheduleProgrammingExercise(programmingExercise.getId());
 
         // no tests marked as AFTER_DUE_DATE => do not update scores on due date
-        verify(programmingExerciseGradingService, after(NEVER_VERIFY_DELAY_MS).never()).updateAllResults(programmingExercise);
+        verify(scheduleService, never()).scheduleExerciseTask(eq(programmingExercise), eq(ExerciseLifecycle.DUE), any(Runnable.class), any());
         if (hasBuildAndTestAfterDueDate) {
             verify(scheduleService).scheduleExerciseTask(eq(programmingExercise), eq(ExerciseLifecycle.BUILD_AND_TEST_AFTER_DUE_DATE), any(Runnable.class), any());
         }
@@ -549,34 +541,13 @@ class ProgrammingExerciseScheduleServiceTest extends AbstractProgrammingIntegrat
         verify(scheduleService, timeout(VERIFY_TIMEOUT_MS)).cancelScheduledTaskForLifecycle(programmingExercise.getId(), ExerciseLifecycle.ASSESSMENT_DUE);
     }
 
-    @Test
-    @WithMockUser(username = "admin", roles = "ADMIN")
-    void testStudentExamIndividualWorkingTimeChangeDuringConduction() {
-        ProgrammingExercise examExercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExercise(TEST_PREFIX);
-        Exam exam = examExercise.getExam();
-        exam.setStartDate(TimeUtil.now().minusMinutes(1));
-        exam = examRepository.saveAndFlush(exam);
-        User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
-        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, user);
-        participationUtilService.addProgrammingParticipationWithResultForExercise(examExercise, TEST_PREFIX + "student1");
-        studentExam.setExercises(List.of(examExercise));
-        studentExam.setWorkingTime(1);
-        studentExamRepository.saveAndFlush(studentExam);
-    }
-
-    @Test
-    @WithMockUser(username = "admin", roles = "ADMIN")
-    void testRescheduleExamDuringConduction() {
-        ProgrammingExercise examExercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExercise(TEST_PREFIX);
-        Exam exam = examExercise.getExam();
-        exam.setStartDate(TimeUtil.now().minusMinutes(1));
-        exam = examRepository.saveAndFlush(exam);
-        User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
-        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, user);
-        participationUtilService.addProgrammingParticipationWithResultForExercise(examExercise, TEST_PREFIX + "student1");
-        studentExam.setExercises(List.of(examExercise));
-        studentExam.setWorkingTime(1);
-        studentExamRepository.saveAndFlush(studentExam);
+    /**
+     * Runs the task that was scheduled for the given lifecycle of the exercise, as the scheduler does on its date.
+     */
+    private void runScheduledExerciseTask(ExerciseLifecycle lifecycle) {
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.captor();
+        verify(scheduleService).scheduleExerciseTask(eq(programmingExercise), eq(lifecycle), task.capture(), any());
+        task.getValue().run();
     }
 
     /**

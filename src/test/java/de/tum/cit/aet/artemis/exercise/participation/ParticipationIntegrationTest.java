@@ -1865,11 +1865,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         request.put("/api/exercise/exercises/" + textExercise.getId() + "/participations", dto, HttpStatus.BAD_REQUEST);
     }
 
-    // Helper method to create a ParticipationUpdateDTO from a StudentParticipation
-    private ParticipationUpdateDTO toUpdateDTO(StudentParticipation participation) {
-        return new ParticipationUpdateDTO(participation.getId(), participation.getExercise().getId(), participation.getPresentationScore());
-    }
-
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void updateParticipation_presentationScoreMoreThan0() throws Exception {
@@ -2617,7 +2612,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
         var actualSubmittedAnswer = (ShortAnswerSubmittedAnswer) actualSubmittedAnswers.iterator().next();
         assertThat(actualSubmittedAnswer.getQuizQuestion()).isEqualTo(saQuestion);
-        assertThat(actualSubmittedAnswer.getSubmittedTexts().stream().findFirst().isPresent()).isTrue();
+        assertThat(actualSubmittedAnswer.getSubmittedTexts().stream().findFirst()).isPresent();
 
         var actualSubmittedAnswerText = actualSubmittedAnswer.getSubmittedTexts().iterator().next();
         assertThat(actualSubmittedAnswerText.getText()).isEqualTo("test");

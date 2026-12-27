@@ -176,9 +176,9 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         assertThat(textResponse.at("/plagiarismCaseInfo/id").asLong()).isEqualTo(plagiarismCase.getId());
         assertThat(textResponse.at("/plagiarismCaseInfo/verdict").asString()).isEqualTo(PlagiarismVerdict.WARNING.name());
         assertThat(textResponse.at("/plagiarismCaseInfo/createdByContinuousPlagiarismControl").asBoolean()).isTrue();
-        assertThat(textResponse.path("plagiarismCaseInfo").size()).isEqualTo(3);
+        assertThat(textResponse.path("plagiarismCaseInfo")).hasSize(3);
         JsonNode quizResponse = getJson("/api/exercise/exercises/" + ExerciseUtilService.getFirstExerciseWithType(course, QuizExercise.class).getId() + "/details");
-        assertThat(quizResponse.at("/exercise/quizBatches").size()).as("the synchronized quiz reports its batch").isEqualTo(1);
+        assertThat(quizResponse.at("/exercise/quizBatches")).as("the synchronized quiz reports its batch").hasSize(1);
     }
 
     @Test
@@ -360,7 +360,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         addSubmissionWithResult(participation, new ProgrammingSubmission(), AssessmentType.AUTOMATIC);
 
         JsonNode response = assertSubmissionsMatchEntityWire(participation.getId());
-        assertThat(response.size()).isEqualTo(2);
+        assertThat(response).hasSize(2);
         assertThat(response.at("/0/participation/type").asString()).isEqualTo("programming");
         assertThat(response.at("/0/participation/team/shortName").asString()).isEqualTo(TEST_PREFIX + "substeam");
     }

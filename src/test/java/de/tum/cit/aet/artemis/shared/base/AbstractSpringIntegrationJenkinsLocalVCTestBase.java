@@ -144,7 +144,7 @@ public abstract class AbstractSpringIntegrationJenkinsLocalVCTestBase extends Ab
             mockUpdatePlanRepositoriesInBuildPlans(exerciseToBeImported);
         }
         else {
-            mockSetupBuildPlansForNewExercise(exerciseToBeImported);
+            mockConnectorRequestsForSetup(exerciseToBeImported, false, false, false);
         }
         if (addAuxRepos) {
             // we basically mock the same requests for template and solution, in reality they would include a different payload (job.xml)
@@ -171,11 +171,9 @@ public abstract class AbstractSpringIntegrationJenkinsLocalVCTestBase extends Ab
         String templateBuildPlanId = targetProjectKey + "-" + TEMPLATE.getName();
         String solutionBuildPlanId = targetProjectKey + "-" + SOLUTION.getName();
 
-        jenkinsRequestMockProvider.mockGetFolderJob(targetProjectKey, null);
         jenkinsRequestMockProvider.mockCreateProjectForExercise(exerciseToBeImported, false);
-        jenkinsRequestMockProvider.mockGetFolderJob(targetProjectKey);
-        jenkinsRequestMockProvider.mockCopyBuildPlanFromTemplate(sourceExercise.getProjectKey(), targetProjectKey, templateBuildPlanId);
-        jenkinsRequestMockProvider.mockCopyBuildPlanFromSolution(sourceExercise.getProjectKey(), targetProjectKey, solutionBuildPlanId);
+        jenkinsRequestMockProvider.mockCopyBuildPlanFromTemplateIntoExistingTargetFolder(sourceExercise.getProjectKey(), targetProjectKey, templateBuildPlanId);
+        jenkinsRequestMockProvider.mockCopyBuildPlanFromSolutionIntoExistingTargetFolder(sourceExercise.getProjectKey(), targetProjectKey, solutionBuildPlanId);
         jenkinsRequestMockProvider.mockEnablePlan(targetProjectKey, templateBuildPlanId, planExistsInCi, shouldPlanEnableFail);
         jenkinsRequestMockProvider.mockEnablePlan(targetProjectKey, solutionBuildPlanId, planExistsInCi, shouldPlanEnableFail);
     }
@@ -192,15 +190,6 @@ public abstract class AbstractSpringIntegrationJenkinsLocalVCTestBase extends Ab
         mockUpdatePlanRepository(exerciseToBeImported, templateBuildPlanId, TEST_REPO_NAME, targetTestsRepoName);
         mockUpdatePlanRepository(exerciseToBeImported, solutionBuildPlanId, ASSIGNMENT_REPO_NAME, targetSolutionRepoName);
         mockUpdatePlanRepository(exerciseToBeImported, solutionBuildPlanId, TEST_REPO_NAME, targetTestsRepoName);
-    }
-
-    private void mockSetupBuildPlansForNewExercise(ProgrammingExercise exerciseToBeImported) throws Exception {
-        final var targetProjectKey = exerciseToBeImported.getProjectKey();
-        jenkinsRequestMockProvider.mockCreateProjectForExercise(exerciseToBeImported, false);
-        jenkinsRequestMockProvider.mockCreateBuildPlan(targetProjectKey, TEMPLATE.getName(), false);
-        jenkinsRequestMockProvider.mockCreateBuildPlan(targetProjectKey, SOLUTION.getName(), false);
-        jenkinsRequestMockProvider.mockTriggerBuild(targetProjectKey, TEMPLATE.getName(), false);
-        jenkinsRequestMockProvider.mockTriggerBuild(targetProjectKey, SOLUTION.getName(), false);
     }
 
     @Override

@@ -64,7 +64,10 @@ When a helper is missing, add it to the relevant utility or factory and document
 ## Assert the outcome {/* #assert-using-the-most-specific-overload-method */}
 
 Use AssertJ and finish every `assertThat` with a specific assertion.
+Import `assertThat` from `Assertions`. `AssertionsForClassTypes` has no assertions for collections.
 Keep the original collection, optional or string in the error message.
+A test that only calls a method passes even if the method does nothing.
+If "no exception" is the expected outcome, state it with `assertThatCode(...).doesNotThrowAnyException()`.
 
 ```java
 assertThat(submissions).hasSize(1);
@@ -79,6 +82,12 @@ A different offset can represent the same deadline.
 ```java
 assertThat(actual.getDueDate().toInstant()).isEqualTo(expected.getDueDate().toInstant());
 ```
+
+## Disable a test only with a reason
+
+Fix a failing test or delete it if another test covers the same behavior.
+If neither is possible now, state in `@Disabled("...")` what has to happen before the test can run again.
+An architecture test rejects `@Disabled` without a reason.
 
 ## Count database queries {/* #counting-database-query-calls-within-tests */}
 
@@ -174,6 +183,10 @@ architecture checks. To run one test method, use `--tests` as shown in [the loca
 
 ## Diagnose slow or intermittent tests {/* #test-performance-tips */}
 
+- **A test needs time to pass.** Set the clock with `TimeUtil.setClock` or pass a `MutableClock` instead of calling `Thread.sleep`.
+  To observe an intermediate state, let the mock wait on a latch that the test releases.
+- **A build never starts.** The LocalCI classes share one build agent, and some of them stop it.
+  Call `startIdleBuildAgent()` in the setup of a class that needs builds.
 - **An asynchronous result is missing.** Use Awaitility to wait for the exact entity or transition.
   A search on a shared prefix can match another test's data. For global search use `WeaviateTestUtil.assertExamExistsInWeaviate`
   or `WeaviateTestUtil.awaitIndexing` for indexing diagnostics and the shared timeout.

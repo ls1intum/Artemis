@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,12 +26,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -113,7 +117,7 @@ class LocalCIResultProcessingServiceTest {
 
     private static final long COURSE_ID = 1L;
 
-    private static final java.util.UUID LISTENER_ID = java.util.UUID.randomUUID();
+    private static final UUID LISTENER_ID = UUID.randomUUID();
 
     @Mock
     private ProgrammingExerciseGradingService programmingExerciseGradingService;
@@ -276,6 +280,13 @@ class LocalCIResultProcessingServiceTest {
         withSavedBuildJob();
     }
 
+    /**
+     * Waits until the statistics refresh, which runs on its own thread, is done: it gives its permit back at the very end.
+     */
+    private void awaitStatisticsRefresh() {
+        verify(followUpProcessingPermit, timeout(2000)).close();
+    }
+
     @Test
     void overlappingSuccessfulBuildsShareOneTrailingStatisticsRefresh() throws InterruptedException {
         afterASuccessfulBuild();
@@ -299,9 +310,9 @@ class LocalCIResultProcessingServiceTest {
             release.countDown();
         }
         ArgumentCaptor<ProgrammingExerciseBuildStatistics> saved = ArgumentCaptor.captor();
-        verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.timeout(2000)).save(saved.capture());
+        verify(programmingExerciseBuildStatisticsRepository, timeout(2000)).save(saved.capture());
         assertThat(saved.getValue().getBuildCountWhenUpdated()).isEqualTo(4L);
-        verify(buildJobRepository, org.mockito.Mockito.times(2)).findBuildJobStatisticsByExerciseId(EXERCISE_ID);
+        verify(buildJobRepository, times(2)).findBuildJobStatisticsByExerciseId(EXERCISE_ID);
     }
 
     @ParameterizedTest
@@ -352,7 +363,7 @@ class LocalCIResultProcessingServiceTest {
         resultProcessingService.processResultAsync();
 
         ArgumentCaptor<ProgrammingExerciseBuildStatistics> saved = ArgumentCaptor.captor();
-        verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.timeout(2000)).save(saved.capture());
+        verify(programmingExerciseBuildStatisticsRepository, timeout(2000)).save(saved.capture());
         assertThat(saved.getValue().getBuildDurationSeconds()).as("the average is rounded to whole seconds").isEqualTo(42L);
         assertThat(saved.getValue().getBuildCountWhenUpdated()).isEqualTo(5L);
     }
@@ -368,7 +379,7 @@ class LocalCIResultProcessingServiceTest {
 
         resultProcessingService.processResultAsync();
 
-        verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.timeout(2000)).updateStatistics(42L, 5L, EXERCISE_ID);
+        verify(programmingExerciseBuildStatisticsRepository, timeout(2000)).updateStatistics(42L, 5L, EXERCISE_ID);
     }
 
     @Test
@@ -380,7 +391,7 @@ class LocalCIResultProcessingServiceTest {
 
         resultProcessingService.processResultAsync();
 
-        verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.timeout(2000)).updateStatistics(60L, 6L, EXERCISE_ID);
+        verify(programmingExerciseBuildStatisticsRepository, timeout(2000)).updateStatistics(60L, 6L, EXERCISE_ID);
     }
 
     @Test
@@ -393,8 +404,8 @@ class LocalCIResultProcessingServiceTest {
 
         resultProcessingService.processResultAsync();
 
-        verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.after(500).never()).updateStatistics(org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+        awaitStatisticsRefresh();
+        verify(programmingExerciseBuildStatisticsRepository, never()).updateStatistics(anyLong(), anyLong(), anyLong());
     }
 
     @Test
@@ -404,7 +415,8 @@ class LocalCIResultProcessingServiceTest {
 
         resultProcessingService.processResultAsync();
 
-        verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.after(500).never()).save(any());
+        awaitStatisticsRefresh();
+        verify(programmingExerciseBuildStatisticsRepository, never()).save(any());
     }
 
     @Test
@@ -416,7 +428,7 @@ class LocalCIResultProcessingServiceTest {
         resultProcessingService.processResultAsync();
 
         // The statistics update runs on its own thread, so the failure has to be observed before the build job is asserted on.
-        verify(buildJobRepository, org.mockito.Mockito.timeout(2000)).findBuildJobStatisticsByExerciseId(EXERCISE_ID);
+        verify(buildJobRepository, timeout(2000)).findBuildJobStatisticsByExerciseId(EXERCISE_ID);
         verify(buildJobRepository).save(any(BuildJob.class));
     }
 
@@ -609,7 +621,7 @@ class LocalCIResultProcessingServiceTest {
 
         resultProcessingService.removeListener();
 
-        verify(resultQueue, never()).removeListener(any(java.util.UUID.class));
+        verify(resultQueue, never()).removeListener(any(UUID.class));
     }
 
     @Test
@@ -618,7 +630,7 @@ class LocalCIResultProcessingServiceTest {
         ReflectionTestUtils.setField(resultProcessingService, "resultProcessingExecutor", inlineExecutor());
         when(distributedDataAccessService.getResultQueueSize()).thenReturn(3);
 
-        org.assertj.core.api.Assertions.assertThatCode(() -> resultProcessingService.logResultProcessorHealth()).doesNotThrowAnyException();
+        assertThatCode(() -> resultProcessingService.logResultProcessorHealth()).doesNotThrowAnyException();
     }
 
     @Test
@@ -634,7 +646,7 @@ class LocalCIResultProcessingServiceTest {
 
     @Test
     void theQueueListenerIgnoresARemovedItem() {
-        org.assertj.core.api.Assertions.assertThatCode(() -> resultProcessingService.new ResultQueueListener()
+        assertThatCode(() -> resultProcessingService.new ResultQueueListener()
                 .itemRemoved(new ResultQueueItem(buildResult, buildJob(RepositoryType.USER, RepositoryType.USER), List.of(), null))).doesNotThrowAnyException();
     }
 
@@ -645,12 +657,12 @@ class LocalCIResultProcessingServiceTest {
 
             @Override
             public void execute(Runnable command) {
-                throw new java.util.concurrent.RejectedExecutionException("queue is full");
+                throw new RejectedExecutionException("queue is full");
             }
         };
         ReflectionTestUtils.setField(resultProcessingService, "resultProcessingExecutor", saturated);
 
-        org.assertj.core.api.Assertions.assertThatCode(() -> resultProcessingService.processResultAsync()).doesNotThrowAnyException();
+        assertThatCode(() -> resultProcessingService.processResultAsync()).doesNotThrowAnyException();
     }
 
     @Test
@@ -776,7 +788,7 @@ class LocalCIResultProcessingServiceTest {
         var deferred = new LocalQueue<ResultQueueItem>(new LinkedBlockingQueue<>(), "deferred-results");
         when(distributedDataAccessService.getDistributedBuildResultQueue()).thenReturn(ordinary);
         when(distributedDataAccessService.getDistributedDeferredBuildResultQueue()).thenReturn(deferred);
-        var deleting = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var deleting = new AtomicBoolean(true);
         when(programmingExerciseDeletionService.tryAdmitResultProcessing(EXERCISE_ID))
                 .thenAnswer(invocation -> deleting.get() ? Optional.empty() : Optional.of(resultProcessingPermit));
         when(programmingExerciseDeletionService.tryAdmitResultProcessing(4L)).thenReturn(Optional.of(resultProcessingPermit));
@@ -1031,8 +1043,7 @@ class LocalCIResultProcessingServiceTest {
 
         resultProcessingService.processResultAsync();
 
-        verify(programmingTriggerService, org.mockito.Mockito.timeout(2000)).triggerTemplateBuildAndNotifyUser(EXERCISE_ID, "test-commit",
-                de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST, RepositoryType.TESTS);
+        verify(programmingTriggerService, timeout(2000)).triggerTemplateBuildAndNotifyUser(EXERCISE_ID, "test-commit", SubmissionType.TEST, RepositoryType.TESTS);
     }
 
     @Test
@@ -1043,7 +1054,7 @@ class LocalCIResultProcessingServiceTest {
 
         resultProcessingService.processResultAsync();
 
-        verify(programmingTriggerService, never()).triggerTemplateBuildAndNotifyUser(org.mockito.ArgumentMatchers.anyLong(), anyString(), any(), any());
+        verify(programmingTriggerService, never()).triggerTemplateBuildAndNotifyUser(anyLong(), anyString(), any(), any());
     }
 
     @Test

@@ -1,21 +1,15 @@
 package de.tum.cit.aet.artemis.programming;
 
-import static de.tum.cit.aet.artemis.assessment.domain.Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER;
-import static de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseResultTestService.convertBuildResultToJsonObject;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -31,7 +25,6 @@ import de.tum.cit.aet.artemis.buildagent.dto.LocalCITestJobDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
-import de.tum.cit.aet.artemis.localci.service.ci.notification.dto.CommitDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -42,7 +35,6 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
-import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
 class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
 
@@ -532,99 +524,6 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     }
 
     // Beginning of other tests
-
-    private enum EnforcePolicyTestType {
-        POLICY_NULL, POLICY_ACTIVE, POLICY_INACTIVE
-    }
-
-    @Disabled // TODO re-enable (or delete) after for localvc when test configuration issues are resolved
-    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
-    @EnumSource(EnforcePolicyTestType.class)
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void test_enforceLockRepositoryPolicyOnStudentParticipation(EnforcePolicyTestType type) {
-        if (type != EnforcePolicyTestType.POLICY_NULL) {
-            addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().limit(1).active(type == EnforcePolicyTestType.POLICY_ACTIVE).policy());
-        }
-        ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
-                TEST_PREFIX + "student1");
-        String repositoryName = programmingExercise.getProjectKey().toLowerCase(Locale.ROOT) + "-" + TEST_PREFIX + "student1";
-        var resultNotification = ProgrammingExerciseFactory.generateTestResultDTO(null, repositoryName, null, programmingExercise.getProgrammingLanguage(), false, List.of("test1"),
-                List.of("test2", "test3"), null, List.of(new CommitDTO("commit0", "slug", defaultBranch)), null);
-        final var resultRequestBody = convertBuildResultToJsonObject(resultNotification);
-        participationUtilService.addSubmission(participation, new ProgrammingSubmission().commitHash("commit0").type(SubmissionType.MANUAL).submissionDate(ZonedDateTime.now()));
-
-        var result = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, resultRequestBody);
-        assertThat(result).isNotNull();
-
-        programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(new Result().score(25.0), participation, "commit1");
-        result = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, resultRequestBody);
-        assertThat(result).isNotNull();
-        if (type == EnforcePolicyTestType.POLICY_ACTIVE) {
-            assertThat(result.isRated()).isFalse();
-        }
-        else {
-            assertThat(result.isRated()).isTrue();
-        }
-    }
-
-    @Disabled
-    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
-    @EnumSource(EnforcePolicyTestType.class)
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void test_enforceSubmissionPenaltyPolicyOnStudentParticipation(EnforcePolicyTestType type) {
-        programmingExercise.setMaxPoints(10.0);
-        programmingExerciseRepository.save(programmingExercise);
-        if (type != EnforcePolicyTestType.POLICY_NULL) {
-            addSubmissionPolicyToExercise(SubmissionPolicyBuilder.submissionPenalty().limit(1).penalty(1.0).active(type == EnforcePolicyTestType.POLICY_ACTIVE).policy());
-        }
-        ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
-                TEST_PREFIX + "student1");
-        String repositoryName = programmingExercise.getProjectKey().toLowerCase(Locale.ROOT) + "-" + TEST_PREFIX + "student1";
-        var resultNotification = ProgrammingExerciseFactory.generateTestResultDTO(null, repositoryName, null, programmingExercise.getProgrammingLanguage(), false,
-                List.of("test1", "test2", "test3"), List.of(), null, List.of(new CommitDTO("commit0", "slug", defaultBranch)), null);
-        participationUtilService.addSubmission(participation, new ProgrammingSubmission().commitHash("commit0").type(SubmissionType.MANUAL).submissionDate(ZonedDateTime.now()));
-        var resultRequestBody = convertBuildResultToJsonObject(resultNotification);
-        var result = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, resultRequestBody);
-        assertThat(result).isNotNull();
-        assertThat(result.getScore()).isEqualTo(25);
-
-        // resultNotification with changed commit hash
-        participationUtilService.addSubmission(participation, new ProgrammingSubmission().commitHash("commit1").type(SubmissionType.MANUAL).submissionDate(ZonedDateTime.now()));
-        var updatedResultNotification = ProgrammingExerciseFactory.generateTestResultDTO(null, repositoryName, null, programmingExercise.getProgrammingLanguage(), false,
-                List.of("test1", "test2", "test3"), List.of(), null, List.of(new CommitDTO("commit1", "slug", defaultBranch)), null);
-        resultRequestBody = convertBuildResultToJsonObject(updatedResultNotification);
-        result = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, resultRequestBody);
-        assertThat(result).isNotNull();
-        if (type == EnforcePolicyTestType.POLICY_ACTIVE) {
-            assertThat(result.getScore()).isEqualTo(15);
-            assertThat(result.getFeedbacks()).anyMatch(feedback -> Strings.CS.startsWith(feedback.getText(), SUBMISSION_POLICY_FEEDBACK_IDENTIFIER));
-        }
-        else {
-            assertThat(result.getScore()).isEqualTo(25);
-            assertThat(result.getFeedbacks()).allMatch(feedback -> feedback.getText() == null);
-        }
-    }
-
-    @Disabled // TODO enable
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void test_getSameScoreForSameCommitHash() {
-        ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise,
-                TEST_PREFIX + "student1");
-        String repositoryName = programmingExercise.getProjectKey().toLowerCase(Locale.ROOT) + "-" + TEST_PREFIX + "student1";
-        var resultNotification1 = ProgrammingExerciseFactory.generateTestResultDTO(null, repositoryName, null, programmingExercise.getProgrammingLanguage(), false,
-                List.of("test1"), List.of("test2", "test3"), null, List.of(new CommitDTO("commit1", "slug", defaultBranch)), null);
-        var resultNotification2 = ProgrammingExerciseFactory.generateTestResultDTO(null, repositoryName, null, programmingExercise.getProgrammingLanguage(), false,
-                List.of("test1"), List.of("test2", "test3"), null, List.of(new CommitDTO("commit1", "slug", defaultBranch)), null);
-        var resultRequestBody = convertBuildResultToJsonObject(resultNotification1);
-        participationUtilService.addSubmission(participation, new ProgrammingSubmission().commitHash("commit1").type(SubmissionType.MANUAL).submissionDate(ZonedDateTime.now()));
-        var result1 = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, resultRequestBody);
-        resultRequestBody = convertBuildResultToJsonObject(resultNotification2);
-        var result2 = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, resultRequestBody);
-        assertThat(result1).isNotNull();
-        assertThat(result2).isNotNull();
-        assertThat(result1.getScore()).isEqualTo(result2.getScore());
-    }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
