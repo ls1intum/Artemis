@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -93,6 +94,9 @@ public class ExerciseVersionUtilService {
     private PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
     @Autowired
+    private SubmissionPolicyRepository submissionPolicyRepository;
+
+    @Autowired
     private GitService gitService;
 
     /**
@@ -142,6 +146,9 @@ public class ExerciseVersionUtilService {
             // The snapshot records the configurations, which an exercise does not carry by itself.
             teamAssignmentConfigRepository.attachTo(fetchedExercise);
             plagiarismDetectionConfigRepository.attachTo(fetchedExercise);
+            if (fetchedExercise instanceof ProgrammingExercise programmingExercise) {
+                submissionPolicyRepository.attachTo(programmingExercise);
+            }
             var channel = channelRepository.findChannelByExerciseId(fetchedExercise.getId());
             if (channel != null) {
                 fetchedExercise.setChannelName(channel.getName());

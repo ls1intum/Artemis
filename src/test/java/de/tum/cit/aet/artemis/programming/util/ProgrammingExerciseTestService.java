@@ -1088,8 +1088,7 @@ public class ProgrammingExerciseTestService {
         assertThat(persistedPolicy.getSubmissionLimit()).isEqualTo(5);
         assertThat(persistedPolicy.isActive()).isTrue();
 
-        sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
-        assertThat(sourceExercise.getSubmissionPolicy()).isNull();
+        assertThat(submissionPolicyRepository.findByProgrammingExerciseId(sourceExercise.getId())).isNull();
     }
 
     public void testImportProgrammingExerciseNoneSubmissionPolicyChange() throws Exception {
@@ -1099,7 +1098,6 @@ public class ProgrammingExerciseTestService {
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(sourceExercise);
         var submissionPolicy = new LockRepositoryPolicy();
         submissionPolicy.setSubmissionLimit(5);
-        submissionPolicy.setProgrammingExercise(sourceExercise);
         submissionPolicy.setActive(true);
         programmingExerciseUtilService.addSubmissionPolicyToExercise(submissionPolicy, sourceExercise);
         sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
@@ -1117,8 +1115,7 @@ public class ProgrammingExerciseTestService {
 
         assertThat(exerciseToBeImported.getSubmissionPolicy()).isNull();
 
-        sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
-        assertThat(sourceExercise.getSubmissionPolicy()).isNotNull();
+        assertThat(submissionPolicyRepository.findByProgrammingExerciseId(sourceExercise.getId())).isNotNull();
     }
 
     /**
