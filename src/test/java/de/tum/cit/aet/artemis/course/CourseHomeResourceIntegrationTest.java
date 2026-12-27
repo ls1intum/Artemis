@@ -53,7 +53,10 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     void firstVisitIsReadOnlyAndCarriesTheCompleteDeterministicCore() throws Exception {
         var before = visits.count();
+        queryInterceptor.startQueryCount();
         var result = get();
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from course_iris_settings ")).hasSizeLessThanOrEqualTo(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select exists(") && sql.contains("user_course_role") && sql.contains("login=?")).hasSize(1);
         assertThat(result.course().id()).isEqualTo(course.getId());
         assertThat(result.visit().firstVisit()).isTrue();
         assertThat(result.visit().newSince()).isEqualTo(result.asOf().minusSeconds(7 * 86400));
@@ -67,10 +70,21 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
+    void homeRechecksMembershipOnTheNextRequest() throws Exception {
+        var student = userUtilService.getUserByLogin(PREFIX + "student1");
+        assertThat(get().course().id()).isEqualTo(course.getId());
+        userUtilService.unenrollUserFromCourse(student, course);
+        request.get(url(), HttpStatus.FORBIDDEN, CourseHomeDTO.class);
+    }
+
+    @Test
     void successfulRenderAcknowledgmentAdvancesOnceAndPreservesNewBaselineOnRefresh() throws Exception {
         var initial = get();
         var ack = new CourseHomeVisitAcknowledgmentDTO(initial.visit().snapshotAt(), initial.visit().variantCursor());
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody(url() + "/visits", ack, HttpStatus.NO_CONTENT);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).singleElement().asString()
+                .contains("user_course_role").doesNotContain("first_name", "last_name");
         request.postWithoutResponseBody(url() + "/visits", ack, HttpStatus.NO_CONTENT);
         var next = get();
         assertThat(next.visit().firstVisit()).isFalse();
@@ -110,7 +124,8 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void teamPaginationUsesTheSamePublicProjection() throws Exception {
-        var team = request.get(url() + "/teaching-team?page=0", HttpStatus.OK, CourseHomeTeachingTeamDTO.class);
+        var team = assertThatDb(() -> request.get(url() + "/teaching-team?page=0", HttpStatus.OK, CourseHomeTeachingTeamDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
         assertThat(team.items()).hasSize(2);
         request.get(url() + "/teaching-team?page=-1", HttpStatus.BAD_REQUEST, CourseHomeTeachingTeamDTO.class);
     }
@@ -151,5 +166,14 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
 
     private String url() {
         return "/api/course/courses/" + course.getId() + "/home";
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void elevatedViewerStillNeedsAnExistingCourse() throws Exception {
+        var missing = "/api/course/courses/" + Long.MAX_VALUE + "/home";
+        request.get(missing + "/teaching-team", HttpStatus.NOT_FOUND, CourseHomeTeachingTeamDTO.class);
+        request.postWithoutResponseBody(missing + "/visits", new CourseHomeVisitAcknowledgmentDTO(Instant.now(), 0), HttpStatus.NOT_FOUND);
+        request.postWithoutResponseBody(url() + "/visits", new CourseHomeVisitAcknowledgmentDTO(Instant.now(), 0), HttpStatus.NO_CONTENT);
     }
 }

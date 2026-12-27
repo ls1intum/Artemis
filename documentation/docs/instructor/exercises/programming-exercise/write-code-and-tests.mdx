@@ -105,13 +105,13 @@ Artemis supports real-time collaborative editing for programming exercises. Mult
 
 To start collaborating, have a second instructor or editor open the same exercise. Both users are connected automatically.
 
-**Live Code Editing:** When two or more users open the same file in the same repository, their edits are synchronized automatically. This is supported across all repository types: **Template**, **Solution**, **Tests**, and **Auxiliary**. Each collaborator's cursor and text selection are visible with a colored marker and name label.
+**Live Code Editing:** When two or more users open the same file in the same repository, their edits are synchronized automatically. This is supported across all repository types: **Template**, **Solution**, **Tests**, and **Auxiliary**. Each collaborator's cursor and text selection are visible with a colored marker and a label with the collaborator's initials.
 
 When someone pushes a commit to a repository (e.g., via Git CLI, an IDE, or "Submit" button) while the online code editor is open, a **new commit alert** is displayed. This advises you to save your work by clicking **Submit** and refresh the page to incorporate the new changes. The alert only appears for the repository that received the new commit.
 
-<Image src={collaborativeCodeEditor} alt="Two instructors editing the same file with visible cursors" size={ImageSize.large} caption="Live collaborative code editing with cursor awareness" />
+<Image src={collaborativeCodeEditor} alt="Online editor with the colored selection and the initials of a second person in the same file" size={ImageSize.large} caption="Live collaborative code editing with cursor awareness" />
 
-<Image src={collaborativeNewCommitAlert} alt="New commit alert notification" size={ImageSize.large} caption="Alert shown when an external commit is detected" />
+<Image src={collaborativeNewCommitAlert} alt="Alert that a new commit was pushed to the repository, above the online editor" size={ImageSize.large} caption="Alert shown when an external commit is detected" />
 
 **File Tree Synchronization:** File creation, deletion, and renaming are broadcast to all connected editors immediately. If another user had a deleted or renamed file open, it is handled gracefully.
 
@@ -121,7 +121,7 @@ When someone pushes a commit to a repository (e.g., via Git CLI, an IDE, or "Sub
 
 **Exercise Settings Synchronization:** On the edit page (**Edit**), changes to exercise settings (title, points, dates, grading criteria, etc.) are synchronized to other users when saved. Non-conflicting changes are applied automatically. If both instructors modified the same fields, a merge conflict modal lets you choose which values to keep.
 
-<Image src={collaborativeMetadataModal} alt="Settings conflict resolution modal" size={ImageSize.large} caption="Resolving conflicting exercise setting changes" />
+<Image src={collaborativeMetadataModal} alt="Dialog with your value and the incoming value for the title, the channel name and the difficulty" size={ImageSize.large} caption="Resolving conflicting exercise setting changes" />
 
 <Callout variant={CalloutVariant.info}>
 

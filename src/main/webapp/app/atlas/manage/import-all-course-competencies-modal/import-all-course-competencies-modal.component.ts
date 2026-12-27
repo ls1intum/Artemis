@@ -58,6 +58,8 @@ export class ImportAllCourseCompetenciesModalComponent {
 
     readonly courseId = signal<number>(0);
     readonly disabledIds = computed(() => [+this.courseId()]);
+    /** The course the competencies are imported into, so that the courses related to it are listed first. */
+    readonly searchOptions = computed(() => ({ courseId: +this.courseId() }));
 
     importSettings = signal<CourseCompetencyImportSettings>(new CourseCompetencyImportSettings());
     /** False while the reference date field holds text that is not a date; the settings keep the last valid date then. */

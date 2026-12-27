@@ -5,6 +5,7 @@
             columnBaseTranslationKey="artemisApp.courseCompetency.importAll"
             [columns]="tableColumns"
             [disabledIds]="disabledIds()"
+            [searchOptions]="searchOptions()"
             (onRowSelection)="selectCourse($event)"
             title="artemisApp.courseCompetency.importAll.table.title"
         />
