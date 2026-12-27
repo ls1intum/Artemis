@@ -907,6 +907,19 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(comp.hasBeenCompletedByTutor(1)).toBe(true);
     });
 
+    it('counts completed submissions when the second correction round loads first', () => {
+        const firstRound = new Subject<HttpResponse<ModelingSubmission[]>>();
+        const secondSubmission = { id: 42, participation: {}, results: [{ correctionRound: 1, completionDate: dayjs() }] } as ModelingSubmission;
+        modelingSubmissionStubWithAssessment.mockReturnValueOnce(firstRound).mockReturnValueOnce(of(new HttpResponse({ body: [secondSubmission] })));
+
+        comp.loadAll();
+        expect(comp.numberOfTutorAssessedSubmissions()).toBe(1);
+
+        const firstSubmission = { id: 41, participation: {}, results: [{ correctionRound: 0, completionDate: dayjs() }] } as ModelingSubmission;
+        firstRound.next(new HttpResponse({ body: [firstSubmission] }));
+        expect(comp.numberOfTutorAssessedSubmissions()).toBe(2);
+    });
+
     it('should count a completed submission only once across correction rounds', () => {
         const submission = {
             id: 42,
