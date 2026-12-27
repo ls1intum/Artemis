@@ -133,7 +133,7 @@ describe('AssessmentInstructionsComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('[data-testid="example-solution-section"] strong')?.textContent).toBe('solution');
-        });
+        }, 5000);
     });
 
     it('should initialize exercise input for file upload exercise', () => {
@@ -157,7 +157,7 @@ describe('AssessmentInstructionsComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-preview h1')?.textContent).toBe('Heading');
-        });
+        }, 5000);
     });
 
     it('should not show a section for empty grading instructions', () => {

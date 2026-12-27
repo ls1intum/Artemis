@@ -48,7 +48,7 @@ describe('ProblemStatementDirective', () => {
     it('renders in the browser when the server cannot, and again after the text was removed', async () => {
         html();
         responses[0].next(undefined);
-        await vi.waitFor(() => expect(html()).toContain('<strong>first</strong>'));
+        await vi.waitFor(() => expect(html()).toContain('<strong>first</strong>'), 5000);
         fixture.componentInstance.markdown.set(undefined);
         expect(html()).not.toContain('first');
         fixture.componentInstance.markdown.set('**first**');

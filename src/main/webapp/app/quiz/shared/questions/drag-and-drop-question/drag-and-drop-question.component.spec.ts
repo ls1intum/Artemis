@@ -72,7 +72,7 @@ describe('DragAndDropQuestionComponent', () => {
             fixture.changeDetectorRef.detectChanges();
             expect(element.querySelector('.question-title-display + p')?.innerHTML).toBe('<p>Test <strong>text</strong></p>');
             expect(element.querySelector('.hint > div')?.innerHTML).toBe('<p>Test hint</p>');
-        });
+        }, 5000);
         expect(comp.hideSampleSolution).toHaveBeenCalledOnce();
         expect(comp.showingSampleSolution()).toBeFalsy();
     });

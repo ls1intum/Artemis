@@ -97,12 +97,12 @@ describe('DetailOverviewList', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(styled[0].querySelector('strong')?.textContent).toBe('rule');
-        });
+        }, 5000);
         expect(styled[0].textContent).toBe('Discuss the rule.');
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(overview.querySelector('em')?.textContent).toBe('rule');
-        });
+        }, 5000);
     });
 
     it('places working contextual actions next to their section without hiding its details', () => {

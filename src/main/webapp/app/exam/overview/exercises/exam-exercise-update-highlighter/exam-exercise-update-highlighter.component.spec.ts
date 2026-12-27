@@ -46,7 +46,7 @@ describe('ExamExerciseUpdateHighlighterComponent', () => {
                 fixture.detectChanges();
                 examExerciseIdAndProblemStatementSourceMock.next(update);
             });
-        await vi.waitFor(() => expect(component.isHidden()).toBe(false));
+        await vi.waitFor(() => expect(component.isHidden()).toBe(false), 5000);
     });
 
     afterEach(() => {

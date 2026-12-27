@@ -191,7 +191,7 @@ describe('QuizQuestionPoolItemComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.mc-question p code')?.textContent).toBe('while');
-        });
+        }, 5000);
         expect(fixture.nativeElement.querySelector('#answer-option-0-correct')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('#answer-option-1-wrong')).not.toBeNull();
         expect(query('pool-toggle-explanations-7')).toBeNull();

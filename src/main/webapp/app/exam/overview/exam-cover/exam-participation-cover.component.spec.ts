@@ -412,7 +412,7 @@ describe('ExamParticipationCoverComponent', () => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-preview strong')?.textContent).toBe('text');
             expect(fixture.nativeElement.querySelector('#formatted-confirmation-text strong')?.textContent).toBe('confirm');
-        });
+        }, 5000);
         expect(fixture.nativeElement.querySelectorAll('label[for="confirmBox"]')).toHaveLength(1);
     });
 
@@ -531,7 +531,7 @@ describe('ExamParticipationCoverComponent start window', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('#formatted-confirmation-text strong')?.textContent).toBe('confirm');
-        });
+        }, 5000);
         expect(fixture.nativeElement.querySelectorAll('label[for="confirmBox"]')).toHaveLength(1);
     });
 

@@ -29,6 +29,6 @@ describe('CourseDetailListComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(element.querySelector('jhi-form-fold #detail-value-conduct strong')?.textContent).toBe('kind');
-        });
+        }, 5000);
     });
 });

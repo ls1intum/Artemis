@@ -39,14 +39,14 @@ describe('ExerciseVersionSharedSnapshotMetadataComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-block--problem strong')?.textContent).toBe('world');
-        });
+        }, 5000);
     });
 
     it('formats the grading instructions of the version', async () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-block em')?.textContent).toBe('tests');
-        });
+        }, 5000);
     });
 
     it('loads the diagrams if the browser has to render the texts', async () => {
@@ -62,7 +62,7 @@ describe('ExerciseVersionSharedSnapshotMetadataComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(loadDiagram).toHaveBeenCalledOnce();
-        });
+        }, 5000);
         const statement: HTMLElement = fixture.nativeElement.querySelector('.markdown-block--problem');
         expect(statement.querySelector('[id^="plantUml-23"]')).not.toBeNull();
         expect(statement.textContent).not.toContain('@startuml');

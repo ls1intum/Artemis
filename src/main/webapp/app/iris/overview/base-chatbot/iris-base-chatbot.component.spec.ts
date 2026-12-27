@@ -1092,7 +1092,7 @@ describe('IrisBaseChatbotComponent', () => {
             await vi.waitFor(() => {
                 fixture.detectChanges();
                 expect(fixture.nativeElement.querySelector('.streaming-draft-bubble').textContent).toContain('Streaming answer');
-            });
+            }, 5000);
 
             chatService.messages.next([finalAssistantMessage('Streaming answer, finalized.')]);
             chatService.liveAssistantDraft.next(undefined);

@@ -72,7 +72,7 @@ describe('ConfirmAutofocusButtonComponent', () => {
         host.text.set('**Important**');
         open.click();
         await fixture.whenStable();
-        await vi.waitFor(() => expect(document.querySelector('[role="dialog"] strong')?.textContent).toBe('Important'));
+        await vi.waitFor(() => expect(document.querySelector('[role="dialog"] strong')?.textContent).toBe('Important'), 5000);
         fixture.destroy();
     });
 

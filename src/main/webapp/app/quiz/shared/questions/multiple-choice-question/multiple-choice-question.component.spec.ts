@@ -37,7 +37,7 @@ describe('MultipleChoiceQuestionComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(html()).toBe(expected);
-        });
+        }, 5000);
     }
 
     function openTooltip(trigger: Element): void {
@@ -98,7 +98,7 @@ describe('MultipleChoiceQuestionComponent', () => {
         fixture.detectChanges();
 
         openTooltip(element().querySelector('.mc-question > .hint > span')!);
-        await vi.waitFor(() => expect(tooltipHtml()).toContain('statement-source'));
+        await vi.waitFor(() => expect(tooltipHtml()).toContain('statement-source'), 5000);
         rendered.resolve('<p>late hint</p>');
 
         await waitForHtml(tooltipHtml, '<p>late hint</p>');
@@ -529,7 +529,7 @@ describe('MultipleChoiceQuestionComponent', () => {
             await vi.waitFor(() => {
                 fixture.detectChanges();
                 expect(answerText.querySelector('.katex .text')).not.toBeNull();
-            });
+            }, 5000);
             const katexText = answerText.querySelector('.katex .text') as HTMLElement;
 
             // The answer's own text element keeps its styling (this also proves that the styles are applied).

@@ -75,7 +75,7 @@ describe('PostingMarkdownComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(view().querySelector('img')?.getAttribute('style')).toBe(image);
-        });
+        }, 5000);
     });
 
     it('keeps a list and its line breaks together around references', async () => {

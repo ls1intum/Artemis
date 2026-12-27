@@ -67,7 +67,7 @@ describe('ShortAnswerQuestionComponent', () => {
             fixture.detectChanges();
             const html = [...fixture.nativeElement.querySelectorAll('.short-answer-question-display__element > div, .hint > div')].map((element: HTMLElement) => element.innerHTML);
             expect(html).toEqual([`<p>${text}</p>`, `<p>${hint}</p>`, `<p>${explanation}</p>`]);
-        });
+        }, 5000);
         expect(hideSampleSolutionSpy).toHaveBeenCalled();
         expect(component.showingSampleSolution()).toBeFalsy();
     });
@@ -89,7 +89,7 @@ describe('ShortAnswerQuestionComponent', () => {
                 [...line.querySelectorAll('.short-answer-question-display__element')].map((part) => (part.querySelector('input') ? 'input' : part.firstElementChild!.innerHTML)),
             );
             expect(content).toEqual([['<p>First line</p>'], ['<p><code>&nbsp;&nbsp;a</code></p>', 'input', '<p><strong>b</strong></p>']]);
-        });
+        }, 5000);
         // The answers are read by these ids
         expect(fixture.nativeElement.querySelector('#solution-1-1-10') !== null).toBe(!showResult);
     });

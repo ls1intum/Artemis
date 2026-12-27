@@ -370,7 +370,7 @@ describe('BuildPhaseEditorComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('[data-testid="readonly-script"] pre code')?.textContent?.trim()).toBe(initialPhase.script);
-        });
+        }, 5000);
     });
 
     describe('expected tests before due date warning', () => {

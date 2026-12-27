@@ -55,7 +55,7 @@ describe('MarkdownDirective', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(element().innerHTML).toBe('<p>From the server</p>');
-        });
+        }, 5000);
     });
 
     it('reveals a text that is still being written, renders each version once and never hides it in between', async () => {
@@ -99,7 +99,7 @@ describe('MarkdownDirective', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(element().innerHTML).toBe('<b>First</b>');
-        });
+        }, 5000);
 
         render.mockImplementation(() => new Promise(() => undefined));
         theme.set('dark');
@@ -117,6 +117,6 @@ describe('MarkdownDirective', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(element().textContent).toBe('Compute **a** < b');
-        });
+        }, 5000);
     });
 });

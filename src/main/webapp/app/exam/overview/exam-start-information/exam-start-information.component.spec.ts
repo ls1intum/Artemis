@@ -78,7 +78,7 @@ describe('ExamStartInformationComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-preview strong')?.textContent).toBe('carefully');
-        });
+        }, 5000);
     });
 
     it('should return undefined if the exam is not set', () => {

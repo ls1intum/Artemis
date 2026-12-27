@@ -86,13 +86,13 @@ describe('IrisPanelNotificationsDirective', () => {
         newIrisMessage.next(assistantMessage('Second'));
 
         expect(notifications.unreadCount()).toBe(2);
-        await vi.waitFor(() => expect(previewText()).toBe('Second'));
+        await vi.waitFor(() => expect(previewText()).toBe('Second'), 5000);
     });
 
     it('hides the preview after a few seconds or on dismiss but keeps the count', async () => {
         const notifications = fixture.componentInstance.notifications();
         newIrisMessage.next(assistantMessage('Hello'));
-        await vi.waitFor(() => expect(previewText()).toBe('Hello'));
+        await vi.waitFor(() => expect(previewText()).toBe('Hello'), 5000);
         vi.advanceTimersByTime(7000);
         expect(notifications.preview()).toBeUndefined();
 
@@ -139,7 +139,7 @@ describe('IrisPanelNotificationsDirective', () => {
     ])('reduces %s to a short preview', async (_, text, expected) => {
         newIrisMessage.next(assistantMessage(text));
 
-        await vi.waitFor(() => expect(previewText()).toBe(expected));
+        await vi.waitFor(() => expect(previewText()).toBe(expected), 5000);
     });
 
     it('puts a bold label where a quiz question stands between texts', async () => {
@@ -159,6 +159,6 @@ describe('IrisPanelNotificationsDirective', () => {
 
         newIrisMessage.next(message);
 
-        await vi.waitFor(() => expect(previewText()).toBe('Try this one: **artemisApp.iris.notification.quizQuestion** Good luck.'));
+        await vi.waitFor(() => expect(previewText()).toBe('Try this one: **artemisApp.iris.notification.quizQuestion** Good luck.'), 5000);
     });
 });

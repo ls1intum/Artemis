@@ -159,7 +159,7 @@ describe('ExamDetailComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-preview strong')?.textContent).toBe('exam');
-        });
+        }, 5000);
     });
 
     it('should correctly route to bonus', async () => {

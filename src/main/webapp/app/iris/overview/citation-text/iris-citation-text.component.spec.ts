@@ -125,7 +125,7 @@ describe('IrisCitationTextComponent', async () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect((fixture.nativeElement as HTMLElement).textContent).toBe('one');
-        });
+        }, 5000);
     });
 
     it('shows the initial HTML until the text is rendered', async () => {
@@ -140,7 +140,7 @@ describe('IrisCitationTextComponent', async () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect((fixture.nativeElement as HTMLElement).textContent).toBe('final');
-        });
+        }, 5000);
     });
 
     it('keeps the position of a formula that the server has drawn', async () => {

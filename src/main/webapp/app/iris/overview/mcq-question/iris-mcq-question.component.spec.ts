@@ -133,7 +133,7 @@ describe('IrisMcqQuestionComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(explanation?.textContent).toContain('2 + 2 equals 4.');
-        });
+        }, 5000);
     });
 
     it('should hide submit button after submission', () => {

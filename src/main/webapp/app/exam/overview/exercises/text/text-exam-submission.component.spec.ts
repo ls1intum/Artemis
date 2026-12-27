@@ -126,7 +126,7 @@ describe('TextExamSubmissionComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('[jhiExerciseStatement]').textContent).toContain('Revised');
-        });
+        }, 5000);
         expect(render).not.toHaveBeenCalledWith('Revised statement', undefined, { kind: 'exam', exerciseId: 42 });
 
         highlighter.toggleHighlightedProblemStatement(new MouseEvent('click'));

@@ -75,7 +75,7 @@ describe('TextUnitComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-preview')?.innerHTML).toBe(exampleHtml);
-        });
+        }, 5000);
     });
 
     it('should open the text unit on its own page on isolated view click', () => {

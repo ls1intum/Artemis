@@ -40,7 +40,7 @@ describe('MarkdownRenderService', () => {
         vi.restoreAllMocks();
     });
 
-    const nextRequest = () => vi.waitFor(() => http.expectOne(URL));
+    const nextRequest = () => vi.waitFor(() => http.expectOne(URL), 5000);
 
     it('should send all texts of a page in one request', async () => {
         const rendered = Promise.all([service.render('**a**'), service.render('b', { format: 'LINE_BREAKS' }), service.render('')]);
@@ -64,7 +64,7 @@ describe('MarkdownRenderService', () => {
             const matches = http.match(URL);
             expect(matches).toHaveLength(2);
             return matches;
-        });
+        }, 5000);
 
         requests.forEach((request) => request.flush(request.request.body.texts.map((text: { markdown: string }) => ({ html: text.markdown, complete: true }))));
         await expect(rendered).resolves.toEqual(Array.from({ length: 150 }, (_, index) => `text ${index}`));

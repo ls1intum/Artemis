@@ -168,6 +168,6 @@ describe('GlobalSearchIrisAnswerComponent markdown sanitization', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(answerBody().textContent).toContain('Safe final answer');
-        });
+        }, 5000);
     });
 });

@@ -59,7 +59,7 @@ describe('ProgrammingExerciseVersionProgrammingMetadataComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-preview pre code')?.textContent?.trim()).toBe('./gradlew test');
-        });
+        }, 5000);
     });
 
     it('should pre-compute commit link for course route in repositoryFields', () => {

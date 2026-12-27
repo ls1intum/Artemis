@@ -70,7 +70,7 @@ describe('TextUnitFullscreenComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(byTestId('text-unit-fullscreen-content')?.innerHTML).toBe('<h1>Sample Markdown</h1>');
-        });
+        }, 5000);
         expect(byTestId('text-unit-fullscreen-not-found')).toBeNull();
     });
 

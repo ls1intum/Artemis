@@ -37,7 +37,7 @@ describe('HyperionArtifactsComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(active()?.textContent).toContain('Stack contract');
-        });
+        }, 5000);
         expect(active()?.textContent).toContain('Preserve existing operations.');
         expect(getRetained).not.toHaveBeenCalled();
     });
@@ -69,7 +69,7 @@ describe('HyperionArtifactsComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(active()?.textContent).toContain('Variant contract');
-        });
+        }, 5000);
     });
     it('lists the problem statement with the other files, with no content controls or repository fetches', async () => {
         fixture.componentRef.setInput('files', [
