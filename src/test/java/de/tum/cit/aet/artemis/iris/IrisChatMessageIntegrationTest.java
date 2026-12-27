@@ -1024,11 +1024,13 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             mockChatResponse(dto -> {
                 assertThat(dto.programmingExerciseSubmission()).isNotNull();
                 assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
+                pipelineDone.set(true);
             });
 
             IrisMessageRequestDTO requestDto = buildTextRequestDto(session, uncommittedFiles);
             var response = request.postWithResponseBody(messagesUrl(session), requestDto, IrisMessageResponseDTO.class, HttpStatus.CREATED);
             assertThat(response.id()).isNotNull();
+            await().until(pipelineDone::get);
         }
 
         @Test
@@ -1103,10 +1105,12 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             mockChatResponse(dto -> {
                 assertThat(dto.programmingExerciseSubmission()).isNotNull();
                 assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
+                pipelineDone.set(true);
             });
 
             irisSessionService.requestMessageFromIris(session, uncommittedFiles, List.of(), null);
 
+            await().until(pipelineDone::get);
             assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).stream().anyMatch(m -> m.getSender() == IrisMessageSender.USER)).isTrue();
         }
 

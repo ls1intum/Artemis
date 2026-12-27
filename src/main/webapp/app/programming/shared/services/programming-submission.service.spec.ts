@@ -456,7 +456,7 @@ describe('ProgrammingSubmissionService', () => {
         }
     });
 
-    it('should fetch the latest pending submissions for all participations of an exercise if preloadLatestPendingSubmissionsForExercise is called', async () => {
+    it('should fetch the latest pending submissions for all participations of an exercise if preloadLatestPendingSubmissionsForExercise is called', () => {
         const exerciseId = 3;
         const exercise = { id: exerciseId } as ProgrammingExercise;
         const participation1 = { id: 2 } as StudentParticipation;

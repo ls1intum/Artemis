@@ -735,6 +735,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // test the query needed for assessment information
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         exam.getExerciseGroups().forEach(group -> {
+            // The server counts the locks of the second round for the first round, so only the sum of both rounds is reliable.
             var locks = group.getExercises().stream()
                     .flatMap(exercise -> Arrays
                             .stream(resultRepository.countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRounds, examTutor2)))

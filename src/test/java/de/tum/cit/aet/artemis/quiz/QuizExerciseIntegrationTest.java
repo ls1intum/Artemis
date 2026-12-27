@@ -2765,11 +2765,6 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(quizExercise.getType()).as("Type saved correctly").isEqualTo(quizExercise2.getType());
     }
 
-    /**
-     * Check if a QuizExercise contains the correct information for students.
-     *
-     * @param quizExercise QuizExercise to check
-     */
     private void assertQuizFieldsPreserved(QuizExercise source, QuizExercise imported) {
         assertThat(imported.isRandomizeQuestionOrder()).as("randomizeQuestionOrder must be preserved").isEqualTo(source.isRandomizeQuestionOrder());
         assertThat(imported.getAllowedNumberOfAttempts()).as("allowedNumberOfAttempts must be preserved").isEqualTo(source.getAllowedNumberOfAttempts());

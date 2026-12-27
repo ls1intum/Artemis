@@ -1539,10 +1539,10 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         assertThat(participations).containsOnlyKeys(ExerciseType.PROGRAMMING, ExerciseType.MODELING, ExerciseType.TEXT);
         assertThat(participations.get(ExerciseType.PROGRAMMING)).as("The practice participation is not shown").singleElement()
                 .satisfies(participation -> assertThat(participation.submissions()).extracting(SubmissionOverviewDTO::submissionExerciseType).containsExactly("programming"));
-        for (ExerciseType assessedLater : List.of(ExerciseType.MODELING, ExerciseType.TEXT)) {
-            assertThat(participations.get(assessedLater)).singleElement()
-                    .satisfies(participation -> assertThat(participation.submissions()).as("An assessed submission is hidden until the assessment due date").isNull());
-        }
+        assertThat(participations.get(ExerciseType.MODELING)).singleElement()
+                .satisfies(participation -> assertThat(participation.submissions()).as("An assessed submission is hidden until the assessment due date").isNull());
+        assertThat(participations.get(ExerciseType.TEXT)).singleElement()
+                .satisfies(participation -> assertThat(participation.submissions()).as("A submission with an unrated result is hidden").isNull());
     }
 
     @Test

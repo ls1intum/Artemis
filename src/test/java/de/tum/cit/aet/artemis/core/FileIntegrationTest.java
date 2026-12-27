@@ -1458,6 +1458,8 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         attachment = attachmentRepo.save(attachment);
         attachmentVideoUnit.setAttachment(attachment);
         attachmentVideoUnitRepo.save(attachmentVideoUnit);
+        // An earlier local run can have stored a file for a unit with the same id, and the server would prefer it.
+        Files.deleteIfExists(storedAttachmentVideoUnitFile(attachmentVideoUnit.getId()));
         FileUtils.writeByteArrayToFile(new FileSystemLocation.LectureAttachment(lecture.getId(), STORED_ATTACHMENT_FILENAME).path().toFile(), content);
         if (studentVersionContent != null) {
             FileUtils.writeByteArrayToFile(new FileSystemLocation.StudentVersionSlides(attachmentVideoUnit.getId(), STORED_STUDENT_VERSION_FILENAME).path().toFile(),

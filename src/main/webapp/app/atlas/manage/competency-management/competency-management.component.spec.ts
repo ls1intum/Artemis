@@ -236,7 +236,7 @@ describe('CompetencyManagementComponent', () => {
         expect(component.competencies()).toHaveLength(existingCompetencies + 2);
     });
 
-    it('should open import modal with correct options', async () => {
+    it('should open import modal with correct options', () => {
         localStorageService.store<boolean>('alreadyVisitedCompetencyManagement', true);
 
         const dialogRef = {

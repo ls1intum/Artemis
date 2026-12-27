@@ -31,7 +31,7 @@ describe('ExamImportProgressDialogComponent', () => {
         vi.spyOn(examManagementService, 'subscribeToImportProgress').mockReturnValue(progress$.asObservable());
     });
 
-    it('should show live progress while the import is running', async () => {
+    it('should show live progress while the import is running', () => {
         const request$ = new Subject<ExamImportResultDTO>();
         // The import is still running when the test ends
         void component.runImport('import-1', 3, request$.asObservable());
