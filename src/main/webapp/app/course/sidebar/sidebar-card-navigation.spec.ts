@@ -154,6 +154,7 @@ describe('Medium exercise card retry separation', () => {
         link.click();
         expect(store).toHaveBeenCalledOnce();
         expect(navigation).toHaveBeenCalledOnce();
-        expect(refresh).toHaveBeenCalledOnce();
+        expect(navigation.mock.calls[0][0].toString()).toBe('/42');
+        expect(refresh).not.toHaveBeenCalled();
     });
 });
