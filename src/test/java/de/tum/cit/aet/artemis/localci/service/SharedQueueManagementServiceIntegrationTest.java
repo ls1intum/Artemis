@@ -52,6 +52,7 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
         distributedDataAccessService.getDistributedBuildResultQueue().clear();
         var resultExecutor = (ThreadPoolExecutor) ReflectionTestUtils.getField(localCIResultProcessingService, "resultProcessingExecutor");
         await("results in progress").pollDelay(Duration.ZERO).until(() -> resultExecutor.getQueue().isEmpty() && resultExecutor.getActiveCount() == 0);
+        distributedDataAccessService.getDistributedDeferredBuildResultQueue().clear();
         buildJobRepository.deleteAll();
     }
 

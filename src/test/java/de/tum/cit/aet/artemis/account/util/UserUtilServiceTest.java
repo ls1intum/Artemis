@@ -49,7 +49,7 @@ class UserUtilServiceTest extends AbstractSpringIntegrationIndependentTest {
         queryInterceptor.startQueryCount();
         userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 0);
 
-        // Nearly every integration test resets its users before each method, so this must stay cheap: read the users and their AI decisions, delete their course roles.
+        // Nearly every integration test resets its users before each method, so this must stay cheap: read the users and their AI decisions, delete all course roles.
         assertThat(queryInterceptor.getStatements()).hasSize(3).noneMatch(sql -> sql.startsWith("insert") || sql.startsWith("update"));
         assertThat(userUtilService.getUserByLogin(student.getLogin()).getLastModifiedDate()).isEqualTo(student.getLastModifiedDate());
     }
