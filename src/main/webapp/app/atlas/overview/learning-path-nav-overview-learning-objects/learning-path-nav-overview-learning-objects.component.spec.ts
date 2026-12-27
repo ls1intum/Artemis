@@ -1,11 +1,13 @@
 import { vi } from 'vitest';
+import { of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { LearningPathNavOverviewLearningObjectsComponent } from 'app/atlas/overview/learning-path-nav-overview-learning-objects/learning-path-nav-overview-learning-objects.component';
-import { LearningObjectType, LearningPathNavigationObjectDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningObjectType } from 'app/openapi/model/learning-object-type';
+import { LearningPathNavigationObject } from 'app/openapi/model/learning-path-navigation-object';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-navigation.service';
@@ -13,13 +15,13 @@ import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-
 describe('LearningPathNavOverviewLearningObjectsComponent', () => {
     let component: LearningPathNavOverviewLearningObjectsComponent;
     let fixture: ComponentFixture<LearningPathNavOverviewLearningObjectsComponent>;
-    let learningPathApiService: LearningPathApiService;
+    let learningPathApi: LearningPathApi;
     let alertService: AlertService;
 
     const learningPathId = 1;
     const competencyId = 2;
 
-    const learningObjects = [{ id: 1, name: 'Exercise 1', type: LearningObjectType.EXERCISE, completed: true }] as LearningPathNavigationObjectDTO[];
+    const learningObjects = [{ id: 1, name: 'Exercise 1', type: LearningObjectType.Exercise, completed: true }] as LearningPathNavigationObject[];
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -34,7 +36,7 @@ describe('LearningPathNavOverviewLearningObjectsComponent', () => {
             ],
         }).compileComponents();
 
-        learningPathApiService = TestBed.inject(LearningPathApiService);
+        learningPathApi = TestBed.inject(LearningPathApi);
         alertService = TestBed.inject(AlertService);
 
         fixture = TestBed.createComponent(LearningPathNavOverviewLearningObjectsComponent);
@@ -85,7 +87,7 @@ describe('LearningPathNavOverviewLearningObjectsComponent', () => {
     });
 
     it('should load learning objects', async () => {
-        const getLearningPathCompetencyLearningObjectsSpy = vi.spyOn(learningPathApiService, 'getLearningPathCompetencyLearningObjects').mockResolvedValue(learningObjects);
+        const getLearningPathCompetencyLearningObjectsSpy = vi.spyOn(learningPathApi, 'getLearningObjectsForCompetency').mockReturnValue(of(learningObjects));
 
         fixture.detectChanges();
         await fixture.whenStable();
@@ -97,7 +99,7 @@ describe('LearningPathNavOverviewLearningObjectsComponent', () => {
 
     it('should mark only the released current learning object with matching id and type', () => {
         const exercise = learningObjects[0];
-        const lecture = { ...exercise, type: LearningObjectType.LECTURE };
+        const lecture = { ...exercise, type: LearningObjectType.Lecture };
         const otherExercise = { ...exercise, id: 2 };
         const unreleasedExercise = { ...exercise, unreleased: true };
         component.learningObjects.set([exercise, lecture, otherExercise, unreleasedExercise]);
@@ -116,7 +118,7 @@ describe('LearningPathNavOverviewLearningObjectsComponent', () => {
 
     it('should show error message when loading learning objects fails', async () => {
         const error = 'Failed to load learning objects';
-        vi.spyOn(learningPathApiService, 'getLearningPathCompetencyLearningObjects').mockRejectedValue(error);
+        vi.spyOn(learningPathApi, 'getLearningObjectsForCompetency').mockReturnValue(throwError(() => error));
         const alertServiceErrorSpy = vi.spyOn(alertService, 'error');
 
         await component.loadLearningObjects();
@@ -125,7 +127,7 @@ describe('LearningPathNavOverviewLearningObjectsComponent', () => {
     });
 
     it('should set isLoading correctly', async () => {
-        vi.spyOn(learningPathApiService, 'getLearningPathCompetencyLearningObjects').mockResolvedValue(learningObjects);
+        vi.spyOn(learningPathApi, 'getLearningObjectsForCompetency').mockReturnValue(of(learningObjects));
         const isLoadingSpy = vi.spyOn(component.isLoading, 'set');
 
         await component.loadLearningObjects();

@@ -4,16 +4,16 @@ import { LearningPathStudentPageComponent } from 'app/atlas/overview/learning-pa
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { LearningPathNavComponent } from 'app/atlas/overview/learning-path-student-nav/learning-path-student-nav.component';
 import { By } from '@angular/platform-browser';
 import { LearningPathExerciseComponent } from 'app/atlas/overview/learning-path-exercise/learning-path-exercise.component';
 import { LearningPathLectureUnitComponent } from 'app/atlas/overview/learning-path-lecture-unit/learning-path-lecture-unit.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
-import { LearningPathDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningPath } from 'app/openapi/model/learning-path';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { MockProvider } from 'ng-mocks';
@@ -21,10 +21,10 @@ import { MockProvider } from 'ng-mocks';
 describe('LearningPathStudentPageComponent', () => {
     let component: LearningPathStudentPageComponent;
     let fixture: ComponentFixture<LearningPathStudentPageComponent>;
-    let learningPathApiService: LearningPathApiService;
+    let learningPathApi: LearningPathApi;
     let alertService: AlertService;
 
-    const learningPath: LearningPathDTO = {
+    const learningPath: LearningPath = {
         id: 1,
         progress: 0,
         startedByStudent: false,
@@ -50,11 +50,11 @@ describe('LearningPathStudentPageComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AlertService, useClass: MockAlertService },
                 {
-                    provide: LearningPathApiService,
+                    provide: LearningPathApi,
                     useValue: {
-                        getLearningPathForCurrentUser: vi.fn().mockResolvedValue(learningPath),
-                        generateLearningPathForCurrentUser: vi.fn().mockResolvedValue(learningPath),
-                        startLearningPathForCurrentUser: vi.fn().mockReturnValue(() => Promise.resolve()),
+                        getLearningPathForCurrentUser: vi.fn().mockReturnValue(of(learningPath)),
+                        generateLearningPathForCurrentUser: vi.fn().mockReturnValue(of(learningPath)),
+                        startLearningPathForCurrentUser: vi.fn().mockReturnValue(of(undefined)),
                     },
                 },
                 MockProvider(ScienceService),
@@ -70,7 +70,7 @@ describe('LearningPathStudentPageComponent', () => {
             })
             .compileComponents();
 
-        learningPathApiService = TestBed.inject(LearningPathApiService);
+        learningPathApi = TestBed.inject(LearningPathApi);
         alertService = TestBed.inject(AlertService);
 
         fixture = TestBed.createComponent(LearningPathStudentPageComponent);
@@ -82,7 +82,7 @@ describe('LearningPathStudentPageComponent', () => {
     });
 
     it('should get learning path', async () => {
-        const getLearningPathIdSpy = vi.spyOn(learningPathApiService, 'getLearningPathForCurrentUser').mockResolvedValue(learningPath);
+        const getLearningPathIdSpy = vi.spyOn(learningPathApi, 'getLearningPathForCurrentUser').mockReturnValue(of(learningPath));
 
         fixture.detectChanges();
         await fixture.whenStable();
@@ -92,12 +92,12 @@ describe('LearningPathStudentPageComponent', () => {
     });
 
     it('should show navigation when learning path has been started', async () => {
-        const learningPath: LearningPathDTO = {
+        const learningPath: LearningPath = {
             id: 1,
             progress: 0,
             startedByStudent: true,
         };
-        vi.spyOn(learningPathApiService, 'getLearningPathForCurrentUser').mockResolvedValueOnce(learningPath);
+        vi.spyOn(learningPathApi, 'getLearningPathForCurrentUser').mockReturnValueOnce(of(learningPath));
 
         fixture.detectChanges();
         await fixture.whenStable();
@@ -108,7 +108,7 @@ describe('LearningPathStudentPageComponent', () => {
     });
 
     it('should show error when learning path could not be loaded', async () => {
-        const getLearningPathIdSpy = vi.spyOn(learningPathApiService, 'getLearningPathForCurrentUser').mockRejectedValue(new Error());
+        const getLearningPathIdSpy = vi.spyOn(learningPathApi, 'getLearningPathForCurrentUser').mockReturnValue(throwError(() => new Error()));
         const alertServiceErrorSpy = vi.spyOn(alertService, 'addAlert');
 
         fixture.detectChanges();
@@ -119,7 +119,7 @@ describe('LearningPathStudentPageComponent', () => {
     });
 
     it('should set isLoading correctly during learning path load', async () => {
-        vi.spyOn(learningPathApiService, 'getLearningPathForCurrentUser').mockResolvedValue(learningPath);
+        vi.spyOn(learningPathApi, 'getLearningPathForCurrentUser').mockReturnValue(of(learningPath));
         const loadingSpy = vi.spyOn(component.isLearningPathLoading, 'set');
 
         fixture.detectChanges();
@@ -130,12 +130,14 @@ describe('LearningPathStudentPageComponent', () => {
     });
 
     it('should generate learning path on start when not found', async () => {
-        vi.spyOn(learningPathApiService, 'getLearningPathForCurrentUser').mockReturnValueOnce(Promise.reject(new HttpErrorResponse({ status: 404 })));
-        const generateLearningPathSpy = vi.spyOn(learningPathApiService, 'generateLearningPathForCurrentUser').mockResolvedValue(learningPath);
-        const startSpy = vi.spyOn(learningPathApiService, 'startLearningPathForCurrentUser');
+        vi.spyOn(learningPathApi, 'getLearningPathForCurrentUser').mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })));
+        const generateLearningPathSpy = vi.spyOn(learningPathApi, 'generateLearningPathForCurrentUser').mockReturnValue(of(learningPath));
+        const startSpy = vi.spyOn(learningPathApi, 'startLearningPathForCurrentUser');
+        const alertSpy = vi.spyOn(alertService, 'error');
 
         fixture.detectChanges();
         await fixture.whenStable();
+        expect(alertSpy).not.toHaveBeenCalled();
 
         await component.startLearningPath();
 
@@ -145,7 +147,7 @@ describe('LearningPathStudentPageComponent', () => {
     });
 
     it('should set learning path to started', async () => {
-        const startedSpy = vi.spyOn(learningPathApiService, 'startLearningPathForCurrentUser');
+        const startedSpy = vi.spyOn(learningPathApi, 'startLearningPathForCurrentUser');
         fixture.detectChanges();
         await fixture.whenStable();
 

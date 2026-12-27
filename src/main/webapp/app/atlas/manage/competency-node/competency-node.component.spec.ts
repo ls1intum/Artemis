@@ -1,19 +1,18 @@
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CompetencyNodeComponent } from 'app/atlas/manage/competency-node/competency-node.component';
-import { CompetencyGraphNodeDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { CompetencyGraphNode } from 'app/openapi/model/competency-graph-node';
 
 describe('CompetencyNodeComponent', () => {
     let component: CompetencyNodeComponent;
     let fixture: ComponentFixture<CompetencyNodeComponent>;
     let sizeUpdateEmitSpy: ReturnType<typeof vi.spyOn>;
 
-    const competencyNode = <CompetencyGraphNodeDTO>{
+    const competencyNode = <CompetencyGraphNode>{
         id: '1',
         label: 'Competency',
         value: 71,
         valueType: 'MASTERY_PROGRESS',
-        softDueDate: new Date(),
     };
 
     beforeEach(async () => {

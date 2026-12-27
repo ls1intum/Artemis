@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LearningPathsStateComponent } from 'app/atlas/manage/learning-paths-state/learning-paths-state.component';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -9,23 +9,24 @@ import { provideHttpClient } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of } from 'rxjs';
-import { HealthStatus, LearningPathHealthDTO } from 'app/atlas/shared/entities/learning-path-health.model';
+import { of, throwError } from 'rxjs';
+import { HealthStatus } from 'app/openapi/model/health-status';
+import { LearningPathHealth } from 'app/openapi/model/learning-path-health';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 
 describe('LearningPathsStateComponent', () => {
     let component: LearningPathsStateComponent;
     let fixture: ComponentFixture<LearningPathsStateComponent>;
-    let learningPathApiService: LearningPathApiService;
+    let learningPathApi: LearningPathApi;
     let alertService: AlertService;
     let router: Router;
     let getLearningPathHealthStatusSpy: ReturnType<typeof vi.spyOn>;
 
     const courseId = 1;
 
-    const learningPathHealth = <LearningPathHealthDTO>{
+    const learningPathHealth = <LearningPathHealth>{
         missingLearningPaths: 1,
-        status: [HealthStatus.MISSING, HealthStatus.NO_COMPETENCIES, HealthStatus.NO_RELATIONS],
+        status: [HealthStatus.Missing, HealthStatus.NoCompetencies, HealthStatus.NoRelations],
     };
 
     beforeEach(async () => {
@@ -58,11 +59,11 @@ describe('LearningPathsStateComponent', () => {
             ],
         }).compileComponents();
 
-        learningPathApiService = TestBed.inject(LearningPathApiService);
+        learningPathApi = TestBed.inject(LearningPathApi);
         alertService = TestBed.inject(AlertService);
         router = TestBed.inject(Router);
 
-        getLearningPathHealthStatusSpy = vi.spyOn(learningPathApiService, 'getLearningPathHealthStatus').mockResolvedValue(learningPathHealth);
+        getLearningPathHealthStatusSpy = vi.spyOn(learningPathApi, 'getHealthStatusForCourse').mockReturnValue(of(learningPathHealth));
 
         fixture = TestBed.createComponent(LearningPathsStateComponent);
         component = fixture.componentInstance;
@@ -76,9 +77,20 @@ describe('LearningPathsStateComponent', () => {
 
         const learningPathsStateContainer = fixture.nativeElement.querySelectorAll('.learning-paths-state-container');
 
-        expect(learningPathsStateContainer).toHaveLength(learningPathHealth.status.length);
+        expect(learningPathsStateContainer).toHaveLength(learningPathHealth.status!.length);
         expect(getLearningPathHealthStatusSpy).toHaveBeenCalledExactlyOnceWith(courseId);
         expect(component.learningPathHealthState()).toEqual(learningPathHealth.status);
+    });
+
+    it('should show no state for a healthy course, whose empty status the server omits', async () => {
+        getLearningPathHealthStatusSpy.mockReturnValue(of({}));
+
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('.learning-paths-state-container')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.learningPathManagement.learningPathsState.emptyState"]')).not.toBeNull();
     });
 
     it('should set isLoading correctly', async () => {
@@ -92,7 +104,7 @@ describe('LearningPathsStateComponent', () => {
     });
 
     it('should show error when loading fails', async () => {
-        vi.spyOn(learningPathApiService, 'getLearningPathHealthStatus').mockRejectedValue(new Error('Error loading learning path health status'));
+        vi.spyOn(learningPathApi, 'getHealthStatusForCourse').mockReturnValue(throwError(() => new Error('Error loading learning path health status')));
         const onErrorSpy = vi.spyOn(alertService, 'addAlert');
 
         fixture.detectChanges();
@@ -101,9 +113,9 @@ describe('LearningPathsStateComponent', () => {
         expect(onErrorSpy).toHaveBeenCalledOnce();
     });
 
-    it.each([HealthStatus.NO_COMPETENCIES, HealthStatus.NO_RELATIONS])('should navigate to competencies page on %s status', async (status) => {
+    it.each([HealthStatus.NoCompetencies, HealthStatus.NoRelations])('should navigate to competencies page on %s status', async (status) => {
         const navigateSpy = vi.spyOn(router, 'navigate');
-        getLearningPathHealthStatusSpy.mockResolvedValue({ ...learningPathHealth, status: [status] });
+        getLearningPathHealthStatusSpy.mockReturnValue(of({ ...learningPathHealth, status: [status] }));
 
         await clickHealthStateButton(`#health-state-button-${status}`);
 
@@ -111,11 +123,11 @@ describe('LearningPathsStateComponent', () => {
     });
 
     it('should generate missing learning paths', async () => {
-        const generateMissingLearningPathsSpy = vi.spyOn(learningPathApiService, 'generateMissingLearningPaths').mockResolvedValue();
+        const generateMissingLearningPathsSpy = vi.spyOn(learningPathApi, 'generateMissingLearningPathsForCourse').mockReturnValue(of(undefined));
         const successSpy = vi.spyOn(alertService, 'success');
-        getLearningPathHealthStatusSpy.mockResolvedValue({ ...learningPathHealth, status: [HealthStatus.MISSING] });
+        getLearningPathHealthStatusSpy.mockReturnValue(of({ ...learningPathHealth, status: [HealthStatus.Missing] }));
 
-        await clickHealthStateButton(`#health-state-button-${HealthStatus.MISSING}`);
+        await clickHealthStateButton(`#health-state-button-${HealthStatus.Missing}`);
 
         expect(generateMissingLearningPathsSpy).toHaveBeenCalledExactlyOnceWith(courseId);
         expect(successSpy).toHaveBeenCalledOnce();
@@ -123,11 +135,11 @@ describe('LearningPathsStateComponent', () => {
     });
 
     it('should show error when generating missing learning paths fails', async () => {
-        vi.spyOn(learningPathApiService, 'generateMissingLearningPaths').mockRejectedValue(new Error('Error generating missing learning paths'));
+        vi.spyOn(learningPathApi, 'generateMissingLearningPathsForCourse').mockReturnValue(throwError(() => new Error('Error generating missing learning paths')));
         const onErrorSpy = vi.spyOn(alertService, 'addAlert');
-        getLearningPathHealthStatusSpy.mockResolvedValue({ ...learningPathHealth, status: [HealthStatus.MISSING] });
+        getLearningPathHealthStatusSpy.mockReturnValue(of({ ...learningPathHealth, status: [HealthStatus.Missing] }));
 
-        await clickHealthStateButton(`#health-state-button-${HealthStatus.MISSING}`);
+        await clickHealthStateButton(`#health-state-button-${HealthStatus.Missing}`);
 
         expect(onErrorSpy).toHaveBeenCalledOnce();
     });

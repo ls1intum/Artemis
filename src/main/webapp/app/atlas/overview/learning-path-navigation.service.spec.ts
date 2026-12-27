@@ -1,15 +1,18 @@
 import { vi } from 'vitest';
+import { of, throwError } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-navigation.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { LearningObjectType, LearningPathNavigationDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningObjectType } from 'app/openapi/model/learning-object-type';
+import { LearningPathNavigation } from 'app/openapi/model/learning-path-navigation';
 import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 
 describe('LearningPathNavigationService', () => {
     let learningPathNavigationService: LearningPathNavigationService;
-    let learningPathApiService: LearningPathApiService;
+    let learningPathApi: LearningPathApi;
     let alertService: AlertService;
 
     const learningPathId = 1;
@@ -19,28 +22,29 @@ describe('LearningPathNavigationService', () => {
             id: 1,
             name: 'Lecture 1',
             completed: true,
-            type: LearningObjectType.LECTURE,
+            type: LearningObjectType.Lecture,
         },
         currentLearningObject: {
             id: 2,
             name: 'Exercise 1',
             completed: false,
-            type: LearningObjectType.EXERCISE,
+            type: LearningObjectType.Exercise,
+            competencyId: 3,
         },
         successorLearningObject: {
             id: 3,
             name: 'Lecture 2',
             completed: false,
-            type: LearningObjectType.LECTURE,
+            type: LearningObjectType.Lecture,
         },
         progress: 40,
-    } as LearningPathNavigationDTO;
+    } as LearningPathNavigation;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
-                LearningPathApiService,
+                provideHttpClientTesting(),
                 {
                     provide: AlertService,
                     useClass: MockAlertService,
@@ -48,7 +52,7 @@ describe('LearningPathNavigationService', () => {
             ],
         });
 
-        learningPathApiService = TestBed.inject(LearningPathApiService);
+        learningPathApi = TestBed.inject(LearningPathApi);
         learningPathNavigationService = TestBed.inject(LearningPathNavigationService);
         alertService = TestBed.inject(AlertService);
     });
@@ -58,7 +62,7 @@ describe('LearningPathNavigationService', () => {
     });
 
     it('should load initial learning path navigation', async () => {
-        const loadLearningPathNavigationSpy = vi.spyOn(learningPathApiService, 'getLearningPathNavigation').mockResolvedValue(learningPathNavigationDto);
+        const loadLearningPathNavigationSpy = vi.spyOn(learningPathApi, 'getLearningPathNavigation').mockReturnValue(of(learningPathNavigationDto));
 
         await learningPathNavigationService.loadLearningPathNavigation(learningPathId);
 
@@ -69,20 +73,15 @@ describe('LearningPathNavigationService', () => {
     });
 
     it('should load relative learning path navigation', async () => {
-        const selectedLearningObject = learningPathNavigationDto.currentLearningObject;
-        const loadRelativeLearningPathNavigationSpy = vi.spyOn(learningPathApiService, 'getRelativeLearningPathNavigation').mockResolvedValue(learningPathNavigationDto);
-
-        await learningPathNavigationService.loadRelativeLearningPathNavigation(learningPathId, selectedLearningObject!);
+        const loading = learningPathNavigationService.loadRelativeLearningPathNavigation(learningPathId, learningPathNavigationDto.currentLearningObject!);
+        TestBed.inject(HttpTestingController)
+            .expectOne('/api/atlas/learning-paths/1/relative-navigation?learningObjectId=2&learningObjectType=EXERCISE&competencyId=3')
+            .flush(learningPathNavigationDto);
+        await loading;
 
         expect(learningPathNavigationService.learningPathNavigation()).toEqual(learningPathNavigationDto);
         expect(learningPathNavigationService.currentLearningObject()).toEqual(learningPathNavigationDto.currentLearningObject);
         expect(learningPathNavigationService.isCurrentLearningObjectCompleted()).toEqual(learningPathNavigationDto.currentLearningObject!.completed);
-        expect(loadRelativeLearningPathNavigationSpy).toHaveBeenCalledWith(
-            learningPathId,
-            selectedLearningObject!.id,
-            selectedLearningObject!.type,
-            selectedLearningObject!.competencyId,
-        );
     });
 
     it('should complete learning path', async () => {
@@ -91,12 +90,12 @@ describe('LearningPathNavigationService', () => {
                 id: 2,
                 name: 'Exercise 1',
                 completed: false,
-                type: LearningObjectType.EXERCISE,
+                type: LearningObjectType.Exercise,
             },
             progress: 90,
-        } as LearningPathNavigationDTO;
+        } as LearningPathNavigation;
 
-        vi.spyOn(learningPathApiService, 'getLearningPathNavigation').mockResolvedValue(navigationDto);
+        vi.spyOn(learningPathApi, 'getLearningPathNavigation').mockReturnValue(of(navigationDto));
         const completeLearningPathSpy = vi.spyOn(learningPathNavigationService, 'completeLearningPath');
 
         await learningPathNavigationService.loadLearningPathNavigation(learningPathId);
@@ -113,7 +112,7 @@ describe('LearningPathNavigationService', () => {
     });
 
     it('should call alert service on learning path loading fail', async () => {
-        vi.spyOn(learningPathApiService, 'getLearningPathNavigation').mockRejectedValue(Error('Server error'));
+        vi.spyOn(learningPathApi, 'getLearningPathNavigation').mockReturnValue(throwError(() => Error('Server error')));
         const alertServiceErrorSpy = vi.spyOn(alertService, 'error');
 
         await learningPathNavigationService.loadLearningPathNavigation(learningPathId);
@@ -122,7 +121,7 @@ describe('LearningPathNavigationService', () => {
     });
 
     it('should call alert service on relative learning path loading fail', async () => {
-        vi.spyOn(learningPathApiService, 'getRelativeLearningPathNavigation').mockRejectedValue(Error('Server error'));
+        vi.spyOn(learningPathApi, 'getRelativeLearningPathNavigation').mockReturnValue(throwError(() => Error('Server error')));
         const alertServiceErrorSpy = vi.spyOn(alertService, 'error');
 
         await learningPathNavigationService.loadRelativeLearningPathNavigation(learningPathId, learningPathNavigationDto.currentLearningObject!);

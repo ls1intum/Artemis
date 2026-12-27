@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LearningPathInstructorPageComponent } from 'app/atlas/manage/learning-path-instructor-page/learning-path-instructor-page.component';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -18,7 +18,7 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 describe('LearningPathInstructorPageComponent', () => {
     let component: LearningPathInstructorPageComponent;
     let fixture: ComponentFixture<LearningPathInstructorPageComponent>;
-    let learningPathApiService: LearningPathApiService;
+    let learningPathApi: LearningPathApi;
     let alertService: AlertService;
     let courseManagementService: CourseManagementService;
     let getCourseSpy: ReturnType<typeof vi.spyOn>;
@@ -55,7 +55,7 @@ describe('LearningPathInstructorPageComponent', () => {
             ],
         }).compileComponents();
 
-        learningPathApiService = TestBed.inject(LearningPathApiService);
+        learningPathApi = TestBed.inject(LearningPathApi);
         alertService = TestBed.inject(AlertService);
         courseManagementService = TestBed.inject(CourseManagementService);
 
@@ -109,7 +109,7 @@ describe('LearningPathInstructorPageComponent', () => {
     });
 
     it('should enable learning paths', async () => {
-        const enableLearningPathsSpy = vi.spyOn(learningPathApiService, 'enableLearningPaths').mockResolvedValue();
+        const enableLearningPathsSpy = vi.spyOn(learningPathApi, 'enableLearningPathsForCourse').mockReturnValue(of(undefined));
 
         fixture.detectChanges();
         await component.enableLearningPaths();
@@ -120,7 +120,7 @@ describe('LearningPathInstructorPageComponent', () => {
 
     it('should show error on enable learning paths', async () => {
         const alertServiceErrorSpy = vi.spyOn(alertService, 'addAlert');
-        vi.spyOn(learningPathApiService, 'enableLearningPaths').mockRejectedValue(new Error('Error'));
+        vi.spyOn(learningPathApi, 'enableLearningPathsForCourse').mockReturnValue(throwError(() => new Error('Error')));
         fixture.detectChanges();
         await component.enableLearningPaths();
 
@@ -129,7 +129,7 @@ describe('LearningPathInstructorPageComponent', () => {
 
     it('should set isLoading correctly on enable learning paths', async () => {
         const isLoadingSpy = vi.spyOn(component.isLoading, 'set');
-        vi.spyOn(learningPathApiService, 'enableLearningPaths').mockResolvedValue();
+        vi.spyOn(learningPathApi, 'enableLearningPathsForCourse').mockReturnValue(of(undefined));
 
         await component.enableLearningPaths();
 
