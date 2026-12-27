@@ -13,7 +13,7 @@ import type { IrisPendingContext } from './iris-pending-context';
 import type { IrisMessageContext } from './iris-message-context';
 
 export interface IrisMessageRequest {
-    content?: Array<IrisMessageContent>;
+    content: Array<IrisMessageContent>;
     messageDifferentiator?: number;
     uncommittedFiles?: { [key: string]: string; };
     pendingContext?: IrisPendingContext;

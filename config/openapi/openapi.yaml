@@ -14785,6 +14785,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/IrisMessageContext'}
         clientId: {type: string, maxLength: 64, minLength: 0}
+      required: [content]
     IrisPendingContext:
       type: object
       properties:
