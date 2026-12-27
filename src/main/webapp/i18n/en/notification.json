@@ -45,9 +45,16 @@
             "updated": "Updated system notification with identifier {{ param }}",
             "deleted": "Deleted system notification with identifier {{ param }}",
             "sendMaintenanceEmail": "Email this notification to instructors",
-            "maintenanceEmailInfo": "An email will be sent to {{ count }} instructor(s) of all ongoing courses.",
             "titleMaxlength": "The notification title must not exceed 255 characters.",
-            "textMaxlength": "The notification text must not exceed 2000 characters."
+            "textMaxlength": "The notification text must not exceed 2000 characters.",
+            "types": {
+                "INFO": "Info",
+                "WARNING": "Warning"
+            },
+            "maintenanceEmailInfo": {
+                "one": "An email will be sent to 1 instructor of the ongoing courses.",
+                "other": "An email will be sent to {{ count }} instructors of all ongoing courses."
+            }
         },
         "groupNotification": {
             "title": {

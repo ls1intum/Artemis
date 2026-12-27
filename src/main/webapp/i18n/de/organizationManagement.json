@@ -37,7 +37,8 @@
                 "noOrganizations": "Keine Organisationen verfügbar. ",
                 "manageOrganizations": "Organisationen verwalten"
             },
-            "patternChangeWarning": "Beim Ändern des E-Mail-Musters wird eine Neuzuweisung der Nutzer:innen zu dieser Organisation ausgeführt"
+            "patternChangeWarning": "Wenn du das E-Mail-Muster änderst, werden die Mitglieder der Organisation durch alle Nutzer:innen ersetzt, deren E-Mail-Adresse zum neuen Muster passt. Von Hand hinzugefügte Nutzer:innen werden entfernt, wenn ihre Adresse nicht passt.",
+            "patternCreateInfo": "Alle Nutzer:innen, deren E-Mail-Adresse zum Muster passt, werden der Organisation hinzugefügt. Beispiel für alle Adressen von example.org: .*@example\\.org"
         },
         "organization": {
             "updated": "Organisation aktualisiert!",

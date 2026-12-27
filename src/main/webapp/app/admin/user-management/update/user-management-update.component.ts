@@ -107,7 +107,7 @@ export class UserManagementUpdateComponent implements OnInit {
     /** Available languages for selection */
     readonly languages = signal<string[]>(undefined!);
 
-    /** Language options ({ label, value }) derived for the PrimeNG select. */
+    /** Language options ({ label, value }) of the language select. */
     readonly languageOptions = computed(() => (this.languages() ?? []).map((language) => ({ label: this.findLanguageFromKeyPipe.transform(language), value: language })));
 
     /** Whether a random password should be generated (new users) or the old password kept (existing users). */
@@ -367,6 +367,9 @@ export class UserManagementUpdateComponent implements OnInit {
             .subscribe(() => this.updatePasswordValidators());
         this.editForm.statusChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.updateInvalidReasons());
         this.editForm.patchValue(this.user());
+        if (this.user().id === undefined && !this.user().langKey) {
+            this.editForm.get('langKey')?.setValue(this.languages()?.[0]); // The server uses the same language when none is given
+        }
     }
 
     private updateInvalidReasons(): void {

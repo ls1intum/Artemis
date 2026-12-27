@@ -763,6 +763,20 @@ describe('UserManagementUpdateComponent', () => {
             expect(component.editForm).toBe(firstForm);
         });
 
+        it('should preselect the default language only for a new user', () => {
+            component.user.set(new User());
+            component.languages.set(LANGUAGES);
+            component['initializeForm']();
+            expect(component.editForm.get('langKey')?.value).toBe('en');
+        });
+
+        it('should keep a missing language of an existing user', () => {
+            component.user.set(new User(1));
+            component.languages.set(LANGUAGES);
+            component['initializeForm']();
+            expect(component.editForm.get('langKey')?.value).toBeFalsy();
+        });
+
         it('should enable internal field for new users', () => {
             component.user.set(new User()); // No id = new user
             // @ts-ignore - accessing private method for testing

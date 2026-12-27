@@ -19,7 +19,17 @@
                         <input id="title" aria-labelledby="title-label" type="text" tumAetUiInput class="w-full" formControlName="title" />
                     </tumaet-ui-form-field>
                     <tumaet-ui-form-field controlId="type" [label]="'artemisApp.systemNotification.type' | artemisTranslate" [required]="true">
-                        <tumaet-ui-select inputId="type" [options]="systemNotificationTypes" optionLabel="name" optionValue="value" formControlName="type" class="w-full" />
+                        <tumaet-ui-select
+                            inputId="type"
+                            [options]="[
+                                { value: SystemNotificationType.INFO, label: ('artemisApp.systemNotification.types.INFO' | artemisTranslate) },
+                                { value: SystemNotificationType.WARNING, label: ('artemisApp.systemNotification.types.WARNING' | artemisTranslate) },
+                            ]"
+                            optionLabel="label"
+                            optionValue="value"
+                            formControlName="type"
+                            class="w-full"
+                        />
                     </tumaet-ui-form-field>
                     <tumaet-ui-form-field
                         class="col-span-full"
@@ -43,7 +53,14 @@
                             </div>
                             @if (sendMaintenanceEmail() && recipientCount() !== undefined) {
                                 <tumaet-ui-message severity="info" class="mt-2">
-                                    <span jhiTranslate="artemisApp.systemNotification.maintenanceEmailInfo" [translateValues]="{ count: recipientCount() }"></span>
+                                    <span
+                                        [jhiTranslate]="
+                                            recipientCount() === 1
+                                                ? 'artemisApp.systemNotification.maintenanceEmailInfo.one'
+                                                : 'artemisApp.systemNotification.maintenanceEmailInfo.other'
+                                        "
+                                        [translateValues]="{ count: recipientCount() }"
+                                    ></span>
                                 </tumaet-ui-message>
                             }
                         </div>

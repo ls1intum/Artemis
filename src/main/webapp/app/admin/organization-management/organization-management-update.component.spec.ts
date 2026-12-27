@@ -13,6 +13,8 @@ import { OrganizationManagementService } from 'app/admin/organization-management
 import { Organization } from 'app/admin/organization-management/organization.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { TranslateService } from '@ngx-translate/core';
 
 describe('OrganizationManagementUpdateComponent', () => {
     let component: OrganizationManagementUpdateComponent;
@@ -99,5 +101,31 @@ describe('OrganizationManagementUpdateComponent', () => {
 
             expect(component['invalidReasons']()).toEqual([]);
         });
+    });
+});
+
+describe('OrganizationManagementUpdateComponent email pattern', () => {
+    it.each([
+        ['patternCreateInfo', 'new', undefined],
+        ['patternChangeWarning', 'existing', 5],
+    ])('should explain with %s what the email pattern does for a %s organization', async (key, _description, id) => {
+        const organization = new Organization();
+        organization.id = id;
+        await TestBed.configureTestingModule({
+            imports: [OrganizationManagementUpdateComponent],
+            providers: [
+                { provide: ActivatedRoute, useValue: { parent: { data: of({ organization }) } } },
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: AccountService, useClass: MockAccountService },
+                provideHttpClient(),
+                provideHttpClientTesting(),
+            ],
+        }).compileComponents();
+        vi.spyOn(TestBed.inject(OrganizationManagementService), 'getOrganizationById').mockReturnValue(of(organization));
+        const fixture = TestBed.createComponent(OrganizationManagementUpdateComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="email-pattern-effect"]').textContent).toContain(`artemisApp.organizationManagement.${key}`);
     });
 });

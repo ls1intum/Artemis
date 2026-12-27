@@ -60,8 +60,10 @@
                             }
                         </ng-container>
                     </tumaet-ui-form-field>
-                    <tumaet-ui-message class="col-span-full" severity="warn">
-                        <span jhiTranslate="artemisApp.organizationManagement.patternChangeWarning"></span>
+                    <tumaet-ui-message class="col-span-full" [severity]="organization().id ? 'warn' : 'info'" data-testid="email-pattern-effect">
+                        <span
+                            [jhiTranslate]="organization().id ? 'artemisApp.organizationManagement.patternChangeWarning' : 'artemisApp.organizationManagement.patternCreateInfo'"
+                        ></span>
                     </tumaet-ui-message>
                 </div>
             </jhi-form-section>

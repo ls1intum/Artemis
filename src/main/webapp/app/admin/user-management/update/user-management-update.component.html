@@ -8,34 +8,6 @@
         <div class="page-scroll-layout__content" cdkScrollable>
             <jhi-form-section [titleKey]="generalSectionKey">
                 <div class="form-fields">
-                    <tumaet-ui-form-field controlId="login" required [invalid]="editForm.get('login')!.dirty && editForm.get('login')!.invalid">
-                        <span id="login-label" tumAetUiFormFieldLabel jhiTranslate="artemisApp.userManagement.login"></span>
-                        <input
-                            aria-labelledby="login-label"
-                            id="login"
-                            type="text"
-                            tumAetUiInput
-                            class="w-full"
-                            name="login"
-                            required
-                            [maxLength]="USERNAME_MAX_LENGTH"
-                            formControlName="login"
-                        />
-                        <ng-container tumAetUiFormFieldError>
-                            @if (editForm.get('login')!.errors?.required) {
-                                <span jhiTranslate="entity.validation.required"></span>
-                            }
-                            @if (editForm.get('login')!.errors?.maxlength) {
-                                <span jhiTranslate="artemisApp.userManagement.inputConstraints" [translateValues]="{ min: USERNAME_MIN_LENGTH, max: USERNAME_MAX_LENGTH }"></span>
-                            }
-                            @if (editForm.get('login')!.errors?.pattern) {
-                                <span jhiTranslate="entity.validation.patternLogin"></span>
-                            }
-                            @if (editForm.get('login')!.errors?.minlength) {
-                                <span jhiTranslate="artemisApp.userManagement.inputConstraints" [translateValues]="{ min: USERNAME_MIN_LENGTH, max: USERNAME_MAX_LENGTH }"></span>
-                            }
-                        </ng-container>
-                    </tumaet-ui-form-field>
                     <tumaet-ui-form-field controlId="firstName" required [invalid]="editForm.get('firstName')!.dirty && editForm.get('firstName')!.invalid">
                         <span id="firstName-label" tumAetUiFormFieldLabel jhiTranslate="artemisApp.userManagement.firstName"></span>
                         <input
@@ -77,6 +49,34 @@
                             }
                             @if (editForm.get('lastName')!.errors?.maxlength) {
                                 <span jhiTranslate="entity.validation.maxlength" [translateValues]="{ max: USERNAME_MAX_LENGTH }"></span>
+                            }
+                        </ng-container>
+                    </tumaet-ui-form-field>
+                    <tumaet-ui-form-field controlId="login" required [invalid]="editForm.get('login')!.dirty && editForm.get('login')!.invalid">
+                        <span id="login-label" tumAetUiFormFieldLabel jhiTranslate="artemisApp.userManagement.login"></span>
+                        <input
+                            aria-labelledby="login-label"
+                            id="login"
+                            type="text"
+                            tumAetUiInput
+                            class="w-full"
+                            name="login"
+                            required
+                            [maxLength]="USERNAME_MAX_LENGTH"
+                            formControlName="login"
+                        />
+                        <ng-container tumAetUiFormFieldError>
+                            @if (editForm.get('login')!.errors?.required) {
+                                <span jhiTranslate="entity.validation.required"></span>
+                            }
+                            @if (editForm.get('login')!.errors?.maxlength) {
+                                <span jhiTranslate="artemisApp.userManagement.inputConstraints" [translateValues]="{ min: USERNAME_MIN_LENGTH, max: USERNAME_MAX_LENGTH }"></span>
+                            }
+                            @if (editForm.get('login')!.errors?.pattern) {
+                                <span jhiTranslate="entity.validation.patternLogin"></span>
+                            }
+                            @if (editForm.get('login')!.errors?.minlength) {
+                                <span jhiTranslate="artemisApp.userManagement.inputConstraints" [translateValues]="{ min: USERNAME_MIN_LENGTH, max: USERNAME_MAX_LENGTH }"></span>
                             }
                         </ng-container>
                     </tumaet-ui-form-field>

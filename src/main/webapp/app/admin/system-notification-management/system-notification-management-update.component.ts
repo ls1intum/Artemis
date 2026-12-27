@@ -87,11 +87,7 @@ export class SystemNotificationManagementUpdateComponent implements OnInit {
     /** Number of instructors who would receive the maintenance email */
     readonly recipientCount = signal<number | undefined>(undefined);
 
-    /** Available notification types for the dropdown */
-    protected readonly systemNotificationTypes = [
-        { name: 'INFO', value: SystemNotificationType.INFO },
-        { name: 'WARNING', value: SystemNotificationType.WARNING },
-    ];
+    protected readonly SystemNotificationType = SystemNotificationType;
 
     /** The reactive form for editing notification properties */
     readonly form = new FormGroup<SystemNotificationForm>(
