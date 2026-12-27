@@ -28,7 +28,7 @@ import { ConversationOptionsComponent } from './conversation-options/conversatio
 type NavigationCard = SidebarCardSmallComponent | SidebarCardMediumComponent | SidebarCardLargeComponent;
 const cardTypes: Type<NavigationCard>[] = [SidebarCardSmallComponent, SidebarCardMediumComponent, SidebarCardLargeComponent];
 
-describe.each(cardTypes)('Sidebar navigation with %s', (cardType) => {
+describe.each(cardTypes.map((cardType) => ({ cardType, name: cardType.name })))('Sidebar navigation with $name', ({ cardType }) => {
     let fixture: ComponentFixture<NavigationCard>;
     let router: Router;
 

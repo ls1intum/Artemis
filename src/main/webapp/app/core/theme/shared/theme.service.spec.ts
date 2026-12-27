@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { THEME_LOCAL_STORAGE_KEY, Theme, ThemeService } from 'app/core/theme/shared/theme.service';
 import { readFileSync } from 'node:fs';
-import { runInThisContext } from 'node:vm';
 import { TestBed } from '@angular/core/testing';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 
@@ -130,14 +129,17 @@ describe('ThemeService', () => {
     });
 
     describe('the script of index.html', () => {
-        /** The source of the script that sets the theme before the application starts. */
-        function bootScript(): string {
+        /** Runs the script that sets the theme before the application starts, as the browser does when it reads index.html. */
+        function runBootScript(): void {
             const html = readFileSync('src/main/webapp/index.html', 'utf8');
-            const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]).find((source) => source.includes(THEME_LOCAL_STORAGE_KEY));
-            if (!script) {
+            const source = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]).find((content) => content.includes(THEME_LOCAL_STORAGE_KEY));
+            if (!source) {
                 throw new Error('index.html has no script that reads the theme preference');
             }
-            return script;
+            const script = document.createElement('script');
+            script.textContent = source;
+            document.head.append(script);
+            script.remove();
         }
 
         afterEach(() => {
@@ -161,7 +163,7 @@ describe('ThemeService', () => {
             windowMatchMediaSpy.mockImplementation(() => ({ matches: systemDark }) as MediaQueryList);
             document.documentElement.removeAttribute('data-theme');
 
-            runInThisContext(bootScript());
+            runBootScript();
 
             expect(document.documentElement.getAttribute('data-theme')).toBe(expected);
         });
@@ -171,7 +173,7 @@ describe('ThemeService', () => {
             vi.stubGlobal('matchMedia', undefined);
             document.documentElement.removeAttribute('data-theme');
 
-            runInThisContext(bootScript());
+            runBootScript();
 
             expect(document.documentElement.getAttribute('data-theme')).toBe('light');
         });
