@@ -344,8 +344,7 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         conversationUtilService.createCourseWideChannel(exampleCourse, "course-wide");
         // then
         // Channel dates are part of the list projection. Tutorial group titles take one batch query.
-        assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+        assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledAtMostTimes(9);
 
         // cleanup
         conversationMessageRepository.deleteById(post.id());
@@ -1117,12 +1116,11 @@ class ConversationIntegrationTest extends AbstractConversationTest {
             }
         }
         var path = "/api/communication/courses/" + course.getId();
-        var conversations = assertThatDb(() -> request.getList(path + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+        var conversations = assertThatDb(() -> request.getList(path + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledAtMostTimes(9);
         assertThat(conversations).extracting(ConversationDTO::getId).containsExactlyInAnyOrderElementsOf(visible);
-        var overview = assertThatDb(() -> request.getList(path + "/channels/overview", HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        var overview = assertThatDb(() -> request.getList(path + "/channels/overview", HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimes(8);
         assertThat(overview).extracting(ChannelDTO::getId).containsExactlyInAnyOrderElementsOf(visible);
-        var names = assertThatDb(() -> request.getList(path + "/channels/public-overview", HttpStatus.OK, ChannelIdAndNameDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+        var names = assertThatDb(() -> request.getList(path + "/channels/public-overview", HttpStatus.OK, ChannelIdAndNameDTO.class)).hasBeenCalledAtMostTimes(5);
         assertThat(names).extracting(ChannelIdAndNameDTO::id).containsExactlyInAnyOrderElementsOf(visible);
     }
 }

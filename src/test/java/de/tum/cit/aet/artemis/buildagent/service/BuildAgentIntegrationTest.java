@@ -495,6 +495,9 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
             return buildAgent != null && buildAgent.status() == BuildAgentStatus.SELF_PAUSED;
         });
 
+        // Two jobs can fail at the same time, and both then ask for the pause. A request that arrives after the resume would pause the agent again.
+        await().atMost(30, TimeUnit.SECONDS).until(() -> buildJobManagementService.getRunningBuildJobIds().isEmpty());
+
         // resume and wait for unpause not interfere with other tests
         resumeBuildAgentTopic.publish(buildAgentShortName);
         await().atMost(30, TimeUnit.SECONDS).until(() -> {
