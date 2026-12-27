@@ -11,8 +11,8 @@ import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { LearningPathCompetencyGraph } from 'app/openapi/model/learning-path-competency-graph';
-import { CompetencyGraphEdge } from 'app/openapi/model/competency-graph-edge';
-import { CompetencyGraphNode } from 'app/openapi/model/competency-graph-node';
+import { CompetencyNodeValueType } from 'app/openapi/model/competency-node-value-type';
+import { RelationType } from 'app/openapi/model/relation-type';
 import { CompetencyGraphComponent } from 'app/atlas/manage/competency-graph/competency-graph.component';
 import { MockComponent } from 'ng-mocks';
 
@@ -25,23 +25,12 @@ describe('CompetencyGraphModalComponent', () => {
 
     const learningPathId = 1;
 
-    const competencyGraph = <LearningPathCompetencyGraph>{
+    const competencyGraph: LearningPathCompetencyGraph = {
         nodes: [
-            {
-                id: '1',
-                label: 'Node 1',
-            } as CompetencyGraphNode,
-            {
-                id: '2',
-                label: 'Node 2',
-            } as CompetencyGraphNode,
+            { id: '1', label: 'Node 1', value: 12, valueType: CompetencyNodeValueType.MasteryProgress },
+            { id: '2', label: 'Node 2', value: 0, valueType: CompetencyNodeValueType.MasteryProgress },
         ],
-        edges: [
-            {
-                source: '1',
-                target: '2',
-            } as CompetencyGraphEdge,
-        ],
+        edges: [{ id: '7', source: '1', target: '2', relationType: RelationType.Extends }],
     };
 
     beforeEach(async () => {

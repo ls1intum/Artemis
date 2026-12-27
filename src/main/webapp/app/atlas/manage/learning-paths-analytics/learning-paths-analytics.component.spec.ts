@@ -10,9 +10,8 @@ import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { LearningPathCompetencyGraph } from 'app/openapi/model/learning-path-competency-graph';
-import { CompetencyGraphEdge } from 'app/openapi/model/competency-graph-edge';
-import { CompetencyGraphNode } from 'app/openapi/model/competency-graph-node';
 import { CompetencyNodeValueType } from 'app/openapi/model/competency-node-value-type';
+import { RelationType } from 'app/openapi/model/relation-type';
 
 describe('LearningPathsAnalyticsComponent', () => {
     let component: LearningPathsAnalyticsComponent;
@@ -23,27 +22,12 @@ describe('LearningPathsAnalyticsComponent', () => {
 
     const courseId = 1;
 
-    const competencyGraph = <LearningPathCompetencyGraph>{
+    const competencyGraph: LearningPathCompetencyGraph = {
         nodes: [
-            {
-                id: '1',
-                label: 'Node 1',
-                valueType: CompetencyNodeValueType.AverageMasteryProgress,
-                value: 12,
-            } as CompetencyGraphNode,
-            {
-                id: '2',
-                label: 'Node 2',
-                valueType: CompetencyNodeValueType.AverageMasteryProgress,
-                value: 0,
-            } as CompetencyGraphNode,
+            { id: '1', label: 'Node 1', value: 0.12, valueType: CompetencyNodeValueType.AverageMasteryProgress },
+            { id: '2', label: 'Node 2', value: 0, valueType: CompetencyNodeValueType.AverageMasteryProgress },
         ],
-        edges: [
-            {
-                source: '1',
-                target: '2',
-            } as CompetencyGraphEdge,
-        ],
+        edges: [{ id: '7', source: '1', target: '2', relationType: RelationType.Extends }],
     };
 
     beforeEach(async () => {

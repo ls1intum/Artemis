@@ -27,7 +27,7 @@ describe('LearningPathNavOverviewComponent', () => {
     let alertService: AlertService;
 
     const learningPathId = 1;
-    const competencies = [{ id: 1, title: 'Competency 1', masteryProgress: 10 }] as CompetencyName[];
+    const competencies: CompetencyName[] = [{ id: 1, title: 'Competency 1', masteryProgress: 10 }];
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -120,8 +120,10 @@ describe('LearningPathNavOverviewComponent', () => {
 
     it('should expand the competency of the current learning object and collapse the previous one', () => {
         const navigation = TestBed.inject(LearningPathNavigationService);
-        const navigationWith = (competencyId: number) =>
-            ({ currentLearningObject: { id: competencyId, competencyId, type: LearningObjectType.Lecture } }) as unknown as LearningPathNavigation;
+        const navigationWith = (competencyId: number): LearningPathNavigation => ({
+            currentLearningObject: { id: competencyId, competencyId, type: LearningObjectType.Lecture, completed: false, repeatedTest: false, unreleased: false },
+            progress: 0,
+        });
 
         navigation.learningPathNavigation.set(navigationWith(1));
         expect(component.isExpanded(1)).toBe(true);

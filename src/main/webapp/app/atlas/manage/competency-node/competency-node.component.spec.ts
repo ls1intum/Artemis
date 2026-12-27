@@ -2,17 +2,18 @@ import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CompetencyNodeComponent } from 'app/atlas/manage/competency-node/competency-node.component';
 import { CompetencyGraphNode } from 'app/openapi/model/competency-graph-node';
+import { CompetencyNodeValueType } from 'app/openapi/model/competency-node-value-type';
 
 describe('CompetencyNodeComponent', () => {
     let component: CompetencyNodeComponent;
     let fixture: ComponentFixture<CompetencyNodeComponent>;
     let sizeUpdateEmitSpy: ReturnType<typeof vi.spyOn>;
 
-    const competencyNode = <CompetencyGraphNode>{
+    const competencyNode: CompetencyGraphNode = {
         id: '1',
         label: 'Competency',
         value: 71,
-        valueType: 'MASTERY_PROGRESS',
+        valueType: CompetencyNodeValueType.MasteryProgress,
     };
 
     beforeEach(async () => {
@@ -51,6 +52,13 @@ describe('CompetencyNodeComponent', () => {
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain('57 %');
+    });
+
+    it('should show no percentage for a node without a value', () => {
+        fixture.componentRef.setInput('competencyNode', { id: '1', label: 'Competency' });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.textContent.trim()).toBe('Competency');
     });
 
     it('should check if competency is green', () => {
