@@ -30,6 +30,7 @@
         <jhi-programming-exercise-build-window-notice [exercise]="exercise" [participation]="activeParticipation()" [practiceMode]="participationMode() === 'practice'" />
 
         <jhi-exercise-split-panel
+            [learningPathMode]="learningPathMode"
             class="flex-auto overflow-hidden"
             [exercise]="exercise"
             [participationMode]="participationMode()"
