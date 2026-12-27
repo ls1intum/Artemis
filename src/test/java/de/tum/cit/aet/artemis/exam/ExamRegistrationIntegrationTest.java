@@ -385,7 +385,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
             attempt.setUser(student1);
             startTogether.await(10, TimeUnit.SECONDS);
             studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(attempt);
-            return attempt.getStudentParticipations().getFirst().getId();
+            return attempt.getStudentParticipations().iterator().next().getId();
         };
     }
 
@@ -396,7 +396,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
         var open = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
         savePracticeAnswer(open, exercise, 0, "Already saved", false);
-        var retained = open.getStudentParticipations().getFirst();
+        var retained = open.getStudentParticipations().iterator().next();
 
         studentExamService.startExercises(exam.getId()).join();
 
@@ -433,7 +433,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
             ReflectionTestUtils.setField(participationService, "submissionRepository", submissions);
         }
 
-        var savedId = concurrent.getStudentParticipations().getFirst().getId();
+        var savedId = concurrent.getStudentParticipations().iterator().next().getId();
         assertThat(open.getStudentParticipations()).extracting(participation -> participation.getId()).containsExactly(savedId);
         var stored = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId());
         assertThat(stored.getStudentParticipations()).extracting(participation -> participation.getId()).containsExactly(savedId);
@@ -448,7 +448,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var open = ExamFactory.generateStudentExamForPracticeExam(exam);
         open.setUser(student1);
         open.addExercise(exercise);
-        open.setStudentParticipations(List.of(incomplete));
+        open.setStudentParticipations(Set.of(incomplete));
         studentExamRepository.save(open);
 
         // A failed initial submission rolls back the new participation and preserves the old link.
