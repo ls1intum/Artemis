@@ -33,26 +33,23 @@ import { convertDateFromClient, convertDateStringFromServer } from 'app/foundati
 import { addPublicFilePrefix } from 'app/app.constants';
 
 import { parseJson } from 'app/foundation/util/json.util';
-import type { AttachmentForCompetencyAttachmentTypeEnum } from 'app/openapi/model/attachment-for-competency';
-import type { CompetencyProgressConfidenceReasonEnum, CompetencyProgress as CompetencyProgressResponse } from 'app/openapi/model/competency-progress';
-import type { CompetencyRelation, CompetencyRelationRelationTypeEnum } from 'app/openapi/model/competency-relation';
+import type { AssessmentType as AssessmentTypeResponse } from 'app/openapi/model/assessment-type';
+import type { AttachmentType as AttachmentTypeResponse } from 'app/openapi/model/attachment-type';
+import type { CompetencyProgress as CompetencyProgressResponse } from 'app/openapi/model/competency-progress';
+import type { CompetencyProgressConfidenceReason } from 'app/openapi/model/competency-progress-confidence-reason';
+import type { CompetencyRelation } from 'app/openapi/model/competency-relation';
+import type { CompetencyTaxonomy as CompetencyTaxonomyResponse } from 'app/openapi/model/competency-taxonomy';
 import type { CompetencyWithTailRelation } from 'app/openapi/model/competency-with-tail-relation';
 import type { CourseCompetencyRequest } from 'app/openapi/model/course-competency-request';
-import type { CourseCompetencyResponse, CourseCompetencyResponseTaxonomyEnum, CourseCompetencyResponseTypeEnum } from 'app/openapi/model/course-competency-response';
+import type { CourseCompetencyResponse, CourseCompetencyResponseTypeEnum } from 'app/openapi/model/course-competency-response';
 import type { CourseInfo } from 'app/openapi/model/course-info';
-import type {
-    ExerciseForCompetency,
-    ExerciseForCompetencyAssessmentTypeEnum,
-    ExerciseForCompetencyDifficultyEnum,
-    ExerciseForCompetencyIncludedInOverallScoreEnum,
-    ExerciseForCompetencyModeEnum,
-    ExerciseForCompetencyTypeEnum,
-} from 'app/openapi/model/exercise-for-competency';
+import type { DifficultyLevel as DifficultyLevelResponse } from 'app/openapi/model/difficulty-level';
+import type { ExerciseForCompetency } from 'app/openapi/model/exercise-for-competency';
+import type { ExerciseMode as ExerciseModeResponse } from 'app/openapi/model/exercise-mode';
+import type { ExerciseType as ExerciseTypeResponse } from 'app/openapi/model/exercise-type';
+import type { IncludedInOverallScore as IncludedInOverallScoreResponse } from 'app/openapi/model/included-in-overall-score';
 import type { LectureUnitForCompetency } from 'app/openapi/model/lecture-unit-for-competency';
-
-export type CompetencyProgressDTO = CompetencyProgressResponse;
-export type CourseCompetencyResponseDTO = CourseCompetencyResponse;
-export type CompetencyWithTailRelationResponseDTO = CompetencyWithTailRelation;
+import type { RelationType } from 'app/openapi/model/relation-type';
 
 export interface CourseCompetencyProgressDTO {
     competencyId?: number;
@@ -61,7 +58,7 @@ export interface CourseCompetencyProgressDTO {
     averageStudentScore?: number;
 }
 
-const taxonomyByValue: Record<CourseCompetencyResponseTaxonomyEnum, CompetencyTaxonomy> = {
+const taxonomyByValue: Record<CompetencyTaxonomyResponse, CompetencyTaxonomy> = {
     REMEMBER: CompetencyTaxonomy.REMEMBER,
     UNDERSTAND: CompetencyTaxonomy.UNDERSTAND,
     APPLY: CompetencyTaxonomy.APPLY,
@@ -75,7 +72,7 @@ const competencyTypeByValue: Record<CourseCompetencyResponseTypeEnum, CourseComp
     prerequisite: CourseCompetencyType.PREREQUISITE,
 };
 
-const confidenceReasonByValue: Record<CompetencyProgressConfidenceReasonEnum, ConfidenceReason> = {
+const confidenceReasonByValue: Record<CompetencyProgressConfidenceReason, ConfidenceReason> = {
     NO_REASON: ConfidenceReason.NO_REASON,
     RECENT_SCORES_LOWER: ConfidenceReason.RECENT_SCORES_LOWER,
     RECENT_SCORES_HIGHER: ConfidenceReason.RECENT_SCORES_HIGHER,
@@ -86,7 +83,7 @@ const confidenceReasonByValue: Record<CompetencyProgressConfidenceReasonEnum, Co
     MORE_HIGH_WEIGHTED_EXERCISES: ConfidenceReason.MORE_HIGH_WEIGHTED_EXERCISES,
 };
 
-const exerciseTypeByValue: Record<ExerciseForCompetencyTypeEnum, ExerciseType> = {
+const exerciseTypeByValue: Record<ExerciseTypeResponse, ExerciseType> = {
     programming: ExerciseType.PROGRAMMING,
     modeling: ExerciseType.MODELING,
     text: ExerciseType.TEXT,
@@ -94,36 +91,36 @@ const exerciseTypeByValue: Record<ExerciseForCompetencyTypeEnum, ExerciseType> =
     quiz: ExerciseType.QUIZ,
 };
 
-const assessmentTypeByValue: Record<ExerciseForCompetencyAssessmentTypeEnum, AssessmentType> = {
+const assessmentTypeByValue: Record<AssessmentTypeResponse, AssessmentType> = {
     AUTOMATIC: AssessmentType.AUTOMATIC,
     SEMI_AUTOMATIC: AssessmentType.SEMI_AUTOMATIC,
     MANUAL: AssessmentType.MANUAL,
     AUTOMATIC_ATHENA: AssessmentType.AUTOMATIC_ATHENA,
 };
 
-const difficultyByValue: Record<ExerciseForCompetencyDifficultyEnum, DifficultyLevel> = {
+const difficultyByValue: Record<DifficultyLevelResponse, DifficultyLevel> = {
     EASY: DifficultyLevel.EASY,
     MEDIUM: DifficultyLevel.MEDIUM,
     HARD: DifficultyLevel.HARD,
 };
 
-const includedInOverallScoreByValue: Record<ExerciseForCompetencyIncludedInOverallScoreEnum, IncludedInOverallScore> = {
+const includedInOverallScoreByValue: Record<IncludedInOverallScoreResponse, IncludedInOverallScore> = {
     INCLUDED_COMPLETELY: IncludedInOverallScore.INCLUDED_COMPLETELY,
     INCLUDED_AS_BONUS: IncludedInOverallScore.INCLUDED_AS_BONUS,
     NOT_INCLUDED: IncludedInOverallScore.NOT_INCLUDED,
 };
 
-const exerciseModeByValue: Record<ExerciseForCompetencyModeEnum, ExerciseMode> = {
+const exerciseModeByValue: Record<ExerciseModeResponse, ExerciseMode> = {
     INDIVIDUAL: ExerciseMode.INDIVIDUAL,
     TEAM: ExerciseMode.TEAM,
 };
 
-const attachmentTypeByValue: Record<AttachmentForCompetencyAttachmentTypeEnum, AttachmentType> = {
+const attachmentTypeByValue: Record<AttachmentTypeResponse, AttachmentType> = {
     FILE: AttachmentType.FILE,
     URL: AttachmentType.URL,
 };
 
-const relationTypeByValue: Record<CompetencyRelationRelationTypeEnum, CompetencyRelationType> = {
+const relationTypeByValue: Record<RelationType, CompetencyRelationType> = {
     ASSUMES: CompetencyRelationType.ASSUMES,
     EXTENDS: CompetencyRelationType.EXTENDS,
     MATCHES: CompetencyRelationType.MATCHES,
@@ -272,10 +269,8 @@ const mapCourseCompetencyBase = <T extends CourseCompetency>(dto: CourseCompeten
     competency.softDueDate = convertDateStringFromServer(dto.softDueDate);
     competency.masteryThreshold = dto.masteryThreshold;
     competency.optional = dto.optional;
-    competency.generatedByAi = dto.generatedByAi ?? false;
-    if (dto.type) {
-        competency.type = competencyTypeByValue[dto.type];
-    }
+    competency.generatedByAi = dto.generatedByAi;
+    competency.type = competencyTypeByValue[dto.type];
     if (dto.linkedStandardizedCompetencyId) {
         competency.linkedStandardizedCompetency = { id: dto.linkedStandardizedCompetencyId };
     }
@@ -303,7 +298,7 @@ const mapCourseCompetencyBase = <T extends CourseCompetency>(dto: CourseCompeten
                 if (!exercise) {
                     return undefined;
                 }
-                return new CompetencyExerciseLink(competency, exercise, linkDto.weight, linkDto.generatedByAi ?? false);
+                return new CompetencyExerciseLink(competency, exercise, linkDto.weight, linkDto.generatedByAi);
             })
             .filter((link): link is CompetencyExerciseLink => !!link);
     }
@@ -315,7 +310,7 @@ const mapCourseCompetencyBase = <T extends CourseCompetency>(dto: CourseCompeten
                 if (!lectureUnit) {
                     return undefined;
                 }
-                return new CompetencyLectureUnitLink(competency, lectureUnit, linkDto.weight, linkDto.generatedByAi ?? false);
+                return new CompetencyLectureUnitLink(competency, lectureUnit, linkDto.weight, linkDto.generatedByAi);
             })
             .filter((link): link is CompetencyLectureUnitLink => !!link);
     }
@@ -351,10 +346,7 @@ export const toCompetencyWithTailRelation = (
 };
 
 /** Builds the editable request from the hydrated client model. */
-export const toCourseCompetencyRequestDTO = (competency: CourseCompetency): CourseCompetencyRequest => {
-    if (competency.masteryThreshold === undefined) {
-        throw new Error('Cannot save a course competency without a mastery threshold');
-    }
+export const toCourseCompetencyRequestDTO = (competency: Competency | Prerequisite): CourseCompetencyRequest => {
     return {
         id: competency.id,
         title: competency.title ?? '',
