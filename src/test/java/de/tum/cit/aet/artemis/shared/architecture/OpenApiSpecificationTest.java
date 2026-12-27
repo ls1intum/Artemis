@@ -41,13 +41,23 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Only the three standardized competency reads of Atlas use the generated client so far, so {@code springdoc.paths-to-match} in
-     * {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
+     * Only the three standardized competency reads and the competencies and prerequisites of a course use the generated client so far, so
+     * {@code springdoc.paths-to-match} in {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
      */
     @Test
-    void applicationSpecificationExposesOnlyTheThreeStandardizedCompetencyReadsInAtlas() {
+    void applicationSpecificationExposesOnlyStandardizedCompetencyReadsAndCourseCompetenciesInAtlas() {
         assertThat(operationsWithPrefix("/api/atlas/")).containsExactlyInAnyOrder("get /api/atlas/standardized-competencies/{competencyId}",
-                "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources");
+                "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources", "get /api/atlas/courses/{courseId}/prerequisites",
+                "put /api/atlas/courses/{courseId}/prerequisites", "post /api/atlas/courses/{courseId}/prerequisites", "get /api/atlas/courses/{courseId}/competencies",
+                "put /api/atlas/courses/{courseId}/competencies", "post /api/atlas/courses/{courseId}/competencies", "post /api/atlas/courses/{courseId}/prerequisites/import",
+                "post /api/atlas/courses/{courseId}/prerequisites/import/bulk", "post /api/atlas/courses/{courseId}/prerequisites/import-standardized",
+                "post /api/atlas/courses/{courseId}/prerequisites/import-all", "post /api/atlas/courses/{courseId}/prerequisites/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/import", "post /api/atlas/courses/{courseId}/competencies/import/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/import-standardized", "post /api/atlas/courses/{courseId}/competencies/import-all",
+                "post /api/atlas/courses/{courseId}/competencies/generated-from-hyperion-checklist", "post /api/atlas/courses/{courseId}/competencies/bulk",
+                "post /api/atlas/courses/{courseId}/competencies/bulk/generated-from-description", "get /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}",
+                "delete /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}", "get /api/atlas/courses/{courseId}/competencies/{competencyId}",
+                "delete /api/atlas/courses/{courseId}/competencies/{competencyId}");
     }
 
     /**
