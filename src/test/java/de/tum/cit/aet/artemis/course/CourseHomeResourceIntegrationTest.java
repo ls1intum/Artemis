@@ -124,8 +124,7 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void teamPaginationUsesTheSamePublicProjection() throws Exception {
-        var team = assertThatDb(() -> request.get(url() + "/teaching-team?page=0", HttpStatus.OK, CourseHomeTeachingTeamDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        var team = assertThatDb(() -> request.get(url() + "/teaching-team?page=0", HttpStatus.OK, CourseHomeTeachingTeamDTO.class)).hasBeenCalledAtMostTimes(3);
         assertThat(team.items()).hasSize(2);
         request.get(url() + "/teaching-team?page=-1", HttpStatus.BAD_REQUEST, CourseHomeTeachingTeamDTO.class);
     }

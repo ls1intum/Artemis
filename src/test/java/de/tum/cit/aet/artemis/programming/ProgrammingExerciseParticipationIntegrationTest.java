@@ -285,7 +285,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
         String body = assertThatDb(
                 () -> request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK, String.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+                .hasBeenCalledAtMostTimes(9);
 
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains(".id=?")).hasSize(1);
         var exerciseBuildConfig = JsonMapper.builder().build().readTree(body).get("exercise").get("buildConfig");
@@ -637,7 +637,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(8);
 
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("template_participation_id"));
         assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
@@ -649,7 +649,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = setupExamExerciseWithParticipationAndResult(1, TEST_PREFIX + "student1");
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedResult = assertThatDb(() -> request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+                .hasBeenCalledAtMostTimes(8);
 
         assertThat(requestedResult).isNotNull();
     }
