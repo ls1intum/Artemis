@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.attributes.AttributesNodeProvider;
 import org.eclipse.jgit.lib.BaseRepositoryBuilder;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectDatabase;
 import org.eclipse.jgit.lib.RefDatabase;
 import org.eclipse.jgit.lib.Repository;
@@ -190,7 +191,8 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testSubmitViaOnlineEditor() throws Exception {
         ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         request.postWithoutLocation("/api/programming/participations/" + studentParticipation.getId() + "/repository/commit", null, HttpStatus.OK, null);
-        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), null, 1, false);
+        String newestCommitHash = studentAssignmentRepository.bareRepository().getRepository().resolve(Constants.HEAD).getName();
+        localVCLocalCITestService.testLatestSubmission(studentParticipation.getId(), newestCommitHash, 1, false);
     }
 
     @Test

@@ -1352,7 +1352,8 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
 
         request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/pull", null, HttpStatus.OK, null);
 
-        assertContentOfCurrentFile("pushed from the IDE");
+        // Read the working copy directly, because the endpoint that returns a file pulls as well.
+        assertThat(checkoutPathOf(participation).resolve(currentLocalFileName)).hasContent("pushed from the IDE");
     }
 
     @Test

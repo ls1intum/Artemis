@@ -183,10 +183,11 @@ architecture checks. To run one test method, use `--tests` as shown in [the loca
 
 ## Diagnose slow or intermittent tests {/* #test-performance-tips */}
 
-- **A test needs time to pass.** Set the clock with `TimeUtil.setClock` or pass a `MutableClock` instead of calling `Thread.sleep`.
+- **A test needs time to pass.** Pass a `MutableClock` to a class that takes a clock, or set one with `TimeUtil.setClock`, instead of calling `Thread.sleep`.
+  `TimeUtil.setClock` affects only code that calls `TimeUtil.now()` on the thread of the test. Call `TimeUtil.resetClock()` in `@AfterEach`.
   To observe an intermediate state, let the mock wait on a latch that the test releases.
 - **A build never starts.** The LocalCI classes share one build agent, and some of them stop it.
-  Call `startIdleBuildAgent()` in the setup of a class that needs builds.
+  Call `startIdleBuildAgent()` of `AbstractProgrammingIntegrationLocalCILocalVCTest` in the setup of a class that needs builds.
 - **An asynchronous result is missing.** Use Awaitility to wait for the exact entity or transition.
   A search on a shared prefix can match another test's data. For global search use `WeaviateTestUtil.assertExamExistsInWeaviate`
   or `WeaviateTestUtil.awaitIndexing` for indexing diagnostics and the shared timeout.

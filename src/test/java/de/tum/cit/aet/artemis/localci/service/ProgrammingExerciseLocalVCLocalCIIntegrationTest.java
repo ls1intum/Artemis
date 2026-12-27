@@ -59,6 +59,7 @@ import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
+import de.tum.cit.aet.artemis.core.config.StaticCodeAnalysisConfigurer;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.InitialCommitAuthorMode;
@@ -1503,6 +1504,10 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         ProgrammingExercise createdExercise = createExerciseThroughTheSetupEndpoint(newExercise, ProgrammingExerciseFactory.generateGradleBuildConfig(), "testchannel-pe-sca-java");
 
         assertThat(createdExercise.isStaticCodeAnalysisEnabled()).as("the exercise keeps the static code analysis it was created with").isTrue();
+        var defaultCategories = StaticCodeAnalysisConfigurer.staticCodeAnalysisConfiguration().get(ProgrammingLanguage.JAVA).stream()
+                .map(category -> category.toStaticCodeAnalysisCategory(createdExercise)).toList();
+        assertThat(staticCodeAnalysisCategoryRepository.findByExerciseId(createdExercise.getId())).as("the exercise gets the default categories of its language")
+                .usingRecursiveFieldByFieldElementComparatorIgnoringFields("id", "exercise").containsExactlyInAnyOrderElementsOf(defaultCategories);
         // Without the configuration files the analyzers the build script invokes have nothing to run against, so the exercise would build but report no issues at all.
         assertThat(filesOf(createdExercise, RepositoryType.TESTS)).as("the configuration of every analyzer is part of the test repository").contains(
                 "staticCodeAnalysisConfig/checkstyle-configuration.xml", "staticCodeAnalysisConfig/pmd-configuration.xml", "staticCodeAnalysisConfig/spotbugs-exclusions.xml");

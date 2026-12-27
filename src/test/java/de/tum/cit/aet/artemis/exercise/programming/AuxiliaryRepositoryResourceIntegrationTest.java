@@ -497,7 +497,8 @@ class AuxiliaryRepositoryResourceIntegrationTest extends AbstractSpringIntegrati
 
         request.postWithoutLocation(testRepoBaseUrl + auxiliaryRepository.getId() + "/pull", null, HttpStatus.OK, null);
 
-        assertContentOfCurrentFile("pushed from the IDE");
+        // Read the working copy directly, because the endpoint that returns a file pulls as well.
+        assertThat(gitService.getDefaultLocalCheckOutPathOfRepo(auxRepoUri).resolve(currentLocalFileName)).hasContent("pushed from the IDE");
     }
 
     @Test

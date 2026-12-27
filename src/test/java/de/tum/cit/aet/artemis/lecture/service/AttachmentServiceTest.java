@@ -97,15 +97,12 @@ class AttachmentServiceTest extends AbstractSpringIntegrationIndependentBatchTes
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor", roles = "USER")
     void testRegenerateStudentVersion_withNullAttachmentVideoUnit() {
-        // Create attachment with null attachment video unit
-        Attachment attachmentWithoutUnit = new Attachment();
-        attachmentWithoutUnit.setName("Test Attachment");
-        attachmentWithoutUnit.setLink("/test/path/file.pdf");
-        attachmentWithoutUnit.setAttachmentVideoUnit(null);
+        // With its unit, the attachment would lose its student version, because no slide is hidden.
+        testAttachment1.setAttachmentVideoUnit(null);
 
-        attachmentService.regenerateStudentVersion(attachmentWithoutUnit);
+        attachmentService.regenerateStudentVersion(testAttachment1);
 
-        assertThat(attachmentWithoutUnit.getStudentVersion()).isNull();
+        assertThat(testAttachment1.getStudentVersion()).isEqualTo("example.pdf");
     }
 
     @Test

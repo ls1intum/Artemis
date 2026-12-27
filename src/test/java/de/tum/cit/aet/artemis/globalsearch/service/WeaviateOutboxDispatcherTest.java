@@ -459,7 +459,10 @@ class WeaviateOutboxDispatcherTest {
         table.add(entry(1L, COURSE, 1L, WeaviateOutboxOrigin.LIVE));
         when(rebuildService.ensureIndexMatchesConfiguration()).thenThrow(new IOException("connection refused")).thenReturn(false);
 
+        long retryDelayMillis = CHECK_AT_ONCE.retryDelaySeconds() * 1000;
+        long earliestRetry = System.currentTimeMillis() + retryDelayMillis;
         dispatcher.drain();
+        assertThat((Long) ReflectionTestUtils.getField(dispatcher, "nextIndexCheckAt")).isBetween(earliestRetry, System.currentTimeMillis() + retryDelayMillis);
         // Within the retry delay, a drain does not ask Weaviate again.
         dispatcher.drain();
 

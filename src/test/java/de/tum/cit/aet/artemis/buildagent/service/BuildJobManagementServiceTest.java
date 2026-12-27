@@ -49,9 +49,6 @@ class BuildJobManagementServiceTest {
 
     private static final String BUILD_JOB_ID = "build-job-1";
 
-    /**
-     * Kept well below the pull duration so that a build budget exhausted by the pull would fail the test.
-     */
     private static final int BUILD_TIMEOUT_SECONDS = 1;
 
     @Mock
@@ -94,18 +91,20 @@ class BuildJobManagementServiceTest {
     void awaitBuildResult_doesNotTimeOutWhileTheImageIsStillBeingPulled() throws Exception {
         setUpService();
 
-        // The build only finishes after the pull alone has taken longer than the whole build budget.
+        // The pull alone takes longer than the whole build budget. The build ends right after the pull, so only its time outside the pull may count.
+        int budgetSeconds = 2;
         BuildResult expectedResult = someBuildResult();
         CompletableFuture<BuildResult> future = new CompletableFuture<>();
-        long budgetExceededNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(BUILD_TIMEOUT_SECONDS);
+        long pullEndNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(2500);
         when(buildJobRunner.isFetchingImage(BUILD_JOB_ID)).thenAnswer(_ -> {
-            if (System.nanoTime() > budgetExceededNanos) {
+            boolean pulling = System.nanoTime() < pullEndNanos;
+            if (!pulling) {
                 future.complete(expectedResult);
             }
-            return true;
+            return pulling;
         });
 
-        BuildResult result = buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, BUILD_TIMEOUT_SECONDS);
+        BuildResult result = buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, budgetSeconds);
 
         assertThat(result).isSameAs(expectedResult);
         assertThat(future).isNotCancelled();
