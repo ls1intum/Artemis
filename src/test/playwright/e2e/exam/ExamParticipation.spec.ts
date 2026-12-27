@@ -81,7 +81,7 @@ test.describe('Exam participation', () => {
                 await examParticipation.makeSubmission(exercise.id!, exercise.type!, exercise.additionalData);
             }
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
             for (let j = 0; j < exerciseArray.length; j++) {
                 const exercise = exerciseArray[j];
                 await examParticipation.verifyExerciseTitleOnFinalPage(exercise.id!, exercise.exerciseGroup!.title!);
@@ -114,7 +114,7 @@ test.describe('Exam participation', () => {
                 }
             }
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
 
             // Saving through the sidebar stored the answers of the exercises that were worked on; the programming exercise was only opened.
             const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
@@ -134,7 +134,7 @@ test.describe('Exam participation', () => {
                 await examNavigation.openOverview();
             }
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
 
             // Only browsing through the exercises must neither lose nor invent answers: all exercises are there, none has an answer.
             const summary = await examAPIRequests.getOwnStudentExamSummary(exam);
@@ -197,7 +197,7 @@ test.describe('Exam participation', () => {
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
 
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textFixtureShort);
             await examParticipation.checkExamTitle(examTitle);
 
@@ -252,7 +252,7 @@ test.describe('Exam participation', () => {
             await textExerciseEditor.checkCurrentContent(textExercise.additionalData!.textFixture!);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
             await examParticipation.checkExamTitle(examTitle);
 
@@ -301,7 +301,7 @@ test.describe('Exam participation', () => {
             // The server is reachable again; the hand-in sends the restored answer, which the summary then shows.
             await outage.end();
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
             await examParticipation.checkExamTitle(examTitle);
 
@@ -322,7 +322,7 @@ test.describe('Exam participation', () => {
             await examParticipation.makeTextExerciseSubmission(textExercise.id!, textExercise.additionalData!.textFixture!);
             await examNavigation.openOrSaveExerciseByTitle(textExercise.exerciseGroup!.title!);
             await examParticipation.handInEarly();
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(textExercise.id!, textExercise.additionalData!.textFixture!);
             await examParticipation.checkExamTitle(examTitle);
 
@@ -454,7 +454,7 @@ test.describe('Exam participation', () => {
                 await examParticipation.startParticipation(studentTwo, course, exam);
                 await examNavigation.openOrSaveExerciseByTitle(programmingExercise.exerciseGroup!.title!);
                 const participationId = await examAPIRequests.getOwnParticipationId(exam, programmingExercise.id!);
-                await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, studentTwo, cAllSuccessfulSubmission, 'Solution', cloneMethod);
+                await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, studentTwo, cAllSuccessfulSubmission, 'Solution', { cloneMethod });
                 // Wait for build via API (student-accessible endpoint) before checking UI.
                 await waitForParticipationBuildToFinish(participationId);
                 await examParticipation.checkExerciseScore(

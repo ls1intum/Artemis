@@ -2,7 +2,6 @@ import { Locator, Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import type { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import type { UpdateModelingExerciseDTO } from 'app/modeling/shared/entities/modeling-exercise-update-dto.model';
-import { dismissPasskeyReminderIfPresent } from '../../support/dismissPasskeyReminder';
 import { Course } from 'app/course/shared/entities/course.model';
 import { test } from '../../support/fixtures';
 import {
@@ -83,7 +82,6 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             course = await courseManagementAPIRequests.createCourse({ courseName: `Grading layout ${generateUUID()}`, allowCommunication: false, allowMessaging: false });
             await page.addInitScript(() => localStorage.removeItem('artemisapp.theme.preference'));
             await page.goto(`/course-management/${course.id}/grading`);
-            await dismissPasskeyReminderIfPresent(page);
             await page.getByRole('button', { name: 'Graded', exact: true }).click();
             const presentations = page.locator('jhi-grading-presentations');
             const number = presentations.getByLabel('Number', { exact: true });
@@ -353,7 +351,6 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
 
             const dashboardRoute = `/course-management/${course.id}/assessment-dashboard/${exercise.id}`;
             await login(tutor, dashboardRoute);
-            await dismissPasskeyReminderIfPresent(page);
             await expectExerciseProgressLayout();
             await exerciseAssessment.clickHaveReadInstructionsButton();
             const startAssessment = page.getByTestId('start-new-assessment').first();
@@ -451,7 +448,6 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await expect.poll(async () => Number(await primary.getAttribute('aria-valuenow'))).toBeGreaterThan(previousSize);
 
             await login(admin, `/course-management/${course.id}/grading`);
-            await dismissPasskeyReminderIfPresent(page);
             const help = page.getByRole('button', { name: 'Grading Key Help', exact: true });
             await expect(help).toBeVisible();
             await page.getByRole('button', { name: 'Set Default Grading Key', exact: true }).click();
