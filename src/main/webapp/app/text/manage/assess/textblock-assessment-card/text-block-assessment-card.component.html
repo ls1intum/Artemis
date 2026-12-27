@@ -24,7 +24,6 @@
 @if (textBlockRef().feedback || selected()) {
     <jhi-text-block-feedback-editor
         [feedback]="textBlockRef().feedback!"
-        [class.active]="selected()"
         (click)="select(false)"
         (onFocus)="select(false)"
         (onClose)="unselect()"

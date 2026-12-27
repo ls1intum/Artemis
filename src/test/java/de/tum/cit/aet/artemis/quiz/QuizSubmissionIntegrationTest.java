@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -83,6 +84,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
@@ -1638,6 +1640,73 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             }
             finally {
                 ReflectionTestUtils.setField(participationService, "submissionRepository", repository);
+            }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void liveGradingLoadsTwoBatchesAndPublishesThePersistedResults() {
+            // Cross the 50-student boundary with all three question types, including a timed-out last student.
+            String prefix = "livegradingbatch";
+            int students = 51;
+            userUtilService.addUsers(prefix, students, 0, 0, 1);
+            var now = ZonedDateTime.now().withNano(0);
+            var quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(prefix, now.minusHours(1), now.minusMinutes(1), QuizMode.SYNCHRONIZED);
+            var submissionIds = new ArrayList<Long>();
+            for (int i = 1; i <= students; i++) {
+                var submission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quiz, i, i != students, now.minusMinutes(2));
+                participationUtilService.addSubmission(quiz, submission, prefix + "student" + i);
+                submissionIds.add(submission.getId());
+            }
+
+            queryInterceptor.startQueryCount();
+            quizSubmissionService.calculateAllResults(quiz.getId());
+            var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ")).toList();
+            assertThat(reads).hasSizeLessThanOrEqualTo(10);
+            assertThat(reads).filteredOn(sql -> sql.contains(" join submitted_answer ")).hasSize(2);
+            assertThat(reads).noneMatch(sql -> sql.contains(" from jhi_user ") || sql.contains(" from submitted_answer "));
+
+            var users = ArgumentCaptor.forClass(String.class);
+            var messages = ArgumentCaptor.forClass(StudentQuizParticipationWithSolutionsDTO.class);
+            verify(websocketMessagingService, times(students)).sendMessageToUser(users.capture(), userTopic("/topic/exercise/" + quiz.getId() + "/participation"),
+                    messages.capture());
+            var solution = messages.getValue().exercise();
+            var stored = quizSubmissionTestRepository.findLiveSubmissionsForGrading(quiz.getId(), submissionIds);
+            assertThat(stored).hasSize(students);
+            var exercise = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quiz.getId());
+            for (int i = 0; i < students; i++) {
+                var submission = stored.get(i);
+                var participation = (StudentParticipation) submission.getParticipation();
+                assertThat(users.getAllValues().get(i)).isEqualTo(prefix + "student" + (i + 1));
+                assertThat(participation.getInitializationState()).isEqualTo(InitializationState.FINISHED);
+                assertThat(submission.isSubmitted()).isTrue();
+                assertThat(submission.getType()).isEqualTo(i == students - 1 ? SubmissionType.TIMEOUT : SubmissionType.MANUAL);
+                if (submission.getType() == SubmissionType.MANUAL) {
+                    assertThat(submission.getSubmissionDate()).isEqualTo(now.minusMinutes(2));
+                }
+                else {
+                    assertThat(submission.getSubmissionDate()).isAfterOrEqualTo(now);
+                }
+                assertThat(submission.getSubmittedAnswers()).hasSize(3)
+                        .allSatisfy(answer -> assertThat(answer.getScoreInPoints()).isEqualTo(answer.getQuizQuestion().scoreForAnswer(answer)));
+                assertThat(submission.getScoreInPoints()).isEqualTo(submission.getScoreInPoints(exercise.getQuizQuestions()));
+                var expected = new Result();
+                expected.setSubmission(submission);
+                expected.evaluateQuizSubmission(exercise);
+                assertThat(submission.getResults()).singleElement().satisfies(result -> {
+                    assertThat(result.getScore()).isEqualTo(expected.getScore());
+                    assertThat(result.isRated()).isTrue();
+                    assertThat(result.getAssessmentType()).isEqualTo(AssessmentType.AUTOMATIC);
+                    assertThat(result.getCompletionDate()).isEqualTo(submission.getSubmissionDate());
+                });
+                // Compare with the regular post-quiz projection built independently from reloaded data.
+                participation.setExercise(exercise);
+                participation.setSubmissions(Set.of(submission));
+                var message = messages.getAllValues().get(i);
+                assertThat(message.exercise()).isSameAs(solution);
+                // Timeout timestamps are generated during grading and stored with millisecond precision.
+                assertThat(message).usingRecursiveComparison().withEqualsForType((a, b) -> Duration.between(a, b).abs().toMillis() == 0, ZonedDateTime.class)
+                        .isEqualTo(StudentQuizParticipationWithSolutionsDTO.of(participation));
             }
         }
 

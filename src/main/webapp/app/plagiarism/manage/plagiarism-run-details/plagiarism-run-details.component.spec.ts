@@ -297,9 +297,17 @@ describe('Plagiarism Run Details', () => {
         it('caps the value axis, shows integer ticks only and prints the raw count on each bar', () => {
             const config = comp.chartConfig();
 
-            expect(config.yAxis!.max).toBe(comp.yScaleMax);
+            expect(config.yAxis!.max).toBe(comp.yScaleMax());
             expect(config.yAxis!.tickFormatter).toBe(comp.yAxisTickFormatting);
             expect(config.dataLabels!.formatter!(3, { seriesIndex: 0, index: 0, label: '[0%-10%)', value: 3 })).toBe('3');
+        });
+
+        it('raises the value axis above five pairs so that no bar is cut', () => {
+            comp.updateChartDataSet([2, 1]);
+            expect(comp.chartConfig().yAxis!.max).toBe(5);
+
+            comp.updateChartDataSet([12, 1]);
+            expect(comp.chartConfig().yAxis!.max).toBe(12);
         });
 
         it('emits the closed range of the highest similarity bar', () => {

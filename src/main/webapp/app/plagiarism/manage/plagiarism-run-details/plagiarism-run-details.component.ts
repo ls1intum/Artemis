@@ -52,7 +52,8 @@ export class PlagiarismRunDetailsComponent {
     /** Formats the value axis ticks so that only integer values are displayed. */
     readonly yAxisTickFormatting = (tick: number | string) => yAxisTickFormatting(String(tick));
 
-    yScaleMax = 5;
+    /** Shows at least five pairs, so that a single pair does not fill the whole chart. */
+    readonly yScaleMax = computed(() => Math.max(5, ...this.chartEntries().map((entry) => entry.value)));
     totalDetectedPlagiarisms = 0;
     bucketDTOs: SimilarityRangeComparisonStateDTO[] = [];
 
@@ -60,7 +61,7 @@ export class PlagiarismRunDetailsComponent {
 
     readonly chartData = computed(() => singleSeriesChart(this.chartEntries(), this.chartColors));
     readonly chartConfig = computed<TumAetUiBarChartConfig>(() => ({
-        yAxis: { max: this.yScaleMax, tickFormatter: this.yAxisTickFormatting },
+        yAxis: { max: this.yScaleMax(), tickFormatter: this.yAxisTickFormatting },
         tooltip: {
             title: (items) => {
                 const item = items[0];
