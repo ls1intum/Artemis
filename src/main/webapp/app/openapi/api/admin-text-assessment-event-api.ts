@@ -13,12 +13,12 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { TextAssessmentEvent } from '../model/text-assessment-event';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class AdminTextAssessmentEventApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -33,7 +33,8 @@ export class AdminTextAssessmentEventApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'courseId', courseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/admin/event-insights/text-assessment/events${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/admin/event-insights/text-assessment/events${query}`;
         return this.http.get<Array<TextAssessmentEvent>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

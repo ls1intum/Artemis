@@ -13,13 +13,13 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { UpdateTextExercise } from '../model/update-text-exercise';
 import { TextExerciseResponse } from '../model/text-exercise-response';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TextExerciseCreationUpdateApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -47,7 +47,8 @@ export class TextExerciseCreationUpdateApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'deleteFeedback', deleteFeedback);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/text-exercises/${exerciseId}/re-evaluate${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-exercises/${exerciseId}/re-evaluate${query}`;
         return this.http.put<TextExerciseResponse>(url, updateTextExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -62,7 +63,8 @@ export class TextExerciseCreationUpdateApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'notificationText', notificationText);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/text-exercises${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-exercises${query}`;
         return this.http.put<TextExerciseResponse>(url, updateTextExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

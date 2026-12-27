@@ -61,7 +61,8 @@ export function getAuthoringRunsResource(params?: Signal<GetAuthoringRunsParams>
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'beforeId', queryParams.beforeId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/hyperion/authoring-runs${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/hyperion/authoring-runs${query}`;
     });
 }

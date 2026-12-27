@@ -88,7 +88,8 @@ export function retrieveParticipationForSubmissionResource(submissionId: Signal<
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/text/text-submissions/${submissionIdValue}/for-assessment${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/text/text-submissions/${submissionIdValue}/for-assessment${query}`;
     });
 }

@@ -56,8 +56,9 @@ export function getAffectedStudentsWithFeedbackResource(exerciseId: Signal<numbe
         appendQueryParam(searchParams, 'feedbackId3', queryParams.feedbackId3);
         appendQueryParam(searchParams, 'feedbackId4', queryParams.feedbackId4);
         appendQueryParam(searchParams, 'feedbackId5', queryParams.feedbackId5);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/exercises/${exerciseIdValue}/feedback-details-participation${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/exercises/${exerciseIdValue}/feedback-details-participation${query}`;
     });
 }
 
@@ -118,8 +119,9 @@ export function getFeedbackDetailsPagedResource(exerciseId: Signal<number | unde
         appendQueryParam(searchParams, 'pageSize', queryParams.pageSize);
         appendQueryParam(searchParams, 'sortingOrder', queryParams.sortingOrder);
         appendQueryParam(searchParams, 'sortedColumn', queryParams.sortedColumn);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/exercises/${exerciseIdValue}/feedback-details${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/exercises/${exerciseIdValue}/feedback-details${query}`;
     });
 }
 
@@ -183,8 +185,9 @@ export function getResultsForExerciseWithPointsPerCriterionResource(exerciseId: 
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'withSubmissions', queryParams.withSubmissions);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/exercises/${exerciseIdValue}/results-with-points-per-criterion${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/exercises/${exerciseIdValue}/results-with-points-per-criterion${query}`;
     });
 }
 
@@ -215,7 +218,8 @@ export function searchExternalSubmissionCandidatesResource(exerciseId: Signal<nu
         appendQueryParam(searchParams, 'searchTerm', queryParams.searchTerm);
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'pageSize', queryParams.pageSize);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/exercises/${exerciseIdValue}/external-submission-candidates${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/exercises/${exerciseIdValue}/external-submission-candidates${query}`;
     });
 }

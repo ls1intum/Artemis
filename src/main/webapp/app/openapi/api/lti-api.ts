@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { OnlineCourse } from '../model/online-course';
 import { Lti13AuthenticationResponse } from '../model/lti13authentication-response';
@@ -22,7 +22,7 @@ import { DeepLinkingTarget } from '../model/deep-linking-target';
 import { OnlineCourseConfiguration } from '../model/online-course-configuration';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class LtiApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -37,7 +37,8 @@ export class LtiApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'clientId', clientId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lti/courses/for-lti-dashboard${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lti/courses/for-lti-dashboard${query}`;
         return this.http.get<Array<OnlineCourse>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -80,7 +81,8 @@ export class LtiApi {
         appendQueryParam(queryParams, 'ltiIdToken', ltiIdToken);
         appendQueryParam(queryParams, 'clientRegistrationId', clientRegistrationId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/lti/lti13/courses/${courseId}/deep-linking${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lti/lti13/courses/${courseId}/deep-linking${query}`;
         return this.http.post<DeepLinkingTarget>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

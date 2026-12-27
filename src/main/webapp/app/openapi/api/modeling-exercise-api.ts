@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ModelingExerciseResponse } from '../model/modeling-exercise-response';
 import { UpdateModelingExercise } from '../model/update-modeling-exercise';
@@ -23,7 +23,7 @@ import { SortingOrder } from '../model/sorting-order';
 import { SearchResultPageDTOModelingExerciseListItem } from '../model/search-result-page-dto-modeling-exercise-list-item';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ModelingExerciseApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -117,7 +117,8 @@ export class ModelingExerciseApi {
         appendQueryParam(queryParams, 'isExamFilter', isExamFilter);
         appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-exercises${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-exercises${query}`;
         return this.http.get<SearchResultPageDTOModelingExerciseListItem>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -132,7 +133,8 @@ export class ModelingExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'sourceExerciseId', sourceExerciseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-exercises/import${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-exercises/import${query}`;
         return this.http.post<ModelingExerciseResponse>(url, updateModelingExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -148,7 +150,8 @@ export class ModelingExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'deleteFeedback', deleteFeedback);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-exercises/${exerciseId}/re-evaluate${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-exercises/${exerciseId}/re-evaluate${query}`;
         return this.http.put<ModelingExerciseResponse>(url, updateModelingExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -163,7 +166,8 @@ export class ModelingExerciseApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'notificationText', notificationText);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-exercises${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-exercises${query}`;
         return this.http.put<ModelingExerciseResponse>(url, updateModelingExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
