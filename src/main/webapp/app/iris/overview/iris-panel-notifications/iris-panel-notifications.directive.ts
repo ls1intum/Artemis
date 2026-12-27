@@ -7,7 +7,8 @@ import { IrisMessage } from 'app/iris/shared/entities/iris-message.model';
 import { getMcqData, getMcqSetData, getTextContent } from 'app/iris/shared/entities/iris-content-type.model';
 import { TranslateService } from '@ngx-translate/core';
 import { removeCitationBlocks } from 'app/iris/overview/citation-text/iris-citation-text.util';
-import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
+import { replaceFormulasByText } from 'app/foundation/util/formula-text.util';
 
 /** How long the preview bubble stays before it disappears on its own. */
 const PREVIEW_DURATION_MS = 7000;
@@ -29,6 +30,7 @@ export class IrisPanelNotificationsDirective {
     private readonly chatService = inject(IrisChatService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly markdownRenderer = inject(MarkdownRenderService);
 
     private readonly unreadCountState = signal(0);
     readonly unreadCount = this.unreadCountState.asReadonly();
@@ -37,6 +39,7 @@ export class IrisPanelNotificationsDirective {
     readonly preview = this.previewState.asReadonly();
 
     private previewTimeout?: ReturnType<typeof setTimeout>;
+    private previewedMessage?: IrisMessage;
 
     constructor() {
         // newIrisMessage replays the last message on subscribe; only messages that arrive from now on count.
@@ -60,21 +63,28 @@ export class IrisPanelNotificationsDirective {
             }
         });
 
-        this.destroyRef.onDestroy(() => clearTimeout(this.previewTimeout));
+        this.destroyRef.onDestroy(() => this.dismissPreview());
     }
 
     dismissPreview(): void {
+        this.previewedMessage = undefined;
         clearTimeout(this.previewTimeout);
         this.previewState.set(undefined);
     }
 
-    private onNewMessage(message: IrisMessage): void {
+    private async onNewMessage(message: IrisMessage): Promise<void> {
         if (this.panel.visible()) {
             return;
         }
         this.unreadCountState.update((count) => count + 1);
+        this.previewedMessage = message;
+        const preview = await this.toPreview(message);
+        // The user may have opened the panel, or a newer message may have arrived.
+        if (this.previewedMessage !== message) {
+            return;
+        }
         clearTimeout(this.previewTimeout);
-        this.previewState.set(this.toPreview(message));
+        this.previewState.set(preview);
         this.previewTimeout = setTimeout(() => this.previewState.set(undefined), PREVIEW_DURATION_MS);
     }
 
@@ -87,32 +97,27 @@ export class IrisPanelNotificationsDirective {
      * The message as a short line in its own order: prose and inline code as text, formulas as their TeX source, citations left out, and
      * every block that does not fit into a few lines (code block, table, quiz question) as a bold label in its place.
      */
-    private toPreview(message: IrisMessage): PanelNotice {
-        const parts = (message.content ?? []).flatMap((content): PanelNoticePart[] => {
-            if (getMcqData(content) || getMcqSetData(content)) {
-                return [this.label('quizQuestion')];
-            }
-            const markdown = getTextContent(content);
-            return markdown ? this.textParts(markdown) : [];
-        });
+    private async toPreview(message: IrisMessage): Promise<PanelNotice> {
+        const partsOfContents = await Promise.all(
+            (message.content ?? []).map((content): PanelNoticePart[] | Promise<PanelNoticePart[]> => {
+                if (getMcqData(content) || getMcqSetData(content)) {
+                    return [this.label('quizQuestion')];
+                }
+                const markdown = getTextContent(content);
+                return markdown ? this.textParts(markdown) : [];
+            }),
+        );
+        const parts = partsOfContents.flat();
         if (!parts.length) {
             return [{ text: this.translateService.instant('artemisApp.iris.notification.newMessage') }];
         }
         return this.shorten(parts);
     }
 
-    private textParts(markdown: string): PanelNoticePart[] {
+    private async textParts(markdown: string): Promise<PanelNoticePart[]> {
         // DOMParser builds an inert document, so images in the message are not loaded.
-        const rendered = new DOMParser().parseFromString(htmlForMarkdown(removeCitationBlocks(markdown)), 'text/html');
-        // KaTeX renders each formula twice, visually and for screen readers. The sanitizer drops the annotation element of the latter but keeps
-        // its TeX source as a bare text node of the math element; that source is the readable short form.
-        rendered.querySelectorAll('.katex').forEach((formula) => {
-            const texSource = Array.from(formula.querySelector('math')?.childNodes ?? [])
-                .filter((node) => node.nodeType === Node.TEXT_NODE)
-                .map((node) => node.textContent)
-                .join('');
-            formula.replaceWith(texSource);
-        });
+        const rendered = new DOMParser().parseFromString(await this.markdownRenderer.render(removeCitationBlocks(markdown)), 'text/html');
+        replaceFormulasByText(rendered);
         // Markdown puts a line break between blocks, so the text of the whole message keeps them apart; every labelled block, also one
         // inside a list, is swapped for its label key between two marks, and splitting there leaves label keys at the odd positions.
         rendered.querySelectorAll('pre, table').forEach((block) => block.replaceWith(`${LABEL_MARK}${BLOCK_LABELS[block.tagName]}${LABEL_MARK}`));

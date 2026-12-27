@@ -682,10 +682,10 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldLimitPlantUmlDiagrams() throws Exception {
         StringBuilder markdown = new StringBuilder();
-        for (int i = 0; i < 11; i++) {
+        for (int i = 0; i < 51; i++) {
             String source = "@startuml\n!pragma layout smetana\nclass C" + i + "\n@enduml";
             markdown.append(source).append("\n\n");
-            if (i < 10) {
+            if (i < 50) {
                 expectDiagram(source, false);
             }
         }

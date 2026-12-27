@@ -24,6 +24,8 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAndDropAnswerDTO;
@@ -37,8 +39,6 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryRenderRequestDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryRenderRequestDTO.MathSizeDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
-import de.tum.cit.aet.artemis.exercise.service.MathRenderingService;
 
 /**
  * Builds the request for the exam PDF renderer service from a document and writes it as JSON.

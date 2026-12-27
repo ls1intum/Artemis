@@ -15,11 +15,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
 
 import de.tum.cit.aet.artemis.core.service.FileService;
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService.Outcome;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.MathMode;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
-import de.tum.cit.aet.artemis.exercise.service.MathRenderingService.Outcome;
 import de.tum.cit.aet.artemis.programming.service.PlantUmlService;
 
 class ProblemStatementRenderingMathTest {
@@ -31,7 +33,7 @@ class ProblemStatementRenderingMathTest {
     private final StaticMessageSource messages = new StaticMessageSource();
 
     private final ProblemStatementRenderingService service = new ProblemStatementRenderingService(diagrams, JsonObjectMapper.get(), messages, mock(FileService.class),
-            "https://artemis.example.org", "", math, true);
+            "https://artemis.example.org", "", new MarkdownRenderingService(math, messages, "https://artemis.example.org", ""), true);
 
     @Test
     void omittedModePreservesLegacyOutputAndRestoresCode() {

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.exercise.service;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
@@ -27,8 +27,8 @@ import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
 import de.tum.cit.aet.artemis.core.util.InFlightRequests;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
 
 /** Shares one private renderer between HTML and the PDF writer. Only LaTeX bodies leave Artemis. */
 @Lazy

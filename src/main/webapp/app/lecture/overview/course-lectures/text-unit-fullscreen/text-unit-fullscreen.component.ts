@@ -11,7 +11,7 @@ import { EMPTY } from 'rxjs';
 import { catchError, finalize, switchMap, tap } from 'rxjs/operators';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { ScienceEventType } from 'app/foundation/science/science.model';
 import { onError } from 'app/foundation/util/global.utils';
@@ -28,7 +28,7 @@ import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.mode
  */
 @Component({
     selector: 'jhi-text-unit-fullscreen',
-    imports: [FaIconComponent, RouterLink, TranslateDirective, TumAetUiButtonDirective],
+    imports: [FaIconComponent, MarkdownDirective, RouterLink, TranslateDirective, TumAetUiButtonDirective],
     templateUrl: './text-unit-fullscreen.component.html',
     styleUrl: './text-unit-fullscreen.component.css',
     encapsulation: ViewEncapsulation.None,
@@ -38,7 +38,6 @@ export class TextUnitFullscreenComponent implements OnInit {
     private readonly destroyRef = inject(DestroyRef);
     private readonly lectureService = inject(LectureService);
     private readonly alertService = inject(AlertService);
-    private readonly artemisMarkdown = inject(ArtemisMarkdownService);
     private readonly scienceService = inject(ScienceService);
 
     protected readonly faArrowLeft = faArrowLeft;
@@ -58,11 +57,6 @@ export class TextUnitFullscreenComponent implements OnInit {
             ? ['/courses', this.courseId(), 'tutorial-groups', 'tutorial-lectures', this.lectureId()]
             : ['/courses', this.courseId(), 'lectures', this.lectureId()],
     );
-
-    readonly formattedContent = computed(() => {
-        const content = this.textUnit()?.content;
-        return content ? this.artemisMarkdown.safeHtmlForMarkdown(content) : undefined;
-    });
 
     ngOnInit(): void {
         // The course id lives on a route above this one; the lecture and unit ids are ours.

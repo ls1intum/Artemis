@@ -37,6 +37,7 @@ import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.m
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ExampleSolutionInfo } from 'app/exercise/services/exercise.service';
 import { DiscussionSectionComponent } from 'app/communication/shared/discussion-section/discussion-section.component';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
@@ -58,6 +59,7 @@ import { ComprehensionCheckPanelComponent } from 'app/metis/overview/comprehensi
         ProblemStatementComponent,
         IrisBaseChatbotComponent,
         IrisLogoComponent,
+        MarkdownDirective,
         TranslateDirective,
         ResetRepoButtonComponent,
         ComplaintsStudentViewComponent,

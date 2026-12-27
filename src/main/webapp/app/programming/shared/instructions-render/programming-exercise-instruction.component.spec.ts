@@ -1,4 +1,3 @@
-import { setAllowedImageHosts } from 'app/foundation/util/image-host-policy.util';
 import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -387,21 +386,17 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         expect(comp.latestResult?.id).toBe(7);
     });
 
-    it('does not load an image in a task name from a host that the server does not allow', () => {
+    it('shows the formatted task name of the server without its icon and statistics', () => {
         const renderer = TestBed.inject(ProblemStatementRenderService);
         vi.spyOn(renderer, 'enabled').mockReturnValue(true);
         vi.spyOn(renderer, 'render').mockReturnValue(
-            of('<span class="artemis-task" data-test-ids="1" data-task-name="Sort &lt;img src=&quot;https://other.example.org/a.png&quot;&gt;">Sort</span>'),
+            of(
+                '<span class="artemis-task" data-test-ids="1" data-task-name="Sort `a`"><i class="fa fa-check"></i> Sort <code>a</code> <span class="artemis-task-stats">1 of 1 tests passing</span></span>',
+            ),
         );
-        setAllowedImageHosts('images.example.org');
-        try {
-            fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Statement' });
-            comp.updateMarkdown(true);
-        } finally {
-            setAllowedImageHosts(undefined);
-        }
-        expect(internals(comp).tasks()[0].taskName).toContain('Sort <img');
-        expect(internals(comp).tasks()[0].taskName).not.toContain('other.example.org');
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Statement' });
+        comp.updateMarkdown(true);
+        expect(internals(comp).tasks()).toMatchObject([{ taskName: 'Sort <code>a</code>', testIds: [1] }]);
     });
 
     it('keeps task anchors and discards late server previews', () => {
@@ -415,7 +410,7 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'current' });
         comp.updateMarkdown(true);
         expect(comp['renderedMarkdown']()).toContain('current');
-        current.next('<span class="artemis-task" data-test-ids="11,12" data-task-name="Add">ok</span>');
+        current.next('<span class="artemis-task" data-test-ids="11,12" data-task-name="Add">Add</span>');
         old.next('<span class="artemis-task" data-test-ids="8" data-task-name="Stale">bad</span>');
         expect(internals(comp).tasks()).toHaveLength(1);
         expect(internals(comp).tasks()[0]).toMatchObject({ id: 0, taskName: 'Add', testIds: [11, 12] });

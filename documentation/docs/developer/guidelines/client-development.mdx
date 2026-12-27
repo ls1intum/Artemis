@@ -265,8 +265,8 @@ the text alternative, or give decorative or already described images `alt=""`.
 ### Rendering Markdown and user-provided text
 
 Interpolate plain text with `{{ text }}`, including plain text from a language model. For Markdown in a template,
-use `<div [jhiMarkdown]="text"></div>`. The directive loads the renderer on demand.
-For conversion in code use `ArtemisMarkdownService` or `htmlForMarkdown`. Never pass raw user markup
+use `<div [jhiMarkdown]="text"></div>`. The server renders the text, and all texts of a page share one request.
+The browser renders it only if the server cannot. In code use `MarkdownRenderService`, not `htmlForMarkdown`, which is only the fallback. Never pass raw user markup
 to a hand-built `[innerHTML]` binding.
 
 `htmlForMarkdown` removes form controls, stylesheets and document-level elements. It strips inline styles

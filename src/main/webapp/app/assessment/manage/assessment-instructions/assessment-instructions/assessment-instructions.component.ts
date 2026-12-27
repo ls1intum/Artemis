@@ -1,6 +1,5 @@
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { Component, computed, effect, inject, input, model } from '@angular/core';
-import { SafeHtml } from '@angular/platform-browser';
 import type { UMLDiagramType } from '@tumaet/apollon';
 import { UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { SecureLinkDirective } from 'app/assessment/manage/secure-link.directive';
@@ -17,7 +16,7 @@ import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { parseJson } from 'app/foundation/util/json.util';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { ExpandableSectionComponent } from '../expandable-section/expandable-section.component';
@@ -31,6 +30,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     imports: [
         ExerciseStatementStylesDirective,
         ProblemStatementDirective,
+        MarkdownDirective,
         ExpandableSectionComponent,
         StructuredGradingInstructionsAssessmentLayoutComponent,
         ProgrammingExerciseInstructionComponent,
@@ -43,7 +43,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     ],
 })
 export class AssessmentInstructionsComponent {
-    private markdownService = inject(ArtemisMarkdownService);
     private readonly selectionService = inject(GradingInstructionSelectionService);
 
     readonly exercise = input.required<Exercise>();
@@ -71,11 +70,6 @@ export class AssessmentInstructionsComponent {
         return { applied: instructions.filter((instruction) => instruction.id !== undefined && applied.has(instruction.id)).length, total: instructions.length };
     });
 
-    readonly gradingInstructions = computed(() => {
-        const exercise = this.exercise();
-        return exercise.gradingInstructions ? this.markdownService.safeHtmlForMarkdown(exercise.gradingInstructions) : undefined;
-    });
-
     readonly programmingExercise = computed<ProgrammingExercise | undefined>(() => {
         const exercise = this.exercise();
         return exercise.type === ExerciseType.PROGRAMMING ? exercise : undefined;
@@ -98,23 +92,18 @@ export class AssessmentInstructionsComponent {
         return undefined;
     });
 
-    readonly sampleSolutionExplanation = computed<SafeHtml | undefined>(() => {
+    readonly sampleSolutionExplanation = computed<string | undefined>(() => {
         const exercise = this.exercise();
-        let sampleSolutionMarkdown: string | undefined;
-
         switch (exercise.type) {
             case ExerciseType.MODELING:
-                sampleSolutionMarkdown = (exercise as ModelingExercise).exampleSolutionExplanation;
-                break;
+                return (exercise as ModelingExercise).exampleSolutionExplanation;
             case ExerciseType.TEXT:
-                sampleSolutionMarkdown = (exercise as TextExercise).exampleSolution;
-                break;
+                return (exercise as TextExercise).exampleSolution;
             case ExerciseType.FILE_UPLOAD:
-                sampleSolutionMarkdown = (exercise as FileUploadExercise).exampleSolution;
-                break;
+                return (exercise as FileUploadExercise).exampleSolution;
+            default:
+                return undefined;
         }
-
-        return sampleSolutionMarkdown ? this.markdownService.safeHtmlForMarkdown(sampleSolutionMarkdown) : undefined;
     });
 
     constructor() {

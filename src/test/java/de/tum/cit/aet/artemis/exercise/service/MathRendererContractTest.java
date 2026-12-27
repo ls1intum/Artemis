@@ -11,6 +11,8 @@ import org.springframework.context.support.StaticMessageSource;
 import org.springframework.web.client.RestClient;
 
 import de.tum.cit.aet.artemis.core.service.FileService;
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.MathMode;
 import de.tum.cit.aet.artemis.programming.service.PlantUmlService;
@@ -25,7 +27,8 @@ class MathRendererContractTest {
         var math = new MathRenderingService(RestClient.builder().build(), mapper, System.getenv("ARTEMIS_MATH_TEST_URL"));
         var messages = new StaticMessageSource();
         messages.addMessage("exercise.problemStatement.noResult", Locale.ENGLISH, "No result");
-        var service = new ProblemStatementRenderingService(mock(PlantUmlService.class), mapper, messages, mock(FileService.class), "https://artemis.example.org", "", math, true);
+        var service = new ProblemStatementRenderingService(mock(PlantUmlService.class), mapper, messages, mock(FileService.class), "https://artemis.example.org", "",
+                new MarkdownRenderingService(math, messages, "https://artemis.example.org", ""), true);
         String statement = """
                 ## Linear transformations
 

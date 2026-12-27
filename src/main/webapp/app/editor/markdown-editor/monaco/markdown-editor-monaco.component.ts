@@ -55,7 +55,8 @@ import { CdkDrag, CdkDragMove, Point } from '@angular/cdk/drag-drop';
 import { TextEditorDomainAction } from 'app/editor/monaco-editor/model/actions/text-editor-domain-action.model';
 import { TextEditorDomainActionWithOptions } from 'app/editor/monaco-editor/model/actions/text-editor-domain-action-with-options.model';
 import { MonacoEditorOptionPreset } from 'app/editor/monaco-editor/model/monaco-editor-option-preset.model';
-import { Subscription, of, switchMap, timer } from 'rxjs';
+import { Subscription, from, of, switchMap, timer } from 'rxjs';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
 import type { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, Router } from '@angular/router';
@@ -155,6 +156,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     private readonly translateService = inject(TranslateService);
     private readonly fileUploaderService = inject(FileUploaderService);
     private readonly artemisMarkdown = inject(ArtemisMarkdownService);
+    private readonly markdownRenderer = inject(MarkdownRenderService);
     protected readonly artemisIntelligenceService = inject(ArtemisIntelligenceService); // used in template
     private readonly viewContainerRef = inject(ViewContainerRef);
     private readonly exerciseReviewCommentService = inject(ExerciseReviewCommentService);
@@ -908,7 +910,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
         this.previewSubscription?.unsubscribe();
         if (this.showDefaultPreview()) {
             const renderer = this.statementPreviewRenderer();
-            const serverPreview = markdown && renderer && renderer.enabled();
+            const serverPreview = markdown && (renderer ?? this.markdownRenderer).enabled();
             // The formatted preview of the same text stays until the server answers. The class shows a new text as Markdown only if that takes long.
             if (serverPreview && markdown !== this.previewedMarkdown) {
                 const pending = document.createElement('pre');
@@ -916,9 +918,9 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
                 pending.textContent = markdown;
                 this.defaultPreviewHtml.set(pending.outerHTML);
             }
-            const render = serverPreview ? timer(600).pipe(switchMap(() => renderer.render(markdown))) : of(undefined);
+            const render = serverPreview ? timer(600).pipe(switchMap(() => (renderer ? renderer.render(markdown) : from(this.markdownRenderer.render(markdown))))) : of(undefined);
             this.previewSubscription = render.subscribe((html) => {
-                // The statement service has extracted and sanitized the body with DOMPurify.
+                // The services sanitize the HTML of the server with DOMPurify.
                 this.defaultPreviewHtml.set(html === undefined ? this.artemisMarkdown.safeHtmlForMarkdown(markdown) : this.statementSanitizer.bypassSecurityTrustHtml(html)); // NOSONAR // nosemgrep
                 this.previewedMarkdown = markdown;
                 this.onDefaultPreviewHtmlChanged.emit(this.defaultPreviewHtml());

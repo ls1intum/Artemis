@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -17,8 +17,8 @@ describe('CourseDetailListComponent', () => {
         fixture.componentRef.setInput('details', [
             { type: DetailType.Text, title: 'points', data: { text: 100 } },
             undefined,
-            { type: DetailType.Markdown, title: 'conduct', data: { innerHtml: '<p>Be kind</p>' } },
-            { type: DetailType.Markdown, title: 'welcome', data: { innerHtml: undefined } },
+            { type: DetailType.Markdown, title: 'conduct', data: { markdown: 'Be **kind**' } },
+            { type: DetailType.Markdown, title: 'welcome', data: { markdown: undefined } },
         ]);
         await fixture.whenStable();
 
@@ -26,6 +26,9 @@ describe('CourseDetailListComponent', () => {
         expect([...element.querySelectorAll('dt')].map((name) => name.textContent?.trim())).toEqual(['points', 'welcome']);
         expect(element.querySelector('#detail-value-points')?.textContent).toContain('100');
         expect(element.querySelector('#detail-value-welcome jhi-no-data')).toBeTruthy();
-        expect(element.querySelector('jhi-form-fold #detail-value-conduct')?.textContent).toBe('Be kind');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(element.querySelector('jhi-form-fold #detail-value-conduct strong')?.textContent).toBe('kind');
+        });
     });
 });

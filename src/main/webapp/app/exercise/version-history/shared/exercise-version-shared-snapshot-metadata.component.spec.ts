@@ -24,7 +24,7 @@ describe('ExerciseVersionSharedSnapshotMetadataComponent', () => {
             mode: 'INDIVIDUAL' as any,
             categories: ['algorithms'],
             problemStatement: 'Hello **world**',
-            gradingInstructions: 'Use tests',
+            gradingInstructions: 'Use _tests_',
         });
         fixture.detectChanges();
     });
@@ -37,6 +37,13 @@ describe('ExerciseVersionSharedSnapshotMetadataComponent', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('.markdown-block--problem strong')?.textContent).toBe('world');
+        });
+    });
+
+    it('formats the grading instructions of the version', async () => {
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.markdown-block em')?.textContent).toBe('tests');
         });
     });
 

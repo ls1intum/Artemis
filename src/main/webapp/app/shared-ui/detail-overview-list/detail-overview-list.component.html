@@ -53,8 +53,8 @@
                     }
                     @case (DetailType.Markdown) {
                         <dd id="detail-value-{{ detail.title }}">
-                            @if (detail.data.innerHtml) {
-                                <div class="p-4 border border-(--tumaet-ui-border-color) markdown-preview" [innerHTML]="detail.data.innerHtml"></div>
+                            @if (detail.data.markdown) {
+                                <div class="p-4 border border-(--tumaet-ui-border-color) markdown-preview" [jhiMarkdown]="detail.data.markdown"></div>
                             } @else if (detail.data.problemStatement) {
                                 <div
                                     class="p-4 border border-(--tumaet-ui-border-color) markdown-preview"

@@ -71,6 +71,16 @@ describe('ExamStartInformationComponent', () => {
         expect(component.startDate).toEqual(exam.startDate);
     });
 
+    it('should render the start text of the exam', async () => {
+        exam.startText = 'Read **carefully**';
+        fixture.componentRef.setInput('exam', exam);
+        fixture.componentRef.setInput('studentExam', studentExam);
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.markdown-preview strong')?.textContent).toBe('carefully');
+        });
+    });
+
     it('should return undefined if the exam is not set', () => {
         const examNoStartDate = { ...exam, startDate: undefined } as Exam;
         fixture.componentRef.setInput('exam', examNoStartDate);

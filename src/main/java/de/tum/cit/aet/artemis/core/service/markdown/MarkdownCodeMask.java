@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.exercise.service;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
 import java.util.ArrayDeque;
 import java.util.List;
@@ -17,7 +17,33 @@ public final class MarkdownCodeMask {
 
     private static final Parser PARSER = Parser.builder().extensions(List.of(TablesExtension.create())).includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build();
 
+    private static final String PLACEHOLDER_PREFIX = "\u0000CODE_BLOCK_";
+
+    private static final String PLACEHOLDER_SUFFIX = "\u0000";
+
     private MarkdownCodeMask() {
+    }
+
+    /**
+     * Replace each code span or block with a placeholder that {@link #restore} understands.
+     *
+     * @param markdown the original Markdown, without NUL characters
+     * @param code     the list to append the original code fragments to
+     * @return the text with code masked
+     */
+    public static String mask(String markdown, List<String> code) {
+        return mask(markdown, code, index -> PLACEHOLDER_PREFIX + index + PLACEHOLDER_SUFFIX);
+    }
+
+    /**
+     * Puts the code back that {@link #mask(String, List)} took out.
+     *
+     * @param text the text with placeholders
+     * @param code the code fragments
+     * @return the text with its code
+     */
+    public static String restore(String text, List<String> code) {
+        return IndexedPlaceholders.replaceAll(text, PLACEHOLDER_PREFIX, PLACEHOLDER_SUFFIX, code.size(), code::get);
     }
 
     /**

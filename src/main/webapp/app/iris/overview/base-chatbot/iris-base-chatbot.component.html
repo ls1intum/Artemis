@@ -339,7 +339,7 @@
                                                     <span
                                                         class="bubble-content"
                                                         [jhiMarkdown]="(content | as: IrisTextMessageContent).textContent!"
-                                                        [markdownLineBreaks]="true"
+                                                        markdownFormat="LINE_BREAKS"
                                                         (markdownRendered)="onMessageMarkdownRendered()"
                                                     ></span>
                                                 }
@@ -430,7 +430,7 @@
                         @if (liveAssistantDraft()) {
                             <div class="llm-message-wrapper streaming-draft-wrapper">
                                 <div class="bubble-left streaming-draft-bubble">
-                                    <jhi-iris-citation-text [text]="displayedLiveAssistantDraftText()" [citationInfo]="citationInfo()" />
+                                    <jhi-iris-citation-text [text]="displayedLiveAssistantDraftText()" [live]="true" [citationInfo]="citationInfo()" />
                                     <div class="streaming-draft-meta" aria-hidden="true">
                                         <fa-icon [icon]="faCircleNotch" [animation]="reducedMotion() ? undefined : 'spin'" />
                                     </div>

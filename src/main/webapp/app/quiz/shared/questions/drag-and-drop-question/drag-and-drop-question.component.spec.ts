@@ -10,7 +10,6 @@ import { DragAndDropQuestionUtil } from 'app/quiz/shared/service/drag-and-drop-q
 import { DragAndDropQuestionComponent } from 'app/quiz/shared/questions/drag-and-drop-question/drag-and-drop-question.component';
 import { DragItemComponent } from 'app/quiz/shared/questions/drag-and-drop-question/drag-item/drag-item.component';
 import { QuizScoringInfoStudentModalComponent } from 'app/quiz/shared/questions/quiz-scoring-infostudent-modal/quiz-scoring-info-student-modal.component';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
 import { CdkDragDrop, CdkDropList, DragDropModule } from '@angular/cdk/drag-drop';
@@ -24,7 +23,6 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 describe('DragAndDropQuestionComponent', () => {
     let fixture: ComponentFixture<DragAndDropQuestionComponent>;
     let comp: DragAndDropQuestionComponent;
-    let markdownService: ArtemisMarkdownService;
     let dragAndDropQuestionUtil: DragAndDropQuestionUtil;
     const reset = () => {
         const question = new DragAndDropQuestion();
@@ -56,7 +54,6 @@ describe('DragAndDropQuestionComponent', () => {
                 fixture = TestBed.createComponent(DragAndDropQuestionComponent);
                 comp = fixture.componentInstance;
                 reset();
-                markdownService = TestBed.inject(ArtemisMarkdownService);
                 dragAndDropQuestionUtil = fixture.debugElement.injector.get(DragAndDropQuestionUtil);
             });
     });
@@ -65,22 +62,19 @@ describe('DragAndDropQuestionComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should update html when question changes', () => {
+    it('should render the Markdown of the question when it changes', async () => {
         vi.spyOn(comp, 'hideSampleSolution');
         const question = new DragAndDropQuestion();
-        question.text = 'Test text';
+        question.text = 'Test **text**';
         question.hint = 'Test hint';
-        question.explanation = 'Test explanation';
-        const markdownSpy = vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockImplementation((arg) => `${arg}markdown`);
         fixture.componentRef.setInput('question', question);
         fixture.changeDetectorRef.detectChanges();
-        expect(markdownSpy).toHaveBeenCalledWith(question.text);
-        expect(markdownSpy).toHaveBeenCalledWith(question.text);
-        expect(markdownSpy).toHaveBeenCalledWith(question.text);
-        expect(comp.renderedQuestion()).toBeDefined();
-        expect(comp.renderedQuestion().text).toBe(`${question.text}markdown`);
-        expect(comp.renderedQuestion().hint).toBe(`${question.hint}markdown`);
-        expect(comp.renderedQuestion().explanation).toBe(`${question.explanation}markdown`);
+        const element: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            fixture.changeDetectorRef.detectChanges();
+            expect(element.querySelector('.question-title-display + p')?.innerHTML).toBe('<p>Test <strong>text</strong></p>');
+            expect(element.querySelector('.hint > div')?.innerHTML).toBe('<p>Test hint</p>');
+        });
         expect(comp.hideSampleSolution).toHaveBeenCalledOnce();
         expect(comp.showingSampleSolution()).toBeFalsy();
     });

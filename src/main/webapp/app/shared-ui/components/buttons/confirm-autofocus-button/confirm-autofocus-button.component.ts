@@ -5,7 +5,7 @@ import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { TumAetUiButtonDirective, TumAetUiButtonSeverity, TumAetUiButtonSize } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -13,7 +13,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-confirm-button',
     templateUrl: './confirm-autofocus-button.component.html',
-    imports: [TumAetUiButtonDirective, TumAetUiDialogComponent, TumAetUiTooltipDirective, FaIconComponent, TranslateDirective, ArtemisTranslatePipe],
+    imports: [TumAetUiButtonDirective, TumAetUiDialogComponent, TumAetUiTooltipDirective, FaIconComponent, TranslateDirective, ArtemisTranslatePipe, MarkdownDirective],
 })
 export class ConfirmAutofocusButtonComponent {
     readonly icon = input<IconProp>();
@@ -33,7 +33,6 @@ export class ConfirmAutofocusButtonComponent {
 
     protected readonly visible = signal(false);
     protected readonly faCircleNotch = faCircleNotch;
-    protected readonly markdown = computed(() => htmlForMarkdown(this.confirmationText()));
     protected readonly severity = computed<TumAetUiButtonSeverity>(() => {
         switch (this.btnType()) {
             case ButtonType.ERROR:

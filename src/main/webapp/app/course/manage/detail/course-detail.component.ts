@@ -18,7 +18,6 @@ import { OrganizationManagementService } from 'app/admin/organization-management
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { DetailOverviewSection, DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { Detail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { CourseDetailDoughnutChartComponent } from './course-detail-doughnut-chart.component';
 import { CourseDetailListComponent } from './course-detail-list.component';
@@ -65,7 +64,6 @@ export class CourseDetailComponent implements OnInit, OnDestroy {
     private accountService = inject(AccountService);
     private irisSettingsService = inject(IrisSettingsService);
     private router = inject(Router);
-    private markdownService = inject(ArtemisMarkdownService);
     private destroyRef = inject(DestroyRef);
 
     private readonly translateService = inject(TranslateService);
@@ -343,7 +341,7 @@ export class CourseDetailComponent implements OnInit, OnDestroy {
                 {
                     type: DetailType.Markdown,
                     title: 'artemisApp.course.enrollmentConfirmationMessage',
-                    data: { innerHtml: this.markdownService.safeHtmlForMarkdown(currentCourse.enrollmentConfirmationMessage) },
+                    data: { markdown: currentCourse.enrollmentConfirmationMessage },
                 },
             );
         }
@@ -368,7 +366,7 @@ export class CourseDetailComponent implements OnInit, OnDestroy {
                 {
                     type: DetailType.Markdown,
                     title: 'artemisApp.course.courseCommunicationSetting.messagingEnabled.codeOfConduct',
-                    data: { innerHtml: this.markdownService.safeHtmlForMarkdown(currentCourse?.courseInformationSharingMessagingCodeOfConduct) },
+                    data: { markdown: currentCourse?.courseInformationSharingMessagingCodeOfConduct },
                 },
             ],
         };

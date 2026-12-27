@@ -4,13 +4,13 @@ import { InformationBox, InformationBoxComponent, InformationBoxContent } from '
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import dayjs from 'dayjs/esm';
-import { SafeHtml } from '@angular/platform-browser';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { StudentExamWorkingTimeComponent } from 'app/exam/overview/student-exam-working-time/student-exam-working-time.component';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 
 @Component({
     selector: 'jhi-exam-start-information',
-    imports: [InformationBoxComponent, StudentExamWorkingTimeComponent, ArtemisDatePipe],
+    imports: [InformationBoxComponent, MarkdownDirective, StudentExamWorkingTimeComponent, ArtemisDatePipe],
     templateUrl: './exam-start-information.component.html',
 })
 export class ExamStartInformationComponent {
@@ -18,7 +18,6 @@ export class ExamStartInformationComponent {
 
     readonly exam = input<Exam>(undefined!);
     readonly studentExam = input<StudentExam>(undefined!);
-    readonly formattedStartText = input<SafeHtml>();
 
     totalPoints?: number;
     totalWorkingTimeInMinutes?: number;

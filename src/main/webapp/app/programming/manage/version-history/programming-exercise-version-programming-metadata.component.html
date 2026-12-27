@@ -178,7 +178,7 @@
         <div class="metadata-subsection">
             <span class="metadata-subsection__label" jhiTranslate="artemisApp.programmingExercise.script"></span>
             @if (buildScript(); as buildScript) {
-                <div class="markdown-block markdown-preview" [innerHTML]="buildScript"></div>
+                <div class="markdown-block markdown-preview" [jhiMarkdown]="buildScript"></div>
             } @else {
                 <div class="markdown-block markdown-block--empty" jhiTranslate="artemisApp.programmingExercise.versionHistory.snapshot.noBuildScript"></div>
             }

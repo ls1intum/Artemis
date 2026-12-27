@@ -89,6 +89,17 @@ public record ImageHostPolicy(List<String> allowedHosts, @Nullable String server
                 image.remove();
             }
         });
+        root.select("video[poster]").forEach(video -> {
+            if (!allows(video.attr("poster"))) {
+                video.removeAttr("poster");
+            }
+        });
+        root.select("source[srcset]").forEach(source -> {
+            // Each candidate is an address with an optional size
+            if (!Arrays.stream(source.attr("srcset").split(",")).allMatch(candidate -> allows(candidate.trim().split("\\s+")[0]))) {
+                source.remove();
+            }
+        });
     }
 
     private static boolean matches(String allowed, String host) {

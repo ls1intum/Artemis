@@ -72,7 +72,7 @@ class RateLimitConfigurationServiceTest {
 
         int rpm = configurationService.getEffectiveRpm(RateLimitType.AUTHENTICATION);
 
-        assertThat(rpm).isEqualTo(RateLimitType.AUTHENTICATION.getDefaultRpm()); // 30
+        assertThat(rpm).isEqualTo(RateLimitType.AUTHENTICATION.getDefaultRpm()); // 300
     }
 
     @Test

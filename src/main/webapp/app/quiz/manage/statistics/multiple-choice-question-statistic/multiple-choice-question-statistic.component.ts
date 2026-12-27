@@ -1,7 +1,6 @@
-import { Component, inject, signal } from '@angular/core';
-import { SafeHtml } from '@angular/platform-browser';
+import { Component } from '@angular/core';
 import { QuizStatisticUtil } from 'app/quiz/shared/service/quiz-statistic-util.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { MultipleChoiceQuestionStatistic } from 'app/quiz/shared/entities/multiple-choice-question-statistic.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { QuizQuestionStatisticResponse } from 'app/quiz/manage/statistics/quiz-statistics-response.model';
@@ -21,13 +20,10 @@ import { TumAetUiBarChartComponent } from '@tumaet/ui-angular/chart';
     templateUrl: './multiple-choice-question-statistic.component.html',
     styleUrls: ['../quiz-point-statistic/quiz-point-statistic.component.css'],
     providers: [QuizStatisticUtil],
-    imports: [TranslateDirective, TumAetUiBarChartComponent, TumAetUiButtonDirective, FaIconComponent, QuizStatisticsFooterComponent, ArtemisTranslatePipe],
+    imports: [TranslateDirective, TumAetUiBarChartComponent, TumAetUiButtonDirective, FaIconComponent, QuizStatisticsFooterComponent, ArtemisTranslatePipe, MarkdownDirective],
 })
 export class MultipleChoiceQuestionStatisticComponent extends QuestionStatisticComponent {
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     declare question: MultipleChoiceQuestion;
-
-    readonly answerTextRendered = signal<SafeHtml[]>(undefined!);
 
     // Icons
     faSync = faSync;
@@ -42,9 +38,6 @@ export class MultipleChoiceQuestionStatisticComponent extends QuestionStatisticC
 
         // load Layout only at the opening (not if the websocket refreshed the data)
         if (!refresh) {
-            // render Markdown-text
-            this.questionTextRendered = this.artemisMarkdown.safeHtmlForMarkdown(this.question.text);
-            this.answerTextRendered.set(this.question.answerOptions!.map((answer) => this.artemisMarkdown.safeHtmlForMarkdown(answer.text)));
             this.loadLayout();
         }
         this.loadData();

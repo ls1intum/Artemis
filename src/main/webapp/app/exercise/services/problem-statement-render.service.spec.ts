@@ -149,13 +149,6 @@ describe('ProblemStatementRenderService', () => {
         expect(result).toContain('<span class="hljs-keyword">public</span>');
     });
 
-    it('renders a statement with its own SVG elements locally', () => {
-        const callback = vi.fn();
-        service.render('Look: <svg viewBox="0 0 1 1"></svg>').subscribe(callback);
-        http.expectNone(endpoint);
-        expect(callback).toHaveBeenCalledExactlyOnceWith(undefined);
-    });
-
     it('does not send over-limit Markdown', () => {
         service.render('x'.repeat(100001)).subscribe();
         http.expectNone(endpoint);
@@ -265,14 +258,8 @@ describe('ProblemStatementRenderService', () => {
         req.flush(output);
     });
 
-    it('does not silently truncate more than 100 test results or attempt a 31st request', () => {
-        service.render('abc', { feedbacks: Array.from({ length: 101 }, (_, id) => ({ testCase: { id }, positive: true })) }).subscribe();
-        http.expectNone(endpoint);
-        for (let i = 0; i < 30; i++) {
-            service.render('statement ' + i).subscribe();
-            http.expectOne(endpoint).flush(output);
-        }
-        service.render('one more').subscribe();
+    it('does not silently truncate more than 1000 test results', () => {
+        service.render('abc', { feedbacks: Array.from({ length: 1001 }, (_, id) => ({ testCase: { id }, positive: true })) }).subscribe();
         http.expectNone(endpoint);
     });
 

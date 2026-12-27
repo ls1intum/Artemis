@@ -17,7 +17,7 @@
                                     @for (element of textPart; track element) {
                                         <div class="short-answer-question-display__statistic-element">
                                             @if (!shortAnswerQuestionUtil.isInputField(element)) {
-                                                <div [innerHTML]="element"></div>
+                                                <div [jhiMarkdown]="element"></div>
                                             }
                                             @if (shortAnswerQuestionUtil.isInputField(element) && !showSolution) {
                                                 <div class="short-answer-question-container">

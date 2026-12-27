@@ -5,10 +5,9 @@ import { readFileSync } from 'node:fs';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MultipleChoiceQuestionComponent } from 'app/quiz/shared/questions/multiple-choice-question/multiple-choice-question.component';
 import { MockComponent, MockPipe } from 'ng-mocks';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { QuizScoringInfoStudentModalComponent } from 'app/quiz/shared/questions/quiz-scoring-infostudent-modal/quiz-scoring-info-student-modal.component';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
-import { SafeHtml } from '@angular/platform-browser';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { ScoringType } from 'app/quiz/shared/entities/quiz-question.model';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -17,16 +16,14 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 describe('MultipleChoiceQuestionComponent', () => {
     let fixture: ComponentFixture<MultipleChoiceQuestionComponent>;
     let component: MultipleChoiceQuestionComponent;
-    let artemisMarkdownService: ArtemisMarkdownService;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
             imports: [FontAwesomeModule, MultipleChoiceQuestionComponent, MockPipe(ArtemisTranslatePipe), MockComponent(QuizScoringInfoStudentModalComponent)],
-            providers: [ArtemisMarkdownService, { provide: TranslateService, useClass: MockTranslateService }],
+            providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
         fixture = TestBed.createComponent(MultipleChoiceQuestionComponent);
         component = fixture.componentInstance;
-        artemisMarkdownService = TestBed.inject(ArtemisMarkdownService);
         fixture.componentRef.setInput('selectedAnswerOptions', []);
     });
 
@@ -34,72 +31,90 @@ describe('MultipleChoiceQuestionComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should update rendered question and answer with html when question is set', () => {
-        expect(component).not.toBeNull();
+    const element = (): HTMLElement => fixture.nativeElement;
 
-        const question: MultipleChoiceQuestion = {
-            id: 1,
-            text: 'some-text',
-            hint: 'some-hint',
-            explanation: 'some-explanation',
-            exportQuiz: false,
-            randomizeOrder: true,
-            invalid: false,
-            answerOptions: [{ id: 1, explanation: 'answer-explanation', hint: 'answer-hint', text: 'answer-text', invalid: false }],
-        };
-
-        fixture.componentRef.setInput('question', question);
-        fixture.changeDetectorRef.detectChanges();
-
-        expect(component.renderedQuestion().text).toEqual(artemisMarkdownService.safeHtmlForMarkdown(question.text));
-        expect(component.renderedQuestion().hint).toEqual(artemisMarkdownService.safeHtmlForMarkdown(question.hint));
-        expect(component.renderedQuestion().explanation).toEqual(artemisMarkdownService.safeHtmlForMarkdown(question.explanation));
-        expect(component.renderedQuestion().renderedSubElements).toHaveLength(1);
-
-        const expectedAnswer = question.answerOptions![0];
-        const renderedAnswer = component.renderedQuestion().renderedSubElements[0];
-        expect(safeHtmlToString(renderedAnswer.text)).toEqual(toHtml(expectedAnswer.text!));
-        expect(safeHtmlToString(renderedAnswer.hint)).toEqual(toHtml(expectedAnswer.hint!));
-        expect(safeHtmlToString(renderedAnswer.explanation)).toEqual(toHtml(expectedAnswer.explanation!));
-        expect(renderedAnswer.renderedSubElements).toHaveLength(0);
-    });
-
-    it('should update rendered question and answer with empty strings when question/answer values are undefined', () => {
-        expect(component).not.toBeNull();
-
-        const question: MultipleChoiceQuestion = {
-            text: 'some-text',
-            hint: undefined,
-            exportQuiz: false,
-            randomizeOrder: true,
-            invalid: false,
-            answerOptions: [{ explanation: 'answer-explanation', text: 'false', invalid: false }],
-        };
-
-        fixture.componentRef.setInput('question', question);
-        fixture.changeDetectorRef.detectChanges();
-        expect(component.renderedQuestion().text).toEqual(artemisMarkdownService.safeHtmlForMarkdown(question.text));
-        expect(component.renderedQuestion().hint).toBe('');
-        expect(component.renderedQuestion().explanation).toBe('');
-        expect(component.renderedQuestion().renderedSubElements).toHaveLength(1);
-
-        const expectedAnswer = question.answerOptions![0];
-        const renderedAnswer = component.renderedQuestion().renderedSubElements[0];
-        expect(safeHtmlToString(renderedAnswer.explanation)).toEqual(toHtml(expectedAnswer.explanation!));
-        expect(safeHtmlToString(renderedAnswer.text)).toEqual(toHtml(expectedAnswer.text!));
-        expect(safeHtmlToString(renderedAnswer.hint)).toBe('');
-    });
-
-    function toHtml(value: string) {
-        return `<p>${value}</p>`;
+    async function waitForHtml(html: () => string | undefined, expected: string): Promise<void> {
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(html()).toBe(expected);
+        });
     }
 
-    function safeHtmlToString(safeHtml: SafeHtml) {
-        if (safeHtml && 'changingThisBreaksApplicationSecurity' in safeHtml) {
-            return safeHtml.changingThisBreaksApplicationSecurity;
-        }
-        return '';
+    function openTooltip(trigger: Element): void {
+        ['pointerenter', 'mouseenter', 'mouseover'].forEach((type) => trigger.dispatchEvent(new MouseEvent(type, { bubbles: true })));
     }
+
+    const tooltipHtml = () => document.querySelector('[role="tooltip"] div')?.innerHTML;
+
+    const questionWithMarkdown: MultipleChoiceQuestion = {
+        id: 1,
+        text: 'some **text**',
+        hint: 'some *hint*',
+        explanation: 'some-explanation',
+        exportQuiz: false,
+        randomizeOrder: true,
+        invalid: false,
+        answerOptions: [
+            { id: 1, explanation: 'answer-explanation', hint: 'answer-hint', text: 'answer `text`', invalid: false },
+            { id: 2, text: 'false', invalid: false },
+        ],
+    };
+
+    it('should render the Markdown of the question and its answers', async () => {
+        fixture.componentRef.setInput('question', questionWithMarkdown);
+        fixture.detectChanges();
+
+        await waitForHtml(() => element().querySelector('.mc-question > p')?.innerHTML, '<p>some <strong>text</strong></p>');
+        await waitForHtml(() => element().querySelector('#answer-option-0 .text')?.innerHTML, '<p>answer <code>text</code></p>');
+        await waitForHtml(() => element().querySelector('#answer-option-1 .text')?.innerHTML, '<p>false</p>');
+        expect(element().querySelector('#answer-option-0 .hint fa-icon')).not.toBeNull();
+        expect(element().querySelector('#answer-option-1 .hint fa-icon')).toBeNull();
+    });
+
+    it('should render the Markdown of the answers in the result', async () => {
+        fixture.componentRef.setInput('question', questionWithMarkdown);
+        fixture.componentRef.setInput('showResult', true);
+        fixture.detectChanges();
+
+        await waitForHtml(() => element().querySelector('#answer-option-0 .text')?.innerHTML, '<p>answer <code>text</code></p>');
+        expect(element().querySelectorAll('#answer-option-0 .hint fa-icon')).toHaveLength(2);
+        expect(element().querySelectorAll('#answer-option-1 .hint fa-icon')).toHaveLength(0);
+    });
+
+    it('should show the rendered hint in the tooltip', async () => {
+        fixture.componentRef.setInput('question', questionWithMarkdown);
+        fixture.detectChanges();
+        await waitForHtml(() => element().querySelector('.mc-question > .hint > div')?.innerHTML, '<p>some <em>hint</em></p>');
+
+        openTooltip(element().querySelector('.mc-question > .hint > span')!);
+
+        await waitForHtml(tooltipHtml, '<p>some <em>hint</em></p>');
+    });
+
+    it('should fill a tooltip that is already open when its text arrives', async () => {
+        const rendered = Promise.withResolvers<string>();
+        vi.spyOn(TestBed.inject(MarkdownRenderService), 'render').mockReturnValue(rendered.promise);
+        fixture.componentRef.setInput('question', questionWithMarkdown);
+        fixture.detectChanges();
+
+        openTooltip(element().querySelector('.mc-question > .hint > span')!);
+        await vi.waitFor(() => expect(tooltipHtml()).toContain('statement-source'));
+        rendered.resolve('<p>late hint</p>');
+
+        await waitForHtml(tooltipHtml, '<p>late hint</p>');
+    });
+
+    it('should not show the text of the previous question while the next one is rendered', async () => {
+        fixture.componentRef.setInput('question', questionWithMarkdown);
+        fixture.detectChanges();
+        await waitForHtml(() => element().querySelector('.mc-question > p')?.innerHTML, '<p>some <strong>text</strong></p>');
+
+        fixture.componentRef.setInput('question', { ...questionWithMarkdown, id: 2, text: 'next' });
+        fixture.detectChanges();
+
+        expect(element().querySelector('.mc-question > p')?.innerHTML).toBe('<span class="statement-source">next</span>');
+        await waitForHtml(() => element().querySelector('.mc-question > p')?.innerHTML, '<p>next</p>');
+    });
 
     it('should not hard-code the color of the invalid hint icon, so it stays readable in the dark theme', () => {
         const question: MultipleChoiceQuestion = {
@@ -497,7 +512,7 @@ describe('MultipleChoiceQuestionComponent', () => {
         it.each([
             ['answer options', false, '.answer-options .answer-option .content > .text'],
             ['result table', true, '.answer-options-result .answer-option .content > .text'],
-        ])('should not apply the answer text styling to KaTeX text elements in the %s', (_name, showResult, answerTextSelector) => {
+        ])('should not apply the answer text styling to KaTeX text elements in the %s', async (_name, showResult, answerTextSelector) => {
             const question: MultipleChoiceQuestion = {
                 text: 'some-text',
                 exportQuiz: false,
@@ -511,13 +526,16 @@ describe('MultipleChoiceQuestionComponent', () => {
             fixture.changeDetectorRef.detectChanges();
 
             const answerText = fixture.nativeElement.querySelector(answerTextSelector) as HTMLElement;
+            await vi.waitFor(() => {
+                fixture.detectChanges();
+                expect(answerText.querySelector('.katex .text')).not.toBeNull();
+            });
             const katexText = answerText.querySelector('.katex .text') as HTMLElement;
 
             // The answer's own text element keeps its styling (this also proves that the styles are applied).
             expect(getComputedStyle(answerText).paddingRight).toBe('8px');
             // KaTeX text elements must not get the answer's padding. The font size cannot be asserted here: jsdom has no
             // KaTeX stylesheet and does not resolve the variable of the size. The same selector applies both declarations.
-            expect(katexText).not.toBeNull();
             expect(getComputedStyle(katexText).paddingRight).not.toBe('8px');
         });
     });

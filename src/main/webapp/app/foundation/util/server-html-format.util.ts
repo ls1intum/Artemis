@@ -2,13 +2,13 @@ import hljs from 'app/foundation/util/highlight-languages.util';
 import { ALERT_ICONS } from 'app/foundation/util/markdown-github-alerts.plugin';
 
 /**
- * Adds the syntax colors of code blocks and the icons of alerts to a statement that the server rendered, so that it looks like locally rendered Markdown.
+ * Adds the syntax colors of code blocks and the icons of alerts to Markdown that the server rendered.
  * Load this file on demand, it contains the grammars of all supported languages.
  *
- * @param html the sanitized statement
- * @returns the statement with the additional markup, which contains no further text of the author
+ * @param html the sanitized HTML
+ * @returns the HTML with the additional markup, which contains no further text of the author
  */
-export function formatServerStatement(html: string): string {
+export function addCodeColorsAndAlertIcons(html: string): string {
     const { body } = new DOMParser().parseFromString(html, 'text/html');
     for (const code of body.querySelectorAll('pre > code')) {
         const source = code.textContent ?? '';

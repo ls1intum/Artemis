@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canEditMessageVisually, editorToMessage, escapeMessageText, isMessageLinkSafe, messageToEditorFragment, normalizeMessageLink } from './message-editor-conversion';
-import { renderPostingMarkdownToHtml } from 'app/foundation/util/markdown-render.util';
+import { renderMarkdownToHtml } from 'app/foundation/util/markdown-render.util';
 import { postingReferenceMatches } from 'app/communication/posting-content/posting-reference.util';
 
 /** Serializes the fragment only for assertions about generated markup. */
@@ -281,7 +281,7 @@ describe('Message editor conversion', () => {
 
             const message = editorToMessage(element);
             const posting = document.createElement('div');
-            posting.innerHTML = await renderPostingMarkdownToHtml(message);
+            posting.innerHTML = await renderMarkdownToHtml(message, [], undefined, undefined, true);
             expect(posting.textContent).toBe(text);
             expect(posting.querySelector('math, .katex')).toBeNull();
             expect(canEditMessageVisually(message)).toBe(true);
@@ -297,7 +297,7 @@ describe('Message editor conversion', () => {
         const message = roundTrip(source);
         expect(message).toBe(source);
         const posting = document.createElement('div');
-        posting.innerHTML = await renderPostingMarkdownToHtml(message);
+        posting.innerHTML = await renderMarkdownToHtml(message, [], undefined, undefined, true);
         expect(posting.querySelector('code')!.textContent?.trimEnd()).toBe('$x^2$');
         expect(posting.querySelector('math, .katex')).toBeNull();
         expect(canEditMessageVisually(message)).toBe(true);
@@ -311,7 +311,7 @@ describe('Message editor conversion', () => {
         'rejects formulas accepted by the posting renderer for visual editing: %s',
         async (source) => {
             const posting = document.createElement('div');
-            posting.innerHTML = await renderPostingMarkdownToHtml(source);
+            posting.innerHTML = await renderMarkdownToHtml(source, [], undefined, undefined, true);
             expect(posting.querySelector('.katex')).not.toBeNull();
             expect(canEditMessageVisually(source)).toBe(false);
         },
@@ -369,7 +369,7 @@ describe('Message editor conversion', () => {
         it('renders every empty line of the editor as a blank line of the sent message', async () => {
             const message = serializeEditorMarkup('<p>a<br><br><br>b</p>');
             const posting = document.createElement('div');
-            posting.innerHTML = await renderPostingMarkdownToHtml(message);
+            posting.innerHTML = await renderMarkdownToHtml(message, [], undefined, undefined, true);
 
             expect(Array.from(posting.querySelectorAll('p'), (paragraph) => paragraph.textContent?.replace(/\u00a0/g, '<blank>'))).toEqual(['a', '<blank>', 'b']);
         });
@@ -379,7 +379,7 @@ describe('Message editor conversion', () => {
         'keeps currency and other literal dollars editable when the posting renderer leaves them literal: %s',
         async (source) => {
             const posting = document.createElement('div');
-            posting.innerHTML = await renderPostingMarkdownToHtml(source);
+            posting.innerHTML = await renderMarkdownToHtml(source, [], undefined, undefined, true);
             expect(posting.querySelector('.katex')).toBeNull();
             expect(canEditMessageVisually(source)).toBe(true);
         },
@@ -395,7 +395,7 @@ describe('Message editor conversion', () => {
 
             const message = editorToMessage(element);
             const posting = document.createElement('div');
-            posting.innerHTML = await renderPostingMarkdownToHtml(message);
+            posting.innerHTML = await renderMarkdownToHtml(message, [], undefined, undefined, true);
             expect(posting.querySelector('ins')!.textContent).toBe(text);
             expect(posting.querySelector('img, script, math, .katex')).toBeNull();
             expect(canEditMessageVisually(message)).toBe(true);
@@ -482,7 +482,7 @@ describe('Message editor conversion', () => {
                 expect(postingReferenceMatches(message)).toEqual([]);
 
                 const posting = document.createElement('div');
-                posting.innerHTML = await renderPostingMarkdownToHtml(message);
+                posting.innerHTML = await renderMarkdownToHtml(message, [], undefined, undefined, true);
                 expect(posting.textContent?.trim()).toBe(`Exercise ${text} done`);
                 expect(posting.querySelector('b, em, strong, a, h1, ol, del, s, .katex')).toBeNull();
 

@@ -62,12 +62,15 @@ describe('TextUnitFullscreenComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should render the content of the requested text unit', () => {
+    it('should render the content of the requested text unit', async () => {
         fixture.detectChanges();
 
         expect(lectureService.findWithDetails).toHaveBeenCalledExactlyOnceWith(5);
         expect(byTestId('text-unit-fullscreen-title')?.textContent).toContain('Isolated text');
-        expect(byTestId('text-unit-fullscreen-content')?.innerHTML).toBe('<h1>Sample Markdown</h1>');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(byTestId('text-unit-fullscreen-content')?.innerHTML).toBe('<h1>Sample Markdown</h1>');
+        });
         expect(byTestId('text-unit-fullscreen-not-found')).toBeNull();
     });
 

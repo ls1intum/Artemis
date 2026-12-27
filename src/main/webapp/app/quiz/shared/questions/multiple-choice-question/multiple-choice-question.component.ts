@@ -1,9 +1,9 @@
-import { Component, ViewEncapsulation, effect, inject, input, output, signal } from '@angular/core';
-import { SafeHtml } from '@angular/platform-browser';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { Component, ViewEncapsulation, effect, input, output } from '@angular/core';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { SafeHtmlPipe } from 'app/foundation/pipes/safe-html.pipe';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
-import { QuizQuestion, RenderedQuizQuestionMarkDownElement } from 'app/quiz/shared/entities/quiz-question.model';
+import { QuizQuestion } from 'app/quiz/shared/entities/quiz-question.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { faExclamationCircle } from '@fortawesome/free-solid-svg-icons/faExclamationCircle';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
@@ -24,11 +24,9 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     templateUrl: './multiple-choice-question.component.html',
     styleUrls: ['./multiple-choice-question.component.css', '../../../overview/participation/quiz-participation.css'],
     encapsulation: ViewEncapsulation.None,
-    imports: [NgClass, TranslateDirective, TumAetUiTooltipDirective, FaIconComponent, QuizScoringInfoStudentModalComponent, ArtemisTranslatePipe],
+    imports: [NgClass, TranslateDirective, TumAetUiTooltipDirective, FaIconComponent, QuizScoringInfoStudentModalComponent, ArtemisTranslatePipe, MarkdownDirective, SafeHtmlPipe],
 })
 export class MultipleChoiceQuestionComponent {
-    private artemisMarkdown = inject(ArtemisMarkdownService);
-
     question = input.required<MultipleChoiceQuestion>();
     selectedAnswerOptions = input.required<AnswerOption[]>();
     clickDisabled = input<boolean>(false);
@@ -54,17 +52,12 @@ export class MultipleChoiceQuestionComponent {
 
     constructor() {
         effect(() => {
-            this.watchCollection();
-        });
-        effect(() => {
             // Discard the working copy whenever the authoritative input changes (parent round-trip, reload, recreation),
             // so the next toggle starts from the up-to-date input rather than a stale local copy.
             this.selectedAnswerOptions();
             this.pendingSelectedAnswerOptions = undefined;
         });
     }
-
-    readonly renderedQuestion = signal<RenderedQuizQuestionMarkDownElement>(undefined!);
 
     // Icons
     faQuestionCircle = faQuestionCircle;
@@ -74,40 +67,6 @@ export class MultipleChoiceQuestionComponent {
     faCheckSquare = faCheckSquare;
     faCircle = faCircle;
     faDotCircle = faDotCircle;
-
-    /**
-     * Update html for text, hint and explanation for the question and every answer option
-     */
-    watchCollection(): void {
-        const renderedQuestion = new RenderedQuizQuestionMarkDownElement();
-        renderedQuestion.text = this.artemisMarkdown.safeHtmlForMarkdown(this.question().text);
-        renderedQuestion.hint = this.artemisMarkdown.safeHtmlForMarkdown(this.question().hint);
-        renderedQuestion.explanation = this.artemisMarkdown.safeHtmlForMarkdown(this.question().explanation);
-        renderedQuestion.renderedSubElements = (this.question().answerOptions ?? []).map((answerOption) => {
-            const renderedAnswerOption = new RenderedQuizQuestionMarkDownElement();
-            renderedAnswerOption.text = this.artemisMarkdown.safeHtmlForMarkdown(answerOption.text);
-            renderedAnswerOption.hint = this.artemisMarkdown.safeHtmlForMarkdown(answerOption.hint);
-            renderedAnswerOption.explanation = this.artemisMarkdown.safeHtmlForMarkdown(answerOption.explanation);
-            return renderedAnswerOption;
-        });
-        this.renderedQuestion.set(renderedQuestion);
-    }
-
-    /**
-     * Rendered HTML for the answer option at the given index, with an empty fallback for the transient frame
-     * where the rendered sub-elements still lag behind the current question (e.g. right after the question changes).
-     */
-    renderedAnswerText(index: number): SafeHtml | string {
-        return this.renderedQuestion().renderedSubElements[index]?.text ?? '';
-    }
-
-    /**
-     * Rendered hint HTML for the answer option at the given index, with an empty fallback for the transient frame
-     * where the rendered sub-elements still lag behind the current question.
-     */
-    renderedAnswerHint(index: number): SafeHtml | string {
-        return this.renderedQuestion().renderedSubElements[index]?.hint ?? '';
-    }
 
     /**
      * Returns the current selection, preferring the in-frame working copy over the input so that several toggles in the

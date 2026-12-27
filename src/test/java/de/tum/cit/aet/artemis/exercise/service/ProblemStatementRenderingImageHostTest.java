@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.MessageSource;
 
 import de.tum.cit.aet.artemis.core.service.FileService;
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.programming.service.PlantUmlService;
 
@@ -18,7 +20,8 @@ class ProblemStatementRenderingImageHostTest {
 
     private static String render(String allowedImageHosts) {
         var service = new ProblemStatementRenderingService(mock(PlantUmlService.class), JsonObjectMapper.get(), mock(MessageSource.class), mock(FileService.class),
-                "https://artemis.example.org", allowedImageHosts, mock(MathRenderingService.class), false);
+                "https://artemis.example.org", allowedImageHosts,
+                new MarkdownRenderingService(mock(MathRenderingService.class), mock(MessageSource.class), "https://artemis.example.org", allowedImageHosts), false);
         return service.render(MARKDOWN, null, null, Locale.ENGLISH, false, false, false, false, null).html();
     }
 

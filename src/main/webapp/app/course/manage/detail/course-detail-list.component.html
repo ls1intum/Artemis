@@ -19,6 +19,6 @@
 </dl>
 @for (text of texts(); track $index) {
     <jhi-form-fold class="mt-4" [titleKey]="text.title!">
-        <div class="markdown-preview" id="detail-value-{{ text.title }}" [innerHTML]="text.data.innerHtml"></div>
+        <div class="markdown-preview" id="detail-value-{{ text.title }}" [jhiMarkdown]="text.data.markdown"></div>
     </jhi-form-fold>
 }

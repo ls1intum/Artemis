@@ -116,7 +116,7 @@ public class LoggingAspect {
     }
 
     /** Statements, exams and formula images can disclose unreleased exam content even on a development server. */
-    @Pointcut("!within(de.tum.cit.aet.artemis.exercise.service.MathRenderingService)" + " && !within(de.tum.cit.aet.artemis.exercise.service.ProblemStatementRenderingService)"
+    @Pointcut("!within(de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService)" + " && !within(de.tum.cit.aet.artemis.exercise.service.ProblemStatementRenderingService)"
             + " && !within(de.tum.cit.aet.artemis.exercise.web.ProblemStatementRenderingResource)" + " && !within(de.tum.cit.aet.artemis.exam.service.summary..*)")
     public void notARenderingBean() {
         // Pointcut only.

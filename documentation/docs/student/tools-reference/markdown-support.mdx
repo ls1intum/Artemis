@@ -64,15 +64,20 @@ $$
 Use `\$` for a literal dollar sign. Code spans and fenced code blocks keep their original text. On installations with server rendering, a formula that cannot be typeset stays visible with its delimiters. Check the preview for unsupported commands and missing characters. The same source can appear in the exam summary PDF.
 
 Instructors can [try a complete example and check the PDF](/instructor/exercises/programming-exercise/problem-statements).
-The web editor and PDF export use different renderers.
+The web app and the PDF export use the same formula renderer on installations with server rendering.
 
 ## Supported Syntax
 
-The web client’s Markdown editor uses <a href="https://github.com/markdown-it/markdown-it" target="_blank" rel="noopener noreferrer">MarkdownIt</a>.
+Artemis supports <a href="https://commonmark.org/help/" target="_blank" rel="noopener noreferrer">CommonMark</a> and common extensions of GitHub.
 A quick description of the supported syntax can be found <a href="https://www.markdownguide.org/basic-syntax/" target="_blank" rel="noopener noreferrer">here</a>.
 
-The following plugins are activated:
+The following extensions are available:
 
-- <a href="https://github.com/microsoft/vscode-markdown-it-katex" target="_blank" rel="noopener noreferrer">MarkdownIt Katex</a> (LaTeX math rendering)
-- <a href="https://github.com/highlightjs/highlight.js" target="_blank" rel="noopener noreferrer">highlight.js</a> (syntax highlighting in code blocks)
-- <a href="https://github.com/antfu/markdown-it-github-alerts" target="_blank" rel="noopener noreferrer">MarkdownIt GitHub Alerts</a> (GitHub-style alert blocks such as `> [!NOTE]`, `> [!WARNING]`, etc.)
+- Tables, and `~~strikethrough~~` with two tildes
+- Links that are written without Markdown, such as `https://example.org`
+- LaTeX formulas between `$` or `$$`
+- Code blocks with the colors of the language that follows the opening backticks, such as `java`
+- Alert blocks such as `> [!NOTE]` and `> [!WARNING]`
+- HTML elements for formatting, images and videos. Scripts, styles and forms are removed.
+
+Depending on the installation, the server or the browser renders the text. Both support the same syntax.

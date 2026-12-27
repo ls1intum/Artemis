@@ -223,7 +223,7 @@ The [converter guide](https://github.com/ls1intum/Artemis/tree/develop/services/
 
 ### Math Renderer
 
-The optional [RaTeX service](https://github.com/ls1intum/Artemis/tree/develop/services/math-renderer) turns LaTeX into scalable images for problem statements and exam PDFs. The server sends only formula bodies, local identifiers, display mode and theme. No JavaScript runs on the server.
+The optional [RaTeX service](https://github.com/ls1intum/Artemis/tree/develop/services/math-renderer) turns LaTeX into scalable images for the texts in the web app and for exam PDFs. The server sends only formula bodies, local identifiers, display mode and theme. No JavaScript runs on the server.
 
 Production and test-server Compose stacks run `ghcr.io/ls1intum/artemis-math-renderer` with the Artemis tag. Only the core server shares its internal `math` network. Keep the renderer off the public reverse proxy. For local development, start `deployment/docker/math-renderer-local.yml` with Docker Compose and use `http://localhost:8077`.
 
@@ -238,13 +238,13 @@ artemis:
 ```
 
 - `pdf-enabled` typesets formulas in individual PDFs and exam archives. When the math service is unavailable, the export reports a temporary error. An unsupported formula remains readable as source.
-- `html-enabled` lets the server render problem statements everywhere: for students in courses and exams, for instructor previews and for assessment. It also enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). If the math service is unavailable, the web app renders the statement in the browser. Other POST clients keep legacy math unless they request `SERVER_SVG`.
+- `html-enabled` lets the server render all Markdown of the web app: problem statements for students in courses and exams, instructor previews and assessment, but also quizzes, lectures, FAQs, competencies, messages, answers of Iris and the legal pages. A page sends all its texts in one request. It also enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). If the server or the math service is unavailable, the browser renders the text. It also renders an Iris answer while the answer is still being written. Other POST clients keep legacy math unless they request `SERVER_SVG`.
 
 Change `html-enabled` outside of exams. A student who has already opened an exam keeps the previous rendering until the exam ends.
 
 HTML and PDF requests share the same RaTeX worker queue. No slots are reserved for exports. Readers who open the same statement at the same time share one request on each core node. An exam start therefore needs only a few batches for each statement and theme.
 
-Check `GET /health` inside the private network for the renderer version. Each instance processes two batches concurrently and queues up to 16 more for at most 250 ms. Monitor HTTP 503 and 504 responses, the public statement endpoint's 30 requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
+Check `GET /health` inside the private network for the renderer version. Each instance processes two batches concurrently and queues up to 16 more for at most 250 ms. Monitor HTTP 503 and 504 responses, the limit of 300 rendering requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
 
 ### Exam PDF Renderer
 

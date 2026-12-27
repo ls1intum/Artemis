@@ -6,9 +6,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import org.apache.commons.io.FileUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +26,8 @@ import de.tum.cit.aet.artemis.admin.dto.PrivacyStatementDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownFormat;
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService;
 
 /**
  * Service class responsible for providing and managing legal documents (privacy statment, imprint).
@@ -38,6 +43,15 @@ public class LegalDocumentService {
     private Path legalDocumentsBasePath;
 
     private static final String LEGAL_DOCUMENTS_FILE_EXTENSION = ".md";
+
+    private final MarkdownRenderingService markdownRenderingService;
+
+    private final boolean renderedByServer;
+
+    public LegalDocumentService(MarkdownRenderingService markdownRenderingService, @Value("${artemis.math-renderer.html-enabled:false}") boolean renderedByServer) {
+        this.markdownRenderingService = markdownRenderingService;
+        this.renderedByServer = renderedByServer;
+    }
 
     /**
      * Returns the privacy statement if you want to update it.
@@ -66,7 +80,8 @@ public class LegalDocumentService {
      * @return the imprint to view
      */
     public ImprintDTO getImprint(Language language) {
-        return (ImprintDTO) getLegalDocument(language, LegalDocumentType.IMPRINT);
+        LegalDocument imprint = getLegalDocument(language, LegalDocumentType.IMPRINT);
+        return new ImprintDTO(imprint.type(), imprint.text(), imprint.language(), render(imprint));
     }
 
     /**
@@ -76,7 +91,16 @@ public class LegalDocumentService {
      * @return the privacy statement to view
      */
     public PrivacyStatementDTO getPrivacyStatement(Language language) {
-        return (PrivacyStatementDTO) getLegalDocument(language, LegalDocumentType.PRIVACY_STATEMENT);
+        LegalDocument statement = getLegalDocument(language, LegalDocumentType.PRIVACY_STATEMENT);
+        return new PrivacyStatementDTO(statement.type(), statement.text(), statement.language(), render(statement));
+    }
+
+    private @Nullable String render(LegalDocument document) {
+        if (!renderedByServer) {
+            return null;
+        }
+        var text = new MarkdownRenderingService.Text(document.text(), MarkdownFormat.STANDARD);
+        return markdownRenderingService.render(List.of(text), Locale.forLanguageTag(document.language().getShortName()), false).getFirst().html();
     }
 
     /**

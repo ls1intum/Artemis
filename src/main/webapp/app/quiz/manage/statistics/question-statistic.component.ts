@@ -4,7 +4,6 @@ import { AccountService } from 'app/core/auth/account.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { EMPTY, map, startWith, switchMap } from 'rxjs';
-import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -50,8 +49,6 @@ export abstract class QuestionStatisticComponent extends AbstractQuizStatisticCo
     maxScore = 0;
     showSolution = false;
     websocketChannelForData!: string; // set in ngOnInit() from the route params before use
-
-    questionTextRendered?: SafeHtml;
 
     backgroundColors: string[] = [];
     backgroundSolutionColors: string[] = [];

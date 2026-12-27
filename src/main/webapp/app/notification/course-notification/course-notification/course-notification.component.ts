@@ -9,7 +9,8 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { CommonModule } from '@angular/common';
 import { addPublicFilePrefix } from 'app/app.constants';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
-import { renderPostingMarkdownToHtml } from 'app/foundation/util/markdown-render.util';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
+import { replaceFormulasByText } from 'app/foundation/util/formula-text.util';
 import { RouterLink } from '@angular/router';
 
 // Each preview translation interpolates one specific field; thread answers use the reply, not the parent post.
@@ -39,6 +40,7 @@ const MARKDOWN_PREVIEW_PARAMETERS: Partial<Record<string, string>> = {
 })
 export class CourseNotificationComponent {
     private readonly courseNotificationService: CourseNotificationService = inject(CourseNotificationService);
+    private readonly markdownRenderer = inject(MarkdownRenderService);
 
     readonly onCloseClicked = output<void>();
 
@@ -110,8 +112,10 @@ export class CourseNotificationComponent {
                 // escaped twice when the translation directive renders it. If the lazy chunk fails, pass the raw
                 // value to the directive, which also escapes it as text.
                 try {
-                    const sanitized = await renderPostingMarkdownToHtml(value.toString());
-                    notificationParameters[key] = new DOMParser().parseFromString(sanitized, 'text/html').body.textContent ?? '';
+                    const html = await this.markdownRenderer.render(value.toString(), { format: 'LINE_BREAKS' });
+                    const rendered = new DOMParser().parseFromString(html, 'text/html');
+                    replaceFormulasByText(rendered);
+                    notificationParameters[key] = rendered.body.textContent ?? '';
                 } catch {
                     notificationParameters[key] = value.toString();
                 }

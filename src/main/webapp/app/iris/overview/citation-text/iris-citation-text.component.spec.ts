@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { IrisCitationTextComponent } from './iris-citation-text.component';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
 import { IrisCitationMetaDTO } from 'app/iris/shared/entities/iris-citation-meta-dto.model';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
@@ -12,15 +13,19 @@ import { IrisMaterialVersionService } from 'app/iris/overview/services/iris-mate
 import { escapeHtml, formatCitationLabel, parseCitation, removeCitationBlocks, replaceCitationBlocks, resolveCitationTypeClass } from './iris-citation-text.util';
 import { LECTURE_DEEP_LINK_NAVIGATION_STATE } from 'app/lecture/overview/course-lectures/lecture-deep-link.model';
 
-describe('IrisCitationTextComponent', () => {
+describe('IrisCitationTextComponent', async () => {
     let fixture: ComponentFixture<IrisCitationTextComponent>;
 
-    const render = (text: string, citationInfo: IrisCitationMetaDTO[] = []) => {
-        fixture.componentRef.setInput('text', text);
-        fixture.componentRef.setInput('citationInfo', citationInfo);
-        fixture.detectChanges();
-        return fixture.nativeElement as HTMLElement;
+    const renderIn = async (target: ComponentFixture<IrisCitationTextComponent>, text: string, citationInfo: IrisCitationMetaDTO[] = []) => {
+        const renderer = vi.spyOn(TestBed.inject(MarkdownRenderService), 'render');
+        target.componentRef.setInput('text', text);
+        target.componentRef.setInput('citationInfo', citationInfo);
+        target.detectChanges();
+        await renderer.mock.results.at(-1)?.value;
+        target.detectChanges();
+        return target.nativeElement as HTMLElement;
     };
+    const render = (text: string, citationInfo: IrisCitationMetaDTO[] = []) => renderIn(fixture, text, citationInfo);
 
     const rect = (left: number, right: number): DOMRect =>
         ({
@@ -48,9 +53,9 @@ describe('IrisCitationTextComponent', () => {
             toJSON: () => ({}),
         }) as DOMRect;
 
-    const setupTooltip = () => {
+    const setupTooltip = async () => {
         const citationInfo: IrisCitationMetaDTO[] = [{ entityId: 7, lectureTitle: 'L', lectureUnitTitle: '', lectureId: 1, courseId: 1 }];
-        const el = render('[cite:L:7::::Key:Summary]', citationInfo);
+        const el = await render('[cite:L:7::::Key:Summary]', citationInfo);
         const citation = el.querySelector('.iris-citation--has-summary') as HTMLElement;
         const summary = citation.querySelector('.iris-citation__summary') as HTMLElement;
 
@@ -81,13 +86,34 @@ describe('IrisCitationTextComponent', () => {
         fixture = TestBed.createComponent(IrisCitationTextComponent);
     });
 
-    it('renders text without citations', () => {
-        const el = render('Hello world');
+    it('renders text without citations', async () => {
+        const el = await render('Hello world');
         expect(el.textContent).toContain('Hello world');
     });
 
-    it('does not let a citation marker inside an attribute add attributes to the element', () => {
-        const el = render('![x [cite:L:7::::Key:a onerror=alert(1) b]](https://example.org/a.png)');
+    it('renders a text that is still being written at once', () => {
+        fixture.componentRef.setInput('live', true);
+        fixture.componentRef.setInput('text', 'Hello **wor**');
+        fixture.detectChanges();
+        expect((fixture.nativeElement as HTMLElement).querySelector('strong')?.textContent).toBe('wor');
+    });
+
+    it('keeps the position of a formula that the server has drawn', async () => {
+        const style = 'font-size:1.21em;display:inline-block;max-width:100%;overflow-x:auto;line-height:0;vertical-align:-0.2em';
+        const formula = `<span class="artemis-math" style="${style}"><img alt="x" src="data:image/svg+xml;base64,PHN2Zy8+" style="width:1em;height:auto;max-width:none;vertical-align:bottom"></span>`;
+        vi.spyOn(TestBed.inject(MarkdownRenderService), 'render').mockResolvedValue(
+            `<p>${formula} <span class="artemis-math" style="position:fixed">y</span> [cite:L:7::::Key:Summary]</p>`,
+        );
+        const el = await render('$x$ [cite:L:7::::Key:Summary]');
+
+        expect(el.querySelector('.artemis-math')?.getAttribute('style')).toBe(style);
+        expect(el.querySelector('.artemis-math > img')?.hasAttribute('style')).toBe(true);
+        expect(el.innerHTML).not.toContain('position');
+        expect(el.querySelector('.iris-citation')).not.toBeNull();
+    });
+
+    it('does not let a citation marker inside an attribute add attributes to the element', async () => {
+        const el = await render('![x [cite:L:7::::Key:a onerror=alert(1) b]](https://example.org/a.png)');
 
         const image = el.querySelector('img');
         expect(image).toBeTruthy();
@@ -95,31 +121,31 @@ describe('IrisCitationTextComponent', () => {
         expect(el.querySelectorAll('[onerror]')).toHaveLength(0);
     });
 
-    it('requests images without a referrer after the citations are inserted', () => {
-        const el = render('![chart](https://example.org/a.png) [cite:L:7::::Key:Summary]');
+    it('requests images without a referrer after the citations are inserted', async () => {
+        const el = await render('![chart](https://example.org/a.png) [cite:L:7::::Key:Summary]');
 
         expect(el.querySelector('img')?.getAttribute('referrerpolicy')).toBe('no-referrer');
     });
 
-    it('keeps the styles of formulas next to a citation and removes other inline styles', () => {
-        const el = render('The ratio is $\\frac{1}{2}$ [cite:L:7::::Key:Summary] <span style="color:red">x</span>');
+    it('keeps the styles of formulas next to a citation and removes other inline styles', async () => {
+        const el = await render('The ratio is $\\frac{1}{2}$ [cite:L:7::::Key:Summary] <span style="color:red">x</span>');
 
         expect(el.querySelector('.katex')).toBeTruthy();
         expect(el.querySelectorAll('.katex [style]').length).toBeGreaterThan(0);
         expect(el.querySelector('span[style*="color"]')).toBeNull();
     });
 
-    it('keeps the citation bubble markup that the sanitizer must not remove', () => {
+    it('keeps the citation bubble markup that the sanitizer must not remove', async () => {
         const citationInfo: IrisCitationMetaDTO[] = [{ entityId: 7, lectureTitle: 'L', lectureUnitTitle: '', lectureId: 1, courseId: 1 }];
-        const el = render('[cite:L:7:3:::Key:Summary]', citationInfo);
+        const el = await render('[cite:L:7:3:::Key:Summary]', citationInfo);
 
         expect(el.querySelector('.iris-citation__icon svg path')).toBeTruthy();
         expect(el.querySelector('.iris-citation[data-course-id="1"][data-lecture-id="1"]')).toBeTruthy();
     });
 
-    it('renders single citation with summary and lecture info', () => {
+    it('renders single citation with summary and lecture info', async () => {
         const citationInfo: IrisCitationMetaDTO[] = [{ entityId: 7, lectureTitle: 'My Lecture', lectureUnitTitle: 'My Unit', lectureId: 1, courseId: 1 }];
-        const el = render('Hello [cite:L:7::::Keyword:Summary] world', citationInfo);
+        const el = await render('Hello [cite:L:7::::Keyword:Summary] world', citationInfo);
 
         expect(el.querySelector('.iris-citation')).toBeTruthy();
         expect(el.querySelector('.iris-citation__summary-text')?.textContent?.trim()).toBe('Summary');
@@ -127,52 +153,52 @@ describe('IrisCitationTextComponent', () => {
         expect(el.querySelector('.iris-citation__summary-row--lecture .iris-citation__summary-value')?.textContent?.trim()).toBe('My Lecture');
     });
 
-    it('hides unit row when lectureUnitTitle is empty but still shows lecture', () => {
+    it('hides unit row when lectureUnitTitle is empty but still shows lecture', async () => {
         const citationInfo: IrisCitationMetaDTO[] = [{ entityId: 7, lectureTitle: 'Lecture', lectureUnitTitle: '', lectureId: 1, courseId: 1 }];
-        const el = render('[cite:L:7::::MyKeyword:Summary]', citationInfo);
+        const el = await render('[cite:L:7::::MyKeyword:Summary]', citationInfo);
 
         expect(el.querySelector('.iris-citation__summary-row--unit')).toBeFalsy();
         expect(el.querySelector('.iris-citation__summary-row--lecture .iris-citation__summary-value')?.textContent?.trim()).toBe('Lecture');
     });
 
-    it('hides lecture metadata when no unit or lecture title is available', () => {
+    it('hides lecture metadata when no unit or lecture title is available', async () => {
         const citationInfo: IrisCitationMetaDTO[] = [{ entityId: 7, lectureTitle: '', lectureUnitTitle: '', lectureId: 1, courseId: 1 }];
-        const el = render('[cite:L:7:::::Summary]', citationInfo);
+        const el = await render('[cite:L:7:::::Summary]', citationInfo);
 
         expect(el.querySelector('.iris-citation__summary-divider')).toBeFalsy();
         expect(el.querySelector('.iris-citation__summary-meta')).toBeFalsy();
     });
 
-    it('renders group without summary section', () => {
+    it('renders group without summary section', async () => {
         const citationInfo: IrisCitationMetaDTO[] = [
             { entityId: 1, lectureTitle: 'L1', lectureUnitTitle: '', lectureId: 1, courseId: 1 },
             { entityId: 2, lectureTitle: 'L2', lectureUnitTitle: '', lectureId: 1, courseId: 1 },
         ];
-        const el = render('[cite:L:1:::::] [cite:L:2:::::]', citationInfo);
+        const el = await render('[cite:L:1:::::] [cite:L:2:::::]', citationInfo);
 
         expect(el.querySelector('.iris-citation-group')).toBeTruthy();
         expect(el.querySelector('.iris-citation-group--has-summary')).toBeFalsy();
         expect(el.querySelector('.iris-citation__summary')).toBeFalsy();
     });
 
-    it('does not render navigation controls when group has only one summary', () => {
+    it('does not render navigation controls when group has only one summary', async () => {
         const citationInfo: IrisCitationMetaDTO[] = [
             { entityId: 1, lectureTitle: 'L1', lectureUnitTitle: '', lectureId: 1, courseId: 1 },
             { entityId: 2, lectureTitle: 'L2', lectureUnitTitle: '', lectureId: 1, courseId: 1 },
         ];
-        const el = render('[cite:L:1::::One:Summary] [cite:L:2:::::]', citationInfo);
+        const el = await render('[cite:L:1::::One:Summary] [cite:L:2:::::]', citationInfo);
 
         expect(el.querySelector('.iris-citation-group--has-summary')).toBeTruthy();
         expect(el.querySelector('.iris-citation__summary-item')).toBeTruthy();
         expect(el.querySelector('.iris-citation__nav')).toBeFalsy();
     });
 
-    it('keeps citation bubble text unchanged when navigating grouped summaries', () => {
+    it('keeps citation bubble text unchanged when navigating grouped summaries', async () => {
         const citationInfo: IrisCitationMetaDTO[] = [
             { entityId: 1, lectureTitle: 'L1', lectureUnitTitle: '', lectureId: 1, courseId: 1 },
             { entityId: 2, lectureTitle: 'L2', lectureUnitTitle: '', lectureId: 1, courseId: 1 },
         ];
-        const el = render('[cite:L:1:5:::FirstKeyword:S1] [cite:F:2::::SecondKeyword:S2]', citationInfo);
+        const el = await render('[cite:L:1:5:::FirstKeyword:S1] [cite:F:2::::SecondKeyword:S2]', citationInfo);
 
         const group = el.querySelector('.iris-citation-group--has-summary') as HTMLElement;
         const bubbleText = group.querySelector('.iris-citation__text') as HTMLElement;
@@ -187,18 +213,18 @@ describe('IrisCitationTextComponent', () => {
         expect(bubbleText.textContent?.trim()).toBe(initialText);
     });
 
-    it('ignores an HTML navigation slot that has no generated citation summaries', () => {
-        expect(() => render('<span data-iris-citation-navigation></span>')).not.toThrow();
+    it('ignores an HTML navigation slot that has no generated citation summaries', async () => {
+        await expect(render('<span data-iris-citation-navigation></span>')).resolves.toBeDefined();
         expect(fixture.nativeElement.querySelector('jhi-iris-citation-navigation')).toBeNull();
     });
 
-    it('mounts named TUM controls, preserves focus and changes the active summary without navigating', () => {
+    it('mounts named TUM controls, preserves focus and changes the active summary without navigating', async () => {
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         const citationInfo: IrisCitationMetaDTO[] = [
             { entityId: 1, lectureTitle: 'L1', lectureUnitTitle: '', lectureId: 1, courseId: 1 },
             { entityId: 2, lectureTitle: 'L2', lectureUnitTitle: '', lectureId: 1, courseId: 1 },
         ];
-        const el = render('[cite:L:1::::First:S1] [cite:L:2::::Second:S2]', citationInfo);
+        const el = await render('[cite:L:1::::First:S1] [cite:L:2::::Second:S2]', citationInfo);
         const next = el.querySelector('button[aria-label="artemisApp.iris.citation.next"]') as HTMLButtonElement;
         expect(next).not.toBeNull();
         next.focus();
@@ -208,41 +234,41 @@ describe('IrisCitationTextComponent', () => {
         expect(el.querySelector('.iris-citation__summary-item.is-active')?.textContent).toContain('S2');
         expect(navigate).not.toHaveBeenCalled();
 
-        render('A replacement response without citations');
+        await render('A replacement response without citations');
         expect(el.querySelector('jhi-iris-citation-navigation')).toBeNull();
         expect(next.isConnected).toBe(false);
     });
 
     describe('navigating to a citation', () => {
-        const clickCitation = (marker = '[cite:L:7:3:::Key:]') => {
+        const clickCitation = async (marker = '[cite:L:7:3:::Key:]') => {
             const citationInfo: IrisCitationMetaDTO[] = [{ entityId: 7, lectureTitle: 'L', lectureUnitTitle: '', lectureId: 1, courseId: 1 }];
-            const el = render(marker, citationInfo);
+            const el = await render(marker, citationInfo);
             const citation = el.querySelector('.iris-citation--clickable') as HTMLElement;
             expect(citation).toBeTruthy();
             citation.click();
         };
 
-        it('navigates to the citation target with lecture query parameters', () => {
+        it('navigates to the citation target with lecture query parameters', async () => {
             const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-            clickCitation();
+            await clickCitation();
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '1', 'lectures', '1'], { queryParams: { unit: 7, page: 3 }, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
         });
 
-        it('opens the lecture without query parameters when the cited unit id cannot be used', () => {
+        it('opens the lecture without query parameters when the cited unit id cannot be used', async () => {
             const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
             const citationInfo: IrisCitationMetaDTO[] = [{ entityId: 0, lectureTitle: 'L', lectureUnitTitle: '', lectureId: 1, courseId: 1 }];
 
-            (render('[cite:L:0:3:::Key:]', citationInfo).querySelector('.iris-citation--clickable') as HTMLElement).click();
+            ((await render('[cite:L:0:3:::Key:]', citationInfo)).querySelector('.iris-citation--clickable') as HTMLElement).click();
 
             expect(navigate).toHaveBeenCalledExactlyOnceWith(['/courses', '1', 'lectures', '1']);
         });
 
-        it('drops a page a citation cannot be honoured with, as a URL carrying the same value would be', () => {
+        it('drops a page a citation cannot be honoured with, as a URL carrying the same value would be', async () => {
             const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-            clickCitation('[cite:L:7:0:::Key:]');
+            await clickCitation('[cite:L:7:0:::Key:]');
 
             expect(navigate).toHaveBeenCalledWith(
                 ['/courses', '1', 'lectures', '1'],
@@ -252,10 +278,10 @@ describe('IrisCitationTextComponent', () => {
             );
         });
 
-        it.each(['', ' ', '\t'])('ignores a blank citation timestamp (%j)', (timestamp) => {
+        it.each(['', ' ', '\t'])('ignores a blank citation timestamp (%j)', async (timestamp) => {
             const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
             const citationInfo: IrisCitationMetaDTO[] = [{ entityId: 7, lectureTitle: 'L', lectureUnitTitle: '', lectureId: 1, courseId: 1 }];
-            const el = render('[cite:L:7:3:::Key:]', citationInfo);
+            const el = await render('[cite:L:7:3:::Key:]', citationInfo);
             const citation = el.querySelector('.iris-citation--clickable') as HTMLElement;
             citation.setAttribute('data-timestamp', timestamp);
             citation.click();
@@ -266,10 +292,10 @@ describe('IrisCitationTextComponent', () => {
             });
         });
 
-        it('preserves a citation timestamp of zero', () => {
+        it('preserves a citation timestamp of zero', async () => {
             const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-            clickCitation('[cite:L:7::0::Key:]');
+            await clickCitation('[cite:L:7::0::Key:]');
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '1', 'lectures', '1'], {
                 queryParams: { unit: 7, timestamp: 0 },
@@ -278,8 +304,8 @@ describe('IrisCitationTextComponent', () => {
         });
     });
 
-    it('adjusts tooltip shift based on overflow', () => {
-        const { el, citation, summary } = setupTooltip();
+    it('adjusts tooltip shift based on overflow', async () => {
+        const { el, citation, summary } = await setupTooltip();
 
         mockClosestBoundaries(citation, el);
 
@@ -303,8 +329,8 @@ describe('IrisCitationTextComponent', () => {
     });
 
     describe('Vertical collision detection', () => {
-        it('positions tooltip above when there is sufficient space', () => {
-            const { el, citation, summary } = setupTooltip();
+        it('positions tooltip above when there is sufficient space', async () => {
+            const { el, citation, summary } = await setupTooltip();
 
             mockClosestBoundaries(citation, el);
 
@@ -320,8 +346,8 @@ describe('IrisCitationTextComponent', () => {
             summarySpy.mockRestore();
         });
 
-        it('positions tooltip below when it overflows boundary top', () => {
-            const { el, citation, summary } = setupTooltip();
+        it('positions tooltip below when it overflows boundary top', async () => {
+            const { el, citation, summary } = await setupTooltip();
 
             mockClosestBoundaries(citation, el);
 
@@ -337,8 +363,8 @@ describe('IrisCitationTextComponent', () => {
             summarySpy.mockRestore();
         });
 
-        it('works correctly with both horizontal and vertical collision', () => {
-            const { el, citation, summary } = setupTooltip();
+        it('works correctly with both horizontal and vertical collision', async () => {
+            const { el, citation, summary } = await setupTooltip();
 
             mockClosestBoundaries(citation, el);
 
@@ -357,8 +383,8 @@ describe('IrisCitationTextComponent', () => {
             summarySpy.mockRestore();
         });
 
-        it('adds flipped class when positioned below', () => {
-            const { el, citation, summary } = setupTooltip();
+        it('adds flipped class when positioned below', async () => {
+            const { el, citation, summary } = await setupTooltip();
 
             mockClosestBoundaries(citation, el);
 
@@ -373,8 +399,8 @@ describe('IrisCitationTextComponent', () => {
             summarySpy.mockRestore();
         });
 
-        it('removes flipped class when positioned above', () => {
-            const { el, citation, summary } = setupTooltip();
+        it('removes flipped class when positioned above', async () => {
+            const { el, citation, summary } = await setupTooltip();
 
             // First add flipped class
             summary.classList.add('iris-citation__summary--flipped');
@@ -392,8 +418,8 @@ describe('IrisCitationTextComponent', () => {
             summarySpy.mockRestore();
         });
 
-        it('removes flipped class on mouseout', () => {
-            const { citation, summary } = setupTooltip();
+        it('removes flipped class on mouseout', async () => {
+            const { citation, summary } = await setupTooltip();
             summary.classList.add('iris-citation__summary--flipped');
 
             citation.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
@@ -426,26 +452,26 @@ describe('IrisCitationTextComponent', () => {
         /** Every citation navigation carries this, so the lecture page knows a specific unit was asked for and can say so when it cannot find it. */
         const unitOnly = { unit: 42 };
 
-        const clickCitation = (text: string, citationInfo: IrisCitationMetaDTO[]) => {
-            const el = render(text, citationInfo);
+        const clickCitation = async (text: string, citationInfo: IrisCitationMetaDTO[]) => {
+            const el = await render(text, citationInfo);
             const citation = el.querySelector('.iris-citation') as HTMLElement;
             expect(citation).toBeTruthy();
             citation.dispatchEvent(new MouseEvent('click', { bubbles: true }));
             return citation;
         };
 
-        it('treats an unknown launch revision as unverified without using its coordinates', () => {
-            clickCitation('[cite:L:42:7:::Key:Summary:va0]', [meta()]);
+        it('treats an unknown launch revision as unverified without using its coordinates', async () => {
+            await clickCitation('[cite:L:42:7:::Key:Summary:va0]', [meta()]);
             expect(getMaterialVersions).not.toHaveBeenCalled();
             expect(warning).toHaveBeenCalledWith('artemisApp.iris.citation.outdated.unverified');
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: unitOnly, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
         });
 
-        it('cancels an earlier citation check when another citation is clicked', () => {
+        it('cancels an earlier citation check when another citation is clicked', async () => {
             const first = new Subject<{ attachmentVersion: number }>();
             getMaterialVersions.mockReturnValueOnce(first).mockReturnValueOnce(of({ attachmentVersion: 3 }));
             // Click twice on the same component so the second target supersedes its pending first request.
-            const el = render('[cite:L:42:7:::One:Summary:va3] separate text [cite:L:42:8:::Two:Summary:va3]', [meta()]);
+            const el = await render('[cite:L:42:7:::One:Summary:va3] separate text [cite:L:42:8:::Two:Summary:va3]', [meta()]);
             const citations = el.querySelectorAll('.iris-citation');
             citations[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
             citations[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -454,43 +480,41 @@ describe('IrisCitationTextComponent', () => {
             expect(navigate).toHaveBeenLastCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: { unit: 42, page: 8 }, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
         });
 
-        it('does not let a delayed citation in another message replace the latest navigation', () => {
+        it('does not let a delayed citation in another message replace the latest navigation', async () => {
             const pending = new Subject<{ attachmentVersion: number }>();
             getMaterialVersions.mockReturnValueOnce(pending).mockReturnValueOnce(of({ attachmentVersion: 3 }));
-            clickCitation('[cite:L:42:7:::First:Summary:va3]', [meta()]);
+            await clickCitation('[cite:L:42:7:::First:Summary:va3]', [meta()]);
             const second = TestBed.createComponent(IrisCitationTextComponent);
-            second.componentRef.setInput('text', '[cite:L:42:8:::Second:Summary:va3]');
-            second.componentRef.setInput('citationInfo', [meta()]);
-            second.detectChanges();
+            await renderIn(second, '[cite:L:42:8:::Second:Summary:va3]', [meta()]);
             second.nativeElement.querySelector('.iris-citation').dispatchEvent(new MouseEvent('click', { bubbles: true }));
             pending.next({ attachmentVersion: 3 });
             expect(navigate).toHaveBeenCalledExactlyOnceWith(['/courses', '9', 'lectures', '5'], { queryParams: { unit: 42, page: 8 }, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             second.destroy();
         });
 
-        it('jumps to the exact page when the slides still have the pinned version', () => {
+        it('jumps to the exact page when the slides still have the pinned version', async () => {
             getMaterialVersions.mockReturnValue(of({ attachmentVersion: 3 }));
 
-            clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
+            await clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
 
             expect(getMaterialVersions).toHaveBeenCalledWith(42);
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: { ...unitOnly, page: 7 }, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(warning).not.toHaveBeenCalled();
         });
 
-        it('opens the unit only and warns when the slides changed', () => {
+        it('opens the unit only and warns when the slides changed', async () => {
             getMaterialVersions.mockReturnValue(of({ attachmentVersion: 4 }));
 
-            clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
+            await clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: unitOnly, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(warning).toHaveBeenCalledWith('artemisApp.iris.citation.outdated.stale');
         });
 
-        it('jumps to the timestamp when the transcription still has the pinned version', () => {
+        it('jumps to the timestamp when the transcription still has the pinned version', async () => {
             getMaterialVersions.mockReturnValue(of({ videoVersion: 2, hasVideo: true }));
 
-            clickCitation('[cite:L:42::120:180:Key:Summary:vt2]', [meta()]);
+            await clickCitation('[cite:L:42::120:180:Key:Summary:vt2]', [meta()]);
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: { ...unitOnly, timestamp: 120 }, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(warning).not.toHaveBeenCalled();
@@ -498,20 +522,20 @@ describe('IrisCitationTextComponent', () => {
 
         // A transcript segment carries the slide it was spoken over, but only the transcription was checked: the PDF may have changed on its own, so that page would be
         // an unverified slide presented as the cited one.
-        it('leaves out the companion slide of a video citation', () => {
+        it('leaves out the companion slide of a video citation', async () => {
             getMaterialVersions.mockReturnValue(of({ videoVersion: 2, hasVideo: true, attachmentVersion: 5 }));
 
-            clickCitation('[cite:L:42:7:120:180:Key:Summary:vt2]', [meta()]);
+            await clickCitation('[cite:L:42:7:120:180:Key:Summary:vt2]', [meta()]);
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: { ...unitOnly, timestamp: 120 }, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(warning).not.toHaveBeenCalled();
         });
 
-        it('compares a video citation against the transcription, not against the slides', () => {
+        it('compares a video citation against the transcription, not against the slides', async () => {
             // The slides happen to sit at exactly the pinned number, which must not make the citation look unchanged
             getMaterialVersions.mockReturnValue(of({ attachmentVersion: 2 }));
 
-            clickCitation('[cite:L:42:7:120:180:Key:Summary:vt2]', [meta()]);
+            await clickCitation('[cite:L:42:7:120:180:Key:Summary:vt2]', [meta()]);
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: unitOnly, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(error).toHaveBeenCalledWith('artemisApp.iris.citation.outdated.gone');
@@ -519,19 +543,19 @@ describe('IrisCitationTextComponent', () => {
 
         // A citation with only an end time is linked to the page, so it must also be compared against the slides. The marker says so,
         // which is what keeps this in step with the server rather than depending on both sides reading the timestamps alike.
-        it('compares a citation carrying only an end time against the slides', () => {
+        it('compares a citation carrying only an end time against the slides', async () => {
             getMaterialVersions.mockReturnValue(of({ attachmentVersion: 3, videoVersion: 9 }));
 
-            clickCitation('[cite:L:42:7::180:Key:Summary:va3]', [meta()]);
+            await clickCitation('[cite:L:42:7::180:Key:Summary:va3]', [meta()]);
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: { ...unitOnly, page: 7 }, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(warning).not.toHaveBeenCalled();
         });
 
-        it('opens the unit only and reports an error when the material is gone', () => {
+        it('opens the unit only and reports an error when the material is gone', async () => {
             getMaterialVersions.mockReturnValue(of({}));
 
-            clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
+            await clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: unitOnly, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(error).toHaveBeenCalledWith('artemisApp.iris.citation.outdated.gone');
@@ -539,28 +563,28 @@ describe('IrisCitationTextComponent', () => {
 
         // While a video is being re-transcribed its transcription row is gone but the video plays as always, so calling it gone would be plainly false to anyone looking
         // at the page. There is simply nothing left to compare the cited timestamp against.
-        it('reports an unverifiable citation rather than a gone one when the video outlived its transcription', () => {
+        it('reports an unverifiable citation rather than a gone one when the video outlived its transcription', async () => {
             getMaterialVersions.mockReturnValue(of({ hasVideo: true }));
 
-            clickCitation('[cite:L:42::120:180:Key:Summary:vt2]', [meta()]);
+            await clickCitation('[cite:L:42::120:180:Key:Summary:vt2]', [meta()]);
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: unitOnly, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(warning).toHaveBeenCalledWith('artemisApp.iris.citation.outdated.unverified');
             expect(error).not.toHaveBeenCalled();
         });
 
-        it('does not ask the server for a citation written before versions existed', () => {
-            clickCitation('[cite:L:42:7:::Key:Summary]', [meta()]);
+        it('does not ask the server for a citation written before versions existed', async () => {
+            await clickCitation('[cite:L:42:7:::Key:Summary]', [meta()]);
 
             expect(getMaterialVersions).not.toHaveBeenCalled();
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: { ...unitOnly, page: 7 }, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(warning).not.toHaveBeenCalled();
         });
 
-        it('withholds the exact position when the check could not be made', () => {
+        it('withholds the exact position when the check could not be made', async () => {
             getMaterialVersions.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
 
-            clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
+            await clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
 
             // An unverified page number may well be the wrong one, so the link is kept while the jump is not
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: unitOnly, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
@@ -568,24 +592,24 @@ describe('IrisCitationTextComponent', () => {
         });
 
         // An unreachable unit is an answer, not a failed check: the lecture page words it better once it knows which units it has, so the click stays quiet.
-        it.each([403, 404])('says nothing itself when the unit is unreachable (%i)', (status) => {
+        it.each([403, 404])('says nothing itself when the unit is unreachable (%i)', async (status) => {
             getMaterialVersions.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
 
-            clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
+            await clickCitation('[cite:L:42:7:::Key:Summary:va3]', [meta()]);
 
             expect(navigate).toHaveBeenCalledWith(['/courses', '9', 'lectures', '5'], { queryParams: unitOnly, state: LECTURE_DEEP_LINK_NAVIGATION_STATE });
             expect(warning).not.toHaveBeenCalled();
             expect(error).not.toHaveBeenCalled();
         });
 
-        it('does not navigate when the lecture unit is gone', () => {
-            clickCitation('[cite:L:42:7:::Key:Summary:va3]', []);
+        it('does not navigate when the lecture unit is gone', async () => {
+            await clickCitation('[cite:L:42:7:::Key:Summary:va3]', []);
 
             expect(navigate).not.toHaveBeenCalled();
         });
 
-        it('does not navigate for FAQ citations', () => {
-            clickCitation('[cite:F:9::::Key:Summary]', []);
+        it('does not navigate for FAQ citations', async () => {
+            await clickCitation('[cite:F:9::::Key:Summary]', []);
 
             expect(navigate).not.toHaveBeenCalled();
         });

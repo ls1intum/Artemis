@@ -2,7 +2,7 @@ import { QuestionStatisticsChartComponent } from '../question-statistics-chart/q
 import { Component, inject, signal } from '@angular/core';
 import { QuizStatisticUtil } from 'app/quiz/shared/service/quiz-statistic-util.service';
 import { ShortAnswerQuestionUtil } from 'app/quiz/shared/service/short-answer-question-util.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ShortAnswerQuestion } from 'app/quiz/shared/entities/short-answer-question.model';
 import { ShortAnswerQuestionStatistic } from 'app/quiz/shared/entities/short-answer-question-statistic.model';
 import { ShortAnswerSolution } from 'app/quiz/shared/entities/short-answer-solution.model';
@@ -17,11 +17,10 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     templateUrl: './short-answer-question-statistic.component.html',
     providers: [QuizStatisticUtil, ShortAnswerQuestionUtil],
     styleUrls: ['../quiz-point-statistic/quiz-point-statistic.component.css', './short-answer-question-statistic.component.css'],
-    imports: [QuestionStatisticsChartComponent, TranslateDirective, QuizStatisticsFooterComponent, ArtemisTranslatePipe],
+    imports: [QuestionStatisticsChartComponent, TranslateDirective, QuizStatisticsFooterComponent, ArtemisTranslatePipe, MarkdownDirective],
 })
 export class ShortAnswerQuestionStatisticComponent extends QuestionStatisticComponent {
     shortAnswerQuestionUtil = inject(ShortAnswerQuestionUtil);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
 
     declare question: ShortAnswerQuestion;
 
@@ -38,7 +37,6 @@ export class ShortAnswerQuestionStatisticComponent extends QuestionStatisticComp
 
         // load Layout only at the opening (not if the websocket refreshed the data)
         if (!refresh) {
-            this.questionTextRendered = this.artemisMarkdown.safeHtmlForMarkdown(this.question.text);
             this.generateShortAnswerStructure();
             this.generateLettersForSolutions();
             this.loadLayout();
@@ -48,8 +46,7 @@ export class ShortAnswerQuestionStatisticComponent extends QuestionStatisticComp
     }
 
     generateShortAnswerStructure() {
-        const textParts = this.shortAnswerQuestionUtil.divideQuestionTextIntoTextParts(this.question.text!);
-        this.textParts.set(this.shortAnswerQuestionUtil.transformTextPartsIntoHTML(textParts));
+        this.textParts.set(this.shortAnswerQuestionUtil.getMarkdownTextParts(this.question.text!));
     }
 
     generateLettersForSolutions() {

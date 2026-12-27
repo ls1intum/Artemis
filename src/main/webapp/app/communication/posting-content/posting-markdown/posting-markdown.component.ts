@@ -5,6 +5,7 @@ import {
     DestroyRef,
     ElementRef,
     EnvironmentInjector,
+    SecurityContext,
     afterRenderEffect,
     createComponent,
     effect,
@@ -13,12 +14,14 @@ import {
     output,
     signal,
 } from '@angular/core';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { PostingContentPart } from 'app/communication/communication.util';
 import { PostingContentPartComponent } from 'app/communication/posting-content/posting-content-part/posting-content-part.components';
-import { renderMarkdownToHtml } from 'app/foundation/util/markdown-render.util';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
+import { isFormulaStyle } from 'app/foundation/util/server-html.util';
 import { setInputs } from 'app/foundation/util/set-inputs.util';
 
-// Angular preserves classes in an ordinary innerHTML binding, but removes custom data attributes.
+// Angular's sanitizer preserves classes, but removes custom data attributes.
 const REFERENCE_CLASS_PREFIX = 'posting-reference-';
 const REFERENCE_CLASS_PATTERN = /^posting-reference-(\d+)$/;
 
@@ -42,6 +45,8 @@ export class PostingMarkdownComponent {
     private readonly applicationRef = inject(ApplicationRef);
     private readonly environmentInjector = inject(EnvironmentInjector);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly renderer = inject(MarkdownRenderService);
+    private readonly sanitizer = inject(DomSanitizer);
 
     /** Markdown in which every reference is replaced by its {@link postingReferencePlaceholder}. */
     readonly markdown = input.required<string>();
@@ -50,7 +55,7 @@ export class PostingMarkdownComponent {
     readonly channelReferenceClicked = output<number>();
 
     // The references travel with the HTML they belong to, so a placeholder never meets the reference of a newer posting content.
-    protected readonly rendered = signal<{ html: string; references: PostingContentPart[] }>({ html: '', references: [] });
+    protected readonly rendered = signal<{ html: SafeHtml; references: PostingContentPart[] }>({ html: '', references: [] });
 
     private readonly allowedHtmlTags = [
         'a',
@@ -93,10 +98,11 @@ export class PostingMarkdownComponent {
             const references = this.references();
             // An earlier render that is still pending must not overwrite this one.
             const generation = ++this.renderGeneration;
-            renderMarkdownToHtml(markdown, [], this.allowedHtmlTags, this.allowedHtmlAttributes, true)
+            this.renderer
+                .render(markdown, { format: 'LINE_BREAKS', allowedTags: this.allowedHtmlTags, allowedAttributes: this.allowedHtmlAttributes })
                 .then((html) => {
                     if (generation === this.renderGeneration) {
-                        this.rendered.set({ html: this.restrictReferenceClasses(html), references });
+                        this.rendered.set({ html: this.sanitizeAgain(html), references });
                     }
                 })
                 .catch(() => {
@@ -111,16 +117,30 @@ export class PostingMarkdownComponent {
         inject(DestroyRef).onDestroy(() => this.unmountReferences());
     }
 
-    private restrictReferenceClasses(html: string): string {
+    /** Cleans the HTML of the render service a second time with the sanitizer of Angular, because every member of a course can write messages. */
+    private sanitizeAgain(html: string): SafeHtml {
+        const parser = new DOMParser();
+        const document = parser.parseFromString(this.sanitizer.sanitize(SecurityContext.HTML, html) ?? '', 'text/html');
+        // Angular removes every style. The formulas of the server need theirs for their size.
+        const formulas = '.artemis-math, .artemis-math > img';
+        const cleaned = document.querySelectorAll(formulas);
+        parser
+            .parseFromString(html, 'text/html')
+            .querySelectorAll(formulas)
+            .forEach((element, index) => {
+                if (isFormulaStyle(element)) {
+                    cleaned[index]?.setAttribute('style', element.getAttribute('style')!);
+                }
+            });
         // Only reference markers need a class. User-supplied utility classes could otherwise position a link
         // over the rest of the application, even though its HTML and URL pass both sanitizers.
-        const document = new DOMParser().parseFromString(html, 'text/html');
         document.querySelectorAll<HTMLElement>('[class]').forEach((element) => {
             if (element.tagName !== 'SPAN' || !REFERENCE_CLASS_PATTERN.test(element.className)) {
                 element.removeAttribute('class');
             }
         });
-        return document.body.innerHTML;
+        // Reviewed false positive (Sonar S6268): DOMPurify and Angular have cleaned the HTML, and only the fixed styles of formulas were added.
+        return this.sanitizer.bypassSecurityTrustHtml(document.body.innerHTML); // NOSONAR // nosemgrep
     }
 
     private mountReferences(references: PostingContentPart[]): void {

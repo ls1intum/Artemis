@@ -84,7 +84,6 @@ describe('CourseNotificationOverviewComponent', () => {
             getIconFromType: vi.fn().mockReturnValue(faBell),
             getDateTranslationKey: vi.fn().mockReturnValue(''),
             getDateTranslationParams: vi.fn().mockReturnValue({}),
-            safeHtmlForPostingMarkdown: vi.fn().mockReturnValue(''),
             getInfo: vi.fn().mockReturnValue(of(mockNotificationInfo)),
             pageSize: 10,
         } as unknown as CourseNotificationService;

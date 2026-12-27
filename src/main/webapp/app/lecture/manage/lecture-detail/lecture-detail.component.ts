@@ -5,7 +5,6 @@ import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
 import { faPuzzlePiece } from '@fortawesome/free-solid-svg-icons/faPuzzlePiece';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { DetailOverviewSection, DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { DetailOverviewListComponent } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -17,7 +16,6 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 })
 export class LectureDetailComponent implements OnInit {
     private activatedRoute = inject(ActivatedRoute);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
 
     readonly lecture = signal<Lecture>(undefined!);
 
@@ -39,7 +37,6 @@ export class LectureDetailComponent implements OnInit {
 
     getLectureDetailSections() {
         const lecture = this.lecture();
-        const descriptionMarkdown = this.artemisMarkdown.safeHtmlForMarkdown(lecture.description);
         if (lecture.course) {
             this.detailSections.set([
                 {
@@ -54,7 +51,7 @@ export class LectureDetailComponent implements OnInit {
                         {
                             type: DetailType.Markdown,
                             title: 'artemisApp.lecture.description',
-                            data: { innerHtml: descriptionMarkdown },
+                            data: { markdown: lecture.description },
                         },
                         { type: DetailType.Date, title: 'artemisApp.lecture.startDate', data: { date: lecture.startDate } },
                         { type: DetailType.Date, title: 'artemisApp.lecture.endDate', data: { date: lecture.endDate } },

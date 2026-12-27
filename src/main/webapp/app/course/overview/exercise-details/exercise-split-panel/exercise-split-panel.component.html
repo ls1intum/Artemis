@@ -61,7 +61,7 @@
                             </dd>
                         }
                         @if (exampleSolutionInfo()?.exampleSolution) {
-                            <dd class="max-w-max bg-(--raised-bg)" [innerHTML]="exampleSolutionInfo()?.exampleSolution"></dd>
+                            <dd class="max-w-max bg-(--raised-bg)" [jhiMarkdown]="exampleSolutionInfo()?.exampleSolution"></dd>
                         }
                         @if (exercise().type === ExerciseType.PROGRAMMING) {
                             <dd class="max-w-max bg-(--raised-bg)">

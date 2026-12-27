@@ -65,11 +65,11 @@
         }
     </section>
 
-    @if (gradingInstructions(); as gradingInstructions) {
+    @if (snapshot().gradingInstructions?.trim()) {
         <hr class="my-4" />
         <section class="metadata-section">
             <h4 jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.gradingStepTitle"></h4>
-            <div class="markdown-block markdown-preview" [innerHTML]="gradingInstructions"></div>
+            <div class="markdown-block markdown-preview" [jhiProblemStatement]="snapshot().gradingInstructions"></div>
         </section>
     }
 </tumaet-ui-panel>

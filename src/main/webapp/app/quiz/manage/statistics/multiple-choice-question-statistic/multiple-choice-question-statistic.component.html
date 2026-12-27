@@ -12,12 +12,12 @@
                                     <span class="invalid-question" jhiTranslate="artemisApp.showStatistic.invalid"></span>
                                 }
                             </h3>
-                            <div class="markdown-preview" [innerHTML]="questionTextRendered"></div>
+                            <div class="markdown-preview" [jhiMarkdown]="question.text"></div>
                             @if (question.answerOptions) {
                                 <ol type="A">
-                                    @for (answer of question.answerOptions; track answer; let i = $index) {
+                                    @for (answer of question.answerOptions; track answer.id) {
                                         <li>
-                                            <span class="flex" [innerHTML]="answerTextRendered()[i]"></span>&nbsp;
+                                            <span class="flex" [jhiMarkdown]="answer.text"></span>&nbsp;
                                             @if (answer.invalid) {
                                                 <span class="invalid-question" jhiTranslate="artemisApp.showStatistic.invalid"></span>
                                             }

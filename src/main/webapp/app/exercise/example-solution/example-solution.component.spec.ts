@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExampleSolutionComponent } from 'app/exercise/example-solution/example-solution.component';
 import { ExampleSolutionInfo, ExerciseService } from 'app/exercise/services/exercise.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -19,7 +18,6 @@ describe('Example Solution Component', () => {
     let comp: ExampleSolutionComponent;
     let fixture: ComponentFixture<ExampleSolutionComponent>;
     let exerciseService: ExerciseService;
-    let artemisMarkdownService: ArtemisMarkdownService;
 
     const exercise = {
         id: 10,
@@ -34,7 +32,6 @@ describe('Example Solution Component', () => {
                     useValue: new MockActivatedRoute({ exerciseId: 10 }),
                 },
                 MockProvider(ExerciseService),
-                MockProvider(ArtemisMarkdownService),
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
         })
@@ -43,7 +40,6 @@ describe('Example Solution Component', () => {
         fixture = TestBed.createComponent(ExampleSolutionComponent);
         comp = fixture.componentInstance;
         exerciseService = TestBed.inject(ExerciseService);
-        artemisMarkdownService = TestBed.inject(ArtemisMarkdownService);
     });
 
     afterEach(() => {
@@ -60,7 +56,7 @@ describe('Example Solution Component', () => {
         expect(exerciseServiceSpy).toHaveBeenCalledWith(exercise.id);
 
         expect(extractExampleSolutionInfoSpy).toHaveBeenCalledOnce();
-        expect(extractExampleSolutionInfoSpy).toHaveBeenCalledWith(exercise, artemisMarkdownService);
+        expect(extractExampleSolutionInfoSpy).toHaveBeenCalledWith(exercise);
 
         expect(comp.exampleSolutionInfo()).toEqual(exampleSolutionInfo);
     });

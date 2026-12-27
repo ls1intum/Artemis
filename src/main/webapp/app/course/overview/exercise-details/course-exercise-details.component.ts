@@ -37,7 +37,6 @@ import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.servi
 import { Submission, getAllResultsOfAllSubmissions, getFirstResultWithComplaintFromResults, getNewestResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { SubmissionPolicy } from 'app/exercise/shared/entities/submission/submission-policy.model';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
 import { faAngleUp } from '@fortawesome/free-solid-svg-icons/faAngleUp';
 import { faBook } from '@fortawesome/free-solid-svg-icons/faBook';
@@ -86,7 +85,6 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     private alertService = inject(AlertService);
     private teamService = inject(TeamService);
     private quizExerciseService = inject(QuizExerciseService);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private readonly scienceService = inject(ScienceService);
     private irisSettingsService = inject(IrisSettingsService);
     private metisService = inject(MetisService);
@@ -492,7 +490,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
      * @param newExercise Exercise model that may have an exampleSolution.
      */
     showIfExampleSolutionPresent(newExercise: Exercise) {
-        this._exampleSolutionInfo.set(ExerciseService.extractExampleSolutionInfo(newExercise, this.artemisMarkdown));
+        this._exampleSolutionInfo.set(ExerciseService.extractExampleSolutionInfo(newExercise));
     }
 
     /**

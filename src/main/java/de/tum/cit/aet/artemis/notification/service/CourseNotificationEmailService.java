@@ -27,6 +27,7 @@ import org.thymeleaf.context.Context;
 import org.thymeleaf.exceptions.TemplateProcessingException;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRelativeToAbsolutePathAttributeProvider;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
@@ -36,7 +37,6 @@ import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownCustomL
 import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownCustomReferenceRendererService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownCustomRendererService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownImageBlockRendererFactory;
-import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownRelativeToAbsolutePathAttributeProvider;
 import de.tum.cit.aet.artemis.notification.util.CourseNotificationPayloads;
 
 /**

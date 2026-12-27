@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { formatServerStatement } from './server-statement-format.util';
+import { addCodeColorsAndAlertIcons } from './server-html-format.util';
 
-describe('formatServerStatement', () => {
-    const parse = (html: string) => new DOMParser().parseFromString(formatServerStatement(html), 'text/html').body;
+describe('addCodeColorsAndAlertIcons', () => {
+    const parse = (html: string) => new DOMParser().parseFromString(addCodeColorsAndAlertIcons(html), 'text/html').body;
 
     it('colors code blocks and keeps their text, also for an unknown language', () => {
         const body = parse(

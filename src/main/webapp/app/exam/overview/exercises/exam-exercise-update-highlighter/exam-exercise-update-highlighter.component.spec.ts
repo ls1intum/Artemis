@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockPipe } from 'ng-mocks';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { ExamExerciseUpdate, ExamExerciseUpdateService } from 'app/exam/manage/services/exam-exercise-update.service';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExamExerciseUpdateHighlighterComponent } from 'app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
@@ -45,6 +46,7 @@ describe('ExamExerciseUpdateHighlighterComponent', () => {
                 fixture.detectChanges();
                 examExerciseIdAndProblemStatementSourceMock.next(update);
             });
+        await vi.waitFor(() => expect(component.isHidden()).toBe(false));
     });
 
     afterEach(() => {
@@ -93,6 +95,34 @@ describe('ExamExerciseUpdateHighlighterComponent', () => {
         button.click();
         expect(component.showHighlightedDifferences()).toBe(true);
         expect(emitSpy).toHaveBeenLastCalledWith(component.updatedProblemStatementWithHighlightedDifferencesHTML);
+    });
+
+    it('should compare the statements that the server rendered', async () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        vi.spyOn(renderer, 'render').mockImplementation((markdown) => of(`<p>Server ${markdown}</p><div class="artemis-diagram"><img src="${markdown}.svg"></div>`));
+        const emitSpy = vi.spyOn(component.problemStatementUpdateEvent, 'emit');
+
+        component.outdatedProblemStatement = 'old';
+        component.updatedProblemStatement = 'new';
+        await component.highlightProblemStatementDifferences();
+
+        const html = (component.updatedProblemStatementWithHighlightedDifferencesHTML as any).changingThisBreaksApplicationSecurity;
+        expect(html).toContain('Server <del class="diffmod">old</del><ins class="diffmod">new</ins>');
+        expect(html).toContain('new.svg');
+        expect(html).not.toContain('old.svg');
+        expect(emitSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should let the browser render both statements when the server renders only one', async () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        vi.spyOn(renderer, 'render').mockImplementation((markdown) => of(markdown === 'old' ? undefined : '<p>Server new</p>'));
+        component.outdatedProblemStatement = 'old';
+        component.updatedProblemStatement = 'new';
+        await component.highlightProblemStatementDifferences();
+
+        expect((component.updatedProblemStatementHTML as any).changingThisBreaksApplicationSecurity).toBe('<p>new</p>');
     });
 
     describe('ExamExerciseUpdateHighlighterComponent for programming exercises', () => {

@@ -1,7 +1,7 @@
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { QuizAnswerSelection } from 'app/quiz/shared/util/quiz-answer-selection';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { Component, ElementRef, OnDestroy, OnInit, effect, inject, input, output, signal, viewChild, viewChildren } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { ExerciseSubmission } from 'app/exercise/shared/exercise-submission.interface';
 import dayjs from 'dayjs/esm';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -114,12 +114,6 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
     readonly QuizMode = QuizMode;
     readonly roundScoreSpecifiedByCourseSettings = roundValueSpecifiedByCourseSettings;
     readonly getCourseFromExercise = getCourseFromExercise;
-
-    readonly mcQuestionComponents = viewChildren(MultipleChoiceQuestionComponent);
-
-    readonly dndQuestionComponents = viewChildren(DragAndDropQuestionComponent);
-
-    readonly shortAnswerQuestionComponents = viewChildren(ShortAnswerQuestionComponent);
 
     quizHeader = viewChild<ElementRef>('quizHeader');
     stepWizard = viewChild<ElementRef>('stepWizard');
@@ -831,17 +825,6 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
                 }
             }
         }, this);
-
-        // make sure that a possible explanation is updated correctly in all sub components
-        this.mcQuestionComponents().forEach((mcQuestionComponent) => {
-            mcQuestionComponent.watchCollection();
-        });
-        this.dndQuestionComponents().forEach((dndQuestionComponent) => {
-            dndQuestionComponent.watchCollection();
-        });
-        this.shortAnswerQuestionComponents().forEach((shortAnswerQuestionComponent) => {
-            shortAnswerQuestionComponent.watchCollection();
-        });
     }
 
     /**

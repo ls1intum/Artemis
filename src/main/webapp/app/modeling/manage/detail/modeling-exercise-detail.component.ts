@@ -1,5 +1,4 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
 import { HttpResponse } from '@angular/common/http';
 import { UMLModel, importDiagram } from '@tumaet/apollon/model';
@@ -8,7 +7,6 @@ import { ExerciseDetailStatisticsComponent } from 'app/exercise/statistics/exerc
 import { Subscription } from 'rxjs';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingExerciseService } from '../services/modeling-exercise.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { parseJson } from 'app/foundation/util/json.util';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -46,7 +44,6 @@ export class ModelingExerciseDetailComponent implements OnInit, OnDestroy {
     private eventManager = inject(EventManager);
     private modelingExerciseService = inject(ModelingExerciseService);
     private route = inject(ActivatedRoute);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private statisticsService = inject(StatisticsService);
     private profileService = inject(ProfileService);
 
@@ -58,8 +55,6 @@ export class ModelingExerciseDetailComponent implements OnInit, OnDestroy {
     readonly course = signal<Course | undefined>(undefined);
     private subscription!: Subscription; // set in ngOnInit() from route params subscription
     private eventSubscriber!: Subscription; // set in ngOnInit() via registerChangeInModelingExercises()
-    gradingInstructions!: SafeHtml; // set in load() before it is read
-    exampleSolution!: SafeHtml; // set in load() before it is read
     exampleSolutionUML?: UMLModel;
     readonly detailOverviewSections = signal<DetailOverviewSection[]>([]);
 
@@ -81,8 +76,6 @@ export class ModelingExerciseDetailComponent implements OnInit, OnDestroy {
             this.modelingExercise.set(modelingExerciseResponse.body!);
             this.isExamExercise.set(this.modelingExercise().exerciseGroup !== undefined);
             this.course.set(this.isExamExercise() ? this.modelingExercise().exerciseGroup?.exam?.course : this.modelingExercise().course);
-            this.gradingInstructions = this.artemisMarkdown.safeHtmlForMarkdown(this.modelingExercise().gradingInstructions);
-            this.exampleSolution = this.artemisMarkdown.safeHtmlForMarkdown(this.modelingExercise().exampleSolutionExplanation);
             if (this.modelingExercise().exampleSolutionModel && this.modelingExercise().exampleSolutionModel !== '') {
                 this.exampleSolutionUML = importDiagram(parseJson(this.modelingExercise().exampleSolutionModel!));
             }
@@ -99,7 +92,7 @@ export class ModelingExerciseDetailComponent implements OnInit, OnDestroy {
         const modeSection = getExerciseModeDetailSection(exercise);
         const problemSection = getExerciseProblemDetailSection(exercise);
         const defaultGradingDetails = getExerciseGradingDefaultDetails(exercise);
-        const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise, this.gradingInstructions);
+        const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise);
         return [
             generalSection,
             modeSection,
@@ -115,7 +108,7 @@ export class ModelingExerciseDetailComponent implements OnInit, OnDestroy {
                     {
                         title: 'artemisApp.modelingExercise.exampleSolutionExplanation',
                         type: DetailType.Markdown,
-                        data: { innerHtml: this.exampleSolution },
+                        data: { markdown: exercise.exampleSolutionExplanation },
                     },
                     {
                         title: 'artemisApp.exercise.exampleSolutionPublicationDate',

@@ -2,11 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AssessmentInstructionsComponent } from 'app/assessment/manage/assessment-instructions/assessment-instructions/assessment-instructions.component';
-import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
+import { MockComponent, MockDirective } from 'ng-mocks';
 import { ExpandableSectionComponent } from 'app/assessment/manage/assessment-instructions/expandable-section/expandable-section.component';
 import { StructuredGradingInstructionsAssessmentLayoutComponent } from 'app/assessment/manage/structured-grading-instructions-assessment-layout/structured-grading-instructions-assessment-layout.component';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -54,11 +53,10 @@ export class StubModelingEditorComponent {
 describe('AssessmentInstructionsComponent', () => {
     let comp: AssessmentInstructionsComponent;
     let fixture: ComponentFixture<AssessmentInstructionsComponent>;
-    let markdownService: ArtemisMarkdownService;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
-            providers: [MockProvider(ArtemisMarkdownService), { provide: TranslateService, useClass: MockTranslateService }],
+            providers: [{ provide: TranslateService, useClass: MockTranslateService }],
             // The sample solution diagram sits in a deferred block (it brings the diagram editor), which a test renders explicitly.
             deferBlockBehavior: DeferBlockBehavior.Manual,
         })
@@ -90,7 +88,6 @@ describe('AssessmentInstructionsComponent', () => {
             .then(() => {
                 fixture = TestBed.createComponent(AssessmentInstructionsComponent);
                 comp = fixture.componentInstance;
-                markdownService = TestBed.inject(ArtemisMarkdownService);
             });
     });
 
@@ -102,13 +99,12 @@ describe('AssessmentInstructionsComponent', () => {
             exampleSolutionExplanation: 'explanation',
             type: ExerciseType.MODELING,
         } as ModelingExercise;
-        vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockReturnValue('sample text');
         fixture.componentRef.setInput('exercise', modelingExercise);
         fixture.detectChanges();
 
         expect(comp.sampleSolutionModel()).toBeDefined();
         expect(comp.sampleSolutionDiagramType()).toBeDefined();
-        expect(comp.sampleSolutionExplanation()).toBeDefined();
+        expect(comp.sampleSolutionExplanation()).toBe('explanation');
     });
 
     it('renders the editor of the sample solution diagram only when its deferred block is loaded', async () => {
@@ -118,7 +114,6 @@ describe('AssessmentInstructionsComponent', () => {
             diagramType: UMLDiagramType.ClassDiagram,
             type: ExerciseType.MODELING,
         } as ModelingExercise;
-        vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockReturnValue('sample text');
         fixture.componentRef.setInput('exercise', modelingExercise);
         fixture.detectChanges();
 
@@ -133,26 +128,24 @@ describe('AssessmentInstructionsComponent', () => {
         expect(fixture.nativeElement.querySelector('jhi-modeling-editor')).not.toBeNull();
     });
 
-    it('should initialize exercise input for text exercise', () => {
-        vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockReturnValue('sample text');
-        const textExercise = { id: 1, exampleSolution: 'sample solution', type: ExerciseType.TEXT } as TextExercise;
+    it('should render the sample solution of a text exercise', async () => {
+        const textExercise = { id: 1, exampleSolution: 'sample **solution**', type: ExerciseType.TEXT } as TextExercise;
         fixture.componentRef.setInput('exercise', textExercise);
-        fixture.detectChanges();
-
-        expect(comp.sampleSolutionExplanation()).toBeDefined();
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[data-testid="example-solution-section"] strong')?.textContent).toBe('solution');
+        });
     });
 
     it('should initialize exercise input for file upload exercise', () => {
-        vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockReturnValue('sample text');
         const fileUploadExercise = { id: 1, exampleSolution: 'sample solution', type: ExerciseType.FILE_UPLOAD } as FileUploadExercise;
         fixture.componentRef.setInput('exercise', fileUploadExercise);
         fixture.detectChanges();
 
-        expect(comp.sampleSolutionExplanation()).toBeDefined();
+        expect(comp.sampleSolutionExplanation()).toBe('sample solution');
     });
 
     it('should not have sample solution explanation for programming exercise', () => {
-        vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockReturnValue('sample text');
         const programmingExercise = { id: 1, type: ExerciseType.PROGRAMMING } as ProgrammingExercise;
         fixture.componentRef.setInput('exercise', programmingExercise);
         fixture.detectChanges();
@@ -160,23 +153,19 @@ describe('AssessmentInstructionsComponent', () => {
         expect(comp.sampleSolutionExplanation()).toBeUndefined();
     });
 
-    it('should convert the grading instructions to html', () => {
-        const markdownSpy = vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockReturnValue('converted');
+    it('should render the grading instructions', async () => {
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING, gradingInstructions: '# Heading' } as ProgrammingExercise);
-        fixture.detectChanges();
-
-        // Accessing the computed signal should trigger markdown conversion
-        const gradingInstructions = comp.gradingInstructions();
-        expect(gradingInstructions).toBe('converted');
-        expect(markdownSpy).toHaveBeenCalledWith('# Heading');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.markdown-preview h1')?.textContent).toBe('Heading');
+        });
     });
 
-    it('should return undefined for empty grading instructions', () => {
-        vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockReturnValue('converted');
+    it('should not show a section for empty grading instructions', () => {
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING, problemStatement: 'problem', gradingInstructions: undefined } as ProgrammingExercise);
         fixture.detectChanges();
 
-        expect(comp.gradingInstructions()).toBeUndefined();
+        expect(fixture.nativeElement.querySelector('.markdown-preview')).toBeNull();
     });
 
     describe('grading instruction selection', () => {

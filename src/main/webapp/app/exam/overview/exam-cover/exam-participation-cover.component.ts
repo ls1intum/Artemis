@@ -1,7 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
-import { SafeHtml } from '@angular/platform-browser';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateService } from '@ngx-translate/core';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
@@ -47,6 +46,7 @@ const START_WINDOW_CHECK_INTERVAL_MS = 1000;
         ExamLiveEventsButtonComponent,
         ExamStartInformationComponent,
         FormsModule,
+        MarkdownDirective,
         TranslateDirective,
         FaIconComponent,
         ArtemisDatePipe,
@@ -55,7 +55,6 @@ const START_WINDOW_CHECK_INTERVAL_MS = 1000;
     ],
 })
 export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private translateService = inject(TranslateService);
     private accountService = inject(AccountService);
     private examParticipationService = inject(ExamParticipationService);
@@ -95,9 +94,6 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
     readonly testRun = computed(() => this.studentExam()?.testRun);
     readonly practiceExam = computed(() => !isRealExam(this.exam()));
 
-    readonly formattedGeneralInformation = signal<SafeHtml | undefined>(undefined);
-    readonly formattedConfirmationText = signal<SafeHtml | undefined>(undefined);
-
     interval?: number;
     /** Checks the clock for {@link startWindowOpen} while the start page is shown. */
     private startWindowInterval?: number;
@@ -136,15 +132,7 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
                 this.startEnabled.set(false);
             }
 
-            if (this.startView()) {
-                this.examParticipationService.setEndView(false);
-                this.formattedGeneralInformation.set(this.artemisMarkdown.safeHtmlForMarkdown(exam.startText));
-                this.formattedConfirmationText.set(this.artemisMarkdown.safeHtmlForMarkdown(exam.confirmationStartText));
-            } else {
-                this.examParticipationService.setEndView(true);
-                this.formattedGeneralInformation.set(this.artemisMarkdown.safeHtmlForMarkdown(exam.endText));
-                this.formattedConfirmationText.set(this.artemisMarkdown.safeHtmlForMarkdown(exam.confirmationEndText));
-            }
+            this.examParticipationService.setEndView(!this.startView());
 
             void this.accountService.identity().then((user) => {
                 if (user && user.name) {

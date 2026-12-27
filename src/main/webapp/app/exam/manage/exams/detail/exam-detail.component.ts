@@ -1,6 +1,5 @@
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { SafeHtml } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject } from 'rxjs';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -8,7 +7,6 @@ import { ActionType, EntitySummaryCategory } from 'app/shared-ui/delete-dialog/d
 import { EntityDeletionProgress } from 'app/shared-ui/delete-dialog/entity-deletion-progress.model';
 import { EntityDeletionService } from 'app/shared-ui/delete-dialog/service/entity-deletion.service';
 import { examDeletionTarget, isDeletionCompleted, isDeletionOutcomeUnknown, trackAlive } from 'app/shared-ui/delete-dialog/entity-deletion-target.util';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { ExamApi } from 'app/openapi/api/exam-api';
@@ -61,7 +59,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 })
 export class ExamDetailComponent implements OnInit, OnDestroy {
     private route = inject(ActivatedRoute);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private accountService = inject(AccountService);
     private examManagementService = inject(ExamManagementService);
     private examApi = inject(ExamApi);
@@ -77,10 +74,6 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
     readonly exam = signal<Exam>(undefined!);
     /** One observable per exam, so that the delete dialog does not get a new input on every change detection pass. */
     readonly examDeletionSummary = computed(() => this.fetchExamDeletionSummary());
-    formattedStartText?: SafeHtml;
-    formattedConfirmationStartText?: SafeHtml;
-    formattedEndText?: SafeHtml;
-    formattedConfirmationEndText?: SafeHtml;
     readonly isExamOver = signal(true);
     resetType = ActionType.Reset;
     readonly resetDialogVisible = signal(false);
@@ -113,10 +106,6 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
         this.route.data.subscribe(({ exam }) => {
             scrollToTopOfPage();
             this.exam.set(exam);
-            this.formattedStartText = this.artemisMarkdown.safeHtmlForMarkdown(this.exam().startText);
-            this.formattedConfirmationStartText = this.artemisMarkdown.safeHtmlForMarkdown(this.exam().confirmationStartText);
-            this.formattedEndText = this.artemisMarkdown.safeHtmlForMarkdown(this.exam().endText);
-            this.formattedConfirmationEndText = this.artemisMarkdown.safeHtmlForMarkdown(this.exam().confirmationEndText);
             this.isExamOver.set(!!this.exam().endDate?.isBefore(dayjs()));
             this.isAdmin = this.accountService.isAdmin();
             this.getExamDetailSections();
@@ -164,10 +153,10 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
                     { type: DetailType.Text, title: 'artemisApp.examManagement.numberOfCorrectionRoundsInExam', data: { text: exam.numberOfCorrectionRoundsInExam } },
                     { type: DetailType.Boolean, title: 'artemisApp.examManagement.randomizeQuestionOrder', data: { boolean: exam.randomizeExerciseOrder } },
                     { type: DetailType.Text, title: 'artemisApp.examManagement.examStudents.registeredStudents', data: { text: exam.numberOfExamUsers ?? 0 } },
-                    { type: DetailType.Markdown, title: 'artemisApp.examManagement.startText', data: { innerHtml: this.formattedStartText } },
-                    { type: DetailType.Markdown, title: 'artemisApp.examManagement.confirmationStartText', data: { innerHtml: this.formattedConfirmationStartText } },
-                    { type: DetailType.Markdown, title: 'artemisApp.examManagement.endText', data: { innerHtml: this.formattedEndText } },
-                    { type: DetailType.Markdown, title: 'artemisApp.examManagement.confirmationEndText', data: { innerHtml: this.formattedConfirmationEndText } },
+                    { type: DetailType.Markdown, title: 'artemisApp.examManagement.startText', data: { markdown: exam.startText } },
+                    { type: DetailType.Markdown, title: 'artemisApp.examManagement.confirmationStartText', data: { markdown: exam.confirmationStartText } },
+                    { type: DetailType.Markdown, title: 'artemisApp.examManagement.endText', data: { markdown: exam.endText } },
+                    { type: DetailType.Markdown, title: 'artemisApp.examManagement.confirmationEndText', data: { markdown: exam.confirmationEndText } },
                 ],
             },
         ]);

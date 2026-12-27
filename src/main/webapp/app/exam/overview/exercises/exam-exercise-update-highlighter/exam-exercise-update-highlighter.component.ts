@@ -1,11 +1,11 @@
 import { Component, OnDestroy, OnInit, inject, input, output, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { ExamExerciseUpdateService } from 'app/exam/manage/services/exam-exercise-update.service';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
-import { SafeHtml } from '@angular/platform-browser';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
-import diff from 'html-diff-ts';
+import { renderMarkdownToHtml } from 'app/foundation/util/markdown-render.util';
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
+import { compareStatements } from 'app/exercise/util/statement-comparison.util';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -18,7 +18,8 @@ import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTrian
 })
 export class ExamExerciseUpdateHighlighterComponent implements OnInit, OnDestroy {
     private examExerciseUpdateService = inject(ExamExerciseUpdateService);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
+    private renderer = inject(ProblemStatementRenderService);
+    private sanitizer = inject(DomSanitizer);
 
     subscriptionToLiveExamExerciseUpdates?: Subscription;
     themeSubscription?: Subscription;
@@ -79,7 +80,8 @@ export class ExamExerciseUpdateHighlighterComponent implements OnInit, OnDestroy
             // Highlighting of the changes in the problem statement of a programming exercise id handled
             // in ProgrammingExerciseInstructionComponent
             if (this.exercise().type !== ExerciseType.PROGRAMMING) {
-                this.highlightProblemStatementDifferences();
+                void this.highlightProblemStatementDifferences();
+                return;
             }
             this.isHidden.set(false);
             this.problemStatementUpdateEvent.emit(this.updatedProblemStatementWithHighlightedDifferencesHTML);
@@ -89,10 +91,28 @@ export class ExamExerciseUpdateHighlighterComponent implements OnInit, OnDestroy
     /**
      * Computes the difference between the old and new (updated) problem statement and displays this difference.
      */
-    highlightProblemStatementDifferences() {
-        const outdatedProblemStatementHTML = htmlForMarkdown(this.outdatedProblemStatement);
-        const updatedProblemStatementHTML = htmlForMarkdown(this.updatedProblemStatement);
-        this.updatedProblemStatementHTML = this.artemisMarkdown.safeHtmlForMarkdown(this.updatedProblemStatement);
-        this.updatedProblemStatementWithHighlightedDifferencesHTML = this.artemisMarkdown.safeHtmlForMarkdown(diff(outdatedProblemStatementHTML, updatedProblemStatementHTML));
+    async highlightProblemStatementDifferences(): Promise<void> {
+        const updatedProblemStatement = this.updatedProblemStatement;
+        const [outdatedHtml, updatedHtml] = await this.renderBoth(this.outdatedProblemStatement, updatedProblemStatement);
+        // Another update may have arrived while this one was rendered.
+        if (updatedProblemStatement !== this.updatedProblemStatement) {
+            return;
+        }
+        // Both renderers sanitize the HTML with DOMPurify, and the comparison only adds markers around its parts.
+        this.updatedProblemStatementHTML = this.sanitizer.bypassSecurityTrustHtml(updatedHtml); // NOSONAR // nosemgrep
+        this.updatedProblemStatementWithHighlightedDifferencesHTML = this.sanitizer.bypassSecurityTrustHtml(compareStatements(outdatedHtml, updatedHtml)); // NOSONAR // nosemgrep
+        this.isHidden.set(false);
+        this.problemStatementUpdateEvent.emit(this.updatedProblemStatementWithHighlightedDifferencesHTML);
+    }
+
+    /** The server renders both revisions or the browser renders both, so that only the changes of the author appear as differences. */
+    private async renderBoth(...revisions: string[]): Promise<string[]> {
+        if (this.renderer.enabled(true)) {
+            const rendered = await Promise.all(revisions.map((revision) => (revision ? firstValueFrom(this.renderer.render(revision)) : '')));
+            if (rendered.every((html) => html !== undefined)) {
+                return rendered;
+            }
+        }
+        return Promise.all(revisions.map((revision) => renderMarkdownToHtml(revision)));
     }
 }

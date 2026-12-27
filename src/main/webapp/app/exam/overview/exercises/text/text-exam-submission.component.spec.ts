@@ -109,13 +109,15 @@ describe('TextExamSubmissionComponent', () => {
         expect(textSubmission.isSynced).toBe(false);
     });
 
-    it('displays the live exam statement for the exercise', () => {
+    it('displays the live exam statement for the exercise', async () => {
         exercise.id = 42;
         exercise.problemStatement = 'Initial statement';
         fixture.componentRef.setInput('exercise', exercise);
         fixture.componentRef.setInput('studentSubmission', textSubmission);
         vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'enabled').mockReturnValue(true);
-        const render = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'render').mockReturnValue(of('<strong>Exam snapshot</strong>'));
+        const render = vi
+            .spyOn(TestBed.inject(ProblemStatementRenderService), 'render')
+            .mockImplementation((markdown) => of(markdown === 'Revised statement' ? '<strong>Revised snapshot</strong>' : '<strong>Exam snapshot</strong>'));
         fixture.detectChanges();
 
         expect(render).toHaveBeenCalledWith(exercise.problemStatement, undefined, { kind: 'exam', exerciseId: 42 });
@@ -123,9 +125,11 @@ describe('TextExamSubmissionComponent', () => {
 
         const highlighter = fixture.debugElement.query(By.directive(ExamExerciseUpdateHighlighterComponent)).componentInstance as ExamExerciseUpdateHighlighterComponent;
         highlighter.updateExerciseProblemStatementById(42, 'Revised statement');
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[jhiExerciseStatement]').textContent).toContain('Revised');
-        expect(render).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[jhiExerciseStatement]').textContent).toContain('Revised');
+        });
+        expect(render).not.toHaveBeenCalledWith('Revised statement', undefined, { kind: 'exam', exerciseId: 42 });
 
         highlighter.toggleHighlightedProblemStatement(new MouseEvent('click'));
         fixture.detectChanges();

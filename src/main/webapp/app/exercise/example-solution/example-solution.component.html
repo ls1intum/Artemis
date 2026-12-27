@@ -38,7 +38,7 @@
                                 }
                             </dd>
                         }
-                        <dd [innerHTML]="exampleSolutionInfo()?.exampleSolution"></dd>
+                        <dd [jhiMarkdown]="exampleSolutionInfo()?.exampleSolution"></dd>
                     } @else {
                         <dd [innerHTML]="'artemisApp.exercise.emptyExampleSolution' | artemisTranslate"></dd>
                     }

@@ -120,7 +120,7 @@ describe('IrisMcqQuestionComponent', () => {
         expect(el.querySelector('[role="alert"]')?.textContent).toContain('artemisApp.iris.mcq.incorrect');
     });
 
-    it('should show explanation after submission', () => {
+    it('should show explanation after submission', async () => {
         const el = render();
         const options = el.querySelectorAll<HTMLInputElement>('.mcq-option-input');
         options[1].click();
@@ -130,7 +130,10 @@ describe('IrisMcqQuestionComponent', () => {
 
         const explanation = el.querySelector('.mcq-explanation');
         expect(explanation).toBeTruthy();
-        expect(explanation?.textContent).toContain('2 + 2 equals 4.');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(explanation?.textContent).toContain('2 + 2 equals 4.');
+        });
     });
 
     it('should hide submit button after submission', () => {

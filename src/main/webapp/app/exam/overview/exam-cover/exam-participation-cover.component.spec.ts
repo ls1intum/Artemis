@@ -16,7 +16,7 @@ import { ExamTimerComponent } from 'app/exam/overview/timer/exam-timer.component
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import dayjs from 'dayjs/esm';
-import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
+import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
 import { of } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { UI_RELOAD_TIME } from 'app/foundation/constants/exercise-exam-constants';
@@ -24,7 +24,6 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { MockCourseManagementService } from 'test/helpers/mocks/service/mock-course-management.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockExamParticipationService } from 'test/helpers/mocks/service/mock-exam-participation.service';
 import { MockArtemisServerDateService } from 'test/helpers/mocks/service/mock-server-date.service';
@@ -76,7 +75,6 @@ describe('ExamParticipationCoverComponent', () => {
             ],
             providers: [
                 { provide: CourseManagementService, useClass: MockCourseManagementService },
-                MockProvider(ArtemisMarkdownService),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ExamParticipationService, useClass: MockExamParticipationService },
@@ -406,6 +404,24 @@ describe('ExamParticipationCoverComponent', () => {
         expect(component.endButtonEnabled).toBe(true);
     });
 
+    it('should render the end text and the end confirmation of the exam', async () => {
+        exam.endText = 'End **text**';
+        exam.confirmationEndText = 'I **confirm**';
+
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.markdown-preview strong')?.textContent).toBe('text');
+            expect(fixture.nativeElement.querySelector('#formatted-confirmation-text strong')?.textContent).toBe('confirm');
+        });
+        expect(fixture.nativeElement.querySelectorAll('label[for="confirmBox"]')).toHaveLength(1);
+    });
+
+    it('should show the default end confirmation if the exam has none', () => {
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelectorAll('label[for="confirmBox"]')).toHaveLength(2);
+    });
+
     it('should get end button enabled', () => {
         component.enteredName = 'admin';
         expect(component.inserted).toBe(true);
@@ -479,7 +495,6 @@ describe('ExamParticipationCoverComponent start window', () => {
             imports: [FormsModule, ExamParticipationCoverComponent, MockPipe(ArtemisTranslatePipe), MockDirective(TranslateDirective), MockPipe(ArtemisDatePipe)],
             providers: [
                 { provide: CourseManagementService, useClass: MockCourseManagementService },
-                MockProvider(ArtemisMarkdownService),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ExamParticipationService, useClass: MockExamParticipationService },
@@ -505,6 +520,25 @@ describe('ExamParticipationCoverComponent start window', () => {
         fixture.destroy();
         vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    it('should render the start confirmation of the exam', async () => {
+        const exam = createExam(1);
+        exam.confirmationStartText = 'I **confirm**';
+        fixture.componentRef.setInput('exam', exam);
+
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('#formatted-confirmation-text strong')?.textContent).toBe('confirm');
+        });
+        expect(fixture.nativeElement.querySelectorAll('label[for="confirmBox"]')).toHaveLength(1);
+    });
+
+    it('should show the default start confirmation if the exam has none', () => {
+        fixture.componentRef.setInput('exam', createExam(1));
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelectorAll('label[for="confirmBox"]')).toHaveLength(2);
     });
 
     it('should enable the start button once the start window opens, without any interaction of the student', async () => {

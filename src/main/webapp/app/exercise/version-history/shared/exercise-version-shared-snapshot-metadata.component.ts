@@ -1,18 +1,13 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, input, signal } from '@angular/core';
-import { SafeHtml } from '@angular/platform-browser';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
-import { ProgrammingExercisePlantUmlExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-plant-uml.extension';
-import { ProgrammingExerciseTaskExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-task.extension';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { booleanLabel } from 'app/exercise/version-history/shared/version-history.utils';
 import dayjs from 'dayjs/esm';
-import { Subscription } from 'rxjs';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
@@ -34,9 +29,6 @@ interface MetadataDateField {
  * Renders the exercise-type-agnostic portion of a version snapshot:
  * general settings, dates, categories, complaint flags, problem statement,
  * and grading instructions.
- *
- * Markdown sections (problem statement, grading instructions) are rendered
- * with task and PlantUML extension support and injected into the DOM as sanitized HTML.
  */
 @Component({
     selector: 'jhi-exercise-version-shared-snapshot-metadata',
@@ -45,39 +37,11 @@ interface MetadataDateField {
     imports: [ExerciseStatementStylesDirective, ProblemStatementDirective, TumAetUiPanelComponent, TumAetUiTagComponent, TranslateDirective, ArtemisDatePipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy {
-    private readonly markdownService = inject(ArtemisMarkdownService);
+export class ExerciseVersionSharedSnapshotMetadataComponent {
     private readonly translateService = inject(TranslateService);
-    private readonly plantUmlWrapper = inject(ProgrammingExercisePlantUmlExtensionWrapper);
-    private readonly taskWrapper = inject(ProgrammingExerciseTaskExtensionWrapper);
 
-    private readonly injectableCallbacks: Array<() => void> = [];
-    private readonly injectableContentFoundSubscription: Subscription;
-    private plantUmlTimeoutId?: ReturnType<typeof setTimeout>;
-
-    /** The full exercise snapshot to render. Triggers markdown re-rendering on change. */
+    /** The full exercise snapshot to render. */
     readonly snapshot = input.required<ExerciseSnapshotDTO>();
-
-    /** Rendered grading instructions HTML (sanitized via DOMPurify). */
-    readonly gradingInstructions = signal<SafeHtml | undefined>(undefined);
-
-    constructor() {
-        this.injectableContentFoundSubscription = this.plantUmlWrapper.subscribeForInjectableElementsFound().subscribe((injectableCallback) => {
-            this.injectableCallbacks.push(injectableCallback);
-        });
-
-        effect(() => {
-            const snapshot = this.snapshot();
-            this.renderMarkdownSections(snapshot);
-        });
-    }
-
-    ngOnDestroy(): void {
-        this.injectableContentFoundSubscription.unsubscribe();
-        if (this.plantUmlTimeoutId !== undefined) {
-            clearTimeout(this.plantUmlTimeoutId);
-        }
-    }
 
     /** General exercise properties (title, short name, difficulty, points, etc.). */
     readonly generalFields = computed<MetadataField[]>(() => {
@@ -124,38 +88,6 @@ export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy
     /** Creates a metadata field with a pre-computed display value. */
     private toField(label: string, value?: string | number): MetadataField {
         return { label, value, displayValue: value ?? '-' };
-    }
-
-    /**
-     * Converts the grading instructions to sanitized HTML. The problem statement has its own directive.
-     *
-     * Callbacks are cleared and exerciseId is reset before each render to
-     * prevent cross-contamination between snapshots. PlantUML injectable
-     * elements are activated on the next microtask.
-     */
-    private renderMarkdownSections(snapshot: ExerciseSnapshotDTO): void {
-        if (this.plantUmlTimeoutId !== undefined) {
-            clearTimeout(this.plantUmlTimeoutId);
-        }
-        this.injectableCallbacks.length = 0;
-        this.plantUmlWrapper.setExerciseId(snapshot.id);
-        // The wrapper is a singleton: clear the instance scope that a programming exercise instructions component may have left behind
-        this.plantUmlWrapper.setInstanceId(undefined);
-
-        this.gradingInstructions.set(this.renderMarkdown(snapshot.gradingInstructions));
-
-        this.plantUmlTimeoutId = setTimeout(() => {
-            this.injectableCallbacks.forEach((callback) => callback());
-        }, 0);
-    }
-
-    /** Renders markdown to sanitized SafeHtml with task and PlantUML extension support. */
-    private renderMarkdown(markdown?: string): SafeHtml | undefined {
-        if (!markdown?.trim()) {
-            return undefined;
-        }
-
-        return this.markdownService.safeHtmlForMarkdown(markdown, [this.taskWrapper.getExtension(), this.plantUmlWrapper.getExtension()]);
     }
 
     /** Parses an ISO date string into a dayjs instance, or returns `undefined`. */

@@ -39,6 +39,10 @@ import org.commonmark.node.ThematicBreak;
 import org.commonmark.parser.Parser;
 import org.jspecify.annotations.Nullable;
 
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownCodeMask;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Segment;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.BlockDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.BlockQuoteDTO;
@@ -63,10 +67,6 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TableR
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TaskDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TextDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.ThematicBreakDTO;
-import de.tum.cit.aet.artemis.exercise.service.MarkdownCodeMask;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Segment;
 import de.tum.cit.aet.artemis.exercise.service.PlantUmlTaskColorResolver;
 import de.tum.cit.aet.artemis.exercise.service.ProblemStatementTask;
 
@@ -121,7 +121,7 @@ final class ExamSummaryMarkdownConverter {
     /** A fence that no diagram source contains. */
     private static final String SOURCE_FENCE = "~".repeat(12);
 
-    private static final List<Extension> EXTENSIONS = List.of(TablesExtension.create(), StrikethroughExtension.create());
+    private static final List<Extension> EXTENSIONS = List.of(TablesExtension.create(), StrikethroughExtension.builder().requireTwoTildes(true).build());
 
     private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
 

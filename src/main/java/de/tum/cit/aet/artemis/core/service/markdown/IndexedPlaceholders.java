@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.exercise.service;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +19,7 @@ import java.util.function.IntFunction;
  * into it. That is unchanged behaviour and bounded by {@code count}: an index that was never handed out stays as text, and
  * a hand-written one can only reproduce a diagram that the same document already renders.
  */
-final class IndexedPlaceholders {
+public final class IndexedPlaceholders {
 
     private IndexedPlaceholders() {
     }
@@ -32,7 +32,7 @@ final class IndexedPlaceholders {
      * @param replacement supplies the replacement for an index
      * @return the text with every placeholder replaced
      */
-    static String replaceAll(String text, String prefix, String suffix, int count, IntFunction<String> replacement) {
+    public static String replaceAll(String text, String prefix, String suffix, int count, IntFunction<String> replacement) {
         if (count == 0) {
             return text;
         }

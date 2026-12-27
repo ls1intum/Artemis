@@ -1,6 +1,7 @@
 import { WritableSignal, inputBinding, outputBinding, signal } from '@angular/core';
 import { DirectiveFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 
 describe('MarkdownDirective', () => {
@@ -44,6 +45,49 @@ describe('MarkdownDirective', () => {
         await vi.waitFor(() => {
             fixture.detectChanges();
             expect(element().innerHTML).toContain('hljs');
+        });
+    });
+
+    it('shows the HTML that came with the text', async () => {
+        const html = signal<string | undefined>('<p>From the server</p>');
+        fixture = TestBed.createDirective(MarkdownDirective, { tagName: 'div', bindings: [inputBinding('jhiMarkdown', text), inputBinding('markdownHtml', html)] });
+        text.set('Source');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(element().innerHTML).toBe('<p>From the server</p>');
+        });
+    });
+
+    it('does not keep the previous text while the server renders a new one, but keeps it for a new theme', async () => {
+        const renderer = TestBed.inject(MarkdownRenderService);
+        const theme = signal('light');
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        const render = vi.spyOn(renderer, 'render').mockImplementation(async (markdown) => {
+            theme();
+            return `<b>${markdown}</b>`;
+        });
+        text.set('First');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(element().innerHTML).toBe('<b>First</b>');
+        });
+
+        render.mockImplementation(() => new Promise(() => undefined));
+        theme.set('dark');
+        fixture.detectChanges();
+        expect(element().innerHTML).toBe('<b>First</b>');
+
+        text.set('Second');
+        fixture.detectChanges();
+        expect(element().innerHTML).toBe('<span class="statement-source">Second</span>');
+    });
+
+    it('keeps the text readable when nothing can render it', async () => {
+        vi.spyOn(TestBed.inject(MarkdownRenderService), 'render').mockRejectedValue(new Error('offline'));
+        text.set('Compute **a** < b');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(element().textContent).toBe('Compute **a** < b');
         });
     });
 });

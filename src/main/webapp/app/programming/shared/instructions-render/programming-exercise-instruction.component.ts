@@ -26,7 +26,7 @@ import { ProgrammingExerciseGradingService } from 'app/programming/manage/servic
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import type { MarkdownItPlugin } from 'app/foundation/util/markdown-it.types';
 import { catchError, debounceTime, filter, map, mergeMap, switchMap, takeUntil, tap } from 'rxjs/operators';
-import { Observable, Subject, Subscription, merge, of } from 'rxjs';
+import { Observable, Subject, Subscription, forkJoin, merge, of } from 'rxjs';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { ProgrammingExerciseTaskExtensionWrapper, taskRegex } from './extensions/programming-exercise-task.extension';
 import { ProgrammingExercisePlantUmlExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-plant-uml.extension';
@@ -40,8 +40,8 @@ import { findLatestResult } from 'app/foundation/util/utils';
 import { faFileAlt } from '@fortawesome/free-solid-svg-icons/faFileAlt';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { ExamExerciseUpdateHighlighterComponent } from 'app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
-import { htmlForMarkdown, restrictRenderedAttributes } from 'app/foundation/util/markdown.conversion.util';
-import diff from 'html-diff-ts';
+import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
+import { compareStatements } from 'app/exercise/util/statement-comparison.util';
 import { ProgrammingExerciseInstructionService } from 'app/programming/shared/instructions-render/services/programming-exercise-instruction.service';
 import { escapeStringForUseInRegex } from 'app/foundation/util/string-pure.utils';
 import { ProgrammingExerciseInstructionTaskStatusComponent } from 'app/programming/shared/instructions-render/task/programming-exercise-instruction-task-status.component';
@@ -53,6 +53,9 @@ import { ProgrammingExerciseTestCase } from 'app/programming/shared/entities/pro
 import { getAllResultsOfAllSubmissions } from 'app/exercise/shared/entities/submission/submission.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { setInputs } from 'app/foundation/util/set-inputs.util';
+
+/** The element in which the server renders a task. */
+const TASK_MARKER = '.artemis-task[data-task-name][data-test-ids]';
 
 @Component({
     selector: 'jhi-programming-exercise-instructions',
@@ -490,17 +493,25 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             examExerciseUpdateHighlighterComponent.outdatedProblemStatement &&
             examExerciseUpdateHighlighterComponent.updatedProblemStatement
         ) {
-            this.resetRenderedContent();
-            this.bindLocalExtensions();
-            const outdatedMarkdown = htmlForMarkdown(examExerciseUpdateHighlighterComponent.outdatedProblemStatement, this.markdownExtensions ?? []);
-            const updatedMarkdown = htmlForMarkdown(examExerciseUpdateHighlighterComponent.updatedProblemStatement, this.markdownExtensions ?? []);
-            const diffedMarkdown = diff(outdatedMarkdown, updatedMarkdown);
-            const markdownWithoutTasks = this.prepareTasks(diffedMarkdown);
-            const markdownWithTableStyles = this.addStylesForTables(markdownWithoutTasks);
-            // Reviewed false positive (Sonar S6268): htmlForMarkdown sanitizes the rendered HTML with DOMPurify, the later steps only add classes and task markers.
-            this.renderedMarkdown.set(this.sanitizer.bypassSecurityTrustHtml(markdownWithTableStyles ?? markdownWithoutTasks)); // NOSONAR // nosemgrep
-            // Differences between UMLs are ignored, and we only inject the current one (last callback)
-            this.scheduleContentInjection(true);
+            const revisions = [examExerciseUpdateHighlighterComponent.outdatedProblemStatement, examExerciseUpdateHighlighterComponent.updatedProblemStatement];
+            const rendered = this.statementRenderer.enabled(this.liveExam())
+                ? forkJoin(revisions.map((revision) => this.statementRenderer.render(revision, this.latestResult)))
+                : of([undefined]);
+            this.statementSubscription = rendered.subscribe((html) => {
+                this.resetRenderedContent();
+                // The server renders both revisions or the browser renders both, so that only the changes of the author appear as differences.
+                let [outdated, updated] = html.filter((revision) => revision !== undefined).map((revision) => this.taskMarkersToMarkdown(revision));
+                if (updated === undefined) {
+                    this.bindLocalExtensions();
+                    [outdated, updated] = revisions.map((revision) => htmlForMarkdown(revision, this.markdownExtensions ?? []));
+                }
+                const markdownWithoutTasks = this.prepareTasks(compareStatements(outdated, updated));
+                const markdownWithTableStyles = this.addStylesForTables(markdownWithoutTasks);
+                // Reviewed false positive (Sonar S6268): both renderers sanitize the HTML with DOMPurify, the later steps only add classes and task markers.
+                this.renderedMarkdown.set(this.sanitizer.bypassSecurityTrustHtml(markdownWithTableStyles ?? markdownWithoutTasks)); // NOSONAR // nosemgrep
+                // Differences between UMLs are ignored, and we only inject the current one (last callback)
+                this.scheduleContentInjection(true);
+            });
         } else if (this.exercise()?.problemStatement?.trim()) {
             const source = this.exercise()!.problemStatement!;
             const origin = this.sourceForRender();
@@ -599,19 +610,10 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     private prepareServerTasks(html: string): string {
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const tasks: TaskArray = [];
-        for (const marker of doc.querySelectorAll<HTMLElement>('.artemis-task[data-task-name][data-test-ids]')) {
+        for (const marker of doc.querySelectorAll<HTMLElement>(TASK_MARKER)) {
             const id = tasks.length;
-            // The name may contain HTML, which has to follow the same rules as the rest of the statement, for example for the hosts of images.
-            const name = doc.createElement('span');
-            name.innerHTML = marker.dataset.taskName ?? '';
-            name.querySelectorAll('*').forEach((element) => restrictRenderedAttributes(element));
-            const taskName = name.innerHTML;
-            const testIds = marker.dataset.testRefs
-                ? this.programmingExerciseInstructionService.convertTestListToIds(marker.dataset.testRefs, this.testCases)
-                : (marker.dataset.testIds ?? '')
-                      .split(',')
-                      .filter((value) => /^\d+$/.test(value))
-                      .map(Number);
+            const taskName = this.taskNameOf(marker);
+            const testIds = this.testIdsOf(marker);
             tasks.push({ id, taskName, testIds, completeString: marker.outerHTML });
             // The task component is a block of its own, so the line break of the server would only add an empty line.
             if (marker.nextElementSibling?.tagName === 'BR') {
@@ -623,6 +625,35 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             marker.replaceWith(anchor);
         }
         this.tasks.set(tasks);
+        return doc.body.innerHTML;
+    }
+
+    /** The formatted name of a task without the icon and the summary of the results, which the task component shows itself. */
+    private taskNameOf(marker: HTMLElement): string {
+        const name = marker.cloneNode(true) as HTMLElement;
+        name.querySelectorAll(':scope > i.fa, :scope > .artemis-task-stats, :scope > .artemis-task-no-result-text').forEach((element) => element.remove());
+        return name.innerHTML.trim();
+    }
+
+    private testIdsOf(marker: HTMLElement): number[] {
+        if (marker.dataset.testRefs) {
+            return this.programmingExerciseInstructionService.convertTestListToIds(marker.dataset.testRefs, this.testCases);
+        }
+        return (marker.dataset.testIds ?? '')
+            .split(',')
+            .filter((value) => /^\d+$/.test(value))
+            .map(Number);
+    }
+
+    /** Two revisions are compared with their tasks as text, because the comparison would tear the markers of a changed task apart. */
+    private taskMarkersToMarkdown(html: string): string {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        for (const marker of doc.querySelectorAll<HTMLElement>(TASK_MARKER)) {
+            const task = doc.createElement('template');
+            const tests = this.testIdsOf(marker).map((id) => `<testid>${id}</testid>`);
+            task.innerHTML = `[task][${this.taskNameOf(marker)}](${tests.join(',')})`;
+            marker.replaceWith(task.content);
+        }
         return doc.body.innerHTML;
     }
 

@@ -22,7 +22,7 @@
     (hidden)="onHidden()"
 >
     @if (textIsMarkdown()) {
-        <div [innerHTML]="markdown()"></div>
+        <div [jhiMarkdown]="confirmationText()"></div>
     } @else {
         <p class="whitespace-pre-line">{{ translateText() ? (confirmationText() | artemisTranslate) : confirmationText() }}</p>
     }

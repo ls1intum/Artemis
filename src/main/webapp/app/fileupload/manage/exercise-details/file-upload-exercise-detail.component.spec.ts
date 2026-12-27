@@ -324,7 +324,7 @@ describe('FileUploadExerciseDetailComponent', () => {
             await fixture.whenStable();
         });
 
-        it('should format example solution as safe HTML', async () => {
+        it('should pass the example solution as Markdown', async () => {
             const course = createCourse();
             const exercise = createExercise(course);
             exercise.exampleSolution = '# Test Solution';
@@ -335,10 +335,11 @@ describe('FileUploadExerciseDetailComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
-            expect(component.formattedExampleSolution()).toBeDefined();
+            const details = component.exerciseDetailSections().flatMap((section) => section.details);
+            expect(details).toContainEqual(expect.objectContaining({ data: { markdown: '# Test Solution' } }));
         });
 
-        it('should format grading instructions as safe HTML', async () => {
+        it('should pass the grading instructions as Markdown', async () => {
             const course = createCourse();
             const exercise = createExercise(course);
             exercise.gradingInstructions = '# Test Instructions';
@@ -349,7 +350,8 @@ describe('FileUploadExerciseDetailComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
-            expect(component.formattedGradingInstructions()).toBeDefined();
+            const details = component.exerciseDetailSections().flatMap((section) => section.details);
+            expect(details).toContainEqual(expect.objectContaining({ data: { markdown: '# Test Instructions' } }));
         });
     });
 
