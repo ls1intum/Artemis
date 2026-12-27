@@ -22,8 +22,8 @@ describe('CompetencyRings', () => {
         fixture = TestBed.createComponent(CompetencyRingsComponent);
         component = fixture.componentInstance;
 
-        fixture.componentRef.setInput('progress', 110);
         fixture.componentRef.setInput('mastery', -10);
+        fixture.componentRef.setInput('threshold', 110);
     });
 
     afterEach(() => {
@@ -33,8 +33,8 @@ describe('CompetencyRings', () => {
     it('should calculate percentage values', () => {
         fixture.detectChanges();
 
-        expect(component.progressPercentage).toBe(100);
         expect(component.masteryPercentage).toBe(0);
+        expect(component.thresholdPercentage).toBe(100);
     });
 
     it('should restrict number to percentage range', () => {
@@ -43,16 +43,34 @@ describe('CompetencyRings', () => {
         expect(component.percentageRange(-10)).toBe(0);
     });
 
-    it('should visualize using progress bars', () => {
+    it('should visualize the mastery and the threshold', () => {
+        fixture.componentRef.setInput('mastery', 75);
+        fixture.componentRef.setInput('threshold', 70);
         fixture.detectChanges();
 
-        const masteryRing = fixture.debugElement.query(By.css('.mastery-ring .progressbar'));
-        expect(masteryRing).toBeTruthy();
-        expect(masteryRing.styles.opacity).toBe('0');
+        const masteryArc = fixture.debugElement.query(By.css('.progressbar'));
+        expect(masteryArc.styles.opacity).toBe('1');
+        expect(masteryArc.nativeElement.getAttribute('stroke-dasharray')).toBe('75, 100');
+        expect(masteryArc.classes['mastered']).toBeFalsy();
+        expect(fixture.debugElement.query(By.css('.threshold-zone')).nativeElement.getAttribute('stroke-dasharray')).toBe('70, 100');
+        expect(fixture.debugElement.query(By.css('.value')).nativeElement.textContent).toBe('75%');
+    });
 
-        const progressRing = fixture.debugElement.query(By.css('.progress-ring .progressbar'));
-        expect(progressRing).toBeTruthy();
-        expect(progressRing.styles.opacity).toBe('1');
-        expect(progressRing.nativeElement.getAttribute('stroke-dasharray')).toBe('100, 100');
+    it('should hide the arc at zero and highlight a mastered competency', () => {
+        fixture.detectChanges();
+        expect(fixture.debugElement.query(By.css('.progressbar')).styles.opacity).toBe('0');
+
+        fixture.componentRef.setInput('mastered', true);
+        fixture.detectChanges();
+        expect(fixture.debugElement.query(By.css('.progressbar')).classes['mastered']).toBeTruthy();
+    });
+
+    it('should show a dashed ring without a value when there is no data', () => {
+        fixture.componentRef.setInput('noData', true);
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.query(By.css('.track')).classes['no-data']).toBeTruthy();
+        expect(fixture.debugElement.query(By.css('.progressbar'))).toBeNull();
+        expect(fixture.debugElement.query(By.css('.value')).nativeElement.textContent).toBe('–');
     });
 });

@@ -1,0 +1,27 @@
+@if (showTooltip()) {
+    <span
+        class="inline-flex"
+        role="img"
+        [style.padding-left.em]="offsetEm()"
+        [attr.data-testid]="'competency-relevance-' + relevance()"
+        [attr.aria-label]="'artemisApp.competency.competencyContribution.weightIconTooltips.' + relevance() | artemisTranslate"
+        [tumAetUiTooltip]="'artemisApp.competency.competencyContribution.weightIconTooltips.' + relevance() | artemisTranslate"
+    >
+        <ng-container [ngTemplateOutlet]="arrows" />
+    </span>
+} @else {
+    <span class="inline-flex" aria-hidden="true" [style.padding-left.em]="offsetEm()" [attr.data-testid]="'competency-relevance-' + relevance()">
+        <ng-container [ngTemplateOutlet]="arrows" />
+    </span>
+}
+<ng-template #arrows>
+    <fa-layers class="text-state-success">
+        <fa-icon [icon]="faArrowRight" />
+        @if (relevance() !== 'low') {
+            <fa-icon [icon]="faArrowRight" transform="left-8" />
+        }
+        @if (relevance() === 'high') {
+            <fa-icon [icon]="faArrowRight" transform="left-16" />
+        }
+    </fa-layers>
+</ng-template>

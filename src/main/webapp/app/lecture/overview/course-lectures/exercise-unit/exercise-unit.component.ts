@@ -1,7 +1,7 @@
 import { Component, ViewEncapsulation, input } from '@angular/core';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
-import { CourseExerciseRowComponent } from 'app/course/overview/course-exercises/course-exercise-row/course-exercise-row.component';
+import { CourseExerciseRowComponent, CourseExerciseRowVariant } from 'app/course/overview/course-exercises/course-exercise-row/course-exercise-row.component';
 @Component({
     selector: 'jhi-exercise-unit',
     templateUrl: './exercise-unit.component.html',
@@ -14,4 +14,6 @@ export class ExerciseUnitComponent {
     exerciseUnit = input.required<ExerciseUnit>();
     course = input.required<Course>();
     isPresentationMode = input<boolean>(false);
+    variant = input<CourseExerciseRowVariant>('default');
+    relevanceWeight = input<number | undefined>(undefined);
 }

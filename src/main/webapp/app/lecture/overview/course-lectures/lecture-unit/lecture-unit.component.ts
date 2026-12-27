@@ -10,14 +10,17 @@ import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons/faExternalL
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
-import { LectureUnit } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
+import { LectureUnit, getIconTooltip } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { CompetencyContributionComponent } from 'app/atlas/shared/competency-contribution/competency-contribution.component';
+import { CompetencyRelevanceArrowsComponent } from 'app/atlas/shared/competency-relevance-arrows/competency-relevance-arrows.component';
 import { LectureDeepLink } from 'app/lecture/overview/course-lectures/lecture-deep-link.model';
+
+export type LectureUnitCardVariant = 'default' | 'competency';
 
 @Component({
     selector: 'jhi-lecture-unit-card',
@@ -31,6 +34,7 @@ import { LectureDeepLink } from 'app/lecture/overview/course-lectures/lecture-de
         ArtemisDatePipe,
         CommonModule,
         CompetencyContributionComponent,
+        CompetencyRelevanceArrowsComponent,
     ],
     templateUrl: './lecture-unit.component.html',
     styleUrl: './lecture-unit.component.css',
@@ -53,12 +57,17 @@ export class LectureUnitComponent implements OnDestroy {
 
     lectureUnit = input.required<LectureUnit>();
     icon = input.required<IconDefinition>();
+    protected readonly iconTooltip = computed(() => getIconTooltip(this.lectureUnit().type!));
 
     showViewIsolatedButton = input<boolean>(false);
     viewIsolatedButtonLabel = input<string>('artemisApp.textUnit.isolated');
     viewIsolatedButtonSeverity = input<TumAetUiButtonSeverity>('secondary');
     viewIsolatedButtonIcon = input<IconDefinition>(faExternalLinkAlt);
     isPresentationMode = input.required<boolean>();
+    /** Weight of the link to a competency, shown as relevance arrows after the name; undefined hides them */
+    readonly relevanceWeight = input<number | undefined>(undefined);
+    /** Layout of the card. 'competency' matches the exercise cards on the student competency page; the content is the same. */
+    readonly variant = input<LectureUnitCardVariant>('default');
     readonly deepLink = input<LectureDeepLink | undefined>(undefined);
 
     readonly showOriginalVersionButton = input<boolean>(false);

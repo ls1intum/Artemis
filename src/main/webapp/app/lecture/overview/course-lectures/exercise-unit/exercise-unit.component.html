@@ -1,3 +1,10 @@
 @if (exerciseUnit()?.exercise && course()) {
-    <jhi-course-exercise-row class="exercise-row" [exercise]="exerciseUnit().exercise!" [course]="course()" [isPresentationMode]="isPresentationMode()" />
+    <jhi-course-exercise-row
+        class="exercise-row"
+        [exercise]="exerciseUnit().exercise!"
+        [course]="course()"
+        [isPresentationMode]="isPresentationMode()"
+        [variant]="variant()"
+        [relevanceWeight]="relevanceWeight()"
+    />
 }

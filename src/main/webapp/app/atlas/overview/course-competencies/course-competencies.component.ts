@@ -1,10 +1,14 @@
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { FormsModule } from '@angular/forms';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Competency, CourseCompetencyType, compareSoftDueDate, getMastery } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyStatus, CourseCompetencyType, compareSoftDueDate, getCompetencyStatus } from 'app/atlas/shared/entities/competency.model';
 import { Subscription } from 'rxjs';
 import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -22,7 +26,17 @@ import { ScienceService } from 'app/foundation/science/science.service';
 @Component({
     selector: 'jhi-course-competencies',
     templateUrl: './course-competencies.component.html',
-    imports: [CompetencyCardComponent, TumAetUiTagComponent, FaIconComponent, TranslateDirective, ArtemisTranslatePipe],
+    imports: [
+        CompetencyCardComponent,
+        TumAetUiTagComponent,
+        TumAetUiProgressBarComponent,
+        TumAetUiSelectButtonComponent,
+        FormsModule,
+        HelpIconComponent,
+        FaIconComponent,
+        TranslateDirective,
+        ArtemisTranslatePipe,
+    ],
 })
 export class CourseCompetenciesComponent implements OnInit, OnDestroy {
     private activatedRoute = inject(ActivatedRoute);
@@ -43,7 +57,18 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
     parentParamSubscription?: Subscription;
     private tabReselectionSubscription?: Subscription;
 
-    isCollapsed = true;
+    readonly statusFilter = signal<CompetencyStatus | 'all'>('all');
+    readonly statusFilterOptions = computed(() =>
+        (['all', CompetencyStatus.IN_PROGRESS, CompetencyStatus.NOT_STARTED, CompetencyStatus.MASTERED] as const).map((status) => ({
+            value: status,
+            labelKey: status === CompetencyStatus.MASTERED ? 'artemisApp.competency.mastered' : `artemisApp.competency.status.${status}`,
+            count: this.filterByStatus(this.competencies(), status).length + this.filterByStatus(this.prerequisites(), status).length,
+        })),
+    );
+    readonly filteredCompetencies = computed(() => this.filterByStatus(this.competencies(), this.statusFilter()));
+    readonly filteredPrerequisites = computed(() => this.filterByStatus(this.prerequisites(), this.statusFilter()));
+
+    isCollapsed = false;
     faAngleDown = faAngleDown;
     faAngleUp = faAngleUp;
 
@@ -78,11 +103,16 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
     }
 
     get countMasteredCompetencies() {
-        return this.competencies().filter((competency) => getMastery(competency.userProgress?.first()) >= (competency.masteryThreshold ?? 100)).length;
+        return this.filterByStatus(this.competencies(), CompetencyStatus.MASTERED).length;
     }
 
     get countPrerequisites() {
         return this.prerequisites().length;
+    }
+
+    /** Counted apart from the competencies, so the main count keeps showing the course's own learning goals */
+    get countMasteredPrerequisites() {
+        return this.filterByStatus(this.prerequisites(), CompetencyStatus.MASTERED).length;
     }
 
     /**
@@ -106,6 +136,10 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
             },
             error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
         });
+    }
+
+    private filterByStatus(courseCompetencies: Competency[], status: CompetencyStatus | 'all'): Competency[] {
+        return courseCompetencies.filter((competency) => status === 'all' || getCompetencyStatus(competency.userProgress?.first(), competency.masteryThreshold) === status);
     }
 
     /**

@@ -2,23 +2,12 @@
     [id]="'competency-contribution-card-' + competencyId()"
     class="block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     [routerLink]="['/courses', courseId(), 'competencies', competencyId()]"
-    [tumAetUiTooltip]="
-        'artemisApp.competency.competencyContribution.weightIconTooltips.' +
-            (weight() >= HIGH_COMPETENCY_LINK_WEIGHT ? 'high' : weight() >= MEDIUM_COMPETENCY_LINK_WEIGHT ? 'medium' : 'low') | artemisTranslate
-    "
+    [tumAetUiTooltip]="'artemisApp.competency.competencyContribution.weightIconTooltips.' + relevance() | artemisTranslate"
 >
     <tumaet-ui-card class="h-full">
         <h4 class="m-0 flex items-center justify-between gap-2">
             <span class="min-w-0 truncate">{{ title() }}</span>
-            <fa-layers class="icon-full-size shrink-0 text-state-success" aria-hidden="true">
-                <fa-icon [icon]="faArrowRight" />
-                @if (weight() >= MEDIUM_COMPETENCY_LINK_WEIGHT) {
-                    <fa-icon [icon]="faArrowRight" transform="left-8" />
-                }
-                @if (weight() >= HIGH_COMPETENCY_LINK_WEIGHT) {
-                    <fa-icon [icon]="faArrowRight" transform="left-16" />
-                }
-            </fa-layers>
+            <jhi-competency-relevance-arrows [weight]="weight()" [showTooltip]="false" />
         </h4>
         @if (mastery() !== undefined) {
             <div class="mt-2 flex flex-wrap items-baseline justify-between gap-2">
