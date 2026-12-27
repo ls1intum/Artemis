@@ -138,8 +138,7 @@ jobs:
           # The commits of the whole history, for the E2E selection and for the build information in the WAR, but the
           # file contents of the checked out commit only: 51 MB instead of 721 MB.
           fetch-depth: 0
-          # Not on the self-hosted runners: they keep their checkout, and the filter would stay in it for the jobs that follow.
-          filter: ${{ !inputs.is_pr && 'blob:none' || '' }}
+          filter: blob:none
       # The self-hosted runners have no usable npm on PATH, and the installer of pnpm/action-setup needs one: Node comes first.
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
