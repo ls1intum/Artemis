@@ -224,7 +224,7 @@ class SharedQueueProcessingServicePauseTest {
         doAnswer(invocation -> {
             ((AtomicBoolean) ReflectionTestUtils.getField(service, "isPaused")).set(false);
             return null;
-        }).when(buildAgentInformationService).updateLocalBuildAgentInformation(anyBoolean(), anyBoolean(), anyInt());
+        }).when(buildAgentInformationService).updateLocalBuildAgentInformation(any(), anyBoolean(), anyInt());
     }
 
     @Test
