@@ -23,7 +23,6 @@ import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -50,8 +49,6 @@ public class ComplaintService {
 
     private final ComplaintRepository complaintRepository;
 
-    private final ComplaintResponseRepository complaintResponseRepository;
-
     private final ResultRepository resultRepository;
 
     private final UserRepository userRepository;
@@ -62,10 +59,9 @@ public class ComplaintService {
 
     private final ExerciseRepository exerciseRepository;
 
-    public ComplaintService(ComplaintRepository complaintRepository, ComplaintResponseRepository complaintResponseRepository, ResultRepository resultRepository,
-            Optional<ExamRepositoryApi> examRepositoryApi, UserRepository userRepository, TeamRepository teamRepository, ExerciseRepository exerciseRepository) {
+    public ComplaintService(ComplaintRepository complaintRepository, ResultRepository resultRepository, Optional<ExamRepositoryApi> examRepositoryApi,
+            UserRepository userRepository, TeamRepository teamRepository, ExerciseRepository exerciseRepository) {
         this.complaintRepository = complaintRepository;
-        this.complaintResponseRepository = complaintResponseRepository;
         this.resultRepository = resultRepository;
         this.examRepositoryApi = examRepositoryApi;
         this.userRepository = userRepository;
@@ -185,58 +181,6 @@ public class ComplaintService {
         else {
             throw new Error("Unknown participant type");
         }
-    }
-
-    /**
-     * Counts the number of complaints for the given exercise ids
-     *
-     * @param exerciseIds the ids of the exercises
-     * @return the number of complaints
-     */
-    public long countComplaintsByExerciseIds(Set<Long> exerciseIds) {
-        if (exerciseIds == null || exerciseIds.isEmpty()) {
-            return 0L;
-        }
-        return complaintRepository.countByExerciseIdsAndComplaintType(exerciseIds, ComplaintType.COMPLAINT);
-    }
-
-    /**
-     * Counts the number of more feedback requests for the given exercise ids
-     *
-     * @param exerciseIds the ids of the exercises
-     * @return the number of more feedback requests
-     */
-    public long countMoreFeedbackRequestsByExerciseIds(Set<Long> exerciseIds) {
-        if (exerciseIds == null || exerciseIds.isEmpty()) {
-            return 0L;
-        }
-        return complaintRepository.countByExerciseIdsAndComplaintType(exerciseIds, ComplaintType.MORE_FEEDBACK);
-    }
-
-    /**
-     * Counts the number of responses to complaints for the given exercise ids
-     *
-     * @param exerciseIds the ids of the exercises
-     * @return the number of responses
-     */
-    public long countComplaintResponsesByExerciseIds(Set<Long> exerciseIds) {
-        if (exerciseIds == null || exerciseIds.isEmpty()) {
-            return 0L;
-        }
-        return complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, ComplaintType.COMPLAINT);
-    }
-
-    /**
-     * Counts the number of responses to feedback requests for the given exercise ids
-     *
-     * @param exerciseIds the ids of the exercises
-     * @return the number of responses
-     */
-    public long countMoreFeedbackRequestResponsesByExerciseIds(Set<Long> exerciseIds) {
-        if (exerciseIds == null || exerciseIds.isEmpty()) {
-            return 0L;
-        }
-        return complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, ComplaintType.MORE_FEEDBACK);
     }
 
     /**

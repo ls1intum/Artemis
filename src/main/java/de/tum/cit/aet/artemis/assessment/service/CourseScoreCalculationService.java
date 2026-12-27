@@ -161,10 +161,11 @@ public class CourseScoreCalculationService {
                     .collect(Collectors.toMap(CourseGradeScoreDTO::participationId, CourseGradeScoreDTO::presentationScore, Math::max));
             var input = new StudentCourseScoreInputDTO(studentId, bestRatedScoreByExercise.values(), plagiarismCases.getOrDefault(studentId, List.of()),
                     presentationScores.values().stream().mapToDouble(Double::doubleValue).sum(), 0);
-            var overall = CourseScoreCalculator.calculateCourseScoreForStudent(context, input);
+            var overall = CourseScoreCalculator.calculateCourseScoreForStudent(context, input, bestRatedScoreByExercise);
             var pointsByType = new EnumMap<ExerciseType, Double>(ExerciseType.class);
             var typeInput = input.forExerciseType(0);
-            contextsByType.forEach((type, typeContext) -> pointsByType.put(type, CourseScoreCalculator.calculateCourseScoreForStudent(typeContext, typeInput).absoluteScore()));
+            contextsByType.forEach((type, typeContext) -> pointsByType.put(type,
+                    CourseScoreCalculator.calculateCourseScoreForStudent(typeContext, typeInput, bestRatedScoreByExercise).absoluteScore()));
             var points = new StudentCoursePointsDTO(overall.absoluteScore(), overall.absoluteScoreTotal(), overall.presentationScore(), pointsByType);
             rows.add(CourseScoreTable.row(student, points, context, input, bestRatedScoreByExercise));
         }
@@ -195,13 +196,7 @@ public class CourseScoreCalculationService {
         Set<StudentParticipation> gradedStudentParticipations = new HashSet<>();
         for (Exercise exercise : course.getExercises()) {
             exercise.setCourse(course);
-            // This method is used in the CourseOverviewResource where the course is first fetched with lazy participations, and participations are then fetched separately in the
-            // CourseService and added to the course if found.
-            // If no participations are found for the course, no value is set to the course's participations and trying to access them here would throw a
-            // LazyInitializationException. This is why we first need to check if the participations are initialized before adding them to the list of participations.
-            // If they are not initialized, this means that there are no participations for this exercise and user.
-            // TODO: Look into refactoring the fetchParticipationsWithSubmissionsAndResultsForCourses method in the CourseService to always initialize the participations (to an
-            // empty list if there aren't any). This way you don't need this very unintuitive check for the initialization state.
+            // The dashboard attaches viewer participations explicitly. Never initialize a lazy collection of all students here.
             if (Hibernate.isInitialized(exercise.getStudentParticipations())) {
                 exercise.getStudentParticipations().stream().filter(participation -> !participation.isPracticeMode()).forEach(participation -> {
                     participation.setExercise(exercise);

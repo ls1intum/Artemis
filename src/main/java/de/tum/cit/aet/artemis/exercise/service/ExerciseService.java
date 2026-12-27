@@ -256,7 +256,7 @@ public class ExerciseService {
         final DueDateStat numberOfAutomaticAssistedAssessments = resultRepository.countNumberOfAutomaticAssistedAssessmentsForExercise(exerciseId);
         stats.setNumberOfAutomaticAssistedAssessments(numberOfAutomaticAssistedAssessments);
 
-        var counts = complaintRepository.countForExerciseDashboard(exerciseId, examMode);
+        var counts = complaintRepository.countForDashboard(Set.of(exerciseId), examMode);
         stats.setNumberOfComplaints(counts.complaints());
         stats.setNumberOfOpenComplaints(counts.complaints() - counts.answeredComplaints());
         stats.setNumberOfMoreFeedbackRequests(counts.feedbackRequests());

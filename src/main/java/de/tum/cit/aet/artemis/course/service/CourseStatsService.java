@@ -1,7 +1,5 @@
 package de.tum.cit.aet.artemis.course.service;
 
-import static de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT;
-import static de.tum.cit.aet.artemis.assessment.domain.ComplaintType.MORE_FEEDBACK;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.util.DateUtil.getWeekOfDate;
 import static de.tum.cit.aet.artemis.core.util.DateUtil.sortDataIntoWeeks;
@@ -34,10 +32,8 @@ import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
 import de.tum.cit.aet.artemis.admin.repository.StatisticsRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.service.ComplaintService;
 import de.tum.cit.aet.artemis.assessment.service.PresentationPointsCalculationService;
 import de.tum.cit.aet.artemis.assessment.service.TutorLeaderboardService;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
@@ -82,15 +78,11 @@ public class CourseStatsService {
 
     private final PresentationPointsCalculationService presentationPointsCalculationService;
 
-    private final ComplaintService complaintService;
-
     private final TutorLeaderboardService tutorLeaderboardService;
 
     private final StudentParticipationRepository studentParticipationRepository;
 
     private final ComplaintRepository complaintRepository;
-
-    private final ComplaintResponseRepository complaintResponseRepository;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
@@ -100,9 +92,9 @@ public class CourseStatsService {
 
     public CourseStatsService(CourseRepository courseRepository, StatisticsRepository statisticsRepository, UserRepository userRepository, ExerciseRepository exerciseRepository,
             ExerciseScoringRepository exerciseScoringRepository, ResultRepository resultRepository, SubmissionRepository submissionRepository,
-            PresentationPointsCalculationService presentationPointsCalculationService, ComplaintService complaintService, TutorLeaderboardService tutorLeaderboardService,
-            StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository, ComplaintResponseRepository complaintResponseRepository,
-            ProgrammingExerciseRepository programmingExerciseRepository, RatingRepository ratingRepository, LLMTokenUsageTraceRepository llmTokenUsageTraceRepository) {
+            PresentationPointsCalculationService presentationPointsCalculationService, TutorLeaderboardService tutorLeaderboardService,
+            StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository, ProgrammingExerciseRepository programmingExerciseRepository,
+            RatingRepository ratingRepository, LLMTokenUsageTraceRepository llmTokenUsageTraceRepository) {
         this.courseRepository = courseRepository;
         this.statisticsRepository = statisticsRepository;
         this.userRepository = userRepository;
@@ -111,11 +103,9 @@ public class CourseStatsService {
         this.resultRepository = resultRepository;
         this.submissionRepository = submissionRepository;
         this.presentationPointsCalculationService = presentationPointsCalculationService;
-        this.complaintService = complaintService;
         this.tutorLeaderboardService = tutorLeaderboardService;
         this.studentParticipationRepository = studentParticipationRepository;
         this.complaintRepository = complaintRepository;
-        this.complaintResponseRepository = complaintResponseRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.ratingRepository = ratingRepository;
         this.llmTokenUsageTraceRepository = llmTokenUsageTraceRepository;
@@ -247,57 +237,32 @@ public class CourseStatsService {
         start = System.currentTimeMillis();
         long numberOfAssessments = resultRepository.countNumberOfAssessments(courseExerciseIdsWithManualAssessments);
         log.debug("resultRepository.countNumberOfAssessments took {} ms for exercises with ids {}", System.currentTimeMillis() - start, courseExerciseIdsWithManualAssessments);
-        // the submissions are counted over the same exercises as the assessments, so that the assessment progress is consistent
-        start = System.currentTimeMillis();
-        long numberOfInTimeSubmissions = submissionRepository.countAllByExerciseIdsSubmittedBeforeDueDate(courseExerciseIdsWithManualAssessments)
-                + programmingExerciseRepository.countAllSubmissionsByExerciseIdsSubmitted(courseExerciseIdsWithManualAssessments);
-        log.debug("number of in time submissions: {}", numberOfInTimeSubmissions);
-        log.debug(
-                "submissionRepository.countAllByExerciseIdsSubmittedBeforeDueDate and programmingExerciseRepository.countAllSubmissionsByExerciseIdsSubmitted took {} ms for exercises with ids {}",
-                System.currentTimeMillis() - start, courseExerciseIdsWithManualAssessments);
-        start = System.currentTimeMillis();
-        long numberOfLateSubmissions = submissionRepository.countAllByExerciseIdsSubmittedAfterDueDate(courseExerciseIdsWithManualAssessments);
-        log.debug("submissionRepository.countAllByExerciseIdsSubmittedAfterDueDate took {} ms for exercises with ids {}", System.currentTimeMillis() - start,
-                courseExerciseIdsWithManualAssessments);
-
-        long numberOfSubmissions = numberOfInTimeSubmissions + numberOfLateSubmissions;
-        log.debug("number of late submissions: {}, total number of submissions: {}", numberOfLateSubmissions, numberOfSubmissions);
+        var submissions = countSubmissions(courseExerciseIdsWithManualAssessments);
+        long numberOfSubmissions = submissions.inTime() + submissions.late();
         var currentPercentageAssessments = calculatePercentage(numberOfAssessments, numberOfSubmissions);
 
-        long currentAbsoluteComplaints = 0;
-        long currentMaxComplaints = 0;
-        double currentPercentageComplaints = 0.0;
-
-        if (course.getComplaintsEnabled()) {
-            start = System.currentTimeMillis();
-            currentAbsoluteComplaints = complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, COMPLAINT);
-            log.debug("complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType took {} ms for course with id {}", System.currentTimeMillis() - start,
-                    course.getId());
-            start = System.currentTimeMillis();
-            currentMaxComplaints = complaintRepository.countByExerciseIdsAndComplaintType(exerciseIds, COMPLAINT);
-            log.debug("complaintRepository.countByExerciseIdsAndComplaintType took {} ms for course with id {}", System.currentTimeMillis() - start, course.getId());
-            currentPercentageComplaints = calculatePercentage(currentAbsoluteComplaints, currentMaxComplaints);
-        }
-
-        long currentAbsoluteMoreFeedbacks = 0;
-        long currentMaxMoreFeedbacks = 0;
-        double currentPercentageMoreFeedbacks = 0;
-
-        if (course.getRequestMoreFeedbackEnabled()) {
-            start = System.currentTimeMillis();
-            currentAbsoluteMoreFeedbacks = complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, MORE_FEEDBACK);
-            log.debug("complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType took {} ms for course with id {}", System.currentTimeMillis() - start,
-                    course.getId());
-            start = System.currentTimeMillis();
-            currentMaxMoreFeedbacks = complaintRepository.countByExerciseIdsAndComplaintType(exerciseIds, MORE_FEEDBACK);
-            log.debug("complaintRepository.countByExerciseIdsAndComplaintType took {} ms for course with id {}", System.currentTimeMillis() - start, course.getId());
-            currentPercentageMoreFeedbacks = calculatePercentage(currentAbsoluteMoreFeedbacks, currentMaxMoreFeedbacks);
-        }
+        var counts = course.getComplaintsEnabled() || course.getRequestMoreFeedbackEnabled() ? complaintRepository.countForDashboard(exerciseIds, false)
+                : new ComplaintRepository.DashboardCounts(0, 0, 0, 0);
+        long currentAbsoluteComplaints = course.getComplaintsEnabled() ? counts.answeredComplaints() : 0;
+        long currentMaxComplaints = course.getComplaintsEnabled() ? counts.complaints() : 0;
+        double currentPercentageComplaints = calculatePercentage(currentAbsoluteComplaints, currentMaxComplaints);
+        long currentAbsoluteMoreFeedbacks = course.getRequestMoreFeedbackEnabled() ? counts.answeredFeedbackRequests() : 0;
+        long currentMaxMoreFeedbacks = course.getRequestMoreFeedbackEnabled() ? counts.feedbackRequests() : 0;
+        double currentPercentageMoreFeedbacks = calculatePercentage(currentAbsoluteMoreFeedbacks, currentMaxMoreFeedbacks);
         double currentAbsoluteAverageScore = roundScoreSpecifiedByCourseSettings((averageScoreForCourse / 100.0) * currentMaxAverageScore, course);
         double currentPercentageAverageScore = currentMaxAverageScore > 0.0 ? roundScoreSpecifiedByCourseSettings(averageScoreForCourse, course) : 0.0;
         return new CourseManagementDetailViewDTO(currentPercentageAssessments, numberOfAssessments, numberOfSubmissions, currentPercentageComplaints, currentAbsoluteComplaints,
                 currentMaxComplaints, currentPercentageMoreFeedbacks, currentAbsoluteMoreFeedbacks, currentMaxMoreFeedbacks, currentPercentageAverageScore,
                 currentAbsoluteAverageScore, currentMaxAverageScore, currentTotalLlmCostInUsd, unpricedLlmRequestCount);
+    }
+
+    private DueDateStat countSubmissions(Set<Long> exerciseIds) {
+        if (exerciseIds.isEmpty()) {
+            return new DueDateStat(0, 0);
+        }
+        var counts = submissionRepository.countCourseSubmissions(exerciseIds);
+        // Programming exercises count distinct participations, regardless of the submission date.
+        return new DueDateStat(counts.inTime() + programmingExerciseRepository.countAllSubmissionsByExerciseIdsSubmitted(exerciseIds), counts.late());
     }
 
     private double calculatePercentage(double positive, double total) {
@@ -316,24 +281,14 @@ public class CourseStatsService {
 
         StatsForDashboardDTO stats = new StatsForDashboardDTO();
 
-        // the submissions are counted over the same exercises as the assessments, so that the assessment progress is consistent
-        long numberOfInTimeSubmissions = submissionRepository.countAllByExerciseIdsSubmittedBeforeDueDate(courseExerciseIdsWithManualAssessments);
-        numberOfInTimeSubmissions += programmingExerciseRepository.countAllSubmissionsByExerciseIdsSubmitted(courseExerciseIdsWithManualAssessments);
+        stats.setNumberOfSubmissions(countSubmissions(courseExerciseIdsWithManualAssessments));
+        stats.setTotalNumberOfAssessments(resultRepository.countNumberOfAssessments(courseExerciseIdsWithManualAssessments));
 
-        final long numberOfLateSubmissions = submissionRepository.countAllByExerciseIdsSubmittedAfterDueDate(courseExerciseIdsWithManualAssessments);
-        long numberOfAssessments = resultRepository.countNumberOfAssessments(courseExerciseIdsWithManualAssessments);
-        stats.setTotalNumberOfAssessments(numberOfAssessments);
-
-        stats.setNumberOfSubmissions(new DueDateStat(numberOfInTimeSubmissions, numberOfLateSubmissions));
-
-        final long numberOfMoreFeedbackRequests = complaintService.countMoreFeedbackRequestsByExerciseIds(courseExerciseIds);
-        stats.setNumberOfMoreFeedbackRequests(numberOfMoreFeedbackRequests);
-        final long numberOfMoreFeedbackComplaintResponses = complaintService.countMoreFeedbackRequestResponsesByExerciseIds(courseExerciseIds);
-        stats.setNumberOfOpenMoreFeedbackRequests(numberOfMoreFeedbackRequests - numberOfMoreFeedbackComplaintResponses);
-        final long numberOfComplaints = complaintService.countComplaintsByExerciseIds(courseExerciseIds);
-        stats.setNumberOfComplaints(numberOfComplaints);
-        final long numberOfComplaintResponses = complaintService.countComplaintResponsesByExerciseIds(courseExerciseIds);
-        stats.setNumberOfOpenComplaints(numberOfComplaints - numberOfComplaintResponses);
+        var counts = courseExerciseIds.isEmpty() ? new ComplaintRepository.DashboardCounts(0, 0, 0, 0) : complaintRepository.countForDashboard(courseExerciseIds, false);
+        stats.setNumberOfMoreFeedbackRequests(counts.feedbackRequests());
+        stats.setNumberOfOpenMoreFeedbackRequests(counts.feedbackRequests() - counts.answeredFeedbackRequests());
+        stats.setNumberOfComplaints(counts.complaints());
+        stats.setNumberOfOpenComplaints(counts.complaints() - counts.answeredComplaints());
         final long numberOfAssessmentLocks = submissionRepository.countLockedSubmissionsByUserIdAndCourseId(userRepository.getUserIdElseThrow(), course.getId());
         stats.setNumberOfAssessmentLocks(numberOfAssessmentLocks);
         final long totalNumberOfAssessmentLocks = submissionRepository.countLockedSubmissionsByExerciseIds(courseExerciseIds);

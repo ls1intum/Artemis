@@ -160,9 +160,22 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
                 LEFT JOIN c.result r ON :examMode = TRUE
                 LEFT JOIN r.submission s
                 LEFT JOIN s.participation p
-            WHERE c.exerciseId = :exerciseId
+            WHERE c.exerciseId IN :exerciseIds
             """)
-    DashboardCounts countForExerciseDashboard(long exerciseId, boolean examMode);
+    DashboardCounts countForDashboard(Set<Long> exerciseIds, boolean examMode);
+
+    // Keep unassigned requests and those assessed by the requesting tutor. Filter before loading submissions.
+    @Query("""
+            SELECT c
+            FROM Complaint c
+                JOIN FETCH c.result r
+                LEFT JOIN FETCH r.assessor assessor
+                JOIN FETCH r.submission s
+                JOIN FETCH s.participation
+            WHERE c.exerciseId = :exerciseId AND c.complaintType = MORE_FEEDBACK
+                AND (assessor IS NULL OR assessor.login = :login)
+            """)
+    List<Complaint> findFeedbackRequestsForTutor(long exerciseId, String login);
 
     /**
      * Count complaints and requests for more feedback together, including requests without a submitted response.

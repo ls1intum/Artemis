@@ -82,7 +82,7 @@ class AssessmentDashboardIntegrationTest extends AbstractSpringIntegrationIndepe
         assertThat(exercise.getAverageRating()).isNull();
         assertThat(exercise.getNumberOfRatings()).as("Completed assessments without ratings").isZero();
         queryInterceptor.startQueryCount();
-        assertThat(complaintRepository.countForExerciseDashboard(exercise.getId(), false)).isEqualTo(new ComplaintRepository.DashboardCounts(2, 1, 1, 0));
+        assertThat(complaintRepository.countForDashboard(Set.of(exercise.getId()), false)).isEqualTo(new ComplaintRepository.DashboardCounts(2, 1, 1, 0));
         assertThat(complaintRepository.countByAssessorForExercise(exercise.getId())).containsExactly(new ComplaintRepository.AssessorCounts(tutor.getId(), 2, 1, 1, 1));
         assertThat(complaintRepository.countByReviewerForExercise(exercise.getId())).containsExactly(new ComplaintRepository.ReviewerCounts(tutor.getId(), 1, 0));
         assertThat(queryInterceptor.getQueryCount()).isEqualTo(3);

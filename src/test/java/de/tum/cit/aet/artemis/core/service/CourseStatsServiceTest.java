@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.test_repository.LLMTokenUsageTraceTestRepository;
 import de.tum.cit.aet.artemis.course.service.CourseStatsService;
@@ -62,6 +63,30 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
     @BeforeEach
     void initTestCase() {
         userUtilService.addUsers(TEST_PREFIX, 2, 0, 0, 1);
+    }
+
+    @Test
+    void countsSubmittedWorkAroundTheDeadlineInOneQuery() {
+        var due = ZonedDateTime.now().withNano(0);
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        var exercise = exerciseRepository.save(TextExerciseFactory.generateTextExercise(due.minusDays(2), due, due.plusDays(2), course));
+        var participation = new StudentParticipation();
+        participation.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        participation.exercise(exercise);
+        studentParticipationRepo.save(participation);
+        for (int i = -1; i <= 2; i++) {
+            var submission = new TextSubmission();
+            submission.setSubmitted(i != 2);
+            submission.setParticipation(participation);
+            submission.setSubmissionDate(due.plusMinutes(i));
+            submissionRepository.save(submission);
+        }
+
+        var ids = Set.of(exercise.getId());
+        assertThat(assertThatDb(() -> submissionRepository.countCourseSubmissions(ids)).hasBeenCalledTimes(1)).isEqualTo(new DueDateStat(2, 1));
+        exercise.setDueDate(null);
+        exerciseRepository.save(exercise);
+        assertThat(assertThatDb(() -> submissionRepository.countCourseSubmissions(ids)).hasBeenCalledTimes(1)).isEqualTo(new DueDateStat(3, 0));
     }
 
     @ParameterizedTest

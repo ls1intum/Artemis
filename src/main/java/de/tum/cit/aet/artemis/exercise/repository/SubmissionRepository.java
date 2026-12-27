@@ -277,16 +277,10 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
      */
     boolean existsByParticipationId(long participationId);
 
-    /**
-     * Count number of in-time submissions for course. Only submissions for Text, Modeling and File Upload exercises are included.
-     *
-     * @param exerciseIds the exercise ids of the course we are interested in
-     * @return the number of submissions belonging to the exercise ids, which have the submitted flag set to true and the submission date before the exercise due date, or no
-     *         exercise
-     *         due date at all
-     */
+    // Each submission has exactly one participation and exercise. Count the two disjoint buckets in one pass.
     @Query("""
-            SELECT COUNT(DISTINCT s)
+            SELECT COUNT(s.id) FILTER (WHERE s.submissionDate <= e.dueDate OR e.dueDate IS NULL),
+                   COUNT(s.id) FILTER (WHERE e.dueDate IS NOT NULL AND s.submissionDate > e.dueDate)
             FROM Submission s
                 JOIN s.participation p
                 JOIN p.exercise e
@@ -294,9 +288,8 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
                 AND e.id IN :exerciseIds
                 AND s.submitted = TRUE
                 AND p.testRun = FALSE
-                AND (s.submissionDate <= e.dueDate OR e.dueDate IS NULL)
             """)
-    long countAllByExerciseIdsSubmittedBeforeDueDate(@Param("exerciseIds") Set<Long> exerciseIds);
+    DueDateStat countCourseSubmissions(Set<Long> exerciseIds);
 
     /**
      * Count the number of in-time submissions for an exam. Only submissions for Text, Modeling and File Upload exercises are included.
@@ -314,26 +307,6 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
                 AND submission.participation.testRun = FALSE
             """)
     long countByExerciseIdsSubmittedSubmissionsIgnoreTestRuns(@Param("exerciseIds") Collection<Long> exerciseIds);
-
-    /**
-     * Count number of late submissions for course. Only submissions for Text, Modeling and File Upload exercises are included.
-     *
-     * @param exerciseIds the ids of the exercises belonging to the course we are interested in
-     * @return the number of submissions belonging to the course, which have the submitted flag set to true and the submission date after the exercise due date
-     */
-    @Query("""
-            SELECT COUNT(DISTINCT s)
-            FROM Submission s
-                JOIN s.participation p
-                JOIN p.exercise e
-            WHERE TYPE(s) IN (ModelingSubmission, TextSubmission, FileUploadSubmission)
-                AND e.id IN :exerciseIds
-                AND s.submitted = TRUE
-                AND p.testRun = FALSE
-                AND e.dueDate IS NOT NULL
-                AND s.submissionDate > e.dueDate
-            """)
-    long countAllByExerciseIdsSubmittedAfterDueDate(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * @param exerciseId the exercise id we are interested in
