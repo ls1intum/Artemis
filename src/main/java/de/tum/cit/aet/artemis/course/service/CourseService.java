@@ -46,7 +46,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.DashboardExerciseRowDTO;
-import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseScoringRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.DashboardExerciseMapper;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
@@ -79,11 +79,11 @@ public class CourseService {
 
     private final StudentParticipationRepository studentParticipationRepository;
 
-    private final ExerciseRepository exerciseRepository;
+    private final ExerciseScoringRepository exerciseScoringRepository;
 
     public CourseService(Optional<LectureApi> ignoredLectureApi, CourseRepository courseRepository, ExerciseService exerciseService, AuthorizationCheckService authCheckService,
             Optional<CompetencyApi> ignoredCompetencyApi, Optional<ExamRepositoryApi> ignoredExamRepositoryApi, Optional<ExerciseGroupApi> exerciseGroupApi,
-            StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository, Optional<TutorialGroupApi> ignoredTutorialGroupApi,
+            StudentParticipationRepository studentParticipationRepository, ExerciseScoringRepository exerciseScoringRepository, Optional<TutorialGroupApi> ignoredTutorialGroupApi,
             Optional<PlagiarismCaseApi> ignoredPlagiarismCaseApi, Optional<PrerequisitesApi> ignoredPrerequisitesApi, CourseLinkService courseLinkService,
             CourseLinkRepository courseLinkRepository) {
         this.courseLinkService = courseLinkService;
@@ -93,7 +93,7 @@ public class CourseService {
         this.authCheckService = authCheckService;
         this.exerciseGroupApi = exerciseGroupApi;
         this.studentParticipationRepository = studentParticipationRepository;
-        this.exerciseRepository = exerciseRepository;
+        this.exerciseScoringRepository = exerciseScoringRepository;
     }
 
     /**
@@ -211,7 +211,7 @@ public class CourseService {
         var staffCourseIds = userVisibleCourses.stream().filter(course -> authCheckService.isAtLeastTeachingAssistantInCourse(course, user)).map(Course::getId)
                 .collect(Collectors.toSet());
         Map<Long, Set<Exercise>> exercisesByCourse = courseIds.isEmpty() ? Map.of()
-                : exerciseRepository.findDashboardExercises(courseIds, staffCourseIds, now).stream()
+                : exerciseScoringRepository.findDashboardExercises(courseIds, staffCourseIds, now).stream()
                         .collect(Collectors.groupingBy(DashboardExerciseRowDTO::courseId, Collectors.mapping(DashboardExerciseMapper::toDashboardExercise, Collectors.toSet())));
 
         if (log.isDebugEnabled()) {

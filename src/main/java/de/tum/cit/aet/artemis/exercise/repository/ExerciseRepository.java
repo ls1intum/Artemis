@@ -24,7 +24,6 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.web.ExamResource;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.dto.DashboardExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionCountsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionInfoDTO;
@@ -57,9 +56,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Exercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);
 
     /**
-     * Projects the scalar exercise data needed by the course overview and its score calculation. Categories and the
-     * requesting user's participations are deliberately queried separately so this row is not multiplied by either
-     * collection.
+     * Projects one row per exercise for the course overview and score calculation. Separate queries load
+     * categories and the user's participations to avoid duplicating rows.
      *
      * @param courseId          the course whose exercises are projected
      * @param calculationTime   the instant used for the student visibility rule
@@ -129,9 +127,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     List<ExerciseCategoryDTO> findCategoriesForCourseOverview(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * Projects the three fields used by the Iris context picker and applies the same release/LTI visibility rules as
-     * the course overview. The online-course check is evaluated through the exercise's course in SQL, so no course or
-     * exercise entity has to be hydrated.
+     * Projects three fields for the Iris context picker. SQL applies the course overview's release and LTI rules
+     * without loading course or exercise entities.
      *
      * @param courseId          the course whose visible exercise titles are projected
      * @param calculationTime   the instant used to evaluate release dates
@@ -183,34 +180,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             """)
     Set<Long> findStartedQuizExerciseIdsForCourseOverview(@Param("quizExerciseIds") Set<Long> quizExerciseIds, @Param("studentId") long studentId,
             @Param("calculationTime") ZonedDateTime calculationTime);
-
-    // Fetch all courses together. Do not select the problem statement, repository URLs or unreleased student solutions.
-    @Query("""
-            SELECT NEW de.tum.cit.aet.artemis.exercise.dto.DashboardExerciseRowDTO(
-                e.course.id,
-                NEW de.tum.cit.aet.artemis.exercise.dto.ExerciseForCourseOverviewDTO(
-                    TYPE(e), e.id, e.title, e.maxPoints, e.bonusPoints, e.releaseDate, e.startDate, e.dueDate,
-                    e.assessmentDueDate, e.assessmentType, e.difficulty, e.mode, e.includedInOverallScore,
-                    e.presentationScoreEnabled, FALSE, p.allowOnlineEditor, p.allowOfflineIde, p.staticCodeAnalysisEnabled,
-                    p.buildAndTestStudentSubmissionsAfterDueDate, g.id, g.title, g.maxPoints, g.releaseDate,
-                    g.startDate, g.dueDate, g.assessmentDueDate, g.exampleSolutionPublicationDate),
-                e.exampleSolutionPublicationDate,
-                CASE WHEN e.course.id IN :staffCourseIds THEN e.gradingInstructions END,
-                CASE WHEN e.course.id IN :staffCourseIds OR e.exampleSolutionPublicationDate < :now
-                    THEN COALESCE(t.exampleSolution, f.exampleSolution) END,
-                CASE WHEN e.course.id IN :staffCourseIds OR e.exampleSolutionPublicationDate < :now THEN m.exampleSolutionModel END,
-                CASE WHEN e.course.id IN :staffCourseIds OR e.exampleSolutionPublicationDate < :now THEN m.exampleSolutionExplanation END,
-                p.allowOnlineIde, p.programmingLanguage, p.showTestNamesToStudents, p.maxStaticCodeAnalysisPenalty)
-            FROM Exercise e
-                LEFT JOIN e.exerciseVariantGroup g
-                LEFT JOIN ProgrammingExercise p ON p.id = e.id
-                LEFT JOIN TextExercise t ON t.id = e.id
-                LEFT JOIN FileUploadExercise f ON f.id = e.id
-                LEFT JOIN ModelingExercise m ON m.id = e.id
-            WHERE e.course.id IN :courseIds
-                AND (e.course.id IN :staffCourseIds OR e.releaseDate IS NULL OR e.releaseDate <= :now)
-            """)
-    List<DashboardExerciseRowDTO> findDashboardExercises(Set<Long> courseIds, Set<Long> staffCourseIds, ZonedDateTime now);
 
     @EntityGraph(attributePaths = "exerciseVariantGroup")
     Set<Exercise> findByCourseIdIn(Set<Long> courseIds);
