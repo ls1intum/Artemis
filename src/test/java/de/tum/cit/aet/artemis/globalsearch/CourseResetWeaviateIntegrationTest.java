@@ -26,8 +26,8 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.PostSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 /**
  * Integration tests verifying that resetting a course removes all post entries from Weaviate
@@ -36,7 +36,7 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
  * Tests are skipped when Docker is not available or the Weaviate container failed to start.
  */
 @EnabledIf("isWeaviateEnabled")
-class CourseResetWeaviateIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class CourseResetWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "crsweaviateint";
 

@@ -184,15 +184,17 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
      * multi-node load the SPA occasionally fails to bootstrap the route component on
      * the first navigation — only the static app shell + footer render, leaving every
      * subsequent locator call to time out against a blank page. The wrapper:
-     *   - waits up to 1s for the navbar's `#account-menu` (the universal post-bootstrap
-     *     indicator on routes that include the navbar);
+     *   - waits up to 10s for the navbar's `#account-menu` (the universal post-bootstrap
+     *     indicator on routes that include the navbar) and continues as soon as it is there;
      *   - if not attached AND the URL is on a navbar-bearing route, reloads once with a
      *     10s grace window for a fresh chunk fetch to recover;
      *   - if the URL is on a known no-navbar route (exam participation, quiz live,
      *     problem-statement standalone, LTI), returns immediately so those tests pay no
      *     overhead.
-     * Net cost on healthy pages: a single sub-100ms locator check. Net benefit on broken
-     * pages: ~10s reload that turns a deterministic test failure into a passing test.
+     * Net cost on healthy pages: only the time until the app has rendered, which every test
+     * needs anyway. The first wait must not be short: with 1s, 29% of all navigations of a full
+     * run were reloaded although the app was only still starting, so those pages loaded twice.
+     * Net benefit on broken pages: a reload that turns a deterministic test failure into a passing test.
      */
     page: async ({ page, recoverNavigation }, use) => {
         if (!recoverNavigation) {
@@ -214,9 +216,11 @@ export const test = base.extend<ArtemisPageObjects & ArtemisCommands & ArtemisRe
                 if (Commands.isNoNavbarRoute(currentUrl) || isUnauthenticatedRoute(currentUrl)) {
                     return response;
                 }
-                let attached = await page
-                    .locator('#account-menu')
-                    .waitFor({ state: 'attached', timeout: 1_000 })
+                // The auth guard can still redirect to a route without the navbar, which ends the wait as well.
+                let attached = await Promise.race([
+                    page.locator('#account-menu').waitFor({ state: 'attached', timeout: 10_000 }),
+                    page.waitForURL(({ href }) => Commands.isNoNavbarRoute(href) || isUnauthenticatedRoute(href), { waitUntil: 'commit', timeout: 10_000 }),
+                ])
                     .then(() => true)
                     .catch(() => false);
                 // Recover from a failed lazy-chunk bootstrap by re-fetching the shell. A single reload

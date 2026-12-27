@@ -26,7 +26,7 @@ set -euo pipefail
 # actually creates exercises for are listed — pulling every language in application.yml would cost
 # several gigabytes for images no test builds in.
 IMAGES=(
-    "ls1tum/artemis-maven-template:java25-7" # java default (also the default exercise language)
+    "ls1tum/artemis-maven-template:java25-9" # java default (also the default exercise language)
     "ls1tum/artemis-c-minimal-docker:1.0.0"   # c default
     "ls1tum/artemis-fact-minimal-docker:1.1.0" # c, fact project type
     "ls1tum/artemis-python-docker:v1.1.0"     # python default
@@ -39,8 +39,8 @@ CONFIG_FILE="${REPO_ROOT}/src/main/resources/config/application.yml"
 MAX_ATTEMPTS=2
 # Cold pulls of all four images together took 30 seconds on the CI runner, the Maven image 11 of them,
 # so this cap carries a large multiple of the real cost while keeping the worst case bounded: two
-# attempts per image, so a stalled registry costs about 8 minutes before the step reports why rather
-# than hanging until the job timeout. An unreachable proxy fails the pull after a ten second probe.
+# attempts for all images together, so a stalled registry costs about 4 minutes before the step reports
+# why rather than hanging until the job timeout. An unreachable proxy fails the pull after a ten second probe.
 PULL_TIMEOUT_SECONDS=120
 
 # Prints every image configured for the build agent, one per line.
@@ -123,34 +123,22 @@ for image in "${IMAGES[@]}"; do
 done
 
 # Docker Hub images are pulled through the registry proxy only, never from Docker Hub itself, and each
-# attempt is bounded, so a stalled pull turns into a non-zero exit that the retries can act on. See the
-# helper for the details.
+# attempt is bounded, so a stalled pull turns into a non-zero exit that the retries can act on. The helper
+# skips the images that are present and pulls the others at the same time. See there for the details.
 PULL_HELPER="${REPO_ROOT}/supporting_scripts/ci/pull-through-registry-proxy.sh"
 
-for image in "${IMAGES[@]}"; do
-    if docker image inspect "$image" > /dev/null 2>&1; then
-        echo "Already present: ${image}"
-        continue
+for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+    echo "Providing the exercise images (attempt ${attempt}/${MAX_ATTEMPTS}, up to ${PULL_TIMEOUT_SECONDS}s)..."
+    if IMAGE_PULL_TIMEOUT_SECONDS="$PULL_TIMEOUT_SECONDS" bash "$PULL_HELPER" "${IMAGES[@]}"; then
+        echo "All E2E exercise images are available."
+        exit 0
     fi
-
-    pulled=false
-    for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
-        echo "Pulling ${image} (attempt ${attempt}/${MAX_ATTEMPTS}, up to ${PULL_TIMEOUT_SECONDS}s)..."
-        if IMAGE_PULL_TIMEOUT_SECONDS="$PULL_TIMEOUT_SECONDS" bash "$PULL_HELPER" "$image"; then
-            pulled=true
-            break
-        fi
-        # A pull that dies part-way leaves the partial layers behind, so the next attempt resumes from
-        # them rather than starting over.
-        if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
-            sleep 10
-        fi
-    done
-
-    if [ "$pulled" != true ]; then
-        echo "::error title=Could not provision E2E exercise image::Failed to pull ${image} after ${MAX_ATTEMPTS} attempts of up to ${PULL_TIMEOUT_SECONDS}s. Programming-exercise builds cannot run without it, so every test asserting on a build result would fail with an unexplained 0% score. Check the runner's disk space and its connection to the registry proxy."
-        exit 1
+    # A pull that dies part-way leaves the partial layers behind, so the next attempt resumes from
+    # them rather than starting over.
+    if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+        sleep 10
     fi
 done
 
-echo "All E2E exercise images are available."
+echo "::error title=Could not provision E2E exercise images::Failed to pull the images named above after ${MAX_ATTEMPTS} attempts of up to ${PULL_TIMEOUT_SECONDS}s. Programming-exercise builds cannot run without them, so every test asserting on a build result would fail with an unexplained 0% score. Check the runner's disk space and its connection to the registry proxy."
+exit 1

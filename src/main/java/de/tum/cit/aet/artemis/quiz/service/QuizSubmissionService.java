@@ -4,14 +4,14 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.quiz.web.QuizWebsocketTopics.QUIZ_PARTICIPATION;
 
 import java.time.ZonedDateTime;
-import java.util.Comparator;
 import java.util.HashSet;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 
 import jakarta.ws.rs.BadRequestException;
 
@@ -25,18 +25,14 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
-import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionVersionService;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
@@ -57,6 +53,7 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedText;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationWithSolutionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.DragAndDropMappingReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionFromLiveClientDTO;
@@ -84,9 +81,9 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
 
     private static final Logger log = LoggerFactory.getLogger(QuizSubmissionService.class);
 
-    private final QuizSubmissionRepository quizSubmissionRepository;
+    private static final int LIVE_GRADING_BATCH_SIZE = 50;
 
-    private final ResultRepository resultRepository;
+    private final QuizSubmissionRepository quizSubmissionRepository;
 
     private final QuizExerciseRepository quizExerciseRepository;
 
@@ -96,24 +93,19 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
 
     private final QuizStatisticsService quizStatisticsService;
 
-    private final StudentParticipationRepository studentParticipationRepository;
-
     private final WebsocketMessagingService websocketMessagingService;
 
     private final Optional<LtiApi> ltiApi;
 
-    public QuizSubmissionService(QuizSubmissionRepository quizSubmissionRepository, ResultRepository resultRepository, SubmissionVersionService submissionVersionService,
+    public QuizSubmissionService(QuizSubmissionRepository quizSubmissionRepository, SubmissionVersionService submissionVersionService,
             QuizExerciseRepository quizExerciseRepository, ParticipationService participationService, QuizBatchService quizBatchService,
-            QuizStatisticsService quizStatisticsService, StudentParticipationRepository studentParticipationRepository, WebsocketMessagingService websocketMessagingService,
-            Optional<LtiApi> ltiApi) {
+            QuizStatisticsService quizStatisticsService, WebsocketMessagingService websocketMessagingService, Optional<LtiApi> ltiApi) {
         super(submissionVersionService);
         this.quizSubmissionRepository = quizSubmissionRepository;
-        this.resultRepository = resultRepository;
         this.quizExerciseRepository = quizExerciseRepository;
         this.participationService = participationService;
         this.quizBatchService = quizBatchService;
         this.quizStatisticsService = quizStatisticsService;
-        this.studentParticipationRepository = studentParticipationRepository;
         this.websocketMessagingService = websocketMessagingService;
         this.ltiApi = ltiApi;
     }
@@ -178,79 +170,18 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
     public void calculateAllResults(long quizExerciseId) {
         QuizExercise quizExercise = quizExerciseRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExerciseId);
         log.info("Calculating results for quiz {}", quizExercise.getId());
-        Set<StudentParticipation> participations = studentParticipationRepository.findByExerciseId(quizExercise.getId());
-        associateQuizSubmissionsWithStudentParticipations(participations);
-
-        participations.forEach(participation -> {
-            participation.setExercise(quizExercise);
-            // The oldest submission, as the one the student worked on while the quiz was running, see QuizSubmissionRepository#findByExerciseIdAndStudentLogin
-            Optional<Submission> quizSubmissionOptional = participation.getSubmissions().stream().min(Comparator.comparing(Submission::getId));
-
-            if (quizSubmissionOptional.isEmpty()) {
-                return;
+        var solution = QuizExerciseWithSolutionDTO.of(quizExercise);
+        var questions = solution.quizQuestions().stream().collect(Collectors.toMap(question -> question.quizQuestionBaseDTO().id(), Function.identity()));
+        quizSubmissionRepository.findLiveSubmissionIds(quizExerciseId).stream().gather(Gatherers.windowFixed(LIVE_GRADING_BATCH_SIZE)).forEach(ids -> {
+            // Publish only after this batch commits. Earlier students need not wait for the rest of the course.
+            for (var result : quizSubmissionRepository.gradeLiveBatch(quizExercise, ids)) {
+                var participation = (StudentParticipation) result.getSubmission().getParticipation();
+                ltiApi.ifPresent(api -> api.onNewResult(participation));
+                var dto = StudentQuizParticipationWithSolutionsDTO.forLiveResult(participation, result, solution, questions);
+                websocketMessagingService.sendMessageToUser(participation.getParticipantIdentifier(), QUIZ_PARTICIPATION.at(quizExerciseId), dto);
             }
-            QuizSubmission quizSubmission = (QuizSubmission) quizSubmissionOptional.get();
-            quizSubmission.setParticipation(participation);
-
-            if (quizSubmission.isSubmitted()) {
-                if (quizSubmission.getType() == null) {
-                    quizSubmission.setType(SubmissionType.MANUAL);
-                }
-            }
-            else if (quizExercise.isQuizEnded()) {
-                quizSubmission.setSubmitted(true);
-                quizSubmission.setType(SubmissionType.TIMEOUT);
-                quizSubmission.setSubmissionDate(ZonedDateTime.now());
-            }
-
-            participation.setInitializationState(InitializationState.FINISHED);
-
-            Result result = new Result();
-            result.setExerciseId(quizExercise.getId());
-            result.setRated(true);
-            result.setAssessmentType(AssessmentType.AUTOMATIC);
-            result.setCompletionDate(quizSubmission.getSubmissionDate());
-            result.setSubmission(quizSubmission);
-
-            quizSubmission.calculateAndUpdateScores(quizExercise.getQuizQuestions());
-            result.evaluateQuizSubmission(quizExercise);
-
-            quizSubmissionRepository.save(quizSubmission);
-            resultRepository.save(result);
-            studentParticipationRepository.save(participation);
-            quizSubmission.setResults(Set.of(result));
-            // The client shows the first submission it receives, so it is sent the graded one only, not a duplicate that has no result
-            participation.setSubmissions(new HashSet<>(Set.of(quizSubmission)));
-
-            ltiApi.ifPresent(api -> api.onNewResult(participation));
-            sendQuizResultToUser(quizExerciseId, participation);
         });
-        quizStatisticsService.notifyStatisticsChanged(quizExercise.getId());
-    }
-
-    /**
-     * Fetches quiz submissions for the given student participations and associates them with the participations.
-     *
-     * @param participations The set of student participations to associate with quiz submissions.
-     */
-    private void associateQuizSubmissionsWithStudentParticipations(Set<StudentParticipation> participations) {
-        Set<Long> participationIds = participations.stream().map(StudentParticipation::getId).collect(Collectors.toSet());
-
-        List<QuizSubmission> submissions = quizSubmissionRepository.findWithEagerSubmittedAnswersByParticipationIds(participationIds);
-
-        Map<Long, Set<QuizSubmission>> submissionsByParticipationId = submissions.stream().collect(Collectors.groupingBy(s -> s.getParticipation().getId(), Collectors.toSet()));
-
-        for (StudentParticipation participation : participations) {
-            Set<QuizSubmission> quizSubmissions = submissionsByParticipationId.getOrDefault(participation.getId(), Set.of());
-            Set<Submission> submissionSet = new HashSet<>(quizSubmissions);
-            participation.setSubmissions(submissionSet);
-        }
-    }
-
-    private void sendQuizResultToUser(long quizExerciseId, StudentParticipation participation) {
-        var user = participation.getParticipantIdentifier();
-        StudentQuizParticipationWithSolutionsDTO participationDTO = StudentQuizParticipationWithSolutionsDTO.of(participation);
-        websocketMessagingService.sendMessageToUser(user, QUIZ_PARTICIPATION.at(quizExerciseId), participationDTO);
+        quizStatisticsService.notifyStatisticsChanged(quizExerciseId);
     }
 
     /**
@@ -711,7 +642,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
     private DragAndDropSubmittedAnswer buildDragAndDropSubmittedAnswer(DragAndDropSubmittedAnswerFromLiveClientDTO dto, DragAndDropQuestion question) {
         DragAndDropSubmittedAnswer answer = new DragAndDropSubmittedAnswer();
         answer.setQuizQuestion(question);
-        Set<DragAndDropMapping> mappings = new HashSet<>();
+        // Keeps the order of the DTO, which is the same for the same answer. The mappings have no id and thus the same hash code, so a HashSet could reorder them on every save.
+        Set<DragAndDropMapping> mappings = new LinkedHashSet<>();
         if (dto.mappings() != null && !dto.mappings().isEmpty()) {
             Map<Long, DragItem> dragItemsById = question.getDragItems().stream().filter(item -> item.getId() != null)
                     .collect(Collectors.toMap(DragItem::getId, Function.identity()));
@@ -741,7 +673,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
     private ShortAnswerSubmittedAnswer buildShortAnswerSubmittedAnswer(ShortAnswerSubmittedAnswerFromLiveClientDTO dto, ShortAnswerQuestion question) {
         ShortAnswerSubmittedAnswer answer = new ShortAnswerSubmittedAnswer();
         answer.setQuizQuestion(question);
-        Set<ShortAnswerSubmittedText> submittedTexts = new HashSet<>();
+        // Keeps the order of the DTO, for the same reason as the drag and drop mappings above.
+        Set<ShortAnswerSubmittedText> submittedTexts = new LinkedHashSet<>();
         if (dto.submittedTexts() != null && !dto.submittedTexts().isEmpty()) {
             Map<Long, ShortAnswerSpot> spotsById = question.getSpots().stream().filter(spot -> spot.getId() != null)
                     .collect(Collectors.toMap(ShortAnswerSpot::getId, Function.identity()));

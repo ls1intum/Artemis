@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
+import de.tum.cit.aet.artemis.buildagent.service.ShortCloneRetryWaits;
 import de.tum.cit.aet.artemis.core.util.FixMissingServletPathProcessor;
 
 /**
@@ -25,6 +26,11 @@ public class TestBuildAgentConfiguration {
     @Bean
     public BuildAgentConfigurationOverrides buildAgentConfigurationOverrides() {
         return new BuildAgentConfigurationOverrides();
+    }
+
+    @Bean
+    public static ShortCloneRetryWaits shortCloneRetryWaits() {
+        return new ShortCloneRetryWaits();
     }
 
     /**

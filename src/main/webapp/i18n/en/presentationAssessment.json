@@ -125,7 +125,7 @@
                 "type": "Filter by type"
             },
             "instance": {
-                "createLabel": "Add Presentation Instance",
+                "createLabel": "Enter Grade for {{ title }}",
                 "editLabel": "Edit Presentation Instance"
             },
             "noExisting": "There are no presentation assessments for this course yet.",

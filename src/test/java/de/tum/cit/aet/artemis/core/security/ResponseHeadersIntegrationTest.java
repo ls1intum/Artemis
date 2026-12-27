@@ -35,7 +35,7 @@ class ResponseHeadersIntegrationTest extends AbstractSpringIntegrationIndependen
 
     @Test
     void shouldNotServeTheSpecificationWithoutAuthenticationWhenItIsSwitchedOff() throws Exception {
-        for (String path : new String[] { "/api-docs", "/api-docs.yaml", "/api-docs/agent", "/swagger-ui/index.html" }) {
+        for (String path : new String[] { "/api-docs", "/api-docs.yaml", "/api-docs/agent", "/scalar" }) {
             mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
     }

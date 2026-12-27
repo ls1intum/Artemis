@@ -11,7 +11,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { MockRouter } from 'src/test/javascript/spec/helpers/mocks/mock-router';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { of } from 'rxjs';
 import { UMLDiagramType } from '@tumaet/apollon/model';
 
@@ -60,8 +60,7 @@ describe('ApollonDiagramCreateForm Component', () => {
     });
 
     it('save', async () => {
-        const response: HttpResponse<ApollonDiagram> = new HttpResponse({ body: diagram });
-        vi.spyOn(apollonDiagramService, 'create').mockReturnValue(of(response));
+        vi.spyOn(apollonDiagramService, 'create').mockReturnValue(of(diagram));
         const closeSpy = vi.spyOn(dialogRef, 'close');
         fixture.componentInstance.apollonDiagram = new ApollonDiagram(UMLDiagramType.ClassDiagram, 999);
 

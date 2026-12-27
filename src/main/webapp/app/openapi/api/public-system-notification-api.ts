@@ -13,11 +13,11 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SystemNotification } from '../model/system-notification';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class PublicSystemNotificationApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

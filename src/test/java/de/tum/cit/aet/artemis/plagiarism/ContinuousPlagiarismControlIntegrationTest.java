@@ -58,7 +58,7 @@ import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.ContinuousPlagiarismControlService;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
@@ -69,7 +69,7 @@ import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
  * and they hand over only the exercises of their own course, which the nightly query selected, so that the exercises of
  * other test classes are left alone.
  */
-class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "cpcintegration";
 

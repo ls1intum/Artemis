@@ -2,7 +2,7 @@ import { Page, expect } from '@playwright/test';
 import { test } from '../../support/fixtures';
 import { admin } from '../../support/users';
 import { Commands } from '../../support/commands';
-import { dismissPasskeyReminderIfPresent } from '../../support/dismissPasskeyReminder';
+import { newBrowserPage } from '../../support/utils';
 
 /**
  * End-to-end coverage of the built-in feature usage analysis.
@@ -29,13 +29,9 @@ test.describe('Feature usage analysis', { tag: '@fast' }, () => {
     let page: Page;
 
     test.beforeAll('Login as admin', async ({ browser }) => {
-        page = await browser.newPage();
+        page = await newBrowserPage(browser);
         await Commands.login(page, admin, '/admin/feature-usage');
         await page.waitForLoadState('domcontentloaded');
-        // The passkey setup reminder is a CDK overlay with a backdrop that swallows every click on the page behind it.
-        // Its absence locally and presence on the E2E stack, where passkeys are enabled, is what made this look like
-        // flakiness: the elements resolve and report visible and enabled, and only the click is intercepted.
-        await dismissPasskeyReminderIfPresent(page);
     });
 
     /**
@@ -137,7 +133,6 @@ test.describe('Feature usage analysis', { tag: '@fast' }, () => {
     async function reloadPage(): Promise<void> {
         await page.reload();
         await page.waitForLoadState('domcontentloaded');
-        await dismissPasskeyReminderIfPresent(page);
     }
 
     async function callsOfEndpoint(identifier: string): Promise<number> {

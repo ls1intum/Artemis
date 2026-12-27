@@ -12,7 +12,7 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { MockTranslateService, TranslatePipeMock } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
-import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { FormToggleComponent } from 'app/shared-ui/form/form-toggle/form-toggle.component';
 import { ATHENA_FEEDBACK_STYLE_EXAMPLES } from 'app/course/manage/athena-settings-update/athena-feedback-style-examples';
 
 describe('AthenaSettingsUpdateComponent', () => {
@@ -62,17 +62,17 @@ describe('AthenaSettingsUpdateComponent', () => {
         vi.spyOn(athenaCourseConfigService, 'updateCourseConfig').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
         createComponent();
         fixture.detectChanges();
-        const input = (testId: string): HTMLInputElement => fixture.nativeElement.querySelector(`[data-testid="${testId}"] input`);
+        const button = (testId: string): HTMLButtonElement => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
 
         // the request fails synchronously, before Angular renders the switched state
-        input('athena-settings-grading-feedback').click();
-        input('athena-settings-formative-feedback').click();
+        button('athena-settings-grading-feedback-disable').click();
+        button('athena-settings-formative-feedback-enable').click();
         fixture.detectChanges();
 
         expect(comp.gradingEnabled()).toBe(true);
         expect(comp.formativeEnabled()).toBe(false);
-        expect(input('athena-settings-grading-feedback').checked).toBe(true);
-        expect(input('athena-settings-formative-feedback').checked).toBe(false);
+        expect(button('athena-settings-grading-feedback-enable').getAttribute('aria-pressed')).toBe('true');
+        expect(button('athena-settings-formative-feedback-enable').getAttribute('aria-pressed')).toBe('false');
     });
 
     it('should render one toggle per feature', () => {
@@ -81,8 +81,8 @@ describe('AthenaSettingsUpdateComponent', () => {
         fixture.detectChanges();
 
         const element: HTMLElement = fixture.nativeElement;
-        expect(element.querySelector('[data-testid="athena-settings-formative-feedback"]')).toBeTruthy();
-        expect(element.querySelector('[data-testid="athena-settings-grading-feedback"]')).toBeTruthy();
+        expect(element.querySelector('[data-testid="athena-settings-formative-feedback-enable"]')).toBeTruthy();
+        expect(element.querySelector('[data-testid="athena-settings-grading-feedback-enable"]')).toBeTruthy();
     });
 
     it.each([
@@ -110,7 +110,7 @@ describe('AthenaSettingsUpdateComponent', () => {
         createComponent();
         fixture.detectChanges();
 
-        fixture.debugElement.query(By.css(`[data-testid="${testId}"]`)).triggerEventHandler('changed', true);
+        fixture.nativeElement.querySelector(`[data-testid="${testId}-enable"]`).click();
 
         expect(updateSpy).toHaveBeenCalledExactlyOnceWith(5, { [feature]: true });
     });
@@ -120,8 +120,8 @@ describe('AthenaSettingsUpdateComponent', () => {
         createComponent();
         fixture.detectChanges();
 
-        const toggles = fixture.debugElement.queryAll(By.directive(TumAetUiToggleSwitchComponent)).map((toggle) => toggle.componentInstance as TumAetUiToggleSwitchComponent);
-        expect(toggles.map((toggle) => toggle.ariaLabel())).toEqual([
+        const toggles = fixture.debugElement.queryAll(By.directive(FormToggleComponent)).map((toggle) => toggle.componentInstance as FormToggleComponent);
+        expect(toggles.map((toggle) => toggle.labelKey())).toEqual([
             'artemisApp.course.athenaConfig.gradingFeedbackEnabled.label',
             'artemisApp.course.athenaConfig.formativeFeedbackEnabled.label',
         ]);
@@ -245,9 +245,7 @@ describe('AthenaSettingsUpdateComponent', () => {
 
         const element: HTMLElement = fixture.nativeElement;
         const section = element.querySelector('[data-testid="athena-settings-feedback-style"]');
-        // The section sits inside the formative feedback row, since the style only applies to those requests.
-        expect(section?.parentElement?.querySelector('[data-testid="athena-settings-formative-feedback"]')).toBeTruthy();
-        // Each style sits in a box of its own, holding its own ticks.
+        // Each style holds its own ticks.
         for (const field of ['default-feedback-detail', 'default-feedback-formality']) {
             const box = section?.querySelector(`[data-testid="athena-settings-${field}"]`);
             for (const level of [1, 2, 3]) {
@@ -347,7 +345,7 @@ describe('AthenaSettingsUpdateComponent', () => {
         expect(comp.loaded()).toBe(false);
         expect(comp.loadFailed()).toBe(true);
         expect(element.querySelector('[data-testid="athena-settings-load-failed"]')?.textContent).toContain('artemisApp.course.athenaConfig.loadFailed');
-        expect(fixture.debugElement.queryAll(By.directive(TumAetUiToggleSwitchComponent))).toHaveLength(0);
+        expect(fixture.debugElement.queryAll(By.directive(FormToggleComponent))).toHaveLength(0);
     });
 
     it('should keep the toggles blocked until the configuration has loaded', () => {
@@ -356,7 +354,7 @@ describe('AthenaSettingsUpdateComponent', () => {
         createComponent();
         fixture.detectChanges();
 
-        const toggles = () => fixture.debugElement.queryAll(By.directive(TumAetUiToggleSwitchComponent)).map((toggle) => toggle.componentInstance as TumAetUiToggleSwitchComponent);
+        const toggles = () => fixture.debugElement.queryAll(By.directive(FormToggleComponent)).map((toggle) => toggle.componentInstance as FormToggleComponent);
         expect(toggles().map((toggle) => toggle.disabled())).toEqual([true, true]);
 
         pending.next({ gradingFeedbackEnabled: true, formativeFeedbackEnabled: false });

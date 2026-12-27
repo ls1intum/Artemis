@@ -215,7 +215,7 @@ test.describe('Exam date verification', { tag: '@fast' }, () => {
             expect(studentExams).toHaveLength(1);
             expect(studentExams[0].submitted).toBe(true);
             // ... and the student's summary still shows what they typed before the exam ran out.
-            await examStartEnd.pressShowSummary();
+            await examStartEnd.openSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(exercise.id!, 'loremIpsum-short.txt');
             await examParticipation.checkExamTitle(exam.title!);
         });

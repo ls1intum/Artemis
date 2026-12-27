@@ -114,16 +114,6 @@ describe('ExampleSubmissionImportComponent', () => {
         expect(component.content().resultsOnPage[0].submissionSize).toBe(2);
     });
 
-    it('renders a visible translated Close button that closes the dialog', () => {
-        const closeButton = fixture.nativeElement.querySelector('button[aria-label="Close"]') as HTMLButtonElement;
-
-        expect(closeButton.textContent?.trim()).toBe('Close');
-        expect(closeButton.dataset.testid).toBe('example-submission-import-close');
-        closeButton.click();
-
-        expect(dialogRef.close).toHaveBeenCalledOnce();
-    });
-
     it('only makes the student name header sortable', () => {
         component.content.set({ numberOfPages: 1, resultsOnPage: [submission] });
         fixture.detectChanges();

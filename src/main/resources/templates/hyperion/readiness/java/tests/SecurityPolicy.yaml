@@ -18,5 +18,6 @@ regardingTheSupervisedCode:
       - createTheFollowingNumberOfThreads: 1
         ofThisClass: "java.util.concurrent.ThreadLocalRandom"
     regardingPackageImports:
+      - importTheFollowingPackage: "java.util"
       - importTheFollowingPackage: "org.apache.commons.lang3"
     regardingTimeouts: [ ]

@@ -36,6 +36,7 @@ import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_IRIS, MODULE_FEATURE_LECTURE, MODULE_FEATURE_LTI, PROFILE_PROD } from 'app/app.constants';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { CourseOverviewComponent } from 'app/course/overview/course-overview/course-overview.component';
+import { COURSE_BODY_FILL_CLASS } from 'app/course/shared/course-base-container/course-body-fill.util';
 import { CourseAvailableTabs } from 'app/course/shared/entities/course-available-tabs.model';
 import { CourseAvailableTabsService } from 'app/course/overview/services/course-available-tabs.service';
 import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
@@ -193,7 +194,7 @@ describe('CourseOverviewComponent', () => {
         router = new MockRouter();
         scienceSettingsServiceMock = {
             getConsentForCourse: vi.fn<(courseId: number) => Observable<ScienceCourseConsent | undefined>>().mockReturnValue(of(undefined)),
-            saveConsentForCourse: vi.fn().mockReturnValue(of({ courseId: course1.id!, scienceEnabled: true, active: true })),
+            saveConsentForCourse: vi.fn().mockReturnValue(of(undefined)),
         };
 
         TestBed.configureTestingModule({
@@ -1003,7 +1004,7 @@ describe('CourseOverviewComponent', () => {
             ['accept', true],
             ['decline', false],
         ])('should store the decision and close the dialog when the student chooses to %s', (_choice, expected) => {
-            scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(of({ ...undecidedConsent, active: expected }));
+            scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(of(undefined));
             enterCourse(undecidedConsent);
 
             if (expected) {
@@ -1020,7 +1021,7 @@ describe('CourseOverviewComponent', () => {
         it('should lock both decisions while one is being stored', () => {
             // Two overlapping saves can reach the server in either order, so "Contribute data" followed by "Do not
             // contribute" could leave the student contributing although their last choice was to decline.
-            const pendingSave = new Subject<ScienceCourseConsent>();
+            const pendingSave = new Subject<void>();
             scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(pendingSave);
             enterCourse(undecidedConsent);
 
@@ -1033,7 +1034,7 @@ describe('CourseOverviewComponent', () => {
             component.declineScienceConsent();
             expect(scienceSettingsServiceMock.saveConsentForCourse).toHaveBeenCalledExactlyOnceWith(course1.id, true);
 
-            pendingSave.next({ ...undecidedConsent, active: true });
+            pendingSave.next();
             pendingSave.complete();
             expect(component.scienceConsentSaving()).toBeFalsy();
             expect(scienceService().courseConsent()).toEqual({ ...undecidedConsent, active: true });
@@ -1142,6 +1143,25 @@ describe('CourseOverviewComponent', () => {
 
             expect(alertSpy).toHaveBeenCalledWith('error.unexpectedError', { error: 'boom' });
             expect(component.showScienceConsentModal()).toBeTruthy();
+        });
+    });
+
+    describe('course body fill', () => {
+        it('should mark the course body while the routed page renders one root element', async () => {
+            component.course.set(course1);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const courseBody = component.courseBody()!.nativeElement;
+
+            const root = document.createElement('div');
+            root.appendChild(document.createElement('div'));
+            courseBody.appendChild(root);
+            await Promise.resolve();
+            expect(courseBody.classList).toContain(COURSE_BODY_FILL_CLASS);
+
+            root.appendChild(document.createElement('div'));
+            await Promise.resolve();
+            expect(courseBody.classList).not.toContain(COURSE_BODY_FILL_CLASS);
         });
     });
 });
