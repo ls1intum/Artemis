@@ -4,17 +4,43 @@ import { CourseCompetency, CourseCompetencyType } from 'app/atlas/shared/entitie
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SortService } from 'app/foundation/service/sort.service';
 import { onError } from 'app/foundation/util/global.utils';
-import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
 import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
-import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
-import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { ActivatedRoute, Router } from '@angular/router';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { FormsModule } from '@angular/forms';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { CompetencySearchComponent } from 'app/atlas/manage/import/competency-search.component';
+import { CompetencySelectionChange, ImportCompetenciesTableComponent } from 'app/atlas/manage/import/import-competencies-table.component';
+import { BaseApiHttpService } from 'app/foundation/service/base-api-http.service';
+import { Subscription } from 'rxjs';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+
+/** What the common template (import-course-competencies.component.html) uses. */
+export const IMPORT_COURSE_COMPETENCIES_IMPORTS = [
+    ArtemisTranslatePipe,
+    CdkScrollable,
+    CompetencySearchComponent,
+    FaIconComponent,
+    FormsModule,
+    ImportCompetenciesTableComponent,
+    CourseTitleBarTitleDirective,
+    TranslateDirective,
+    TumAetUiButtonComponent,
+    TumAetUiButtonDirective,
+    TumAetUiCheckboxComponent,
+    TumAetUiSelectButtonComponent,
+];
 
 /**
  * An abstract component used to import course competencies. Its concrete implementations are
@@ -40,10 +66,13 @@ export abstract class ImportCourseCompetenciesComponent implements OnInit, Compo
     readonly isLoading = signal(false);
     isSubmitted = false;
     importRelations = true;
-    showAdvancedSearch = false;
+    /** The competencies the course has already. */
     readonly disabledIds = signal<number[]>([]);
     readonly searchedCourseCompetencies = signal<SearchResult<CourseCompetency>>({ resultsOnPage: [], numberOfPages: 0 });
-    selectedCourseCompetencies: SearchResult<CourseCompetency> = { resultsOnPage: [], numberOfPages: 0 };
+    readonly selectedCourseCompetencies = signal<CourseCompetency[]>([]);
+    protected readonly selectedIds = computed(() => new Set(this.selectedCourseCompetencies().map((competency) => competency.id!)));
+    protected readonly views = ['all', 'selected'];
+    protected readonly view = signal('all');
 
     //filter and search objects for the course competency search.
     filter: CourseCompetencyFilter = {
@@ -69,23 +98,18 @@ export abstract class ImportCourseCompetenciesComponent implements OnInit, Compo
 
     //Icons
     protected readonly faBan = faBan;
-    protected readonly faSave = faSave;
     protected readonly faFileImport = faFileImport;
-    protected readonly faTrash = faTrash;
-    //Other constants
-    protected readonly ButtonType = ButtonType;
     //used for sorting of the selected course competencies
     protected readonly columnMapping: { [key: string]: string } = {
         ID: 'id',
         TITLE: 'title',
-        DESCRIPTION: 'description',
         COURSE_TITLE: 'course.title',
         SEMESTER: 'course.semester',
     };
 
     ngOnInit(): void {
         this.courseId = Number(this.activatedRoute.snapshot.paramMap.get('courseId'));
-        // load competencies and prerequisites of this course to disable their import buttons
+        // load competencies and prerequisites of this course to disable their checkboxes
         const courseCompetencySubscription = this.courseCompetencyService.getAllForCourse(this.courseId);
         courseCompetencySubscription.subscribe({
             next: (courseCompetenciesResponse) => {
@@ -115,16 +139,20 @@ export abstract class ImportCourseCompetenciesComponent implements OnInit, Compo
     abstract onSubmit(): void;
 
     /**
-     * Callback that updates the filter for the competency search and fetches new data from the server.
+     * Callback that updates the filter for the competency search and fetches new data from the server, once the user stops typing.
      *
      * @param filter the new filter
      */
     filterChange(filter: CourseCompetencyFilter) {
         this.filter = filter;
         //navigate back to the first page when the filter changes
-        this.search.page = 1;
-        this.performSearch();
+        this.search = cloneWith(this.search, { page: 1 });
+        this.view.set('all');
+        this.debouncedSearch();
     }
+
+    private readonly debouncedSearch = BaseApiHttpService.debounce(() => this.performSearch(), 300);
+    private searchSubscription?: Subscription;
 
     /**
      * Callback that updates the pagination/sorting for the competency search and fetches new data from the server.
@@ -137,12 +165,12 @@ export abstract class ImportCourseCompetenciesComponent implements OnInit, Compo
     }
 
     /**
-     * Fetches a page of course competencies matching a PageableSearch from the server.
-     *
+     * Fetches a page of course competencies matching a PageableSearch from the server. A newer search replaces an older one.
      */
     performSearch() {
         this.isLoading.set(true);
-        this.courseCompetencyService.getForImport(cloneWith(this.filter, deepClone(this.search))).subscribe({
+        this.searchSubscription?.unsubscribe();
+        this.searchSubscription = this.courseCompetencyService.getForImport(cloneWith(this.filter, deepClone(this.search))).subscribe({
             next: (res) => {
                 this.searchedCourseCompetencies.set(res);
                 this.isLoading.set(false);
@@ -160,43 +188,29 @@ export abstract class ImportCourseCompetenciesComponent implements OnInit, Compo
      * @param search the PageableSearch object with the updated sorting data
      */
     sortSelected(search: PageableSearch) {
-        this.selectedCourseCompetencies.resultsOnPage = this.sortingService.sortByProperty(
-            this.selectedCourseCompetencies.resultsOnPage,
-            this.columnMapping[search.sortedColumn],
-            search.sortingOrder === SortingOrder.ASCENDING,
+        this.selectedCourseCompetenciesSearch = search;
+        this.selectedCourseCompetencies.update((competencies) =>
+            this.sortingService.sortByProperty([...competencies], this.columnMapping[search.sortedColumn], search.sortingOrder === SortingOrder.ASCENDING),
         );
     }
 
     /**
-     * Callback to add a course competency to the selected list
+     * Adds competencies to the selection or removes them. The selection stays while the user searches or changes the page.
      *
-     * @param competency the competency to add
+     * @param change the competencies and whether they are selected now
      */
-    selectCompetency(competency: CourseCompetency) {
-        if (competency.id) {
-            this.disabledIds.update((ids) => [...ids, competency.id!]);
-        }
-        this.selectedCourseCompetencies.resultsOnPage.push(competency);
+    changeSelection({ competencies, selected }: CompetencySelectionChange) {
+        const ids = competencies.map((competency) => competency.id);
+        const others = this.selectedCourseCompetencies().filter((competency) => !ids.includes(competency.id));
+        this.selectedCourseCompetencies.set(selected ? [...others, ...competencies] : others);
         this.sortSelected(this.selectedCourseCompetenciesSearch);
-    }
-
-    /**
-     * Callback to remove a course competency from the selected list
-     *
-     * @param competency the competency to remove
-     */
-    removeCompetency(competency: CourseCompetency) {
-        if (competency.id) {
-            this.disabledIds.update((ids) => ids.filter((id) => id !== competency.id));
-        }
-        this.selectedCourseCompetencies.resultsOnPage = this.selectedCourseCompetencies.resultsOnPage.filter((c) => c.id !== competency.id);
     }
 
     /**
      * Only allows submitting if at least one competency has been selected for import
      */
     isSubmitPossible() {
-        return this.selectedCourseCompetencies.resultsOnPage.length > 0;
+        return this.selectedCourseCompetencies().length > 0;
     }
 
     /**
@@ -210,7 +224,7 @@ export abstract class ImportCourseCompetenciesComponent implements OnInit, Compo
      * Only allow to leave page after submitting or if no pending changes exist
      */
     canDeactivate() {
-        return this.isSubmitted || (!this.isLoading() && this.selectedCourseCompetencies.resultsOnPage.length === 0);
+        return this.isSubmitted || (!this.isLoading() && this.selectedCourseCompetencies().length === 0);
     }
 
     get canDeactivateWarning(): string {

@@ -50,7 +50,11 @@
             "sundayShort": "So"
         },
         "importTable": {
-            "searchPlaceholder": "Suchen"
+            "searchPlaceholder": "Nach Titel suchen",
+            "selectPage": "Alle auf dieser Seite auswählen",
+            "selected": "{{ count }} ausgewählt",
+            "clearSelection": "Auswahl aufheben",
+            "importSelected": "Importieren ({{ count }})"
         },
         "search": {
             "title": "Suchen",
