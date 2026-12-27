@@ -48,7 +48,7 @@ test.describe('Exam example solution', { tag: '@slow' }, () => {
         expect(early.status()).toBe(403);
 
         // The publication date arrives.
-        const publishedAt = await asAdmin(browser, (adminExamRequests) => adminExamRequests.publishExampleSolutionIn(exam, 5));
+        const publishedAt = await asAdmin(browser, (adminExamRequests) => adminExamRequests.publishExampleSolutionIn(exam, 8));
         await asAdmin(browser, (adminExamRequests) => adminExamRequests.waitUntilServerClockIsAfter(exam, publishedAt));
         // The summary resets what is shown when the grades arrive, so the page is only used once they are there.
         const gradesLoaded = page.waitForResponse((response) => response.url().includes('/grade-summary'));

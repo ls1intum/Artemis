@@ -50,8 +50,8 @@ test.describe('Exam start window', { tag: '@slow' }, () => {
         await examStartEnd.enterFirstnameLastname();
         await expect(page.getByTestId('start-exam')).toBeDisabled();
 
-        // The exam is moved to start in 45 seconds: from now on the student is inside the five minutes before the start.
-        await asAdmin(browser, (adminExamRequests) => adminExamRequests.rescheduleExam(exam, 45, 2 * 60 * 60));
+        // The exam is moved to start in a minute: from now on the student is inside the five minutes before the start.
+        await asAdmin(browser, (adminExamRequests) => adminExamRequests.rescheduleExam(exam, 60, 2 * 60 * 60));
         await page.reload();
         await expect(page.getByTestId('start-exam')).toBeDisabled();
         await page.locator('#confirmBox').check();

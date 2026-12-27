@@ -70,7 +70,7 @@ test.describe.serial('Exam results publication and review period', { tag: '@slow
         await login(studentOne, '/courses');
         const { publishedAt, reviewEnd } = await asAdmin(browser, async (adminExamRequests) => {
             const publishedAt = await adminExamRequests.publishResultsIn(exam, 20);
-            const reviewEnd = publishedAt.add(25, 'seconds');
+            const reviewEnd = publishedAt.add(45, 'seconds');
             await adminExamRequests.updateExam(exam, { examStudentReviewEnd: dayjsToString(reviewEnd) });
             return { publishedAt, reviewEnd };
         });

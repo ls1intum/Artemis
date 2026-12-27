@@ -270,9 +270,9 @@ loginPage: async ({ page }, use) => {
 },
 ```
 
-For a second user at the same time, open a page with `newBrowserPage(browser)` and close its context at the end of the test. It accepts the
-certificate of the test server, blocks the service worker, records the API responses for `readResponseJson` and hides overlays, which
-`browser.newContext()` alone does not do. Unlike the page fixture, it does not reload a slow navigation.
+For a second user at the same time, open a page with `newBrowserPage(browser)` and close its context at the end of the test. It records the
+API responses for `readResponseJson` and hides overlays, which `browser.newContext()` alone does not do. Unlike the page fixture, it does not
+reload a slow navigation.
 
 The page fixture can reload a slow navigation. For a test that counts exact requests during one navigation,
 set `test.use({ recoverNavigation: false })` and wait for the actual page content. Keep the exact request assertion and existing timeout.

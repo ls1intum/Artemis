@@ -135,9 +135,6 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             // Two competencyManagement.goto calls + unit-management navigation + form save
             // routinely exceed the @fast 60s budget under heavy multi-node load. Triple it.
             test.slow();
-            // The client leaves the links out of the request when the last one is removed, and the server then keeps them. This test fails
-            // as "expected to fail, but passed" once that is fixed: remove this line then.
-            test.fail(true, 'Removing the last competency of a lecture unit is not saved');
             const title = makeCompetencyTitle('Unlink');
             const competency = await courseManagementAPIRequests.createCompetency(course, title, 'Test competency');
 
@@ -158,6 +155,9 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await competencyManagement.goto(course.id!);
             await page.getByRole('link', { name: title }).click();
             await expect(page.getByRole('heading', { name: title })).toBeVisible();
+            // The client leaves the links out of the request when the last one is removed, and the server then keeps them. Once that is fixed,
+            // this test is reported as "Expected to fail, but passed": remove the marker then. It stands here, so that only this check may fail.
+            test.fail(true, 'Removing the last competency of a lecture unit is not saved');
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeHidden();
         });
     });

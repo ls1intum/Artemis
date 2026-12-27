@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 
 import type { Course } from 'app/course/shared/entities/course.model';
 import type { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -39,6 +39,7 @@ import { StudentParticipationDTO } from 'app/exercise/shared/entities/participat
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { leanBuildPlan } from '../leanBuildPlan';
 import { readUntil } from '../polling';
+import { API_POLLING_INTERVAL, BUILD_FINISH_TIMEOUT } from '../timeouts';
 import { ProgrammingExerciseSubmission } from '../pageobjects/exercises/programming/OnlineEditorPage';
 import { Fixtures } from '../../fixtures/fixtures';
 import { ProgrammingExerciseTestCase, Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
@@ -870,6 +871,7 @@ export class ExerciseAPIRequests {
             `static code analysis categories of exercise ${exerciseId}`,
             async () => (await this.page.request.get(url, { failOnStatusCode: true })).json(),
             (found) => found.length > 0,
+            { timeout: 60_000 },
         );
         await this.page.request.patch(url, { data: categories.map((category) => ({ ...category, state: 'GRADED' })), failOnStatusCode: true });
     }
@@ -898,11 +900,19 @@ export class ExerciseAPIRequests {
      * participation that already has a build in the queue, so a test that needs a new build has to wait for the earlier one first.
      */
     async waitForPendingSubmissions(exerciseId: number) {
-        await readUntil<{ submission?: unknown }[]>(
-            `no submission of exercise ${exerciseId} waits for its build result`,
-            async () => (await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/latest-pending-submissions`, { failOnStatusCode: true })).json(),
-            (participations) => participations.every((participation) => !participation.submission),
-        );
+        const countPendingSubmissions = async () => {
+            const response = await this.page.request.get(`${PROGRAMMING_EXERCISE_BASE}/${exerciseId}/latest-pending-submissions`, { failOnStatusCode: true });
+            const participations: { submission?: unknown }[] = await response.json();
+            return participations.filter((participation) => participation.submission).length;
+        };
+        // Unlike readUntil, this ends at once when the request itself fails.
+        await expect
+            .poll(countPendingSubmissions, {
+                message: `submissions of exercise ${exerciseId} that wait for their build result`,
+                intervals: [API_POLLING_INTERVAL],
+                timeout: BUILD_FINISH_TIMEOUT,
+            })
+            .toBe(0);
     }
 
     /**

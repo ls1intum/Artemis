@@ -562,6 +562,7 @@ test.describe('A test run of an exam with two correction rounds', { tag: '@slow'
 
         // A test run is a dry run for the instructor, so a second corrector never enters the picture: the toggle that
         // enables the round is not offered, and no round hands out submissions.
+        await expect(page.getByTestId('test-run-instructions')).toBeVisible();
         await expect(page.getByTestId('toggle-second-correction')).toHaveCount(0);
         await expect(page.getByTestId('start-new-assessment')).toHaveCount(0);
         await expect(page.getByText('This correction round is not yet enabled.')).toHaveCount(0);

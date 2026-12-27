@@ -102,6 +102,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
 
         // Verify first competency no longer shows exercise
         await competencyManagement.openCompetencyDetail(course.id!, competenciesData[0].title);
+        await expect(page.getByRole('heading', { name: competenciesData[0].title })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Start exercise' })).toHaveCount(0);
 
         // Verify second competency shows the exercise
@@ -124,8 +125,14 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
         await exerciseForm.openFold('Competencies');
         await competencyManagement.setRelevance(competenciesData[0].title, 'notLinked');
+        const saved = page.waitForResponse((response) => response.url().includes('/api/text/text-exercises') && response.request().method() === 'PUT');
         await page.getByRole('button', { name: 'Save' }).click();
+        expect((await saved).status()).toBe(200);
+        await expect(page.getByText(competenciesData[0].title)).toBeHidden();
 
-        await expect(page.getByText(competenciesData[0].title)).not.toBeVisible();
+        // Verify the competency no longer shows the exercise
+        await competencyManagement.openCompetencyDetail(course.id!, competenciesData[0].title);
+        await expect(page.getByRole('heading', { name: competenciesData[0].title })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Start exercise' })).toHaveCount(0);
     });
 });

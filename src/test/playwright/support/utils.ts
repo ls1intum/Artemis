@@ -396,10 +396,12 @@ export async function createFileWithContent(filePath: string, content: string) {
     fs.writeFileSync(filePath, content);
 }
 
+/**
+ * Opens a page in a context of its own, e.g. for a second user or in `beforeAll`. In tests and hooks, the context has the options of `use` in
+ * playwright.config.ts; in a worker fixture it would not have them.
+ */
 export async function newBrowserPage(browser: Browser) {
-    // serviceWorkers: 'block' mirrors the global `use` option in playwright.config.ts — manually created
-    // contexts do not inherit it, and an SW-controlled page would reintroduce the getResponseBody flake.
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+    const context = await browser.newContext();
     await installApiResponseCapture(context);
     const page = await context.newPage();
     await addE2EInitScript(page);

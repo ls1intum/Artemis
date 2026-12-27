@@ -47,9 +47,11 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
     test('The dialog closes with the button in its preview panel, without adding questions', async ({ page }) => {
         const dialog = await openDialog(page);
         // The dialog hides its header, so the button in the preview panel is the only one that closes it.
-        await expect(dialog.getByTestId('quiz-ai-generation-modal-header')).toHaveCount(0);
+        const closeButton = dialog.getByTestId('quiz-ai-close-button');
+        await expect(closeButton).toHaveAccessibleName('Close');
+        await expect(page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
 
-        await dialog.getByTestId('quiz-ai-close-button').click();
+        await closeButton.click();
         await expect(dialog).toBeHidden();
         await expect(page.locator('.question')).toHaveCount(0);
     });
