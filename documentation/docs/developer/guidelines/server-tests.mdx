@@ -34,12 +34,12 @@ Use the IDs returned by the database. Multiple tests can allocate IDs concurrent
 
 Create only the records that the test compares or counts. The size of a course, a group or a file rarely changes what a test proves.
 
-- **Pages and batches.** Do not store more records than the production page size. Request a small page, or let a mocked repository return a full one.
+- **Pages and batches.** Do not fill a page of the production size with stored records. Request a small page, or let a mocked repository return a full one.
 - **Users.** `userUtilService.addUsers(prefix, students, tutors, editors, instructors)` creates the users of a prefix once.
-  Every further call resets them and removes their course roles, which costs three statements if nothing has changed.
+  Every further call resets them and removes all course roles, which costs three statements if nothing has changed.
   So the methods of a class can share their users, and a fixed set of users in the database would not make tests faster.
-- **Two groups of users.** Give people outside the course their own prefix. For another group that must keep the course roles of the first,
-  use `userUtilService.addFurtherUsers(...)`.
+- **A second group of users.** Give people outside the course their own prefix and create them with `userUtilService.addFurtherUsers(...)`,
+  which keeps the course roles of the first group.
 - **Large sample courses.** `createEnrolledCoursesWithExercisesAndLectures` stores exercises of every type with participations and results.
   Use it only if the test looks at that variety. Otherwise start with `addEnrolledEmptyCourse` and add what the test needs.
 

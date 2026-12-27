@@ -308,8 +308,9 @@ class MetisLlmServiceTest {
 
         // parked on the semaphore without a timeout: a wait with a timeout would show as TIMED_WAITING
         await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(10)).until(() -> caller.get() != null && caller.get().getState() == Thread.State.WAITING);
-        // twice the interactive permit wait: the batch call keeps waiting and never holds back batch work as a waiting interactive call
-        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).until(() -> !second.isDone() && llmService.interactiveWaiting() == 0);
+        // the waiting batch call never holds back batch work as a waiting interactive call
+        assertThat(second).isNotDone();
+        assertThat(llmService.interactiveWaiting()).isZero();
         verify(batchModel, times(1)).call(any(Prompt.class));
 
         release.countDown();

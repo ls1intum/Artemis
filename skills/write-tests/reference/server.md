@@ -50,8 +50,8 @@ to a `@BeforeEach`, check how many of the test methods need it, and create the r
   use `addEnrolledEmptyCourse` if the test does not look at them.
 - Create users with `userUtilService.addUsers` and `addStudents`, and enrol them by login prefix. These work in batches and hash the
   test password once. Calling `PasswordService.hashPassword` per user costs tens of milliseconds each. `addUsers` resets the existing users
-  of the prefix and removes their course roles. Give people outside the course their own prefix, and use `addFurtherUsers` for another
-  group that must keep the roles of the first.
+  of the prefix and removes all course roles. Give people outside the course their own prefix, and create them with `addFurtherUsers`,
+  which keeps the roles of the first group.
 - Set all values of a course or an exercise first, then store it once with `testEntityStore.store(...)`. It creates the configuration rows as
   well. Several repository calls of a helper can share a transaction with `testEntityStore.inOneTransaction(...)`, but never the operation
   under test.
