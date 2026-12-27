@@ -440,7 +440,11 @@ export async function addE2EInitScript(page: Page) {
             document.addEventListener('DOMContentLoaded', injectStyle);
         }
 
-        // Suppress the passkey setup modal by setting a far-future reminder date.
+        // Suppress the passkey setup modal by setting a far-future reminder date. The script also runs in the frames that a page adds later.
+        // They share the storage, so they must not overwrite what the page has stored in the meantime.
+        if (window !== window.top) {
+            return;
+        }
         try {
             const futureDate = new Date();
             futureDate.setFullYear(futureDate.getFullYear() + 10);

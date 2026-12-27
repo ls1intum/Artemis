@@ -23,8 +23,12 @@ test('Passkey reminder modal is not displayed on re-login after remind me in 30 
     // that key is all it takes to get the modal back.
     // Logout in Artemis is SPA navigation (no page reload), so this init script fires only once
     // during page.goto('/sign-in'), and the key set by "Remind me in 30 days" persists afterward.
+    // Artemis adds frames after the login, and the script runs in them as well. They share the storage, so without the
+    // condition a frame that is added late would remove the date that "Remind me in 30 days" has just stored.
     await page.addInitScript(() => {
-        localStorage.removeItem('earliestSetupPasskeyReminderDate');
+        if (window === window.top) {
+            localStorage.removeItem('earliestSetupPasskeyReminderDate');
+        }
     });
 
     // First login — clear the admin session from beforeEach
