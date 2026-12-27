@@ -98,6 +98,7 @@ Choose the configuration for your target database before running the suite.
 Duplicate the desired Gradle configuration in **Run → Edit Configurations**.
 Keep the project root and environment. Set the task and arguments to
 `:test --tests ExamIntegrationTest.testGetExamScore_tutor_forbidden -x webapp`.
+For MySQL, keep `-Dartemis.test.database.type=MYSQL` in the arguments. Without it, the test runs on PostgreSQL.
 Set a breakpoint in the selected method and debug the copy. The Gradle console should identify the selected test task.
 
 ## Verify the result

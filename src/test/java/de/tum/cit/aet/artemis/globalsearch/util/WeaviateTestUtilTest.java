@@ -313,7 +313,11 @@ class WeaviateTestUtilTest {
         }
 
         assertThat(intervals).startsWith(Duration.ofMillis(20), Duration.ofMillis(30), Duration.ofMillis(45));
-        assertThat(intervals).isSorted().endsWith(MAX_POLL_INTERVAL, MAX_POLL_INTERVAL);
+        assertThat(intervals).endsWith(MAX_POLL_INTERVAL, MAX_POLL_INTERVAL);
+        for (int i = 1; i < intervals.size(); i++) {
+            Duration grown = intervals.get(i - 1).multipliedBy(3).dividedBy(2);
+            assertThat(intervals.get(i)).as("interval %d", i + 1).isEqualTo(grown.compareTo(MAX_POLL_INTERVAL) < 0 ? grown : MAX_POLL_INTERVAL);
+        }
         assertThat(MAX_POLL_INTERVAL).isEqualTo(Duration.ofSeconds(2));
     }
 
