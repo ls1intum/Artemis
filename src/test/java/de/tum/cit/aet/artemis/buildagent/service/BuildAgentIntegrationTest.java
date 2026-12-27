@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -177,10 +178,12 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
 
     @Test
     void testBuildAgentConcurrentBuilds() throws IOException {
+        CountDownLatch bothBuildsObserved = new CountDownLatch(1);
         StartContainerCmd startContainerCmd = mock(StartContainerCmd.class);
         when(dockerClient.startContainerCmd(anyString())).thenReturn(startContainerCmd);
         doAnswer(invocation -> {
-            Thread.sleep(1000);
+            // both builds stay in this step until the test has seen them running at the same time
+            bothBuildsObserved.await(30, TimeUnit.SECONDS);
             return null;
         }).when(startContainerCmd).exec();
         // For this test, we need to return different test result streams for different containers. This is necessary since the first job would close the stream
@@ -218,14 +221,12 @@ class BuildAgentIntegrationTest extends AbstractArtemisBuildAgentTest {
                     && (buildAgent.runningBuildJobs().getLast().id().equals(queueItem.id()) || buildAgent.runningBuildJobs().getLast().id().equals(queueItem2.id()));
         });
 
-        await().atMost(30, TimeUnit.SECONDS).until(() -> {
-            var resultQueueItem = resultQueue.poll();
-            var resultQueueItem2 = resultQueue.poll();
-            return resultQueueItem != null && resultQueueItem.buildJobQueueItem().status() == BuildStatus.SUCCESSFUL && resultQueueItem2 != null
-                    && resultQueueItem2.buildJobQueueItem().status() == BuildStatus.SUCCESSFUL
-                    && (resultQueueItem.buildJobQueueItem().id().equals(queueItem.id()) || resultQueueItem.buildJobQueueItem().id().equals(queueItem2.id()))
-                    && (resultQueueItem2.buildJobQueueItem().id().equals(queueItem.id()) || resultQueueItem2.buildJobQueueItem().id().equals(queueItem2.id()));
-        });
+        bothBuildsObserved.countDown();
+
+        // Poll only when both results are there. A result that is polled before the other one arrives would be lost.
+        await().atMost(30, TimeUnit.SECONDS).until(() -> resultQueue.size() == 2);
+        assertThat(List.of(resultQueue.poll(), resultQueue.poll())).allMatch(result -> result.buildJobQueueItem().status() == BuildStatus.SUCCESSFUL)
+                .extracting(result -> result.buildJobQueueItem().id()).containsExactlyInAnyOrder(queueItem.id(), queueItem2.id());
     }
 
     @Test

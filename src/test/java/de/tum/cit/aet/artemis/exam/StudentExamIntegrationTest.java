@@ -853,7 +853,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var studentExamWithParticipations = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
         assertThat(studentExamWithParticipations.getStudentParticipations()).hasSize(practiceExamWithSupervisedSession.getExerciseGroups().size());
 
-        Long participationId = studentExamWithParticipations.getStudentParticipations().get(0).getId();
+        Long participationId = studentExamWithParticipations.getStudentParticipations().iterator().next().getId();
         Optional<Boolean> submitted = studentExamRepository.isSubmitted(participationId);
         assertThat(submitted).isPresent();
 
@@ -1917,8 +1917,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     private void assertStudentExam1HasSingleTextSubmissionWithTextAndIsSubmitted(String content, Boolean submitted) {
         var fromDB = studentExamRepository.findWithExercisesParticipationsSubmissionsById(studentExam1.getId(), false).orElseThrow();
         assertThat(fromDB.isSubmitted()).isEqualTo(submitted);
-        assertThat(fromDB.getExercises().getFirst().getStudentParticipations().size()).isEqualTo(1);
-        assertThat(fromDB.getExercises().getFirst().getStudentParticipations().iterator().next().getSubmissions().size()).isEqualTo(1);
+        assertThat(fromDB.getExercises().getFirst().getStudentParticipations()).hasSize(1);
+        assertThat(fromDB.getExercises().getFirst().getStudentParticipations().iterator().next().getSubmissions()).hasSize(1);
         assertThat(((TextSubmission) fromDB.getExercises().getFirst().getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow()).getText())
                 .isEqualTo(content);
     }
@@ -2836,7 +2836,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                     var versionTree = objectMapper.readTree(versionedSubmission.get().getContent());
                     assertThat(versionTree.isArray()).as("version content must be a JSON array of submitted answers").isTrue();
                     var quizSubmission = (QuizSubmission) submission;
-                    assertThat(versionTree.size()).as("version must contain one entry per submitted answer").isEqualTo(quizSubmission.getSubmittedAnswers().size());
+                    assertThat(versionTree).as("version must contain one entry per submitted answer").hasSize(quizSubmission.getSubmittedAnswers().size());
                     Map<String, Long> versionedTypeCounts = new HashMap<>();
                     versionTree.forEach(node -> versionedTypeCounts.merge(node.path("quizQuestion").path("type").asString(), 1L, Long::sum));
                     Map<String, Long> submittedTypeCounts = quizSubmission.getSubmittedAnswers().stream().collect(Collectors.groupingBy(answer -> {
@@ -2860,16 +2860,6 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 assertThat(submission).isEqualTo(versionedSubmission.get().getSubmission());
             }
         }
-    }
-
-    /**
-     * Removes the id fields from the JSON string, so that the comparison between the submission and the versioned submission is easier.
-     *
-     * @param jsonString the JSON string to remove the id fields from
-     * @return the JSON string without the id fields
-     */
-    private String removeIdFieldsFromJSONString(String jsonString) {
-        return jsonString.replaceAll(" +\"id\"\\s*:\\s*[0-9]+,\n", "");
     }
 
     @Test
@@ -4595,7 +4585,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         StudentExamWithGradeDTO studentExamGradeInfoFromServer = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/"
                 + testRun.getId() + "/grade-summary?userId=" + instructor1.getId() + "&isTestRun=true", HttpStatus.OK, StudentExamWithGradeDTO.class);
 
-        assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise().size()).isEqualTo(testRunExam.getExerciseGroups().size());
+        assertThat(studentExamGradeInfoFromServer.achievedPointsPerExercise()).hasSize(testRunExam.getExerciseGroups().size());
     }
 
     private Result checkQuizSubmission(long quizExerciseId, long quizSubmissionId) {
@@ -4994,14 +4984,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         first.setExercises(List.of(text));
         studentExamRepository.save(first);
         studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(first);
-        var originalId = first.getStudentParticipations().getFirst().getId();
+        var originalId = first.getStudentParticipations().iterator().next().getId();
 
         // Simulate a later setup failure. Another attempt starts before the first one retries.
         var second = examUtilService.addStudentExamForPracticeExam(practice, student1);
         second.setExercises(List.of(text));
         studentExamRepository.save(second);
         studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(second);
-        var otherId = second.getStudentParticipations().getFirst().getId();
+        var otherId = second.getStudentParticipations().iterator().next().getId();
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
         var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practice.getId() + "/student-exams/" + first.getId() + "/conduction", HttpStatus.OK,

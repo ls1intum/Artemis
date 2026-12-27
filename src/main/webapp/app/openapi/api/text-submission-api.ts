@@ -13,14 +13,14 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { TextSubmissionResponse } from '../model/text-submission-response';
 import { TextSubmissionRequest } from '../model/text-submission-request';
 import { TextSubmissionWithoutAssessment } from '../model/text-submission-without-assessment';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TextSubmissionApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -52,7 +52,8 @@ export class TextSubmissionApi {
         appendQueryParam(queryParams, 'assessedByMe', assessedByMe);
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submissions${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submissions${query}`;
         return this.http.get<Array<TextSubmissionResponse>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -67,7 +68,8 @@ export class TextSubmissionApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submissions/assessed-by-me${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submissions/assessed-by-me${query}`;
         return this.http.get<Array<TextSubmissionResponse>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -108,7 +110,8 @@ export class TextSubmissionApi {
         appendQueryParam(queryParams, 'lock', lock);
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submission-without-assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submission-without-assessment${query}`;
         return this.http.get<TextSubmissionWithoutAssessment>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -374,7 +374,13 @@
         <div class="flex flex-wrap gap-2">
             <button tumAetUiButton id="submitButton" type="submit" [disabled]="!isFormValid() || recordingSaveLocked()">
                 <span
-                    [jhiTranslate]="!isEditMode() && recordingAvailable() && uploadSelected() && recording() ? 'artemisApp.tumLiveUpload.saveAndUpload' : 'entity.action.submit'"
+                    [jhiTranslate]="
+                        isEditMode()
+                            ? 'entity.action.save'
+                            : recordingAvailable() && uploadSelected() && recording()
+                              ? 'artemisApp.tumLiveUpload.saveAndUpload'
+                              : 'entity.action.add'
+                    "
                 ></span>
             </button>
             @if (hasCancelButton()) {

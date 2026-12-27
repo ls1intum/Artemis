@@ -45,7 +45,6 @@ import { AthenaService } from 'app/assessment/shared/services/athena.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import type { Complaint as ComplaintDTO } from 'app/openapi/model/complaint';
 import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
@@ -106,7 +105,6 @@ describe('ModelingAssessmentEditorComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ProfileService, useClass: MockProfileService },
-                MockProvider(TextAssessmentAnalytics),
                 MockProvider(DeleteDialogService),
                 provideHttpClient(),
                 provideHttpClientTesting(),

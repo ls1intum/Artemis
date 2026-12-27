@@ -6,11 +6,12 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import { test } from '../../../support/fixtures';
 import { admin, instructor, studentOne, tutor } from '../../../support/users';
 import { Commands } from '../../../support/commands';
+import { ExerciseType } from '../../../support/constants';
 import { ExerciseAPIRequests } from '../../../support/requests/ExerciseAPIRequests';
 import { newBrowserPage } from '../../../support/utils';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.exerciseAssessment.id } as any;
+const course = SEED_COURSES.exerciseAssessment;
 
 test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
     test.use({ viewport: { width: 1440, height: 1000 } });
@@ -24,13 +25,16 @@ test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
         await Commands.login(page, admin);
         modelingExercise = await exerciseAPIRequests.createModelingExercise({ course });
         await Commands.login(page, studentOne);
-        const participation = await (await exerciseAPIRequests.startExerciseParticipation(modelingExercise.id!)).json();
+        const participation = await exerciseAPIRequests.startExerciseParticipation(modelingExercise.id!);
         await exerciseAPIRequests.makeModelingExerciseSubmission(modelingExercise.id!, participation, {
             explanationText: 'I modelled the domain around a single aggregate root.',
         });
         await Commands.login(page, instructor);
         await exerciseAPIRequests.updateModelingExerciseDueDate(modelingExercise, dayjs());
     });
+
+    // The test ends with an open assessment, and a tutor can only have ten of them in a course.
+    test.afterAll('Delete exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.MODELING, modelingExercise?.id));
 
     test('keeps the model, instructions, feedback, and private notes visible without page scrolling', async ({ login, page, exerciseAssessment }) => {
         await login(tutor, `/course-management/${course.id}/assessment-dashboard/${modelingExercise.id!}`);
@@ -50,7 +54,7 @@ test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
 
         const horizontalSplitter = workspace.locator('.assessment-workspace__primary-split > [role="separator"]');
         const verticalSplitter = workspace.locator('.assessment-workspace__support-split > [role="separator"]');
-        const instructionsSection = workspace.locator('.assessment-workspace__section').first();
+        const instructionsSection = workspace.getByTestId('assessment-workspace-instructions');
         const assessmentWidthBeforeDrag = (await assessment.boundingBox())!.width;
         const horizontalSplitterBox = await horizontalSplitter.boundingBox();
         expect(horizontalSplitterBox).not.toBeNull();

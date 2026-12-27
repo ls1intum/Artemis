@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { MetisQuestion } from '../model/metis-question';
 import { MetisQuestionApprovalRequest } from '../model/metis-question-approval-request';
@@ -22,7 +22,7 @@ import { MetisReviewPage } from '../model/metis-review-page';
 import { MetisQuestionTextRequest } from '../model/metis-question-text-request';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class MetisQuestionReviewApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

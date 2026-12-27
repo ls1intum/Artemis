@@ -55,19 +55,16 @@ export class ExamTestRunPage {
 
     async setWorkingTimeHours(hours: number) {
         const hoursField = this.page.locator('#workingTimeHours');
-        await hoursField.clear();
         await hoursField.fill(hours.toString());
     }
 
     async setWorkingTimeMinutes(minutes: number) {
         const minutesField = this.page.locator('#workingTimeMinutes');
-        await minutesField.clear();
         await minutesField.fill(minutes.toString());
     }
 
     async setWorkingTimeSeconds(seconds: number) {
         const secondsField = this.page.locator('#workingTimeSeconds');
-        await secondsField.clear();
         await secondsField.fill(seconds.toString());
     }
 
@@ -96,16 +93,13 @@ export class ExamTestRunPage {
 
     async startTestRun(testRunId: number) {
         const startButton = this.page.locator(`#testrun-${testRunId}`).getByTestId('test-run-start');
-        await startButton.waitFor({ state: 'visible', timeout: 10000 });
         await startButton.click();
     }
 
     async deleteTestRun(testRunId: number) {
         const deleteButton = this.page.locator(`#testrun-${testRunId}`).getByTestId('test-run-delete');
-        await deleteButton.waitFor({ state: 'visible', timeout: 10000 });
         await deleteButton.click();
         const confirmInput = this.page.locator('#confirm-entity-name');
-        await confirmInput.waitFor({ state: 'visible', timeout: 10000 });
         await confirmInput.fill('Test Run');
         const responsePromise = this.page.waitForResponse((response) => response.request().method() === 'DELETE' && /\/test-runs\/\d+$/.test(response.url()));
         await this.page.getByTestId('delete-dialog-confirm-button').click();

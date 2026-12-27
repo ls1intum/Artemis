@@ -13,12 +13,12 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApollonDiagramUpdate } from '../model/apollon-diagram-update';
 import { ApollonDiagram } from '../model/apollon-diagram';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ApollonDiagramApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
@@ -57,17 +57,6 @@ export class ApollonDiagramApi {
     getApollonDiagram(apollonDiagramId: number, courseId: number, options?: import('./request-options').RequestOptions): Observable<ApollonDiagram> {
         const url = `${this.basePath}/api/modeling/courses/${courseId}/apollon-diagrams/${apollonDiagramId}`;
         return this.http.get<ApollonDiagram>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param diagramId
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    getDiagramTitle(diagramId: number, options?: import('./request-options').RequestOptions): Observable<string> {
-        const url = `${this.basePath}/api/modeling/apollon-diagrams/${diagramId}/title`;
-        return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'text' });
     }
 
     /**

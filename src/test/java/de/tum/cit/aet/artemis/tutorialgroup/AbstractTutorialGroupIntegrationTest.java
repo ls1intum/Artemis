@@ -164,27 +164,31 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
 
     static final LocalDateTime SECOND_SEPTEMBER_MONDAY_12_00 = LocalDateTime.of(2022, 9, 12, 12, 0);
 
-    protected static final String FIRST_COURSE_INSTRUCTOR1_LOGIN = "firstcourseinstructor1";
+    private static final String FIRST_COURSE_PREFIX = "firstcourse";
 
-    protected static final String FIRST_COURSE_EDITOR1_LOGIN = "firstcourseeditor1";
+    private static final String SECOND_COURSE_PREFIX = "secondcourse";
 
-    protected static final String FIRST_COURSE_TUTOR1_LOGIN = "firstcoursetutor1";
+    protected static final String FIRST_COURSE_INSTRUCTOR1_LOGIN = FIRST_COURSE_PREFIX + "instructor1";
 
-    protected static final String FIRST_COURSE_TUTOR2_LOGIN = "firstcoursetutor2";
+    protected static final String FIRST_COURSE_EDITOR1_LOGIN = FIRST_COURSE_PREFIX + "editor1";
 
-    protected static final String FIRST_COURSE_STUDENT1_LOGIN = "firstcoursestudent1";
+    protected static final String FIRST_COURSE_TUTOR1_LOGIN = FIRST_COURSE_PREFIX + "tutor1";
 
-    protected static final String FIRST_COURSE_STUDENT2_LOGIN = "firstcoursestudent2";
+    protected static final String FIRST_COURSE_TUTOR2_LOGIN = FIRST_COURSE_PREFIX + "tutor2";
 
-    protected static final String FIRST_COURSE_STUDENT3_LOGIN = "firstcoursestudent3";
+    protected static final String FIRST_COURSE_STUDENT1_LOGIN = FIRST_COURSE_PREFIX + "student1";
 
-    protected static final String FIRST_COURSE_STUDENT4_LOGIN = "firstcoursestudent4";
+    protected static final String FIRST_COURSE_STUDENT2_LOGIN = FIRST_COURSE_PREFIX + "student2";
 
-    protected static final String SECOND_COURSE_EDITOR1_LOGIN = "secondcourseeditor1";
+    protected static final String FIRST_COURSE_STUDENT3_LOGIN = FIRST_COURSE_PREFIX + "student3";
 
-    protected static final String SECOND_COURSE_TUTOR1_LOGIN = "secondcoursetutor1";
+    protected static final String FIRST_COURSE_STUDENT4_LOGIN = FIRST_COURSE_PREFIX + "student4";
 
-    protected static final String SECOND_COURSE_INSTRUCTOR1_LOGIN = "secondcourseinstructor1";
+    protected static final String SECOND_COURSE_EDITOR1_LOGIN = SECOND_COURSE_PREFIX + "editor1";
+
+    protected static final String SECOND_COURSE_TUTOR1_LOGIN = SECOND_COURSE_PREFIX + "tutor1";
+
+    protected static final String SECOND_COURSE_INSTRUCTOR1_LOGIN = SECOND_COURSE_PREFIX + "instructor1";
 
     Course exampleCourse;
 
@@ -239,14 +243,8 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
     };
 
     UsersInCourseOne createAndSaveUsersInCourseOneData() {
-        userUtilService.addStudentToCourse(FIRST_COURSE_STUDENT1_LOGIN, exampleCourse);
-        userUtilService.addStudentToCourse(FIRST_COURSE_STUDENT2_LOGIN, exampleCourse);
-        userUtilService.addStudentToCourse(FIRST_COURSE_STUDENT3_LOGIN, exampleCourse);
-        userUtilService.addStudentToCourse(FIRST_COURSE_STUDENT4_LOGIN, exampleCourse);
-        userUtilService.addTeachingAssistantToCourse(FIRST_COURSE_TUTOR1_LOGIN, exampleCourse);
-        userUtilService.addTeachingAssistantToCourse(FIRST_COURSE_TUTOR2_LOGIN, exampleCourse);
-        userUtilService.addEditorToCourse(FIRST_COURSE_EDITOR1_LOGIN, exampleCourse);
-        userUtilService.addInstructorToCourse(FIRST_COURSE_INSTRUCTOR1_LOGIN, exampleCourse);
+        userUtilService.addFurtherUsers(FIRST_COURSE_PREFIX, 4, 2, 1, 1);
+        userUtilService.enrollPrefixedUsersInCourse(exampleCourse, FIRST_COURSE_PREFIX);
 
         var instructor = userRepository.findOneByLogin(FIRST_COURSE_INSTRUCTOR1_LOGIN).orElseThrow();
         var tutor1 = userRepository.findOneByLogin(FIRST_COURSE_TUTOR1_LOGIN).orElseThrow();
@@ -265,9 +263,8 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
     }
 
     UsersInCourseTwo createAndSaveUsersInCourseTwoData() {
-        userUtilService.addTeachingAssistantToCourse(SECOND_COURSE_TUTOR1_LOGIN, exampleCourse2);
-        userUtilService.addEditorToCourse(SECOND_COURSE_EDITOR1_LOGIN, exampleCourse2);
-        userUtilService.addInstructorToCourse(SECOND_COURSE_INSTRUCTOR1_LOGIN, exampleCourse2);
+        userUtilService.addFurtherUsers(SECOND_COURSE_PREFIX, 0, 1, 1, 1);
+        userUtilService.enrollPrefixedUsersInCourse(exampleCourse2, SECOND_COURSE_PREFIX);
 
         var instructor = userRepository.findOneByLogin(SECOND_COURSE_INSTRUCTOR1_LOGIN).orElseThrow();
         var editor = userRepository.findOneByLogin(SECOND_COURSE_EDITOR1_LOGIN).orElseThrow();

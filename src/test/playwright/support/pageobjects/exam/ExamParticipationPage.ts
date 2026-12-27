@@ -3,7 +3,7 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { AdditionalData, ExerciseType } from '../../constants';
 import { UserCredentials } from '../../users';
-import { OnlineEditorPage, ProgrammingExerciseSubmission } from '../exercises/programming/OnlineEditorPage';
+import { OnlineEditorPage } from '../exercises/programming/OnlineEditorPage';
 import { ExamNavigationBar } from './ExamNavigationBar';
 import { ExamStartEndPage } from './ExamStartEndPage';
 import { ModelingEditor } from '../exercises/modeling/ModelingEditor';
@@ -14,7 +14,8 @@ import { Commands } from '../../commands';
 import { Fixtures } from '../../../fixtures/fixtures';
 import { ExamParticipationActions } from './ExamParticipationActions';
 import { BUILD_RESULT_TIMEOUT, RELOAD_RENDER_TIMEOUT } from '../../timeouts';
-import { annotateRecovery, getExercise } from '../../utils';
+import { getExercise } from '../../utils';
+import { annotateRecovery } from '../../recovery';
 
 export class ExamParticipationPage extends ExamParticipationActions {
     private readonly examNavigation: ExamNavigationBar;
@@ -60,7 +61,7 @@ export class ExamParticipationPage extends ExamParticipationActions {
                 await this.makeFileUploadExerciseSubmission(additionalData!.fileUploadFixture!);
                 break;
             case ExerciseType.PROGRAMMING:
-                await this.makeProgrammingExerciseSubmission(exerciseID, additionalData!.submission!, additionalData!.practiceMode, additionalData!.skipBuildResultCheck);
+                await this.makeProgrammingExerciseSubmission(exerciseID, additionalData!);
                 break;
         }
     }
@@ -74,21 +75,17 @@ export class ExamParticipationPage extends ExamParticipationActions {
         await expect(getExercise(this.page, exerciseID).getByTestId('character-count')).toHaveText(new RegExp(`:\\s*${typedLength}\\s*$`));
     }
 
-    private async makeProgrammingExerciseSubmission(exerciseID: number, submission: ProgrammingExerciseSubmission, practiceMode = false, skipBuildResultCheck = false) {
+    private async makeProgrammingExerciseSubmission(exerciseID: number, { submission, skipBuildResultCheck = false, waitForBuildResult = false }: AdditionalData) {
         await this.programmingExerciseEditor.toggleCompressFileTree(exerciseID);
-        for (const deleteFile of submission.deleteFiles) {
+        for (const deleteFile of submission!.deleteFiles) {
             await this.programmingExerciseEditor.deleteFile(exerciseID, deleteFile);
         }
-        await this.programmingExerciseEditor.typeSubmission(exerciseID, submission);
-        if (practiceMode) {
-            await this.programmingExerciseEditor.submitPractice(exerciseID);
-        } else {
-            // During exam setup (skipBuildResultCheck) the score-producing build runs only after the due date,
-            // so don't block on a result score here — it would not appear in time and could overrun the hook.
-            await this.programmingExerciseEditor.submit(exerciseID, !skipBuildResultCheck);
-        }
+        await this.programmingExerciseEditor.typeSubmission(exerciseID, submission!);
+        // During exam setup (skipBuildResultCheck) the score-producing build runs only after the due date,
+        // so don't block on a result score here — it would not appear in time and could overrun the hook.
+        await this.programmingExerciseEditor.submit(exerciseID, !skipBuildResultCheck || waitForBuildResult);
         if (!skipBuildResultCheck) {
-            await expect(this.programmingExerciseEditor.getResultScoreFromExercise(exerciseID).getByText(submission.expectedResult)).toBeVisible({
+            await expect(this.programmingExerciseEditor.getResultScoreFromExercise(exerciseID).getByText(submission!.expectedResult)).toBeVisible({
                 timeout: BUILD_RESULT_TIMEOUT * 2,
             });
         }

@@ -3,11 +3,8 @@ import { Component, Injector, afterNextRender, effect, inject, input, output, vi
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
 import { TextBlockFeedbackEditorComponent } from 'app/text/manage/assess/textblock-feedback-editor/text-block-feedback-editor.component';
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
-import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
-import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
+import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { TextBlockType } from 'app/text/shared/entities/text-block.model';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
-import { ActivatedRoute } from '@angular/router';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { Course } from 'app/course/shared/entities/course.model';
 
@@ -20,9 +17,7 @@ type OptionalTextBlockRef = TextBlockRef | undefined;
     imports: [TextBlockFeedbackEditorComponent, GradingInstructionUsageWarningComponent],
 })
 export class TextBlockAssessmentCardComponent {
-    private route = inject(ActivatedRoute);
     private structuredGradingCriterionService = inject(StructuredGradingCriterionService);
-    private textAssessmentAnalytics = inject(TextAssessmentAnalytics);
     private injector = inject(Injector);
 
     textBlockRef = input.required<TextBlockRef>();
@@ -44,7 +39,6 @@ export class TextBlockAssessmentCardComponent {
     feedbackEditor = viewChild(TextBlockFeedbackEditorComponent);
 
     constructor() {
-        this.textAssessmentAnalytics.setComponentRoute(this.route);
         effect(() => {
             if (this.focusFeedback()) {
                 afterNextRender(
@@ -78,9 +72,6 @@ export class TextBlockAssessmentCardComponent {
 
         if (autofocus) {
             setTimeout(() => this.feedbackEditor()?.focus());
-            if (!this.selected() && textBlockRef.feedback?.type === FeedbackType.MANUAL) {
-                this.textAssessmentAnalytics.sendAssessmentEvent(TextAssessmentEventType.ADD_FEEDBACK_AUTOMATICALLY_SELECTED_BLOCK, FeedbackType.MANUAL, TextBlockType.AUTOMATIC);
-            }
         }
     }
 

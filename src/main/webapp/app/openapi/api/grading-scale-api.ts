@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { GradingScale } from '../model/grading-scale';
 import { GradingScaleUpdate } from '../model/grading-scale-update';
@@ -21,7 +21,7 @@ import { SortingOrder } from '../model/sorting-order';
 import { SearchResultPageDTOGradingScale } from '../model/search-result-page-dto-grading-scale';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class GradingScaleApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

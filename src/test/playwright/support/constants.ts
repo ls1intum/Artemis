@@ -70,15 +70,16 @@ export enum ProgrammingExerciseAssessmentType {
 export class AdditionalData {
     quizExerciseID?: number;
     submission?: ProgrammingExerciseSubmission;
-    expectedScore?: number;
     textFixture?: string;
     fileUploadFixture?: string;
-    practiceMode?: boolean;
+    /** Whether the submission of a programming exercise waits until the editor shows a result, although `skipBuildResultCheck` leaves its score open. */
+    waitForBuildResult?: boolean;
     skipBuildResultCheck?: boolean;
     progExerciseAssessmentType?: ProgrammingExerciseAssessmentType;
+    /** Whether the programming exercise is built with the plan of the template, for tests that look at the results of its test cases. */
+    useTemplateBuildPlan?: boolean;
     /** Whether students may complain about an automatic result of the programming exercise, which a tutor then answers manually. */
     allowComplaintsForAutomaticAssessments?: boolean;
-    programmingLanguage?: ProgrammingLanguage;
 }
 
 // Exercise

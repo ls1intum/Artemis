@@ -41,8 +41,9 @@ export function getComplaintBySubmissionIdForAssessmentResource(params: Signal<G
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'submissionId', queryParams.submissionId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/complaints/for-assessment${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/complaints/for-assessment${query}`;
     });
 }
 
@@ -64,8 +65,9 @@ export function getComplaintsResource(params: Signal<GetComplaintsParams>): Http
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'query', queryParams.query);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/complaints${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/complaints${query}`;
     });
 }
 
@@ -87,7 +89,8 @@ export function getComplaintsForTutorResource(params: Signal<GetComplaintsForTut
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'query', queryParams.query);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/complaints/for-tutor${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/assessment/complaints/for-tutor${query}`;
     });
 }

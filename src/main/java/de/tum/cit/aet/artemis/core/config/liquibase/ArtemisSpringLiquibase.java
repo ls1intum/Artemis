@@ -37,8 +37,8 @@ import liquibase.snapshot.SnapshotGeneratorFactory;
  * <p>
  * That ordering is deliberate. Because the history comes before the baseline, the changelog is correct
  * whether or not this class is the one applying it -- a harness that builds its own plain
- * {@link SpringLiquibase}, as Zonky's embedded-database provider does, simply gets the slow route. The
- * sync is an optimisation, not something correctness rests on.
+ * {@link SpringLiquibase} simply gets the slow route. The sync is an optimisation, not something
+ * correctness rests on.
  * <p>
  * Both paths therefore end with the same schema and the same set of recorded changesets, which is what
  * the fresh-vs-upgrade and upgrade-from-floor checks in {@code supporting_scripts/liquibase/verify_schema.py}

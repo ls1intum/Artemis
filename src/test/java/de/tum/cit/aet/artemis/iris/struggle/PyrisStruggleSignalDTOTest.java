@@ -29,7 +29,7 @@ class PyrisStruggleSignalDTOTest {
         assertThat(node.get("sessionSeconds").asInt()).isEqualTo(540);
         // Exactly three top-level keys: alert, trajectory, sessionSeconds. Pins that the removed
         // dominant-components field left no trace on the wire.
-        assertThat(node.size()).isEqualTo(3);
+        assertThat(node).hasSize(3);
     }
 
     @Test

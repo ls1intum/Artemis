@@ -5,7 +5,7 @@ import { generateUUID } from '../../support/utils';
 import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.examAssessment.id } as any;
+const course = SEED_COURSES.examAssessment;
 
 const GRADE_STEPS = [
     { lowerBoundPercentage: 0, lowerBoundInclusive: true, upperBoundPercentage: 50, upperBoundInclusive: false, gradeName: '5.0', isPassingGrade: false },
@@ -35,11 +35,7 @@ test.describe('Exam bonus management', { tag: '@slow' }, () => {
         await examAPIRequests.createGradingScale(bonusExam, { gradeType: 'BONUS', gradeSteps: BONUS_STEPS });
     });
 
-    test.afterEach('Delete the exams', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(mainExam);
-        await examAPIRequests.deleteExam(bonusExam);
-    });
+    test.afterEach('Delete the exams', ({ cleanup }) => cleanup.deleteExamsInOrder(mainExam, bonusExam));
 
     test('A bonus is created, previewed, stored, changed and deleted in the bonus page', async ({ page, login }) => {
         const bonusUrl = `api/assessment/courses/${course.id}/exams/${mainExam.id}/bonuses`;

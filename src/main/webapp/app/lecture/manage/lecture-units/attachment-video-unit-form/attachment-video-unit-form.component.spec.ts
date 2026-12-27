@@ -764,6 +764,14 @@ describe('AttachmentVideoUnitFormComponent', () => {
         expect(attachmentVideoUnitFormComponent.isTransformable).toBe(true);
     });
 
+    it('should know whether a new item holds input, also when it is only a file', () => {
+        attachmentVideoUnitFormComponentFixture.detectChanges();
+        expect(attachmentVideoUnitFormComponent.hasInput()).toBe(false);
+
+        attachmentVideoUnitFormComponent.fileName.set('slides.pdf');
+        expect(attachmentVideoUnitFormComponent.hasInput()).toBe(true);
+    });
+
     describe('when the item saves itself', () => {
         const storedLink = 'attachments/attachment-video-units/7/Slides.pdf';
         const query = (testId: string) => attachmentVideoUnitFormComponentFixture.debugElement.query(By.css(`[data-testid="${testId}"]`));

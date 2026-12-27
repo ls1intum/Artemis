@@ -13,13 +13,13 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { UpdateGlobalNotificationSetting } from '../model/update-global-notification-setting';
 import { GlobalNotificationSetting } from '../model/global-notification-setting';
 import { GlobalNotificationType } from '../model/global-notification-type';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class GlobalNotificationSettingApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

@@ -2795,17 +2795,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Result'}
-  /api/text/event-insights/text-assessment/events:
-    post:
-      tags: [text-assessment-event]
-      operationId: TextAssessmentEvent_addAssessmentEvent
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TextAssessmentEventInput'}
-        required: true
-      responses:
-        '201': {description: The assessment event was stored.}
   /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
     post:
       tags: [sandbox]
@@ -5791,25 +5780,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TextExampleResult'}
-  /api/text/event-insights/text-assessment/courses/{courseId}/text-exercises/{exerciseId}/tutors-involved:
-    get:
-      tags: [text-assessment-event]
-      operationId: TextAssessmentEvent_getNumberOfTutorsInvolved
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {type: integer, format: int32}
   /api/text/courses/{courseId}/text-exercises:
     get:
       tags: [text-exercise]
@@ -5830,23 +5800,6 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/TextExerciseListItem'}
-  /api/text/admin/event-insights/text-assessment/events:
-    get:
-      tags: [admin-text-assessment-event]
-      operationId: AdminTextAssessmentEvent_getEventsByCourseId
-      parameters:
-      - name: courseId
-        in: query
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/TextAssessmentEvent'}
   /api/search:
     get:
       tags: [Global Search]
@@ -6795,21 +6748,6 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
-  /api/modeling/apollon-diagrams/{diagramId}/title:
-    get:
-      tags: [apollon-diagram]
-      operationId: ApollonDiagram_getDiagramTitle
-      parameters:
-      - name: diagramId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            text/plain:
-              schema: {type: string}
   /api/metis/exercises/{exerciseId}/status:
     get:
       tags: [metis-student-check]
@@ -10082,27 +10020,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CourseGradeOverview'}
-  /api/assessment/courses/{courseId}/exercises/{exerciseId}/tutor-effort:
-    get:
-      tags: [tutor-effort]
-      operationId: TutorEffort_calculateTutorEfforts
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/TutorEffort'}
   /api/assessment/courses/{courseId}/exams/{examId}/grading-scale/match-grade-step:
     get:
       tags: [grade-step]
@@ -13632,23 +13549,6 @@ components:
         filterLateSubmissionsDate: {type: string, format: date-time}
         participantIdentifierList: {type: string}
       required: [exportAllParticipants, filterLateSubmissions]
-    TextAssessmentEventInput:
-      type: object
-      properties:
-        userId: {type: integer, format: int64}
-        eventType: {$ref: '#/components/schemas/TextAssessmentEventType'}
-        feedbackType: {$ref: '#/components/schemas/FeedbackType'}
-        segmentType: {$ref: '#/components/schemas/TextBlockType'}
-        courseId: {type: integer, format: int64}
-        textExerciseId: {type: integer, format: int64}
-        participationId: {type: integer, format: int64}
-        submissionId: {type: integer, format: int64}
-      required: [courseId, eventType, participationId, submissionId, textExerciseId,
-        userId]
-    TextAssessmentEventType:
-      type: string
-      enum: [ADD_FEEDBACK_AUTOMATICALLY_SELECTED_BLOCK, ADD_FEEDBACK_MANUALLY_SELECTED_BLOCK,
-        DELETE_FEEDBACK, EDIT_AUTOMATIC_FEEDBACK, SUBMIT_ASSESSMENT, ASSESS_NEXT_SUBMISSION]
     QuizBatchJoin:
       type: object
       properties:
@@ -15859,20 +15759,6 @@ components:
           items: {$ref: '#/components/schemas/Feedback'}
         submission: {$ref: '#/components/schemas/ExampleTextSubmission'}
       required: [submission]
-    TextAssessmentEvent:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        userId: {type: integer, format: int64}
-        timestamp: {type: string, format: date-time}
-        eventType: {$ref: '#/components/schemas/TextAssessmentEventType'}
-        feedbackType: {$ref: '#/components/schemas/FeedbackType'}
-        segmentType: {$ref: '#/components/schemas/TextBlockType'}
-        courseId: {type: integer, format: int64}
-        textExerciseId: {type: integer, format: int64}
-        participationId: {type: integer, format: int64}
-        submissionId: {type: integer, format: int64}
-      required: [id, timestamp]
     GlobalSearchResult:
       type: object
       description: Unified search result representing an entity found via global search
@@ -19039,14 +18925,6 @@ components:
         score: {type: number, format: double}
         presentationScore: {type: number, format: double}
       required: [exerciseId, score, userId]
-    TutorEffort:
-      type: object
-      properties:
-        userId: {type: integer, format: int64}
-        numberOfSubmissionsAssessed: {type: integer, format: int32}
-        totalTimeSpentMinutes: {type: number, format: double}
-        exerciseId: {type: integer, format: int64}
-        courseId: {type: integer, format: int64}
     BonusExample:
       type: object
       properties:

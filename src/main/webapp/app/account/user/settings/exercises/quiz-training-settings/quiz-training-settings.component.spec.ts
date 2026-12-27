@@ -6,11 +6,10 @@ import { firstValueFrom, of, throwError } from 'rxjs';
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { QuizTrainingSettingsComponent } from './quiz-training-settings.component';
 import { QuizTrainingApi } from 'app/openapi/api/quiz-training-api';
-import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
+import { MockDirective, MockProvider } from 'ng-mocks';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import * as globalUtils from 'app/foundation/util/global.utils';
-import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
@@ -26,7 +25,7 @@ describe('QuizTrainingSettingsComponent', () => {
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
-            imports: [FormsModule, QuizTrainingSettingsComponent, MockDirective(TranslateDirective), MockComponent(HelpIconComponent)],
+            imports: [FormsModule, QuizTrainingSettingsComponent, MockDirective(TranslateDirective)],
             providers: [{ provide: QuizTrainingApi, useValue: mockApi }, MockProvider(AlertService), { provide: TranslateService, useClass: MockTranslateService }],
             schemas: [CUSTOM_ELEMENTS_SCHEMA],
         }).compileComponents();
@@ -62,7 +61,7 @@ describe('QuizTrainingSettingsComponent', () => {
         await firstValueFrom(mockApi.updateLeaderboardSettings());
 
         expect(mockApi.updateLeaderboardSettings).toHaveBeenCalledWith({ showInLeaderboard: true });
-        expect(alertService.success).toHaveBeenCalledWith('artemisApp.userSettings.quizTrainingSettings.updateSuccess');
+        expect(alertService.success).not.toHaveBeenCalled();
     });
 
     it('should handle error when updating settings', async () => {

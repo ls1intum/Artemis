@@ -38,8 +38,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -82,7 +80,6 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseVariantGroupRepository
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
-import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseIntegrationTestService;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchableEntityDTO;
@@ -120,8 +117,6 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     private static final String TEST_PREFIX = "quizexerciseintegration";
 
-    private static final Logger log = LoggerFactory.getLogger(QuizExerciseIntegrationTest.class);
-
     @Override
     protected String getTestPrefix() {
         return TEST_PREFIX;
@@ -132,9 +127,6 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Autowired
     private AsyncDeletionTestUtilService asyncDeletionTestUtilService;
-
-    @Autowired
-    private StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
     private CompetencyUtilService competencyUtilService;
@@ -955,7 +947,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(visible).extracting(QuizExerciseForCourseDTO.BatchRowDTO::password).containsExactly("visible");
         var item = request.get("/api/quiz/courses/" + courseId + "/quiz-exercises", OK, JsonNode.class).get(0);
         assertThat(item.path("isEditable").asBoolean(true)).isFalse();
-        assertThat(item.path("quizBatches").size()).isOne();
+        assertThat(item.path("quizBatches")).hasSize(1);
         var batch = item.path("quizBatches").get(0);
         assertThat(batch.path("password").asString()).isEqualTo("visible");
         assertThat(batch.path("started").asBoolean(true)).isFalse();
@@ -1136,7 +1128,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         if (question instanceof ShortAnswerQuestion shortAnswerQuestion) {
             // demonstrate that the initial shortAnswerQuestion has 2 correct mappings and 2 solutions
             assertThat(shortAnswerQuestion.getCorrectMappings()).hasSize(2);
-            assertThat(shortAnswerQuestion.getCorrectMappings()).hasSize(2);
+            assertThat(shortAnswerQuestion.getSolutions()).hasSize(2);
 
             // add a solution with a mapping onto spot number 0 (addSolution mints a fresh question-scoped id so the mapping can reference it by id)
             ShortAnswerSolution newSolution = new ShortAnswerSolution();
@@ -2099,7 +2091,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         JsonNode json = objectMapper.readTree(content);
         assertThat(json.get("quizQuestionsType").asString()).isEqualTo("after-quiz-end");
         assertThat(json.has("quizQuestions")).isTrue();
-        assertThat(json.get("quizQuestions").size()).isEqualTo(3);
+        assertThat(json.get("quizQuestions")).hasSize(3);
 
         // Assume first MC, check has isCorrect
         JsonNode mc = json.get("quizQuestions").get(0);
@@ -2137,7 +2129,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         JsonNode json = objectMapper.readTree(content);
         assertThat(json.get("quizQuestionsType").asString()).isEqualTo("live-quiz");
         assertThat(json.has("quizQuestions")).isTrue();
-        assertThat(json.get("quizQuestions").size()).isEqualTo(3);
+        assertThat(json.get("quizQuestions")).hasSize(3);
 
         // Check no solutions, e.g. MC no isCorrect
         JsonNode mc = json.get("quizQuestions").get(0);

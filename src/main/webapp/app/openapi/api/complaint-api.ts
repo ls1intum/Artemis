@@ -13,7 +13,7 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ComplaintRequest } from '../model/complaint-request';
 import { Complaint } from '../model/complaint';
@@ -22,7 +22,7 @@ import { ComplaintGetComplaints200Response } from '../model/complaint-get-compla
 import { ComplaintsForTutorQuery } from '../model/complaints-for-tutor-query';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ComplaintApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

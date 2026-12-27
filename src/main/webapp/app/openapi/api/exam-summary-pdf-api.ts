@@ -13,11 +13,11 @@
  * @generated from OpenAPI specification
  */
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { appendQueryParam } from './query-params';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ExamSummaryPdfApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';

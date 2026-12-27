@@ -46,7 +46,6 @@ class CommittedOpenApiSpecificationTest extends AbstractArchitectureTest {
             "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#deletePresentationAssessment",
             "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#deletePresentationAssessmentInstance",
             "de.tum.cit.aet.artemis.assessment.web.RatingResource#createRatingForResult", "de.tum.cit.aet.artemis.assessment.web.ResultResource#createResultForExternalSubmission",
-            "de.tum.cit.aet.artemis.assessment.web.TutorEffortResource#calculateTutorEfforts",
             "de.tum.cit.aet.artemis.assessment.web.TutorParticipationResource#initTutorParticipation",
             "de.tum.cit.aet.artemis.hyperion.web.HyperionCodeGenerationResource#getActiveCodeGenerationJob",
             "de.tum.cit.aet.artemis.hyperion.web.HyperionExerciseGenerationResource#generateExercise",

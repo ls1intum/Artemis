@@ -12,10 +12,10 @@ import { admin } from '../../support/users';
  */
 const dateFormat = 'MMM D, YYYY HH:mm';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
-    test('Creates an exam', async ({ login, page, examManagement, examCreation, examAPIRequests }) => {
+    test('Creates an exam', async ({ cleanup, login, page, examManagement, examCreation }) => {
         await login(admin);
         const examData = {
             title: 'exam' + generateUUID(),
@@ -60,7 +60,7 @@ test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
         await expect(examManagement.getExamWorkingTime()).toHaveText('1h 0min');
 
         // Clean up the created exam to prevent accumulation
-        await examAPIRequests.deleteExam(createdExam);
+        cleanup.deleteExam(createdExam);
     });
 
     test.describe('Exam deletion', () => {
@@ -102,9 +102,7 @@ test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
             exam = await examAPIRequests.createExam(examConfig);
         });
 
-        test.afterEach('Delete exam', async ({ examAPIRequests }) => {
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
         test('Edits an existing exam', async ({ page, examManagement, examCreation }) => {
             const visibleDate = dayjs();
@@ -128,6 +126,7 @@ test.describe('Exam creation/deletion', { tag: '@fast' }, () => {
 
             await expect(examManagement.getExamTitle()).toContainText(exam.title!);
             await examManagement.clickEdit();
+            await expect(page.locator('#field_title'), 'the form has loaded the exam').toHaveValue(exam.title!);
 
             await examCreation.setTitle(editedExamData.title);
             await examCreation.setVisibleDate(editedExamData.visibleDate);

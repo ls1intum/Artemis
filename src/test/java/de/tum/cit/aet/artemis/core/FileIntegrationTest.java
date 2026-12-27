@@ -604,7 +604,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var result = mockMvc.perform(multipart(url).file(file).param("keepFileName", Boolean.toString(keepFileName)).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated()).andExpect(content().contentType(MediaType.APPLICATION_JSON)).andReturn();
         var body = objectMapper.readTree(result.getResponse().getContentAsString());
-        assertThat(body.size()).isEqualTo(1);
+        assertThat(body).hasSize(1);
         var path = body.get("path").asString();
         assertThat(path).startsWith("/api/core/files/markdown/Markdown_").endsWith(".png").doesNotContain("<", ">", "\"", "..", "unsafe.png/");
         assertThat(path.substring("/api/core/files/markdown/".length())).matches("[A-Za-z0-9_.-]+\\.png");

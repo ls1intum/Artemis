@@ -799,6 +799,12 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testArchiveCourseWithQuizExercise() throws Exception {
+        courseTestService.testArchiveCourseWithQuizExercise();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testExportCourse_cannotCreateTmpDir() throws Exception {
         courseTestService.testExportCourse_cannotCreateTmpDir();
     }

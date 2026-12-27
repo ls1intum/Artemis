@@ -8,8 +8,8 @@ import { ExamMode, ExerciseType } from '../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 
-const sourceCourse = { id: SEED_COURSES.exerciseManagement.id } as any;
-const targetCourse = { id: SEED_COURSES.import.id } as any;
+const sourceCourse = SEED_COURSES.exerciseManagement;
+const targetCourse = SEED_COURSES.import;
 
 /**
  * Importing an exam from another course copies its configuration, its exercise groups and its exercises into the target course. The copy is
@@ -19,13 +19,12 @@ test.describe('Exam import', { tag: '@slow' }, () => {
     let sourceExam: Exam;
     let importedExam: Exam | undefined;
 
-    test.afterEach('Delete the exams', async ({ login, examAPIRequests }) => {
-        await login(admin);
+    test.afterEach('Delete the exams', ({ cleanup }) => {
         if (importedExam) {
-            await examAPIRequests.deleteExam(importedExam);
+            cleanup.deleteExam(importedExam);
             importedExam = undefined;
         }
-        await examAPIRequests.deleteExam(sourceExam);
+        cleanup.deleteExam(sourceExam);
     });
 
     test('An exam is imported from another course with its groups and exercises, and stays independent of its source', async ({
@@ -79,7 +78,7 @@ test.describe('Exam import', { tag: '@slow' }, () => {
         await page.locator('#save-entity').click();
         expect((await imported).status()).toBe(201);
         await expect(page.getByText(/imported successfully/i)).toBeVisible({ timeout: 60_000 });
-        await page.locator('[data-testid="exam-import-progress-dismiss"]').click();
+        await page.getByTestId('exam-import-progress-dismiss').click();
         await page.waitForURL(new RegExp(`/course-management/${targetCourse.id}/exams/\\d+$`));
         importedExam = { id: Number(page.url().split('/').pop()), course: targetCourse } as Exam;
         expect(importedExam.id).not.toBe(sourceExam.id);

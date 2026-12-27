@@ -65,7 +65,8 @@
                 "contentHint": "Änderungen an Inhalten werden automatisch gespeichert.",
                 "createHint": "Speichere die Vorlesung, um Inhalte hinzuzufügen.",
                 "nothingToSave": "Die Vorlesungsdetails haben keine Änderungen zum Speichern. Inhalte werden automatisch gespeichert.",
-                "savingContent": "Inhalte werden gespeichert…"
+                "savingContent": "Inhalte werden gespeichert…",
+                "newItemHint": "Der neue Inhalt wird mit seiner eigenen Schaltfläche gespeichert."
             },
             "newLectureUnit": "Neuer Inhalt",
             "dismissChangesModal": {
@@ -73,6 +74,11 @@
                 "message": "Ungespeicherte Änderungen in: {{ sections }}. Willst du sie verwerfen?",
                 "keepEditing": "Weiter bearbeiten",
                 "stillSaving": "Das Speichern läuft weiter."
+            },
+            "discardNewItemModal": {
+                "title": "Neuen Inhalt verwerfen?",
+                "message": "Du hast den neuen Inhalt noch nicht zur Vorlesung hinzugefügt. Wenn du fortfährst, gehen deine Eingaben verloren.",
+                "discard": "Inhalt verwerfen"
             },
             "creationMode": {
                 "singleLectureLabel": "Einzeln",

@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -350,4 +351,7 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             WHERE cp.competency.id = :competencyId AND cp.user.id = :userId AND cp.refreshToken = :token
             """)
     void clearRefresh(@Param("competencyId") long competencyId, @Param("userId") long userId, @Param("token") String token);
+
+    @EntityGraph(attributePaths = { "id" })
+    Set<CompetencyProgress> findForDisplayByCompetencyIdInAndUserId(Set<Long> competencyIds, long userId);
 }

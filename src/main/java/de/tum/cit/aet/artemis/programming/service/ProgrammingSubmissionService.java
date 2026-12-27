@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationReposito
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
@@ -270,6 +271,32 @@ public class ProgrammingSubmissionService extends SubmissionService {
         participationAuthCheckService.checkCanAccessParticipationElseThrow(programmingExerciseParticipation);
 
         return findLatestPendingSubmissionForParticipation(participationId, filterGraded);
+    }
+
+    /**
+     * Checks ownership or staff access and reads the pending build without materializing the participation graph.
+     *
+     * @param participationId the requested participation
+     * @param graded          restrict the search to graded submissions
+     * @return the latest build if still pending
+     */
+    public Optional<ProgrammingSubmissionRepository.BuildStatus> getPendingBuild(long participationId, boolean graded) {
+        String login = SecurityUtils.getCurrentUserLogin().orElseThrow(AccessForbiddenException::new);
+        var access = programmingExerciseStudentParticipationRepository.findBuildAccess(participationId, login);
+        if (access.isPresent()) {
+            var row = access.get();
+            if (!row.owner() && (row.courseId() == null || !authCheckService.isAtLeastTeachingAssistantInCourse(row.courseId()))) {
+                throw new AccessForbiddenException("participation", participationId);
+            }
+        }
+        else {
+            // Template and solution participations reference their exercise through a different association.
+            if (!(participationRepository.findByIdElseThrow(participationId) instanceof ProgrammingExerciseParticipation participation)) {
+                throw new EntityNotFoundException("participation", participationId);
+            }
+            participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
+        }
+        return programmingSubmissionRepository.findLatestBuildStatus(participationId, graded).filter(ProgrammingSubmissionRepository.BuildStatus::pending);
     }
 
     /**

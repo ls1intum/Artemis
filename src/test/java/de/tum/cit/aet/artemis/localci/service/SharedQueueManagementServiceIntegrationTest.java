@@ -2,18 +2,23 @@ package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.stream.IntStream;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.scheduling.config.FixedRateTask;
 import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
@@ -30,6 +35,31 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
 
     @Autowired
     private ScheduledAnnotationBeanPostProcessor scheduledAnnotationBeanPostProcessor;
+
+    /**
+     * Builds that an earlier class has triggered can still wait or run, and each of them stores a build job when it ends. The tests of this class count all stored build jobs,
+     * so the build agent pauses until the tests are done, and nothing of the earlier builds is left when a test starts.
+     */
+    @BeforeEach
+    void pauseBuildAgent() {
+        sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
+        sharedQueueProcessingService.setPauseState(true);
+        distributedDataAccessService.getDistributedBuildJobQueue().clear();
+
+        // The agent queues the result of a build before it removes the build from the processing jobs. So no further result arrives once there are none left.
+        String agentAddress = distributedDataAccessService.getLocalMemberAddress();
+        await("end of the running build").pollDelay(Duration.ZERO).until(() -> distributedDataAccessService.getProcessingJobIdsForAgent(agentAddress).isEmpty());
+        distributedDataAccessService.getDistributedBuildResultQueue().clear();
+        var resultExecutor = (ThreadPoolExecutor) ReflectionTestUtils.getField(localCIResultProcessingService, "resultProcessingExecutor");
+        await("results in progress").pollDelay(Duration.ZERO).until(() -> resultExecutor.getQueue().isEmpty() && resultExecutor.getActiveCount() == 0);
+        distributedDataAccessService.getDistributedDeferredBuildResultQueue().clear();
+        buildJobRepository.deleteAll();
+    }
+
+    @AfterEach
+    void resumeBuildAgent() {
+        startIdleBuildAgent();
+    }
 
     /**
      * The scheduled push clears the shared "dockerImageCleanupInfo" map before it refills it from the database. A test that fills the same map itself (for example
