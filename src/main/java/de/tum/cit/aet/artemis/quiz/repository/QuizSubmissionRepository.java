@@ -259,7 +259,6 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
             FROM QuizSubmission s
                 JOIN FETCH s.participation p
                 LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH p.team
                 LEFT JOIN FETCH s.submittedAnswers a
                 LEFT JOIN FETCH a.quizQuestion
                 LEFT JOIN FETCH s.results
