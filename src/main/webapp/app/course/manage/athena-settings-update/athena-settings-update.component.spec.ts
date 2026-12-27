@@ -28,8 +28,8 @@ describe('AthenaSettingsUpdateComponent', () => {
         comp = fixture.componentInstance;
     }
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [AthenaSettingsUpdateComponent, TranslatePipeMock],
             providers: [
                 MockProvider(AthenaCourseConfigService),

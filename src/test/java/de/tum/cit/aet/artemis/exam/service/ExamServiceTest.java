@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.time.ZonedDateTime;
@@ -300,7 +301,7 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
             studentExam.setUser(instructor1);
             boolean isInstructor = true;
 
-            examService.checkGradePublication(studentExam, isInstructor);
+            assertThatCode(() -> examService.checkGradePublication(studentExam, isInstructor)).doesNotThrowAnyException();
         }
     }
 

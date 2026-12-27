@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
@@ -35,6 +37,7 @@ import de.tum.cit.aet.artemis.shared.ValkeyTestContainerFactory;
 
 /** Real codec and independent connections, not an in-memory stand-in for Redis ownership. */
 @EnabledIf("isDockerAvailable")
+@Execution(ExecutionMode.CONCURRENT)
 class WorkerRegistryRedisTest {
 
     static boolean isDockerAvailable() {

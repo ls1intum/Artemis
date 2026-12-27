@@ -16,6 +16,7 @@ see [Work with AI](documentation/docs/developer/work-with-ai.mdx) for native ski
 | Write or debug JUnit or Vitest tests                           | [write-tests](skills/write-tests/SKILL.md)                 |
 | Set up, build, or troubleshoot the local application           | [local-setup](skills/local-setup/SKILL.md)                 |
 | Test a change in a local browser across every affected screen  | [browser-qa](skills/browser-qa/SKILL.md)                   |
+| Render, update or add documentation trailers                   | [trailers](skills/trailers/SKILL.md)                       |
 | Upgrade Spring or an overridden library version                | [spring-upgrade](skills/spring-upgrade/SKILL.md)           |
 | Verify a change against the user documentation of its features | [verify-artemis](skills/verify-artemis/SKILL.md)           |
 

@@ -56,9 +56,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Exercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);
 
     /**
-     * Projects the scalar exercise data needed by the course overview and its score calculation. Categories and the
-     * requesting user's participations are deliberately queried separately so this row is not multiplied by either
-     * collection.
+     * Projects one row per exercise for the course overview and score calculation. Separate queries load
+     * categories and the user's participations to avoid duplicating rows.
      *
      * @param courseId          the course whose exercises are projected
      * @param calculationTime   the instant used for the student visibility rule
@@ -128,9 +127,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     List<ExerciseCategoryDTO> findCategoriesForCourseOverview(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * Projects the three fields used by the Iris context picker and applies the same release/LTI visibility rules as
-     * the course overview. The online-course check is evaluated through the exercise's course in SQL, so no course or
-     * exercise entity has to be hydrated.
+     * Projects three fields for the Iris context picker. SQL applies the course overview's release and LTI rules
+     * without loading course or exercise entities.
      *
      * @param courseId          the course whose visible exercise titles are projected
      * @param calculationTime   the instant used to evaluate release dates
@@ -567,6 +565,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT DISTINCT e
             FROM Exercise e
                 LEFT JOIN FETCH e.categories
+                LEFT JOIN FETCH e.course
                 LEFT JOIN FETCH e.submissionPolicy
                 LEFT JOIN FETCH e.exerciseVariantGroup
             WHERE e.id = :exerciseId

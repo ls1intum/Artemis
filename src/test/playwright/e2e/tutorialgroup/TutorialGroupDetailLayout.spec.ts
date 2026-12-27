@@ -26,8 +26,8 @@ test.describe('Tutorial group detail layout', { tag: '@fast' }, () => {
         expect(session.ok(), await session.text()).toBeTruthy();
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test.afterEach(({ cleanup }) => {
+        cleanup.deleteCourse(course);
         course = undefined;
     });
 

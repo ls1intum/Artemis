@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.buildagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
@@ -265,7 +266,7 @@ class SharedQueueLifecycleTest {
         assertThat(published.buildJobQueueItem().status()).isEqualTo(status);
         assertThat(published.buildResult().isBuildSuccessful()).isFalse();
         assertThat(processing.get("job")).isNull();
-        verify(information).updateLocalBuildAgentInformationWithRecentJob(any(), eq(false), eq(false), eq(count));
+        verify(information).updateLocalBuildAgentInformationWithRecentJob(any(), argThat(isPaused -> !isPaused.getAsBoolean()), eq(false), eq(count));
         verify(management).releaseBuildJob(future);
         assertThat(service.isPaused()).isFalse();
     }
@@ -332,11 +333,11 @@ class SharedQueueLifecycleTest {
         when(distributed.isConnectedToCluster()).thenReturn(false);
         service.updateBuildAgentInformation();
         when(distributed.isConnectedToCluster()).thenReturn(true);
-        verify(information, never()).updateLocalBuildAgentInformation(org.mockito.ArgumentMatchers.anyBoolean());
+        verify(information, never()).updateLocalBuildAgentInformation(any());
         agents.put("missing", null);
         agents.put("incomplete", new BuildAgentInformation(null, 1, 0, List.of(), BuildAgentStatus.IDLE, null, null, 0));
         service.updateBuildAgentInformation();
-        verify(information).updateLocalBuildAgentInformation(false);
+        verify(information).updateLocalBuildAgentInformation(argThat(isPaused -> !isPaused.getAsBoolean()));
         assertThat(agents).containsKeys("missing", "incomplete");
     }
 
@@ -361,7 +362,7 @@ class SharedQueueLifecycleTest {
         }
         assertThat(processing.get("job")).isSameAs(young);
         verify(management, never()).cancelBuildJob(any());
-        verify(information, never()).updateLocalBuildAgentInformation(org.mockito.ArgumentMatchers.anyBoolean());
+        verify(information, never()).updateLocalBuildAgentInformation(any());
     }
 
     @Test
@@ -378,7 +379,7 @@ class SharedQueueLifecycleTest {
         verify(management).cancelBuildJob("job");
         assertThat(processing.get("job")).isNull();
         assertThat(queuedJobs).isEmpty();
-        verify(information).updateLocalBuildAgentInformation(false);
+        verify(information).updateLocalBuildAgentInformation(argThat(isPaused -> !isPaused.getAsBoolean()));
     }
 
     @Test
@@ -456,12 +457,12 @@ class SharedQueueLifecycleTest {
         for (int i = 0; i < 5; i++) {
             service.detectAndCleanupStaleBuildJobs();
         }
-        verify(information, never()).updateLocalBuildAgentInformation(org.mockito.ArgumentMatchers.anyBoolean());
+        verify(information, never()).updateLocalBuildAgentInformation(any());
         service.detectAndCleanupStaleBuildJobs();
         assertThat(processing.get("job")).isSameAs(expired);
         assertThat(queuedJobs).isEmpty();
         verify(management, never()).cancelBuildJob(any());
-        verify(information).updateLocalBuildAgentInformation(false);
+        verify(information).updateLocalBuildAgentInformation(argThat(isPaused -> !isPaused.getAsBoolean()));
     }
 
     private BuildJobQueueItem withStart(BuildJobQueueItem job, ZonedDateTime start, BuildAgentDTO agent) {

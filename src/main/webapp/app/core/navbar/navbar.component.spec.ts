@@ -1021,32 +1021,6 @@ describe('NavbarComponent', () => {
             expect(component.breadcrumbs()[5]).toEqual(createCrumb);
         });
 
-        it('apollon diagrams', () => {
-            const testUrl = '/course-management/1/apollon-diagrams/2';
-            router.setUrl(testUrl);
-
-            fixture.detectChanges();
-
-            expect(entityTitleServiceStub).toHaveBeenCalledTimes(2);
-            expect(entityTitleServiceStub).toHaveBeenCalledWith(EntityType.COURSE, [1]);
-            expect(entityTitleServiceStub).toHaveBeenCalledWith(EntityType.DIAGRAM, [2]);
-
-            expect(component.breadcrumbs()).toHaveLength(4);
-
-            expect(component.breadcrumbs()[0]).toEqual(courseOverviewCrumb);
-            expect(component.breadcrumbs()[1]).toEqual(testCourseCrumb);
-            expect(component.breadcrumbs()[2]).toEqual({
-                label: 'artemisApp.apollonDiagram.home.title',
-                translate: true,
-                uri: '/course-management/1/apollon-diagrams/',
-            } as MockBreadcrumb);
-            expect(component.breadcrumbs()[3]).toEqual({
-                label: 'Test Diagram',
-                translate: false,
-                uri: '/course-management/1/apollon-diagrams/2/',
-            } as MockBreadcrumb);
-        });
-
         it('exam exercise groups', () => {
             const testUrl = '/course-management/1/exams/2/exercise-groups/3/quiz-exercises/new';
             router.setUrl(testUrl);

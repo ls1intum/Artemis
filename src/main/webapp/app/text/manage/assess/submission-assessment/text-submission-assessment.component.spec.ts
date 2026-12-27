@@ -760,7 +760,7 @@ describe('TextSubmissionAssessmentComponent', () => {
         ];
         const queryParams = { queryParams: { 'correction-round': 0 }, queryParamsHandling: 'merge' };
 
-        component.nextSubmission();
+        await component.nextSubmission();
         expect(routerSpy).toHaveBeenCalledOnce();
         expect(routerSpy).toHaveBeenCalledWith(url, queryParams);
     });

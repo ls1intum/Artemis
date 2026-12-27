@@ -5,14 +5,12 @@ import { QuotePipe } from 'app/foundation/pipes/quote.pipe';
 describe('QuotePipe', () => {
     let pipe: QuotePipe;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [QuotePipe],
-        })
-            .compileComponents()
-            .then(() => {
-                pipe = new QuotePipe();
-            });
+        }).compileComponents();
+
+        pipe = new QuotePipe();
     });
 
     it.each([undefined, ''])('should return an empty string if given nothing', (text) => {

@@ -59,8 +59,8 @@ describe('UpdatingResultComponent', () => {
         estimatedCompletionDate: dayjs().add(10, 'second'),
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [MockComponent(ResultComponent), UpdatingResultComponent],
             providers: [
                 { provide: ParticipationWebsocketService, useClass: MockParticipationWebsocketService },

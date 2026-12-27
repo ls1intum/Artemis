@@ -5,8 +5,6 @@ import { GroupChat } from 'app/communication/shared/entities/conversation/group-
 import { UserCredentials } from '../users';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
-import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 
 /**
  * A class which encapsulates all API requests related to communications.
@@ -23,7 +21,7 @@ export class CommunicationAPIRequests {
      * @param course - The course to accept code of conduct for.
      */
     async acceptCodeOfConduct(course: Course) {
-        await this.page.request.patch(`api/communication/courses/${course.id}/code-of-conduct/agreement`);
+        await this.page.request.patch(`api/communication/courses/${course.id}/code-of-conduct/agreement`, { failOnStatusCode: true });
     }
 
     /**
@@ -48,7 +46,7 @@ export class CommunicationAPIRequests {
             displayPriority: 'NONE',
             visibleForStudents: true,
         };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/messages`, { data });
+        const response = await this.page.request.post(`api/communication/courses/${course.id}/messages`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -70,7 +68,7 @@ export class CommunicationAPIRequests {
             name,
             type: 'channel',
         };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/channels`, { data });
+        const response = await this.page.request.post(`api/communication/courses/${course.id}/channels`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -81,7 +79,7 @@ export class CommunicationAPIRequests {
      * @returns Promise<ChannelDTO[]> with the course-wide channels of the course.
      */
     async getCourseWideChannels(courseId: number): Promise<ChannelDTO[]> {
-        const response = await this.page.request.get(`api/communication/courses/${courseId}/conversations`);
+        const response = await this.page.request.get(`api/communication/courses/${courseId}/conversations`, { failOnStatusCode: true });
         const conversations: ConversationDTO[] = await response.json();
         // @ts-expect-error: filter narrows ConversationDTO to ChannelDTO but TS can't infer that
         return conversations.filter((conv: ConversationDTO) => getAsChannelDTO(conv)?.isCourseWide === true);
@@ -95,10 +93,7 @@ export class CommunicationAPIRequests {
      * @returns Promise<ChannelDTO | undefined> the conversation, or undefined if the user cannot see it.
      */
     async getConversationById(courseId: number, conversationId: number): Promise<ChannelDTO | undefined> {
-        const response = await this.page.request.get(`api/communication/courses/${courseId}/conversations`);
-        if (!response.ok()) {
-            throw new Error(`Failed to fetch the conversations of course ${courseId}: ${response.status()} ${response.statusText()}`);
-        }
+        const response = await this.page.request.get(`api/communication/courses/${courseId}/conversations`, { failOnStatusCode: true });
         const conversations: ConversationDTO[] = await response.json();
         const conversation = conversations.find((conv: ConversationDTO) => conv.id === conversationId);
         // The endpoint returns mixed conversation types, so narrow rather than cast: a one-to-one or
@@ -119,18 +114,6 @@ export class CommunicationAPIRequests {
     }
 
     /**
-     * Retrieves the lecture channel for a given course and lecture.
-     *
-     * @param courseId - The ID of the course.
-     * @param lectureId - The ID of the lecture.
-     * @returns Promise<Channel> with the channel of the lecture.
-     */
-    async getLectureChannel(courseId: number, lectureId: number): Promise<Channel> {
-        const response = await this.page.request.get(`api/communication/courses/${courseId}/lectures/${lectureId}/channel`);
-        return response.json();
-    }
-
-    /**
      * Creates a new course message group chat.
      *
      * @param course - The course to which the group chat belongs.
@@ -138,10 +121,7 @@ export class CommunicationAPIRequests {
      * @returns Promise<GroupChat> representing the group chat created.
      */
     async createCourseMessageGroupChat(course: Course, users: Array<string>): Promise<GroupChat> {
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/group-chats`, { data: { memberLogins: users } });
-        if (!response.ok()) {
-            throw new Error(`createCourseMessageGroupChat failed: ${response.status()} ${response.statusText()} - ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`api/communication/courses/${course.id}/group-chats`, { data: { memberLogins: users }, failOnStatusCode: true });
         return response.json();
     }
 
@@ -161,10 +141,7 @@ export class CommunicationAPIRequests {
                 id: targetId,
             },
         };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/messages`, { data });
-        if (!response.ok()) {
-            throw new Error(`createCourseMessage failed: ${response.status()} ${response.statusText()} - ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`api/communication/courses/${course.id}/messages`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -192,7 +169,13 @@ export class CommunicationAPIRequests {
             name,
             type: 'groupChat',
         };
-        await this.page.request.put(`api/communication/courses/${course.id}/group-chats/${groupChat.id}`, { data });
+        await this.page.request.put(`api/communication/courses/${course.id}/group-chats/${groupChat.id}`, { data, failOnStatusCode: true });
+    }
+
+    /** The conversations of the logged-in user in the course. */
+    async getConversations(course: Course): Promise<ConversationDTO[]> {
+        const response = await this.page.request.get(`api/communication/courses/${course.id}/conversations`, { failOnStatusCode: true });
+        return response.json();
     }
 
     /**
@@ -204,7 +187,7 @@ export class CommunicationAPIRequests {
      */
     async joinUserIntoChannel(course: Course, channelId: number, user: UserCredentials) {
         const data = [user.username];
-        await this.page.request.post(`api/communication/courses/${course.id}/channels/${channelId}/register`, { data });
+        await this.page.request.post(`api/communication/courses/${course.id}/channels/${channelId}/register`, { data, failOnStatusCode: true });
     }
 
     /**
@@ -214,7 +197,7 @@ export class CommunicationAPIRequests {
      * @param conversationId - The id of the conversation to mark as read.
      */
     async markConversationAsRead(courseId: number, conversationId: number) {
-        await this.page.request.patch(`api/communication/courses/${courseId}/conversations/${conversationId}/mark-as-read`);
+        await this.page.request.patch(`api/communication/courses/${courseId}/conversations/${conversationId}/mark-as-read`, { failOnStatusCode: true });
     }
 
     /**
@@ -231,58 +214,7 @@ export class CommunicationAPIRequests {
             post,
             resolvesPost: true,
         };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/answer-messages`, { data });
-        return response.json();
-    }
-
-    /**
-     * Creates a new course exercise post.
-     *
-     * @param course - The course to which the post belongs.
-     * @param exercise - The exercise to which the post is associated.
-     * @param title - The title of the post.
-     * @param content - The content of the post.
-     * @returns Promise<Post> representing the course exercise post created.
-     */
-    async createCourseExercisePost(course: Course, exercise: Exercise, title: string, content: string) {
-        const data = {
-            content,
-            displayPriority: 'NONE',
-            exercise: {
-                id: exercise.id,
-                title: exercise.title,
-                type: exercise.type,
-            },
-            tags: [],
-            title,
-            visibleForStudents: true,
-        };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/posts`, { data });
-        return response.json();
-    }
-
-    /**
-     * Creates a new course lecture post.
-     *
-     * @param course - The course to which the post belongs.
-     * @param lecture - The lecture to which the post is associated.
-     * @param title - The title of the post.
-     * @param content - The content of the post.
-     * @returns Promise<Post> representing the course lecture post created.
-     */
-    async createCourseLecturePost(course: Course, lecture: Lecture, title: string, content: string) {
-        const data = {
-            content,
-            displayPriority: 'NONE',
-            lecture: {
-                id: lecture.id,
-                title: lecture.title,
-            },
-            tags: [],
-            title,
-            visibleForStudents: true,
-        };
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/posts`, { data });
+        const response = await this.page.request.post(`api/communication/courses/${course.id}/answer-messages`, { data, failOnStatusCode: true });
         return response.json();
     }
 
@@ -294,10 +226,7 @@ export class CommunicationAPIRequests {
      * @returns Promise with the created conversation.
      */
     async createOneToOneChat(course: Course, partnerUsername: string) {
-        const response = await this.page.request.post(`api/communication/courses/${course.id}/one-to-one-chats`, { data: { login: partnerUsername } });
-        if (!response.ok()) {
-            throw new Error(`createOneToOneChat failed: ${response.status()} ${response.statusText()} - ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`api/communication/courses/${course.id}/one-to-one-chats`, { data: { login: partnerUsername }, failOnStatusCode: true });
         return response.json();
     }
 
@@ -313,10 +242,7 @@ export class CommunicationAPIRequests {
             emojiId,
             relatedPostId: postId,
         };
-        const response = await this.page.request.post(`api/communication/courses/${courseId}/postings/reactions`, { data });
-        if (!response.ok()) {
-            throw new Error(`addReactionToPost failed: ${response.status()} ${response.statusText()} - ${await response.text()}`);
-        }
+        const response = await this.page.request.post(`api/communication/courses/${courseId}/postings/reactions`, { data, failOnStatusCode: true });
         return response.json();
     }
 }

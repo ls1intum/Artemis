@@ -186,6 +186,10 @@ cancels them too. It looks up the exact `ci-pr-{N}` concurrency group and confir
 before requesting cancellation. The closure workflow uses trusted base code and leaves the CI
 run for the resulting `develop` push in its own group.
 
+For pull requests, `build-war` runs on the self-hosted `aet-large-ubuntu` runners, so that a change reaches a test server
+quickly. Pushes and releases build the `.war` on a fresh GitHub-hosted runner, because the self-hosted runners are
+persistent and run the code of all pull requests.
+
 Before reserving build or self-hosted test capacity, a step in the existing `detect-changes` job
 checks that the PR is open and the run's head is current. It calls `.github/scripts/pr-ready.js`
 immediately, reusing that job's runner and checkout. There is no deliberate delay or separate
@@ -699,7 +703,7 @@ new lines. This verification performs only metadata/measure reads; it does not s
 or repeat tests. It applies to scanned PRs and secretless verification of maintainer-published
 fork analyses. A valid Sonar response with `component.measures: []` can pass for a PR with fewer
 than 3,000 changed files when GitHub confirms that the complete diff is outside Sonar's source
-roots. The comparison must still match after the final Sonar request. Missing or invalid response
+roots or consists of specs, which the analysis excludes. The comparison must still match after the final Sonar request. Missing or invalid response
 bodies, partial metrics, unavailable APIs, changed analyses, and source or target mismatches fail
 verification. Sonar tracks the existing default-branch duplication while the PR guard checks
 additions within the configured analysis scope. The generated OpenAPI client

@@ -17,6 +17,10 @@ logging:
         tech.jhipster: INFO
 
 artemis:
+    test:
+        database:
+            # The database system of the integration tests, see TestDatabaseServer: POSTGRES or MYSQL.
+            type: POSTGRES
     plantuml:
         url: http://plantuml.invalid
     version: 1.3.3-beta7
@@ -171,14 +175,8 @@ spring:
     application:
         name: Artemis
     datasource:
+        # Only read as a value. The connections come from TestDatabaseServer.
         url: jdbc:mysql://artemis-mysql:3306/
-        type: com.zaxxer.hikari.HikariDataSource
-        name:
-        username:
-        password:
-        hikari:
-            auto-commit: false
-            pool-name: Hikari
     data:
         jpa:
             repositories:
@@ -217,9 +215,6 @@ spring:
             hibernate.jdbc.lob.non_contextual_creation: true
             # limit fetch depth to prevent queries from getting too large because of eager fetching
             hibernate.max_fetch_depth: 2
-    liquibase:
-        contexts: tests
-        enabled: true
     mail:
         host: localhost
     main:
@@ -265,63 +260,6 @@ spring:
             password: guest
             addresses: ""
 
-zonky:
-    test:
-        database:
-            prefetching:
-                concurrency: 1
-            # Default: PostgreSQL via Testcontainers (Docker required).
-            # Connection pooling for Testcontainers is handled by TestDataSourcePoolConfig.
-            type: POSTGRES
-            postgres:
-                docker:
-                    image: docker.io/library/postgres:${postgres.version}${postgres.image.variant}
-                    # Zonky's built-in tmpfs targets /var/lib/postgresql/data which is wrong for PG 18+
-                    # (PGDATA moved to /var/lib/postgresql/<major>/docker). We disable it here and mount
-                    # tmpfs at /var/lib/postgresql via PostgresTmpfsContainerCustomizer instead.
-                    tmpfs:
-                        enabled: false
-                server:
-                    # Performance tuning: disable durability guarantees for test speed.
-                    # Safe because test data is ephemeral and does not need crash recovery.
-                    properties:
-                        fsync: off
-                        synchronous_commit: off
-                        full_page_writes: off
-                        max_connections: 200
-                        shared_buffers: 256MB
-                        effective_cache_size: 512MB
-                        maintenance_work_mem: 64MB
-                        checkpoint_completion_target: 0.9
-                        wal_buffers: 16MB
-                        default_statistics_target: 100
-                        random_page_cost: 1.1
-                        effective_io_concurrency: 200
-                        work_mem: 4MB
-                        min_wal_size: 256MB
-                        max_wal_size: 1GB
-                        max_worker_processes: 4
-                        max_parallel_workers_per_gather: 2
-                        max_parallel_workers: 4
-                        max_parallel_maintenance_workers: 2
-            mysql:
-                docker:
-                    image: docker.io/library/mysql:${mysql.version}
-                    # MySQL's default DATADIR works with Zonky's tmpfs, no customizer needed.
-                    tmpfs:
-                        enabled: true
-                server:
-                    # Performance tuning: disable durability guarantees for test speed.
-                    properties:
-                        innodb_flush_log_at_trx_commit: 0
-                        innodb_doublewrite: 0
-                        sync_binlog: 0
-                        skip-log-bin: 1
-                        innodb_log_buffer_size: 64M
-                        innodb_buffer_pool_size: 512M
-                        innodb_io_capacity: 2000
-                        max_connections: 200
-
 server:
     port: 8080
     url: http://localhost
@@ -364,9 +302,6 @@ management:
 
 # Properties to be exposed on the /info management endpoint
 info:
-    # Specifies whether text assessment analytics service (TextAssessmentEventResource) is enabled/disabled
-    # default value set to true for tests
-    textAssessmentAnalyticsEnabled: true
     studentExamStoreSessionData: true
     contact: contactEmail@contact.de
 

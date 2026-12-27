@@ -72,8 +72,7 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
             statusRepository.save(new UserCourseNotificationStatus(notification, student, status));
             statusRepository.save(new UserCourseNotificationStatus(notification, other, UserCourseNotificationStatusType.UNSEEN));
         }
-        var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class)).hasBeenCalledAtMostTimes(8);
         assertThat(dashboard.courses()).hasSize(5).allSatisfy(entry -> assertThat(entry.courseNotificationCount()).isEqualTo(entry.course().id() == active.getId() ? 1L : 0L));
     }
 
@@ -86,8 +85,7 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
             exercise.setMode(ExerciseMode.TEAM);
             exerciseRepository.save(exercise);
         }
-        var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+        var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class)).hasBeenCalledAtMostTimes(9);
         assertThat(dashboard.courses()).hasSize(6);
     }
 
@@ -98,8 +96,8 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         StudentExam studentExam = examUtilService.addStudentExamForActiveExamWithUser(course, TEST_PREFIX + "student1");
 
         // Measured, and pinned at the measured value so a new query fails the build rather than being absorbed by slack.
-        assertThatDb(() -> startWorkingOnExam(studentExam)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
-        assertThatDb(() -> submitExam(studentExam)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(2);
+        assertThatDb(() -> startWorkingOnExam(studentExam)).hasBeenCalledAtMostTimes(6);
+        assertThatDb(() -> submitExam(studentExam)).hasBeenCalledAtMostTimes(2);
     }
 
     private StudentExam startWorkingOnExam(StudentExam studentExam) throws Exception {

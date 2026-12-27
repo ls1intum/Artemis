@@ -492,7 +492,7 @@ class ApprovedStructuralContractTest {
                 """, Set.of("Reader"));
         assertThat(parsed.errors()).isEmpty();
         var oracle = MAPPER.readTree(parsed.contract().toOracle("example"));
-        assertThat(oracle.at("/0/genericApi/signatures").size()).isEqualTo(3);
+        assertThat(oracle.at("/0/genericApi/signatures")).hasSize(3);
         assertThat(oracle.at("/0/genericApi/signatures").toString()).contains("constructor:[]:throws=[java.io.IOException]",
                 "method:read[]:int:throws=[java.io.IOException, java.sql.SQLException]", "method:close[]:void:throws=[]");
     }
@@ -620,7 +620,7 @@ class ApprovedStructuralContractTest {
 
         assertThat(result.errors()).isEmpty();
         var oracle = MAPPER.readTree(result.contract().toOracle("example", Set.of("StudentType")));
-        assertThat(oracle.size()).isEqualTo(1);
+        assertThat(oracle).hasSize(1);
         assertThat(oracle.at("/0/class/name").asString()).isEqualTo("StudentType");
         assertThat(result.contract().typeNames()).containsExactlyInAnyOrder("GivenType", "StudentType");
     }

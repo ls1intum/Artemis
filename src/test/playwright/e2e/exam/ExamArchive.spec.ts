@@ -8,7 +8,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 
 import { test } from '../../support/fixtures';
 import { admin, instructor } from '../../support/users';
-import { ExerciseType, ProgrammingLanguage } from '../../support/constants';
+import { ExerciseType } from '../../support/constants';
 import { SEED_COURSES } from '../../support/seedData';
 import {
     DEFLATED,
@@ -29,15 +29,12 @@ import {
  * driving a student through the exam editor would make it an exam participation test that happens to archive.
  */
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 test.describe('Exam archive', { tag: '@slow' }, () => {
     let exam: Exam;
 
-    test.afterEach('Deletes the exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Deletes the exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Archives a finished exam and hands out a readable archive', async ({ page, login, examAPIRequests, examExerciseGroupCreation }) => {
         // Exporting every repository of the exam outlasts the default budget for a slow test by far.
@@ -45,7 +42,7 @@ test.describe('Exam archive', { tag: '@slow' }, () => {
 
         await login(admin);
         exam = await examAPIRequests.createExam({ course, startDate: dayjs().subtract(1, 'minute'), endDate: dayjs().add(30, 'minutes'), gracePeriod: 0 });
-        await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, { programmingLanguage: ProgrammingLanguage.C });
+        await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, { skipBuildResultCheck: true });
 
         // Archiving is refused while the exam is still running, so end it now and wait until the server agrees that it is over.
         await examAPIRequests.finishExam(exam);
@@ -54,12 +51,10 @@ test.describe('Exam archive', { tag: '@slow' }, () => {
         await page.locator('[data-testid="archiveButton"][data-mode="Exam"]').click();
         await page.getByTestId('archive-confirm-button').click();
 
-        // Archiving runs asynchronously; the download button only appears once the archive is on disk.
         const downloadButton = page.locator('[data-testid="archive-download-button"][data-mode="Exam"]');
-        await expect(async () => {
-            await page.reload();
-            await expect(downloadButton).toBeVisible({ timeout: 5000 });
-        }).toPass({ timeout: 300_000 });
+        await examAPIRequests.waitForExamArchive(exam);
+        await page.reload();
+        await expect(downloadButton).toBeVisible();
 
         const { filePath, suggestedFilename } = await downloadArchive(page, () => downloadButton.click());
 

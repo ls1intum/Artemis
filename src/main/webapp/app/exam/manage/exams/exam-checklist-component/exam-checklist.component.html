@@ -97,7 +97,10 @@
                             </ul>
                             <hr />
                             <!-- Exercise Group table -->
-                            <jhi-exam-checklist-exercisegroup-table [quizExamMaxPoints]="exam().quizExamMaxPoints ?? 0" [exerciseGroups]="exam().exerciseGroups || []" />
+                            <!-- The wide inner table scrolls on its own, so that it does not push the button in the last column out. -->
+                            <div class="overflow-x-auto contain-inline-size">
+                                <jhi-exam-checklist-exercisegroup-table [quizExamMaxPoints]="exam().quizExamMaxPoints ?? 0" [exerciseGroups]="exam().exerciseGroups || []" />
+                            </div>
                         </td>
                         <td>
                             <a tumAetUiButton class="whitespace-nowrap" [routerLink]="getExamRoutesByIdentifier()('exercise-groups')" id="exercises-button-groups-table">

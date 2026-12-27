@@ -351,7 +351,6 @@ export class NavbarComponent implements OnInit, OnDestroy {
         prerequisite_management: 'artemisApp.prerequisite.manage.title',
         learning_path_management: 'artemisApp.learningPath.manageLearningPaths.title',
         assessment_locks: 'artemisApp.assessment.locks.home.title',
-        apollon_diagrams: 'artemisApp.apollonDiagram.home.title',
         communication: 'artemisApp.communication.label',
         scores: 'entity.action.scores',
         assessment: 'artemisApp.assessment.assessment',
@@ -392,7 +391,6 @@ export class NavbarComponent implements OnInit, OnDestroy {
         grading_system: 'artemisApp.gradingSystem.title',
         grading_key: 'artemisApp.gradingSystem.title',
         exercise_statistics: 'exercise-statistics.title',
-        tutor_effort_statistics: 'artemisApp.textExercise.tutorEffortStatistics.title',
         user_settings: 'artemisApp.userSettings.title',
         detailed: 'artemisApp.gradingSystem.detailedTab.title',
         interval: 'artemisApp.gradingSystem.intervalTab.title',
@@ -525,9 +523,6 @@ export class NavbarComponent implements OnInit, OnDestroy {
             case 'quiz-exercises':
             case 'assessment-dashboard':
                 this.addResolvedTitleAsCrumb(EntityType.EXERCISE, [Number(segment)], currentPath, segment);
-                break;
-            case 'apollon-diagrams':
-                this.addResolvedTitleAsCrumb(EntityType.DIAGRAM, [Number(segment)], currentPath, segment);
                 break;
             case 'lectures':
                 this.addResolvedTitleAsCrumb(EntityType.LECTURE, [Number(segment)], currentPath, segment);

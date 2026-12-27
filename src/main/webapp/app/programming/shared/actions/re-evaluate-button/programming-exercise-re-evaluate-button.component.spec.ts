@@ -21,8 +21,8 @@ describe('ProgrammingExercise Re-Evaluate Button Component', () => {
     let fixture: ComponentFixture<ProgrammingExerciseReEvaluateButtonComponent>;
     let gradingService: ProgrammingExerciseGradingService;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [LocalStorageService, SessionStorageService, MockProvider(AlertService), { provide: TranslateService, useClass: MockTranslateService }, provideHttpClient()],
         }).compileComponents();
 

@@ -35,6 +35,7 @@ class TutorLeaderboardServiceTest {
         course.setId(1L);
         var exercise = new ModelingExercise();
         exercise.setId(2L);
+        exercise.setMaxPoints(1.0);
         exercise.setCourse(course);
         var tutor = user(1L);
         var editor = user(2L);
@@ -58,7 +59,8 @@ class TutorLeaderboardServiceTest {
             }
             case "exercise" -> {
                 when(results.findTutorLeaderboardAssessmentByExerciseId(exercise.getId())).thenReturn(assessments);
-                when(complaints.findTutorLeaderboardComplaintsByExerciseId(exercise.getId())).thenReturn(complaintPoints);
+                when(complaints.countByAssessorForExercise(exercise.getId())).thenReturn(List.of(new ComplaintRepository.AssessorCounts(cancelledEditor.getId(), 1, 1, 0, 0),
+                        new ComplaintRepository.AssessorCounts(negativeInstructor.getId(), 1, 1, 0, 0)));
                 leaderboard = service.getExerciseLeaderboard(exercise);
             }
             case "exam" -> {

@@ -6,13 +6,14 @@ import { generateUUID } from '../../support/utils';
 import { trackWebsocketSubscriptions } from '../../support/websocketSubscriptions';
 
 test('Conversation notifications leave Send accessible, preserve the draft and open the reply', async ({
+    cleanup,
     browser,
     baseURL,
     login,
     courseManagementAPIRequests,
     communicationAPIRequests,
     page,
-}, testInfo) => {
+}) => {
     await login(admin);
     const course = await courseManagementAPIRequests.createCourse();
     const studentContext = await browser.newContext({ baseURL, serviceWorkers: 'block', viewport: { width: 1280, height: 800 } });
@@ -76,7 +77,6 @@ test('Conversation notifications leave Send accessible, preserve the draft and o
         await expect(input).toHaveText(draft);
         await expect(input).toBeFocused();
         expect(await input.evaluate(() => window.getSelection()?.anchorOffset)).toBe(selectionBefore);
-        await studentPage.screenshot({ path: testInfo.outputPath('conversation-notification-layout.png') });
 
         const cards = studentPage.getByTestId('notification-popup-card');
         let latestContent = 'Reply notification layout regression';
@@ -114,7 +114,7 @@ test('Conversation notifications leave Send accessible, preserve the draft and o
         await expect(studentPage.getByTestId('conversation-thread-card').getByText(latestContent.trim(), { exact: true })).toBeVisible();
     } finally {
         await studentContext.close();
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+        cleanup.deleteCourse(course);
     }
 });
 

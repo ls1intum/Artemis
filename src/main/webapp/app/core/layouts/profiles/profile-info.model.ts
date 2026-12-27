@@ -162,7 +162,6 @@ export class ProfileInfo {
     public sshCloneURLTemplate!: string;
     public studentExamStoreSessionData!: boolean;
     public testServer!: boolean;
-    public textAssessmentAnalyticsEnabled!: boolean;
     public theiaPortalURL?: string;
     public useExternal!: boolean;
     public versionControlName!: string;

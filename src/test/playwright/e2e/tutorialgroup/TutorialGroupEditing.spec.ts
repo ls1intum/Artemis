@@ -1,18 +1,8 @@
-import { expect, type Page } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
-import path from 'node:path';
+import { expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import { Course } from 'app/course/shared/entities/course.model';
 import { test } from '../../support/fixtures';
 import { admin, instructor, tutor } from '../../support/users';
-
-async function saveReviewScreenshot(page: Page, name: string) {
-    const directory = process.env.ARTEMIS_SCREENSHOT_DIRECTORY;
-    if (directory) {
-        await mkdir(directory, { recursive: true });
-        await page.screenshot({ path: path.join(directory, `${name}.png`), fullPage: true });
-    }
-}
 
 // Keep navigation inside Angular: a reload would hide stale form state and breadcrumb caches.
 test.describe('Tutorial group editing', { tag: '@fast' }, () => {
@@ -53,8 +43,8 @@ test.describe('Tutorial group editing', { tag: '@fast' }, () => {
         await page.goto(`/course-management/${course.id}/tutorial-groups`);
     });
 
-    test.afterEach(async ({ courseManagementAPIRequests }) => {
-        await courseManagementAPIRequests.deleteCourse(course, admin);
+    test.afterEach(({ cleanup }) => {
+        cleanup.deleteCourse(course);
         course = undefined;
     });
 
@@ -71,7 +61,6 @@ test.describe('Tutorial group editing', { tag: '@fast' }, () => {
         await expect(page.locator('#campus-input')).toHaveValue('');
         await expect(page.locator('#capacity-input')).toHaveValue('');
         await expect(page.locator('#additional-information-input')).toHaveValue('');
-        await saveReviewScreenshot(page, 'tutorial-group-beta-empty-fields');
     });
 
     test('refreshes edit and detail breadcrumbs after a rename and preserves a colliding channel on a tutor update', async ({ page }) => {
@@ -94,11 +83,9 @@ test.describe('Tutorial group editing', { tag: '@fast' }, () => {
         await page.locator(`#edit-${firstGroupId}`).click();
         await expect(page.locator('#title-input')).toHaveValue('Renamed');
         await expect(breadcrumb).toHaveText('Renamed');
-        await saveReviewScreenshot(page, 'tutorial-group-renamed-edit-breadcrumb');
         await breadcrumb.click();
         await expect(page).toHaveURL(detail);
         await expect(breadcrumb).toHaveText('Renamed');
-        await saveReviewScreenshot(page, 'tutorial-group-renamed-detail-breadcrumb');
 
         const groupsResponse = await page.request.get(api);
         expect(groupsResponse.ok()).toBeTruthy();

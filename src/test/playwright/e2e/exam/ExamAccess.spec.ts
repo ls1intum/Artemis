@@ -9,7 +9,7 @@ import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests'
 import { expectStoredAnswers } from '../../support/examAnswerAssertions';
 import { ExerciseType } from '../../support/constants';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const textFixture = 'loremIpsum-short.txt';
 
 /**
@@ -23,10 +23,9 @@ test.describe('Exam access', { tag: '@slow' }, () => {
         exams = [];
     });
 
-    test.afterEach('Delete exams', async ({ login, examAPIRequests }) => {
-        await login(admin);
+    test.afterEach('Delete exams', ({ cleanup }) => {
         for (const exam of exams) {
-            await examAPIRequests.deleteExam(exam);
+            cleanup.deleteExam(exam);
         }
     });
 

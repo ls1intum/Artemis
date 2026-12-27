@@ -82,9 +82,9 @@ import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationParameterTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
-class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "answermessageint";
 
@@ -193,6 +193,9 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentT
                 AnswerPostResponseDTO.class, HttpStatus.CREATED);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from conversation ") && sql.contains(".id=?")).hasSizeLessThanOrEqualTo(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from saved_post ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from post ") && sql.contains(" join answer_post "));
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.matches("select [^. ]+\\.id from jhi_user .*"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from answer_post ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from user_course_role ") && sql.startsWith("select exists("));
         conversationUtilService.assertSensitiveInformationHidden(createdAnswerPost);
         // should not be automatically post resolving

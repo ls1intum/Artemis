@@ -33,7 +33,8 @@ describe('ExamImportProgressDialogComponent', () => {
 
     it('should show live progress while the import is running', () => {
         const request$ = new Subject<ExamImportResultDTO>();
-        component.runImport('import-1', 3, request$.asObservable());
+        // The import is still running when the test ends
+        void component.runImport('import-1', 3, request$.asObservable());
 
         expect(examManagementService.subscribeToImportProgress).toHaveBeenCalledWith('import-1');
 

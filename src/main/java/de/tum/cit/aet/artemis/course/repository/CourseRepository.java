@@ -192,12 +192,11 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             @Param("now") ZonedDateTime now);
 
     @Query("""
-            SELECT COUNT(c) > 0
+            SELECT c.courseInformationSharingConfiguration
             FROM Course c
             WHERE c.id = :courseId
-                AND c.courseInformationSharingConfiguration IN :values
             """)
-    boolean informationSharingConfigurationIsOneOf(@Param("courseId") long courseId, @Param("values") Set<CourseInformationSharingConfiguration> values);
+    Optional<CourseInformationSharingConfiguration> findInformationSharingConfiguration(long courseId);
 
     /**
      * Finds all courses that ended before the given date. Used by the data-privacy retention cleanup to determine which
@@ -708,7 +707,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return true if the messaging feature is enabled for the course, false otherwise
      */
     default boolean isMessagingEnabled(long courseId) {
-        return informationSharingConfigurationIsOneOf(courseId, Set.of(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING));
+        return findInformationSharingConfiguration(courseId).map(CourseInformationSharingConfiguration::isMessagingEnabled).orElse(false);
     }
 
     /**
@@ -718,8 +717,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return true if the communication feature is enabled for the course, false otherwise
      */
     default boolean isCommunicationEnabled(long courseId) {
-        return informationSharingConfigurationIsOneOf(courseId,
-                Set.of(CourseInformationSharingConfiguration.COMMUNICATION_ONLY, CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING));
+        return findInformationSharingConfiguration(courseId).map(CourseInformationSharingConfiguration::isAnyCommunicationEnabled).orElse(false);
     }
 
     /**

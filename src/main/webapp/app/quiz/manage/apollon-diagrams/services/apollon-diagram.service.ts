@@ -1,19 +1,17 @@
 import { Service, inject } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable } from 'rxjs';
 
 import { ApollonDiagram } from 'app/modeling/shared/entities/apollon-diagram.model';
-import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
 import { ApollonDiagramApi } from 'app/openapi/api/apollon-diagram-api';
 import { ApollonDiagramUpdate } from 'app/openapi/model/apollon-diagram-update';
 
 /**
  * Reads and writes the Apollon diagrams of a course through the generated client. It sends the course with every diagram
- * it saves and passes the titles of the diagrams it loads to the breadcrumbs.
+ * it saves.
  */
 @Service()
 export class ApollonDiagramService {
     private readonly apollonDiagramApi = inject(ApollonDiagramApi);
-    private readonly entityTitleService = inject(EntityTitleService);
 
     /**
      * Creates diagram.
@@ -39,14 +37,14 @@ export class ApollonDiagramService {
      * @param courseId - id of the course.
      */
     find(diagramId: number, courseId: number): Observable<ApollonDiagram> {
-        return this.apollonDiagramApi.getApollonDiagram(diagramId, courseId).pipe(tap((diagram) => this.sendTitlesToEntityTitleService(diagram)));
+        return this.apollonDiagramApi.getApollonDiagram(diagramId, courseId);
     }
 
     /**
      * Gets all apollon diagrams that belong to the course with the id courseId.
      */
     getDiagramsByCourse(courseId: number): Observable<ApollonDiagram[]> {
-        return this.apollonDiagramApi.getDiagramsByCourse(courseId).pipe(tap((diagrams) => diagrams.forEach((diagram) => this.sendTitlesToEntityTitleService(diagram))));
+        return this.apollonDiagramApi.getDiagramsByCourse(courseId);
     }
 
     private toUpdate(apollonDiagram: ApollonDiagram, courseId: number): ApollonDiagramUpdate {
@@ -57,9 +55,5 @@ export class ApollonDiagramService {
             diagramType: apollonDiagram.diagramType,
             courseId: courseId,
         };
-    }
-
-    private sendTitlesToEntityTitleService(diagram: ApollonDiagram) {
-        this.entityTitleService.setTitle(EntityType.DIAGRAM, [diagram.id], diagram.title);
     }
 }

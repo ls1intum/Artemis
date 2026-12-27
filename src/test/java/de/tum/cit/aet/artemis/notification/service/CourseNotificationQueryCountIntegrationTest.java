@@ -27,14 +27,14 @@ import de.tum.cit.aet.artemis.notification.dto.payload.ExerciseUpdatedPayloadDTO
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationParameterTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 /**
  * Sending a course notification is part of the request that edits an exercise, so what it costs in database round trips
  * is paid by the person editing. The rows it writes have identifiers the application assigns, which made Spring Data load
  * every row before inserting it, one select per recipient and per parameter.
  */
-class CourseNotificationQueryCountIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class CourseNotificationQueryCountIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "cnquerycount";
 

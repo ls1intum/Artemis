@@ -36,8 +36,8 @@ describe('ComplaintsForTutorComponent', () => {
     let course: Course;
     let exercise: Exercise;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 FormsModule,
                 ComplaintsForTutorComponent,
@@ -55,23 +55,21 @@ describe('ComplaintsForTutorComponent', () => {
                 { provide: AlertService, useClass: MockAlertService },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(ComplaintsForTutorComponent);
-                complaintsForTutorComponent = fixture.componentInstance;
-                injectedComplaintResponseService = TestBed.inject(ComplaintResponseService);
-                injectedAlertService = TestBed.inject(AlertService);
-                httpMock = TestBed.inject(HttpTestingController);
+        }).compileComponents();
 
-                course = new Course();
-                course.maxComplaintResponseTextLimit = 26;
+        fixture = TestBed.createComponent(ComplaintsForTutorComponent);
+        complaintsForTutorComponent = fixture.componentInstance;
+        injectedComplaintResponseService = TestBed.inject(ComplaintResponseService);
+        injectedAlertService = TestBed.inject(AlertService);
+        httpMock = TestBed.inject(HttpTestingController);
 
-                exercise = { id: 11, isAtLeastInstructor: true, course: course } as Exercise;
-                fixture.componentRef.setInput('exercise', exercise);
-                fixture.componentRef.setInput('submission', undefined);
-                fixture.componentRef.setInput('complaint', undefined);
-            });
+        course = new Course();
+        course.maxComplaintResponseTextLimit = 26;
+
+        exercise = { id: 11, isAtLeastInstructor: true, course: course } as Exercise;
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('submission', undefined);
+        fixture.componentRef.setInput('complaint', undefined);
     });
 
     const lockedResponse = (overrides: Partial<ComplaintResponseDTO> = {}): ComplaintResponseDTO => ({ id: 1, complaintId: 1, isCurrentlyLocked: true, ...overrides });

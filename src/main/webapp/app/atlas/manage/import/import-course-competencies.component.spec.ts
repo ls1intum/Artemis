@@ -28,8 +28,8 @@ describe('ImportCourseCompetenciesComponent', () => {
     let getCourseCompetenciesSpy: ReturnType<typeof vi.spyOn>;
     let getForImportSpy: ReturnType<typeof vi.spyOn>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 {
                     provide: ActivatedRoute,
@@ -41,17 +41,15 @@ describe('ImportCourseCompetenciesComponent', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 provideHttpClient(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(DummyImportComponent);
-                component = componentFixture.componentInstance;
+        }).compileComponents();
 
-                courseCompetencyService = TestBed.inject(CourseCompetencyService);
+        componentFixture = TestBed.createComponent(DummyImportComponent);
+        component = componentFixture.componentInstance;
 
-                getForImportSpy = vi.spyOn(courseCompetencyService, 'getForImport');
-                getCourseCompetenciesSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse');
-            });
+        courseCompetencyService = TestBed.inject(CourseCompetencyService);
+
+        getForImportSpy = vi.spyOn(courseCompetencyService, 'getForImport');
+        getCourseCompetenciesSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse');
     });
 
     afterEach(() => {

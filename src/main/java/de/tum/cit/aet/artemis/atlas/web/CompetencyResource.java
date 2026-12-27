@@ -51,7 +51,6 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -134,10 +133,9 @@ public class CompetencyResource {
     @Operation(summary = "Get one competency", description = "Returns a competency with the exercises and lecture units linked to it, as far as the caller may see them.")
     public ResponseEntity<CourseCompetencyResponseDTO> getCompetency(@PathVariable long competencyId, @PathVariable long courseId) {
         log.info("REST request to get Competency : {}", competencyId);
-        var currentUser = userRepository.getUserWithAuthorities();
-        var course = courseRepository.findByIdElseThrow(courseId);
+        var currentUser = userRepository.getUserWithCourseRolesAndAuthorities();
         var competency = competencyService.findCompetencyWithExercisesAndLectureUnitsAndProgressForUser(competencyId, currentUser.getId());
-        checkCourseForCompetency(course, competency);
+        checkCourseForCompetency(courseId, competency);
 
         courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(competency, currentUser);
 
@@ -400,7 +398,7 @@ public class CompetencyResource {
 
         var course = courseRepository.findByIdElseThrow(courseId);
         var existingCompetency = competencyRepository.findByIdWithLectureUnitsElseThrow(competency.getId());
-        checkCourseForCompetency(course, existingCompetency);
+        checkCourseForCompetency(course.getId(), existingCompetency);
 
         var persistedCompetency = competencyService.updateCourseCompetency(existingCompetency, competency);
 
@@ -421,7 +419,7 @@ public class CompetencyResource {
 
         var course = courseRepository.findByIdElseThrow(courseId);
         var competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(competencyId);
-        checkCourseForCompetency(course, competency);
+        checkCourseForCompetency(course.getId(), competency);
 
         courseCompetencyService.deleteCourseCompetency(competency, course);
 
@@ -431,14 +429,14 @@ public class CompetencyResource {
     /**
      * Checks if the competency matches the course.
      *
-     * @param course     The course for which to check the authorization role for
+     * @param courseId   The course the competency must belong to
      * @param competency The competency to be accessed by the user
      */
-    private void checkCourseForCompetency(@NonNull Course course, @NonNull CourseCompetency competency) {
+    private void checkCourseForCompetency(long courseId, @NonNull CourseCompetency competency) {
         if (competency.getCourse() == null) {
             throw new BadRequestAlertException("A competency must belong to a course", ENTITY_NAME, "competencyNoCourse");
         }
-        if (!competency.getCourse().getId().equals(course.getId())) {
+        if (!competency.getCourse().getId().equals(courseId)) {
             throw new BadRequestAlertException("The competency does not belong to the correct course", ENTITY_NAME, "competencyWrongCourse");
         }
     }

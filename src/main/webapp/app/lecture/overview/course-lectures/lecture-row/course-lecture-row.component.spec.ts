@@ -28,8 +28,8 @@ describe('CourseLectureRow', () => {
     let location: Location;
     let router: Router;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 RouterModule.forRoot([
                     { path: 'courses/:courseId/lectures', component: DummyComponent },
@@ -45,14 +45,13 @@ describe('CourseLectureRow', () => {
                 remove: { imports: [ArtemisTranslatePipe, ArtemisDatePipe, ArtemisTimeAgoPipe] },
                 add: { imports: [MockPipe(ArtemisTranslatePipe), MockPipe(ArtemisDatePipe), MockPipe(ArtemisTimeAgoPipe)] },
             })
-            .compileComponents()
-            .then(() => {
-                courseLectureRowComponentFixture = TestBed.createComponent(CourseLectureRowComponent);
-                location = TestBed.inject(Location);
-                router = TestBed.inject(Router);
-                router.navigate(['courses', 1, 'lectures']);
-                courseLectureRowComponent = courseLectureRowComponentFixture.componentInstance;
-            });
+            .compileComponents();
+
+        courseLectureRowComponentFixture = TestBed.createComponent(CourseLectureRowComponent);
+        location = TestBed.inject(Location);
+        router = TestBed.inject(Router);
+        await router.navigate(['courses', 1, 'lectures']);
+        courseLectureRowComponent = courseLectureRowComponentFixture.componentInstance;
     });
 
     afterEach(() => {
