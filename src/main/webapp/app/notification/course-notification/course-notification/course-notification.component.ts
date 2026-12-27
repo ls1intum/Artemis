@@ -23,6 +23,14 @@ const MARKDOWN_PREVIEW_PARAMETERS: Partial<Record<string, string>> = {
     newPlagiarismCaseNotification: 'postMarkdownContent',
 };
 
+/** A post stores a reference as, for example, `[user]Ada Lovelace(ada)[/user]`; the preview only shows the name. */
+const REFERENCE_TAG = /\[([\w-]+)\]([^[\]\n]+)\([^()\n]*\)\[\/\1\]/g;
+const REFERENCE_PREFIXES: Partial<Record<string, string>> = { user: '@', channel: '#' };
+
+function replaceReferenceTags(markdown: string): string {
+    return markdown.replace(REFERENCE_TAG, (_match, type: string, name: string) => (REFERENCE_PREFIXES[type] ?? '') + name);
+}
+
 /**
  * Component for displaying a single course notification.
  * Renders notification content, metadata, and handles interaction events.
@@ -110,10 +118,10 @@ export class CourseNotificationComponent {
                 // escaped twice when the translation directive renders it. If the lazy chunk fails, pass the raw
                 // value to the directive, which also escapes it as text.
                 try {
-                    const sanitized = await renderPostingMarkdownToHtml(value.toString());
+                    const sanitized = await renderPostingMarkdownToHtml(replaceReferenceTags(value.toString()));
                     notificationParameters[key] = new DOMParser().parseFromString(sanitized, 'text/html').body.textContent ?? '';
                 } catch {
-                    notificationParameters[key] = value.toString();
+                    notificationParameters[key] = replaceReferenceTags(value.toString());
                 }
             }
         }

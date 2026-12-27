@@ -12,6 +12,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
@@ -303,9 +304,10 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
         });
     }
 
-    /** The entries of build agents, which have no user, in the log of the participations. */
+    /** The entries of build agents, which have no user, in the log of the participations of this exercise. Builds of earlier tests can still add entries for theirs. */
     private List<VcsAccessLog> buildAgentEntries() {
-        return vcsAccessLogRepository.findAll().stream().filter(entry -> entry.getUser() == null).toList();
+        Set<Long> participationIds = Set.of(programmingExercise.getTemplateParticipation().getId(), programmingExercise.getSolutionParticipation().getId());
+        return vcsAccessLogRepository.findAll().stream().filter(entry -> entry.getUser() == null && participationIds.contains(entry.getParticipation().getId())).toList();
     }
 
     /**
@@ -347,7 +349,8 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
                 assertThat(entry.getParticipation().getId()).isEqualTo(programmingExercise.getSolutionParticipation().getId());
                 assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.SSH);
             });
-            assertThat(staffRepositoryAccessLogRepository.findAll().stream().filter(entry -> entry.getUser() == null)).as("not logged for the tests repository").isEmpty();
+            assertThat(staffRepositoryAccessLogRepository.findAllByExerciseIdAndRepositoryType(programmingExercise.getId(), RepositoryType.TESTS).stream()
+                    .filter(entry -> entry.getUser() == null)).as("not logged for the tests repository").isEmpty();
         }
         finally {
             solutionRepository.deleteWorkingCopy();

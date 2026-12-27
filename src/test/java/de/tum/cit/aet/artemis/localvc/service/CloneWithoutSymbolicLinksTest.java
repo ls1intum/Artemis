@@ -37,7 +37,7 @@ class CloneWithoutSymbolicLinksTest {
         AbstractGitService.cloneWithoutSymbolicLinks(Git.cloneRepository().setURI(source.toUri().toString()).setDirectory(target.toFile()).setBranch("main"));
 
         assertThat(Files.isSymbolicLink(target.resolve("link"))).as("the link is not created").isFalse();
-        assertThat(Files.isRegularFile(target.resolve("link"))).isTrue();
+        assertThat(target.resolve("link")).isRegularFile();
         assertThat(target.resolve("Main.java")).hasContent("class Main {}");
         try (Git git = Git.open(target.toFile())) {
             assertThat(git.getRepository().getBranch()).isEqualTo("main");

@@ -45,22 +45,6 @@ public interface ComplaintResponseRepository extends ArtemisJpaRepository<Compla
     long countComplaintResponsesForExerciseIdsAndComplaintType(@Param("exerciseIds") Set<Long> exerciseIds, @Param("complaintType") ComplaintType complaintType);
 
     /**
-     * This magic method counts the number of complaints responses by complaint type associated to an exercise id
-     *
-     * @param exerciseId    - the id of the exercise we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return number of complaints response associated to exercise exerciseId
-     */
-    @Query("""
-            SELECT COUNT(DISTINCT cr)
-            FROM ComplaintResponse cr
-            WHERE cr.complaint.exerciseId = :exerciseId
-                AND cr.complaint.complaintType = :complaintType
-                AND cr.submittedTime IS NOT NULL
-            """)
-    long countComplaintResponseByExerciseIdAndComplaintTypeAndSubmittedTimeIsNotNull(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
-
-    /**
      * Delete all complaint responses that belong to the given result.
      * <p>
      * Implemented as a bulk JPQL delete (via a subquery on the complaint id) on purpose: a Spring Data derived

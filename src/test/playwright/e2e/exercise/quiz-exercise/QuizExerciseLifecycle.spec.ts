@@ -6,8 +6,9 @@ import { generateUUID, readResponseJson } from '../../../support/utils';
 import { test } from '../../../support/fixtures';
 import { expect, Page } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
+import { ExerciseType } from '../../../support/constants';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 /**
  * Helper to verify that the MC question from the template renders correctly in preview/solution views.
@@ -64,15 +65,14 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
     test.describe('Comprehensive Quiz Creation', () => {
         let createdQuizId: number | undefined;
 
-        test.afterEach('Delete created quiz', async ({ login, exerciseAPIRequests }) => {
+        test.afterEach('Delete created quiz', ({ cleanup }) => {
             if (createdQuizId) {
-                await login(admin);
-                await exerciseAPIRequests.deleteQuizExercise(createdQuizId);
+                cleanup.deleteExercise(ExerciseType.QUIZ, createdQuizId);
                 createdQuizId = undefined;
             }
         });
 
-        test('Creates quiz with MC + SA, verifies preview and solution', async ({ page, login, courseManagement, courseManagementExercises, quizExerciseCreation }) => {
+        test('Creates quiz with MC + SA, verifies preview and solution', async ({ page, login, courseManagementExercises, quizExerciseCreation }) => {
             // Visual-mode MC question + SA question + saveQuiz + two preview/solution gotos with
             // multiple per-element visibility waits exceeds 60s @fast under multi-node CI load.
             // The pivotal failure observed in run 26356320032 was `getByText(mcTitle)` missing
@@ -83,10 +83,10 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
             const quizTitle = 'LCQ' + generateUUID().substring(0, 5);
             const mcTitle = 'MC Lifecycle';
             const saTitle = 'SA Lifecycle';
-            const answerOptions = ['Correct A', 'Correct B', 'Wrong C', 'Wrong D'];
+            // Two more than the four options that a new question starts with.
+            const answerOptions = ['Correct A', 'Correct B', 'Wrong C', 'Wrong D', 'Wrong E', 'Wrong F'];
 
-            await login(admin, '/courses');
-            await courseManagement.openExercisesOfCourse(course.id!);
+            await login(admin, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.createQuizExercise();
             await quizExerciseCreation.setTitle(quizTitle);
             await quizExerciseCreation.createAndEditMultipleChoiceQuestionInVisualMode(mcTitle, answerOptions);
@@ -103,7 +103,6 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
 
             // Preview: verify both questions render fully
             await page.goto(`/course-management/${course.id}/quiz-exercises/${quiz.id}/preview`);
-            await page.waitForLoadState('domcontentloaded');
             // Title-visibility timeout extended from 15s to 30s — the preview page mounts the
             // question component lazily; under multi-node CI load the first paint can take
             // >15s. (Same fix as the DnD-preview path in QuizExerciseManagement.spec.ts.)
@@ -116,7 +115,6 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
 
             // Solution: verify both questions
             await page.goto(`/course-management/${course.id}/quiz-exercises/${quiz.id}/solution`);
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByText(mcTitle)).toBeVisible({ timeout: 30000 });
             for (const option of answerOptions) {
                 await expect(page.getByText(option, { exact: true })).toBeVisible({ timeout: 30000 });
@@ -144,12 +142,7 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
             });
         });
 
-        test.afterEach('Delete quiz', async ({ login, exerciseAPIRequests }) => {
-            if (quizExercise?.id) {
-                await login(admin);
-                await exerciseAPIRequests.deleteQuizExercise(quizExercise.id);
-            }
-        });
+        test.afterEach('Delete quiz', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.QUIZ, quizExercise?.id));
 
         test('Quiz created with competency has questions persisted and renderable', async ({ page, login }) => {
             // Verify quiz was created with questions (catches exercise_id = NULL bug)
@@ -160,7 +153,7 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
             await login(admin, `/course-management/${course.id}/quiz-exercises/${quizExercise.id}/edit`);
             const titleField = page.locator('#field_title');
             await expect(titleField).toHaveValue(quizExercise.title!, { timeout: 30000 });
-            const mcQuestionTitle = page.locator('[data-testid="mc-question-title"]');
+            const mcQuestionTitle = page.getByTestId('mc-question-title');
             // The MC question component mounts lazily after the quiz fetch; match the 30s
             // used for the title field above to avoid spurious timeouts under CI load.
             await expect(mcQuestionTitle).toBeVisible({ timeout: 30000 });
@@ -190,12 +183,7 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
             });
         });
 
-        test.afterEach('Delete quiz', async ({ login, exerciseAPIRequests }) => {
-            if (quizExercise?.id) {
-                await login(admin);
-                await exerciseAPIRequests.deleteQuizExercise(quizExercise.id);
-            }
-        });
+        test.afterEach('Delete quiz', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.QUIZ, quizExercise?.id));
 
         test('Loads quiz with MC + SA in edit view, verifies all views render correctly', async ({ page, login }) => {
             // Three gotos (edit, preview, solution) with multiple per-element visibility waits
@@ -205,7 +193,7 @@ test.describe('Quiz Exercise Lifecycle', { tag: '@fast' }, () => {
             const titleField = page.locator('#field_title');
             await expect(titleField).toHaveValue(quizExercise.title!, { timeout: 30000 });
 
-            const mcQuestionTitle = page.locator('[data-testid="mc-question-title"]');
+            const mcQuestionTitle = page.getByTestId('mc-question-title');
             await expect(mcQuestionTitle).toBeVisible({ timeout: 30000 });
             await expect(mcQuestionTitle).toHaveValue(multipleChoiceTemplate.title, { timeout: 10000 });
             const scoreField = page.locator('#score').first();

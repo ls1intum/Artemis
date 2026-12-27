@@ -19,8 +19,8 @@ describe('Team Config Form Group Component', () => {
         fixture.componentRef.setInput('exercise', exercise);
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [{ provide: TranslateService, useClass: MockTranslateService }],
         })
             .overrideTemplate(TeamConfigFormGroupComponent, '')

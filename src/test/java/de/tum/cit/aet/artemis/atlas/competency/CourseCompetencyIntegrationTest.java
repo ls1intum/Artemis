@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.atlas.competency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.AssertionsForClassTypes.within;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Clock;
@@ -279,7 +279,12 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(competency, textUnitOfLectureOne, 1));
         var url = "/api/lecture/lectures/" + textUnitOfLectureOne.getLecture().getId() + "/lecture-units/" + textUnitOfLectureOne.getId() + "/completion?completed=";
 
-        request.postWithoutLocation(url + "true", null, HttpStatus.OK, null);
+        var other = competencyUtilService.createCompetency(course);
+        competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(other, textUnitOfLectureOne, 1));
+        var refreshed = request.postWithResponseBody(url + "true&competencyId=" + competency.getId(), null, CompetencyProgress.class, HttpStatus.OK, null);
+        assertThat(refreshed.getProgress()).isEqualTo(100);
+        await().untilAsserted(() -> assertThat(competencyProgressRepository.findByCompetencyIdAndUserId(other.getId(), student.getId()))
+                .hasValueSatisfying(progress -> assertThat(progress.getProgress()).isEqualTo(100)));
         await().untilAsserted(() -> assertThat(competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), student.getId()))
                 .hasValueSatisfying(progress -> assertThat(progress.getProgress()).isEqualTo(100)));
 
@@ -495,7 +500,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldReturnCompetencyForStudent() throws Exception {
+        queryInterceptor.startQueryCount();
         super.shouldReturnCompetencyForStudent();
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select exists(") && sql.contains(" from user_course_role ")).hasSize(1);
     }
 
     @Test
@@ -721,11 +728,13 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
             lectureUnitService.setLectureUnitCompletion(attachmentVideoUnitOfLectureOne.getId(), student1.getId(), true);
 
+            queryInterceptor.startQueryCount();
             CompetencyProgress studentCompetencyProgress2 = request.get(
                     "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress?refresh=false", HttpStatus.OK,
                     CompetencyProgress.class);
 
             assertThat(studentCompetencyProgress2.getProgress()).isEqualTo(22);
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).singleElement().asString().doesNotContain(" join ");
             assertThat(studentCompetencyProgress2.getConfidence()).isEqualTo(0.75);
         }
 
@@ -1069,7 +1078,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
             var result = assertThatDb(
                     () -> request.getList("/api/atlas/courses/" + course.getId() + "/course-competencies/course-progress", HttpStatus.OK, CourseCompetencyProgressDTO.class))
-                    .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+                    .hasBeenCalledAtMostTimes(5);
 
             assertThat(result).hasSize(6).contains(new CourseCompetencyProgressDTO(secondCompetency.getId(), 2, 1, 0));
             assertThat(result).filteredOn(dto -> dto.competencyId() == courseCompetency.getId()).singleElement()

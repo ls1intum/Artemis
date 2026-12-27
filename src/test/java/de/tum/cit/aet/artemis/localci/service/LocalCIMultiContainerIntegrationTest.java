@@ -28,20 +28,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.ArgumentMatcher;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,7 +82,6 @@ import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /** End-to-end multi-container builds: one job per container, run by the in-process agent, merged into one result. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@Execution(ExecutionMode.SAME_THREAD)
 @Isolated
 class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 
@@ -103,12 +99,6 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     private static final Set<String> BEHAVIOR_TEST_NAMES = Set.of("testMergeSort()", "testUseBubbleSortForSmallList()", "testUseMergeSortForBigList()", "testBubbleSort()");
 
     private static final String RESULTS_DIRECTORY_REGEX = LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY;
-
-    // The result processing service is lazy and registers its result queue listener in @PostConstruct; without this
-    // injection the agent's results would pile up in the queue unprocessed and no result would ever finalize.
-    @SuppressWarnings("unused")
-    @Autowired
-    private LocalCIResultProcessingService localCIResultProcessingService;
 
     @Autowired
     private TestRepositoryPushService testPushService;
@@ -143,17 +133,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
     @BeforeEach
     void initRepositories() throws Exception {
-        // Classes sharing this context stop the agent's listener (init() is a no-op until resetInitializedState()) or close
-        // its services: start from empty queues and a live, unpaused agent.
-        distributedDataAccessService.getDistributedBuildJobQueue().clear();
-        distributedDataAccessService.getDistributedProcessingJobs().clear();
-        distributedDataAccessService.getDistributedBuildResultQueue().clear();
-        if (buildAgentConfiguration.getBuildExecutor() == null) {
-            buildAgentConfiguration.openBuildAgentServices();
-        }
-        sharedQueueProcessingService.resetInitializedState();
-        sharedQueueProcessingService.setPauseState(false);
-        sharedQueueProcessingService.init();
+        startIdleBuildAgent();
         studentAssignmentRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, assignmentRepositorySlug);
         commitHash = localVCLocalCITestService.commitFile(studentAssignmentRepository.workingCopyPath(), studentAssignmentRepository.workingCopy());
         studentAssignmentRepository.workingCopy().push().call();
@@ -681,21 +661,15 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     void testInstructorResultsPreservedWhenStudentContainerTimesOutEndToEnd() throws Exception {
         String instructorImage = "mc-instructor:timeout";
         String studentImage = "mc-student:timeout";
-        // The build configuration is stored apart from the exercise, so it is read after the two-container plan was saved:
-        // an instance read before would write the previous plan back together with the timeout below.
-        configureTwoContainerPlan(instructorImage, studentImage);
-        ProgrammingExerciseBuildConfig buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(programmingExercise.getId());
-        int originalTimeout = buildConfig.getTimeoutSeconds();
-        try (ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1)) {
-            mockContainerLifecycle(instructorImage, "mc-instructor-timeout");
-            mockContainerLifecycle(studentImage, "mc-student-timeout");
-            dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-instructor-timeout", RESULTS_DIRECTORY_REGEX, structuralResults());
+        // Only the student container has a short timeout: the instructor container needs its time for the real git clones.
+        configureTwoContainerPlan(instructorImage, studentImage, 5);
+        mockContainerLifecycle(instructorImage, "mc-instructor-timeout");
+        mockContainerLifecycle(studentImage, "mc-student-timeout");
+        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-instructor-timeout", RESULTS_DIRECTORY_REGEX, structuralResults());
+        CompletableFuture<Void> commandsReleased = new CompletableFuture<>();
+        mockHangingExec("mc-student-timeout", "mc-student-timeout-exec", commandsReleased);
 
-            // only the student container's commands hang past 20 s; the instructor job needs that long for its real git clones
-            buildConfig.setTimeoutSeconds(20);
-            programmingExerciseBuildConfigRepository.save(buildConfig);
-            mockHangingExec("mc-student-timeout", "mc-student-timeout-exec", scheduler);
-
+        try {
             ProgrammingExerciseStudentParticipation participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
             processNewPush();
 
@@ -714,8 +688,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
             assertThat(statusOfJobWithImage(jobs, instructorImage)).isEqualTo(BuildStatus.SUCCESSFUL);
         }
         finally {
-            buildConfig.setTimeoutSeconds(originalTimeout);
-            programmingExerciseBuildConfigRepository.save(buildConfig);
+            commandsReleased.complete(null);
         }
     }
 
@@ -752,11 +725,15 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
      * repository, the student container is scoped to the assignment repository only.
      */
     private void configureTwoContainerPlan(String instructorImage, String studentImage) throws JacksonException {
+        configureTwoContainerPlan(instructorImage, studentImage, null);
+    }
+
+    private void configureTwoContainerPlan(String instructorImage, String studentImage, @Nullable Integer studentTimeoutSeconds) throws JacksonException {
         BuildPhaseDTO instructorPhase = new BuildPhaseDTO("instructor_phase", "gradle test", BuildPhaseCondition.ALWAYS, false, List.of("build/test-results/test/*.xml"));
         BuildPhaseDTO studentPhase = new BuildPhaseDTO("student_phase", "gradle test", BuildPhaseCondition.ALWAYS, false, List.of("build/test-results/test/*.xml"));
         BuildContainerDTO instructorContainer = new BuildContainerDTO(INSTRUCTOR_CONTAINER, instructorImage, List.of(new BuildContainerRepositoryDTO(RepositoryType.TESTS)),
                 List.of(instructorPhase));
-        BuildContainerDTO studentContainer = new BuildContainerDTO(STUDENT_CONTAINER, studentImage, List.of(), List.of(studentPhase));
+        BuildContainerDTO studentContainer = new BuildContainerDTO(STUDENT_CONTAINER, studentImage, List.of(), List.of(studentPhase), studentTimeoutSeconds);
         ProgrammingExerciseBuildConfig buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(programmingExercise.getId());
         buildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(null, null, List.of(instructorContainer, studentContainer)).toBuildPlanConfiguration());
         programmingExerciseBuildConfigRepository.save(buildConfig);
@@ -808,11 +785,11 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     /**
-     * Makes every command in the given container hang for 45 seconds before completing, so the job running the
-     * container hits the instructor-configured build timeout. The delay sits inside the timed part of the job (command
+     * Makes every command in the given container hang until it is released, so the job running the container hits the
+     * instructor-configured build timeout. The delay sits inside the timed part of the job (command
      * execution), unlike an image-inspection delay, which the build timeout deliberately does not cover.
      */
-    private void mockHangingExec(String containerId, String execId, ScheduledExecutorService scheduler) {
+    private void mockHangingExec(String containerId, String execId, CompletableFuture<Void> released) {
         ExecCreateCmd execCreateCmd = mock(ExecCreateCmd.class);
         ExecCreateCmdResponse execCreateCmdResponse = mock(ExecCreateCmdResponse.class);
         when(dockerClient.execCreateCmd(eq(containerId))).thenReturn(execCreateCmd);
@@ -830,7 +807,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         when(execStartCmd.withDetach(anyBoolean())).thenReturn(execStartCmd);
         when(execStartCmd.exec(any())).thenAnswer(invocation -> {
             ResultCallback.Adapter<?> callback = invocation.getArgument(0);
-            scheduler.schedule(callback::onComplete, 45, TimeUnit.SECONDS);
+            released.thenRun(callback::onComplete);
             return null;
         });
     }

@@ -16,8 +16,8 @@ describe('Team Owner Search Component', () => {
 
     const owner = { login: 'userLogin', name: 'name' } as User;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: CourseManagementService, useClass: MockCourseManagementService },
                 { provide: TranslateService, useClass: MockTranslateService },

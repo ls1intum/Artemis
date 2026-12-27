@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { parseCsv } from '../../support/csv';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 const unknownLogin = 'no_such_user_for_the_import';
 
 /**
@@ -22,17 +22,14 @@ test.describe('Exam students CSV import and export', { tag: '@fast' }, () => {
         await login(instructor, `/course-management/${course.id}/exams/${exam.id}/students`);
     });
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test('Students are registered from a CSV file with their room and seat, and exported again', async ({ page }) => {
         const csv = ['login,room,seat', `${studentOne.username},HS1,A1`, `${studentTwo.username},HS1,A2`, `${unknownLogin},HS1,A3`].join('\n');
 
         // Import: the file is read, the report says two of three were found, and only those two are registered.
         await page.getByRole('button', { name: 'Students' }).click();
-        await page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Import from CSV' }).last().click();
+        await page.getByTestId('exam-students-menu-item').filter({ hasText: 'Import from CSV' }).last().click();
         const dialog = page.getByRole('dialog');
         await dialog.locator('#importCSV').setInputFiles({ name: 'students.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
         // The file was read: all three entries are offered for the import, whether the users exist or not.
@@ -60,7 +57,7 @@ test.describe('Exam students CSV import and export', { tag: '@fast' }, () => {
 
         // Export: the file holds the same two students with the room and seat that were imported.
         await page.getByRole('button', { name: 'Students' }).click();
-        await page.locator('[data-testid="exam-students-menu-item"]', { hasText: 'Export to CSV' }).last().click();
+        await page.getByTestId('exam-students-menu-item').filter({ hasText: 'Export to CSV' }).last().click();
         const exportDialog = page.getByRole('dialog');
         const download = page.waitForEvent('download');
         await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();

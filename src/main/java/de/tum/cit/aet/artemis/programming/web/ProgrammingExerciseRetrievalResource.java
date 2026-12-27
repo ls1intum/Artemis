@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTheiaConfigDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseRepositoryLocationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseService;
@@ -96,6 +97,8 @@ public class ProgrammingExerciseRetrievalResource {
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
     private final StudentParticipationRepository studentParticipationRepository;
@@ -119,7 +122,9 @@ public class ProgrammingExerciseRetrievalResource {
             TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, RepositoryCheckoutService repositoryCheckoutService,
             RepositoryParticipationService repositoryParticipationService, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
-            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, ProgrammingExerciseRepositoryLocationService programmingExerciseRepositoryLocationService) {
+            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, ProgrammingExerciseRepositoryLocationService programmingExerciseRepositoryLocationService,
+            SubmissionPolicyRepository submissionPolicyRepository) {
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseRepositoryLocationService = programmingExerciseRepositoryLocationService;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
@@ -217,8 +222,9 @@ public class ProgrammingExerciseRetrievalResource {
         if (withPlagiarismDetectionConfig) {
             plagiarismDetectionConfigRepository.attachTo(programmingExercise);
         }
-        // The response reports the team assignment configuration, which an exercise does not carry by itself.
+        // The response reports the team assignment configuration and the submission policy, which an exercise does not carry by itself.
         teamAssignmentConfigRepository.attachTo(programmingExercise);
+        submissionPolicyRepository.attachTo(programmingExercise);
         // Fetch grading criterion into exercise of participation
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
         programmingExercise.setGradingCriteria(gradingCriteria);

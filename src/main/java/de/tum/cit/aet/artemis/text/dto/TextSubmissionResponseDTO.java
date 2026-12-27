@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Read DTO for a {@link TextSubmission} returned to the client.
@@ -24,7 +25,8 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * encode correction-round positions for assessor-filtered exam submissions.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TextSubmissionResponseDTO(Long id, String submissionExerciseType, String text, Language language, Boolean submitted, ZonedDateTime submissionDate,
+public record TextSubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String submissionExerciseType, String text, Language language, Boolean submitted, ZonedDateTime submissionDate,
         SubmissionType type, Boolean exampleSubmission, StudentParticipationDTO participation, List<ResultDTO> results, List<TextBlockDTO> blocks) implements Serializable {
 
     /**

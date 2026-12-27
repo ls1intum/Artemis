@@ -6,7 +6,7 @@ import { expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import { EXAM_DASHBOARD_TIMEOUT } from '../../support/timeouts';
 import { generateUUID, newBrowserPage, waitForExamBuildAndTestAfterDueDate } from '../../support/utils';
-import { Exercise, ExerciseType, ProgrammingLanguage } from '../../support/constants';
+import { Exercise, ExerciseType } from '../../support/constants';
 import { ExamAssessmentPage } from '../../support/pageobjects/assessment/ExamAssessmentPage';
 import { ModelingExerciseAssessmentEditor } from '../../support/pageobjects/assessment/ModelingExerciseAssessmentEditor';
 import { ExamParticipationPage } from '../../support/pageobjects/exam/ExamParticipationPage';
@@ -24,7 +24,7 @@ import { ProgrammingExerciseTaskStatus } from '../../support/pageobjects/exam/Ex
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { SEED_COURSES } from '../../support/seedData';
 
-const course = { id: SEED_COURSES.examResults.id } as any;
+const course = SEED_COURSES.examResults;
 
 // All 4 exercise types share a single exam to avoid redundant lifecycle waits.
 // Uses test.describe.serial so that setup (beforeAll) runs once before all tests.
@@ -59,7 +59,7 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         exercises['text'] = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture: 'loremIpsum.txt' });
         exercises['programming'] = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.PROGRAMMING, {
             submission: cPartiallySuccessfulSubmission,
-            programmingLanguage: ProgrammingLanguage.C,
+            useTemplateBuildPlan: true,
             skipBuildResultCheck: true,
         });
         exercises['quiz'] = await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.QUIZ, { quizExerciseID: 0 });
@@ -102,7 +102,6 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         await expect.poll(() => new ModelingEditor(page).getModelNodeCount(exercises['modeling'].id!)).toBeGreaterThanOrEqual(3);
         await examNavigation.openOrSaveExerciseByTitle(exerciseEntries[0][1].exerciseGroup!.title!);
         await examParticipation.handInEarly();
-        await examStartEnd.pressShowSummary();
         await page.close();
     });
 
@@ -125,7 +124,7 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         // Assess text exercise
         await navigateToExerciseAssessment(page, course.id!, exam.id!, exercises['text'].id!);
         await examAssessment.addNewFeedback(7, 'Good job');
-        await examAssessment.submitTextAssessment();
+        expect((await examAssessment.submitTextAssessment()).status()).toBe(200);
 
         // Assess modeling exercise
         await navigateToExerciseAssessment(page, course.id!, exam.id!, exercises['modeling'].id!);
@@ -136,7 +135,7 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         await modelingExerciseAssessment.clickNextAssessment();
         await modelingExerciseAssessment.assessComponent(0, 'Neutral');
         await modelingExerciseAssessment.clickNextAssessment();
-        await examAssessment.submitModelingAssessment();
+        expect((await examAssessment.submitModelingAssessment()).status()).toBe(200);
 
         // Evaluate quiz exercise
         await Commands.login(page, instructor);
@@ -150,7 +149,6 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         const exercise = exercises['text'];
         await login(studentOne);
         await page.goto(`/courses/${course.id}/exams/${exam.id}`);
-        await page.waitForLoadState('domcontentloaded');
         await examParticipation.checkResultScore('70%', exercise.id!);
         await examResultsPage.checkTextExerciseContent(exercise.id!, exercise.additionalData!.textFixture!);
         await examResultsPage.checkAdditionalFeedback(exercise.id!, 7, 'Good job');
@@ -160,7 +158,6 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         const exercise = exercises['programming'];
         await login(studentOne);
         await page.goto(`/courses/${course.id}/exams/${exam.id}`);
-        await page.waitForLoadState('domcontentloaded');
         await examParticipation.checkResultScore('50%', exercise.id!);
         await examResultsPage.checkProgrammingExerciseAssessments(exercise.id!, 'Wrong', 4);
         await examResultsPage.checkProgrammingExerciseAssessments(exercise.id!, 'Correct', 4);
@@ -176,7 +173,6 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         const exercise = exercises['quiz'];
         await login(studentOne);
         await page.goto(`/courses/${course.id}/exams/${exam.id}`);
-        await page.waitForLoadState('domcontentloaded');
         await examParticipation.checkResultScore('50%', exercise.id!);
         await examResultsPage.checkQuizExerciseScore(exercise.id!, 5, 10);
         const studentAnswers = [true, false, true, false];
@@ -188,7 +184,6 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
         const exercise = exercises['modeling'];
         await login(studentOne);
         await page.goto(`/courses/${course.id}/exams/${exam.id}`);
-        await page.waitForLoadState('domcontentloaded');
         await examParticipation.checkResultScore('40%', exercise.id!);
         await examResultsPage.checkAdditionalFeedback(exercise.id!, 5, 'Good');
         await examResultsPage.checkModellingExerciseAssessment(exercise.id!, 'TestClass', 'Wrong', -1);
@@ -198,31 +193,23 @@ test.describe.serial('Exam Results', { tag: '@slow' }, () => {
     test('Check exam result overview', async ({ page, login, examAPIRequests, examResultsPage }) => {
         await login(studentOne);
         await page.goto(`/courses/${course.id}/exams/${exam.id}`);
-        await page.waitForLoadState('domcontentloaded');
         const gradeSummary = await examAPIRequests.getGradeSummary(exam, studentExam);
         await examResultsPage.checkGradeSummary(gradeSummary);
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        const examAPIRequests = new ExamAPIRequests(page);
-        await examAPIRequests.deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });
 
 async function navigateToExerciseAssessment(page: import('@playwright/test').Page, courseId: number, examId: number, exerciseId: number) {
     const url = `/course-management/${courseId}/exams/${examId}/assessment-dashboard/${exerciseId}`;
     await page.goto(url);
-    await page.waitForLoadState('domcontentloaded');
 
     // Click "I have read the instructions" to register tutor participation (persisted server-side).
     // After this, reloads will show the submissions table directly.
-    const participateButton = page.locator('[data-testid="participate-in-assessment"]');
+    const participateButton = page.getByTestId('participate-in-assessment');
     await expect(participateButton).toBeVisible({ timeout: EXAM_DASHBOARD_TIMEOUT });
     await participateButton.click();
-    const startButton = page.locator('[data-testid="start-new-assessment"]').first();
+    const startButton = page.getByTestId('start-new-assessment').first();
     await expect(startButton).toBeVisible({ timeout: EXAM_DASHBOARD_TIMEOUT });
     await startButton.click();
 }

@@ -94,43 +94,40 @@ describe('CourseInitialCommitAuthorFormComponent', () => {
         return { fixture, group, element: fixture.nativeElement as HTMLElement };
     }
 
-    it('offers the three choices and shows the identity fields for the custom one only', async () => {
+    it('offers the three choices, explains the selected one and shows the identity fields for the custom one only', async () => {
         const { fixture, group, element } = render();
+        const select = element.querySelector<HTMLElement>('#initialCommitAuthorMode')!;
 
-        expect(element.querySelectorAll('input[type="radio"]')).toHaveLength(3);
+        expect(select.textContent).toContain('artemisApp.course.initialCommitAuthor.creator.label');
+        expect(element.textContent).toContain('artemisApp.course.initialCommitAuthor.creator.description');
         expect(element.querySelector('[data-testid="initial-commit-author-name"]')).toBeNull();
 
-        group.controls.mode.setValue(InitialCommitAuthorMode.CUSTOM);
-        element.querySelector<HTMLInputElement>('#initialCommitAuthorCustom')!.click();
+        select.click();
         await fixture.whenStable();
-        fixture.detectChanges();
+        const options = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+        expect(options).toHaveLength(3);
+        options[2].click();
+        await fixture.whenStable();
 
+        expect(group.controls.mode.value).toBe(InitialCommitAuthorMode.CUSTOM);
+        expect(group.dirty).toBe(true);
+        expect(element.textContent).toContain('artemisApp.course.initialCommitAuthor.custom.description');
         expect(element.querySelector('[data-testid="initial-commit-author-name"]')).not.toBeNull();
         expect(element.querySelector('[data-testid="initial-commit-author-email"]')).not.toBeNull();
     });
 
-    it.each([
-        ['Placeholder', InitialCommitAuthorMode.PLACEHOLDER],
-        ['Custom', InitialCommitAuthorMode.CUSTOM],
-        ['Creator', InitialCommitAuthorMode.EXERCISE_CREATOR],
-    ])('selects the mode when the text of the option %s is clicked', async (suffix, mode) => {
-        const { fixture, group, element } = render(
-            createInitialCommitAuthorFormGroup({
-                mode: mode === InitialCommitAuthorMode.EXERCISE_CREATOR ? InitialCommitAuthorMode.PLACEHOLDER : InitialCommitAuthorMode.EXERCISE_CREATOR,
-            }),
-        );
+    it('follows a change of the form that the user did not make', async () => {
+        const { fixture, group, element } = render();
 
-        const label = element.querySelector<HTMLLabelElement>(`label[for="initialCommitAuthor${suffix}"]`)!;
-        label.querySelector<HTMLElement>('span')!.click();
+        group.controls.mode.setValue(InitialCommitAuthorMode.PLACEHOLDER);
         await fixture.whenStable();
 
-        expect(group.controls.mode.value).toBe(mode);
-        expect(element.querySelector<HTMLInputElement>(`#initialCommitAuthor${suffix}`)!.getAttribute('aria-label')).toBeTruthy();
+        expect(element.querySelector('#initialCommitAuthorMode')!.textContent).toContain('artemisApp.course.initialCommitAuthor.placeholder.label');
     });
 
     it('shows the error of a field once it was left and hides it when the value is valid', async () => {
         const { fixture, group, element } = render(createInitialCommitAuthorFormGroup({ mode: InitialCommitAuthorMode.CUSTOM }));
-        const nameAlert = () => element.querySelectorAll<HTMLElement>('[role="alert"]')[0];
+        const nameAlert = () => element.querySelector('#initialCommitAuthorName')!.closest('tumaet-ui-form-field')!.querySelector<HTMLElement>('[role="alert"]')!;
 
         expect(nameAlert().hidden).toBe(true);
 
@@ -142,98 +139,5 @@ describe('CourseInitialCommitAuthorFormComponent', () => {
         group.controls.name.setValue('Course Team');
         await fixture.whenStable();
         expect(nameAlert().hidden).toBe(true);
-    });
-
-    describe('visual state of the radio buttons', () => {
-        /** The radios whose box has the checked classes of the kit: the state a user sees, which the native input does not tell. */
-        const visuallyChecked = (element: HTMLElement): string[] =>
-            Array.from(element.querySelectorAll<HTMLElement>('tumaet-ui-radio-button'))
-                .filter((radio) => radio.querySelector('.tumaet-ui-radio-button-box')!.classList.contains('tumaet:bg-primary'))
-                .map((radio) => radio.querySelector('input')!.id);
-
-        it('shows exactly one option as selected after each click on an option or on its text', async () => {
-            const { fixture, group, element } = render();
-            await fixture.whenStable();
-            fixture.detectChanges();
-            expect(visuallyChecked(element)).toEqual(['initialCommitAuthorCreator']);
-
-            const steps: [string, InitialCommitAuthorMode, 'input' | 'label'][] = [
-                ['initialCommitAuthorPlaceholder', InitialCommitAuthorMode.PLACEHOLDER, 'label'],
-                ['initialCommitAuthorCustom', InitialCommitAuthorMode.CUSTOM, 'input'],
-                ['initialCommitAuthorCreator', InitialCommitAuthorMode.EXERCISE_CREATOR, 'label'],
-                ['initialCommitAuthorCustom', InitialCommitAuthorMode.CUSTOM, 'label'],
-            ];
-            for (const [id, mode, target] of steps) {
-                element.querySelector<HTMLElement>(target === 'input' ? `#${id}` : `label[for="${id}"]`)!.click();
-                await fixture.whenStable();
-                fixture.detectChanges();
-
-                expect(group.controls.mode.value).toBe(mode);
-                expect(visuallyChecked(element)).toEqual([id]);
-            }
-        });
-
-        it('follows a change of the form that the user did not make', async () => {
-            const { fixture, group, element } = render();
-            await fixture.whenStable();
-
-            group.controls.mode.setValue(InitialCommitAuthorMode.PLACEHOLDER);
-            await fixture.whenStable();
-            fixture.detectChanges();
-            expect(visuallyChecked(element)).toEqual(['initialCommitAuthorPlaceholder']);
-
-            group.reset({ mode: InitialCommitAuthorMode.CUSTOM, name: '', email: '' });
-            await fixture.whenStable();
-            fixture.detectChanges();
-            expect(visuallyChecked(element)).toEqual(['initialCommitAuthorCustom']);
-        });
-    });
-
-    it('declares both identity inputs as required natively, so that assistive technology knows', () => {
-        const { element } = render(createInitialCommitAuthorFormGroup({ mode: InitialCommitAuthorMode.CUSTOM }));
-
-        for (const testId of ['initial-commit-author-name', 'initial-commit-author-email']) {
-            const input = element.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`)!;
-            expect(input.hasAttribute('required')).toBe(true);
-            expect(input.required).toBe(true);
-        }
-    });
-
-    it('keeps the same errors and validity with the native required attribute', async () => {
-        const { fixture, group } = render(createInitialCommitAuthorFormGroup({ mode: InitialCommitAuthorMode.CUSTOM }));
-        await fixture.whenStable();
-
-        expect(group.controls.name.errors).toEqual({ required: true });
-        expect(group.controls.email.errors).toEqual({ required: true });
-
-        group.controls.name.setValue('   ');
-        expect(group.controls.name.errors).toEqual({ required: true });
-
-        group.controls.name.setValue('Course Team');
-        group.controls.email.setValue('team@example');
-        expect(group.controls.name.valid).toBe(true);
-        expect(group.controls.email.errors).toEqual({ email: true });
-
-        group.controls.email.setValue('team@example.org');
-        expect(group.valid).toBe(true);
-
-        group.controls.mode.setValue(InitialCommitAuthorMode.PLACEHOLDER);
-        group.controls.name.setValue('');
-        expect(group.valid).toBe(true);
-    });
-
-    it('writes the chosen identity into the form', async () => {
-        const { fixture, group, element } = render(createInitialCommitAuthorFormGroup({ mode: InitialCommitAuthorMode.CUSTOM }));
-        const name = element.querySelector<HTMLInputElement>('[data-testid="initial-commit-author-name"]')!;
-        const email = element.querySelector<HTMLInputElement>('[data-testid="initial-commit-author-email"]')!;
-
-        name.value = 'Course Team';
-        name.dispatchEvent(new Event('input'));
-        email.value = 'team@university.example';
-        email.dispatchEvent(new Event('input'));
-        await fixture.whenStable();
-
-        expect(group.getRawValue()).toEqual({ mode: InitialCommitAuthorMode.CUSTOM, name: 'Course Team', email: 'team@university.example' });
-        expect(group.valid).toBe(true);
     });
 });

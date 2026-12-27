@@ -139,12 +139,9 @@ public class ExamSubmissionService {
 
         // Only overlapping supervised attempts need another read. Check the attempt that owns the actual save target,
         // even if it is already closed. Another attempt must never authorize a write to that participation.
-        var owners = studentExamRepository.findAttemptIdsForLatestParticipation(user.getId(), exam.getId(), exerciseId);
-        if (!owners.isEmpty()) {
-            if (owners.size() > 1) {
-                throw new AccessForbiddenException("The participation belongs to multiple student exams.");
-            }
-            return submissionGates.stream().filter(gate -> owners.contains(gate.studentExamId())).findFirst();
+        var owner = studentExamRepository.findAttemptIdForLatestParticipation(user.getId(), exam.getId(), exerciseId);
+        if (owner.isPresent()) {
+            return submissionGates.stream().filter(gate -> owner.get().equals(gate.studentExamId())).findFirst();
         }
 
         // Late starts have no participation yet. A handed-in attempt with the same exercise makes an unlinked save ambiguous.

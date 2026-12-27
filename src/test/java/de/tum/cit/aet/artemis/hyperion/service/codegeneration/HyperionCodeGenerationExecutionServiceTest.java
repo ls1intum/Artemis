@@ -606,14 +606,18 @@ class HyperionCodeGenerationExecutionServiceTest {
     }
 
     @Test
-    void cleanupRepository_withNullRepository_doesNotThrow() {
+    void cleanupRepository_withNullRepository_resetsNothing() {
         ReflectionTestUtils.invokeMethod(service, "cleanupRepository", null, "commit-hash");
+
+        verify(gitService, never()).resetToOriginHead(any());
     }
 
     @Test
-    void cleanupRepository_withNullCommitHash_doesNotThrow() {
+    void cleanupRepository_withNullCommitHash_resetsNothing() {
         Repository mockRepository = mock(Repository.class);
         ReflectionTestUtils.invokeMethod(service, "cleanupRepository", mockRepository, null);
+
+        verify(gitService, never()).resetToOriginHead(any());
     }
 
     @Test

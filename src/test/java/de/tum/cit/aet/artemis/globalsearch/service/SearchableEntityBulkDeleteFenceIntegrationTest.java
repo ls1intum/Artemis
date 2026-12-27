@@ -28,7 +28,7 @@ import de.tum.cit.aet.artemis.globalsearch.domain.WeaviateOutboxOrigin;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureUnitSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.repository.WeaviateOutboxRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityEmbeddingClient;
-import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 import io.weaviate.client6.v1.api.WeaviateClient;
 import io.weaviate.client6.v1.api.collections.Property;
 import io.weaviate.client6.v1.api.collections.VectorConfig;
@@ -41,7 +41,7 @@ import io.weaviate.client6.v1.api.collections.VectorConfig;
  * collection nor the running dispatcher is involved.
  */
 @EnabledIf("isWeaviateEnabled")
-class SearchableEntityBulkDeleteFenceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
+class SearchableEntityBulkDeleteFenceIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
     private static final String COLLECTION_PREFIX = "FenceTest_";
 

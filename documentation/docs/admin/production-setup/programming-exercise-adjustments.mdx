@@ -58,6 +58,10 @@ by placing a `templates/` directory with the same structure next to the Artemis 
 Files that are present in the file system will be used, if a file is not present in the file system,
 it is loaded from the classpath (e.g. the `.war` archive).
 
+If you customize the Ares policy for Java exercises, also override `templates/java/test/stageSecurityPolicy.yaml`
+under `artemis.template-path` for sequential tests. Artemis uses this template for both Maven and Gradle.
+Keep the structural and behavior sections separate so each policy lists only the classes compiled for that stage.
+Without this override, new sequential exercises use the permissions in the bundled stage template.
 
 ### Jenkins Template
 

@@ -8,7 +8,6 @@ import {
     CompetencyExerciseLink,
     CompetencyImportResponseDTO,
     CompetencyLectureUnitLink,
-    CompetencyProgress,
     CompetencyRelation,
     CompetencyRelationType,
     CompetencyWithTailRelationDTO,
@@ -26,17 +25,15 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { MockExerciseService } from 'test/helpers/mocks/service/mock-exercise.service';
 import { PrerequisiteService } from 'app/atlas/manage/services/prerequisite.service';
 import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
-import { CompetencyProgressDTO, CompetencyWithTailRelationResponseDTO, CourseCompetencyResponseDTO, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CompetencyWithTailRelationResponseDTO, CourseCompetencyResponseDTO, toPrerequisite } from 'app/atlas/shared/dto/course-competency-response.dto';
 
 describe('PrerequisiteService', () => {
     let prerequisiteService: PrerequisiteService;
     let httpTestingController: HttpTestingController;
     let defaultPrerequisiteDtos: CourseCompetencyResponseDTO[];
     let defaultPrerequisites: Prerequisite[];
-    let defaultCompetencyProgress: CompetencyProgress;
     let defaultCompetencyCourseProgress: CourseCompetencyProgress;
     let expectedResultCompetency: any;
-    let expectedResultCompetencyProgress: any;
     let expectedResultCompetencyCourseProgress: any;
     let resultImportAll: HttpResponse<CompetencyWithTailRelationDTO[]>;
     let resultImportBulk: HttpResponse<CompetencyWithTailRelationDTO[]>;
@@ -55,14 +52,12 @@ describe('PrerequisiteService', () => {
             ],
         });
         expectedResultCompetency = {} as HttpResponse<Competency>;
-        expectedResultCompetencyProgress = {} as HttpResponse<CompetencyProgress>;
 
         prerequisiteService = TestBed.inject(PrerequisiteService);
         httpTestingController = TestBed.inject(HttpTestingController);
 
         defaultPrerequisiteDtos = [{ id: 0, title: 'title', description: 'description', type: CourseCompetencyType.PREREQUISITE } as CourseCompetencyResponseDTO];
         defaultPrerequisites = defaultPrerequisiteDtos.map((dto) => toPrerequisite(dto));
-        defaultCompetencyProgress = { progress: 20, confidence: 50 } as CompetencyProgress;
         defaultCompetencyCourseProgress = { competencyId: 0, numberOfStudents: 8, numberOfMasteredStudents: 5, averageStudentScore: 90 } as CourseCompetencyProgress;
     });
 
@@ -91,19 +86,6 @@ describe('PrerequisiteService', () => {
         req.flush(returnedFromService);
 
         expect(expectedResultCompetency.body).toEqual(defaultPrerequisites);
-    });
-
-    it('should get individual progress for a competency', () => {
-        const returnedFromService: CompetencyProgressDTO = { ...defaultCompetencyProgress };
-        prerequisiteService
-            .getProgress(1, 1)
-            .pipe(take(1))
-            .subscribe((resp) => (expectedResultCompetencyProgress = resp));
-
-        const req = httpTestingController.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
-
-        expect(expectedResultCompetencyProgress.body).toEqual(defaultCompetencyProgress);
     });
 
     it('should get course progress for a competency', () => {

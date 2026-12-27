@@ -36,11 +36,11 @@ describe('PrerequisiteFormComponent', () => {
     };
     let originalResizeObserver: typeof ResizeObserver | undefined;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         originalResizeObserver = globalThis.ResizeObserver;
         courseCompetencyServiceMock.getCourseCompetencyTitles.mockReturnValue(of(new HttpResponse({ body: [] })));
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [CompetencyFormComponent, ReactiveFormsModule],
             providers: [
                 { provide: PrerequisiteService, useValue: prerequisiteServiceMock },

@@ -1,6 +1,6 @@
 import dayjs, { Dayjs } from 'dayjs';
 import { Exercise, ExerciseType } from '../../support/constants';
-import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, tutor, users } from '../../support/users';
+import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, tutor } from '../../support/users';
 import { Page, expect } from '@playwright/test';
 
 import { Course } from 'app/course/shared/entities/course.model';
@@ -21,16 +21,7 @@ import { SEED_COURSES } from '../../support/seedData';
 import { expectComplaintAreaLayout, expectComplaintBox, expectExamSummaryLayout, expectQuietRating } from '../../support/examLayoutAssertions';
 import { expectInside, expectScrollPositionKept, forEachViewport } from '../../support/layout';
 
-const course = { id: SEED_COURSES.examAssessment.id } as any;
-let studentOneName: string;
-
-test.beforeAll('Get student name', async ({ browser }) => {
-    const page = await newBrowserPage(browser);
-    await Commands.login(page, admin);
-    studentOneName = (await users.getUserInfo(studentOne.username, page)).name!;
-    await page.close();
-});
-
+const course = SEED_COURSES.examAssessment;
 test.describe('Exam assessment', () => {
     test.describe.serial('Programming exercise assessment', { tag: '@slow' }, () => {
         // Preparing an exam and initial participation can exceed 90s on loaded local CI-like runs
@@ -58,7 +49,7 @@ test.describe('Exam assessment', () => {
         }) => {
             test.slow();
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentOneName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentOne.displayName!);
             await waitForExamBuildAndTestAfterDueDate(exam, page);
             await login(tutor);
             await startAssessing(course.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT, examManagement, courseAssessment, exerciseAssessment);
@@ -100,12 +91,7 @@ test.describe('Exam assessment', () => {
             );
         });
 
-        test.afterAll('Delete exam', async ({ browser }) => {
-            const page = await newBrowserPage(browser);
-            await Commands.login(page, admin);
-            await new ExamAPIRequests(page).deleteExam(exam);
-            await page.close();
-        });
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test.describe.serial('Modeling exercise assessment', { tag: '@slow' }, () => {
@@ -117,7 +103,6 @@ test.describe('Exam assessment', () => {
         });
 
         test('Assess a modeling exercise submission', async ({
-            page,
             login,
             examManagement,
             modelingExerciseAssessment,
@@ -127,7 +112,7 @@ test.describe('Exam assessment', () => {
             exerciseAssessment,
         }) => {
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentOneName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentOne.displayName!);
             await login(tutor);
             await startAssessing(course.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT, examManagement, courseAssessment, exerciseAssessment);
             await modelingExerciseAssessment.addNewFeedback(5, 'Good');
@@ -176,12 +161,7 @@ test.describe('Exam assessment', () => {
             await handleComplaint(course, exam, true, ExerciseType.MODELING, page, studentAssessment, examManagement, examAssessment, courseAssessment, exerciseAssessment, false);
         });
 
-        test.afterAll('Delete exam', async ({ browser }) => {
-            const page = await newBrowserPage(browser);
-            await Commands.login(page, admin);
-            await new ExamAPIRequests(page).deleteExam(exam);
-            await page.close();
-        });
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test.describe.serial('Text exercise assessment', { tag: '@slow' }, () => {
@@ -192,9 +172,9 @@ test.describe('Exam assessment', () => {
             exam = await prepareEndedExam(course, ExerciseType.TEXT, page, 2);
         });
 
-        test('Assess a text exercise submission', async ({ page, login, examManagement, examAssessment, examParticipation, courseAssessment, exerciseAssessment }) => {
+        test('Assess a text exercise submission', async ({ login, examManagement, examAssessment, examParticipation, courseAssessment, exerciseAssessment }) => {
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentOneName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentOne.displayName!);
             await login(tutor);
             await startAssessing(course.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT, examManagement, courseAssessment, exerciseAssessment);
             await examAssessment.addNewFeedback(7, 'Good job');
@@ -238,12 +218,7 @@ test.describe('Exam assessment', () => {
             });
         });
 
-        test.afterAll('Delete exam', async ({ browser }) => {
-            const page = await newBrowserPage(browser);
-            await Commands.login(page, admin);
-            await new ExamAPIRequests(page).deleteExam(exam);
-            await page.close();
-        });
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test.describe.serial('File upload exercise assessment', { tag: '@slow' }, () => {
@@ -255,7 +230,6 @@ test.describe('Exam assessment', () => {
         });
 
         test('Assess a file upload exercise submission', async ({
-            page,
             login,
             examAPIRequests,
             examManagement,
@@ -266,7 +240,7 @@ test.describe('Exam assessment', () => {
             exerciseAssessment,
         }) => {
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentOneName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentOne.displayName!);
             const [{ exercises }] = await examAPIRequests.getExerciseGroups(exam);
             const fileUploadExerciseId = exercises![0].id!;
             await login(tutor);
@@ -305,12 +279,7 @@ test.describe('Exam assessment', () => {
             await examParticipation.checkResultScore('90%');
         });
 
-        test.afterAll('Delete exam', async ({ browser }) => {
-            const page = await newBrowserPage(browser);
-            await Commands.login(page, admin);
-            await new ExamAPIRequests(page).deleteExam(exam);
-            await page.close();
-        });
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test.describe('Quiz exercise assessment', { tag: '@slow' }, () => {
@@ -323,24 +292,18 @@ test.describe('Exam assessment', () => {
 
         test('Assesses quiz automatically', async ({ page, login, examManagement, courseAssessment, examParticipation }) => {
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentOneName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentOne.displayName!);
             // The exam is already over including its grace period, so the evaluate button is enabled on load; its disabled state
             // is computed once during component init and not re-evaluated.
             await page.goto(`/course-management/${course.id}/exams/${exam.id}/assessment-dashboard`);
-            await page.waitForLoadState('domcontentloaded');
             const response = await courseAssessment.clickEvaluateQuizzes();
             expect(response.status()).toBe(200);
-            await examManagement.checkQuizSubmission(course.id!, exam.id!, studentOneName, '[5 / 10 Points] 50%');
+            await examManagement.checkQuizSubmission(course.id!, exam.id!, studentOne.displayName!, '[5 / 10 Points] 50%');
             await login(studentOne, `/courses/${course.id}/exams/${exam.id}`);
             await examParticipation.checkResultScore('50%');
         });
 
-        test.afterAll('Delete exam', async ({ browser }) => {
-            const page = await newBrowserPage(browser);
-            await Commands.login(page, admin);
-            await new ExamAPIRequests(page).deleteExam(exam);
-            await page.close();
-        });
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 });
 
@@ -348,7 +311,7 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
     // Both rounds are assessed here, so the block needs room for the exam to end plus two assessments.
     test.describe.configure({ timeout: 240_000 });
 
-    const dashboardCourse = { id: SEED_COURSES.examAssessment.id } as any;
+    const dashboardCourse = SEED_COURSES.examAssessment;
     let exam: Exam;
     let exerciseId: number;
     let exerciseGroupId: number;
@@ -365,11 +328,11 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
 
     test('Dashboard offers only the first round until the second correction is enabled', async ({ page, login, examManagement, courseAssessment, exerciseAssessment }) => {
         await login(instructor);
-        await examManagement.verifySubmitted(dashboardCourse.id!, exam.id!, studentOneName);
+        await examManagement.verifySubmitted(dashboardCourse.id!, exam.id!, studentOne.displayName!);
 
         await login(tutor);
-        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT);
-        await courseAssessment.clickExerciseDashboardButton(0, EXAM_DASHBOARD_TIMEOUT);
+        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!);
+        await courseAssessment.clickExerciseDashboardButton(0);
         await exerciseAssessment.clickHaveReadInstructionsButton();
 
         // Both headings are always rendered for a two-round exam; what the second correction gates is the submissions
@@ -378,8 +341,8 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
         await expect(page.getByRole('heading', { name: /Correction Round: 2/ })).toBeVisible();
         await expect(page.getByText('This correction round is not yet enabled.')).toHaveCount(1);
         // Nothing is assessed yet, so the first round has a submission on offer and no assessed row.
-        await expect(page.locator('[data-testid="start-new-assessment"]')).toHaveCount(1);
-        await expect(page.locator('[data-testid="open-assessment"]')).toHaveCount(0);
+        await expect(page.getByTestId('start-new-assessment')).toHaveCount(1);
+        await expect(page.getByTestId('open-assessment')).toHaveCount(0);
     });
 
     test('First round assessment shows up on the dashboard and opens the second round', async ({
@@ -397,12 +360,12 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
         expect(response.status()).toBe(200);
 
         // Back on the dashboard the assessed submission is listed for round 1 with the score the tutor gave.
-        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT);
-        await courseAssessment.clickExerciseDashboardButton(0, EXAM_DASHBOARD_TIMEOUT);
-        await expect(page.locator('[data-testid="open-assessment"]')).toHaveCount(1);
+        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!);
+        await courseAssessment.clickExerciseDashboardButton(0);
+        await expect(page.getByTestId('open-assessment')).toHaveCount(1);
         await expect(page.getByText('60%').first()).toBeVisible();
         // The first round has nothing left to hand out, and the second round is still not enabled.
-        await expect(page.locator('[data-testid="start-new-assessment"]')).toHaveCount(0);
+        await expect(page.getByTestId('start-new-assessment')).toHaveCount(0);
         await expect(page.getByText('This correction round is not yet enabled.')).toHaveCount(1);
     });
 
@@ -416,8 +379,8 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
         exerciseAssessment,
     }) => {
         await login(instructor);
-        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT);
-        await courseAssessment.clickExerciseDashboardButton(0, EXAM_DASHBOARD_TIMEOUT);
+        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!);
+        await courseAssessment.clickExerciseDashboardButton(0);
         await exerciseAssessment.toggleSecondCorrectionRound();
         // The round sections only render for someone who has confirmed the instructions, so that comes before asserting.
         await exerciseAssessment.clickHaveReadInstructionsButton();
@@ -426,7 +389,7 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
         // submission the tutor already assessed.
         await expect(page.getByText('This correction round is not yet enabled.')).toHaveCount(0);
         await expect(page.getByRole('heading', { name: /Correction Round: 2/ })).toBeVisible();
-        await expect(page.locator('[data-testid="start-new-assessment"]')).toHaveCount(1);
+        await expect(page.getByTestId('start-new-assessment')).toHaveCount(1);
 
         await exerciseAssessment.clickStartNewAssessment();
         await examAssessment.fillFeedback(9, 'Second corrector');
@@ -435,17 +398,17 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
 
         // The dashboard lists what the signed-in corrector assessed, so the instructor sees their second round only,
         // with the score they gave.
-        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT);
-        await courseAssessment.clickExerciseDashboardButton(0, EXAM_DASHBOARD_TIMEOUT);
+        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!);
+        await courseAssessment.clickExerciseDashboardButton(0);
         await expect(page.getByRole('heading', { name: /Correction Round: 2/ })).toBeVisible();
-        await expect(page.locator('[data-testid="open-assessment"]')).toHaveCount(1);
+        await expect(page.getByTestId('open-assessment')).toHaveCount(1);
         await expect(page.getByText('90%').first()).toBeVisible();
 
         // The tutor still sees their own first round with the score they gave, so the second round did not overwrite it.
         await login(tutor);
-        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT);
-        await courseAssessment.clickExerciseDashboardButton(0, EXAM_DASHBOARD_TIMEOUT);
-        await expect(page.locator('[data-testid="open-assessment"]')).toHaveCount(1);
+        await examManagement.openAssessmentDashboard(dashboardCourse.id!, exam.id!);
+        await courseAssessment.clickExerciseDashboardButton(0);
+        await expect(page.getByTestId('open-assessment')).toHaveCount(1);
         await expect(page.getByText('60%').first()).toBeVisible();
         // The student is shown the second corrector's result, not the first one.
         await login(studentOne, `/courses/${dashboardCourse.id}/exams/${exam.id}`);
@@ -456,9 +419,8 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
         await login(instructor);
         // The participation table renders one set of assessment actions per correction round of the exam.
         await page.goto(`/course-management/${dashboardCourse.id}/exams/${exam.id}/exercise-groups/${exerciseGroupId}/text-exercises/${exerciseId}/participations`);
-        await page.waitForLoadState('domcontentloaded');
 
-        const studentRow = page.locator('tr', { hasText: studentOneName });
+        const studentRow = page.locator('tr', { hasText: studentOne.displayName! });
         await expect(studentRow).toBeVisible({ timeout: EXAM_DASHBOARD_TIMEOUT });
 
         // Both rounds are assessed, so each round offers to open its own assessment rather than to start one. Getting
@@ -476,10 +438,8 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
     test('Exam scores page reports both correction rounds', async ({ page, login, examManagement, examAPIRequests }) => {
         await login(instructor);
         await page.goto(`/course-management/${dashboardCourse.id}/exams/${exam.id}`);
-        await page.waitForLoadState('domcontentloaded');
         await examManagement.openScoresPage();
         await page.waitForURL(`**/exams/${exam.id}/scores`);
-        await page.waitForLoadState('domcontentloaded');
 
         // The two extra column groups only render once a second correction has been started.
         await expect(page.getByText('First correction', { exact: true })).toBeVisible();
@@ -503,18 +463,13 @@ test.describe.serial('Exam assessment dashboard and scores across two correction
         await expect(studentRow.getByText('9', { exact: true }).first()).toBeVisible();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });
 
 test.describe.serial('Cancelling one correction round leaves the other one alone', { tag: '@slow' }, () => {
     test.describe.configure({ timeout: 240_000 });
 
-    const cancelCourse = { id: SEED_COURSES.examAssessment.id } as any;
+    const cancelCourse = SEED_COURSES.examAssessment;
     let exam: Exam;
     let exerciseId: number;
     let exerciseGroupId: number;
@@ -528,9 +483,9 @@ test.describe.serial('Cancelling one correction round leaves the other one alone
         exerciseGroupId = exerciseGroup.id!;
     });
 
-    test('First round is assessed and the second one is left as a draft', async ({ page, login, examAssessment, examManagement, courseAssessment, exerciseAssessment }) => {
+    test('First round is assessed and the second one is left as a draft', async ({ login, examAssessment, examManagement, courseAssessment, exerciseAssessment }) => {
         await login(instructor);
-        await examManagement.verifySubmitted(cancelCourse.id!, exam.id!, studentOneName);
+        await examManagement.verifySubmitted(cancelCourse.id!, exam.id!, studentOne.displayName!);
 
         // The tutor finishes the first round.
         await login(tutor);
@@ -548,9 +503,8 @@ test.describe.serial('Cancelling one correction round leaves the other one alone
     test('Participation table offers to continue and to cancel only the round that is a draft', async ({ page, login }) => {
         await login(instructor);
         await page.goto(`/course-management/${cancelCourse.id}/exams/${exam.id}/exercise-groups/${exerciseGroupId}/text-exercises/${exerciseId}/participations`);
-        await page.waitForLoadState('domcontentloaded');
 
-        const studentRow = page.locator('tr', { hasText: studentOneName });
+        const studentRow = page.locator('tr', { hasText: studentOne.displayName! });
         await expect(studentRow).toBeVisible({ timeout: EXAM_DASHBOARD_TIMEOUT });
 
         // The finished first round can be opened and cannot be cancelled.
@@ -566,9 +520,8 @@ test.describe.serial('Cancelling one correction round leaves the other one alone
     test('Cancelling the second round releases it and keeps the first round assessed', async ({ page, login }) => {
         await login(instructor);
         await page.goto(`/course-management/${cancelCourse.id}/exams/${exam.id}/exercise-groups/${exerciseGroupId}/text-exercises/${exerciseId}/participations`);
-        await page.waitForLoadState('domcontentloaded');
 
-        const studentRow = page.locator('tr', { hasText: studentOneName });
+        const studentRow = page.locator('tr', { hasText: studentOne.displayName! });
         await expect(studentRow).toBeVisible({ timeout: EXAM_DASHBOARD_TIMEOUT });
 
         // Cancelling asks for confirmation, and a dialog nobody answers is dismissed, which would cancel nothing.
@@ -585,18 +538,13 @@ test.describe.serial('Cancelling one correction round leaves the other one alone
         await expect(studentRow.getByText('60%')).toBeVisible();
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });
 
-test.describe.serial('A test run of an exam with two correction rounds', { tag: '@slow' }, () => {
+test.describe('A test run of an exam with two correction rounds', { tag: '@slow' }, () => {
     test.describe.configure({ timeout: 180_000 });
 
-    const testRunCourse = { id: SEED_COURSES.examAssessment.id } as any;
+    const testRunCourse = SEED_COURSES.examAssessment;
     let exam: Exam;
     let exerciseId: number;
 
@@ -611,25 +559,19 @@ test.describe.serial('A test run of an exam with two correction rounds', { tag: 
         await login(instructor);
         // The dashboard of a test run lives on its own route, which is what tells the page it is a test run.
         await page.goto(`/course-management/${testRunCourse.id}/exams/${exam.id}/test-assessment-dashboard/${exerciseId}`);
-        await page.waitForLoadState('domcontentloaded');
 
         // A test run is a dry run for the instructor, so a second corrector never enters the picture: the toggle that
         // enables the round is not offered, and no round hands out submissions.
+        await expect(page.getByTestId('test-run-instructions')).toBeVisible();
         await expect(page.getByTestId('toggle-second-correction')).toHaveCount(0);
-        await expect(page.locator('[data-testid="start-new-assessment"]')).toHaveCount(0);
+        await expect(page.getByTestId('start-new-assessment')).toHaveCount(0);
         await expect(page.getByText('This correction round is not yet enabled.')).toHaveCount(0);
         // The regular dashboard of the same exercise does offer the toggle, so the difference is the test run itself.
         await page.goto(`/course-management/${testRunCourse.id}/exams/${exam.id}/assessment-dashboard/${exerciseId}`);
-        await page.waitForLoadState('domcontentloaded');
         await expect(page.getByTestId('toggle-second-correction')).toHaveCount(1);
     });
 
-    test.afterAll('Delete exam', async ({ browser }) => {
-        const page = await newBrowserPage(browser);
-        await Commands.login(page, admin);
-        await new ExamAPIRequests(page).deleteExam(exam);
-        await page.close();
-    });
+    test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });
 
 test.describe('Exam grading', { tag: '@slow' }, () => {
@@ -644,7 +586,6 @@ test.describe('Exam grading', { tag: '@slow' }, () => {
         test('Set exam gradings', async ({ login, page, examManagement, examGrading }) => {
             await login(instructor);
             await page.goto(`/course-management/${course.id}/exams/${exam.id}`);
-            await page.waitForLoadState('domcontentloaded');
             await examManagement.openGradingKey();
             await examGrading.addGradeStep(40, '5.0');
             await examGrading.addGradeStep(15, '4.0');
@@ -656,9 +597,9 @@ test.describe('Exam grading', { tag: '@slow' }, () => {
             await page.locator('button[deletequestion="artemisApp.gradingSystem.deleteQuestion"]').waitFor({ state: 'visible' });
         });
 
-        test('Check student grade', async ({ page, login, examManagement, examAssessment, examParticipation, courseAssessment, exerciseAssessment }) => {
+        test('Check student grade', async ({ login, examManagement, examAssessment, examParticipation, courseAssessment, exerciseAssessment }) => {
             await login(instructor);
-            await examManagement.verifySubmitted(course.id!, exam.id!, studentOneName);
+            await examManagement.verifySubmitted(course.id!, exam.id!, studentOne.displayName!);
             await login(tutor);
             await startAssessing(course.id!, exam.id!, EXAM_DASHBOARD_TIMEOUT, examManagement, courseAssessment, exerciseAssessment);
             await examAssessment.addNewFeedback(7, 'Good job');
@@ -669,12 +610,7 @@ test.describe('Exam grading', { tag: '@slow' }, () => {
             await examParticipation.verifyGradingKeyOnFinalPage('2.0');
         });
 
-        test.afterAll('Delete exam', async ({ browser }) => {
-            const page = await newBrowserPage(browser);
-            await Commands.login(page, admin);
-            await new ExamAPIRequests(page).deleteExam(exam);
-            await page.close();
-        });
+        test.afterAll('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 });
 
@@ -750,10 +686,8 @@ test.describe('Exam statistics', { tag: '@slow' }, () => {
     test('Check exam statistics', async ({ login, page, examManagement, examAPIRequests }) => {
         await login(instructor);
         await page.goto(`/course-management/${course.id}/exams/${exam.id}`);
-        await page.waitForLoadState('domcontentloaded');
         await examManagement.openScoresPage();
         await page.waitForURL(`**/exams/${exam.id}/scores`);
-        await page.waitForLoadState('domcontentloaded');
         const examScores = new ExamScoresPage(page);
         await examScores.checkExamStatistics(examStatisticsSample.statistics);
         await examScores.checkGradeDistributionChart(examStatisticsSample.gradingScale.gradeSteps.length);
@@ -765,9 +699,7 @@ test.describe('Exam statistics', { tag: '@slow' }, () => {
         examScores.checkExportedResults(exported, scores.studentResults);
     });
 
-    test.afterEach('Delete exam', async ({ examAPIRequests }) => {
-        await examAPIRequests.deleteExam(exam);
-    });
+    test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
 });
 
 async function handleComplaint(

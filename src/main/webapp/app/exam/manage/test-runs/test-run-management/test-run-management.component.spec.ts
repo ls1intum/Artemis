@@ -45,8 +45,8 @@ describe('Test Run Management Component', () => {
     ];
     const route = { snapshot: { paramMap: convertToParamMap({ courseId: course.id, examId: exam.id }) } } as any as ActivatedRoute;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
                 provideHttpClientTesting(),
@@ -56,20 +56,18 @@ describe('Test Run Management Component', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 // the delete button directive injects the shared dialog service
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                fixture = TestBed.createComponent(TestRunManagementComponent);
-                component = fixture.componentInstance;
-                examManagementService = TestBed.inject(ExamManagementService);
-                studentExamApi = TestBed.inject(StudentExamApi);
-                accountService = TestBed.inject(AccountService);
-                vi.spyOn(examManagementService, 'find').mockReturnValue(of(exam));
-                vi.spyOn(studentExamApi, 'findAllTestRunsForExam').mockReturnValue(of(studentExams));
-                userSpy = vi.spyOn(accountService, 'identity').mockReturnValue(Promise.resolve(user));
-                vi.spyOn(accountService, 'isAtLeastInstructorInCourse').mockReturnValue(true);
-                vi.spyOn(studentExamApi, 'deleteTestRun').mockReturnValue(of(undefined));
-            });
+        }).compileComponents();
+
+        fixture = TestBed.createComponent(TestRunManagementComponent);
+        component = fixture.componentInstance;
+        examManagementService = TestBed.inject(ExamManagementService);
+        studentExamApi = TestBed.inject(StudentExamApi);
+        accountService = TestBed.inject(AccountService);
+        vi.spyOn(examManagementService, 'find').mockReturnValue(of(exam));
+        vi.spyOn(studentExamApi, 'findAllTestRunsForExam').mockReturnValue(of(studentExams));
+        userSpy = vi.spyOn(accountService, 'identity').mockReturnValue(Promise.resolve(user));
+        vi.spyOn(accountService, 'isAtLeastInstructorInCourse').mockReturnValue(true);
+        vi.spyOn(studentExamApi, 'deleteTestRun').mockReturnValue(of(undefined));
     });
 
     const projectedViews: EmbeddedViewRef<unknown>[] = [];

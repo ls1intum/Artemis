@@ -567,7 +567,8 @@ public class LocalCIResultProcessingService {
 
             if (programmingExerciseBuildStatisticsOpt.isEmpty()) {
                 // create the database row if it does not exist
-                var programmingExerciseBuildStatistics = new ProgrammingExerciseBuildStatistics(exerciseId, averageDuration, buildStatisticsDto.buildCountWhenUpdated());
+                var programmingExerciseBuildStatistics = new ProgrammingExerciseBuildStatistics(programmingExerciseRepository.getReferenceById(exerciseId), averageDuration,
+                        buildStatisticsDto.buildCountWhenUpdated());
                 try {
                     programmingExerciseBuildStatisticsRepository.save(programmingExerciseBuildStatistics);
                 }

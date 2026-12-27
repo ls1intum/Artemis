@@ -50,8 +50,9 @@ export function getBreakdownResource(params: Signal<GetBreakdownParams>): HttpRe
         appendQueryParam(searchParams, 'to', queryParams.to);
         appendQueryParam(searchParams, 'dimension', queryParams.dimension);
         appendQueryParam(searchParams, 'aiSelection', queryParams.aiSelection);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/iris/admin/dashboard/breakdown${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/iris/admin/dashboard/breakdown${query}`;
     });
 }
 
@@ -88,8 +89,9 @@ export function getOverviewResource(params: Signal<GetOverviewParams>): HttpReso
         appendQueryParam(searchParams, 'from', queryParams.from);
         appendQueryParam(searchParams, 'to', queryParams.to);
         appendQueryParam(searchParams, 'aiSelection', queryParams.aiSelection);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/iris/admin/dashboard/overview${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/iris/admin/dashboard/overview${query}`;
     });
 }
 
@@ -119,7 +121,8 @@ export function getTimeSeriesResource(params: Signal<GetTimeSeriesParams>): Http
         appendQueryParam(searchParams, 'span', queryParams.span);
         appendQueryParam(searchParams, 'metric', queryParams.metric);
         appendQueryParam(searchParams, 'aiSelection', queryParams.aiSelection);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/iris/admin/dashboard/time-series${query ? `?${query}` : ''}`;
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/iris/admin/dashboard/time-series${query}`;
     });
 }

@@ -44,8 +44,8 @@ describe('QuizExercise Management Buttons Component', () => {
     quizBatch.id = 567;
     const route = { snapshot: { paramMap: convertToParamMap({ courseId: course.id }) } } as any as ActivatedRoute;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
                 { provide: ActivatedRoute, useValue: route },
@@ -229,8 +229,8 @@ describe('QuizExercise Management Buttons Component - Exam Mode', () => {
         },
     } as any as ActivatedRoute;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: examRoute },
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
@@ -400,8 +400,8 @@ describe('QuizExercise Management Buttons Component - resuming a running deletio
         fixture.componentRef.setInput('detailPageSection', 'administration');
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ courseId: course.id }) } } },
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },

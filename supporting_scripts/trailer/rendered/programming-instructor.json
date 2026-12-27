@@ -1,0 +1,14 @@
+{
+    "video": "documentation/docs/instructor/exercises/assets/programming/trailer-instructor.mp4",
+    "screenshots": {
+        "documentation/docs/instructor/exercises/assets/programming/collaborative-editing-code-editor.png": "6aba1eedcc3cd28606e264aef5814a55c5ddde1294efaa618b2f42cf9b255e4c",
+        "documentation/docs/instructor/exercises/assets/programming/configure-grading-code-analysis.png": "e67b9262bcebec11049a3e7d4dcf1c3363a2740eb5a5f38c76cee2d84cc5b8ee",
+        "documentation/docs/instructor/exercises/assets/programming/configure-grading-test-cases.png": "111c39e2ddd425f5c19b4946b2d3616820731c1b7806064626d54bb645bdce1b",
+        "documentation/docs/instructor/exercises/assets/programming/create-form-language.png": "eddbd00bf5b02029dbe2e05c0308037953379466222a06171513707eedbd24b6",
+        "documentation/docs/instructor/exercises/assets/programming/feedback-analysis-overview.png": "a76d6d197a393c326f29e09fbaab6666da7cca7299e370728847bae69f34191b",
+        "documentation/docs/instructor/exercises/assets/programming/hyperion-diff-view.png": "27e4dbe4b0efbcd4f17be5ca9c153803b10b27e147da4e0040fbfea09444e74c",
+        "documentation/docs/instructor/exercises/assets/programming/hyperion-generate.png": "6aed0465637f2e9b0ac7634fec5a4423b5ea4a8155e9ee34862e1afadb920b26",
+        "documentation/docs/instructor/exercises/assets/programming/online-editor-assessment.png": "4a68cf143ea24f60375df1e829917d3d6ba39c3a25e2f4914b2595717ad86774",
+        "documentation/docs/instructor/exercises/assets/programming/solution-template-result.png": "b4b57848eea905057853c5b59a6f987532178e372a00ed87a15ad006c141ae1d"
+    }
+}

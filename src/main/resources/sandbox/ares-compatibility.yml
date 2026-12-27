@@ -26,10 +26,10 @@
 manifestVersion: 1
 releases:
   - aresVersion: "2.2.1"
-    policyFormatVersions:
+    policyFormatVersions: &ares221Formats
       minimum: 1
       maximum: 1
-    fields:
+    fields: &ares221Fields
       - thisPolicyFileCompliesToThePolicyVersion
       - regardingTheSupervisedCode
       - regardingTheSupervisedCode.theFollowingProgrammingLanguageConfigurationIsUsed
@@ -62,7 +62,9 @@ releases:
       - regardingTheSupervisedCode.theFollowingResourceAccessesArePermitted.regardingPackageImports[].importTheFollowingPackage
       - regardingTheSupervisedCode.theFollowingResourceAccessesArePermitted.regardingTimeouts
       - regardingTheSupervisedCode.theFollowingResourceAccessesArePermitted.regardingTimeouts[].timeout
-  # Only the upgrade notes: the fields and values of Ares 2.2.2 are not verified against Artemis yet.
+  # Ares 2.2.2 accepts the same format and fields as 2.2.1. Its rules for values and imports differ.
   - aresVersion: "2.2.2"
+    policyFormatVersions: *ares221Formats
+    fields: *ares221Fields
     upgradeNotes:
       - "Ares 2.2.2 permits only the packages java.lang and java.io implicitly. List every other package the student code imports, e.g. java.util or java.text, under regardingPackageImports of each policy, or the tests fail with a forbidden import."
