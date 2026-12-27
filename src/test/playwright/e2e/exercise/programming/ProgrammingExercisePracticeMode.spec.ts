@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
-import { Locator, Page, expect } from '@playwright/test';
+import { Locator, Page, Response, expect } from '@playwright/test';
 import javaAllSuccessfulSubmission from '../../../fixtures/exercise/programming/java/all_successful/submission.json';
 import { admin, studentOne } from '../../../support/users';
 import { test } from '../../../support/fixtures';
@@ -14,6 +14,13 @@ const course = { id: SEED_COURSES.programmingParticipation.id } as any;
 
 function modeButton(page: Page, mode: 'practice' | 'graded') {
     return page.getByTestId(`${mode}-mode-button`);
+}
+
+// Has to outlast all attempts of startPracticeFromExercisePage, Playwright's default of 30 s would expire during them.
+const PRACTICE_START_TIMEOUT = 150000;
+
+function isPracticeStart(response: Response, exerciseId: number) {
+    return response.url().includes(`/exercises/${exerciseId}/participations/practice`) && response.status() === 201;
 }
 
 /** Asserts that the given mode is the one the toggle currently reports as selected. */
@@ -30,22 +37,17 @@ async function expectModeSelected(button: Locator) {
 test.describe('Programming exercise practice mode', { tag: '@slow' }, () => {
     test.describe('After the due date with a graded submission', () => {
         let exercise: ProgrammingExercise;
-        let dueDate: dayjs.Dayjs;
 
-        test.beforeEach('Create exercise and make a graded submission before the due date', async ({ login, page, exerciseAPIRequests }) => {
+        test.beforeEach('Create exercise and make a graded submission before the due date', async ({ login, exerciseAPIRequests }) => {
             await login(admin);
-            // The budget must also cover the exercise creation (template/solution/test repo provisioning)
-            // and the graded submission, which all happen before the due date passes.
-            dueDate = dayjs().add(45, 'seconds');
-            exercise = await exerciseAPIRequests.createProgrammingExercise({ course, dueDate });
+            exercise = await exerciseAPIRequests.createProgrammingExercise({ course });
             await login(studentOne);
             const response = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
             const participation = await response.json();
             await exerciseAPIRequests.makeProgrammingExerciseSubmission(participation.id!, javaAllSuccessfulSubmission);
-            const now = dayjs();
-            if (now.isBefore(dueDate)) {
-                await page.waitForTimeout(dueDate.diff(now, 'ms') + 2000);
-            }
+            // The due date passes only now, so it cannot overtake the creation of the exercise or the graded submission.
+            await login(admin);
+            exercise = await exerciseAPIRequests.updateProgrammingExerciseDates(exercise, { dueDate: dayjs() });
         });
 
         test('Keeps the practice mode selectable when switching back to graded', async ({ login, page, programmingExerciseEditor }) => {
@@ -100,7 +102,18 @@ test.describe('Programming exercise practice mode', { tag: '@slow' }, () => {
 
         test('Starts the practice mode and allows switching to the missed graded mode', async ({ login, page }) => {
             await login(studentOne, `/courses/${course.id}/exercises/${exercise.id}`);
+            // Starting the first participation moves the student to the page with the editor, which loads the exercise again and selects the
+            // mode from the answer. A mode chosen before that answer would be replaced by it.
+            let started = false;
+            const editorPageLoaded = page.waitForResponse(
+                (response) => {
+                    started ||= isPracticeStart(response, exercise.id!);
+                    return started && response.url().endsWith(`/exercises/${exercise.id}/details`);
+                },
+                { timeout: PRACTICE_START_TIMEOUT },
+            );
             await startPracticeFromExercisePage(page, exercise.id!, 'Practice');
+            await (await editorPageLoaded).finished();
 
             const practiceButton = modeButton(page, 'practice');
             const gradedButton = modeButton(page, 'graded');
@@ -151,26 +164,23 @@ async function startPracticeFromExercisePage(page: Page, exerciseId: number, opt
     const startPracticeButton = page.locator(`#start-practice-${exerciseId} button`);
     await startPracticeButton.waitFor({ state: 'visible', timeout: 15000 });
     const popover = page.locator('.start-practice-popover');
-    // The deadline has to outlast the retry loop below, which may spend three attempts of up to 30 s before the click
-    // that finally starts the practice mode. Playwright's 30 s default would expire during those retries and report a
-    // missing response for a request that was still to come.
-    const responsePromise = page.waitForResponse((response) => response.url().includes(`/exercises/${exerciseId}/participations/practice`) && response.status() === 201, {
-        timeout: 150000,
-    });
+    const responsePromise = page.waitForResponse((response) => isPracticeStart(response, exerciseId), { timeout: PRACTICE_START_TIMEOUT });
 
     // Opening the popover and picking an option are retried as a pair, because an exercise page that already has a
     // participation routes itself to that participation's editor a moment after the details arrive. That navigation
     // re-renders the header and closes the popover, and a click that lost the race spins forever: the option passes
     // the actionability check and is gone by the time the click lands ("element is not visible", retried until the
     // test dies). Reopening after the one-shot navigation settles is what makes this deterministic.
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const maxAttempts = 6;
+    for (let attempt = 1; ; attempt++) {
         try {
             await startPracticeButton.click({ timeout: 10000 });
-            await popover.waitFor({ state: 'visible', timeout: 10000 });
+            // An open popover is there right after the click. A long wait only delays the next attempt after a lost click.
+            await popover.waitFor({ state: 'visible', timeout: 3000 });
             await popover.locator('button', { hasText: optionLabel }).first().click({ timeout: 10000 });
             break;
         } catch (error) {
-            if (attempt === 2) {
+            if (attempt === maxAttempts) {
                 throw error;
             }
         }

@@ -1,31 +1,19 @@
-<tumaet-ui-dialog
-    [(visible)]="visible"
-    [header]="'artemisApp.faq.import.title' | artemisTranslate"
-    size="large"
-    [closable]="!importing()"
-    [closeOnEscape]="!importing()"
-    ariaDescribedBy="faq-import-description"
->
+<tumaet-ui-dialog [(visible)]="visible" [header]="'artemisApp.faq.import.title' | artemisTranslate" size="large" [closable]="!importing()" [closeOnEscape]="!importing()">
     <div class="flex flex-col gap-4" data-testid="faq-import-dialog">
-        <p id="faq-import-description" class="m-0 text-muted-color" jhiTranslate="artemisApp.faq.import.description"></p>
-        <div class="flex flex-col gap-2">
-            <label for="faq-import-search" class="font-medium" jhiTranslate="artemisApp.faq.import.searchLabel"></label>
-            <div class="relative">
-                <fa-icon [icon]="faSearch" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-color" />
-                <input
-                    tumAetUiInput
-                    id="faq-import-search"
-                    data-testid="faq-import-search"
-                    type="search"
-                    class="w-full pl-10!"
-                    maxlength="200"
-                    [placeholder]="'artemisApp.faq.import.searchPlaceholder' | artemisTranslate"
-                    [ngModel]="searchTerm()"
-                    (ngModelChange)="changeSearch($event)"
-                    [disabled]="importing()"
-                />
-            </div>
-        </div>
+        <tumaet-ui-icon-field [icon]="faSearch">
+            <input
+                tumAetUiInput
+                tumAetUiInputSize="small"
+                data-testid="faq-import-search"
+                type="search"
+                maxlength="200"
+                [placeholder]="'artemisApp.faq.import.searchPlaceholder' | artemisTranslate"
+                [attr.aria-label]="'artemisApp.faq.import.searchPlaceholder' | artemisTranslate"
+                [ngModel]="searchTerm()"
+                (ngModelChange)="changeSearch($event)"
+                [disabled]="importing()"
+            />
+        </tumaet-ui-icon-field>
 
         <div [attr.aria-busy]="loading()" class="min-h-64">
             @if (loading()) {
@@ -44,47 +32,76 @@
                     [description]="'artemisApp.faq.import.emptyDescription' | artemisTranslate"
                 />
             } @else {
-                <div class="flex items-center gap-3 border-b border-surface pb-3">
-                    <tumaet-ui-checkbox
-                        inputId="faq-import-select-page"
-                        [checked]="allOnPageSelected()"
-                        [indeterminate]="someOnPageSelected()"
-                        (checkedChange)="togglePage($event)"
-                        [disabled]="importing()"
-                    />
-                    <label for="faq-import-select-page" class="cursor-pointer text-sm font-medium" jhiTranslate="artemisApp.faq.import.selectPage"></label>
-                </div>
-                <ul class="m-0 list-none p-0" data-testid="faq-import-results">
-                    @for (faq of faqs(); track faq.id) {
-                        <li class="flex items-start gap-3 border-b border-surface py-4" [attr.data-testid]="'faq-import-row-' + faq.id">
-                            <tumaet-ui-checkbox
-                                [inputId]="'faq-import-select-' + faq.id"
-                                [ariaLabel]="faq.questionTitle"
-                                [checked]="selectedIds().has(faq.id)"
-                                (checkedChange)="toggleFaq(faq.id, $event)"
-                                [disabled]="importing()"
-                            />
-                            <div class="min-w-0 flex-1">
-                                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                                    <label [for]="'faq-import-select-' + faq.id" class="cursor-pointer font-semibold wrap-anywhere">{{ faq.questionTitle }}</label>
-                                    <span class="text-xs text-muted-color" [jhiTranslate]="'artemisApp.faq.import.state.' + faq.faqState"></span>
-                                </div>
-                                <p class="mt-1 mb-0 text-sm text-muted-color wrap-anywhere">
-                                    {{ faq.courseTitle }}
-                                    @if (faq.courseSemester) {
-                                        · {{ faq.courseSemester }}
-                                    }
-                                </p>
-                                <details class="mt-2 text-sm">
-                                    <summary class="text-primary" jhiTranslate="artemisApp.faq.import.preview"></summary>
-                                    <div class="markdown-preview pt-2 wrap-anywhere" [jhiMarkdown]="faq.questionAnswer ?? ''"></div>
-                                </details>
-                            </div>
-                        </li>
-                    }
-                </ul>
-                @if (totalElements() > 10) {
+                <tumaet-ui-table-layout>
+                    <table tumAetUiTable size="small" data-testid="faq-import-results">
+                        <thead>
+                            <tr>
+                                <th class="w-10">
+                                    <tumaet-ui-checkbox
+                                        inputId="faq-import-select-page"
+                                        [ariaLabel]="'global.importTable.selectPage' | artemisTranslate"
+                                        [checked]="allOnPageSelected()"
+                                        [indeterminate]="someOnPageSelected()"
+                                        (checkedChange)="togglePage($event)"
+                                        [disabled]="importing()"
+                                    />
+                                </th>
+                                <th jhiTranslate="artemisApp.faq.import.table.question"></th>
+                                <th class="max-sm:hidden" jhiTranslate="artemisApp.faq.import.table.course"></th>
+                                <th class="max-sm:hidden" jhiTranslate="artemisApp.faq.import.table.semester"></th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (faq of faqs(); track faq.id) {
+                                @let selected = selectedIds().has(faq.id);
+                                @let expanded = expandedIds().has(faq.id);
+                                <tr [attr.data-testid]="'faq-import-row-' + faq.id" [class]="selected ? 'bg-(--primary-bg)' : ''">
+                                    <td>
+                                        <tumaet-ui-checkbox
+                                            [inputId]="'faq-import-select-' + faq.id"
+                                            [ariaLabel]="faq.questionTitle"
+                                            [checked]="selected"
+                                            (checkedChange)="toggleFaq(faq.id, $event)"
+                                            [disabled]="importing()"
+                                        />
+                                    </td>
+                                    <td class="wrap-anywhere">
+                                        <label [for]="'faq-import-select-' + faq.id" class="mb-0 cursor-pointer font-medium">{{ faq.questionTitle }}</label>
+                                        @if (faq.faqState !== FaqState.ACCEPTED) {
+                                            <tumaet-ui-tag severity="secondary" class="ms-2"
+                                                ><span [jhiTranslate]="'artemisApp.faq.import.state.' + faq.faqState"></span
+                                            ></tumaet-ui-tag>
+                                        }
+                                        <jhi-import-row-details [details]="[faq.courseTitle, faq.courseSemester]" />
+                                        @if (expanded) {
+                                            <div class="markdown-preview pt-1 text-muted-color" [id]="'faq-import-answer-' + faq.id" [jhiMarkdown]="faq.questionAnswer ?? ''"></div>
+                                        }
+                                    </td>
+                                    <td class="wrap-anywhere max-sm:hidden">{{ faq.courseTitle }}</td>
+                                    <td class="max-sm:hidden">{{ faq.courseSemester }}</td>
+                                    <td class="text-right">
+                                        <tumaet-ui-button
+                                            severity="secondary"
+                                            variant="text"
+                                            size="small"
+                                            [icon]="expanded ? faChevronUp : faChevronDown"
+                                            [ariaLabel]="'artemisApp.faq.import.preview' | artemisTranslate"
+                                            [ariaExpanded]="expanded"
+                                            [ariaControls]="'faq-import-answer-' + faq.id"
+                                            [attr.data-testid]="'faq-import-preview-' + faq.id"
+                                            data-button-intent="utility"
+                                            data-button-intent-reason="Expands the row to show the answer"
+                                            (clicked)="togglePreview(faq.id)"
+                                        />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
                     <tumaet-ui-paginator
+                        tumAetUiTableFooter
+                        [hidden]="totalElements() <= 10"
                         [totalRecords]="totalElements()"
                         [page]="page()"
                         [pageSize]="10"
@@ -92,7 +109,7 @@
                         [disabled]="importing()"
                         (pageChange)="loadPage($event)"
                     />
-                }
+                </tumaet-ui-table-layout>
             }
         </div>
         @if (importFailed()) {
@@ -102,10 +119,10 @@
     <ng-template #footer>
         <div class="flex w-full flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-2" role="status" aria-live="polite">
-                <span class="text-sm font-medium" jhiTranslate="artemisApp.faq.import.selected" [translateValues]="{ count: selectedCount() }"></span>
+                <span class="text-sm font-medium" jhiTranslate="global.importTable.selected" [translateValues]="{ count: selectedCount() }"></span>
                 @if (selectedCount() > 0) {
-                    <tumaet-ui-button severity="secondary" variant="text" size="small" [disabled]="importing()" (clicked)="clearSelection()">
-                        <span jhiTranslate="artemisApp.faq.import.clearSelection"></span>
+                    <tumaet-ui-button variant="text" size="small" [disabled]="importing()" (clicked)="clearSelection()">
+                        <span jhiTranslate="global.importTable.clearSelection"></span>
                     </tumaet-ui-button>
                 }
             </div>
@@ -114,14 +131,15 @@
                     <span jhiTranslate="entity.action.cancel"></span>
                 </tumaet-ui-button>
                 <tumaet-ui-button
-                    severity="secondary"
+                    data-button-intent="workflow"
+                    data-button-intent-reason="Confirms the selection, the main action of the footer"
                     [icon]="faFileImport"
                     [disabled]="selectedCount() === 0"
                     [loading]="importing()"
                     (clicked)="importSelected()"
                     data-testid="faq-import-submit"
                 >
-                    <span jhiTranslate="artemisApp.faq.import.importSelected" [translateValues]="{ count: selectedCount() }"></span>
+                    <span jhiTranslate="global.importTable.importSelected" [translateValues]="{ count: selectedCount() }"></span>
                 </tumaet-ui-button>
             </div>
         </div>

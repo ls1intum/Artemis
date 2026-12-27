@@ -44,7 +44,7 @@ export class CourseCommunicationPage {
      */
     async setContentInModal(content: string) {
         const contentField = this.page.getByRole('dialog').getByTestId('markdown-editor');
-        await setMonacoEditorContentByLocator(this.page, contentField, content);
+        await setMonacoEditorContentByLocator(this.page, contentField, content, { formMayStillLoad: false });
     }
 
     /**
@@ -53,7 +53,7 @@ export class CourseCommunicationPage {
      */
     async setContentInline(content: string) {
         const contentField = this.page.getByTestId('markdown-editor').first();
-        await setMonacoEditorContentByLocator(this.page, contentField, content);
+        await setMonacoEditorContentByLocator(this.page, contentField, content, { formMayStillLoad: false });
     }
 
     /**
@@ -156,7 +156,7 @@ export class CourseCommunicationPage {
     async reply(postID: number, content: string) {
         const postElement = this.getSinglePost(postID);
         const postReplyField = postElement.getByTestId('inline-reply-input').getByTestId('markdown-editor');
-        await setMonacoEditorContentByLocator(this.page, postReplyField, content);
+        await setMonacoEditorContentByLocator(this.page, postReplyField, content, { formMayStillLoad: false });
         const responsePromise = this.page.waitForResponse(`api/communication/courses/*/answer-posts`);
         await postElement.getByTestId('inline-reply-input').locator('#save').click();
         await responsePromise;
@@ -171,7 +171,7 @@ export class CourseCommunicationPage {
     async replyWithMessage(postID: number, content: string): Promise<Post> {
         const postElement = this.getSinglePost(postID);
         const postReplyField = postElement.getByTestId('inline-reply-input').getByTestId('markdown-editor');
-        await setMonacoEditorContentByLocator(this.page, postReplyField, content);
+        await setMonacoEditorContentByLocator(this.page, postReplyField, content, { formMayStillLoad: false });
         const responsePromise = this.page.waitForResponse(`api/communication/courses/*/answer-messages`);
         await this.getSinglePost(postID).getByTestId('inline-reply-input').locator('#save').click();
         const response = await responsePromise;

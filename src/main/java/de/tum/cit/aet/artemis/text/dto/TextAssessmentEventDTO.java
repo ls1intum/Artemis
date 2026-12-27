@@ -8,12 +8,14 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.text.domain.TextAssessmentEvent;
 import de.tum.cit.aet.artemis.text.domain.TextBlockType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO containing {@link TextAssessmentEvent} information.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TextAssessmentEventDTO(Long id, Long userId, Instant timestamp, TextAssessmentEventType eventType, FeedbackType feedbackType, TextBlockType segmentType,
+public record TextAssessmentEventDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, Long userId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant timestamp, TextAssessmentEventType eventType, FeedbackType feedbackType, TextBlockType segmentType,
         Long courseId, Long textExerciseId, Long participationId, Long submissionId) implements Serializable {
 
     /**
