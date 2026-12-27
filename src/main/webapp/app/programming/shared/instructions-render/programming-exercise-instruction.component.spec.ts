@@ -9,7 +9,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { Theme, ThemeService } from 'app/core/theme/shared/theme.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import dayjs from 'dayjs/esm';
-import { Subject, Subscription, defer, of, shareReplay, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, Subscription, defer, of, shareReplay, throwError } from 'rxjs';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MockResultService } from 'test/helpers/mocks/service/mock-result.service';
@@ -236,6 +236,25 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         expect(pending.observed).toBe(false);
         expect(comp['isInitial']).toBe(false);
         expect(comp.latestResult?.id).toBe(41);
+    });
+
+    it('shows tasks and diagrams when a cached websocket result arrives before the initial result has loaded', async () => {
+        const result: Result = { id: 7, feedbacks: [{ positive: true, testCase: { id: 1 } }] };
+        const pending = new Subject<Result>();
+        getLatestResultWithFeedbacks.mockReturnValue(pending);
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(new BehaviorSubject<Result>(result));
+        vi.spyOn(TestBed.inject(ProgrammingExercisePlantUmlService), 'getPlantUmlSvg').mockReturnValue(of('<svg><text>diagram</text></svg>'));
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: '[task][Bubble Sort](<testid>1</testid>)\n\n@startuml\nclass A\n@enduml' });
+        fixture.componentRef.setInput('participation', { id: 5 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(debugElement.query(By.css('#programming-exercise-instructions-loading'))).not.toBeNull();
+
+        pending.next(result);
+        await fixture.whenStable();
+        const content = debugElement.query(By.css('.instructions__content__markdown')).nativeElement;
+        expect(content.textContent).toContain('Bubble Sort');
+        expect(content.textContent).toContain('diagram');
     });
 
     it('uses the saved exercise and its participation only for course readers', () => {

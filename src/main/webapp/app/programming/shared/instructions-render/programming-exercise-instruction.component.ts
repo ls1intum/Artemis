@@ -273,7 +273,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                                 // An empty HTTP response arrives as null. It must not restart the issued exam render.
                                 this.latestResult = latestResult ?? undefined;
                                 if (!showIssued || this.latestResult !== undefined || currentExercise.problemStatement?.trim() !== this.lastRenderedProblemStatement) {
-                                    this.updateMarkdown();
+                                    // The spinner removed the content that a cached websocket result had already rendered.
+                                    this.updateMarkdown(!showIssued);
                                 }
                                 this.isInitial = false;
                                 this.isLoading.set(false);
