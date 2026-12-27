@@ -43,7 +43,7 @@ on:
         description: 'True when either test suite used affected selection instead of producing full-suite coverage.'
         value: ${{ jobs.server-test-shards.outputs.full_suite == 'false' || jobs.client-tests.outputs.mode == 'affected' || jobs.client-tests.outputs.mode == 'none' }}
       server_full_suite:
-        description: 'Whether the server planner selected the complete seven-shard suite. Empty when server tests were skipped.'
+        description: 'Whether the server planner selected the complete four-shard suite. Empty when server tests were skipped.'
         value: ${{ jobs.server-test-shards.outputs.full_suite }}
       client_mode:
         description: 'Client test scope: full, affected, or none. Empty when the client job was skipped.'
@@ -143,7 +143,7 @@ jobs:
           PLAN_REASON="Full validation requested"
           if [ "$RUN_ALL_TESTS" != "true" ]; then
             PLAN_REASON="Cannot safely determine an affected test plan"
-            # Resolve the scope before choosing the matrix. A selector fallback must retain all seven
+            # Resolve the scope before choosing the matrix. A selector fallback must retain all four
             # full-suite shards, rather than silently putting the full suite on a single machine.
             if git fetch --no-tags origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"; then
               if PLAN=$(python3 supporting_scripts/select_server_test_modules.py --format json "origin/$DEFAULT_BRANCH"); then
@@ -182,23 +182,20 @@ jobs:
             echo 'tests='
             echo 'full_suite=true'
           } >> "$GITHUB_OUTPUT"
-          echo 'Server tests: full suite, seven shards with combined coverage.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Server tests: full suite, four shards with combined coverage.' >> "$GITHUB_STEP_SUMMARY"
           printf '\nReason: %s\n' "$PLAN_REASON" >> "$GITHUB_STEP_SUMMARY"
-          # One shard per bucket. Each bucket owns one Spring context and holds an exclusive @ResourceLock, so its
-          # classes run one at a time whatever else is going on; giving each its own machine removes the contention
-          # between buckets without changing how many contexts the run starts in total. The two smallest buckets share
-          # a shard, and the last shard takes everything that belongs to no bucket (plain unit and architecture tests).
-          # Measured locally on 2026-09-05, longest shard first: 8m13, 7m06, 7m06, 6m55, 5m29, 5m18, 3m49 - against
-          # 17m50 for the same 15404 tests in one job.
+          # Each bucket owns one Spring context and holds an exclusive @ResourceLock, so its classes run one at a time
+          # and keep only one to two of the six cores of a runner busy. Every shard therefore runs a long and a
+          # shorter bucket side by side: that repeats the checkout and the compilation less often than a runner per
+          # bucket, and starts the same number of contexts. The last shard also takes everything that belongs to no
+          # bucket (plain unit and architecture tests). Compare the "Test Bucket Timing Summary" and the "Test CPU
+          # Usage Summary" at the end of each shard's log before you move a bucket.
           cat > shards.json <<'JSON'
           [
-            {"name": "LocalCILocalVC",      "bucket": "BucketLocalCILocalVC"},
-            {"name": "LocalCILocalVCBatch", "bucket": "BucketLocalCILocalVCBatch"},
-            {"name": "JenkinsBatch",        "bucket": "BucketJenkinsLocalVCBatch | BucketJenkinsLocalVCTemplate"},
-            {"name": "JenkinsLocalVC",      "bucket": "BucketJenkinsLocalVC"},
-            {"name": "Independent",         "bucket": "BucketIndependent"},
-            {"name": "IndependentBatch",    "bucket": "BucketIndependentBatch"},
-            {"name": "Remaining",           "bucket": "!(BucketIndependent | BucketIndependentBatch | BucketJenkinsLocalVC | BucketJenkinsLocalVCBatch | BucketJenkinsLocalVCTemplate | BucketLocalCILocalVC | BucketLocalCILocalVCBatch)"}
+            {"name": "LocalCILocalVC, JenkinsLocalVC",    "bucket": "BucketLocalCILocalVC | BucketJenkinsLocalVC"},
+            {"name": "LocalCILocalVCBatch, JenkinsBatch", "bucket": "BucketLocalCILocalVCBatch | BucketJenkinsLocalVCBatch | BucketJenkinsLocalVCTemplate"},
+            {"name": "Independent, Small",                "bucket": "BucketIndependent | BucketSmall"},
+            {"name": "IndependentBatch, Remaining",       "bucket": "!(BucketIndependent | BucketSmall | BucketJenkinsLocalVC | BucketJenkinsLocalVCBatch | BucketJenkinsLocalVCTemplate | BucketLocalCILocalVC | BucketLocalCILocalVCBatch)"}
           ]
           JSON
           if [ "$RUN_ARCHITECTURE_TESTS" = "false" ]; then

@@ -167,7 +167,7 @@ jobs:
                 const tests = jobs.filter(job => job.name.startsWith('Test / '));
                 const required = ['Test / Client Tests', 'Test / Server Tests Report'];
                 const shards = tests.filter(job => job.name.startsWith('Test / Server Tests ('));
-                if (shards.length !== 7 || !required.every(name => tests.some(job => job.name === name && job.conclusion === 'success'))) continue;
+                if (shards.length !== 4 || !required.every(name => tests.some(job => job.name === name && job.conclusion === 'success'))) continue;
                 if (!shards.every(job => job.conclusion === 'success') || !tests.every(job => ['success', 'skipped'].includes(job.conclusion))) continue;
                 core.info(`Importing complete test coverage from run ${run.id} for ${process.env.SHA}`);
                 coverageRun = String(run.id);

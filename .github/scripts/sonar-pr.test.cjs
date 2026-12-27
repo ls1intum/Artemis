@@ -524,7 +524,7 @@ for (const artifactName of ['Server JaCoCo XML', 'Vitest Coverage Report']) {
         f.state.jobs = [
             { name: 'Test / Client Tests', conclusion: 'success' },
             { name: 'Test / Server Tests Report', conclusion: 'success' },
-            ...['LocalCILocalVC', 'LocalCILocalVCBatch', 'JenkinsBatch', 'JenkinsLocalVC', 'Independent', 'IndependentBatch', 'Remaining'].map((name) => ({
+            ...['LocalCILocalVC, JenkinsLocalVC', 'LocalCILocalVCBatch, JenkinsBatch', 'Independent, Small', 'IndependentBatch, Remaining'].map((name) => ({
                 name: `Test / Server Tests (${name})`,
                 conclusion: 'success',
             })),

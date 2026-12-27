@@ -224,7 +224,7 @@ Area filtering can skip the Test stage for documentation-only changes. Enable **
 detection and run every job** to request complete validation regardless of the diff.
 
 For ready PRs, the server suite is by far the largest consumer of the self-hosted `aet-large-ubuntu` runners
-(seven shards per run), and E2E is the slowest stage, so a **pull request** skips what it cannot
+(four shards per run), and E2E is the slowest stage, so a **pull request** skips what it cannot
 affect. `detect-changes` emits `run_server_tests` and `run_client_tests`, which `ci.yml` passes to
 `ci-test.yml`, and `run_e2e`, which gates the `e2e` job. The skipped jobs report `skipped`; the `test` call as a whole still reports `success` when the other
 suite passes, which is all the gate sees. A skipped or affected suite produces no full-coverage
@@ -280,7 +280,7 @@ relative to the merge base with the actual PR target; missing history falls back
   individual classes. Mandatory architecture and source-scanning guards remain included and count
   toward the breadth limit. The plan's exact classes reach Gradle through `artemis.test.classes`;
   execution jobs need only a shallow checkout. Shared contracts, core/configuration, ambiguous wiring,
-  unknown inputs and broad selections retain the seven-shard suite. `get_changed_modules.sh` retains
+  unknown inputs and broad selections retain the four-shard suite. `get_changed_modules.sh` retains
   its conservative CSV interface for other callers.
   The full suite leaves out the tests tagged `ArchitectureTest` when `quality` runs, because its
   **Server Code Style** job runs the same tests for the same commit. A change that starts the Test stage but
